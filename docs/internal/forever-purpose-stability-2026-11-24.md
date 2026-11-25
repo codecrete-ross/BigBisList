@@ -188,11 +188,43 @@ published its first viewport on frame 1, with a 2 ms peak background slice,
 2 ms route click, and zero full-ranking or unindexed-summary requests
 (`purpose-hover-generation-timing.log`).
 
-The clean-commit authoritative `-FullData` gate follows these candidate checks.
-Its result is recorded in `build/purpose-full-release-gate.log`. Follow the
-[release playbook](release-process.md), including the reviewed 0.15.x leveling
-exception; pending live acceptance must not be converted to a pass by automation.
-No public tag or release is part of this implementation task.
+The authoritative `-FullData` gate ran from clean runtime candidate `0a45dd13`.
+`build/purpose-full-release-gate.log` records:
+
+- 370 Forever tests passed in 432.392 seconds; 16 gear workflows passed in
+  79.952 seconds; 14 shared release tests passed in 3.212 seconds. Lua 5.1.5
+  executed the replays, and the standalone Lua 5.1 compiler checked the manifest.
+- Canonical validation, generated Lua consistency, committed-source audit,
+  strict Pre-Raid coverage, and equipment-corpus fidelity passed.
+- All nine class indexes were rebuilt independently. Both Guide payloads matched
+  the rebuilt output.
+- The reviewed 0.15.x exception passed: 3,448 uncovered leveling combinations
+  and 242 pending items, with zero new/reopened cells or changed candidates
+  against `5693519f0e32cd5090ba08b2b2325f5544b82e31`.
+- Strict scoring verification passed all 56 existing approval groups with no
+  issues or missing contexts. Its retained benchmark build is 1.60.1.70959;
+  this is not a claim of new numerical calibration for the 140-context purpose
+  review targeting 1.60.1.71037.
+- The gate exited 1 only at required gameplay acceptance: the reviewer, build,
+  evidence, artifact-specific checks, and live startup/first-open timings have
+  not been supplied. The full release gate has **not passed**.
+
+The explicit local prerelease deployment passed its scoring, coverage, generated
+data, and compile checks, copied 25 entries with hash verification, and preserved
+saved settings and bank history. A separate installed-artifact digest matched
+the source before and after independent Guide verification. The local archive
+also passed CRC and per-entry source-hash checks:
+
+- Archive: `dist/BigBiSList-0.15.0-forever-prerelease.zip` (48,197,656 bytes).
+- Archive SHA-256: `5da24e8a8da77751595b48398f64977fd11db3eaea4b94ecce913bcbfd1d9fa1`.
+- Runtime artifact digest: `374d705deaeb05c18205765dc3719af882cfcd7b6ac4d7956664f902586cf0bb`.
+- Install target: `G:/Battle.net Games/World of Warcraft/_forever_/Interface/AddOns/BigBiSList`.
+
+This outcome was recorded in an internal-documentation-only follow-up; it does
+not change the tested runtime artifact. Follow the [release playbook](release-process.md)
+after live acceptance, including a fresh clean-commit gate before tagging.
+Anniversary data/release checks were intentionally excluded because that work
+remains paused. No public tag or release was created.
 
 ## Live acceptance
 
