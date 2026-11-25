@@ -131,10 +131,20 @@ Logs are local development artifacts under `build/`; they are not packaged.
 - The metadata-without-stats replay now bounds requests to the initial attempt
   plus three retries, reaches stable unavailability, and recovers on a data event.
   Unchanged warm presentations cause zero addon-triggered tooltip rebuilds.
-- Lua 5.1.5 executes the replays. On this host the legacy standalone compiler has
-  a system-DLL relocation failure; the same Lua 5.1 runtime's `loadfile` compiler
-  provides compile-only syntax checking. A test proves compilation does not
-  execute the source and rejects invalid Lua.
+- Lua 5.1.5 executes the replays. Inside the Windows sandbox the legacy standalone
+  compiler has a system-DLL relocation failure; it runs successfully in the
+  release gate outside that sandbox. A verified Lua 5.1 runtime `loadfile`
+  fallback also provides required compile-only syntax checking. Its test proves
+  compilation does not execute the source and rejects invalid Lua.
+- The initial clean-commit gate passed 369 Forever tests, 16 gear workflows,
+  14 shared release tests, and standalone Lua 5.1 compilation. It was stopped
+  during canonical validation after an adversarial replay found that an older
+  Guide-row refresh could reset a later hover of the same row. The original log
+  remains in `purpose-release-gate-initial.log`. Publication now checks the hover
+  generation as well as the owner and bound item. The focused replay first
+  exposed a missing test-tooltip initialization; after correcting that fixture,
+  all 56 relevant checks passed in 37.789 seconds. A negative control without
+  the publication guard fails at the expected stale-hover assertion.
 - Preliminary timing stopped on an obsolete My Gear wording assertion; after
   asserting the two purpose verdicts, the same scenario passed. No frame-budget
   limit was relaxed. The later final-candidate timings use the rebuilt payload.
@@ -172,6 +182,11 @@ one nanosecond of floating-point error, retaining the 4 ms / 50 ms / three-frame
 budgets. The diagnostic run measured a 3 ms peak; the final run measured 2 ms
 (`purpose-timing-endgame-diagnostic.log`, `purpose-timing-endgame-final.log`). This
 does not establish that every future frame or native client run meets the budget.
+
+After the hover-generation repair, the Protection Guide timing replay again
+published its first viewport on frame 1, with a 2 ms peak background slice,
+2 ms route click, and zero full-ranking or unindexed-summary requests
+(`purpose-hover-generation-timing.log`).
 
 The clean-commit authoritative `-FullData` gate follows these candidate checks.
 Its result is recorded in `build/purpose-full-release-gate.log`. Follow the

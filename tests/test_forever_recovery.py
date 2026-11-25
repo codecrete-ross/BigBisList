@@ -225,6 +225,33 @@ for i=1,3 do assert(expected[i] == actual[i]) end
 assert(#H.errors == 0, table.concat(H.errors,"\n"))
 ''')
 
+    def test_queued_guide_refresh_cannot_reset_a_later_hover_of_the_same_row(self):
+        self.run_lua(r'''
+local widgets=addon.Widgets
+GameTooltip.rowColors={}
+local row=CreateFrame("Frame",nil,UIParent)
+row.subText=row:CreateFontString(nil,"OVERLAY");row.subText:SetWidth(300)
+row.iconButton=CreateFrame("Button",nil,row)
+row.cells,row.cellHovers,row.__bigBisBoundRenderEntry={},{},{}
+row.gearAdvice={today="Earlier advice"}
+row.boundData={advice="Earlier advice"}
+ui.GetLevelingGearView=function(_,data) return {today=data.advice} end
+ui.UpdateRowOwnership=function() end
+ui.QueueGearRowExplanation=function() end
+ui.IsCurrentRenderFrame=function(_,frame) return frame==row end
+widgets:BindTooltip(row.iconButton,function() GameTooltip:AddLine(row.boundData.advice) end)
+row.iconButton:GetScript("OnEnter")(row.iconButton)
+ui:UpdateGuideRowAdvice(row,{advice="New advice"})
+row.iconButton:GetScript("OnLeave")(row.iconButton)
+row.iconButton:GetScript("OnEnter")(row.iconButton)
+local show,resets=widgets.ShowBoundTooltip,0
+function widgets:ShowBoundTooltip(...) resets=resets+1;return show(self,...) end
+H.settle()
+assert(resets==0,"an earlier hover reset the later hover")
+assert(GameTooltip:GetOwner()==row.iconButton and table.concat(GameTooltip.lines,"\n"):find("New advice",1,true))
+assert(#H.errors==0,table.concat(H.errors,"\n"))
+''')
+
     def test_item_actions_use_item_rows_and_rebind_the_icon(self):
         self.run_lua(r'''
 local parent = CreateFrame("Frame", nil, UIParent); parent:SetSize(800,200)

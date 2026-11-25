@@ -590,14 +590,17 @@ function Widgets:BindTooltip(frame, callback)
     if frame.__bigBisTooltipBound then return end
     frame.__bigBisTooltipBound = true
     appendScript(frame, "OnEnter", function(self)
+        self.__bigBisTooltipGeneration = (self.__bigBisTooltipGeneration or 0) + 1
         if self.SetHovered then self:SetHovered(true) end
         Widgets:ShowBoundTooltip(self)
     end)
     appendScript(frame, "OnLeave", function(self)
+        self.__bigBisTooltipGeneration = (self.__bigBisTooltipGeneration or 0) + 1
         if self.SetHovered then self:SetHovered(false) end
         hideOwnedTooltip(self)
     end)
     appendScript(frame, "OnHide", function(self)
+        self.__bigBisTooltipGeneration = (self.__bigBisTooltipGeneration or 0) + 1
         if self.SetHovered then self:SetHovered(false) end
         hideOwnedTooltip(self)
     end)

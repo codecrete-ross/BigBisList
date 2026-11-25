@@ -1246,8 +1246,10 @@ function UI:UpdateGuideRowAdvice(frame, data)
     self:QueueGearRowExplanation(frame)
     local owner = GameTooltip and GameTooltip:GetOwner()
     if changed and owner and (owner == frame.iconButton or owner == frame.cellHovers.stat_rank) then
+        local generation = owner.__bigBisTooltipGeneration
         C_Timer.After(0, function()
             if self:IsCurrentRenderFrame(frame) and frame.boundData == data and GameTooltip:IsVisible()
+                and owner.__bigBisTooltipGeneration == generation
                 and GameTooltip:GetOwner() == owner then addon.Widgets:ShowBoundTooltip(owner) end
         end)
     end
