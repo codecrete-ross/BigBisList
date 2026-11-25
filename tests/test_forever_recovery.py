@@ -22,6 +22,148 @@ class ForeverRecoveryTests(unittest.TestCase):
                                 encoding="utf-8", capture_output=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
 
+    def test_exhausted_budget_does_not_spin_zero_delay_timers(self):
+        self.run_lua(r'''
+H.settle()
+local calls, ran = 0, false
+local after = C_Timer.After
+C_Timer.After = function(delay, callback)
+    after(delay, function() calls = calls + 1; callback() end)
+end
+debugprofilestop = function() return 10 end
+local stats = ui:GetPerformanceStats()
+stats.timingFrame, stats.frameTime = H.now, 2
+rating:QueueWork(1, function() ran = true end, function() return true end)
+-- A timer dispatcher may drain multiple ready callbacks before the next frame.
+for i = 1, 100 do H.tick() end
+assert(not ran)
+assert(calls <= 1, 'Spent frame spun '..calls..' ready callbacks')
+H.now = H.now + 1/60; H.tick()
+assert(ran, 'Work did not resume with the next frame budget')
+''')
+
+    def test_refreshes_cannot_reschedule_forever_in_the_same_frame(self):
+        self.run_lua(r'''
+H.settle()
+ui.frame = CreateFrame('Frame', nil, UIParent)
+local calls = 0
+function ui:Refresh()
+    calls = calls + 1
+    if calls < 3 then self:ScheduleRefresh(nil, 'repeat') end
+end
+ui:ScheduleRefresh(nil, 'first')
+for i = 1, 100 do H.tick() end
+assert(calls == 1, 'Refresh consumed the same frame '..calls..' times')
+H.now = H.now + 1/60; H.tick()
+assert(calls == 2)
+H.now = H.now + 1/60; H.tick()
+assert(calls == 3 and not ui.refreshScheduled)
+''')
+
+    def test_completion_callbacks_share_the_reserved_worker_dispatcher(self):
+        self.run_lua(r'''
+H.settle()
+local completed, clock = 0, 0
+debugprofilestop = function() return clock end
+local function enqueue()
+    rating:QueueWork(1, function() clock = clock + 1 end, function() return true end, function()
+        completed = completed + 1
+        if completed < 5 then enqueue() end
+    end)
+end
+enqueue()
+for i = 1, 100 do H.tick() end
+assert(completed == 1, 'A completion callback bypassed the reserved dispatcher')
+H.settle()
+assert(completed == 5 and not rating.workScheduled and #rating.workQueue == 0)
+''')
+
+    def test_native_load_completion_event_does_not_request_itself_again(self):
+        for synchronous in (False, True):
+            for event_first in (False, True):
+                with self.subTest(synchronous=synchronous, event_first=event_first):
+                    self.run_lua(f'local synchronous, eventFirst = {str(synchronous).lower()}, {str(event_first).lower()}\n' + r'''
+addon:InitUIEvents()
+local requests, callbacks = 0, 0
+rating.ReadNative = function() return {id=900003, key='900003', stats={stamina=9}} end
+Item = {CreateFromItemID=function(_, id) return {ContinueOnItemLoad=function(_, callback)
+    requests = requests + 1
+    -- Blizzard's ItemEventListener is registered before addon event frames.
+    -- It fires the callback before the addon receives that same completion.
+    local function complete()
+        callbacks = callbacks + 1
+        if eventFirst then H.fireEvent('ITEM_DATA_LOAD_RESULT', id, true) end
+        callback()
+        if not eventFirst then H.fireEvent('ITEM_DATA_LOAD_RESULT', id, true) end
+    end
+    if synchronous then complete() else C_Timer.After(0, complete) end
+end} end}
+ui:QueueStatLoads({[900003]=true})
+for frame = 1, 120 do H.now = H.now + 1/60; H.tick() end
+assert(#H.errors == 0)
+assert(requests == 1 and callbacks == 1,
+    'A completed item requested itself again: '..requests..' requests, '..callbacks..' callbacks')
+assert(ui.statLoadStates[900003].ready)
+''')
+
+    def test_native_completion_cannot_rearm_exhausted_stats_and_later_facts_recover(self):
+        self.run_lua(r'''
+addon:InitUIEvents()
+local requests, ready, invalidations = 0, false, 0
+rating.ReadNative = function()
+    if ready then return {id=900003,key='900003',stats={stamina=9}} end
+    return nil, 'loading'
+end
+rating.InvalidateItem = function() invalidations = invalidations + 1 end
+Item = {CreateFromItemID=function(_, id) return {ContinueOnItemLoad=function(_, callback)
+    requests = requests + 1
+    C_Timer.After(0, function() callback(); H.fireEvent('ITEM_DATA_LOAD_RESULT', id, true) end)
+end} end}
+ui:QueueStatLoads({[900003]=true})
+for frame=1,600 do H.now=H.now+1/60; H.tick() end
+assert(requests == 4 and ui.statLoadStates[900003].exhausted and invalidations == 1)
+for i=1,20 do H.fireEvent('ITEM_DATA_LOAD_RESULT',900003,true) end
+assert(requests == 4 and invalidations == 1, 'Unchanged completion events restarted exhausted requests')
+ready = true
+H.fireEvent('ITEM_DATA_LOAD_RESULT',900003,true)
+assert(ui.statLoadStates[900003].ready and not ui.statLoadStates[900003].exhausted)
+assert(requests == 4 and invalidations == 2, 'Late native facts failed to update without a new request')
+for i=1,20 do H.fireEvent('ITEM_DATA_LOAD_RESULT',900003,true) end
+assert(requests == 4 and invalidations == 2)
+assert(#H.errors == 0)
+''')
+
+    def test_logout_diagnostics_are_bounded_and_preserve_settings(self):
+        self.run_lua(r'''
+H.settle()
+GetBuildInfo = function() return 'Forever', '71091' end
+local character, profile = addon:GetCharacterDB(), addon:GetAccountDB().profile
+local bank = character.bankCache
+local stats = ui:GetPerformanceStats()
+stats.reasons = {}
+for i = 1, 100 do stats.reasons['reason-'..i] = i end
+ui:RecordRuntimeEvent('ui/BAG_UPDATE_DELAYED', 4)
+ui:RecordRuntimeEvent('ui/BAG_UPDATE_DELAYED', 2)
+rating:QueueWork(1, function() end, function() return true end)
+SlashCmdList = {}; strmatch = string.match
+assert(loadfile('Core.lua'))('BigBiSList', {})
+H.fireEvent('PLAYER_LOGOUT')
+local saved = character.runtimeDiagnostics
+assert(saved.build == '71091' and saved.queuedJobs == 1 and #saved.jobs == 1)
+assert(saved.stats.events['ui/BAG_UPDATE_DELAYED'].count == 2)
+assert(saved.stats.events['ui/BAG_UPDATE_DELAYED'].totalMs == 6)
+assert(saved.stats.events['ui/BAG_UPDATE_DELAYED'].maxMs == 4)
+local count = 0; for _ in pairs(saved.stats.reasons) do count = count + 1 end
+assert(count == 64)
+assert(character.bankCache == bank and addon:GetAccountDB().profile == profile)
+ui:RecordRuntimeEvent('ui/BAG_UPDATE_DELAYED', 1)
+assert(saved.stats.events['ui/BAG_UPDATE_DELAYED'].count == 2, 'Saved snapshot changed with runtime state')
+ui:SavePerformanceDiagnostics()
+assert(character.runtimeDiagnostics ~= saved)
+H.settle()
+assert(#H.errors == 0)
+''')
+
     def test_failed_ownership_worker_allows_next_equipment_event(self):
         self.run_lua(r'''
 ui.frame = CreateFrame("Frame", nil, UIParent)
@@ -270,17 +412,17 @@ assert(#H.errors == 0, table.concat(H.errors,"\n"))
 
     def test_item_api_failure_can_recover_on_a_new_data_event(self):
         self.run_lua(r'''
+addon:InitUIEvents()
 Item = {CreateFromItemID = function() error("item API temporarily unavailable") end}
 ui:QueueStatLoads({[900003]=true})
 assert(ui.pendingItemLoads[900003].failed and not ui.pendingItemLoads[900003].requested)
 ui:QueueStatLoads({[900003]=true})
 assert(#H.errors == 1)
-local requests = 0
-Item.CreateFromItemID = function()
-    return {ContinueOnItemLoad=function(_,callback) requests=requests+1; callback() end}
-end
-ui:RetryItemStats(900003)
-assert(requests == 1 and #H.errors == 1)
+Item.CreateFromItemID = function() error('Loaded data must not be requested again') end
+rating.ReadNative = function() return {id=900003,key='900003',stats={stamina=9}} end
+H.fireEvent('ITEM_DATA_LOAD_RESULT',900003,true)
+assert(ui.statLoadStates[900003].ready and #H.errors == 1)
+assert(ui.itemPresentationCache[900003].loaded and not ui.pendingItemLoads[900003])
 ''')
 
     def test_metadata_without_stats_cannot_rebuild_forever_and_event_recovers(self):

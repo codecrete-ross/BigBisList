@@ -180,6 +180,7 @@ local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+if BigBiSList.isForever then frame:RegisterEvent("PLAYER_LOGOUT") end
 pcall(frame.RegisterEvent, frame, "PLAYER_TALENT_UPDATE")
 pcall(frame.RegisterEvent, frame, "CHARACTER_POINTS_CHANGED")
 if BigBiSList.isForever then
@@ -187,7 +188,11 @@ if BigBiSList.isForever then
     pcall(frame.RegisterEvent, frame, "ACTIVE_COMBAT_CONFIG_CHANGED")
 end
 frame:RegisterEvent("PLAYER_LEVEL_UP")
-frame:SetScript("OnEvent", function(_, event, loadedAddon)
+local function onEvent(_, event, loadedAddon)
+    if event == "PLAYER_LOGOUT" then
+        BigBiSList.UI:SavePerformanceDiagnostics()
+        return
+    end
     if event == "PLAYER_LOGIN"
         or event == "PLAYER_ENTERING_WORLD"
         or event == "PLAYER_TALENT_UPDATE"
@@ -235,6 +240,12 @@ frame:SetScript("OnEvent", function(_, event, loadedAddon)
         BigBiSList.loadHeapKB = private.heapAtLoad and collectgarbage("count") - private.heapAtLoad
     end
     printLine("loaded. Use /bbl or /bigbis.")
+end
+frame:SetScript("OnEvent", function(...)
+    local start = clockMilliseconds()
+    onEvent(...)
+    local _, event = ...
+    if BigBiSList.UI.RecordRuntimeEvent then BigBiSList.UI:RecordRuntimeEvent("core/" .. event, start and clockMilliseconds() - start) end
 end)
 
 SLASH_BIGBISLIST1 = "/bigbis"

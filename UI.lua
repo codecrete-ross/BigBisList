@@ -2654,10 +2654,80 @@ function UI:RecordAddonTime(kind, duration)
     end
     stats.timings = stats.timings or {}
     stats.timings[kind] = math.max(stats.timings[kind] or 0, duration)
+    stats.totalTimes = stats.totalTimes or {}
+    stats.totalTimes[kind] = (stats.totalTimes[kind] or 0) + duration
     local gear = self.gearTransition
     if gear and (not gear.endedFrame or gear.endedFrame == frame) then
         gear.worstFrame = math.max(gear.worstFrame or 0, stats.frameTime)
     end
+end
+
+function UI:RecordRuntimeEvent(event, duration)
+    local stats = self:GetPerformanceStats()
+    stats.events = stats.events or {}
+    local entry = stats.events[event] or {count = 0, totalMs = 0, maxMs = 0}
+    stats.events[event] = entry
+    entry.count, entry.totalMs = entry.count + 1, entry.totalMs + (duration or 0)
+    entry.maxMs = math.max(entry.maxMs, duration or 0)
+end
+
+-- Save a bounded diagnostic snapshot on logout/reload, including silent stalls.
+-- No periodic sampling, item links, names, or growing event log is retained.
+function UI:SavePerformanceDiagnostics()
+    local function bounded(value, depth)
+        if type(value) == "number" or type(value) == "boolean" then return value end
+        if type(value) == "string" then return value:sub(1, 160) end
+        if type(value) ~= "table" or depth == 0 then return nil end
+        local keys, result = {}, {}
+        for key in pairs(value) do
+            if type(key) == "string" or type(key) == "number" then keys[#keys + 1] = key end
+        end
+        table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+        for index = 1, math.min(64, #keys) do
+            local key = keys[index]
+            result[key] = bounded(value[key], depth - 1)
+        end
+        return result
+    end
+    local rating = BigBiSList.ForeverGearRating or {}
+    local queue, jobs = rating.workQueue or {}, {}
+    local labels = {}
+    for key, query in pairs(self.currentViewQueryCache or {}) do
+        if type(query) == "table" and query.job then
+            labels[query.job] = "query/" .. (tostring(key):match("^[^/]+") or "unknown"):sub(1, 40)
+        end
+    end
+    if self.packedReach and self.packedReach.job then labels[self.packedReach.job] = "within reach" end
+    if self.facetWorker then labels[self.facetWorker] = "filters" end
+    for index = 1, math.min(12, #queue) do
+        local job = queue[index]
+        local kind = job == self.ownershipCheck and "ownership"
+            or BigBiSList.AcquisitionHighlights and job == BigBiSList.AcquisitionHighlights.packedWork and "highlights"
+            or labels[job] or "view or tooltip"
+        jobs[index] = {kind = kind, priority = job.priority, state = job.state, slices = job.slices,
+            cpuMs = job.cpuMs, age = job.queuedAt and GetTime and GetTime() - job.queuedAt}
+    end
+    local build
+    if GetBuildInfo then local _, clientBuild = GetBuildInfo(); build = clientBuild end
+    local stage, model = self.guideStage, self.renderModel
+    local query = model and model.targetQuery
+    local itemStates = {ready = 0, unavailable = 0, waiting = 0, requested = 0}
+    for _, state in pairs(self.statLoadStates or {}) do
+        local key = state.ready and "ready" or state.exhausted and "unavailable" or "waiting"
+        itemStates[key] = itemStates[key] + 1
+    end
+    for _, request in pairs(self.pendingItemLoads or {}) do
+        if request.requested then itemStates.requested = itemStates.requested + 1 end
+    end
+    BigBiSList:GetCharacterDB().runtimeDiagnostics = {
+        version = 1, build = build, guideGeneration = (BigBiSListData.guide_index or {}).generation,
+        stats = bounded(self:GetPerformanceStats(), 3), view = self:GetViewKey(),
+        shown = self.frame and self.frame:IsShown() or false, opening = self.openingGuide ~= nil,
+        rendered = self.hasRenderedContent == true, queryDone = query and query.done or false,
+        paintIndex = stage and stage.index, paintEntries = stage and #stage.entries,
+        queuedJobs = #queue, jobs = jobs, itemStates = itemStates,
+        lastInvalidation = self.lastInvalidationReason, observedVersion = rating.catalog and rating.catalog.observedVersion,
+    }
 end
 
 function UI:CountPerformance(key, amount, reason)
@@ -4164,60 +4234,7 @@ function UI:RequestItemPresentation(itemId)
         self:FailItemPresentation(itemId, pending, ok and "Item data could not be requested" or itemObject)
         return
     end
-    local function loaded()
-        if UI.pendingItemLoads[itemId] ~= pending or pending.sequence ~= sequence then return end
-        UI:CountPerformance("itemLoadCallbacks")
-        local name, link, loadedQuality, _, _, _, _, _, _, icon, price = UI:GetItemInfo(itemId)
-        local loadedName = itemObject.GetItemName and itemObject:GetItemName() or name
-        local loadedLink = itemObject.GetItemLink and itemObject:GetItemLink() or link
-        local loadedIcon = itemObject.GetItemIcon and itemObject:GetItemIcon() or icon
-        local presentation = {
-            name = loadedName,
-            link = loadedLink,
-            quality = loadedQuality,
-            texture = loadedIcon,
-            price = price,
-            loaded = loadedName ~= nil and loadedIcon ~= nil,
-        }
-        UI.itemPresentationCache = UI.itemPresentationCache or {}
-        local prior, metadataChanged = UI.itemPresentationCache[itemId], false
-        for _, key in ipairs({"name", "link", "quality", "texture", "price"}) do
-            if presentation[key] ~= (prior and prior[key]) then metadataChanged = true; break end
-        end
-        UI.itemPresentationCache[itemId] = presentation
-        local completed = UI.pendingItemLoads[itemId]
-        UI.pendingItemLoads[itemId] = nil
-        for subscriber, token in pairs(completed and completed.subscribers or {}) do
-            applyItemPresentation(subscriber, itemId, token, presentation)
-        end
-        local rating, owned = BigBiSList.ForeverGearRating, UI.currentOwned
-        local unrelatedToGear = rating and owned and UI:GetViewKey() == "myGear"
-            and (not owned[itemId] or not rating:IsPotentialGear(itemId, loadedLink))
-        local statsChanged = completed and completed.statRating and UI:CheckItemStats(itemId, loadedLink)
-        if statsChanged and rating and not unrelatedToGear then
-            rating:InvalidateItem(itemId, true)
-        end
-        if completed and completed.ownedMetadata then
-            UI.ownedItemMetadataResolved = UI.ownedItemMetadataResolved or {}
-            UI.ownedItemMetadataResolved[itemId] = true
-            if not unrelatedToGear then
-                UI:Invalidate("ownership", "owned-item-info")
-                UI:ScheduleRefresh(nil, "owned-item-info")
-            end
-        elseif statsChanged and not unrelatedToGear then
-            if not (UI.RefreshPackedRows and UI:RefreshPackedRows(itemId)) then
-                UI:Invalidate("query", "gear-stats")
-                UI:ScheduleRefresh(nil, "gear-stats")
-            end
-        end
-        if completed and (statsChanged or metadataChanged or completed.ownedMetadata) and BigBiSList.isForever
-            and BigBiSList.ScheduleItemTooltipRefresh then
-            BigBiSList:ScheduleItemTooltipRefresh(itemId)
-        end
-        if (statsChanged or metadataChanged or completed.ownedMetadata) and BigBiSList.AcquisitionHighlights then
-            BigBiSList.AcquisitionHighlights:InvalidateStorage()
-        end
-    end
+    local function loaded() UI:CompleteItemPresentation(itemId, pending, sequence, itemObject) end
     local registered, failure = pcall(itemObject.ContinueOnItemLoad, itemObject, function()
         local completed, problem = pcall(loaded)
         if not completed then UI:FailItemPresentation(itemId, pending, problem) end
@@ -4229,6 +4246,61 @@ function UI:RequestItemPresentation(itemId)
                 UI:FailItemPresentation(itemId, pending)
             end
         end)
+    end
+end
+
+function UI:CompleteItemPresentation(itemId, pending, sequence, itemObject)
+    if UI.pendingItemLoads[itemId] ~= pending or pending.sequence ~= sequence then return end
+    UI:CountPerformance("itemLoadCallbacks")
+    local name, link, loadedQuality, _, _, _, _, _, _, icon, price = UI:GetItemInfo(itemId)
+    local loadedName = itemObject.GetItemName and itemObject:GetItemName() or name
+    local loadedLink = itemObject.GetItemLink and itemObject:GetItemLink() or link
+    local loadedIcon = itemObject.GetItemIcon and itemObject:GetItemIcon() or icon
+    local presentation = {
+        name = loadedName,
+        link = loadedLink,
+        quality = loadedQuality,
+        texture = loadedIcon,
+        price = price,
+        loaded = loadedName ~= nil and loadedIcon ~= nil,
+    }
+    UI.itemPresentationCache = UI.itemPresentationCache or {}
+    local prior, metadataChanged = UI.itemPresentationCache[itemId], false
+    for _, key in ipairs({"name", "link", "quality", "texture", "price"}) do
+        if presentation[key] ~= (prior and prior[key]) then metadataChanged = true; break end
+    end
+    UI.itemPresentationCache[itemId] = presentation
+    local completed = UI.pendingItemLoads[itemId]
+    UI.pendingItemLoads[itemId] = nil
+    for subscriber, token in pairs(completed and completed.subscribers or {}) do
+        applyItemPresentation(subscriber, itemId, token, presentation)
+    end
+    local rating, owned = BigBiSList.ForeverGearRating, UI.currentOwned
+    local unrelatedToGear = rating and owned and UI:GetViewKey() == "myGear"
+        and (not owned[itemId] or not rating:IsPotentialGear(itemId, loadedLink))
+    local statsChanged = completed and completed.statRating and UI:CheckItemStats(itemId, loadedLink)
+    if statsChanged and rating and not unrelatedToGear then
+        rating:InvalidateItem(itemId, true)
+    end
+    if completed and completed.ownedMetadata then
+        UI.ownedItemMetadataResolved = UI.ownedItemMetadataResolved or {}
+        UI.ownedItemMetadataResolved[itemId] = true
+        if not unrelatedToGear then
+            UI:Invalidate("ownership", "owned-item-info")
+            UI:ScheduleRefresh(nil, "owned-item-info")
+        end
+    elseif statsChanged and not unrelatedToGear then
+        if not (UI.RefreshPackedRows and UI:RefreshPackedRows(itemId)) then
+            UI:Invalidate("query", "gear-stats")
+            UI:ScheduleRefresh(nil, "gear-stats")
+        end
+    end
+    if completed and (statsChanged or metadataChanged or completed.ownedMetadata) and BigBiSList.isForever
+        and BigBiSList.ScheduleItemTooltipRefresh then
+        BigBiSList:ScheduleItemTooltipRefresh(itemId)
+    end
+    if (statsChanged or metadataChanged or completed.ownedMetadata) and BigBiSList.AcquisitionHighlights then
+        BigBiSList.AcquisitionHighlights:InvalidateStorage()
     end
 end
 
@@ -4264,7 +4336,7 @@ local function itemFactsKey(value)
     for _, key in ipairs(keys) do parts[#parts + 1] = tostring(key) .. "=" .. itemFactsKey(value[key]) end
     return "{" .. table.concat(parts, "\031") .. "}"
 end
-function UI:CheckItemStats(itemId, link)
+function UI:CheckItemStats(itemId, link, observeOnly)
     local state = self.statLoadStates and self.statLoadStates[itemId]
     local rating = BigBiSList.ForeverGearRating
     if not state or not rating then return false end
@@ -4286,6 +4358,7 @@ function UI:CheckItemStats(itemId, link)
         return previous ~= signature
     end
     if ready then state.ready, state.exhausted = true, nil; return changed(itemFactsKey(observed)) end
+    if observeOnly then return false end
     local delay = statRetryDelays[state.attempts]
     if delay and C_Timer and C_Timer.After then
         state.scheduled = true
@@ -4298,6 +4371,30 @@ function UI:CheckItemStats(itemId, link)
     end
     state.exhausted = true
     return changed("unavailable") -- Publish the stable unavailable state once, then stop.
+end
+
+function UI:ObserveItemStats(itemId)
+    local pending = self.pendingItemLoads and self.pendingItemLoads[itemId]
+    if pending and pending.requested then return end
+    if pending and pending.failed then
+        -- A completed native load can repair the prior metadata request directly.
+        self:CompleteItemPresentation(itemId, pending, pending.sequence, {})
+        return
+    end
+    local state = self.statLoadStates and self.statLoadStates[itemId]
+    local rating = BigBiSList.ForeverGearRating
+    if not state or state.scheduled or not rating then return end
+    if rating.native then rating.native[itemId] = nil end
+    -- ContinueOnItemLoad itself fires ITEM_DATA_LOAD_RESULT, including for
+    -- cached items. Consume that evidence without requesting the item again.
+    if not self:CheckItemStats(itemId, nil, true) then return end
+    rating:InvalidateItem(itemId, true)
+    if not (self.RefreshPackedRows and self:RefreshPackedRows(itemId)) then
+        self:Invalidate("query", "gear-stats")
+        self:ScheduleRefresh(nil, "gear-stats")
+    end
+    if BigBiSList.ScheduleItemTooltipRefresh then BigBiSList:ScheduleItemTooltipRefresh(itemId) end
+    if BigBiSList.AcquisitionHighlights then BigBiSList.AcquisitionHighlights:InvalidateStorage() end
 end
 
 function UI:RetryItemStats(itemId)
@@ -9650,8 +9747,14 @@ function UI:ScheduleRefresh(delay, reason)
     self.refreshScheduled = true
     self:CountPerformance("scheduledRefreshes", 1, reason or "unspecified")
     local function refreshNow()
+        local frame = GetTime and GetTime()
+        if frame and self.lastRefreshFrame == frame and C_Timer and C_Timer.After then
+            C_Timer.After(0.001, refreshNow)
+            return
+        end
         self.refreshScheduled = false
         if self:IsWindowRequested() then
+            self.lastRefreshFrame = frame
             self:Refresh(reason)
         end
     end
@@ -10826,8 +10929,8 @@ function UI:PrepareRememberedWorkspace()
         self:ValidateSelection()
         local selection = self:GetSelection()
         local filters = self:BuildFilterPayload()
-        self:PrepareGearAdvice(selection, self:GetEffectivePhaseKey(), filters.level)
         local view = self:GetViewKey()
+        if view == "myGear" then self:PrepareGearAdvice(selection, self:GetEffectivePhaseKey(), filters.level) end
         if view == "gearGuide" then self:RenderLevelingTab(true)
         elseif view == "upgrades" then self:RenderEndgamePage("planner", selection, filters, true)
         elseif view == "bisList" then self:RenderEndgamePage("phase", selection, filters, true) end
@@ -10859,7 +10962,7 @@ function UI:FinishGuideOpen()
     end
 end
 
-function UI:ShowGuideOpenNotice(message)
+function UI:ShowGuideOpenNotice(message, retry)
     if self:GetViewKey() ~= "gearGuide" then return end
     local notice = self.guideOpenNotice
     if not notice then
@@ -10880,6 +10983,7 @@ function UI:ShowGuideOpenNotice(message)
         self.guideOpenNotice = notice
     end
     notice.label:SetText(message)
+    notice.retry:SetShown(retry == true)
     notice:Show()
     self.frame:Show()
 end
@@ -10889,7 +10993,7 @@ function UI:ReportGearWorkFailure(message)
     if self.statusText then self.statusText:SetText("Gear could not be refreshed. Reopen the Guide to try again.") end
     if self.openingGuide then
         if self.hasRenderedContent then self:FinishGuideOpen()
-        else self:ShowGuideOpenNotice("Gear could not be refreshed. Try again.") end
+        else self:ShowGuideOpenNotice("Gear could not be refreshed. Try again.", true) end
     end
 end
 
@@ -10905,7 +11009,7 @@ end
 
 function UI:GuideOpenFailed(message)
     self:ResetGuidePublication()
-    self:ShowGuideOpenNotice("Couldn't open Gear Guide.")
+    self:ShowGuideOpenNotice("Couldn't open Gear Guide.", true)
     if geterrorhandler then geterrorhandler()(message) end
 end
 
@@ -11135,9 +11239,9 @@ function BigBiSList:InitUIEvents()
         registerEventSafe("PLAYER_INTERACTION_MANAGER_FRAME_HIDE")
     end
     self.UI.defenseSignature = self.UI:GetDefenseSignature()
-    frame:SetScript("OnEvent", function(_, event, interaction, success)
+    local function onEvent(_, event, interaction, success)
         if event == "ITEM_DATA_LOAD_RESULT" then
-            if success then self.UI:RetryItemStats(interaction) end
+            if success then self.UI:ObserveItemStats(interaction) end
             local pending = self.UI.pendingItemLoads and self.UI.pendingItemLoads[interaction]
             if success == false and pending then self.UI:FailItemPresentation(interaction, pending) end
             return
@@ -11206,6 +11310,12 @@ function BigBiSList:InitUIEvents()
             self:RefreshUI("ownership", event)
         end
         if self.isForever and self.ScheduleItemTooltipRefresh then self:ScheduleItemTooltipRefresh() end
+    end
+    frame:SetScript("OnEvent", function(...)
+        local start = debugprofilestop and debugprofilestop()
+        onEvent(...)
+        local _, event = ...
+        self.UI:RecordRuntimeEvent("ui/" .. event, start and debugprofilestop() - start)
     end)
     self.uiEventFrame = frame
 end

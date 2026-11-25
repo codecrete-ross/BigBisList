@@ -236,6 +236,7 @@ local function finishWork(job, state, result)
         local ok, failure = pcall(job.onFinished, job)
         if not ok then job.state, job.cancelled, job.error = "failed", true, failure end
     end
+    if addon.UI and addon.UI.CountPerformance then addon.UI:CountPerformance("work_" .. job.state) end
     if job.error and geterrorhandler then pcall(geterrorhandler(), job.error) end
 end
 
@@ -251,10 +252,13 @@ end
 local function runWorkSlice(self, job, start)
     if not workCurrent(job) then return end
     job.state = "running"
+    job.slices = (job.slices or 0) + 1
     job.started, job.steps = start, 0
     self.work = job
     local ok, result = coroutine.resume(job.thread, job.checkpoint)
     self.work = nil
+    if start then job.cpuMs = (job.cpuMs or 0) + debugprofilestop() - start end
+    if addon.UI and addon.UI.CountPerformance then addon.UI:CountPerformance("workSlices") end
     if not ok then
         finishWork(job, "failed", result)
     elseif coroutine.status(job.thread) == "dead" then
@@ -267,7 +271,8 @@ end
 
 function rating:QueueWork(priority, build, isCurrent, onReady, firstSlice, onFinished)
     local job = { priority = priority, thread = coroutine.create(build), isCurrent = isCurrent,
-        onReady = onReady, onFinished = onFinished, state = "queued" }
+        onReady = onReady, onFinished = onFinished, state = "queued", queuedAt = GetTime and GetTime() }
+    if addon.UI and addon.UI.CountPerformance then addon.UI:CountPerformance("workQueued") end
     function job:Cancel() finishWork(self, "cancelled") end
     job.checkpoint = function()
         job.steps = job.steps + 1
@@ -278,12 +283,19 @@ function rating:QueueWork(priority, build, isCurrent, onReady, firstSlice, onFin
     local queue = self.workQueue
     if firstSlice and not self.work then
         local start = debugprofilestop and debugprofilestop()
-        if not runWorkSlice(self, job, start) then return job end
+        local stats = addon.UI and addon.UI.performanceStats
+        local busy = start and stats and stats.timingFrame == (GetTime and GetTime()) and stats.frameTime >= 2
+        if not busy then
+            local pending = runWorkSlice(self, job, start)
+            if start and addon.UI and addon.UI.RecordAddonTime then addon.UI:RecordAddonTime("background", debugprofilestop() - start) end
+            if not pending then return job end
+        end
     end
     queue[#queue + 1] = job
     if self.workScheduled then return job end
     local function run()
-        self.workScheduled = nil
+        -- Keep the dispatcher reserved while callbacks enqueue more work.
+        -- Otherwise onReady can start another zero-delay dispatcher this frame.
         local start = debugprofilestop and debugprofilestop()
         for index = #queue, 1, -1 do
             if not workCurrent(queue[index]) then table.remove(queue, index) end
@@ -300,12 +312,15 @@ function rating:QueueWork(priority, build, isCurrent, onReady, firstSlice, onFin
         local current = not busy and first and table.remove(queue, first)
         if current then
             if runWorkSlice(self, current, start) then queue[#queue + 1] = current end
+        elseif busy and addon.UI and addon.UI.CountPerformance then
+            addon.UI:CountPerformance("workBudgetDeferrals")
         end
         if start and addon.UI and addon.UI.RecordAddonTime then addon.UI:RecordAddonTime("background", debugprofilestop() - start) end
-        if #queue > 0 and not self.workScheduled then
-            self.workScheduled = true
-            C_Timer.After(0, run)
-        end
+        if #queue > 0 then
+            -- A positive delay prevents a dispatcher that drains ready timers
+            -- from spinning while GetTime and the frame budget are unchanged.
+            C_Timer.After(0.001, run)
+        else self.workScheduled = nil end
     end
     self.workScheduled = true
     C_Timer.After(0, run)

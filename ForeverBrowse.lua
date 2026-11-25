@@ -94,7 +94,7 @@ function UI:RequestPackedReach(context, filters, prepare)
     if not player or player.class ~= context.class or player.level ~= context.level or not owned or owned.equippedOnly then return end
     local current = self.packedReach
     if current and current.context == context and current.filters == filters and current.owned == owned and current.questRevision == self.questRevision
-        and not current.error and not (current.job and current.job.cancelled) then return current.result end
+        and not current.error and (current.done or current.job and not current.job.cancelled) then return current.result end
     local questItems = (BigBiSListData.guide_index or {}).quests
     if self.questLogSignature == nil and self.QuestStateChanged then self:QuestStateChanged() end
     local prior = current and current.context == context and current.filters == filters and current.result
@@ -139,14 +139,14 @@ function UI:RequestPackedReach(context, filters, prepare)
         return self:GetWithinReach(rows) or {}
     end
     if prepare then
-        request.result = build(function() end)
+        request.result, request.done = build(function() end), true
         return request.result
     end
     request.job = rating:QueueWork(1, build, function()
-        return self.packedReach == request and self.frame and self.frame:IsShown() and self.currentFilterPayload == filters
+        return self.packedReach == request and self:IsWindowRequested() and self.currentFilterPayload == filters
             and self:GetViewKey() == "gearGuide"
     end, function(result)
-        request.job, request.result = nil, result
+        request.job, request.result, request.done = nil, result, true
         local function signature(groups)
             local values = {}
             for index, group in ipairs(groups or {}) do
@@ -172,7 +172,7 @@ function UI:BuildPackedGuideModel(context, filters, title, query, reach)
     local model = self:NewListRenderModel()
     model.packed, model.guideContext, model.guideFilters = true, context, filters
     local spans, marketSpans, empty = {}, {}, {}
-    local slots = query.previewSlots or query.slots
+    local slots = query.previewSlots or (query.done and query.slots or query.completedSlots) or {}
     model.guideSlots = slots
     self:AddListRenderEntry(model, {kind = "note", text = title, height = 22, tooltip = guideExplanation})
     if query.lookupReason then self:AddListRenderEntry(model, {kind = "note", text = query.lookupReason, height = 24}) end
@@ -182,6 +182,7 @@ function UI:BuildPackedGuideModel(context, filters, title, query, reach)
     local twoHand = mainHand and slots["Two Hand"]
     for _, slot in ipairs(addon.slotOrder) do
         local bucket = slots[slot]
+        local complete = query.done or query.completedSlots and query.completedSlots[slot] == bucket
         if bucket and #bucket.rows > 0 then
             if grouped then self:AddListSection(model, slot, "leveling", nil, slot) end
             local span = {key = slot, bucket = bucket, get = function(i) return bucket.rows[i] end}
@@ -189,14 +190,14 @@ function UI:BuildPackedGuideModel(context, filters, title, query, reach)
             if span.top then spans[slot] = span end
             model.activeSection = nil
             if grouped then self:AddListGap(model, 6) end
-            if bucket.comparisonDetail and query.done then
+            if bucket.comparisonDetail and complete then
                 self:AddListRenderEntry(model, {kind = "note", text = bucket.comparisonDetail, height = 22})
             end
         elseif bucket and not (bucket.market and #bucket.market.rows > 0)
             and not (mainHand and slot == "Two Hand")
             and not (mainHand and slot == "Main Hand" and twoHand
                 and (#twoHand.rows > 0 or (twoHand.market and #twoHand.market.rows > 0)))
-            and query.done and not query.search and not query.reference then
+            and complete and not query.search and not query.reference then
             local notice
             if bucket.comparisonDetail then notice = slot .. " · " .. bucket.comparisonDetail
             else
@@ -227,7 +228,9 @@ function UI:BuildPackedGuideModel(context, filters, title, query, reach)
         end
         model.activeSection = nil
     end
-    if model.rowCount == 0 and #empty == 0 then
+    if not query.done and not query.previewSlots and not query.reference then
+        self:AddListRenderEntry(model, {kind = "note", text = "Comparing remaining slots...", height = 22})
+    elseif model.rowCount == 0 and #empty == 0 then
         local message = query.comparisonDetail or "No obtainable gear matches these filters."
         self:AddListRenderEntry(model, {kind = "note", text = message, height = 22})
     end
@@ -1153,6 +1156,20 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare)
                     bucket.best = rating:GetGuideOwnedNames(personal, slot, level == player.level)
                 end
             end
+            if data then
+                query.completedSlots = query.completedSlots or {}
+                query.completedSlots[slot] = query.slots[slot]
+                query.completedCount = (query.completedCount or 0) + 1
+                local bucket = query.slots[slot]
+                if not prepare and not activity and not query.search and not query.reference and not query.first
+                    and (#bucket.rows > 0 or bucket.market and #bucket.market.rows > 0 or query.completedCount >= 3)
+                    and current() then
+                    -- Publish only finished buckets; the next bucket can still
+                    -- be collecting candidates when the refresh timer runs.
+                    query.first = true
+                    self:ScheduleRefresh(nil, "gear targets ready")
+                end
+            end
         end
         if activity then finishActivities(query, player, context, checkpoint) end
     end
@@ -1376,7 +1393,7 @@ function UI:ScheduleGuidePaint()
     if self.packedPaintPending then return end
     self.packedPaintPending = true
     if C_Timer and C_Timer.After then
-        C_Timer.After(0, function()
+        C_Timer.After(0.001, function()
             self.packedPaintPending = nil
             if self.guideStage then self:PaintGuidePage() end
         end)
@@ -1411,6 +1428,7 @@ end
 function UI:PaintGuideSlice()
     if self.publishingGuide or not (self:IsWindowRequested() or self.preparingLoginPage) then return end
     local page, display = self.guideStage, self.guideDisplay
+    self:CountPerformance("guidePaintSlices")
     if display and display.selected ~= self.selectedRowKey then
         display.selected = self.selectedRowKey
         for _, frame in ipairs(self.activeRenderFrames or {}) do
@@ -1424,10 +1442,12 @@ function UI:PaintGuideSlice()
     local height = page and viewportHeight(self, page.model) or scroll:GetHeight()
     local width = self:GetTableViewportWidth(self.contentListLayer)
     if display then anchorListLayer(self, display.offset - offset) end
-    if page and (page.nativeOffset ~= offset or page.width ~= width or page.height ~= height) then
+    local function moved(a, b) return math.abs(a - b) > 0.5 end
+    if page and (moved(page.nativeOffset, offset) or moved(page.width, width) or moved(page.height, height)) then
+        self:CountPerformance("guidePaintRestarts")
         return self:QueueGuidePage(page.model, false, page.scrollOnly)
     elseif not page then
-        if display and (display.offset ~= offset or display.width ~= width or display.height ~= height) then
+        if display and (moved(display.offset, offset) or moved(display.width, width) or moved(display.height, height)) then
             return self:QueueGuidePage(self.renderModel, false, true)
         end
         return
@@ -1476,7 +1496,7 @@ function UI:PaintGuideSlice()
         page.frames[page.index], page.index = frame, page.index + 1
     end
     if self.guideStage ~= page then return end
-    if scroll:GetVerticalScroll() ~= page.nativeOffset then
+    if moved(scroll:GetVerticalScroll(), page.nativeOffset) then
         self:QueueGuidePage(page.model, false, page.scrollOnly)
     elseif page.index > #page.entries then
         if self.openingGuide and self.ownershipCheck then
@@ -1556,7 +1576,7 @@ function UI:RenderPackedGuide(context, filters, title, prepare)
     if query.previewThread then return end
     local reach = not query.search and self:RequestPackedReach(context, filters, prepare)
     if prepare then return end
-    if not query.done and not query.previewSlots then return end
+    if not query.done and not query.previewSlots and not query.first then return end
     local existing = self.renderModel
     local request = self.packedReach
     if not query.search and query.done and existing and existing.packed and request and request.job

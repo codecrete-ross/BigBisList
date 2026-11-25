@@ -311,7 +311,13 @@ end
 function H.settle()
     -- Each visible tooltip can project up to 58 levels per spec.
     for pass = 1, 600 do
-        if not H.tick() then return end
+        if not H.tick() then
+            local nextFrameTimer = false
+            for _, timer in ipairs(H.timers) do
+                if timer.at <= H.now + 1/60 then nextFrameTimer = true; break end
+            end
+            if not nextFrameTimer then return end
+        end
         -- Each active pass is a new rendered frame. Keeping GetTime frozen
         -- would starve work correctly deferred after a spent frame budget.
         H.now = H.now + 1/60

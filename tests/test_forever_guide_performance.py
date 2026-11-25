@@ -57,6 +57,97 @@ H.now = H.now + 1/60; H.tick()
 assert(ran, "Background work did not resume on the next frame")
 ''')
 
+    def test_guide_paint_waits_without_polling_the_same_frame(self):
+        self.lua_run(r'''
+ui:Open(); H.settle()
+local calls, after = 0, C_Timer.After
+C_Timer.After = function(delay, callback)
+    after(delay, function() calls = calls + 1; callback() end)
+end
+local stats = ui:GetPerformanceStats()
+stats.timingFrame, stats.frameTime = H.now, 2
+ui:QueueGuidePage(ui.renderModel, true)
+assert(ui.guideStage)
+for i = 1, 100 do H.tick() end
+assert(calls <= 1, 'Painting polled the exhausted frame '..calls..' times')
+H.settle()
+assert(not ui.guideStage and ui.guideDisplay)
+''')
+
+    def test_subpixel_native_layout_changes_do_not_restart_staged_rows(self):
+        self.lua_run(r'''
+ui:Open(); H.settle()
+local width, reads = ui:GetTableViewportWidth(ui.contentListLayer), 0
+function ui:GetTableViewportWidth()
+    reads = reads + 1
+    return width + (reads % 2) * 0.00006103515625
+end
+local stats = ui:GetPerformanceStats()
+stats.timingFrame, stats.frameTime = H.now, 2
+local before = stats.guidePaintRestarts or 0
+ui:QueueGuidePage(ui.renderModel, true)
+H.settle()
+assert(not ui.guideStage and ui.guideDisplay and #ui.activeRenderFrames > 0)
+assert((stats.guidePaintRestarts or 0) == before, 'Subpixel rounding restarted the page')
+''')
+
+    def test_guide_login_does_not_precompute_the_my_gear_workspace(self):
+        self.lua_run(r'''
+function ui:PrepareGearAdvice() error('Computed the unopened My Gear workspace') end
+assert(ui:PrepareRememberedWorkspace())
+ui:Open(); H.settle()
+assert(ui.renderModel.targetQuery.done and #ui.activeRenderFrames > 0)
+''')
+
+    def test_cancelled_within_reach_query_restarts_when_the_guide_reopens(self):
+        self.lua_run(r'''
+ui:CreateMainFrame(true)
+local filters = ui:BuildFilterPayload()
+local context = rating:GetGuideContext('Paladin', 'Retribution', 'LEVELING', level, filters.race, filters.faction)
+ui:RequestPackedReach(context, filters)
+local cancelled = assert(ui.packedReach)
+H.settle()
+assert(not cancelled.job and not cancelled.done)
+ui.frame:Show()
+ui:RequestPackedReach(context, filters)
+local restarted = ui.packedReach
+assert(restarted ~= cancelled and restarted.job, 'A cleared handle was mistaken for a completed query')
+H.settle()
+assert(restarted.done and not restarted.job)
+''')
+
+    def test_cold_guide_publishes_finished_slots_before_the_last_comparison(self):
+        self.lua_run(r'''
+local comparingLaterSlot = false
+local compare = rating.GetGuideTargetVerdict
+function rating:GetGuideTargetVerdict(row, ...)
+    if row.slot ~= 'Head' then
+        local checkpoint = self:GetWorkCheckpoint()
+        if checkpoint and not comparingLaterSlot then
+            comparingLaterSlot = true
+            for i = 1, 2560 do checkpoint() end
+        end
+    end
+    return compare(self, row, ...)
+end
+ui:Open()
+local first
+for frame = 1, 600 do
+    H.now=H.now+1/60; H.tick()
+    if ui.guideDisplay and ui.renderModel.targetQuery and not ui.renderModel.targetQuery.done then first=ui.renderModel; break end
+end
+assert(first and #ui.activeRenderFrames > 0, 'Cold Guide waited for every slot before publishing')
+assert(not ui.openingGuide and ui.frame:IsVisible())
+local loading = false
+for _, entry in ipairs(first.entries) do
+    if entry.text == 'Comparing remaining slots...' then loading = true end
+end
+assert(loading)
+H.settle()
+assert(ui.renderModel.targetQuery.done and not ui.openingGuide)
+assert(not ui.updateGuideButton:IsVisible(), 'Completing initial slots required a manual update')
+''')
+
     def test_real_open_controls_keep_the_request_through_equipment_invalidation(self):
         setup = SETUP[:SETUP.index('local ui = H.load')]
         for control in ("slash", "minimap"):
@@ -111,10 +202,13 @@ assert(ui.openingGuide == request, "A repeated click canceled the request")
 -- budget. This synthetic clock checks progress; the timing replay uses os.clock.
 for _ = 1, 600 do
     tick()
-    if ui.guideDisplay and not ui.openingGuide then break end
+    if ui.guideDisplay and not ui.openingGuide and ui.renderModel.targetQuery.done then break end
 end
+H.settle()
 assert(ui.frame:IsShown() and not ui.openingGuide and ui.renderModel.targetQuery.done)
-assert(#snapshots == 1 and snapshots[1] == worn, "Published obsolete gear or prepared twice")
+assert(#snapshots > 0 and #snapshots <= 2, "Repeated initial Guide publication")
+for _, snapshot in ipairs(snapshots) do assert(snapshot == worn, "Published obsolete gear") end
+local publications = #snapshots
 for _, row in ipairs(ui.activeRenderFrames) do
     if row.boundData and row.iconButton and row.iconButton:IsVisible() then
         row.iconButton:Click()
@@ -123,7 +217,7 @@ for _, row in ipairs(ui.activeRenderFrames) do
         H.fireEvent("PLAYER_EQUIPMENT_CHANGED", 1)
         H.fireEvent("BAG_UPDATE_DELAYED")
         for _ = 1, 15 do tick() end
-        assert(#snapshots == 1 and ui.selectedItemData == selected, "Duplicate events repainted the page")
+        assert(#snapshots == publications and ui.selectedItemData == selected, "Duplicate events repainted the page")
         break
     end
 end
@@ -156,7 +250,8 @@ if failure == "closed" then
 end
 for _ = 1, 4 do tick() end
 local notice = assert(ui.guideOpenNotice)
-assert(notice:IsVisible() and ui.frame:IsShown() and notice.retry:IsVisible())
+assert(notice:IsVisible() and ui.frame:IsShown())
+assert(notice.retry:IsVisible() == (failure == "error"), "Normal loading must not offer a retry")
 assert(notice.retry.label:GetText() == "Retry Gear Guide")
 assert(ui.settingsButton:IsVisible())
 if failure == "error" then
@@ -165,12 +260,14 @@ if failure == "error" then
     table.remove(H.errors)
 end
 ui.RenderPackedGuide = render
-notice.retry:Click()
+if failure == "error" then notice.retry:Click() else ui:ScheduleRefresh(nil, "delayed data ready") end
 for _ = 1, 300 do
     tick()
     if ui.guideDisplay and not ui.openingGuide then break end
 end
 assert(ui.frame:IsShown() and not ui.openingGuide and not notice:IsVisible())
+assert(#ui.activeRenderFrames > 0)
+H.settle()
 assert(ui.renderModel.targetQuery.done and #ui.activeRenderFrames > 0)
 ''')
 

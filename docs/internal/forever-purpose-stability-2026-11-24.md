@@ -232,3 +232,150 @@ remains paused. No public tag or release was created.
 stable Guide contents, styled item rows, rarity-tier recommendation colors,
 readable expanded tooltips, equipment/bag/bank updates, and no stationary-hover
 flashing in Forever. Offline timing and UI replays do not substitute for this.
+
+## Failed live run and follow-up candidate
+
+The user rejected the installed candidate: the Guide remained empty, the game
+stuttered even after closing it, BugSack showed no new error, and the native menu
+tooltip attributed about 80% addon CPU usage to Big BiS List. That percentage is
+the user's client display reading, not an independently measured percentage of
+machine CPU. The latest saved comparison identifies client build 71091. The user
+disabled the addon during a dungeon. Live acceptance has **failed for the prior
+artifact** and remains pending for any replacement; no game automation was used.
+
+The Retry button was also shown during normal preparation after 50 ms. It did
+not prove that an error had occurred. The follow-up shows it only for an actual
+reported failure, preserving its recovery action.
+
+Two new negative controls reproduced unbounded same-frame polling. With a spent
+frame budget and a dispatcher draining ready timers, the worker and Guide paint
+loops each executed 100 callbacks without allowing time to advance. Continuation
+timers now have a positive delay, the worker retains its dispatcher reservation
+through completion callbacks, immediate work slices respect the shared budget,
+and repeated UI refreshes wait for a new frame. Tiny native layout rounding
+differences now use the same half-pixel tolerance as the surrounding layout,
+instead of discarding prepared rows. These are reproduced defects; they are not
+proof that the live client's timer behavior caused all the reported stuttering.
+
+Logout/reload now saves one bounded `runtimeDiagnostics` snapshot under the
+existing character database. It records event counts and times, worker counts
+and outstanding job summaries, item readiness totals, and Guide publication
+state. There is no periodic sampling loop or growing trace. This supplies
+evidence for silent failures when BugSack has nothing to report.
+
+A private offline replay reconstructs the saved level-56 Protection loadout,
+including carried gear and the recorded bank, and exercises native item-fact
+callbacks and the Baganator widget contract. It settles with the Guide open and
+closed over 1,800 simulated frames; it does **not** reproduce the sustained live
+CPU load. The earlier replay measured about 0.85 seconds of synchronous startup
+preparation; supplying the recorded observed item facts raised that to about
+1.1 seconds. Previous first-viewport figures measured opening **after** this
+work and must not be presented as total first-load times. The candidate removes
+precomputation of My Gear advice when another workspace is remembered. Startup
+preparation itself remains synchronous; its cost is reported separately.
+
+Private saved-variable copies and exploratory replay scripts remain ignored
+under `build/live-stutter-2026-11-24`; they are not packaged or committed. The
+replacement's verification and installation evidence follows below. Do not infer
+live acceptance from the offline passes.
+
+### Native completion loop and cold publication
+
+The decisive additional reproduction models the native listener firing an item
+callback before the addon receives the same `ITEM_DATA_LOAD_RESULT` event.
+[Blizzard's callback implementation](https://raw.githubusercontent.com/Gethe/wow-ui-source/live/Interface/AddOns/Blizzard_ObjectAPI/Mainline/AsyncCallbackSystem.lua)
+requests item data when registering a callback and dispatches callbacks from
+that event. Our successful-event handler called `RetryItemStats`, which registered
+another request after the callback had cleared its pending handle. The replay
+produced **121 requests and 120 callbacks in 120 frames, with zero errors**, for
+one already-readable item. This is a feedback loop missing from the earlier
+fixtures, which invoked callbacks without their corresponding native event.
+
+Successful events now inspect the available facts without requesting the item
+again. Missing facts do not restart exhausted retries. A later event carrying
+readable stats can still update comparisons; failed metadata requests can consume
+the newly available presentation through the same completion function. The
+regression now performs one request and one callback. Both callback orders,
+synchronous and delayed delivery, permanent missing stats, and later recovery
+are covered.
+
+Cold-item replay also exposed a long first-page delay after this loop was fixed:
+the Guide withheld every row until all slots finished. It first published at
+frame 1,530 (25.5 seconds at the replay's simulated 60 Hz). The Guide now publishes
+finished slot buckets while the remaining comparisons continue, explicitly
+labeling that state. Unfinished buckets are never rendered. The first viewport
+in the same saved-character scenario appeared at frame 171 (2.85 simulated
+seconds); the complete comparison still takes longer in background. These frame
+counts are offline measurements, not native-client timing guarantees.
+
+The within-reach query also now distinguishes completion from a cleared worker
+handle. Closing and reopening can restart cancelled work, including a completed
+query whose legitimate result is empty. A failing-before/passing-after replay
+covers that lifecycle independently of the item-event loop.
+
+### Follow-up verification
+
+The final combined run executed **139 tests in 276.700 seconds**, with no failures
+or skipped Lua coverage. It covers recovery, Guide performance, tooltips,
+acquisition highlights, render transactions, owned inventory, gear workflows,
+and layout regressions. Lua 5.1 also compiled all 22 manifest source files.
+
+The preceding combined attempt is retained in
+`build/live-stutter-2026-11-24/final-candidate-tests-attempt1.log`: five subcases
+failed because they asserted that the first visible viewport had already finished
+every slot. The revised assertions allow at most an initial and completed page,
+verify the current equipped identity on **every** publication, await completion,
+and still reject duplicate-event redraws. The three focused tests passed before
+the final combined run. No runtime failure was erased by simply rerunning it.
+
+All nine class indexes and the catalog were regenerated. Comparing their bodies
+with the prior commit confirmed that scoring values and item data were unchanged;
+only generated input signatures and their guards changed. Both Guide-index
+freshness and `generate_lua.py --flavor forever --check` passed.
+
+Timing evidence, with startup separated from opening an already-prepared page:
+
+- The final saved-character cold replay loaded files in 1,204 ms and prepared the
+  remembered workspace in 907 ms. Its first viewport contained an item result
+  at frame 173 (2.88 simulated seconds after opening). All 56 item results were
+  published at frame 1,411 (23.52 simulated seconds). Four cold items produced
+  four completion callbacks/events. All workers drained, with no errors; the
+  final 600 frames added zero native reads, callbacks, refreshes, or bag redraws.
+- A second instrumented cold replay measured every harness frame: its maximum
+  was 7 ms, at frame 105. It first published at frame 168 and completed at frame
+  1,532. This exceeds the 4 ms interaction target if attributed wholly to the
+  addon, although the whole-harness measurement includes simulated native APIs.
+  Preserve this result; the narrower interaction passes below do not erase it.
+- The supported-build Protection Guide replay measured 1,175 ms for file load
+  and 1,342 ms for login preparation. After preparation, the first viewport was
+  on frame one, with a 1 ms measured addon-frame peak, 3 ms route click, and no
+  full-ranking request on hover. The Protection My Gear replay measured a 4 ms
+  first viewport and 3 ms peak interaction. Both asserted their existing timing
+  and identity contracts successfully.
+
+The finite cold comparison cost and synchronous startup preparation remain
+limitations. These results establish bounded offline progress and idle behavior;
+they do not establish native-client frame times or resolve the user's live CPU
+reading without a new client run. The replacement remains a local prerelease.
+
+The rebuilt archive contains 25 entries and passed CRC, exact entry-list,
+per-file source equality, and runtime artifact-digest checks:
+
+- Archive: `dist/BigBiSList-0.15.0-forever-prerelease.zip` (48,200,483 bytes).
+- Archive SHA-256: `444d0e3e0b843e34044d8988caea2bac0e028596cde4795b0ad303b2f45c166b`.
+- Runtime artifact digest: `333a922e7cb8ae3f7f339e7abbc76f1b3f4324154317fa9b8a5e9b10ea5d5b85`.
+
+The prior archive is retained in the ignored evidence directory. The replacement
+has not been tagged or publicly released. A new clean-commit `-FullData` release
+gate remains required before tagging; it was not substituted with these focused
+checks. Anniversary data generation, source review, and coverage remain paused.
+
+The official `scripts/deploy.ps1 -Flavor forever -Prerelease -NoClean` run then
+passed its strict scoring audit, reviewed leveling exception (3,448 uncovered
+combinations), complete Pre-Raid coverage for 28 specs, generated-data check,
+and Lua compile preflight. It copied and hash-verified 25 entries to
+`G:/Battle.net Games/World of Warcraft/_forever_/Interface/AddOns/BigBiSList`.
+An independent post-install check verified exact source equality for every
+entry and the artifact digest above. Saved settings and bank history were not
+changed. The addon remains under the user's control for re-enabling and live
+acceptance after the dungeon; no game operation was automated.

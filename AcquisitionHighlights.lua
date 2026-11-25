@@ -1309,7 +1309,7 @@ function highlights:Initialize()
         "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "GET_ITEM_INFO_RECEIVED", "PLAYER_REGEN_ENABLED" }) do
         pcall(frame.RegisterEvent, frame, event)
     end
-    frame:SetScript("OnEvent", function(_, event, id)
+    local function onEvent(_, event, id)
         if event == "ADDON_LOADED" or event == "PLAYER_ENTERING_WORLD" then
             hookPanels()
         elseif event == "QUEST_ITEM_UPDATE" or event == "QUEST_FINISHED" then
@@ -1341,6 +1341,12 @@ function highlights:Initialize()
             self:InvalidateStorage()
         end
         self:ScheduleRefresh()
+    end
+    frame:SetScript("OnEvent", function(...)
+        local start = debugprofilestop and debugprofilestop()
+        onEvent(...)
+        local _, event = ...
+        ui:RecordRuntimeEvent("highlights/" .. event, start and debugprofilestop() - start)
     end)
     hookPanels()
     self:ScheduleRefresh()
