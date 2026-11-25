@@ -217,6 +217,9 @@ function rating:GetGearSnapshotKey(owned)
 end
 
 function rating:GetWorkCheckpoint()
+    -- UI commits run inside protected callbacks on Lua 5.1. All yielding data
+    -- preparation must finish outside that C boundary.
+    if addon.UI and (addon.UI.refreshInProgress or addon.UI.guidePainting) then return end
     if self.work and coroutine.running() == self.work.thread then return self.work.checkpoint end
     if self.guideWorker and coroutine.running() == self.guideWorker then return self.guideCheckpoint end
     if self.opportunityWorker and coroutine.running() == self.opportunityWorker then return self.opportunityCheckpoint end
@@ -254,77 +257,152 @@ local function runWorkSlice(self, job, start)
     job.state = "running"
     job.slices = (job.slices or 0) + 1
     job.started, job.steps = start, 0
+    if start then
+        job.deadline = start + math.min(0.5, math.max(0, self:GetFrameBudget() - self:GetFrameSpent()))
+    end
     self.work = job
     local ok, result = coroutine.resume(job.thread, job.checkpoint)
     self.work = nil
-    if start then job.cpuMs = (job.cpuMs or 0) + debugprofilestop() - start end
+    if start then
+        local duration = debugprofilestop() - start
+        job.cpuMs = (job.cpuMs or 0) + duration
+        job.maxSliceMs = math.max(job.maxSliceMs or 0, duration)
+    end
     if addon.UI and addon.UI.CountPerformance then addon.UI:CountPerformance("workSlices") end
     if not ok then
         finishWork(job, "failed", result)
     elseif coroutine.status(job.thread) == "dead" then
         if workCurrent(job) then finishWork(job, "completed", result) end
     elseif workCurrent(job) then
+        local now = GetTime and GetTime()
+        if job.progress ~= job.lastProgress or not job.progressAt then
+            job.lastProgress, job.progressAt = job.progress, now
+        elseif now and now - job.progressAt >= 5 then
+            finishWork(job, "failed", "Preparation stopped making progress")
+            return
+        end
         job.state = "queued"
         return true
     end
 end
 
+-- One active dispatcher; timers only handle external retries and debounce.
+function rating:GetFrameBudget()
+    if InCombatLockdown and InCombatLockdown() then return 0.5 end
+    return addon.UI and addon.UI:IsWindowRequested() and 2 or 0.5
+end
+
+function rating:GetFrameSpent()
+    local stats = addon.UI and addon.UI.performanceStats
+    local spent = stats and stats.timingFrame == (GetTime and GetTime()) and stats.frameTime or 0
+    return spent + (self.dispatchStarted and debugprofilestop() - self.dispatchStarted or 0)
+end
+
+function rating:HasFrameBudget()
+    return self:GetFrameSpent() < self:GetFrameBudget()
+end
+
+function rating:DispatchWork()
+    local frame = GetTime and GetTime()
+    if self.dispatchedFrame == frame then return end
+    self.dispatchedFrame = frame
+    local mayStart = self:HasFrameBudget()
+    self.dispatchStarted, self.dispatching = debugprofilestop and debugprofilestop(), true
+    local queue, resumes = self.workQueue, 0
+    -- Even an expensive native currentness check or coarse clock must permit
+    -- one bounded step on an otherwise unused frame. Its overrun is recorded.
+    while #queue > 0 and resumes < 8 and (resumes == 0 and mayStart or self:HasFrameBudget()) do
+        local first, best
+        for index = #queue, 1, -1 do
+            if not workCurrent(queue[index]) then table.remove(queue, index) end
+        end
+        for index, job in ipairs(queue) do
+            local age = frame and (frame - (job.lastRun or job.queuedAt or frame)) or 0
+            local order = job.priority - age * 2
+            if job.notBeforeFrame ~= frame and (not best or order < best) then first, best = index, order end
+        end
+        if not first then break end
+        local job = table.remove(queue, first)
+        local start = debugprofilestop and debugprofilestop()
+        job.lastRun = frame
+        local pending = runWorkSlice(self, job, start)
+        if pending then queue[#queue + 1] = job end
+        resumes = resumes + 1
+    end
+    local duration = self.dispatchStarted and debugprofilestop() - self.dispatchStarted
+    self.dispatchStarted, self.dispatching = nil, nil
+    if duration and addon.UI then addon.UI:RecordAddonTime("dispatcher", duration) end
+    if #queue == 0 then
+        self.workScheduled = nil
+        self.workFrame:SetScript("OnUpdate", nil)
+        self.workFrame:Hide()
+    end
+end
+
 function rating:QueueWork(priority, build, isCurrent, onReady, firstSlice, onFinished)
-    local job = { priority = priority, thread = coroutine.create(build), isCurrent = isCurrent,
-        onReady = onReady, onFinished = onFinished, state = "queued", queuedAt = GetTime and GetTime() }
+    local job = {priority = priority, thread = coroutine.create(build), isCurrent = isCurrent,
+        onReady = onReady, onFinished = onFinished, state = "queued", queuedAt = GetTime and GetTime()}
     if addon.UI and addon.UI.CountPerformance then addon.UI:CountPerformance("workQueued") end
     function job:Cancel() finishWork(self, "cancelled") end
     job.checkpoint = function()
         job.steps = job.steps + 1
+        job.progress = (job.progress or 0) + 1
         if job.steps >= (job.started and 4096 or 128)
-            or (job.started and debugprofilestop() >= job.started + 1) then coroutine.yield() end
+            or (job.started and debugprofilestop() >= job.deadline) then coroutine.yield() end
     end
     self.workQueue = self.workQueue or {}
-    local queue = self.workQueue
-    if firstSlice and not self.work then
-        local start = debugprofilestop and debugprofilestop()
-        local stats = addon.UI and addon.UI.performanceStats
-        local busy = start and stats and stats.timingFrame == (GetTime and GetTime()) and stats.frameTime >= 2
-        if not busy then
-            local pending = runWorkSlice(self, job, start)
-            if start and addon.UI and addon.UI.RecordAddonTime then addon.UI:RecordAddonTime("background", debugprofilestop() - start) end
-            if not pending then return job end
-        end
-    end
-    queue[#queue + 1] = job
-    if self.workScheduled then return job end
-    local function run()
-        -- Keep the dispatcher reserved while callbacks enqueue more work.
-        -- Otherwise onReady can start another zero-delay dispatcher this frame.
-        local start = debugprofilestop and debugprofilestop()
-        for index = #queue, 1, -1 do
-            if not workCurrent(queue[index]) then table.remove(queue, index) end
-        end
-        local first
-        for index, nextJob in ipairs(queue) do
-            if not first or nextJob.priority < queue[first].priority then first = index end
-        end
-        local stats = addon.UI and addon.UI.performanceStats
-        local frame = GetTime and GetTime()
-        -- A second timer callback in the same frame has no new time budget.
-        -- Resume once GetTime advances instead of bypassing the deferral.
-        local busy = start and stats and stats.timingFrame == frame and stats.frameTime >= 2
-        local current = not busy and first and table.remove(queue, first)
-        if current then
-            if runWorkSlice(self, current, start) then queue[#queue + 1] = current end
-        elseif busy and addon.UI and addon.UI.CountPerformance then
-            addon.UI:CountPerformance("workBudgetDeferrals")
-        end
-        if start and addon.UI and addon.UI.RecordAddonTime then addon.UI:RecordAddonTime("background", debugprofilestop() - start) end
-        if #queue > 0 then
-            -- A positive delay prevents a dispatcher that drains ready timers
-            -- from spinning while GetTime and the frame budget are unchanged.
-            C_Timer.After(0.001, run)
-        else self.workScheduled = nil end
-    end
+    self.workQueue[#self.workQueue + 1] = job
+    if not self.workFrame then self.workFrame = CreateFrame("Frame") end
     self.workScheduled = true
-    C_Timer.After(0, run)
+    self.workFrame:SetScript("OnUpdate", function() self:DispatchWork() end)
+    self.workFrame:Show()
     return job
+end
+
+-- All prepared views share progress, publication checks and terminal cleanup.
+-- Waiting requests retain qualified content and resume through item-data events.
+function rating:StartPreparation(request, signature, build, current, ready, priority)
+    request.signature, request.state, request.progress, request.error = signature, "queued", 0, nil
+    request.lastValid = request.result or request.lastValid
+    local job
+    job = self:QueueWork(priority or 2, function(checkpoint)
+        request.state = "running"
+        return build(function()
+            request.progress = request.progress + 1
+            checkpoint()
+        end, request)
+    end, function() return request.job == job and current() end, function(result)
+        request.result, request.state = result, "ready"
+        if ready then ready(result, request) end
+        request.lastValid = request.result or request.lastValid
+        for id in pairs(request.waitingFor or {}) do
+            local state = addon.UI and addon.UI.statLoadStates and addon.UI.statLoadStates[id]
+            if not state or not (state.ready or state.exhausted) then request.state = "waiting"; break end
+        end
+    end, false, function(job)
+        if request.job == job then request.job = nil end
+        if job.state == "failed" or job.state == "cancelled" then
+            request.state, request.error = job.state, job.error
+            if job.state == "failed" and addon.UI then
+                addon.UI:ReportGearWorkFailure(job.error)
+                addon.UI:ScheduleRefresh(nil, "preparation failed")
+            end
+        end
+    end)
+    request.job = job
+    return job
+end
+
+-- Prepared requests are tied to immutable inputs, not window visibility.
+function rating:RequestPreparation(owner, key, build, current, ready, priority)
+    owner.preparations = owner.preparations or {}
+    local request = owner.preparations[key]
+    if request and request.state ~= "cancelled" then return request end
+    request = {lastValid = request and request.lastValid}
+    owner.preparations[key] = request
+    self:StartPreparation(request, owner.signature or key, build,
+        function() return owner.preparations[key] == request and current() end, ready, priority)
+    return request
 end
 
 function rating:SortInWork(values, less, checkpoint)
@@ -1193,6 +1271,34 @@ end
 function rating:ReferenceLoadout(context, gear, roleOnly, includeBreakdown)
     local scorer = addon.ForeverScoring
     if not (scorer and scorer.ReferenceItem) then return nil end
+    -- Tank role weights are identical to their full purpose weights. Reuse the
+    -- same evaluation for contribution grading instead of scoring it twice.
+    if roleOnly and isTank(context) then roleOnly = nil end
+    local memo, memoKey
+    if not includeBreakdown then
+        local observed = context.catalog and context.catalog.observedVersion or 0
+        memo = context.loadoutMemo
+        if not memo or memo.context ~= context or memo.revision ~= scorer.revision or memo.observed ~= observed or memo.serial >= 1024 then
+            memo = {context = context, revision = scorer.revision, observed = observed, values = {}, order = {}, next = 1, pieces = {}, serial = 0}
+            context.loadoutMemo = memo
+        end
+        local pieces = {roleOnly and "role" or "full"}
+        for _, definition in ipairs(addon:GetEquipmentSlotDefinitions()) do
+            local instance = gear[definition.key]
+            local identity = 0
+            if instance and instance.facts then
+                local variants = memo.pieces[instance.facts]
+                if not variants then variants = {}; memo.pieces[instance.facts] = variants end
+                local link = instance.item_link or ""
+                identity = variants[link]
+                if not identity then memo.serial = memo.serial + 1; identity = memo.serial; variants[link] = identity end
+            end
+            pieces[#pieces + 1] = identity
+        end
+        memoKey = table.concat(pieces, "\031")
+        local known = memo.values[memoKey]
+        if known then return known[1], known[2], known[3] end
+    end
     local loadout, uncertain = scoringLoadout(scorer, gear)
     local active = context.activeBuild
     local operations = active and active.profile.operations or {}
@@ -1201,6 +1307,12 @@ function rating:ReferenceLoadout(context, gear, roleOnly, includeBreakdown)
         ranks, context.referenceScenario, context.raceId, context.level, includeBreakdown)
     for position, item in pairs(loadout) do
         uncertain[position] = uncertain[position] or scorer:HasUnresolvedEffects(item, applied and applied[position])
+    end
+    if memo then
+        local prior = memo.order[memo.next]
+        if prior then memo.values[prior] = nil end
+        memo.order[memo.next], memo.next = memoKey, memo.next % 256 + 1
+        memo.values[memoKey] = {total, uncertain, loadout}
     end
     return total, uncertain, loadout, breakdown
 end
@@ -1278,7 +1390,19 @@ local function qualifyShieldBlock(result)
     local unblocked = copy(scenario)
     unblocked.no_blocks = true
     local score = comparisonScore(trace, unblocked)
-    local withoutBlocks = score(after) - score(before)
+    local context = trace.context
+    local revision = addon.ForeverScoring.revision
+    local cache = context.unblockedBaselines
+    if not cache or cache.revision ~= revision then
+        cache = {revision = revision, values = setmetatable({}, {__mode = "k"})}
+        context.unblockedBaselines = cache
+    end
+    local baseline = cache.values[trace.before]
+    if not baseline or baseline.active ~= trace.active then
+        baseline = {active = trace.active, value = score(before)}
+        cache.values[trace.before] = baseline
+    end
+    local withoutBlocks = score(after) - baseline.value
     -- Compare the usual number of blockable attacks with none and twice as many.
     -- The second case represents taking swings from multiple melee enemies.
     local moreBlocks = result.delta + (result.delta - withoutBlocks)
@@ -1442,6 +1566,10 @@ local function explainedSwap(swap)
 end
 
 function rating:GetSwapExplanation(swap, readyOnly)
+    local evaluated = swap and (swap.forecast or swap)
+    if evaluated and evaluated.purposes and not readyOnly then
+        for _, purpose in ipairs(evaluated.purposes) do self:GetSwapExplanation(purpose.result) end
+    end
     local result = explainedSwap(swap)
     local trace = result and result.comparisonTrace
     if not trace or not finite(result.delta) then return end
@@ -1503,6 +1631,12 @@ function rating:GetSwapExplanation(swap, readyOnly)
 end
 
 function rating:SwapExplanationPending(swap, effects)
+    local evaluated = swap and (swap.forecast or swap)
+    if evaluated and evaluated.purposes then
+        for _, purpose in ipairs(evaluated.purposes) do
+            if self:SwapExplanationPending(purpose.result, effects) then return true end
+        end
+    end
     local result = explainedSwap(swap)
     local trace = result and result.comparisonTrace
     if not trace or not finite(result.delta) then return end
@@ -1533,6 +1667,7 @@ function rating:WithCharacterBuild(context, live)
     local recorded = context.ownedBuild
     if recorded and recorded.activeBuild == active then return recorded end
     local derived = copy(context)
+    derived.loadoutMemo, derived.unblockedBaselines = nil, nil
     derived.activeBuild, derived.weights = active, active.weights
     derived.referenceScenario, derived.raceId = active.scenario, active.race
     derived.ownedLoadouts, derived.lastTooltip, derived.ownedBuild, derived.purposeContexts = {}, nil, nil, nil
@@ -1602,7 +1737,7 @@ function rating:EffectComparisonLines(result, readyOnly)
                 local rate = estimate.per_minute
                 lines[#lines + 1] = effectRateText(rule, estimate)
                 if rule.kind == "damage" and estimate.damage_factor and weights.proc_dps then
-                    lines[#lines + 1] = string.format("%.2f expected DPS × %g points/DPS", rule.amount * rate * estimate.damage_factor / 60, weights.proc_dps)
+                    lines[#lines + 1] = string.format("%.2f expected DPS x %g points/DPS", rule.amount * rate * estimate.damage_factor / 60, weights.proc_dps)
                 end
                 if #item.effect_rules > 1 then
                     local reduced = copy(item)
@@ -3177,8 +3312,7 @@ local function singlePurposeSwap(context, group, candidate, quantity, held)
         if (previous and previous.state == "bank") or (other and other.state == "bank") then result.bank = true end
         if group.weapons and previous then
             result.weaponSetup = result.weaponSetup or {}
-            result.weaponSetup[#result.weaponSetup + 1] = {name = referenceItem(previous, definition.label).name,
-                slot = baseline[index].slot, state = previous.state}
+            result.weaponSetup[#result.weaponSetup + 1] = referenceItem(previous, definition.label)
         end
         if previous and not groupHas(best, previous) then
             retained[definition.key] = nil
@@ -3246,6 +3380,7 @@ function rating:GetPurposeContexts(context)
         end
         if weights then
             local derived = copy(context)
+            derived.loadoutMemo, derived.unblockedBaselines = nil, nil
             derived.purpose, derived.weights = purpose, weights
             derived.ownedLoadouts, derived.opportunities, derived.pools = {}, {}, {}
             derived.heldComparisons, derived.liveLevelingSwaps, derived.tooltipLookahead = nil, nil, nil
@@ -3691,6 +3826,11 @@ function rating:GetRowItem(row)
 end
 
 -- Activity totals compare an additional copy with the best legal gear already owned.
+function rating:GetOwnedOpportunityKey(item, link, missing)
+    local identity = exactLinkKey(self, item.id, link or item.variant_link or ("item:" .. item.id)) or item.key
+    return identity .. "\031" .. (missing or "")
+end
+
 function rating:GetOwnedOpportunity(context, item, link, live)
     if not context or not item or not item.level then return nil, "unavailable" end
     if item.level > context.level then return nil, "blocked" end
@@ -3700,8 +3840,7 @@ function rating:GetOwnedOpportunity(context, item, link, live)
     local revision = addon.ForeverScoring and addon.ForeverScoring.revision
     if build.opportunityRevision ~= revision then build.opportunities, build.opportunityRevision = nil, revision end
     build.opportunities = build.opportunities or {}
-    local identity = exactLinkKey(self, item.id, link or item.variant_link or ("item:" .. item.id)) or item.key
-    local key = identity .. "\031" .. (missing or "")
+    local key = self:GetOwnedOpportunityKey(item, link, missing)
     local result = build.opportunities[key]
     if not result then
         result = self.ReadSavedOpportunity and self:ReadSavedOpportunity(build, item, key, missing)

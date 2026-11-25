@@ -359,7 +359,7 @@ class AddonUIStaticTests(unittest.TestCase):
             self.assertIn(token, data_index)
 
         for token in [
-            "function UI:RenderLevelingTab()",
+            "function UI:RenderLevelingTab(",
             "BigBiSList:GetLevelingRows(selection.class, selection.spec, level, filters)",
             '{ "Upgrades", "By Slot", "Equipped", "Enhance", "Wishlist" }',
             'local LEVELING_TAB_NAMES = { "Gear Guide", "Equipped", "Wishlist" }',
@@ -382,7 +382,9 @@ class AddonUIStaticTests(unittest.TestCase):
         body = ui.split("function UI:RenderWishlistTab()", 1)[1].split("function UI:CreateSettingToggle", 1)[0]
         for token in [
             "BigBiSList:GetWishlistRows(wishlist, selection.class, selection.spec, selection.phase, filters)",
-            'self:RenderGroupedRows(rows, "wishlist", self:GetViewState().groupBy or "none", "Wishlist")',
+            'self:RequestViewQuery("wishlist", function()',
+            'self:BuildGroupedModel(rows, "wishlist", self:GetViewState().groupBy or "none", "Wishlist")',
+            'self:RenderListModel(model)',
         ]:
             self.assertIn(token, body)
         self.assertIn("function UI:GetWishlistExpansionText(data)", ui)
@@ -415,7 +417,7 @@ class AddonUIStaticTests(unittest.TestCase):
         self.assertNotIn("GetDataIndex", ensure_body)
 
         core = self.read_lua("Core.lua")
-        addon_loaded_body = core.split('frame:SetScript("OnEvent"', 1)[1].split("SLASH_BIGBISLIST1", 1)[0]
+        addon_loaded_body = core.split("local function onEvent(", 1)[1].split('frame:SetScript("OnEvent"', 1)[0]
         self.assertIn("BigBiSList:EnsureDatabase()", addon_loaded_body)
         self.assertNotIn("GetDataIndex", addon_loaded_body)
 
@@ -545,7 +547,7 @@ class AddonUIStaticTests(unittest.TestCase):
             "CreateListColumnHeader",
             'columnDefinition("item", mode == "enhance" and "Enhancement" or "Item"',
             'columnDefinition(valueKey, valueLabel',
-            'columnDefinition("acquisition", "Source"',
+            'columnDefinition("acquisition", BigBiSList.isForever and "Where to go" or "Source"',
             'fixedColumn("owned", mode == "enhance" and "Applied / owned" or "Owned"',
             'fixedColumn("action", "", 28)',
             "GetRowOwnershipState",
@@ -691,9 +693,9 @@ class AddonUIStaticTests(unittest.TestCase):
             'columnDefinition("item", mode == "enhance" and "Enhancement" or "Item"',
             'columnDefinition(valueKey, valueLabel',
             'fixedColumn("owned", mode == "enhance" and "Applied / owned" or "Owned"',
-            'columnDefinition("acquisition", "Source"',
-            'self:AddListSection(model, section.title, "enhance")',
-            'self:AddListRow(model, rowData, "enhance")',
+            'columnDefinition("acquisition", BigBiSList.isForever and "Where to go" or "Source"',
+            'self:AddListSection(prepared, section.title, "enhance")',
+            'self:AddListRow(prepared, row, "enhance")',
         ]:
             self.assertIn(token, ui)
 
@@ -774,7 +776,7 @@ class AddonUIStaticTests(unittest.TestCase):
             'elseif tabName == "Enhance" or tabName == "Enhancements" then',
             "addon:GetEnhancementRows(className, specName, phaseKey, filters)",
             "addon:GetLevelingRows(className, specName, level, filters)",
-            "addon:GetLevelingJourneyRows(className, specName, level, filters or {}, summary, groups)",
+            "addon:GetLevelingJourneyRows(className, specName, level, filters, summary, groups)",
             "addon:GetPlannerRows(className, specName, phaseKey, filters)",
             "addon:GetPhaseRows(className, specName, phaseKey, filters)",
         ]:
@@ -791,7 +793,7 @@ class AddonUIStaticTests(unittest.TestCase):
 
     def test_first_open_schedules_one_refresh_after_frame_creation(self):
         ui = self.read_lua("UI.lua")
-        create_body = ui.split("function UI:CreateMainFrame()", 1)[1].split("function UI:Open()", 1)[0]
+        create_body = self.ui_function("CreateMainFrame")
         open_body = ui.split("function UI:Open()", 1)[1].split("function UI:Close()", 1)[0]
 
         self.assertNotIn("self:Refresh()", create_body)
@@ -885,7 +887,8 @@ class AddonUIStaticTests(unittest.TestCase):
         self.assertRegex(ui, r"self\.[A-Za-z0-9_]*[Ii]tem[Ll]oad[A-Za-z0-9_]*\s*=\s*self\.[A-Za-z0-9_]*[Ii]tem[Ll]oad[A-Za-z0-9_]*\s+or\s+\{")
         self.assertRegex(item_body, r"[Bb]ind(?:Token|Generation)|[Rr]ow(?:Token|Generation)")
         self.assertRegex(item_body, r"button\.[A-Za-z0-9_]*(?:[Tt]oken|[Gg]eneration)\s*~=")
-        self.assertIn("Item:CreateFromItemID", item_body)
+        self.assertIn("self:RequestItemPresentation(itemId)", item_body)
+        self.assertIn("pcall(Item.CreateFromItemID, Item, itemId)", self.ui_function("RequestItemPresentation"))
 
     def test_ui_performance_smoke_reports_refresh_and_realization_counts(self):
         core = self.read_lua("Core.lua")
@@ -1216,7 +1219,7 @@ class AddonUIStaticTests(unittest.TestCase):
             "self:GetGroupedLevelingTooltipMatches",
             "self:GetTooltipMatches",
             "self:GetGroupedTooltipMatches",
-            "showExpanded = self.isForever or (settings.showAllOnAlt and IsAltKeyDown",
+            "showExpanded = self.isForever and settings.compact == false or (settings.showAllOnAlt and IsAltKeyDown",
             "matches = groupedMatches",
             "rawDiffersFromGrouped",
             "itemLinkFromTooltip(tooltip, nil, itemId, info) ~= state.link",
@@ -1667,8 +1670,7 @@ class AddonUIStaticTests(unittest.TestCase):
             "Notes & provenance",
         ]:
             self.assertIn(token, details_body)
-        self.assertLess(details_body.index("if owned then appendRecommendation() end"), details_body.index('"Selected route"'))
-        self.assertLess(details_body.index('"Selected route"'), details_body.index("if not owned then appendRecommendation() end"))
+        self.assertLess(details_body.index('"Selected route"'), details_body.index("\n    appendRecommendation()"))
         self.assertLess(details_body.index('"Selected route"'), details_body.index('"Other sellers"'))
         self.assertLess(details_body.index('"Other sellers"'), details_body.index('"Additional reported sellers"'))
         self.assertLess(details_body.index('label = "Requires"'), details_body.index('"Selected route"'))

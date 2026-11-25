@@ -1,0 +1,597 @@
+"""Integrated regressions for background preparation and compact advice."""
+
+import subprocess
+import unittest
+
+from tests.test_addon_runtime_lua import find_lua51
+from tests.test_forever_guide_performance import SETUP
+from tools.project import ADDON_DIR
+
+SERIALIZE = r'''
+local function literal(value)
+    if type(value)=='string' then return string.format('%q',value) end
+    if type(value)~='table' then return tostring(value) end
+    local keys, parts={},{}
+    for key in pairs(value) do keys[#keys+1]=key end
+    table.sort(keys,function(a,b) return tostring(a)<tostring(b) end)
+    for _,key in ipairs(keys) do parts[#parts+1]='['..literal(key)..']='..literal(value[key]) end
+    return '{'..table.concat(parts,',')..'}'
+end
+io.write(literal(addon:GetCharacterDB().guideComparisons))
+'''
+
+
+class ForeverPreparationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.lua = find_lua51()
+        if not cls.lua:
+            raise RuntimeError("These regressions require an executable Lua 5.1 interpreter")
+
+    def lua_run(self, body):
+        result = subprocess.run(
+            [self.lua, "-"], cwd=ADDON_DIR, input=SETUP + body +
+            "\nassert(#H.errors == 0, table.concat(H.errors, '\\n'))",
+            capture_output=True, encoding="utf-8", timeout=120,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+
+    def test_single_line_advice_fits_actual_font_height(self):
+        self.lua_run(r'''
+local label = CreateFrame('Frame', nil, UIParent):CreateFontString(nil, 'OVERLAY', 'GameFontNormalSmall')
+for _, size in ipairs({12, 14, 16}) do
+    label:SetFont('Fonts\\FRIZQT__.TTF', size)
+    for _, scale in ipairs({0.8, 1, 1.25}) do
+        label:SetScale(scale)
+        BigBiSList.Widgets:SetCellText(label, 'Threat upgrade', 1, 12, 220)
+        assert(label:GetText() == 'Threat upgrade', 'Valid advice became '..label:GetText())
+        assert(label:GetHeight() >= label:GetStringHeight(), 'Font exceeds its row')
+        assert(label.wordWrap == false, 'Single-line advice can wrap')
+    end
+end
+''')
+
+    def test_unchanged_inventory_events_cannot_starve_publication(self):
+        self.lua_run(r'''
+addon:InitUIEvents()
+local build, scans = ui.BuildOwnedItems, 0
+function ui:BuildOwnedItems(...)
+    local checkpoint = rating:GetWorkCheckpoint()
+    if checkpoint then
+        scans = scans + 1
+        for i = 1, 5 do coroutine.yield() end
+    end
+    return build(self, ...)
+end
+ui:Open()
+for frame = 1, 600 do
+    if frame % 2 == 0 then H.fireEvent('BAG_UPDATE_DELAYED') end
+    H.now = H.now + 1/60; H.tick()
+end
+assert(ui.guideDisplay and not ui.openingGuide, 'Unchanged inventory events blocked publication')
+assert(#ui.activeRenderFrames > 0)
+H.settle()
+assert(not ui.ownershipCheck)
+''')
+
+    def test_hidden_equipment_change_prepares_replacement(self):
+        self.lua_run(r'''
+addon:InitUIEvents()
+ui:PrepareRememberedWorkspace(); H.settle()
+assert(not ui.frame:IsShown())
+local previous = ui.currentOwned
+worn = 9479
+H.fireEvent('PLAYER_EQUIPMENT_CHANGED', 1)
+H.settle()
+assert(ui.currentOwned ~= previous and ui.currentOwned.equippedSlots.Head.item_id == worn)
+assert(ui.currentViewQueryCache and next(ui.currentViewQueryCache), 'No replacement prepared while hidden')
+assert(ui.renderModel and ui.renderModel.targetQuery and ui.renderModel.targetQuery.done)
+assert(not ui.frame:IsShown(), 'Background preparation opened the window')
+''')
+
+    def test_direct_refresh_only_queues_expensive_preparation(self):
+        self.lua_run(r'''
+ui:Open();H.settle()
+local scans, build = 0, ui.BuildOwnedItems
+function ui:BuildOwnedItems(...) scans=scans+1;return build(self,...)end
+worn=9479;ui:Invalidate('ownership','fixture change')
+ui:Refresh()
+assert(scans==0,'Direct refresh rebuilt ownership synchronously')
+H.settle()
+assert(ui.currentOwned.equippedSlots.Head.item_id==worn and ui.renderModel.targetQuery.done)
+''')
+
+    def test_wishlist_row_binding_uses_prepared_personal_advice(self):
+        self.lua_run(r'''
+addon:GetCharacterDB().wishlist['9479']=true
+ui:GetSelection().tab='Wishlist'
+local binding, comparisons=false,0
+local compare=rating.GetLiveLevelingSwap
+function rating:GetLiveLevelingSwap(...)
+ assert(not binding,'Wishlist scored an item while binding its row')
+ assert(self:GetWorkCheckpoint(),'Wishlist comparison escaped budgeted preparation')
+ comparisons=comparisons+1
+ return compare(self,...)
+end
+local bind=ui.CreateDataRow
+function ui:CreateDataRow(...)
+ binding=true
+ local row,height=bind(self,...)
+ binding=false
+ return row,height
+end
+ui:Open();H.settle()
+assert(#H.errors==0,table.concat(H.errors,'\n'))
+assert(comparisons>0,'The replay did not evaluate a personal comparison')
+local found
+for _,frame in ipairs(ui.activeRenderFrames or {}) do
+ if frame.boundData and frame.boundData.item_id==9479 then
+  found=frame
+  assert(frame.gearAdvice and frame.gearAdvice.today,'The row lost its evaluated advice')
+ end
+end
+assert(found,'The saved item was not displayed')
+local before=comparisons
+ui:Refresh();H.settle()
+assert(comparisons==before,'An unchanged refresh recomputed the comparison')
+''')
+
+    def test_changed_snapshot_retains_rows_but_suppresses_old_advice(self):
+        self.lua_run(r'''
+addon:InitUIEvents();ui:Open();H.settle();ui:SetTab('Equipped');H.settle()
+local prior=ui.gearFrame.slots.Head.gearData
+local build=ui.BuildOwnedItems
+function ui:BuildOwnedItems(...)
+ for i=1,20 do coroutine.yield() end
+ return build(self,...)
+end
+worn=9479;H.fireEvent('PLAYER_EQUIPMENT_CHANGED',1)
+H.now=H.now+1/60;H.tick()
+assert(ui.ownershipUpdating and ui.gearFrame.slots.Head.label:GetText()=='Updating')
+assert(ui:GetLevelingGearView(prior,'gear').updating)
+H.settle()
+assert(not ui.ownershipUpdating and ui.gearFrame.slots.Head.gearData.item_id==worn)
+assert(ui:GetLevelingGearView(prior,'gear').updating,'Old rows regained an equip claim after the snapshot changed')
+''')
+
+    def test_non_gear_inventory_changes_restore_existing_advice(self):
+        self.lua_run(r'''
+local consumable=858
+C_Container={GetContainerNumSlots=function(bag)return bag==0 and 1 or 0 end,
+ GetContainerItemID=function()return consumable end,
+ GetContainerItemLink=function()return 'item:'..consumable end}
+addon:InitUIEvents();ui:Open();H.settle();ui:SetTab('Equipped');H.settle()
+local tile=ui.gearFrame.slots.Head
+local label=tile.label:GetText()
+assert(label~='' and label~='Loading' and label~='Updating')
+local build=ui.BuildOwnedItems
+function ui:BuildOwnedItems(...)
+ for i=1,20 do coroutine.yield() end
+ return build(self,...)
+end
+consumable=929;H.fireEvent('BAG_UPDATE_DELAYED')
+H.now=H.now+1/60;H.tick()
+assert(ui.ownershipUpdating and tile.label:GetText()=='Updating')
+H.settle()
+assert(not ui.ownershipUpdating and tile.label:GetText()==label,tile.label:GetText())
+assert(not ui:GetLevelingGearView(tile.gearData,'gear').updating)
+assert(not rating.workScheduled)
+''')
+
+    def test_guide_publishes_each_completed_group_without_waiting_for_the_catalog(self):
+        self.lua_run(r'''
+local compared, lastSlot = rating.GetGuideTargetVerdict, nil
+function rating:GetGuideTargetVerdict(row, ...)
+    if row.slot ~= lastSlot and self:GetWorkCheckpoint() then
+        lastSlot = row.slot
+        for i=1,8 do coroutine.yield() end
+    end
+    return compared(self, row, ...)
+end
+local publish, counts = ui.PublishGuidePage, {}
+function ui:PublishGuidePage(page)
+    local query = page.model.targetQuery
+    if query and not query.done and not page.scrollOnly then
+        counts[#counts+1] = page.model.completedGroups or 0
+    end
+    return publish(self, page)
+end
+ui:Open(); H.settle()
+assert(#counts >= 3, 'Only the first group appeared before the full catalog completed')
+for i=2,#counts do assert(counts[i] > counts[i-1], 'Unchanged partial groups were republished') end
+assert(ui.renderModel.targetQuery.done and not ui.guideStage)
+assert(not ui.updateGuideButton:IsVisible(), 'Initial groups require a manual update')
+''')
+
+    def test_preparation_failure_is_terminal_and_new_inputs_recover(self):
+        self.lua_run(r'''
+local owner, calls = {}, 0
+local function broken() calls = calls + 1; error('fixture failure') end
+local first = rating:RequestPreparation(owner, 'old', broken, function() return true end)
+H.settle()
+assert(first.state == 'failed' and not first.job and calls == 1)
+assert(rating:RequestPreparation(owner, 'old', broken, function() return true end) == first)
+H.settle(); assert(calls == 1 and #H.errors == 1)
+H.errors = {}
+local fresh = rating:RequestPreparation(owner, 'new', function() return 'ready' end, function() return true end)
+H.settle()
+assert(fresh.state == 'ready' and fresh.result == 'ready' and not fresh.job)
+assert(not rating.workScheduled and not rating.workFrame:GetScript('OnUpdate'))
+''')
+
+    def test_waiting_preparation_keeps_content_and_failure_keeps_last_valid_result(self):
+        self.lua_run(r'''
+local request={waitingFor={[42]=true}}
+ui.statLoadStates={[42]={attempts=1,scheduled=true}}
+rating:StartPreparation(request,'facts-1',function() return {'Qualified row'} end,function()return true end)
+H.settle()
+assert(request.state=='waiting' and not request.job and request.lastValid[1]=='Qualified row')
+ui.statLoadStates[42]={exhausted=true}
+rating:StartPreparation(request,'facts-2',function() return {'Stats unavailable'} end,function()return true end)
+H.settle()
+assert(request.state=='ready' and request.result[1]=='Stats unavailable')
+rating:StartPreparation(request,'facts-3',function() error('failure after a valid view') end,function()return true end)
+H.settle()
+assert(request.state=='failed' and not request.job and request.lastValid[1]=='Stats unavailable')
+assert(#H.errors==1);H.errors={}
+''')
+
+    def test_first_window_construction_failure_can_be_reopened(self):
+        self.lua_run(r'''
+local body, failed = ui.CreateBody, false
+function ui:CreateBody(...)
+    if not failed then failed=true;error('body construction failed') end
+    return body(self,...)
+end
+ui:Open();H.settle()
+assert(ui.gearWorkError and not ui.framePreparation and not ui.framePreparing)
+assert(#H.errors==1);H.errors={}
+ui:Close();ui:Open();H.settle()
+assert(ui.guideDisplay and #ui.activeRenderFrames>0 and not ui.gearWorkError)
+''')
+
+    def test_reopening_my_gear_recovers_failed_advice(self):
+        self.lua_run(r'''
+selection.tab='Equipped'
+local prepare,broken=ui.PrepareGearAdvice,true
+function ui:PrepareGearAdvice(...)
+ if broken then error('fixture advice failure') end
+ return prepare(self,...)
+end
+ui:Open();H.settle()
+assert(ui.gearPreparation.preparations.gear.state=='failed')
+assert(not ui.gearPreparation.preparations.gear.job and #H.errors==1)
+H.errors={};broken=false
+ui:Close();ui:Open();H.settle()
+assert(ui.gearPreparation.preparations.gear.ready,'Reopening My Gear did not retry failed advice')
+assert(not ui.gearWorkError and not rating.workScheduled)
+''')
+
+    def test_reopening_other_views_recovers_failed_preparation(self):
+        self.lua_run(r'''
+level=60;addon:RefreshTooltipPlayerContext()
+addon:SetContentMode('endgame');addon:SetSelection('Paladin','Retribution','PR','Upgrades')
+addon:GetCharacterDB().wishlist['9479']=true
+ui:Open();H.settle()
+for _,entry in ipairs({{'By Slot','GetPhaseRows'},{'Wishlist','GetWishlistRows'},{'Upgrades','GetPlannerRows'}}) do
+ local tab,name=entry[1],entry[2]
+ local build,broken=addon[name],true
+ addon[name]=function(self,...)
+  if broken then error('fixture '..tab..' failure') end
+  return build(self,...)
+ end
+ ui:SetTab(tab);H.settle()
+ assert(ui.gearWorkError and #H.errors==1,tab)
+ assert(not rating.workScheduled,tab..' retried a failed job without input')
+ H.errors={};broken=false
+ ui:Close();ui:Open();H.settle()
+ assert(not ui.gearWorkError and ui.renderModel.rowCount>0,tab..' did not recover')
+ assert(not rating.workScheduled)
+ addon[name]=build
+end
+''')
+
+    def test_stale_completion_and_failed_publication_clean_up_once(self):
+        self.lua_run(r'''
+local revision, finished, published = 1, 0, 0
+local job = rating:QueueWork(1, function() coroutine.yield(); return 17 end,
+    function() return revision == 1 end, function() published = published + 1 end, false,
+    function() finished = finished + 1 end)
+revision = 2; H.settle(); job:Cancel()
+assert(job.state == 'cancelled' and finished == 1 and published == 0)
+local failed = rating:QueueWork(1, function() return true end, function() return true end,
+    function() error('publication failed') end, false, function() finished = finished + 1 end)
+H.settle(); failed:Cancel()
+assert(failed.state == 'failed' and finished == 2 and #H.errors == 1)
+H.errors = {}
+''')
+
+    def test_frame_budgets_fairness_and_idle_at_different_frame_rates(self):
+        for fps in (15, 30, 60, 144):
+            with self.subTest(fps=fps):
+                self.lua_run(f"local fps = {fps}\n" + r'''
+local elapsed, combat, progress = 0, false, {0,0,0}
+debugprofilestop = function() return elapsed end
+InCombatLockdown = function() return combat end
+ui.frame = CreateFrame('Frame', nil, UIParent)
+for priority = 1, 3 do
+    rating:QueueWork(priority, function(checkpoint)
+        for i = 1, 30 do elapsed = elapsed + 0.125; progress[priority] = i; checkpoint() end
+    end, function() return true end)
+end
+for frame = 1, fps * 5 do
+    combat = frame % 2 == 0
+    local before = elapsed
+    H.now = H.now + 1/fps; H.tick()
+    assert(elapsed - before <= (combat and 0.5 or 2) + 0.001, 'Shared budget exceeded')
+end
+for _, count in ipairs(progress) do assert(count == 30, 'A priority starved') end
+assert(#rating.workQueue == 0 and not rating.workScheduled)
+local before = elapsed
+for i = 1, 100 do H.now=H.now+1/fps; H.tick() end
+assert(elapsed == before and not rating.workFrame:IsShown())
+''')
+
+    def test_dispatcher_overhead_cannot_permanently_starve_a_background_job(self):
+        self.lua_run(r'''
+local elapsed, finished = 0, false
+debugprofilestop = function() elapsed=elapsed+0.75; return elapsed end
+rating:QueueWork(1, function(checkpoint)
+    for i=1,8 do checkpoint() end
+    finished=true
+end, function() return true end)
+H.settle()
+assert(finished and not rating.workScheduled, 'Clock/dispatcher overhead consumed every frame before work could start')
+''')
+
+    def test_row_paint_includes_preparation_already_spent_in_the_same_frame(self):
+        self.lua_run(r'''
+ui:Open();H.settle()
+local model=ui.renderModel
+ui:ReleaseRenderFrames();ui.guideDisplay=nil
+local elapsed,bound=0,0
+debugprofilestop=function()return elapsed end
+local bind=ui.BindListEntry
+function ui:BindListEntry(...)
+ bound=bound+1
+ elapsed=elapsed+0.25
+ return bind(self,...)
+end
+rating:QueueWork(0,function()
+ elapsed=elapsed+1.75
+ ui:QueueGuidePage(model,true)
+end,function()return true end)
+H.now=H.now+1/60;H.tick()
+assert(bound>0,'The replay did not bind a row')
+assert(elapsed<=2,'Painting ignored preparation already spent this frame: '..elapsed)
+H.settle()
+assert(ui.guideDisplay and not ui.guideStage and not rating.workScheduled)
+''')
+
+    def test_purpose_rows_are_short_and_keep_requirements(self):
+        self.lua_run(r'''
+local widgets = addon.Widgets
+local rows, warning = widgets:PurposeRows({purposes={
+    {id='survival', relation='best_owned', result={status='best_owned', delta=0}},
+    {id='threat', relation='upgrade', confidence='conditional',
+        result={delta=8, conditional=true, defenseWarning='Drops below the 300 Defense reference for raid bosses'}},
+}})
+assert(rows[1].purpose == 'Survival' and rows[1].verdict == 'Best owned')
+assert(rows[2].purpose == 'Threat' and rows[2].verdict == 'Possible upgrade')
+assert(warning == 'Defense below 300')
+rows,warning=widgets:PurposeRows({purposes={
+ {id='survival',result={delta=1,defenseWarning='Defense below 300'}},
+ {id='threat',result={delta=1,procReversal=true}},
+}})
+assert(warning=='Defense below 300','A secondary qualification hid the defensive requirement')
+for _,delta in ipairs({0.00000001,-0.00000001}) do
+ local tied=widgets:PurposeRows({purposes={{id='threat',relation='tie',result={delta=delta}}}})
+ assert(tied[1].verdict=='Similar','The formatter overruled the evaluated tie')
+end
+local calls = {}
+local tooltip = {AddDoubleLine=function(_, a,b) calls[#calls+1]={a,b} end, AddLine=function(_, text) calls[#calls+1]={text} end}
+widgets:AddPurposeRows(tooltip, {purposes={{id='threat',relation='downgrade',result={delta=-6}}}})
+assert(#calls == 1 and calls[1][1] == 'Threat' and calls[1][2] == 'Downgrade')
+for _, row in ipairs(calls) do for _, text in ipairs(row) do assert(#text <= 20 and not text:find('\n')) end end
+''')
+
+    def test_row_signatures_only_follow_the_displayed_purpose_content(self):
+        self.lua_run(r'''
+local widgets=addon.Widgets
+local view={today='old internal description',swap={purposes={{id='threat',relation='upgrade',result={delta=1}}}}}
+local first=widgets:GearAdviceSignature(view)
+view.today='another internal description';view.evidence='hidden trace'
+assert(widgets:GearAdviceSignature(view)==first)
+view.swap.purposes[1].relation='downgrade';view.swap.purposes[1].result.delta=-1
+assert(widgets:GearAdviceSignature(view)~=first)
+''')
+
+    def test_qualified_cache_survives_a_fresh_process_without_claiming_certainty(self):
+        setup = SETUP.replace('local ui = H.load', 'GetBuildInfo=function() return "Forever", "71091" end\nlocal ui = H.load')
+        common = r'''
+worn = 7719
+local context = rating:GetContext('Paladin','Retribution','LEVELING',49,ui:GetOwnedSnapshot())
+local item = context.catalog.items['9479']
+local result = rating:GetOwnedOpportunity(context,item,'item:9479',true)
+assert(result and result.conditional and result.buildUnavailable)
+local cache = addon:GetCharacterDB().guideComparisons
+assert(cache and cache.version == 5 and #cache.sets == 1 and #cache.sets[1].order > 0)
+'''
+        first = subprocess.run([self.lua, '-'], cwd=ADDON_DIR, input=setup + common + SERIALIZE,
+                               capture_output=True, encoding='utf-8', timeout=120)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        restore = '\naddon:GetCharacterDB().guideComparisons = ' + first.stdout + r'''
+local calls, read = 0, rating.ReadSavedOpportunity
+function rating:ReadSavedOpportunity(...)
+    local value=read(self,...); if value then calls=calls+1 end; return value
+end
+'''
+        second = subprocess.run([self.lua, '-'], cwd=ADDON_DIR,
+                                input=setup + restore + common + "\nassert(calls == 1, 'Cache was not restored')\n",
+                                capture_output=True, encoding='utf-8', timeout=120)
+        self.assertEqual(second.returncode, 0, second.stderr or second.stdout)
+        # Every replay starts a new Lua VM and reads the serialized derived data.
+        variants = {
+            "client": ('GetBuildInfo=function() return "Forever", "71037" end\n', common),
+            "model": ('BigBiSListData.runtime_indexes.guide_signature=BigBiSListData.runtime_indexes.guide_signature.."/changed"\n', common),
+            "scoring_version": ('BigBiSListData.character_scoring.version="new model"\n', common),
+            "level": ('level=55\n', common.replace("'LEVELING',49,", "'LEVELING',55,")),
+            "equipment": ('', common.replace('worn = 7719', 'worn = 6686')),
+            "bank": ('local bank=addon:GetCharacterDB().bankCache; bank.scanned=true;bank.links={"item:9479"};bank.locations={"20:1"}\n', common),
+            "observed": ('', common.replace("local item = context.catalog.items['9479']", "context.catalog.observed['non-owned-fixture']={level=1,stats={stamina=1}}; context.catalog.observedVersion=1\nlocal item = context.catalog.items['9479']")),
+        }
+        for name, (mutation, body) in variants.items():
+            with self.subTest(changed=name):
+                body = body.replace('assert(result and result.conditional and result.buildUnavailable)', 'assert(result and result.conditional)')
+                body = body.replace('assert(cache and cache.version == 5 and #cache.sets == 1 and #cache.sets[1].order > 0)', 'assert(cache and cache.version == 5)')
+                changed = subprocess.run([self.lua, '-'], cwd=ADDON_DIR,
+                    input=setup + restore + mutation + body + "\nassert(calls == 0, 'Stale comparison reused')\n",
+                    capture_output=True, encoding='utf-8', timeout=120)
+                self.assertEqual(changed.returncode, 0, changed.stderr or changed.stdout)
+
+    def test_unreadable_inventory_settles_and_recovers_on_an_event(self):
+        self.lua_run(r'''
+addon:InitUIEvents()
+local itemId,itemLink=GetInventoryItemID,GetInventoryItemLink
+ui:Open();H.settle()
+GetInventoryItemID=function() error('native unreadable') end
+GetInventoryItemLink=function() return nil end
+ui:Open()
+for i=1,300 do H.now=H.now+1/60;H.tick()end
+H.fireEvent('PLAYER_EQUIPMENT_CHANGED',1)
+for i=1,300 do H.now=H.now+1/60;H.tick()end
+assert(not ui.ownershipCheck and not rating.workScheduled,'Unreadable gear caused endless rescans')
+assert(ui.currentOwned.inventoryIncomplete)
+GetInventoryItemID,GetInventoryItemLink=itemId,itemLink
+H.fireEvent('PLAYER_EQUIPMENT_CHANGED',1);H.settle()
+assert(not ui.currentOwned.inventoryIncomplete and ui.currentOwned.equippedSlots.Head.item_id==worn)
+''')
+
+    def test_fresh_process_cache_checks_active_talents_and_exact_owned_links(self):
+        setup = SETUP + r'''
+level=60;worn=7719
+GetBuildInfo=function()return 'Forever','71037' end
+H.usePaladinReferenceTalents('Retribution')
+'''
+        compare = r'''
+local context=rating:GetContext('Paladin','Retribution','PR',60,ui:GetOwnedSnapshot())
+local active=rating:WithCharacterBuild(context,true)
+assert(active.activeBuild,'Talent fixture did not activate')
+local item=context.catalog.items['9479']
+local result=rating:GetOwnedOpportunity(context,item,'item:9479',true)
+assert(result and result.delta)
+'''
+        first = subprocess.run([self.lua, '-'], cwd=ADDON_DIR, input=setup+compare+SERIALIZE,
+                               capture_output=True, encoding='utf-8', timeout=120)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        variants = {
+            'matching': '',
+            'talents': r'''
+local original=C_Traits.GetNodeInfo
+C_Traits.GetNodeInfo=function(...)
+ local node=original(...)
+ if node.activeEntry then node.activeEntry.rank=math.max(0,node.activeEntry.rank-1) end
+ return node
+end
+''',
+            'exact_link': r'''
+GetInventoryItemLink=function(_,slot) if slot==1 then return 'item:7719:0:0:0:0:0:0:123:60' end end
+''',
+        }
+        for name, mutation in variants.items():
+            with self.subTest(input=name):
+                restored = '\naddon:GetCharacterDB().guideComparisons='+first.stdout+r'''
+local calls,read=0,rating.ReadSavedOpportunity
+function rating:ReadSavedOpportunity(...)
+ local result=read(self,...);if result then calls=calls+1 end;return result
+end
+'''
+                expected = 1 if name == 'matching' else 0
+                result = subprocess.run([self.lua, '-'], cwd=ADDON_DIR,
+                    input=setup+restored+mutation+compare+f'\nassert(calls=={expected},"Incorrect cache reuse")',
+                    capture_output=True, encoding='utf-8', timeout=120)
+                self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+
+    def test_saved_page_checks_quest_recipe_and_progression_dependencies(self):
+        self.lua_run(r'''
+local page={progression=ui:GetProgressionCacheKey(), quests={[42]='Not started/nil'}, recipes={}}
+local completed=false
+C_QuestLog={IsQuestFlaggedCompleted=function() return completed end, IsOnQuest=function()return false end}
+assert(ui:ValidatePreparedPageDependencies(page,function()end))
+completed=true
+assert(not ui:ValidatePreparedPageDependencies(page,function()end), 'Completed quest reused a stale page')
+page.quests={};page.progression='old'
+assert(not ui:ValidatePreparedPageDependencies(page,function()end))
+''')
+
+    def test_cached_comparisons_are_bounded_and_input_changes_miss(self):
+        setup = SETUP.replace('local ui = H.load', 'GetBuildInfo=function() return "Forever", "71091" end\nlocal ui = H.load')
+        common = r'''
+worn=7719
+local function compare()
+ local context=rating:GetContext('Paladin','Retribution','LEVELING',level,ui:GetOwnedSnapshot())
+ local item=context.catalog.items['9479']
+ return rating:GetOwnedOpportunity(context,item,'item:9479',true), context, item
+end
+local first,context,item=compare()
+assert(first and first.delta)
+local cache=assert(addon:GetCharacterDB().guideComparisons)
+local entry=cache.sets[1]
+for index=1,400 do rating:SaveOpportunity(context,item,'fixture-'..index,first,'build') end
+local count=0;for _ in pairs(entry.values)do count=count+1 end
+assert(count==256 and #entry.order==256)
+for index=1,4 do level=48+index;compare() end
+assert(#cache.sets==3)
+'''
+        result = subprocess.run([self.lua, '-'], cwd=ADDON_DIR, input=setup + common,
+                                capture_output=True, encoding='utf-8', timeout=120)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_endgame_views_publish_populated_content_and_recover_when_hidden(self):
+        self.lua_run(r'''
+level=60
+addon:RefreshTooltipPlayerContext()
+addon:SetContentMode('endgame');addon:SetSelection('Paladin','Retribution','PR','Upgrades')
+addon:GetCharacterDB().wishlist['9479']=true
+addon:InitUIEvents();ui:Open();H.settle()
+for _,tab in ipairs({'Upgrades','By Slot','Wishlist'}) do
+ ui:SetTab(tab);H.settle()
+ assert(ui:GetSelection().tab==tab,tab..' was not selected')
+ assert(ui.renderModel and ui.renderModel.rowCount>0,tab..' has no populated model')
+ assert(#ui.activeRenderFrames>0,tab..' has no rendered rows')
+ ui:Close();worn=worn==7719 and 9479 or 7719
+ H.fireEvent('PLAYER_EQUIPMENT_CHANGED',1);H.settle()
+ ui:Open();H.settle()
+ assert(ui.currentOwned.equippedSlots.Head.item_id==worn,tab)
+ assert(ui.renderModel and ui.renderModel.rowCount>0,tab..' failed after hidden update')
+ assert(not rating.workScheduled and not ui.ownershipCheck,tab..' did not settle')
+end
+''')
+
+    def test_all_views_finish_after_rapid_navigation_and_hidden_updates(self):
+        self.lua_run(r'''
+addon:InitUIEvents();ui:Open();H.settle()
+for _,tab in ipairs({'Equipped','Gear Guide','Upgrades','By Slot','Wishlist'}) do
+ local endgame=tab=='Upgrades' or tab=='By Slot'
+ level=endgame and 60 or 49;addon:RefreshTooltipPlayerContext()
+ ui:SetContentMode(endgame and 'endgame' or 'leveling')
+ ui:SetTab(tab);H.now=H.now+1/60;H.tick()
+ assert(ui:GetSelection().tab==tab,tab..' was not selected')
+ ui:Close();worn=worn==7719 and 9479 or 7719
+ H.fireEvent('PLAYER_EQUIPMENT_CHANGED',1);H.settle()
+ assert(not ui.frame:IsShown())
+ ui:Open();H.settle()
+ assert(ui.frame:IsShown() and ui.currentOwned.equippedSlots.Head.item_id==worn,tab)
+ if tab=='Equipped' then
+  local request=assert(ui.gearPreparation.preparations.gear)
+  assert(request.ready and request.rows[1].gearAdvice.today~='...',tab)
+ else
+  assert(ui.renderModel or ui.emptyLabel:IsVisible(),tab..' has no content')
+ end
+ assert(not rating.workScheduled and not ui.ownershipCheck,tab..' did not settle')
+end
+''')
+
+
+if __name__ == "__main__":
+    unittest.main()

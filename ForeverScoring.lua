@@ -155,7 +155,8 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
     local offhandFactor = scenario.offhand_dps_factor or 1
     level = level or 60
     for _, item in pairs(loadout) do
-        addNormalizedStats(stats, item.stats)
+        if item.normalizedStats then addStats(stats, item.normalizedStats)
+        else addNormalizedStats(stats, item.stats) end
         shield = shield or item.shield
         if item.set_id then sets[item.set_id] = (sets[item.set_id] or 0) + 1 end
         if item.effect_set then
@@ -700,7 +701,7 @@ end
 
 function Scoring:ReferenceItem(facts, stats)
     local model = BigBiSListData and BigBiSListData.character_scoring
-    return { id = facts.id, name = facts.name, key = facts.key or facts.variant_id, stats = stats, slot = facts.slot,
+    return { id = facts.id, name = facts.name, key = facts.key or facts.variant_id, stats = stats, normalizedStats = Scoring.NormalizeStats(stats), slot = facts.slot,
         shield = facts.armor_type == "Shield", effect_rules = facts.effect_rules, effects = facts.effects,
         unreadable_effects = facts.unreadable_effects, missing_effects = facts.missing_effects, utility = facts.utility,
         set_id = model and byId(model.item_sets, facts.id), set_bonuses = facts.set_bonuses, effect_set = facts.effect_set }
@@ -928,7 +929,7 @@ end
 
 function Scoring:GetContext(className, specName, mode, level, filters)
     local model = BigBiSListData and BigBiSListData.character_scoring
-    if not model or model.version ~= VERSION then return nil end
+    if not model or model.version ~= VERSION then return nil, "build" end
     if mode == "leveling" and not (filters and filters.live) and BigBiSList.GetCharacterDB then
         local character = BigBiSList:GetCharacterDB()
         if character and character.leveling and character.leveling.manualLevel then return nil end
@@ -941,8 +942,9 @@ function Scoring:GetContext(className, specName, mode, level, filters)
         local _, build = GetBuildInfo()
         local playerLevel = UnitLevel("player")
         local _, _, race = UnitRace("player")
-        if not self:IsBuildSupported(model, build) or not readable(race) or not readable(playerLevel)
+        if not readable(race) or not readable(playerLevel)
             or playerLevel ~= level or BigBiSList:DetectPlayerClass() ~= className then return nil end
+        if not self:IsBuildSupported(model, build) then return nil, "build" end
         local actor = byId(scenario.personas, race)
         if not actor or actor[2] ~= BigBiSList:GetPlayerFactionName()
             or (filters and ((filters.race and filters.race ~= actor[1]) or (filters.faction and filters.faction ~= actor[2]))) then return nil end

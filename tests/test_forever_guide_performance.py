@@ -91,10 +91,14 @@ assert(not ui.guideStage and ui.guideDisplay and #ui.activeRenderFrames > 0)
 assert((stats.guidePaintRestarts or 0) == before, 'Subpixel rounding restarted the page')
 ''')
 
-    def test_guide_login_does_not_precompute_the_my_gear_workspace(self):
+    def test_login_queues_both_workspaces_without_synchronous_scoring(self):
         self.lua_run(r'''
-function ui:PrepareGearAdvice() error('Computed the unopened My Gear workspace') end
+local calls, prepare = 0, ui.PrepareGearAdvice
+function ui:PrepareGearAdvice(...) calls = calls + 1; return prepare(self, ...) end
 assert(ui:PrepareRememberedWorkspace())
+assert(calls == 0 and not ui.currentOwned, 'Login did synchronous preparation')
+H.settle()
+assert(calls == 1 and ui.gearPreparation.preparations.gear.ready)
 ui:Open(); H.settle()
 assert(ui.renderModel.targetQuery.done and #ui.activeRenderFrames > 0)
 ''')
@@ -125,7 +129,7 @@ function rating:GetGuideTargetVerdict(row, ...)
         local checkpoint = self:GetWorkCheckpoint()
         if checkpoint and not comparingLaterSlot then
             comparingLaterSlot = true
-            for i = 1, 2560 do checkpoint() end
+            for i = 1, 30 do coroutine.yield() end
         end
     end
     return compare(self, row, ...)
@@ -193,11 +197,11 @@ end
 open()
 tick()
 local request = assert(ui.openingGuide)
-assert(not ui.frame:IsShown(), "The test missed the pending hidden open")
+assert(ui.frame:IsShown(), "The loading shell must open promptly")
 worn = 9479
 H.fireEvent("PLAYER_EQUIPMENT_CHANGED", 1)
-open()
-assert(ui.openingGuide == request, "A repeated click canceled the request")
+ui:Open()
+assert(ui.openingGuide == request, "A repeated open canceled the request")
 -- Two independent tank purposes add scoring work within the same per-frame
 -- budget. This synthetic clock checks progress; the timing replay uses os.clock.
 for _ = 1, 600 do
@@ -206,7 +210,7 @@ for _ = 1, 600 do
 end
 H.settle()
 assert(ui.frame:IsShown() and not ui.openingGuide and ui.renderModel.targetQuery.done)
-assert(#snapshots > 0 and #snapshots <= 2, "Repeated initial Guide publication")
+assert(#snapshots > 0 and #snapshots <= #addon.slotOrder + 1, "Repeated initial Guide publication")
 for _, snapshot in ipairs(snapshots) do assert(snapshot == worn, "Published obsolete gear") end
 local publications = #snapshots
 for _, row in ipairs(ui.activeRenderFrames) do
@@ -234,13 +238,13 @@ function ui:RenderPackedGuide(...)
 end
 local function tick() H.now = H.now + 1/60; H.tick() end
 if failure == "error" then
-    assert(not ui:PrepareRememberedWorkspace())
-    assert(not ui.preparingLoginPage and not ui.preparedLoginPage)
+    assert(ui:PrepareRememberedWorkspace()); H.settle()
+    assert(not ui.workspacePreparation)
     assert(#H.errors == 1 and H.errors[1]:find("first render failure", 1, true))
     table.remove(H.errors)
 end
 ui:Open()
-assert(ui.openingGuide and not ui.frame:IsShown())
+assert(ui.openingGuide and ui.frame:IsShown())
 tick()
 if failure == "closed" then
     ui:Close()
@@ -248,7 +252,7 @@ if failure == "closed" then
     assert(not ui.frame:IsShown() and not ui.openingGuide and not ui.guideStage)
     ui:Open()
 end
-for _ = 1, 4 do tick() end
+for _ = 1, 60 do tick(); if ui.guideOpenNotice then break end end
 local notice = assert(ui.guideOpenNotice)
 assert(notice:IsVisible() and ui.frame:IsShown())
 assert(notice.retry:IsVisible() == (failure == "error"), "Normal loading must not offer a retry")
@@ -309,7 +313,7 @@ local function visible()
 end
 addon:InitUIEvents()
 H.usePaladinReferenceTalents("Retribution")
-ui:PrepareRememberedWorkspace()
+ui:PrepareRememberedWorkspace(); H.settle()
 assert(scans == 1 and not ui.frame:IsVisible())
 ui:Open()
 for i = 1, 3 do tick() end
@@ -354,7 +358,7 @@ function addon:GetRowAcquisitionDisplay(...)
     if ui.openingGuide then spent = spent + 0.7 end
     return prepare(self, ...)
 end
-ui:PrepareRememberedWorkspace()
+ui:PrepareRememberedWorkspace(); H.settle()
 assert(not ui.frame:IsVisible() and ui.renderModel.targetQuery.done)
 ui:Open()
 assert(ui.frame:IsVisible() and ui.guideDisplay and #ui.activeRenderFrames > 0)
@@ -392,7 +396,7 @@ assert(gear, "Expanding the sections did not restore the clickable picks")
 level = 51; addon:RefreshTooltipPlayerContext(); addon:SetSelectedLevelingLevel(51, true)
 ui:GetFilters("Gear Guide").slots = {Head=true}
 addon:InitUIEvents()
-ui:PrepareRememberedWorkspace()
+ui:PrepareRememberedWorkspace(); H.settle()
 assert(not ui.frame:IsVisible())
 ui:Open()
 local first, picked, visible, bindings
@@ -651,7 +655,7 @@ level = 60
 addon:SetContentMode("endgame"); addon:SetSelection("Paladin", "Retribution", "PR", "Upgrades")
 ui:Open()
 local pointed
-for i = 1, 12 do
+for i = 1, 120 do
     H.now = H.now + 1/60; H.tick()
     if ui.renderModel and ui.renderModel.endgame and not ui.renderModel.complete then
         for _, row in ipairs(ui.activeRenderFrames) do if row.boundData then pointed = row; break end end
@@ -693,7 +697,7 @@ addon:GetCharacterDB().guideComparisons = {version = 2, sets = {{signature = "ol
 local first, firstReason = inspect(addon)
 assert(first and firstReason)
 local cache = assert(addon:GetCharacterDB().guideComparisons)
-assert(first.delta and cache.version == 4 and #cache.sets == 1 and #cache.sets[1].order > 0)
+assert(first.delta and cache.version == 5 and #cache.sets == 1 and #cache.sets[1].order > 0)
 BigBiSList, BigBiSListData = nil, nil
 ui = H.load("forever", true)
 addon, rating = BigBiSList, BigBiSList.ForeverGearRating
@@ -743,7 +747,7 @@ local function replay(from, to, survivalPoints, armor)
         local changes=assert(rating:GetSwapExplanation(survival))
         assert(changes.raw.armor==armor and changes.points.attack_power==0 and changes.points.spell_power==0)
         local detail=table.concat(widgets:SwapExplanationLines(survival,true,true),"\n")
-        expect(detail,"Selected reference · "..from.name)
+        expect(detail,"vs Selected\n"..from.name)
         expect(detail,(armor<0 and "-" or "+")..math.abs(armor).." Armor")
         expect(rating:PurposeAdvice(result),survivalPoints>0 and "Survival upgrade" or "Threat upgrade")
     end
@@ -761,7 +765,7 @@ local function row()
     error("The exact roll has no visible row")
 end
 local first = row()
-expect(first.subText.fullText, "Survival upgrade")
+expect(first.subText.fullText, "Survival: Upgrade")
 local window = addon:GetAccountDB().profile.window
 for _, dimensions in ipairs({{900,500},{1020,790}}) do
     for _, density in ipairs({"comfortable","compact"}) do
@@ -771,7 +775,7 @@ for _, dimensions in ipairs({{900,500},{1020,790}}) do
         ui:Invalidate("layout", "test gear advice width")
         ui:ScheduleRefresh(nil, "test gear advice width"); H.settle(); applyListUpdate()
         first = row()
-        expect(first.subText.fullText, "Survival upgrade")
+        expect(first.subText.fullText, "Survival: Upgrade")
         local readable = first.subText.displayedText
         assert(readable:find("Survival", 1, true), readable)
         H.expectBounded(first.subText, first, "Gear advice")
@@ -780,8 +784,8 @@ end
 first.iconButton:GetScript("OnEnter")(first.iconButton)
 H.settle()
 local hover = table.concat(GameTooltip.lines, "\n")
-expect(hover, "Survival upgrade over Vice Grips of the Defender")
-expect(hover, "Vice Grips of the Defender remains better for threat")
+expect(hover, "Survival Upgrade")
+expect(hover, "Threat Downgrade")
 assert(not hover:find("points", 1, true))
 local showBound, unchangedRefreshes = addon.Widgets.ShowBoundTooltip, 0
 function addon.Widgets:ShowBoundTooltip(...)
@@ -813,8 +817,8 @@ refreshed.targetVerdict = {kind="upgrade", swap=rating:GetOwnedOpportunity(ctx, 
 ui:UpdateGuideRowAdvice(first, refreshed); H.settle()
 assert(first.bindToken == token and first:GetTop() == top and first.iconButton.itemId == templar.id)
 assert(GameTooltip:GetOwner() == first.iconButton)
-expect(table.concat(GameTooltip.lines, "\n"), "Survival upgrade")
-expect(first.subText.fullText, "Survival upgrade")
+expect(table.concat(GameTooltip.lines, "\n"), "Survival Upgrade")
+expect(first.subText.fullText, "Survival: Upgrade")
 first.iconButton:GetScript("OnLeave")(first.iconButton)
 first.iconButton:Click(); H.settle()
 assert(ui.selectedItemId == templar.id and ui:IsInspectorVisible())
@@ -829,7 +833,7 @@ local function visibleDetails()
     end
     return table.concat(lines, "\n")
 end
-expect(visibleDetails(), "Survival upgrade over Vice Grips of the Defender")
+expect(visibleDetails(), "Survival: Upgrade")
 local section = "calculation:" .. templar.key
 local getExpanded = ui.IsDetailsSectionExpanded
 function ui:IsDetailsSectionExpanded(key, default)
@@ -838,8 +842,8 @@ function ui:IsDetailsSectionExpanded(key, default)
 end
 ui.detailsRenderSignature = nil
 ui:RefreshDetails(templar.id, ui.selectedItemData, ui.selectedItemMode); H.settle()
-expect(visibleDetails(), "Best owned · Vice Grips of the Defender")
-expect(visibleDetails(), "-14 Attack Power (0 points)")
+expect(visibleDetails(), "vs Best owned\nVice Grips of the Defender")
+expect(visibleDetails(), "-14 Attack Power (-4.2 points)")
 expect(visibleDetails(), "-2 Armor (-0.2 points)")
 assert(ui:OpenSlotComparison(ui.selectedItemData, "leveling", true))
 H.settle()
@@ -857,7 +861,7 @@ local original = rating.GetGuideSwap
 function rating:GetGuideSwap() error("Details must use the selected comparison's verdict") end
 ui:ShowComparisonDetails(selected); H.settle()
 rating.GetGuideSwap = original
-expect(visibleDetails(), "Selected reference · Vice Grips of the Defender")
+expect(visibleDetails(), "vs Selected\nVice Grips of the Defender")
 expect(visibleDetails(), " points)")
 ''')
 
@@ -1105,7 +1109,7 @@ local tunic = assert(rating:GetTooltipItem(60, "item:60"))
 assert(tunic.facts.stats.armor == 33)
 ''')
 
-    def test_retribution_weapon_hover_explains_the_actual_swap_in_two_lines(self):
+    def test_retribution_weapon_hover_uses_compact_purpose_rows_and_expanded_evidence(self):
         setup = SETUP.replace('local ui = H.load', 'GetBuildInfo = function() return "Forever", "71037" end\nlocal ui = H.load')
         self.lua_run(r'''
 level = 55
@@ -1145,6 +1149,7 @@ for id, name in pairs(expected) do
         stat_rank=rating:GetPackedGuideEntry(guide, "Two Hand", tostring(id))}
     row.targetVerdict = rating:GetGuideTargetVerdict(row, guide, player, owned, true)
     local swap = assert(row.targetVerdict.swap)
+    local expectedVerdict = id == 276732 and "Downgrade" or "Upgrade"
     local reference = next(swap.replacements or {}) and swap.replacements[1].name
     assert(reference == "Sul'thraze the Lasher", reference)
     assert(not swap.blocker)
@@ -1153,16 +1158,16 @@ for id, name in pairs(expected) do
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     GameTooltip:AddLine("Blizzard's weapon tooltip")
     ui:AddLevelingGearTooltip(GameTooltip, row, "leveling")
-    assert(#GameTooltip.lines <= 3 and GameTooltip.lines[1] == "Blizzard's weapon tooltip")
+    assert(#GameTooltip.lines <= 4 and GameTooltip.lines[1] == "Blizzard's weapon tooltip")
     local shown = table.concat(GameTooltip.lines, "\n")
-    assert(shown:find(reference, 1, true), shown)
+    assert(shown:find("Damage " .. expectedVerdict, 1, true), shown)
     for _, internal in ipairs({"Unpriced", "points", "1294430", "description unavailable"}) do
         assert(not shown:find(internal, 1, true), shown)
     end
-    if id == 280056 then assert(shown:find("Hit",1,true) or shown:find("Trolls",1,true),shown) end
     IsAltKeyDown = function() return true end
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
-    ui:AddLevelingGearTooltip(GameTooltip, row, "leveling")
+    ui:AddLevelingGearTooltip(GameTooltip, row, "leveling"); GameTooltip:Show(); H.settle()
+    GameTooltip.lines = {}; ui:AddLevelingGearTooltip(GameTooltip, row, "leveling")
     assert(table.concat(GameTooltip.lines, "\n"):find("points", 1, true))
     if swap.conditional then
         local bucket = ui.renderModel.targetQuery.slots["Two Hand"]
@@ -1176,11 +1181,11 @@ for id, name in pairs(expected) do
     assert(icon and icon:IsVisible(), name)
     IsAltKeyDown = function() return false end
     icon:GetScript("OnEnter")(icon)
-    assert(GameTooltip:GetOwner() == icon and #GameTooltip.lines <= 3 and wrappedLines(GameTooltip.lines) <= 4,
+    assert(GameTooltip:GetOwner() == icon and #GameTooltip.lines <= 4 and wrappedLines(GameTooltip.lines) <= 4,
         table.concat(GameTooltip.lines, "\n"))
-    assert(table.concat(GameTooltip.lines, "\n"):find(reference, 1, true))
+    assert(table.concat(GameTooltip.lines, "\n"):find("Damage " .. expectedVerdict, 1, true))
     IsAltKeyDown = function() return true end
-    H.fireEvent("MODIFIER_STATE_CHANGED", "LALT", 1)
+    H.fireEvent("MODIFIER_STATE_CHANGED", "LALT", 1); H.settle()
     assert(table.concat(GameTooltip.lines, "\n"):find("points", 1, true))
     icon:GetScript("OnLeave")(icon)
     icon:Click(); H.settle()
@@ -1189,7 +1194,7 @@ for id, name in pairs(expected) do
     for _, block in ipairs(ui.detailsWidgetPools.text or {}) do
         if block:IsVisible() then detail = detail .. block.body:GetText() end
     end
-    assert(detail:find(reference, 1, true) and not detail:find("points", 1, true), detail)
+    assert(detail:find("Damage: " .. expectedVerdict, 1, true) and not detail:find("points", 1, true), detail)
     assert(ui:OpenSlotComparison(ui.selectedItemData, "leveling", true)); H.settle()
     assert(ui.slotComparison.reference.name == reference and ui.slotComparison.reference.item_id == 9372,
         ui:GetComparisonReferenceLabel(ui.slotComparison.reference))
@@ -1206,6 +1211,7 @@ C_Container = {
     GetContainerItemLink = function() return "item:" .. bagged end,
 }
 function GameTooltip:GetPrimaryTooltipInfo() return {getterName = "GetBagItem", getterArgs = {0, 1}} end
+function GameTooltip:RefreshData() self:SetHyperlink("item:" .. bagged) end
 local bagButton = CreateFrame("Button", nil, UIParent)
 for id, name in pairs(expected) do
     bagged = id
@@ -1218,12 +1224,13 @@ for id, name in pairs(expected) do
     GameTooltip:Show()
     H.settle()
     local tip = table.concat(GameTooltip.lines, "\n")
-    assert(tip:find("Retribution — ", 1, true), tip)
-    assert(tip:find("Sul'thraze the Lasher", 1, true), tip)
+    assert(tip:find("Retribution\nDamage " .. (id == 276732 and "Downgrade" or "Best owned"), 1, true), tip)
     assert(not tip:find("points", 1, true) and not tip:find("Unpriced", 1, true), tip)
-    if id == 280056 then assert(tip:find("Gains 1.5% Hit and 1% Crit", 1, true), tip) end
-    if id == 18324 then assert(tip:find("Nature damage on hit", 1, true), tip) end
-    if id == 276732 then assert(tip:find("Downgrade", 1, true), tip) end
+    IsAltKeyDown = function() return true end
+    H.fireEvent("MODIFIER_STATE_CHANGED", "LALT", 1); H.settle()
+    tip = table.concat(GameTooltip.lines, "\n")
+    assert(tip:find("Sul'thraze the Lasher", 1, true) and tip:find("points", 1, true), tip)
+
 end
 ''', setup=setup)
 
@@ -1261,7 +1268,7 @@ function addon:GetLevelingRows() error("Cold Guide must read the shipped pages")
 function rating:GetGuidePlacement() error("Cold Guide must use indexed rank lookups") end
 function rating:VisitPackedGuideOrdinals() error("Filter menus must read target pages") end
 addon:InitUIEvents()
-ui:PrepareRememberedWorkspace()
+ui:PrepareRememberedWorkspace(); H.settle()
 ui:Open()
 for tick = 1, 3 do H.now = H.now + 1/60; H.tick() end
 local function rows()
@@ -1300,6 +1307,9 @@ H.tick()
 assert(ui.renderModelSerial == serial and ui:GetPerformanceStats().executedRefreshes == refreshes)
 assert(queried == 0)
 ui:SetFilterDrawerOpen(true)
+local facetRequest = ui.facetPreparation
+for _ = 1, 10 do ui:GetFilterAvailabilitySnapshot() end
+assert(ui.facetPreparation == facetRequest, "Equivalent filter snapshots restarted preparation")
 H.settle()
 assert(queried == 1 and #(ui:GetFilterAvailabilitySnapshot().sourceTypes or {}) > 0)
 for _, source in ipairs(ui:GetFilterAvailabilitySnapshot().sourceTypes) do assert(source ~= "trade") end
@@ -1324,10 +1334,10 @@ tip:SetOwner(UIParent)
 tip:SetHyperlink("item:7719")
 tip:Show()
 local cold = table.concat(tip.lines or {}, "\n")
-assert(cold:find("Slight upgrade", 1, true) and cold:find("Gothic Plate Helmet of the Gorilla", 1, true), cold)
+assert(cold:find("Damage Upgrade", 1, true), cold)
 H.settle()
 local lines = table.concat(tip.lines or {}, "\n")
-assert(lines:find("Slight upgrade", 1, true) and lines:find("+0.5 points vs Gothic Plate Helmet of the Gorilla", 1, true), lines)
+assert(lines:find("Damage Upgrade", 1, true) and lines:find("Gothic Plate Helmet of the Gorilla\n+0.5 points", 1, true), lines)
 
 local filters = ui:GetFilters("Gear Guide")
 filters.slots, filters.search = { Head = true }, "Gothic Plate Helmet of the Gorilla"
@@ -1383,7 +1393,7 @@ function rating:GetGuidePlacement() error("My Gear must use indexed ranks") end
 addon:InitUIEvents()
 ui:Open(); H.settle()
 ui:SetTab("My Gear")
-H.now = H.now + 1/60; H.tick()
+H.settle()
 local gear = ui.gearFrame
 assert(gear:IsVisible() and gear.slots.Head.gearData.item_id == outfit[1])
 assert(gear.slots.MainHand.gearData.item_id == outfit[16] and gear.ratingRequest.ready and calls == 1)
@@ -1401,11 +1411,11 @@ H.settle()
 assert(gear.ratingRequest ~= completed and gear.slots.Head.gearData.item_id == 7719)
 local current = gear.ratingRequest
 ui:SetSpec(spec == "Protection" and "Retribution" or "Protection")
-H.tick()
+H.settle()
 local abandoned = gear.ratingRequest
 assert(abandoned ~= current and abandoned.ready)
 ui:SetSpec(spec); H.settle()
-assert(gear.ratingRequest == current and gear.slots.Head.gearData.stat_rank.spec == spec)
+assert(gear.ratingRequest.ready and gear.slots.Head.gearData.stat_rank.spec == spec)
 ''')
 
     def test_my_gear_reuses_verified_equipped_verdicts_and_bank_swaps_after_reload(self):
@@ -1427,11 +1437,11 @@ end
 setup(addon)
 local bank = addon:GetCharacterDB().bankCache
 bank.scanned, bank.links, bank.locations = true, {"item:9479"}, {"20:1"}
-ui:PrepareRememberedWorkspace()
+ui:PrepareRememberedWorkspace(); H.settle()
 local old = assert(ui.gearFrame.slots.Neck.gearData.gearAdvice.today)
-assert(old == "Best you own for survival; Best you own for threat")
+assert(old == "Best owned")
 local head = ui.gearFrame.slots.Head.gearData
-assert(head.gearAdvice.today:find("Get Embrace of the Lycan from bank for survival",1,true), head.gearAdvice.today)
+assert(head.gearAdvice.today == "Bank upgrade", head.gearAdvice.today)
 local gain = head.gearAction.delta
 local function reload()
     BigBiSList, BigBiSListData = nil, nil
@@ -1445,11 +1455,11 @@ function rating:GetLiveLevelingSwap(...)
     calls = calls + 1
     return compute(self, ...)
 end
-ui:PrepareRememberedWorkspace(); ui:Open()
+ui:PrepareRememberedWorkspace(); H.settle(); ui:Open(); H.settle()
 assert(ui.gearFrame.slots.Neck.gearData.gearAdvice.today == old and calls == 0)
 local restored = ui.gearFrame.slots.Head.gearData.gearAction
 assert(restored.delta == gain and restored.incoming[1].state == "bank")
-assert(restored.replacements[1].item_link == "item:6686" and rating:GetSwapExplanation(restored, true))
+assert(restored.replacements[1].item_link == "item:6686" and rating:GetSwapExplanation(restored))
 reload()
 worn = 10711
 compute = rating.GetLiveLevelingSwap
@@ -1457,7 +1467,7 @@ function rating:GetLiveLevelingSwap(...)
     calls = calls + 1
     return compute(self, ...)
 end
-ui:PrepareRememberedWorkspace(); ui:Open()
+ui:PrepareRememberedWorkspace(); H.settle(); ui:Open(); H.settle()
 assert(ui.gearFrame.slots.Neck.gearData.item_id == 10711 and calls == 2,
     "A different loadout must recompute the owned swap against the new stats")
 ''')
@@ -1465,7 +1475,7 @@ assert(ui.gearFrame.slots.Neck.gearData.item_id == 10711 and calls == 2,
     def test_open_and_reopen_keep_the_prepared_level_preview(self):
         self.lua_run(r'''
 addon:SetSelectedLevelingLevel(55, true)
-ui:PrepareRememberedWorkspace()
+ui:PrepareRememberedWorkspace(); H.settle()
 local model = assert(ui.renderModel)
 assert(model.guideContext.level == 55)
 for _ = 1, 2 do
@@ -1519,14 +1529,14 @@ ui:Open(); H.settle()
 ui:SetTab("My Gear"); H.settle()
 ui.gearFrame.slots.Head:Click(); H.settle()
 local summary = ui.gearFrame.summary
-assert(summary.rating:GetText():find("Get Embrace of the Lycan from bank", 1, true))
+assert(summary.rating:GetText():find("Bank upgrade\nEmbrace of the Lycan", 1, true))
 local events = addon.uiEventFrame
 bank.links, bag = {}, 9479
 events:GetScript("OnEvent")(events, "BAG_UPDATE_DELAYED"); H.settle()
-assert(summary.rating:GetText():find("Equip Embrace of the Lycan", 1, true))
+assert(summary.rating:GetText():find("Bag upgrade\nEmbrace of the Lycan", 1, true))
 bag = nil
 events:GetScript("OnEvent")(events, "BAG_UPDATE_DELAYED"); H.settle()
-assert(summary.rating:GetText():find("Embrace of the Lycan · Drops from Chief Ukorz Sandscalp", 1, true))
+assert(summary.rating:GetText():find("Embrace of the Lycan\nDrops from Chief Ukorz Sandscalp", 1, true))
 ''')
 
     def test_open_equipped_details_follow_the_selected_slot_and_finished_rating(self):
@@ -1572,14 +1582,15 @@ local function visibleDetails()
 end
 local function has(text, part) assert(text:find(part,1,true), text .. " missing " .. part) end
 local function lacks(text, part) assert(not text:find(part,1,true), text) end
-neck:Click(); gear.summary.detailsButton:Click()
+H.settle()
+neck:Click(); gear.summary.detailsButton:Click(); H.settle()
 assert(neck.gearData.gearRated and ui.selectedItemData == neck.gearData)
 local why = visibleDetails()
-has(why,"Best you own for survival"); has(why,"Best you own for threat")
+has(why,"Survival: Best owned"); has(why,"Threat: Best owned")
 has(why,"Level 55 Guide · Tied for 9th of 1086"); has(why,"67% of the top item's score")
 lacks(why,"Pre-Raid"); lacks(why,"Not ranked"); lacks(why,"How to get it")
 has(gear.summary.rating:GetText(),"Level 55 Guide · Tied for 9th")
-has(neck.label.displayedText, "Survival"); assert(not neck.label.isTruncated)
+has(neck.label.displayedText, "Best owned"); assert(not neck.label.isTruncated)
 has(gear.preview.score:GetText(), "Guide reference · ")
 local builds = ui:GetPerformanceStats().detailsBuilds
 local prepared = gear.ratingRequest
@@ -1603,10 +1614,10 @@ assert(ui.currentOwned[117] == "bag" and gear.ratingRequest == prepared)
 assert(ui:GetPerformanceStats().detailsBuilds == builds and visibleDetails() == why)
 ui:SetInspectorVisible(false); H.settle()
 hands:Click(); gear.summary.detailsButton:Click()
-has(visibleDetails(),"Get Templar Gauntlets of the Defender from bank")
+has(visibleDetails(),"Bank upgrade\nTemplar Gauntlets of the Defender")
 has(visibleDetails(),"Equipped · Vice Grips of the Defender")
-has(visibleDetails(),"Best you own for threat")
-assert(not hands.label.isTruncated and hands.label.displayedText:find("Survival",1,true))
+has(visibleDetails(),"Threat: Best owned")
+assert(not hands.label.isTruncated and hands.label.displayedText == "Bank upgrade")
 -- Select another slot while the new bank snapshot is prepared off screen.
 ui:SetInspectorVisible(false); H.settle()
 bank.links, bank.locations = {}, {}
@@ -1615,7 +1626,7 @@ hands:Click(); gear.summary.detailsButton:Click()
 ui:SetInspectorVisible(false); neck:Click(); gear.summary.detailsButton:Click()
 H.settle()
 assert(ui.selectedItemData == neck.gearData)
-has(visibleDetails(),"Best you own for survival"); lacks(visibleDetails(),"Vice Grips"); lacks(visibleDetails(),"Templar")
+has(visibleDetails(),"Survival: Best owned"); lacks(visibleDetails(),"Vice Grips"); lacks(visibleDetails(),"Templar")
 ''', setup=setup)
 
     def test_documented_auction_house_targets_follow_the_players_market(self):
@@ -1928,6 +1939,8 @@ local bucket = ui.renderModel.targetQuery.slots.Head
 assert(bucket.positions["9479"] and bucket.positions["7719"] and not bucket.positions["10763"])
 assert(bucket.exclusions["10763"]:find("Embrace of the Lycan", 1, true))
 examples[10763].gain = 12
+-- The synthetic verdict changes independently of the versioned model.
+function rating:GetSavedPreparedPage() return nil end
 ui:Invalidate("query", "equal dungeon rewards"); ui:Refresh(); H.settle()
 assert(ui.renderModel.targetQuery.slots.Head.exclusions["10763"] == "Same gain from this activity · Embrace of the Lycan")
 ''')

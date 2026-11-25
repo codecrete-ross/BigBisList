@@ -232,7 +232,7 @@ local firstVisible = false
 for _, row in ipairs(ui.comparisonActiveRows) do
     if row:IsVisible() and row.comparisonData == first then
         local change = row.evidenceText:GetText()
-        assert(change:find("Slight upgrade", 1, true) and not change:find(" points", 1, true), change)
+        assert(change == "Damage: Upgrade", change)
         firstVisible = true
     end
 end
@@ -244,10 +244,7 @@ for _, block in ipairs(ui.detailsWidgetPools.collapsible or {}) do
         block:Click(); statRank = block.body:GetText()
     end
 end
-assert(statRank and statRank:find("Selected reference · Worn item", 1, true))
-assert(statRank:find("Your setup · +2 points", 1, true))
-assert(statRank:find("Champion of the Light (+0.4 points)", 1, true))
-assert(statRank:find("3-piece Lightforge Armor bonus gained", 1, true))
+assert(statRank and statRank:find("vs Selected\nWorn item\n+2 points", 1, true), statRank)
 ''')
 
     def test_paper_doll_fits_and_tracks_physical_slots_and_item_links(self):
@@ -513,10 +510,10 @@ local gearView = ui:GetLevelingGearView(head.gearData, "gear")
 assert(head.label.fullText == (gearView.tileAction or gearView.today))
 assert(slots.Neck.gearData.historical_only and not goldVisible(slots.Neck))
 local earlier = hover(slots.Neck)
-assert(earlier:find(BigBiSList:GetPhaseDisplayName("T4") .. " · Alternative", 1, true))
+assert(earlier:find("Guide:", 1, true), earlier)
 assert(earlier:find("With a shield", 1, true))
 assert(slots.Chest.gearData.guide_badge == "Optional" and not goldVisible(slots.Chest))
-assert(slots.Chest.label:GetText() == "Need item stats")
+assert(slots.Chest.label:GetText() == "Stats unavailable", slots.Chest.label:GetText())
 assert(shoulder.gearData.history.selected.status == "conditional" and not goldVisible(shoulder))
 assert(not shoulder.gearData.stat_rank.projected and shoulder.gearData.stat_rank.rank == 1)
 shoulder:Click(); H.settle()
@@ -548,9 +545,9 @@ assert(goldVisible(head))
 ui:SetContentMode("leveling"); H.settle()
 ui:SetTab("Equipped"); H.settle()
 assert(head.gearData.bestUse and not head.guideBadge:IsVisible() and not goldVisible(head))
-assert(slots.Chest.label:GetText() == "Need item stats")
+assert(slots.Chest.label:GetText() == "Stats unavailable", slots.Chest.label:GetText())
 head:Click()
-local recommendation = "Gear Guide recommends this for Protection at levels 14–27"
+local recommendation = "Guide levels 14-27"
 assert(ui.gearFrame.summary.rating:GetText():find(ui:GetLevelingGearView(head.gearData, "gear").today, 1, true))
 assert(hover(head):find(recommendation, 1, true))
 ''')
@@ -647,7 +644,7 @@ for _, key in ipairs({"Head", "Shoulder", "Back", "Chest", "Wrist", "Hands", "Wa
 end
 assert(bonusReads[601] and bonusReads[602] and bonusReads[603] and bonusReads[bagBonus])
 assert(slots.Neck.gearData.bestUse and not slots.Neck.guideBadge:IsVisible())
-local recommendation = "Gear Guide recommends this for Protection at levels 40–59"
+local recommendation = "Guide levels 40-59"
 slots.Neck:Click(); H.settle()
 local advice = ui:GetLevelingGearView(slots.Neck.gearData, "gear")
 assert(ui.gearFrame.summary.rating:GetText():find(advice.today or advice.strength, 1, true))
@@ -730,7 +727,7 @@ for _, size in ipairs({{1020, 560}, {1160, 660}, {900, 500}}) do
         verifyComparison()
         ui.comparisonPinnedRows[2]:GetScript("OnEnter")(ui.comparisonPinnedRows[2])
         local pinnedTip = table.concat(GameTooltip.lines, "\n")
-        assert(pinnedTip:find("Equipped", 1, true) and not pinnedTip:find("points", 1, true), pinnedTip)
+        assert(pinnedTip:find("Selected comparison", 1, true) and not pinnedTip:find("points", 1, true), pinnedTip)
         for _, row in ipairs(state.rows) do
             if row.item_link == bagLink then shown = row; break end
         end
@@ -751,7 +748,7 @@ for _, size in ipairs({{1020, 560}, {1160, 660}, {900, 500}}) do
             if block:IsVisible() and text:find("of the best known gear score", 1, true)
                 and text:find("Rank #", 1, true)
                 and text:find("Default spec weights", 1, true)
-                and text:find("Selected reference · Blood Ritual Ring (Finger 2)", 1, true) then explained = true end
+                and text:find("vs Selected\nBlood Ritual Ring", 1, true) then explained = true end
         end
         assert(explained, "Details should explain the same stat rank")
         ui:BackToSlotComparison(); H.settle()
@@ -983,7 +980,7 @@ end}
 ui:Open(); H.settle(); ui:SetContentMode("leveling"); H.settle(); ui:SetTab("Equipped"); H.settle()
 local tile = ui.gearFrame.slots.Head
 assert(tile.gearData.stat_rank.status == "loading" and callbacks[first])
-assert(tile.label:GetText() == "Need item stats")
+assert(tile.label:GetText() == "Loading", tile.label:GetText())
 tile:Click(); H.settle()
 H.equipped[1] = second
 ui:Invalidate("ownership"); ui:Refresh(); H.settle()

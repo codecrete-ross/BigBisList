@@ -46,6 +46,10 @@ assert(ran, 'Work did not resume with the next frame budget')
         self.run_lua(r'''
 H.settle()
 ui.frame = CreateFrame('Frame', nil, UIParent)
+ui.currentFilterPayload = {}
+ui.preparedInputs, ui.preparedControls = ui.currentFilterPayload, ui.currentFilterPayload
+ui.dirtyDomains = {}
+H.now=H.now+1/60
 local calls = 0
 function ui:Refresh()
     calls = calls + 1
@@ -337,7 +341,7 @@ function ui:BuildOwnedItems(...)
 end
 ui:Open();H.settle()
 assert(failed and #H.errors==1 and ui.guideOpenNotice:IsVisible())
-assert(ui.guideOpenNotice.label:GetText()=="Couldn't open Gear Guide.")
+assert(ui.gearWorkError and ui.gearWorkError:find("one-time first-open failure",1,true))
 assert(ui.guideOpenNotice.retry:IsVisible())
 ui.guideOpenNotice.retry:Click();H.settle()
 assert(ui.renderModel and ui.hasRenderedContent and not ui.openingGuide and #H.errors==1)

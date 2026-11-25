@@ -80,7 +80,7 @@ assert(one.purposes[2].baseline[1].facts.id == 901002 and one.purposes[2].delta 
 assert(one.purpose.id == "threat" and one.purposeTradeoff and rating:ReliableGain(one))
 assert(rating:PurposeAdvice(one):find("Threat upgrade over Threat boots",1,true))
 local rowText=ui:GearRowText({today=rating:PurposeAdvice(one),swap=one,tone="gain"},{},240)
-assert(rowText:find("Threat upgrade over Threat boots",1,true) and not rowText:find("Survival boots",1,true),
+assert(rowText == "Threat: Upgrade" and not rowText:find("Survival boots",1,true),
     "a single-line row hid its threat upgrade behind the survival loss")
 local both, neither = compare(901004), compare(901005)
 assert(both.purposes[1].delta == 10 and both.purposes[2].delta == 10 and not both.purposeTradeoff)

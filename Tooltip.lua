@@ -351,7 +351,6 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
                     { live = true, lookahead = true, quantity = offer and offer.quantity }) }
             end
             if assessment then
-                if spec.role == "active" then rating:GetSwapExplanation(assessment.result) end
                 local view, summary, slot = tooltipLevelingView(addon, tooltip, tooltipData, context, candidate, assessment, spec, offer)
                 block.rows[#block.rows + 1] = { spec = spec.name, activeSpec = spec.role == "active", result = assessment.result, assessment = assessment,
                     view = view, summary = summary, summarySlot = slot, item = candidate.facts, context = context }
@@ -396,100 +395,6 @@ local function tooltipRank(result)
     return placement.projected and ("Projected · " .. label) or label
 end
 
-local function compactSpecLine(row)
-    local result, assessment, view = row.result, row.assessment or {}, row.view or {}
-    local purpose, favorable = BigBiSList.ForeverGearRating:PurposeAdvice(result)
-    if purpose then
-        local reward = assessment.bestPurposes and ("Best reward for " .. table.concat(assessment.bestPurposes, " and "):lower())
-        local reason = row.activeSpec and BigBiSList.Widgets:DecisionReason(row.item, result)
-        if reason and purpose:find(reason, 1, true) then reason = nil end
-        return purpose, result.conditional and "uncertain" or favorable and "gain" or "loss", reward or reason
-    end
-    if not result then
-        local match = row.matches[1]
-        return match and ("Guide pick · " .. (match.slot or match.spec))
-    end
-    local evaluated = result.forecast or result
-    local reason = BigBiSList.Widgets:DecisionReason(row.item, result)
-    local verdict = view.today
-    if assessment.tiedChoice then verdict, reason = "Tied reward", "equal to another choice"
-    elseif assessment.bestChoice then verdict = result.forecast and ("Best reward at level " .. evaluated.level) or "Best reward"
-    elseif evaluated.blocker and evaluated.blocker.stat then verdict = "Compare"
-    elseif evaluated.status == "loading" or result.placement.status == "loading" then verdict = "Waiting for item stats"
-    elseif result.forecast and evaluated.delta then
-        local keep = evaluated.ownership == "bank" or evaluated.ownership == "bag" or result.ownership == "bank" or result.ownership == "bag"
-        if evaluated.delta > 0 or evaluated.status == "best_owned" and keep then
-            verdict = evaluated.conditional and "Compare" or keep and "Keep" or "Likely upgrade"
-            verdict = verdict .. (verdict == "Keep" and " for level " or " at level ") .. evaluated.level
-        else
-            verdict = (evaluated.conditional and "Compare" or evaluated.delta < 0 and "Likely downgrade" or "Likely sidegrade")
-                .. " at level " .. evaluated.level
-        end
-    elseif evaluated.status == "best_owned" and not evaluated.conditional then
-        if evaluated.equipSwap and not row.activeSpec then verdict = "Keep for " .. row.spec
-        elseif evaluated.equipNow then verdict = "Equip now"
-        elseif evaluated.equipSwap and evaluated.ownership == "bank" then verdict = "Get from bank"
-        elseif evaluated.ownership == "equipped" then verdict = "Keep equipped"
-        elseif evaluated.ownership == "bank" then verdict = "Keep in bank"
-        else verdict = "Keep" end
-    elseif result.bis and not verdict then verdict = "Guide BiS"
-    elseif not result.forecast and evaluated.conditional then verdict = "Compare before equipping"
-    elseif evaluated.status == "empty" then verdict = "Upgrade"
-    elseif evaluated.delta == 0 and evaluated.status ~= "best_owned" then verdict = "Sidegrade"
-    elseif evaluated.delta and evaluated.delta < 0 then verdict = "Downgrade"
-    end
-    verdict = verdict or view.requirement or BigBiSList.ForeverGearRating:Label(result.placement, "compact")
-    local suffix = " for " .. row.spec
-    if verdict ~= "Keep" .. suffix and verdict:sub(-#suffix) == suffix then verdict = verdict:sub(1, -#suffix - 1) end
-    local summary
-    if row.activeSpec and not assessment.tiedChoice then
-        local action = evaluated.equipSwap
-        if evaluated.blockReversal then
-            local reference = evaluated.equippedComparison or evaluated
-            local names = {}
-            for _, old in ipairs(reference.replacements) do names[#names + 1] = old.name end
-            if names[1] then verdict = "Compare with " .. table.concat(names, " + ") end
-            reason = "Depends on how often you block"
-        elseif action and not result.forecast and action.roleDelta and action.replacements[1] then
-            local names = {}
-            for _, old in ipairs(action.replacements) do names[#names + 1] = old.name end
-            local grade = BigBiSList.ForeverGearRating:UpgradeSize(action)
-            if grade then reason = grade .. " over " .. table.concat(names, " + ") end
-        elseif not result.forecast and evaluated.delta and evaluated.delta < 0
-            and evaluated.replacements and evaluated.replacements[1] and evaluated.replacements[1].state == "equipped" then
-            local names = {}
-            for _, old in ipairs(evaluated.replacements) do names[#names + 1] = old.name end
-            reason = "vs. " .. table.concat(names, " + ")
-        end
-        summary = BigBiSList.Widgets:SwapDecisionSummary(row.item, result)
-        if summary == reason or (reason and summary == "Gains " .. reason:gsub("^%+", "") .. ".") then summary = nil end
-    elseif not row.activeSpec and not assessment.tiedChoice and not evaluated.blocker
-        and evaluated.replacements and evaluated.replacements[1] then
-        local names = {}
-        for _, old in ipairs(evaluated.replacements) do
-            local location = old.state == "bag" and " in your bags" or old.state == "bank" and " in your bank" or " equipped"
-            names[#names + 1] = old.name .. location
-        end
-        reason = "vs. " .. table.concat(names, " + ")
-    end
-    local separator = reason and reason:sub(1, 4) == "vs. " and " " or " · "
-    return verdict .. (reason and (separator .. reason) or ""), view.tone, summary
-end
-
-local function addSwapExplanation(tooltip, row, labelSpec)
-    local result, widgets = row.result, BigBiSList.Widgets
-    local lines = widgets:SwapExplanationLines(result, nil, true) or {}
-    local summary = widgets:SwapDecisionSummary(row.item, result)
-    local effects = BigBiSList.ForeverGearRating:EffectComparisonLines(result, true) or {}
-    if labelSpec and (#lines > 0 or #effects > 0) then tooltip:AddLine(row.spec, 0.93, 0.93, 0.96, true) end
-    if summary then
-        for _, line in ipairs(lines) do if line == summary then summary = nil; break end end
-        if summary then tooltip:AddLine(summary, 0.88, 0.89, 0.91, true) end
-    end
-    for _, line in ipairs(lines) do tooltip:AddLine(line, 0.83, 0.85, 0.88, true) end
-    for _, line in ipairs(effects) do tooltip:AddLine(line, 0.76, 0.8, 0.86, true) end
-end
-
 local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded, explanations)
     local blocks, bySpec = {}, {}
     for _, row in ipairs(statBlock and statBlock.rows or {}) do
@@ -507,80 +412,56 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
         end
         row.matches[#row.matches + 1] = match
     end
-    local placementColor
-    if not expanded then
-        for _, row in ipairs(blocks) do
-            local decision, tone, summary = compactSpecLine(row)
-            local r, g, b = BigBiSList.Widgets:RecommendationColor(row.view, row.result, tone)
-            local spec = row.class == selection.class and row.spec or row.class .. " " .. row.spec
-            if decision then tooltip:AddLine(spec .. " — " .. decision, r, g, b, true) end
-            if summary then tooltip:AddLine(summary, 0.88, 0.89, 0.91, true) end
-        end
-        return
-    end
+    local widgets, rating = BigBiSList.Widgets, BigBiSList.ForeverGearRating
     for _, row in ipairs(blocks) do
-        tooltip:AddLine(" ")
-        local spec = row.class == selection.class and row.spec or (row.class .. " " .. row.spec)
-        local result = row.result
-        local r, g, b = BigBiSList.Widgets:RecommendationColor(row.view, result)
-        if result and result.bis then
-            local title = result.placement.phase == "PR" and "Pre-Raid BiS" or "BiS"
-            spec = colorText(title, unpack(BigBiSList.Widgets.Theme.bisGold)) .. "  " .. spec
-        end
-        tooltip:AddLine(spec, r, g, b, true)
-        if result then
-            local comparison = row.assessment or row
-            if row.view then
-                local view = row.view
-                if result.placement.phase == "PR" then
-                    view.rank = tooltipRank(result)
-                    view.strength = view.rank
+        if expanded then tooltip:AddLine(" ") end
+        local spec = row.class == selection.class and row.spec or row.class .. " " .. row.spec
+        tooltip:AddLine(spec, 0.93, 0.93, 0.96, false)
+        if row.result then
+            widgets:AddPurposeRows(tooltip, row.result, row.view)
+            if row.view and row.view.requirement then tooltip:AddLine(row.view.requirement, 0.76, 0.8, 0.86, false) end
+            local choice = row.assessment or row
+            if choice.bestChoice then tooltip:AddLine("Best reward", 0.86, 0.88, 0.91, false)
+            elseif choice.tiedChoice then tooltip:AddLine("Tied reward", 0.86, 0.88, 0.91, false) end
+            if row.result.forecast and row.result.forecast.level then
+                tooltip:AddLine("At level " .. row.result.forecast.level, 0.76, 0.8, 0.86, false)
+            end
+            if choice.guaranteed then tooltip:AddLine("Includes guaranteed reward", 0.76, 0.8, 0.86, false) end
+            if choice.bestPurposes and not choice.bestChoice and not choice.tiedChoice then
+                for _, purpose in ipairs(choice.bestPurposes) do
+                    tooltip:AddLine("Best reward: " .. purpose, 0.86, 0.88, 0.91, false)
                 end
-                BigBiSList.Widgets:AddGearAdviceLines(tooltip, BigBiSList.ForeverGearRating, view)
-                if result.placement.phase == "PR" then placementColor = result.placement.placement_color or placementColor end
-                if comparison.guaranteed then tooltip:AddLine("Compared with guaranteed rewards", 0.76, 0.8, 0.86, true) end
-                if result.bank or (result.forecast and result.forecast.bank) then
-                    tooltip:AddLine("Includes cached bank gear", 0.76, 0.8, 0.86, true)
+            end
+            if expanded then
+                local placement = row.result.placement
+                if row.result.bis then tooltip:AddLine(placement.phase == "PR" and "Pre-Raid BiS" or "BiS", 1, 0.82, 0.32, false) end
+                if row.view and row.view.compact and not row.view.compact:match("points$") then tooltip:AddLine(row.view.compact:gsub("–", "-"), 0.76, 0.8, 0.86, false) end
+                if placement and placement.rank then
+                    tooltip:AddDoubleLine("Guide rank", "#" .. placement.rank .. " / " .. placement.total,
+                        0.76, 0.8, 0.86, 0.76, 0.8, 0.86)
+                elseif placement and not placement.score and not (row.view and row.view.compact) then
+                    tooltip:AddLine(rating:Label(placement, "compact"), 0.76, 0.8, 0.86, false)
                 end
-                local setup = (result.forecast or result).weaponSetup
-                if setup then
-                    local names = {}
-                    for _, piece in ipairs(setup) do
-                        names[#names + 1] = piece.name .. (piece.state == "bank" and " (bank)" or "")
+                if row.view and row.view.compactRange and row.view.compactRange ~= row.view.compact then
+                    tooltip:AddLine(row.view.compactRange:gsub("–", "-"), 0.76, 0.8, 0.86, false)
+                end
+                if rating:SwapExplanationPending(row.result) then explanations[#explanations + 1] = row
+                else
+                    local lines = widgets:SwapExplanationLines(row.result, nil, true) or {}
+                    for index, line in ipairs(lines) do
+                        tooltip:AddLine(line, 0.83, 0.85, 0.88, lines.wrap and lines.wrap[index] == true)
                     end
-                    tooltip:AddLine("Best owned setup · " .. table.concat(names, " + "), 0.83, 0.85, 0.88, true)
                 end
-            else
-                local rank = tooltipRank(result)
-                tooltip:AddLine(rank, r, g, b, true)
-                placementColor = placementColor or result.placement.placement_color
+                if row.result.bank then tooltip:AddLine("Includes bank gear", 0.76, 0.8, 0.86, false) end
             end
-            if comparison.bestChoice and not (row.view and row.view.action and row.view.action:find("Choose this reward", 1, true)) then
-                tooltip:AddLine("Best choice for " .. row.spec, 0.86, 0.88, 0.91, true)
-            elseif comparison.tiedChoice then
-                tooltip:AddLine("Tied for best choice", 0.86, 0.88, 0.91, true)
+        else tooltip:AddLine("Guide pick", 0.76, 0.8, 0.86, false) end
+        if expanded then
+            for _, match in ipairs(row.matches) do
+                local _, summary = lineForTooltipMatch(match)
+                tooltip:AddLine((match.leveling and "Guide: " or "BiS: ") .. summary, 0.76, 0.8, 0.86, false)
             end
-            if comparison.bestPurposes and not comparison.bestChoice and not comparison.tiedChoice then
-                tooltip:AddLine("Best reward for " .. table.concat(comparison.bestPurposes, " and "):lower(), 0.86, 0.88, 0.91, true)
-            end
-            if comparison.futureBiS then tooltip:AddLine("Pre-Raid Guide BiS", 0.86, 0.88, 0.91, true) end
-            if BigBiSList.ForeverGearRating:SwapExplanationPending(result, true) then
-                explanations[#explanations + 1] = row
-            else addSwapExplanation(tooltip, row) end
-            local effectNote = row.item and row.context and BigBiSList.ForeverGearRating:GetReviewedGuideEffect(row.context, row.item)
-            if effectNote then tooltip:AddLine(effectNote, 0.76, 0.8, 0.86, true) end
-        end
-        for _, match in ipairs(row.matches) do
-            local _, summary = lineForTooltipMatch(match)
-            if match.scoring_label and match.class == selection.class and match.spec == selection.spec then
-                summary = summary .. " · " .. match.scoring_label
-            end
-            local slot = match.slot and match.slot ~= "" and (" · " .. match.slot) or ""
-            local guide = match.leveling and "Gear Guide" or "BiS List"
-            tooltip:AddLine(guide .. " · " .. summary .. slot, 0.76, 0.8, 0.86, true)
         end
     end
-    if placementColor then tooltip:AddLine("Small pools use slot placement for color", 0.72, 0.77, 0.84, true) end
 end
 
 local function tooltipStillMatches(tooltip, state)
@@ -678,6 +559,9 @@ function BigBiSList:ScheduleItemTooltipRefresh(itemId)
 end
 
 prepareItemTooltip = function(self, tooltip, itemId, itemLink, owner, info, settings, tooltipData, deadline)
+    if self.UI and self.UI.ownershipUpdating then
+        return {updating = true, matches = {}, selection = {}, rawCount = 0, maxRows = 0}
+    end
     local offer, mark
     if self.AcquisitionHighlights then offer, mark = self.AcquisitionHighlights:GetTooltipOffer(owner, itemId, itemLink) end
     local live, statBlock
@@ -751,6 +635,10 @@ tooltipPresentation = function(self, prepared, settings)
     else
         tooltip:AddLine("Big BiS List", 1.0, 0.82, 0.28)
     end
+    if prepared.updating then
+        tooltip:AddLine("Updating", 0.83, 0.85, 0.88, false)
+        return lines, table.concat(signatures, "\030"), {}
+    end
     if mark and mark.sellValue then
         local money = readable(call(GetMoneyString, mark.sellValue))
         tooltip:AddLine(money and ("Highest sell value · " .. money) or "Highest sell value", 0.86, 0.88, 0.91, true)
@@ -781,7 +669,7 @@ tooltipPresentation = function(self, prepared, settings)
     local rawDiffersFromGrouped = prepared.rawCount ~= #matches
     local hasHiddenRows = #matches > maxRows
     if not showExpanded and settings.showAllOnAlt and (statBlock or rawDiffersFromGrouped or hasHiddenRows) then
-        tooltip:AddLine(statBlock and "Hold Alt for spec details and scores" or "Hold Alt for all rankings", 0.62, 0.66, 0.72)
+        tooltip:AddLine("Alt: Details", 0.62, 0.66, 0.72)
     end
     return lines, table.concat(signatures, "\030"), explanations
 end
@@ -799,7 +687,7 @@ continueItemTooltip = function(self, tooltip, prepared)
         local finish = statBlock.finishSpecs
         local pending = #explanations > 0
         local first = statBlock.rows[1]
-        local activeFirst = not showExpanded and first and first.activeSpec and rating:SwapExplanationPending(first.result)
+        local activeFirst = false
         pending = pending or activeFirst
         local function waitingForRanges()
             for _, row in ipairs(statBlock.rows) do
@@ -811,7 +699,7 @@ continueItemTooltip = function(self, tooltip, prepared)
             local revision = self.ForeverScoring.revision
             local ownership = self.UI.domainVersions and self.UI.domainVersions.ownership
             local function current()
-                return tooltip.__bigBisListState == state and tooltip:IsShown() and self:GetTooltipPlayerContext() == live
+                return not self.UI.ownershipUpdating and tooltip.__bigBisListState == state and tooltip:IsShown() and self:GetTooltipPlayerContext() == live
                     and revision == self.ForeverScoring.revision
                     and ownership == (self.UI.domainVersions and self.UI.domainVersions.ownership)
                     and state.prepared == prepared
@@ -828,7 +716,6 @@ continueItemTooltip = function(self, tooltip, prepared)
                     for _, row in ipairs(statBlock.rows) do
                         checkpoint()
                         rating:GetSwapExplanation(row.result)
-                        rating:EffectComparisonLines(row.result)
                     end
                 end
             end, current, function()
@@ -848,7 +735,7 @@ continueItemTooltip = function(self, tooltip, prepared)
             rebuildTooltip(tooltip, state)
         end
         for _, row in ipairs(statBlock.rows) do
-            if row.summary then
+            if showExpanded and row.summary then
                 self.ForeverGearRating:RequestLevelingSummary(row.summary, { row.summarySlot }, {
                     owner = tooltip,
                     isCurrent = function()
@@ -867,7 +754,7 @@ local function showItemTooltip(self, tooltip, itemId, itemLink, owner, settings,
     local live, selection, matches = prepared.live, prepared.selection, prepared.matches
     local showExpanded, maxRows = prepared.expanded, prepared.maxRows
     tooltip.__bigBisListState = { itemId = itemId, link = itemLink, owner = owner, acquisition = offer ~= nil,
-        expanded = not not showExpanded, stats = statBlock ~= nil, storageOffer = offer and offer.owned,
+        expanded = not not showExpanded, stats = statBlock ~= nil or prepared.updating, storageOffer = offer and offer.owned,
         pending = statBlock and statBlock.pending or {} }
     local info = primaryInfo(tooltip)
     local args = info and readable(info.getterArgs)

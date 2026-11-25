@@ -586,11 +586,11 @@ end
 local function newStorageBadge(row)
     local badge = CreateFrame("Frame", nil, row)
     badge:EnableMouse(false)
-    badge:SetSize(20, 16)
+    badge:SetSize(18, 18)
     badge.background = badge:CreateTexture(nil, "BACKGROUND")
     badge.background:SetAllPoints()
     badge.icon = badge:CreateTexture(nil, "ARTWORK")
-    badge.icon:SetSize(14, 14)
+    badge.icon:SetSize(12, 12)
     badge.icon:SetPoint("CENTER")
     badge.cue = badge:CreateTexture(nil, "OVERLAY")
     badge.cue:SetSize(11, 11)
@@ -638,33 +638,18 @@ local function displayStorage(mark, r, g, b, immediate, futureLevel)
         return
     end
     badge.visualKey = visualKey
-    if icon then
-        badge.icon:SetTexture(icon)
-        badge.icon:SetVertexColor(1, 1, 1)
-    else
-        widgets:SetIcon(badge.icon, "upgradeArrow")
-        badge.icon:SetVertexColor(r, g, b)
-    end
-    local cue = futureLevel or result.equipSwap
-    badge:SetSize(futureLevel and 44 or cue and 32 or 20, 16)
-    badge.cue:SetShown(cue ~= nil)
-    widgets:SetIcon(badge.cue, futureLevel and "clock" or "upgradeArrow")
-    badge.cue:SetVertexColor(widgets:GearAdviceColor(futureLevel and "future" or "gain"))
-    badge.bis:ClearAllPoints()
-    badge.bis:SetPoint("LEFT", cue and badge.cue or badge, cue and "RIGHT" or "LEFT", 0, 0)
-    badge.bis:SetPoint("RIGHT")
+    badge:SetSize(18, 18)
     badge.icon:ClearAllPoints()
-    badge.icon:SetPoint("RIGHT", badge, "RIGHT", -1, 0)
-    badge.icon:SetShown(not bis and not futureLevel)
-    badge.bis:SetText(futureLevel and ("Lv " .. futureLevel) or "BiS")
-    if futureLevel then badge.bis:SetTextColor(r, g, b) else badge.bis:SetTextColor(unpack(widgets.Theme.bisGold)) end
-    badge.bis:SetShown(bis or futureLevel ~= nil)
-    if bis then
-        badge.background:SetColorTexture(r * 0.15, g * 0.15, b * 0.15, 0.95)
-    else
-        badge.background:SetColorTexture(0.05, 0.05, 0.06, 0.9)
-    end
-    for _, edge in ipairs(badge.border) do edge:SetColorTexture(r, g, b, 1) end
+    badge.icon:SetPoint("CENTER", badge, "CENTER")
+    badge.icon:SetVertexColor(1, 1, 1)
+    if futureLevel then widgets:SetIcon(badge.icon, "clock")
+    elseif icon then badge.icon:SetTexture(icon)
+    else widgets:SetIcon(badge.icon, "upgradeArrow") end
+    badge.icon:Show()
+    badge.cue:Hide()
+    badge.bis:Hide()
+    badge.background:SetColorTexture(r, g, b, 1)
+    for _, edge in ipairs(badge.border) do edge:SetColorTexture(0.04, 0.04, 0.05, 1) end
     if not badge.managed then badge:Show() end
     recordMark(mark, visualKey, immediate)
 end
@@ -672,10 +657,10 @@ end
 local function newOverlay(row)
     local overlay = CreateFrame("Frame", nil, row)
     overlay:EnableMouse(false)
-    overlay:SetAllPoints(row)
+    overlay:SetSize(18, 18)
     local corner = CreateFrame("Frame", nil, overlay)
     corner:EnableMouse(false)
-    corner:SetSize(15, 15)
+    corner:SetAllPoints(overlay)
     corner.background = corner:CreateTexture(nil, "BACKGROUND")
     corner.background:SetAllPoints()
     corner.background:SetColorTexture(0.05, 0.05, 0.06, 0.88)
@@ -684,8 +669,8 @@ local function newOverlay(row)
     corner.accent:SetPoint("BOTTOMRIGHT")
     corner.accent:SetHeight(2)
     corner.symbol = corner:CreateTexture(nil, "ARTWORK")
-    corner.symbol:SetPoint("TOPLEFT", 1, -1)
-    corner.symbol:SetPoint("BOTTOMRIGHT", -1, 2)
+    corner.symbol:SetPoint("TOPLEFT", 3, -3)
+    corner.symbol:SetPoint("BOTTOMRIGHT", -3, 3)
     corner.arrow = corner:CreateTexture(nil, "OVERLAY")
     corner.arrow:SetAllPoints(corner.symbol)
     widgets:SetIcon(corner.arrow, "upgradeArrow")
@@ -722,21 +707,6 @@ local function newOverlay(row)
         end
         overlay.edges[#overlay.edges + 1] = edge
     end
-    if corner.arrow.CreateAnimationGroup then
-        local animation = corner.arrow:CreateAnimationGroup()
-        local rise = animation:CreateAnimation("Translation")
-        rise:SetOffset(0, 4)
-        rise:SetDuration(0.45)
-        local fade = animation:CreateAnimation("Alpha")
-        fade:SetFromAlpha(1)
-        fade:SetToAlpha(0)
-        fade:SetDuration(0.45)
-        animation:SetScript("OnFinished", function()
-            corner.arrow:Hide()
-            corner.symbol:Show()
-        end)
-        overlay.animation = animation
-    end
     overlay:Hide()
     return overlay
 end
@@ -756,21 +726,13 @@ local function display(mark, animate, immediate)
     if not overlay then overlay = newOverlay(row); overlays[row] = overlay end
     overlay:SetFrameLevel((row:GetFrameLevel() or 0) + 3)
     local corner = overlay.corner
-    corner:ClearAllPoints()
-    if entry.kind == "auction" then
-        corner:SetPoint("LEFT", row, "LEFT", 0, 0)
-    else
-        corner:SetPoint("TOPLEFT", entry.icon or row, "TOPLEFT", 1, -1)
-    end
-    corner.accent:SetColorTexture(r, g, b, 1)
-    corner.arrow:SetVertexColor(widgets:GearAdviceColor("gain"))
-    overlay.glow:SetVertexColor(r, g, b, 0.55)
-    overlay.glow:SetShown(not mark.sellValue and not futureLevel)
-    overlay.bis:SetShown(bis)
-    for _, edge in ipairs(overlay.edges) do
-        edge:SetColorTexture(r, g, b, 0.95)
-        edge:SetShown(mark.outline == true)
-    end
+    overlay:ClearAllPoints()
+    overlay:SetPoint("TOPRIGHT", entry.icon or row, "TOPRIGHT", -1, -1)
+    corner.background:SetColorTexture(r, g, b, 1)
+    corner.accent:Hide()
+    overlay.glow:Hide()
+    overlay.bis:Hide()
+    for _, edge in ipairs(overlay.edges) do edge:Hide() end
 
     local icon = not futureLevel and (mark.sellValue and GOLD_COIN or spec and spec.icon) or nil
     local showsUpgrade = not futureLevel and rating:ReliableGain(result) ~= nil
@@ -779,24 +741,15 @@ local function display(mark, animate, immediate)
     local wasShown = overlay:IsShown()
     overlay:Show()
     if overlay.visualKey ~= visualKey or not wasShown then
-        local fresh = overlay.visualKey ~= visualKey
         overlay.visualKey = visualKey
-        if overlay.animation and overlay.animation:IsPlaying() then overlay.animation:Stop() end
-        corner:SetSize(futureLevel and 32 or 15, 15)
-        corner.level:SetText(futureLevel and ("Lv " .. futureLevel) or "")
-        corner.level:SetTextColor(r, g, b)
-        corner.level:SetShown(futureLevel ~= nil)
-        widgets:SetIcon(corner.cue, futureLevel and "clock" or "upgradeArrow")
-        corner.cue:SetVertexColor(widgets:GearAdviceColor(futureLevel and "future" or "gain"))
-        corner.cue:SetShown(futureLevel ~= nil or (showsUpgrade and icon ~= nil))
-        corner.symbol:SetTexture(icon)
-        corner.symbol:SetShown(icon ~= nil)
-        corner.arrow:SetShown(not icon and showsUpgrade == true)
-        if fresh and icon and showsUpgrade and animate and overlay.animation then
-            corner.arrow:Show()
-            corner.symbol:Hide()
-            overlay.animation:Play()
-        end
+        corner.level:Hide()
+        corner.cue:Hide()
+        corner.arrow:Hide()
+        corner.symbol:SetVertexColor(1, 1, 1)
+        if futureLevel then widgets:SetIcon(corner.symbol, "clock")
+        elseif icon then corner.symbol:SetTexture(icon)
+        else widgets:SetIcon(corner.symbol, "upgradeArrow") end
+        corner.symbol:Show()
     end
     recordMark(mark, visualKey)
 end

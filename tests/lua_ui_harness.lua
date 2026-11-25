@@ -100,7 +100,12 @@ function methods:Hide() local was = self.shown; self.shown = false; if was and s
 function methods:SetShown(shown) if shown then self:Show() else self:Hide() end end
 function methods:IsShown() return self.shown end
 function methods:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
-function methods:CreateFontString(name) return make("FontString", name, self) end
+function methods:CreateFontString(name, layer, template)
+    local node = make("FontString", name, self)
+    node.fontTemplate = template
+    node.fontSize = H.fontSizes and H.fontSizes[template] or 12
+    return node
+end
 function methods:CreateTexture(name) return make("Texture", name, self) end
 function methods:GetChildren() return unpack(self.children) end
 function methods:GetRegions() return unpack(self.regions) end
@@ -114,7 +119,7 @@ function methods:GetStringWidth() return intrinsic(self) end
 function methods:GetStringHeight()
     local width, height = intrinsic(self)
     if self.wordWrap ~= false and self:GetWidth() > 0 then height = math.max(height, math.ceil(width / self:GetWidth()) * (self.fontSize or 12)) end
-    return height
+    return height + (self.fontLeading or H.fontLeading or 0)
 end
 function methods:SetFont(font, size, flags) self.font, self.fontSize, self.fontFlags = font, size, flags end
 function methods:GetFont() return self.font or "Fonts\\FRIZQT__.TTF", self.fontSize or 12, self.fontFlags or "" end
@@ -305,6 +310,14 @@ function H.tick()
     for _, timer in ipairs(pending) do
         if timer.at <= H.now then timer.callback(); activity = true else table.insert(H.timers, timer) end
     end
+    for _, node in ipairs(H.frames) do
+        if node.scripts.OnUpdate and node:IsVisible() and node.lastUpdate ~= H.now then
+            local elapsed = H.now - (node.lastUpdate or H.now - 1/60)
+            node.lastUpdate = H.now
+            node.scripts.OnUpdate(node, elapsed)
+            activity = true
+        end
+    end
     return activity
 end
 
@@ -315,6 +328,9 @@ function H.settle()
             local nextFrameTimer = false
             for _, timer in ipairs(H.timers) do
                 if timer.at <= H.now + 1/60 then nextFrameTimer = true; break end
+            end
+            for _, frame in ipairs(H.frames) do
+                if frame:IsVisible() and frame.scripts.OnUpdate then nextFrameTimer = true; break end
             end
             if not nextFrameTimer then return end
         end
