@@ -413,6 +413,10 @@ local function appendComparisonSignature(signature, assessment)
     for _, replacement in ipairs(comparison.replacements or {}) do
         signature[#signature + 1] = replacement.name .. "\031" .. tostring(replacement.state)
     end
+    for _, purpose in ipairs(comparison.purposes or {}) do
+        signature[#signature + 1] = table.concat({purpose.id, tostring(purpose.delta), purpose.relation, purpose.confidence}, "/")
+        for _, item in ipairs(purpose.baseline) do signature[#signature + 1] = item.key .. "/" .. tostring(item.state) end
+    end
 end
 
 local function rewardItem(batch, entry)
@@ -518,12 +522,14 @@ end
 
 local function rankRewards(batch, rewards, evaluation, rows, baselineReady, allowBest)
     local bestGain, best = 0, {}
+    local assessments = {}
     local allReady = baselineReady
     for _, entry in ipairs(rewards) do
         local assessment, resolved = assess(batch, entry, evaluation)
         local quantityReady = entry.quantity and entry.quantity >= 1
         allReady = allReady and resolved and quantityReady
         if assessment then
+            assessments[#assessments + 1] = assessment
             rows[entry.row][#rows[entry.row] + 1] = assessment
             if not baselineReady or not quantityReady then
                 assessment.result = setmetatable({ conditional = true }, { __index = assessment.result })
@@ -539,7 +545,9 @@ local function rankRewards(batch, rewards, evaluation, rows, baselineReady, allo
         end
     end
     if allowBest and allReady then
-        for _, mark in ipairs(best) do mark.bestChoice = #best == 1; mark.tiedChoice = #best > 1 end
+        if not rating:RankPurposeRewards(assessments) then
+            for _, mark in ipairs(best) do mark.bestChoice = #best == 1; mark.tiedChoice = #best > 1 end
+        end
     end
     return allReady
 end
@@ -741,8 +749,7 @@ local function display(mark, animate, immediate)
     local bis = result and result.bis == true and (entry.kind ~= "quest" or mark.bestChoice)
     local r, g, b = unpack(NEUTRAL)
     if not futureLevel then
-        if grade and grade > 0 then r, g, b = widgets:GetRankColor(grade)
-        elseif tier and grade == nil then r, g, b = widgets:GetRankColor(tier.quality) end
+        r, g, b = widgets:RecommendationColor({grade = grade, tone = result and result.conditional and "uncertain"}, result)
     end
     if entry.owned then displayStorage(mark, r, g, b, immediate, futureLevel); return end
     local overlay = overlays[row]
@@ -994,7 +1001,7 @@ local function refresh()
                         bestChoice = bestChoice or assessment.bestChoice
                         appendComparisonSignature(signature, assessment)
                         signature[#signature + 1] = table.concat({
-                            tostring(assessment.bestChoice), tostring(assessment.tiedChoice), tostring(assessment.futureBiS),
+                            tostring(assessment.bestChoice), tostring(assessment.tiedChoice), table.concat(assessment.bestPurposes or {}, ","), tostring(assessment.futureBiS),
                             tostring(assessment.guaranteed), tostring(entry.turnIn)}, "\031")
                     end
                     entry.assessmentKey = table.concat(signature, "\030")
@@ -1092,6 +1099,8 @@ function highlights:ScheduleRefresh(restart)
         end, function() return self.generation == generation end, function()
             self.packedWork, self.worker = nil, nil
             if self.requested then self:ScheduleRefresh() end
+        end, false, function(job)
+            if self.packedWork == job then self.packedWork, self.worker = nil, nil end
         end)
         return
     end

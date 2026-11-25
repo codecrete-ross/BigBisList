@@ -1,0 +1,83 @@
+"""Compile explicit uses of the reviewed coefficients, without inventing new ratios.
+
+The projections are estimates, not combat simulations. In particular, a marginal
+boss benchmark is never transplanted into a leveling band. The original combined
+reference remains available for catalog placement and solo leveling context.
+"""
+from __future__ import annotations
+
+from tools.project import dataset_json
+
+SURVIVAL = {"stamina", "armor", "bonus_armor", "defense", "dodge_percent", "parry_percent",
+            "block_percent", "block_value", "hp5", "health", "proc_hps"}
+RECOVERY = {"mp5", "spirit", "intellect"}
+HEALING = {"healing_power", "spell_power", "crit_percent", "haste_percent", "spell_crit_percent",
+           "spell_haste_percent", "intellect", "mp5", "spirit", "proc_hps"}
+
+
+def purpose_models(name: str, mode: str, bands: list, review: dict) -> list[dict]:
+    policy = dataset_json("forever", "purpose_review")
+    record = policy["profiles"][name]
+    role = review["role"]
+    definitions = policy["roles"][role]
+    result = []
+    for definition in definitions:
+        kind = definition["id"]
+        weights = []
+        for low, high, original in bands:
+            values = dict(original)
+            alternatives = review.get("alternative_weights", []) if mode == "pre_raid" else []
+            if kind == "survival":
+                # Agility's original coefficient combines offense and avoidance;
+                # retain it conservatively and disclose that limitation.
+                values = {key: value if key in SURVIVAL or key == "agility" else 0
+                          for key, value in values.items()}
+            elif kind == "threat":
+                if alternatives:
+                    values.update(alternatives[0])
+                values = {key: 0 if key in SURVIVAL or key in {"healing_power", "mp5", "spirit"}
+                          else max(0, value) for key, value in values.items()}
+                # An omitted Block Chance coefficient invokes the existing
+                # physical-survival fallback. Threat must explicitly disable it.
+                values.update(dict.fromkeys(SURVIVAL, 0))
+                # Shield Slam and block-triggered attacks can give block stats
+                # measured offensive value. Preserve those benchmark terms,
+                # but never multiply them by the physical-survival formula.
+                for stat in ("block_percent", "block_value"):
+                    if alternatives:
+                        values[stat] = max(0, alternatives[0].get(stat, 0))
+            elif kind == "throughput":
+                if alternatives:
+                    values.update(alternatives[0])
+                else:
+                    values = {key: 0 if key in RECOVERY or key in SURVIVAL else value
+                              for key, value in values.items()}
+            elif kind == "short_fight":
+                if not alternatives:
+                    continue
+                values.update(alternatives[0])
+            if kind in {"damage", "short_fight"}:
+                values = {key: 0 if key in SURVIVAL else value for key, value in values.items()}
+            elif kind in {"sustained", "throughput"}:
+                values = {key: value if key in HEALING else 0 for key, value in values.items()}
+            if low < 10 and name == "Druid/Feral tank":
+                continue  # No bear form: do not claim a tanking baseline yet.
+            if not any(value > 0 for value in values.values()):
+                continue
+            weights.append([low, high, values])
+        if not weights:
+            continue
+        result.append({**definition, "weights": weights, "version": policy["version"],
+                       "confidence": "estimate", "source": record["priority_url"],
+                       "scope": "dungeon" if mode == "leveling" and role == "tank" else mode,
+                       "qualification": record["qualification"]})
+        if mode == "pre_raid" and record.get("defense_reference"):
+            result[-1]["defense_reference"] = record["defense_reference"]
+        if mode == "leveling" and role == "tank":
+            result[-1]["enemy_level_delta"] = 2
+            result[-1]["expertise_curve"] = [[6, 1]]
+        if kind == "threat":
+            result[-1]["shield_block"] = False
+            if name == "Paladin/Protection" or (name == "Warrior/Protection" and mode == "leveling"):
+                result[-1]["block_threat_unmodeled"] = True
+    return result

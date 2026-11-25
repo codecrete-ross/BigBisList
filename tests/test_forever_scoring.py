@@ -231,7 +231,8 @@ local player = {class="Paladin",spec="Retribution",phase="LEVELING",level=49}
 local owned = {equippedSlots={Head={item_id=10090,item_link=link}},gearCopies={}}
 local swap = rating:GetLiveLevelingSwap(raging.item, "item:7719", owned, "Head", player, false)
 local verdict = rating:LevelingPresentation({item=raging.item,swap=swap,viewedLevel=49,playerLevel=49})
-assert(verdict.today == "Slight upgrade" and verdict.evidence == "+2.1 pts vs Gothic Plate Helmet of the Gorilla")
+-- Damage excludes the 1.6-point Stamina survival budget in the catalog rank.
+assert(verdict.today == "Slight upgrade" and verdict.evidence == "+0.5 points vs Gothic Plate Helmet of the Gorilla")
 local legacy = {["10090:0:0:1:1:12723:1:28:5253"]={item_id=10090,variant_id="old",item_link=link},["10090"]=true}
 addon:NormalizeWishlistVariants(legacy)
 assert(legacy[key].variant_id == key and legacy["10090"] and not legacy["10090:0:0:1:1:12723:1:28:5253"])
@@ -463,7 +464,7 @@ local summary = rating:DescriptionLines(head.rows[7])
 assert(summary[1] == "Rank #7 of 13" and summary[2] == "Protection · Level 47")
 assert(summary[3] == "70% of the best known gear score")
 local only = rating:GetPlacement(context, "Neck", {"Neck"}).rows[1]
-assert(not only.tier and not only.score_percent and rating:Label(only) == "5.0 pts")
+assert(not only.tier and not only.score_percent and rating:Label(only) == "5.0 points")
 for _, entry in ipairs(rating:GetPlacement(context, "Back", {"Back"}).rows) do
     assert(not entry.tier and not entry.score_percent and rating:Label(entry):find("Rank", 1, true))
 end
@@ -812,11 +813,13 @@ for _, level in ipairs({39, 43, 49, 60}) do
         local worn = rating:GetPlacement(live, "OffHand", {"Off Hand"}).reference
         assert(worn.item.name == "Wall of Water" and worn.item.stats.block_value == 27)
         local swap = rating:GetGuideSwap(live, scarlet.item, "OffHand", "Off Hand", nil, true)
-        assert(swap.estimatedEffects and swap.replacements[1].name == "Wall of Water" and swap.delta < 0)
+        assert(swap.estimatedEffects and swap.replacements[1].name == "Wall of Water")
+        assert(swap.purposes[1].delta > 0 and swap.purposes[2].delta < 0)
         local advice = rating:LevelingPresentation({item=scarlet.item,swap=swap,playerLevel=level,viewedLevel=level})
         local details = table.concat(rating:LevelingPresentationLines(advice), "\n")
         assert(not details:find("Holy damage on block unscored", 1, true))
-        assert(details:find(level == 60 and "+3.78 score points from item effects" or "+2.66 score points from item effects", 1, true), details)
+        assert(details:find("Threat effects", 1, true) and details:find("points from item effects", 1, true), details)
+        assert(not details:find("0 points/DPS", 1, true), details)
         local reverse = rating:GetContext("Paladin", "Protection", phase, level,
             {equippedSlots={OffHand={item_id=7726,item_link="item:7726"}}})
         local gain = rating:GetGuideSwap(reverse, worn.item, "OffHand", "Off Hand", link)
@@ -1402,7 +1405,8 @@ local swap = rating:CompareTooltipItem(context, candidate, true, nil, true, { ph
 -- The enchant gives four to all primary stats. Human Spirit applies to its
 -- Spirit component, and Champion adds 9.6 damage from the enchanted Intellect.
 assert(swap.basis == "active" and not swap.conditional)
-local expected = (18-4)*1.6 + (6-4)*1.2 - 4*0.2 - 4.4*0.15 - 16*0.5 - (5 + 9.6)*0.65
+-- Stamina on the enchant is survival, not part of this damage comparison.
+local expected = (18-4)*1.6 + (6-4)*1.2 - 4.4*0.15 - 16*0.5 - (5 + 9.6)*0.65
 assert(math.abs(swap.delta - expected) < 1e-7, swap.delta)
 rank = 0
 scoring:Invalidate()

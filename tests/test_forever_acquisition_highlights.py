@@ -14,6 +14,16 @@ H.modifiers.alt = true
 local addon, rating = BigBiSList, BigBiSList.ForeverGearRating
 local highlights = addon.AcquisitionHighlights
 local publishedRanks = BigBiSListData.stat_rank
+local getPreset = addon.ForeverScoring.GetPreset
+function addon.ForeverScoring:GetPreset(...)
+    local scenario, profile = getPreset(self, ...)
+    if scenario and BigBiSListData.stat_rank ~= publishedRanks then
+        local isolated = {}
+        for key, value in pairs(scenario) do if key ~= "purpose_models" then isolated[key] = value end end
+        return isolated, profile
+    end
+    return scenario, profile
+end
 local level = 47
 UnitClassBase = function() return "PALADIN" end
 UnitRace = function() return "Human", "Human" end
@@ -185,7 +195,7 @@ assert(bagBadge and bagBadge.bis:GetText() == "Lv 50" and bagBadge.bis:IsShown()
 assert(questBadge and questBadge.level:GetText() == "Lv 50" and questBadge.level:IsShown() and not questBadge.arrow:IsShown())
 local tip = showTip(rows[1], link(901004))
 local protection = tip:match("\nProtection\n(.-)\n \n")
-assert(protection and protection:find("Best you own for this slot at Level 50", 1, true) and not protection:find("pts vs", 1, true), tip)
+assert(protection and protection:find("Best you own for this slot at Level 50", 1, true) and not protection:find("points vs", 1, true), tip)
 level = 50
 addon:RefreshTooltipPlayerContext()
 highlights:InvalidateStorage()
@@ -276,7 +286,7 @@ assert(bestSwap(rows[1], 901004).delta == 6)
 local tip = showTip(rows[1], contents[1])
 local protection = tip:match("\nProtection\n(.-)\n \n")
 assert(protection and protection:find("Best you own for this slot", 1, true) and protection:find("Equip now", 1, true)
-    and not protection:find("pts vs", 1, true), tip)
+    and not protection:find("points vs", 1, true), tip)
 ''')
 
     def test_bags_and_personal_bank_mark_owned_upgrades_and_refresh_reused_slots(self):
@@ -318,7 +328,7 @@ H.expectBounded(badge, bankItem, "bank badge")
 for _, edge in ipairs(badge.border) do H.expectBounded(edge, badge, "bag badge border") end
 assert(mark(second, 901005).spec.name == "Holy", "The best Holy helm is a different physical item")
 local tip = showTip(first, link(901002))
-assert(tip:find("You own a stronger option · Fixture gear 901004\n-2.0 pts vs Fixture gear 901004", 1, true), tip)
+assert(tip:find("You own a stronger option · Fixture gear 901004\n-2.0 points vs Fixture gear 901004", 1, true), tip)
 assert(tip:find("Includes cached bank gear", 1, true) and not tip:find("Equip now", 1, true), tip)
 ui.personalBankOpen = false
 event("BANKFRAME_CLOSED")
@@ -392,9 +402,9 @@ local best = assert(mark(rows[1], 901032))
 assert(best.spec.name == "Protection" and best.result.status == "best_owned" and best.result.equipSwap.delta == 8)
 assert(not mark(rows[2], 901033) and not mark(rows[3], 901034))
 local inferior = showTip(rows[2], link(901033))
-assert(inferior:find("You own a stronger option · Fixture gear 901032 for Protection\n-3.0 pts vs Fixture gear 901032", 1, true), inferior)
+assert(inferior:find("You own a stronger option · Fixture gear 901032 for Protection\n-3.0 points vs Fixture gear 901032", 1, true), inferior)
 local near = showTip(rows[3], link(901034))
-assert(near:find("-1.0 pts vs Fixture gear 901032", 1, true) and not near:find("Equip now", 1, true), near)
+assert(near:find("-1.0 points vs Fixture gear 901032", 1, true) and not near:find("Equip now", 1, true), near)
 
 panel:Hide(); highlights:ScheduleRefresh(); H.settle(); panel:Show()
 assert(mark(rows[1], 901032).result == best.result, "An unchanged native bag reopens with the same recommendation")
@@ -439,17 +449,17 @@ assert(not mark(drop.Item, 901034))
 assert(mark(stronger.Item, 901035).result.delta == 5)
 assert(mark(bags[1], 901032).spec.name == "Protection" and mark(bags[2], 901033).spec.name == "Holy")
 local weakerTip = showTip(drop.Item, link(901034))
-assert(weakerTip:find("-5.0 pts vs Fixture gear 901032", 1, true), weakerTip)
-assert(weakerTip:find("-20.0 pts vs Fixture gear 901033", 1, true), weakerTip)
-assert(showTip(stronger.Item, link(901035)):find("+5.0 pts vs Fixture gear 901032", 1, true))
+assert(weakerTip:find("-5.0 points vs Fixture gear 901032", 1, true), weakerTip)
+assert(weakerTip:find("-20.0 points vs Fixture gear 901033", 1, true), weakerTip)
+assert(showTip(stronger.Item, link(901035)):find("+5.0 points vs Fixture gear 901032", 1, true))
 local winnerTip = showTip(bags[1], link(901032))
 assert(winnerTip:find("Protection\nBest you own for this slot", 1, true) and winnerTip:find("Equip now", 1, true), winnerTip)
-assert(not winnerTip:find("\n0.0 pts", 1, true), winnerTip)
+assert(not winnerTip:find("\n0.0 points", 1, true), winnerTip)
 
 ItemRefTooltip:SetOwner(UIParent)
 ItemRefTooltip:SetHyperlink(link(901034))
 ItemRefTooltip:Show()
-assert(table.concat(ItemRefTooltip.lines, "\n"):find("-5.0 pts vs Fixture gear 901032", 1, true))
+assert(table.concat(ItemRefTooltip.lines, "\n"):find("-5.0 points vs Fixture gear 901032", 1, true))
 
 local guide = rating:GetGuideContext("Paladin", "Protection", "LEVELING", level, "Human", "Alliance")
 local pool = rating:GetGuidePlacement(guide, "Waist")
@@ -484,15 +494,15 @@ for _, block in ipairs(ui.detailsWidgetPools.collapsible or {}) do
     end
 end
 assert(calculation and calculation:find("Best owned · Fixture gear 901032 (bags)", 1, true)
-    and calculation:find("−5 score points", 1, true), calculation)
+    and calculation:find("-5 points", 1, true), calculation)
 
 assert(ui:OpenSlotComparison(candidate, "leveling", true)); H.settle()
 local manual
 for _, compared in ipairs(ui.slotComparison.rows) do if compared.item_id == candidate.item_id then manual = compared end end
-assert(manual and ui:GetLevelingGearView(manual, "comparison").evidence == "+5.0 pts vs Fixture gear 901031")
+assert(manual and ui:GetLevelingGearView(manual, "comparison").evidence == "+5.0 points vs Fixture gear 901031")
 ui:CloseSlotComparison(); H.settle()
 ui:SetSpec("Holy"); H.settle()
-assert(ui:GetLevelingGearView(candidate, "leveling").evidence == "-20.0 pts vs Fixture gear 901033")
+assert(ui:GetLevelingGearView(candidate, "leveling").evidence == "-20.0 points vs Fixture gear 901033")
 
 local bank = addon:GetCharacterDB().bankCache
 bank.scanned, bank.links, bank.locations = true, {link(901032)}, {"20:1"}
@@ -501,7 +511,7 @@ local events = addon.uiEventFrame
 events:GetScript("OnEvent")(events, "BAG_UPDATE_DELAYED")
 event("BAG_UPDATE_DELAYED")
 local refreshed = table.concat(ItemRefTooltip.lines, "\n")
-assert(refreshed:find("-5.0 pts vs Fixture gear 901032", 1, true) and refreshed:find("Includes cached bank gear", 1, true), refreshed)
+assert(refreshed:find("-5.0 points vs Fixture gear 901032", 1, true) and refreshed:find("Includes cached bank gear", 1, true), refreshed)
 ''')
 
     def test_level_49_revenant_chest_uses_verified_passives_and_storage_comparison(self):
@@ -569,7 +579,9 @@ highlights:Initialize(); H.settle()
 local function checkChampion()
     local winner = assert(mark(rows[1], champion))
     assert(winner.spec.name == "Protection" and not winner.result.conditional)
-    assert(math.abs(winner.result.equipSwap.delta - 36.14) < 0.001, "Include the five Defense exactly once")
+    local survival=winner.result.purposes[1].result
+    local evidence=assert(rating:GetSwapExplanation(survival.equipSwap))
+    assert(evidence.raw.defense==5 and math.abs(evidence.points.defense-6.25)<.001, "Include the five Defense exactly once in survival")
     assert(not mark(rows[2], golem))
     assert(bestSwap(rows[1], champion))
 end
@@ -577,10 +589,10 @@ checkChampion()
 assert(rating:GetExactBaseFacts(10128, champion).stats.defense == 5)
 local plain = champion:match("item:[%d:]+"):gsub(":49:1486:", ":50:1486:")
 local tip = showTip(rows[1], plain)
-assert(tip:find("Best you own for this slot", 1, true) and not tip:find("+36.1 pts", 1, true), tip)
+assert(tip:find("Best you own for survival", 1, true) and not tip:find("+36.1 points", 1, true), tip)
 assert(not tip:find("Equip now", 1, true), tip)
 tip = showTip(rows[2], (golem:match("item:[%d:]+"):gsub("::1::1:", "::1:0:1:")))
-assert(tip:find("pts vs Revenant Chestplate of the Champion", 1, true), tip)
+assert(tip:find("Revenant Chestplate of the Champion remains better for survival", 1, true), tip)
 assert(not highlights:GetTooltipOffer(rows[1], 10128, plain:gsub("12753", "12723")))
 assert(not highlights:GetTooltipOffer(rows[1], 10128, plain:gsub("item:10128::", "item:10128:1900:")))
 assert(not highlights:GetTooltipOffer(rows[1], 10128, plain:gsub("item:10128:::", "item:10128::4001:")))
@@ -601,16 +613,20 @@ bank.links[1] = bankUpgrade
 refresh()
 assert(not mark(rows[1], champion))
 tip = showTip(rows[1], plain)
-assert(tip:find("pts vs Bank upgrade", 1, true) and tip:find("Includes cached bank gear", 1, true), tip)
+assert(tip:find("Bank upgrade remains better for survival", 1, true) and tip:find("Includes cached bank gear", 1, true), tip)
 bank.links[1] = mail
 fixtures[10128].lines[2] = "Use: Unleash a burst of Holy damage. (5 Min Cooldown)"
 refresh(10128)
 assert(not mark(rows[1], champion))
 local conditional = showTip(rows[1], plain)
-assert(conditional:find("Compare before equipping", 1, true) and conditional:find("on-use effect could change the result", 1, true), conditional)
+assert(conditional:find("May be best you own", 1, true) and conditional:find("on-use effect could change the result", 1, true), conditional)
 
 contents[1], contents[2] = defenseOnly, nil
 refresh()
+-- The banked healing chest is still better for survival. Five Defense is
+-- valuable, but it must not produce a badge against only the worn baseline.
+assert(not mark(rows[1], defenseOnly))
+bank.links = {}; refresh()
 local winner = assert(mark(rows[1], defenseOnly))
 assert(winner.spec.name == "Protection" and math.abs(winner.result.equipSwap.delta - 6.25) < 0.001)
 local offer = assert(highlights:GetTooltipOffer(rows[1], 901061, defenseOnly))
@@ -1159,7 +1175,7 @@ QuestFrameRewardPanel = CreateFrame("Frame", nil, UIParent)
 QuestFrameRewardPanel:Show()
 QuestInfo_Display(); H.settle()
 local turnIn = showTip(first, link(901004))
-assert(turnIn:find("|t Choose this reward", 1, true) and turnIn:find("+2.0 pts vs Fixture gear 901002", 1, true), turnIn)
+assert(turnIn:find("|t Choose this reward", 1, true) and turnIn:find("+2.0 points vs Fixture gear 901002", 1, true), turnIn)
 assert(not showTip(second, link(901005)):find("Choose this reward", 1, true))
 
 guaranteed = nil
@@ -1232,7 +1248,7 @@ assert(not mark(desktop, 901003))
 assert(mark(controller.IconFrame, 901004).result.delta == 2)
 assert(not controller.canNeed and controller.canGreed)
 local tip = showTip(controller.IconFrame, link(901004))
-assert(tip:find("|t Upgrade\n+2.0 pts vs Fixture gear 901002", 1, true))
+assert(tip:find("|t Upgrade\n+2.0 points vs Fixture gear 901002", 1, true))
 
 lootRow.slotIndex = 2
 LootFrame.ScrollBox.initRow(lootRow); H.settle()
@@ -1316,7 +1332,7 @@ vendor.slotIndex = 2
 MerchantFrame_Update(); H.settle()
 assert(not mark(vendor, 901004) and not mark(vendor, 901003))
 local vendorTip = showTip(vendor, link(901003))
-assert(vendorTip:find("You own a stronger option · Fixture gear 901002\n-1.0 pts vs Fixture gear 901002", 1, true) and not vendorTip:find("Equip now", 1, true))
+assert(vendorTip:find("You own a stronger option · Fixture gear 901002\n-1.0 points vs Fixture gear 901002", 1, true) and not vendorTip:find("Equip now", 1, true))
 vendor.slotIndex, MerchantFrame.selectedTab = 1, 2
 MerchantFrame_Update(); H.settle()
 assert(not mark(vendor, 901004))

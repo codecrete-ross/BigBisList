@@ -6587,7 +6587,7 @@ function LEVELING_HELPERS.formatSwap(service, swap)
     for _, item in ipairs(swap.replacements) do replaced[#replaced + 1] = item.name .. " (" .. item.slot .. ")" end
     local label = service:GetSwapBasisLabel(swap.basis)
     if swap.conditional then label = label .. " · Conditional" end
-    return label .. " · " .. service:EstimateSwapPoints(swap.delta):gsub(" pts$", " score points")
+    return label .. " · " .. service:EstimateSwapPoints(swap.delta):gsub(" points$", " points")
         .. (#replaced > 0 and (" vs " .. table.concat(replaced, " + ")) or (" · " .. swap.definition.label))
         .. (swap.effects and #swap.effects > 0 and ("\n" .. table.concat(swap.effects, ", ")) or "")
 end

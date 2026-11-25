@@ -94,7 +94,7 @@ function UI:RequestPackedReach(context, filters, prepare)
     if not player or player.class ~= context.class or player.level ~= context.level or not owned or owned.equippedOnly then return end
     local current = self.packedReach
     if current and current.context == context and current.filters == filters and current.owned == owned and current.questRevision == self.questRevision
-        and not (current.job and current.job.cancelled) then return current.result end
+        and not current.error and not (current.job and current.job.cancelled) then return current.result end
     local questItems = (BigBiSListData.guide_index or {}).quests
     if self.questLogSignature == nil and self.QuestStateChanged then self:QuestStateChanged() end
     local prior = current and current.context == context and current.filters == filters and current.result
@@ -160,6 +160,9 @@ function UI:RequestPackedReach(context, filters, prepare)
         end
         if signature(prior) == signature(result) then request.result = prior end
         if request.result ~= prior or request.awaitingGuide then self:ScheduleRefresh(nil, "gear within reach") end
+    end, false, function(job)
+        if request.job == job then request.job = nil end
+        if job.state == "failed" then request.error = job.error; self:ReportGearWorkFailure(job.error) end
     end)
     return prior
 end
@@ -365,6 +368,9 @@ local function rewardKey(row, context)
     local base = context.catalog.items[tostring(row.item_id)]
     if base and base.has_random_stats then
         if row.name ~= base.name then row.targetRoll = row.name:sub(#base.name + 2) end
+        local swap = row.targetVerdict and row.targetVerdict.swap
+        swap = swap and (swap.forecast or swap)
+        if swap and swap.purposes and #swap.purposes > 1 then return row.stat_identity end
         return tostring(row.item_id)
     end
     return row.stat_identity
@@ -372,7 +378,7 @@ end
 
 local function visible(verdict, search)
     return verdict.kind == "upgrade" or verdict.kind == "utility" or verdict.kind == "reference"
-        or search and verdict.kind == "situational"
+        or (search or verdict.purposeImprovement) and verdict.kind == "situational"
 end
 
 local function visitTargets(context, data, filters, search, player, owned, checkpoint, visit)
@@ -413,6 +419,7 @@ end
 local function selectTargets(bucket, focused, context, checkpoint, search)
     local trips, approaches, gates, bestGain, strongest = {}, {}, {}, nil, nil
     local bestScore = 0
+    local purposeGains, purposeStrongest, allPurposeGains = {}, {}, {}
     for _, row in ipairs(bucket.rows) do
         checkpoint()
         local verdict, route = row.targetVerdict, row.matched_access_option
@@ -421,12 +428,30 @@ local function selectTargets(bucket, focused, context, checkpoint, search)
         if source.type == "quest" then state, ready = UI:GetAcquisitionQuestState(source.quest_id or source.entity_id) end
         row.immediate = verdict.owned and verdict.owned.state == "bag" or state == "In progress" and ready
         local gain = verdict.gain
+        local purpose = verdict.purpose or "overall"
+        row.targetPurpose = purpose
+        row.purposeGains = nil
+        local swap = verdict.swap and (verdict.swap.forecast or verdict.swap)
+        if swap and swap.purposes and #swap.purposes > 1 then
+            row.purposeGains = {}
+            for _, evaluation in ipairs(swap.purposes) do
+                local value = rating:ReliableGain(evaluation.result)
+                if value then
+                    row.purposeGains[evaluation.id] = value
+                    allPurposeGains[evaluation.id] = math.max(allPurposeGains[evaluation.id] or 0, value)
+                end
+            end
+        end
+        if gain and (not purposeGains[purpose] or gain > purposeGains[purpose]) then
+            purposeGains[purpose], purposeStrongest[purpose] = gain, row
+        end
         bestScore = math.max(bestScore, row.stat_rank.score or 0)
         if gain and (not bestGain or gain > bestGain) then bestGain, strongest = gain, row end
         local gate = addon:GetLevelingSourceGate(row.acquisition_display)
         gates[row] = gate
         local method = route and route.source_type or ""
-        if gain and (not approaches[method] or gain > approaches[method].targetVerdict.gain) then approaches[method] = row end
+        local approach = method .. "/" .. purpose
+        if gain and (not approaches[approach] or gain > approaches[approach].targetVerdict.gain) then approaches[approach] = row end
         local item = row.stat_rank.item
         for _, rule in ipairs(item and item.effect_rules or {}) do
             if rule.bonus_targets and (rule.bonus_multiplier or 0) > 1 then
@@ -453,7 +478,20 @@ local function selectTargets(bucket, focused, context, checkpoint, search)
         local best
         for _, row in ipairs(ordered) do
             checkpoint()
-            if not best or comparisonValue(row) > comparisonValue(best) then
+            local dominated
+            if row.purposeGains and next(row.purposeGains) then
+                for _, other in ipairs(ordered) do
+                    if other ~= row and (gates[other] or 0) <= (gates[row] or 0) then
+                        local covers, strict = true, false
+                        for id, value in pairs(row.purposeGains) do
+                            local alternative = other.purposeGains and other.purposeGains[id] or 0
+                            covers, strict = covers and alternative >= value, strict or alternative > value
+                        end
+                        if covers and (strict or other.stat_identity < row.stat_identity) then dominated = other; break end
+                    end
+                end
+                if dominated then superseded[row] = dominated else choices[row] = true end
+            elseif not best or comparisonValue(row) > comparisonValue(best) then
                 choices[row], best = true, row
             else superseded[row] = best end
         end
@@ -463,13 +501,18 @@ local function selectTargets(bucket, focused, context, checkpoint, search)
         checkpoint()
         local verdict = row.targetVerdict
         local method = (row.matched_access_option or {}).source_type
-        local competitive = (row.stat_rank.score or 0) >= bestScore * 0.85 or verdict.gain and verdict.gain >= (bestGain or 0) * 0.85
-        local earlier = strongest and gates[strongest] and gates[row] and gates[row] < gates[strongest]
-        local practical = row == approaches[method] or earlier or competitive and verdict.meaningful
+        local purpose = row.targetPurpose
+        local leader = purposeStrongest[purpose] or strongest
+        local competitive = (row.stat_rank.score or 0) >= bestScore * 0.85 or verdict.gain and verdict.gain >= (purposeGains[purpose] or 0) * 0.85
+        local earlier = leader and gates[leader] and gates[row] and gates[row] < gates[leader]
+        local practical = row == approaches[(method or "") .. "/" .. purpose] or earlier or competitive and verdict.meaningful
         local gain = verdict.gain and rating:RoundedGain(verdict.gain) > 0 and practical
+        for id, value in pairs(row.purposeGains or {}) do
+            if rating:RoundedGain(value) > 0 and (focused or value >= (allPurposeGains[id] or 0) * .85) then gain = true end
+        end
         local namedUse = row.guideSpecialty and verdict.kind == "upgrade"
             or verdict.kind == "utility" and (verdict.note or verdict.purpose)
-            or search and verdict.kind == "situational"
+            or (search or verdict.purposeImprovement) and verdict.kind == "situational"
         local waiting = verdict.kind == "loading" or verdict.kind == "unavailable"
         if row.immediate or choices[row] and (gain or namedUse or verdict.reference and competitive or waiting and (focused or competitive)) then
             rows[#rows + 1] = row
@@ -552,9 +595,7 @@ local function finishActivities(query, player, context, checkpoint)
                 local gain = row.targetVerdict.gain
                 if gain then
                     total.upgrades = total.upgrades + 1
-                    if not total.bestName or gain > total.bestGain or gain == total.bestGain and row.name < total.bestName then
-                        total.bestName, total.bestGain = row.name, gain
-                    end
+                    UI:AddActivityPurposeGain(total, row, gain, row.targetVerdict.purpose)
                 elseif row.targetVerdict.kind == "utility" or row.targetVerdict.kind == "situational" then
                     total.situational = total.situational + 1
                 end
@@ -573,6 +614,9 @@ local function targetSort(ui, rows, state, checkpoint)
         if a.guide_route_level ~= b.guide_route_level then return a.guide_route_level < b.guide_route_level end
         if sort == "best_upgrade" then
             local left, right = a.targetVerdict.gain, b.targetVerdict.gain
+            if (left == nil) ~= (right == nil) then return left ~= nil end
+            local ap, bp = a.targetVerdict.purpose or "", b.targetVerdict.purpose or ""
+            if ap ~= bp then return ap < bp end
             if left ~= right then
                 if not left or not right then return left ~= nil end
                 if direction == "asc" then return left < right end
@@ -849,7 +893,7 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
             and (self.domainVersions.presentation or 0) == presentation and not self.slotComparison
     end
     if request.presentation ~= presentation or request.questRevision ~= self.questRevision then
-        if request.job then request.job.cancelled = true end
+        if request.job then request.job:Cancel() end
         if request.questRevision ~= self.questRevision then
             request.rows, request.preview, request.previewThread = nil, nil, nil
         end
@@ -921,6 +965,9 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
         job = rating:QueueWork(1, build, function() return request.job == job and current() end, function(model)
             request.job, request.model = nil, model
             self:ScheduleRefresh(nil, "endgame rows ready")
+        end, false, function(work)
+            if request.job == work then request.job = nil end
+            if work.state == "failed" then request.error = work.error; self:ReportGearWorkFailure(work.error) end
         end)
         request.job = job
     end
@@ -975,7 +1022,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare)
     local key = table.concat({"targets", context.key, activity and "activities" or "items", state.sort or "", state.sortDirection or "",
         self.targetRevision or 0, context.catalog.observedVersion or 0}, "/")
     local query = self:GetCachedViewQuery(key, function() return {slots = {}} end)
-    if query.done or query.job and not query.job.cancelled then return query end
+    if query.done or query.error or query.job and not query.job.cancelled then return query end
     local cache, player, owned = self.currentViewQueryCache, addon:GetTooltipPlayerContext(), self.currentOwned
     local packed = rating:GetPackedGuide(context)
     local scoped = {}
@@ -1122,7 +1169,11 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare)
         ready()
         return query
     end
-    query.job = rating:QueueWork(1, build, current, ready, priming and query.search ~= nil)
+    query.job = rating:QueueWork(1, build, current, ready, priming and query.search ~= nil, function(job)
+        if query.job == job then query.job = nil end
+        if job.state == "failed" then query.error = job.error; self:ReportGearWorkFailure(job.error) end
+    end)
+    if query.job.finished then query.job = nil end
     priming = false
     return query
 end
@@ -1175,10 +1226,11 @@ function UI:UpdateGuideRowAdvice(frame, data)
     local view = self:GetLevelingGearView(data, "leveling")
     if not view then return end
     local text = view.today and self:GearRowText(view, data, frame.subText:GetWidth()) or ""
+    local changed = addon.Widgets:GearAdviceSignature(frame.gearAdvice) ~= addon.Widgets:GearAdviceSignature(view)
     frame.boundData, frame.detailData, frame.iconButton.detailData = data, data, data
     frame.__bigBisBoundRenderEntry.data = data
     frame.gearAdvice = view.today and view or nil
-    frame.subText:SetTextColor(addon.Widgets:GearAdviceColor(view.tone))
+    frame.subText:SetTextColor(addon.Widgets:RecommendationColor(view))
     addon.Widgets:SetCellText(frame.subText, text, 1, 12, frame.subText:GetWidth())
     frame.subText:SetShown(text ~= "")
     local rank = frame.cells.stat_rank
@@ -1193,7 +1245,7 @@ function UI:UpdateGuideRowAdvice(frame, data)
     self:UpdateRowOwnership(frame, data)
     self:QueueGearRowExplanation(frame)
     local owner = GameTooltip and GameTooltip:GetOwner()
-    if owner and (owner == frame.iconButton or owner == frame.cellHovers.stat_rank) then
+    if changed and owner and (owner == frame.iconButton or owner == frame.cellHovers.stat_rank) then
         C_Timer.After(0, function()
             if self:IsCurrentRenderFrame(frame) and frame.boundData == data and GameTooltip:IsVisible()
                 and GameTooltip:GetOwner() == owner then addon.Widgets:ShowBoundTooltip(owner) end
@@ -1583,6 +1635,9 @@ function UI:GetPackedFilterAvailability(selection, phase, filters)
         for _, control in ipairs({self.sourceDropdown, self.zoneDropdown, self.costDropdown, self.vendorDropdown, self.reputationDropdown}) do
             if control.RefreshOpenMenu then control:RefreshOpenMenu() end
         end
+    end, false, function(job)
+        if self.facetWorker == job then self.facetWorker = nil end
+        if job.state == "failed" then self:ReportGearWorkFailure(job.error) end
     end)
     return cached
 end

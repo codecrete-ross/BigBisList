@@ -100,7 +100,8 @@ function Get-LuaTool {
         [Parameter(Mandatory = $true)][string[]]$CommandNames,
         [Parameter(Mandatory = $true)][string[]]$KnownPaths,
         [Parameter(Mandatory = $true)][string[]]$ProbeArguments,
-        [Parameter(Mandatory = $true)][string]$ExpectedPattern
+        [Parameter(Mandatory = $true)][string]$ExpectedPattern,
+        [switch]$Optional
     )
 
     $candidates = [System.Collections.Generic.List[string]]::new()
@@ -118,7 +119,8 @@ function Get-LuaTool {
     }
 
     foreach ($candidate in $candidates) {
-        $probeOutput = & $candidate @ProbeArguments 2>&1
+        try { $probeOutput = & $candidate @ProbeArguments 2>&1 }
+        catch { Write-Warning "${Label} could not launch at ${candidate}: $($_.Exception.Message)"; continue }
         $probeText = ($probeOutput | Out-String).Trim()
         if ($LASTEXITCODE -eq 0 -and $probeText -match $ExpectedPattern) {
             Write-Host "${Label}: $candidate"
@@ -126,6 +128,7 @@ function Get-LuaTool {
         }
     }
 
+    if ($Optional) { return $null }
     throw "$Label for Lua 5.1 was not found. Install Lua 5.1 and ensure its runtime and compiler are available on PATH."
 }
 
@@ -373,7 +376,8 @@ function Invoke-CanonicalValidation {
 
 function Invoke-LuaCompile {
     param(
-        [Parameter(Mandatory = $true)][string]$LuaCompiler,
+        [AllowEmptyString()][string]$LuaCompiler,
+        [Parameter(Mandatory = $true)][string]$LuaRuntime,
         [Parameter(Mandatory = $true)][string]$RepositoryRoot,
         [Parameter(Mandatory = $true)][string]$TocName
     )
@@ -395,7 +399,11 @@ function Invoke-LuaCompile {
         throw "$TocName contains no Lua files to compile."
     }
 
-    Invoke-CheckedCommand -Label "$TocName Lua 5.1 compilation" -Executable $LuaCompiler -Arguments (@("-p") + $luaFiles.ToArray())
+    if ($LuaCompiler) {
+        Invoke-CheckedCommand -Label "$TocName Lua 5.1 compilation" -Executable $LuaCompiler -Arguments (@("-p") + $luaFiles.ToArray())
+    } else {
+        Invoke-CheckedCommand -Label "$TocName Lua 5.1 compilation through loadfile" -Executable $LuaRuntime -Arguments (@("tools/check_lua.lua") + $luaFiles.ToArray())
+    }
 }
 
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot ".."))
@@ -417,9 +425,12 @@ try {
         -CommandNames @("luac", "luac5.1", "luac51") `
         -KnownPaths @("C:\Program Files (x86)\Lua\5.1\luac.exe", "C:\Program Files\Lua\5.1\luac.exe") `
         -ProbeArguments @("-v") `
-        -ExpectedPattern '\bLua 5\.1\b'
+        -ExpectedPattern '\bLua 5\.1\b' -Optional
 
-    $toolDirectories = @((Split-Path -Parent $luaRuntime), (Split-Path -Parent $luaCompiler)) | Sort-Object -Unique
+    $toolDirectories = @((Split-Path -Parent $luaRuntime))
+    if ($luaCompiler) { $toolDirectories += Split-Path -Parent $luaCompiler }
+    else { Write-Host "Using the verified Lua 5.1 runtime compiler (loadfile); compilation is required." }
+    $toolDirectories = $toolDirectories | Sort-Object -Unique
     $env:PATH = (($toolDirectories + @($env:PATH)) -join [System.IO.Path]::PathSeparator)
 
     Test-PythonEnvironment -PythonExecutable $python -PyprojectPath (Join-Path $repoRoot "pyproject.toml")
@@ -440,10 +451,10 @@ try {
             $env:BBL_TEST_FLAVOR = $originalTestFlavor
         }
         Invoke-CheckedCommand -Label "Shared release tests" -Executable $python -Arguments @("-m", "unittest", "tests.test_release_notes", "tests.test_project_io")
-        Invoke-LuaCompile -LuaCompiler $luaCompiler -RepositoryRoot $repoRoot -TocName "BigBiSList_Camelot.toc"
+        Invoke-LuaCompile -LuaCompiler $luaCompiler -LuaRuntime $luaRuntime -RepositoryRoot $repoRoot -TocName "BigBiSList_Camelot.toc"
     } else {
         Invoke-CheckedCommand -Label "Unit tests" -Executable $python -Arguments @("-m", "unittest", "discover", "-s", "tests")
-        Invoke-LuaCompile -LuaCompiler $luaCompiler -RepositoryRoot $repoRoot -TocName "BigBiSList.toc"
+        Invoke-LuaCompile -LuaCompiler $luaCompiler -LuaRuntime $luaRuntime -RepositoryRoot $repoRoot -TocName "BigBiSList.toc"
     }
     Invoke-CanonicalValidation -PythonExecutable $python -RepositoryRoot $repoRoot -DataFlavor $Flavor
     Invoke-CheckedCommand -Label "$Flavor generated Lua consistency" -Executable $python -Arguments @("tools/generate_lua.py", "--flavor", $Flavor, "--check")

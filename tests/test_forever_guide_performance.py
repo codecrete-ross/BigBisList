@@ -107,7 +107,9 @@ worn = 9479
 H.fireEvent("PLAYER_EQUIPMENT_CHANGED", 1)
 open()
 assert(ui.openingGuide == request, "A repeated click canceled the request")
-for _ = 1, 300 do
+-- Two independent tank purposes add scoring work within the same per-frame
+-- budget. This synthetic clock checks progress; the timing replay uses os.clock.
+for _ = 1, 600 do
     tick()
     if ui.guideDisplay and not ui.openingGuide then break end
 end
@@ -373,10 +375,12 @@ local function bucket() return ui.renderModel.targetQuery.slots.Head end
 local exact = rating:NormalizeLink(10090, gothic)
 local seen = assert(rating:GetPublishedFacts(exact))
 assert(seen.stats.strength == 13 and ui.renderModel.guideContext.catalog.rollBuildMatches)
-local expected = {["Embrace of the Lycan"]=true, ["Raging Berserker's Helm"]=true,
-    ["Icemetal Barbute"]=true, ["Undying Headdress"]=true}
+local expected = {["Embrace of the Lycan"]=true}
+assert(#bucket().rows < 12, "The purpose-aware list stopped being a shortlist")
 for _, row in ipairs(bucket().rows) do
-    assert(expected[row.name] and row.targetVerdict.kind == "upgrade" and addon:IsGuideTargetRoute(row.matched_access_option), row.name)
+    assert((row.targetVerdict.kind == "upgrade" and row.targetVerdict.gain > 0
+        or row.targetVerdict.kind == "situational" and row.targetVerdict.purposeImprovement)
+        and addon:IsGuideTargetRoute(row.matched_access_option), row.name)
     expected[row.name] = nil
 end
 assert(not next(expected), "A known obtainable helm upgrade disappeared")
@@ -592,7 +596,7 @@ addon:GetCharacterDB().guideComparisons = {version = 2, sets = {{signature = "ol
 local first, firstReason = inspect(addon)
 assert(first and firstReason)
 local cache = assert(addon:GetCharacterDB().guideComparisons)
-assert(first.delta and cache.version == 3 and #cache.sets == 1 and #cache.sets[1].order > 0)
+assert(first.delta and cache.version == 4 and #cache.sets == 1 and #cache.sets[1].order > 0)
 BigBiSList, BigBiSListData = nil, nil
 ui = H.load("forever", true)
 addon, rating = BigBiSList, BigBiSList.ForeverGearRating
@@ -631,27 +635,24 @@ GetInventoryItemID = function(_, slot) return slot == 10 and gloves.id or nil en
 GetInventoryItemLink = function(_, slot) return slot == 10 and gloves.variant_link or nil end
 local widgets = addon.Widgets
 local function expect(text, part) assert(text:find(part, 1, true), text .. " missing " .. part) end
-local function replay(from, to, points, grade, armor)
+local function replay(from, to, survivalPoints, armor)
     local owned = {equippedSlots={Hands={item_id=from.id,item_link=from.variant_link}}}
     local ctx = rating:GetContext("Paladin", "Protection", "LEVELING", level, owned)
     for _, result in ipairs({assert(rating:GetGuideSwap(ctx, to, "Hands", "Hands", to.variant_link)),
         assert(rating:GetOwnedOpportunity(ctx, to, to.variant_link, false))}) do
-        local changes = assert(rating:GetSwapExplanation(result))
-        assert(math.abs(result.delta - points) < .000001 and changes.raw.armor == armor)
-        if grade then
-            assert(rating:UpgradeSize(result) == grade)
-            assert(widgets:DecisionReason(to, result) == "More health and spell power, less AP")
-        end
-        local summary = table.concat(widgets:SwapExplanationLines(result), "\n")
-        expect(summary, from.name)
-        local detail = table.concat(widgets:SwapExplanationLines(result, true, true), "\n")
-        expect(detail, "Selected reference · " .. from.name)
-        expect(detail, points > 0 and "−14 Attack Power (−4.2 score points)" or "+14 Attack Power (+4.2 score points)")
-        expect(detail, (armor < 0 and "−" or "+") .. math.abs(armor) .. " Armor")
+        local survival,threat=result.purposes[1].result,result.purposes[2].result
+        assert(math.abs(survival.delta-survivalPoints)<.000001)
+        assert(math.abs(threat.delta-(armor>0 and -2 or survivalPoints>0 and -2 or 2))<.000001)
+        local changes=assert(rating:GetSwapExplanation(survival))
+        assert(changes.raw.armor==armor and changes.points.attack_power==0 and changes.points.spell_power==0)
+        local detail=table.concat(widgets:SwapExplanationLines(survival,true,true),"\n")
+        expect(detail,"Selected reference · "..from.name)
+        expect(detail,(armor<0 and "-" or "+")..math.abs(armor).." Armor")
+        expect(rating:PurposeAdvice(result),survivalPoints>0 and "Survival upgrade" or "Threat upgrade")
     end
 end
-replay(vice, templar, 4.05, "Upgrade", 10)
-replay(templar, vice, -4.05, nil, -10)
+replay(vice, templar, 6.05, 10)
+replay(templar, vice, -6.05, -10)
 ui:GetFilters("Gear Guide").slots = {Hands = true}
 ui:GetFilters("Gear Guide").search = templar.variant_link
 addon:InitUIEvents()
@@ -663,7 +664,7 @@ local function row()
     error("The exact roll has no visible row")
 end
 local first = row()
-expect(first.subText.fullText, "Upgrade · More health and spell power, less AP")
+expect(first.subText.fullText, "Survival upgrade")
 local window = addon:GetAccountDB().profile.window
 for _, dimensions in ipairs({{900,500},{1020,790}}) do
     for _, density in ipairs({"comfortable","compact"}) do
@@ -673,19 +674,27 @@ for _, dimensions in ipairs({{900,500},{1020,790}}) do
         ui:Invalidate("layout", "test gear advice width")
         ui:ScheduleRefresh(nil, "test gear advice width"); H.settle(); applyListUpdate()
         first = row()
-        expect(first.subText.fullText, "Upgrade")
+        expect(first.subText.fullText, "Survival upgrade")
         local readable = first.subText.displayedText
-        assert(readable:find("less AP", 1, true) or readable:find("−AP", 1, true), readable)
+        assert(readable:find("Survival", 1, true), readable)
         H.expectBounded(first.subText, first, "Gear advice")
     end
 end
 first.iconButton:GetScript("OnEnter")(first.iconButton)
 H.settle()
 local hover = table.concat(GameTooltip.lines, "\n")
-expect(hover, "Upgrade over Vice Grips of the Defender")
-expect(hover, "losing 14 Attack Power")
-expect(hover, "2 Spell Power, 1 Defense and 10 Armor")
-assert(not hover:find("score points", 1, true))
+expect(hover, "Survival upgrade over Vice Grips of the Defender")
+expect(hover, "Vice Grips of the Defender remains better for threat")
+assert(not hover:find("points", 1, true))
+local showBound, unchangedRefreshes = addon.Widgets.ShowBoundTooltip, 0
+function addon.Widgets:ShowBoundTooltip(...)
+    unchangedRefreshes = unchangedRefreshes + 1
+    return showBound(self,...)
+end
+for i=1,5 do ui:UpdateGuideRowAdvice(first, first.boundData); H.settle() end
+addon.Widgets.ShowBoundTooltip = showBound
+assert(unchangedRefreshes == 0, "unchanged Guide advice reset its hovered tooltip")
+assert(GameTooltip:GetOwner() == first.iconButton)
 local oldRead = rating.ReadNative
 function rating:ReadNative(id, key, link, base)
     if id == 9640 then
@@ -695,7 +704,7 @@ function rating:ReadNative(id, key, link, base)
     return oldRead(self,id,key,link,base)
 end
 rating:InvalidateItem(9640)
-replay(vice, templar, 3.09, "Slight upgrade", -2)
+replay(vice, templar, 5.09, -2)
 -- Simulate the candidate and baseline being republished while the pointer stays
 -- on the same row and its tooltip. Its item link and click target must survive.
 local token, top = first.bindToken, first:GetTop()
@@ -707,8 +716,8 @@ refreshed.targetVerdict = {kind="upgrade", swap=rating:GetOwnedOpportunity(ctx, 
 ui:UpdateGuideRowAdvice(first, refreshed); H.settle()
 assert(first.bindToken == token and first:GetTop() == top and first.iconButton.itemId == templar.id)
 assert(GameTooltip:GetOwner() == first.iconButton)
-expect(table.concat(GameTooltip.lines, "\n"), "2 less Armor")
-expect(first.subText.fullText, "Slight upgrade")
+expect(table.concat(GameTooltip.lines, "\n"), "Survival upgrade")
+expect(first.subText.fullText, "Survival upgrade")
 first.iconButton:GetScript("OnLeave")(first.iconButton)
 first.iconButton:Click(); H.settle()
 assert(ui.selectedItemId == templar.id and ui:IsInspectorVisible())
@@ -723,7 +732,7 @@ local function visibleDetails()
     end
     return table.concat(lines, "\n")
 end
-expect(visibleDetails(), "Slight upgrade over Vice Grips of the Defender")
+expect(visibleDetails(), "Survival upgrade over Vice Grips of the Defender")
 local section = "calculation:" .. templar.key
 local getExpanded = ui.IsDetailsSectionExpanded
 function ui:IsDetailsSectionExpanded(key, default)
@@ -733,8 +742,8 @@ end
 ui.detailsRenderSignature = nil
 ui:RefreshDetails(templar.id, ui.selectedItemData, ui.selectedItemMode); H.settle()
 expect(visibleDetails(), "Best owned · Vice Grips of the Defender")
-expect(visibleDetails(), "−14 Attack Power (−4.2 score points)")
-expect(visibleDetails(), "−2 Armor (−0.16 score points)")
+expect(visibleDetails(), "-14 Attack Power (0 points)")
+expect(visibleDetails(), "-2 Armor (-0.2 points)")
 assert(ui:OpenSlotComparison(ui.selectedItemData, "leveling", true))
 H.settle()
 local selected
@@ -752,7 +761,7 @@ function rating:GetGuideSwap() error("Details must use the selected comparison's
 ui:ShowComparisonDetails(selected); H.settle()
 rating.GetGuideSwap = original
 expect(visibleDetails(), "Selected reference · Vice Grips of the Defender")
-expect(visibleDetails(), " score points)")
+expect(visibleDetails(), " points)")
 ''')
 
     def test_swap_explanations_identify_encounters_caps_sets_and_uncertain_effects(self):
@@ -766,12 +775,14 @@ local function priest(before, after)
     local ctx = assert(rating:GetContext("Priest", "Discipline", "PR", 60, owned))
     local equipped = assert(rating:GetGuideSwap(ctx, after, "Shoulder", "Shoulder", "item:"..after.id))
     local best = assert(rating:GetOwnedOpportunity(ctx, after, "item:"..after.id, false))
-    assert(equipped.conditional and best.conditional and equipped.weightReversal == best.weightReversal)
-    assert(equipped.delta * equipped.weightReversal < 0)
-    assert(not rating:ReliableGain(best))
-    contains(widgets:DecisionReason(after, best), "Short fights")
-    contains(widgets:SwapDecisionSummary(after, best), "Short fights")
-    contains(table.concat(widgets:SwapExplanationLines(best), "\n"), "healing output")
+    -- The old mixed score changed its verdict because it credited Stamina.
+    -- Both healing purposes must exclude that survival budget.
+    for i,purpose in ipairs(best.purposes) do
+        assert(purpose.delta*equipped.purposes[i].delta>0 and not purpose.result.conditional)
+        assert((purpose.delta>0)==(after.id==shawl.id))
+    end
+    contains(rating:PurposeAdvice(best):lower(), "sustained healing")
+    contains(table.concat(widgets:SwapExplanationLines(best), "\n"), "Healing throughput")
 end
 priest(shawl, mantle)
 priest(mantle, shawl)
@@ -785,7 +796,7 @@ local caps = assert(rating:GetSwapExplanation(ring))
 assert(ring.delta > 0 and caps.raw.hit_percent == -1 and math.abs(caps.points.hit_percent) < .000001)
 contains(widgets:DecisionReason(painweaver, ring), "ranged Hit cap")
 contains(widgets:SwapDecisionSummary(painweaver, ring), "ranged Hit cap")
-contains(table.concat(widgets:SwapExplanationLines(ring, true, true), "\n"), "−1% Hit (0 score points)")
+contains(table.concat(widgets:SwapExplanationLines(ring, true, true), "\n"), "-1 percentage point Hit (0 points)")
 local partial = rating:GetContext("Hunter", "Marksmanship", "PR", 60,
     {equippedSlots={Finger1={item_id=blackstone.id,item_link="item:17713"}}})
 partial.equipmentFacts.Head = {entry={item_id=90001},facts={id=90001,stats={hit_percent=7.5}}}
@@ -811,24 +822,25 @@ end
 local gained, lost = swap(ordinary,matched), swap(matched,ordinary)
 assert(gained.delta == 14 and lost.delta == -14)
 assert(widgets:DecisionReason(matched,gained) == "Completes 2-piece Practice Armor bonus")
-assert(widgets:SwapDecisionSummary(matched,gained) == "Completes 2-piece Practice Armor bonus")
+assert(rating:PurposeAdvice(gained):find("Survival upgrade",1,true))
 assert(widgets:DecisionReason(ordinary,lost) == "Breaks 2-piece Practice Armor bonus")
 local unpriced = gloves(90007,{stamina=8})
 unpriced.effects = {"Use: Ward off flame."}
 local risk = swap(ordinary,unpriced)
 assert(risk.conditional and not rating:ReliableGain(risk))
 contains(widgets:DecisionReason(unpriced,risk), "Ward off flame")
-contains(widgets:SwapDecisionSummary(unpriced,risk), "Ward off flame")
+contains(rating:PurposeAdvice(risk), "Possible Survival upgrade")
 local tie = swap(ordinary,gloves(90008,{stamina=4}))
 assert(tie.delta == 0 and widgets:DecisionReason(nil,tie) == "same score")
-assert(widgets:SwapDecisionSummary(nil,tie) == "Both setups score equally.")
+assert(rating:PurposeAdvice(tie) == "Comparable for survival; Comparable for threat")
 local special = gloves(90009,{stamina=1})
 special.effects = {"Equip: Stalwart."}
 special.effect_rules = {{key="stalwart",label=special.effects[1],spell_name="Stalwart",kind="passive_stats",stats={stamina=8}}}
 local priced = swap(ordinary,special)
 assert(priced.delta == 8 and not priced.conditional)
 assert(widgets:DecisionReason(special,priced) == "Gains Stalwart")
-assert(widgets:SwapDecisionSummary(special,priced) == "Gains Stalwart")
+assert(rating:PurposeAdvice(priced):find("Survival upgrade",1,true))
+contains(table.concat(widgets:SwapExplanationLines(priced, true, true), "\n"), "Stalwart")
 ''')
 
     def test_banked_sword_and_exact_roll_agree_across_wishlist_details_and_scoring(self):
@@ -869,10 +881,12 @@ local function verify(a)
     assert(main.name == "Sword of Serenity" and main.state == "bank")
     assert(off.name == "Aegis of Stormwind" and off.state == "equipped")
     local swap = assert(service:GetOwnedOpportunity(ctx, ctx.equipmentFacts.MainHand.facts, "item:17705", false))
-    local trace = assert(swap.comparisonTrace)
+    assert(swap.purposes[2].delta == 0 and swap.purposes[2].baseline[1].facts.id == 17705)
+    local survival=swap.purposes[1].result
+    local trace = assert(survival.comparisonTrace)
     assert(trace.before.MainHand.state == "bank" and trace.before.OffHand == trace.after.OffHand)
-    assert(trace.before.OffHand.facts.id == 1203 and service:GetSwapExplanation(swap))
-    assert(table.concat(a.Widgets:SwapExplanationLines(swap), "\n"):find("Sword of Serenity (bank)", 1, true))
+    assert(trace.before.OffHand.facts.id == 1203 and service:GetSwapExplanation(survival))
+    assert(table.concat(a.Widgets:SwapExplanationLines(survival), "\n"):find("Sword of Serenity (bank)", 1, true))
 end
 verify(addon)
 BigBiSList, BigBiSListData = nil, nil
@@ -966,13 +980,14 @@ local owned = {equippedSlots = {MainHand = {item_id = 7723, item_link = "item:77
 local personal = rating:GetContext("Paladin", "Retribution", "LEVELING", level, owned)
 local row = {item_id = 9418, item_link = "item:9418", slot = "Two Hand", stat_rank = packed}
 local verdict = rating:GetGuideTargetVerdict(row, context, {class = "Paladin", level = 51}, owned)
-assert(verdict.kind == "upgrade" and math.abs(verdict.gain - 5.468333) < 0.0001)
+-- Ravager's 14 Stamina belongs to its reference rank, not damage output.
+assert(verdict.kind == "upgrade" and math.abs(verdict.gain - (5.468333 + 14*.2)) < 0.0001)
 local swap = rating:GetGuideSwap(personal, sword, "MainHand", "Two Hand", "item:9418")
 assert(math.abs(swap.delta - verdict.gain) < 0.0001 and swap.estimatedEffects)
 local lines = rating:EffectComparisonLines(swap)
 local text = table.concat(lines, "\n")
-for _, term in ipairs({"Stoneslayer", "+9.72 score points from item effects",
-    "Strength of Stone", "0.85 procs/min", "weapon damage estimate", "above 0.37 procs/min", "588 against Earth Elementals"}) do
+for _, term in ipairs({"Stoneslayer", "+9.72 points from item effects",
+    "Strength of Stone", "0.85 procs/min", "weapon damage estimate", "above 0.13 procs/min", "588 against Earth Elementals"}) do
     assert(text:find(term, 1, true), text)
 end
 assert(lines == rating:EffectComparisonLines(swap))
@@ -1044,14 +1059,14 @@ for id, name in pairs(expected) do
     assert(#GameTooltip.lines <= 3 and GameTooltip.lines[1] == "Blizzard's weapon tooltip")
     local shown = table.concat(GameTooltip.lines, "\n")
     assert(shown:find(reference, 1, true), shown)
-    for _, internal in ipairs({"Unpriced", "score points", "1294430", "description unavailable"}) do
+    for _, internal in ipairs({"Unpriced", "points", "1294430", "description unavailable"}) do
         assert(not shown:find(internal, 1, true), shown)
     end
     if id == 280056 then assert(shown:find("Hit",1,true) or shown:find("Trolls",1,true),shown) end
     IsAltKeyDown = function() return true end
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     ui:AddLevelingGearTooltip(GameTooltip, row, "leveling")
-    assert(table.concat(GameTooltip.lines, "\n"):find("score points", 1, true))
+    assert(table.concat(GameTooltip.lines, "\n"):find("points", 1, true))
     if swap.conditional then
         local bucket = ui.renderModel.targetQuery.slots["Two Hand"]
         assert(not (bucket and bucket.positions[tostring(id)]), "Unconfirmed swap in default targets")
@@ -1069,7 +1084,7 @@ for id, name in pairs(expected) do
     assert(table.concat(GameTooltip.lines, "\n"):find(reference, 1, true))
     IsAltKeyDown = function() return true end
     H.fireEvent("MODIFIER_STATE_CHANGED", "LALT", 1)
-    assert(table.concat(GameTooltip.lines, "\n"):find("score points", 1, true))
+    assert(table.concat(GameTooltip.lines, "\n"):find("points", 1, true))
     icon:GetScript("OnLeave")(icon)
     icon:Click(); H.settle()
     assert(ui.selectedItemData and ui.selectedItemData.item_id == id)
@@ -1077,7 +1092,7 @@ for id, name in pairs(expected) do
     for _, block in ipairs(ui.detailsWidgetPools.text or {}) do
         if block:IsVisible() then detail = detail .. block.body:GetText() end
     end
-    assert(detail:find(reference, 1, true) and not detail:find("score points", 1, true), detail)
+    assert(detail:find(reference, 1, true) and not detail:find("points", 1, true), detail)
     assert(ui:OpenSlotComparison(ui.selectedItemData, "leveling", true)); H.settle()
     assert(ui.slotComparison.reference.name == reference and ui.slotComparison.reference.item_id == 9372,
         ui:GetComparisonReferenceLabel(ui.slotComparison.reference))
@@ -1108,7 +1123,7 @@ for id, name in pairs(expected) do
     local tip = table.concat(GameTooltip.lines, "\n")
     assert(tip:find("Retribution — ", 1, true), tip)
     assert(tip:find("Sul'thraze the Lasher", 1, true), tip)
-    assert(not tip:find("score points", 1, true) and not tip:find("Unpriced", 1, true), tip)
+    assert(not tip:find("points", 1, true) and not tip:find("Unpriced", 1, true), tip)
     if id == 280056 then assert(tip:find("Gains 1.5% Hit and 1% Crit", 1, true), tip) end
     if id == 18324 then assert(tip:find("Nature damage on hit", 1, true), tip) end
     if id == 276732 then assert(tip:find("Downgrade", 1, true), tip) end
@@ -1215,7 +1230,7 @@ local cold = table.concat(tip.lines or {}, "\n")
 assert(cold:find("Slight upgrade", 1, true) and cold:find("Gothic Plate Helmet of the Gorilla", 1, true), cold)
 H.settle()
 local lines = table.concat(tip.lines or {}, "\n")
-assert(lines:find("Slight upgrade", 1, true) and lines:find("+2.1 pts vs Gothic Plate Helmet of the Gorilla", 1, true), lines)
+assert(lines:find("Slight upgrade", 1, true) and lines:find("+0.5 points vs Gothic Plate Helmet of the Gorilla", 1, true), lines)
 
 local filters = ui:GetFilters("Gear Guide")
 filters.slots, filters.search = { Head = true }, "Gothic Plate Helmet of the Gorilla"
@@ -1317,9 +1332,9 @@ local bank = addon:GetCharacterDB().bankCache
 bank.scanned, bank.links, bank.locations = true, {"item:9479"}, {"20:1"}
 ui:PrepareRememberedWorkspace()
 local old = assert(ui.gearFrame.slots.Neck.gearData.gearAdvice.today)
-assert(old == "Keep equipped")
+assert(old == "Best you own for survival; Best you own for threat")
 local head = ui.gearFrame.slots.Head.gearData
-assert(head.gearAdvice.today == "Get Embrace of the Lycan from bank", head.gearAdvice.today)
+assert(head.gearAdvice.today:find("Get Embrace of the Lycan from bank for survival",1,true), head.gearAdvice.today)
 local gain = head.gearAction.delta
 local function reload()
     BigBiSList, BigBiSListData = nil, nil
@@ -1463,12 +1478,12 @@ local function lacks(text, part) assert(not text:find(part,1,true), text) end
 neck:Click(); gear.summary.detailsButton:Click()
 assert(neck.gearData.gearRated and ui.selectedItemData == neck.gearData)
 local why = visibleDetails()
-has(why,"Keep equipped"); has(why,"Best neck you own for Protection.")
+has(why,"Best you own for survival"); has(why,"Best you own for threat")
 has(why,"Level 55 Guide · Tied for 9th of 1086"); has(why,"67% of the top item's score")
 lacks(why,"Pre-Raid"); lacks(why,"Not ranked"); lacks(why,"How to get it")
 has(gear.summary.rating:GetText(),"Level 55 Guide · Tied for 9th")
-has(neck.label.displayedText, "Keep"); assert(not neck.label.isTruncated)
-has(gear.preview.score:GetText(), "% of best known outfit")
+has(neck.label.displayedText, "Survival"); assert(not neck.label.isTruncated)
+has(gear.preview.score:GetText(), "Guide reference · ")
 local builds = ui:GetPerformanceStats().detailsBuilds
 local prepared = gear.ratingRequest
 H.fireEvent("PLAYER_EQUIPMENT_CHANGED", 2)
@@ -1493,8 +1508,8 @@ ui:SetInspectorVisible(false); H.settle()
 hands:Click(); gear.summary.detailsButton:Click()
 has(visibleDetails(),"Get Templar Gauntlets of the Defender from bank")
 has(visibleDetails(),"Equipped · Vice Grips of the Defender")
-has(visibleDetails(),"losing 14 Attack Power")
-assert(not hands.label.isTruncated and hands.label.displayedText:match("^Get"))
+has(visibleDetails(),"Best you own for threat")
+assert(not hands.label.isTruncated and hands.label.displayedText:find("Survival",1,true))
 -- Select another slot while the new bank snapshot is prepared off screen.
 ui:SetInspectorVisible(false); H.settle()
 bank.links, bank.locations = {}, {}
@@ -1503,7 +1518,7 @@ hands:Click(); gear.summary.detailsButton:Click()
 ui:SetInspectorVisible(false); neck:Click(); gear.summary.detailsButton:Click()
 H.settle()
 assert(ui.selectedItemData == neck.gearData)
-has(visibleDetails(),"Best neck you own"); lacks(visibleDetails(),"Vice Grips"); lacks(visibleDetails(),"Templar")
+has(visibleDetails(),"Best you own for survival"); lacks(visibleDetails(),"Vice Grips"); lacks(visibleDetails(),"Templar")
 ''', setup=setup)
 
     def test_documented_auction_house_targets_follow_the_players_market(self):
@@ -1607,7 +1622,7 @@ GetItemInfoInstant = function(value)
 end
 C_Item = {
     IsItemDataCachedByID = function(item) return item ~= id or ready end,
-    GetItemStats = function(link) if itemID(link) == id and ready then return {ITEM_MOD_STRENGTH_SHORT = 1} end end,
+    GetItemStats = function(link) if itemID(link) == id and ready then return {ITEM_MOD_STRENGTH_SHORT = 1, RESISTANCE0_NAME = 300} end end,
 }
 Item = {CreateFromItemID = function(_, item)
     assert(item == id)
@@ -1668,11 +1683,11 @@ for _, row in ipairs(head().rows) do assert(addon:IsGuideTargetRoute(row.matched
 assert(not find(6686) and not find(10574))
 ui:SetFilter("zones", {["Scarlet Monastery"] = true}); H.settle()
 local herod = assert(find(7719))
-assert(herod.stat_rank.rank and math.abs(herod.targetVerdict.gain - 2.1) < 0.001)
-assert(advice(herod):find("+2.1 pts vs Gothic Plate Helmet of the Gorilla", 1, true))
+assert(herod.stat_rank.rank and math.abs(herod.targetVerdict.gain - .5) < 0.001)
+assert(advice(herod):find("+0.5 points vs Gothic Plate Helmet of the Gorilla", 1, true))
 ui:SetFilter("zones", {}); H.settle()
 lookup("Tusken Helm")
-assert(#head().rows == 1 and advice(find(6686)):find("-6.5 pts vs Gothic Plate Helmet of the Gorilla", 1, true))
+assert(#head().rows == 1 and advice(find(6686)):find("-6.5 points vs Gothic Plate Helmet of the Gorilla", 1, true))
 lookup("Guise of Battle")
 assert(find(287011).lookupReason:find("Auction House", 1, true))
 lookup(gothic)
@@ -1681,16 +1696,16 @@ lookup("")
 bag = 9479; bagsChanged()
 assert(not find(7719) and not find(9479), "The better bag helm is already owned")
 lookup("item:7719")
-assert(advice(find(7719)):find("pts vs Embrace of the Lycan", 1, true))
+assert(advice(find(7719)):find("points vs Embrace of the Lycan", 1, true))
 lookup("item:9479")
 local winner = advice(find(9479))
-assert(winner:find("Best you own for this slot", 1, true) and not winner:find("pts vs", 1, true), winner)
+assert(winner:find("Best you own for this slot", 1, true) and not winner:find("points vs", 1, true), winner)
 lookup("item:7719")
 bag = nil
 local bank = addon:GetCharacterDB().bankCache
 bank.scanned, bank.links, bank.locations = true, {"item:9479"}, {"bank:1"}
 bagsChanged()
-assert(advice(find(7719)):find("pts vs Embrace of the Lycan", 1, true))
+assert(advice(find(7719)):find("points vs Embrace of the Lycan", 1, true))
 assert(find(7719).targetVerdict.swap.replacements[1].state == "bank")
 lookup("")
 assert(not find(7719))
@@ -1698,7 +1713,7 @@ ui:SetFilter("zones", {["Scarlet Monastery"] = true}); H.settle()
 assert(not find(7719))
 ui:GetViewState("Gear Guide").groupBy = "activity"
 lookup("Tusken Helm")
-assert(ui.renderModel.targetQuery.exact and advice(find(6686)):find("pts vs Embrace of the Lycan", 1, true))
+assert(ui.renderModel.targetQuery.exact and advice(find(6686)):find("points vs Embrace of the Lycan", 1, true))
 ''')
 
     def test_random_drop_is_one_target_and_wishlist_keeps_its_roll(self):
@@ -1776,7 +1791,7 @@ row.targetVerdict = verdict()
 assert(row.targetVerdict.kind == "utility" and not row.targetVerdict.gain)
 local view = ui:GetLevelingGearView(row, "leveling")
 assert(view.today == "AoE" and view.comparisonDetail:find("On-use fire damage", 1, true))
-assert(view.evidence:find("-4.0 pts vs Owned trinket", 1, true))
+assert(view.evidence:find("-4.0 points vs Owned trinket", 1, true))
 ''')
 
     def test_dungeon_keeps_an_earlier_pick_and_hides_a_weaker_later_one(self):
@@ -1820,6 +1835,45 @@ ui:Invalidate("query", "equal dungeon rewards"); ui:Refresh(); H.settle()
 assert(ui.renderModel.targetQuery.slots.Head.exclusions["10763"] == "Same gain from this activity · Embrace of the Lycan")
 ''')
 
+    def test_shortlist_keeps_a_secondary_purpose_winner(self):
+        self.lua_run(r'''
+level = 51; addon:RefreshTooltipPlayerContext()
+addon:SetSelectedLevelingLevel(51, true)
+ui:GetFilters("Gear Guide").slots = {Head = true}
+local examples = {[9479]={100,1}, [7719]={1,100}, [10763]={1,1}}
+local ids = {9479,7719,10763}
+local indices = BigBiSListData.guide_index.slots.Head.lookup
+function rating:GetGuideTargetPage() return {count=#ids,at=function(i) return indices[tostring(ids[i])] end} end
+local original = addon.GetPackedGuideRow
+function addon:GetPackedGuideRow(...)
+    local row = original(self,...)
+    if row and examples[row.item_id] then
+        row.acquisition_display.activity_zone = "Same dungeon"
+        row.acquisition_display.testGate = 40
+        assert(row.matched_access_option.source_type == "drop")
+    end
+    return row
+end
+local gate = addon.GetLevelingSourceGate
+function addon:GetLevelingSourceGate(display)
+    if display and display.testGate then return display.testGate end
+    return gate(self,display)
+end
+function rating:GetGuideTargetVerdict(row)
+    local values = assert(examples[row.item_id])
+    local purposes = {}
+    for index,id in ipairs({"survival","threat"}) do
+        purposes[index]={id=id,delta=values[index],result={delta=values[index],relation="upgrade"}}
+    end
+    return {gain=values[1],kind="upgrade",purpose="survival",meaningful=true,swap={purposes=purposes}}
+end
+ui:Open();H.settle()
+local bucket = ui.renderModel.targetQuery.slots.Head
+assert(bucket.positions["9479"],"lost the survival winner")
+assert(bucket.positions["7719"],"lost the threat winner because its survival gain was smaller")
+assert(not bucket.positions["10763"],"retained a reward dominated for both purposes from the same trip")
+''')
+
     def test_activity_counts_and_sorts_share_recommendations(self):
         self.lua_run(r'''
 level = 51; addon:RefreshTooltipPlayerContext()
@@ -1852,7 +1906,7 @@ local largest = overview("most_loot")[1]
 local byName = ui.renderModel.targetQuery.activities.byName
 for _, activity in pairs(byName) do assert(activity.itemCount <= byName[largest.activityName].itemCount) end
 local best = overview("best_upgrade")[1]
-assert(best.title == "Zul'Farrak" and best.detail:find("Embrace of the Lycan (+15.1 pts)", 1, true))
+assert(best.title == "Zul'Farrak" and best.detail:find("Embrace of the Lycan (Damage · +11.9 points)", 1, true))
 assert(overview("most_upgrades")[1].title == "Zul'Farrak")
 ui:SetFilter("slots", {}); H.settle()
 local data = ui.renderModel.targetQuery.activities

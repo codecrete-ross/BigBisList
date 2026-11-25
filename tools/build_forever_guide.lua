@@ -356,7 +356,8 @@ end
 -- Keep the best reward for each distinct trip/cost, plus reviewed uses. A
 -- normal page starts with competitive trips and the best of each acquisition
 -- method. A dungeon filter can still address every reward through its posting.
-local function pickPage(targets, records, items, state, level, fixedOnly)
+local purposeScoreCache = {}
+local function pickPage(targets, records, items, state, level, fixedOnly, context, slot)
     local trips, approaches, easiest, choices, picks = {}, {}, {}, {}, {}
     local best
     for _, value in ipairs(targets) do
@@ -384,6 +385,42 @@ local function pickPage(targets, records, items, state, level, fixedOnly)
                 if distinct and points >= best * 0.85 then picks[ordinal] = true end
             end
         end
+    end
+    -- A strong threat/healing option must survive the combined-reference
+    -- shortlist. Do this offline; native hover never scans the item corpus.
+    for _, purpose in ipairs(rating:GetPurposeContexts(context)) do
+        local cacheKey = table.concat({context.class, context.spec, context.phase, slot, context.raceId or 0,
+            tostring(purpose.weights), context.isolatedScenario.isolated_swing_damage or 0}, "/")
+        local scores = purposeScoreCache[cacheKey]
+        if not scores then
+            scores = {}
+            for ordinal, item in ipairs(items) do
+                local entry = rating:GetUnfilteredReferenceEntry(purpose, item, slot)
+                scores[ordinal] = entry.score or 0
+            end
+            purposeScoreCache[cacheKey] = scores
+        end
+        local trips, methods, best = {}, {}, 0
+        for _, value in ipairs(targets) do
+            local ordinal = value % 131072
+            if not fixedOnly or source.items[items[ordinal].key] then
+                local points = scores[ordinal]
+                best = math.max(best, points)
+                if points > 0 then
+                    for trip, route in pairs(records[ordinal].methods[level]) do
+                        local old = trips[trip]
+                        if not old or points > scores[old] then trips[trip] = ordinal end
+                        old = methods[route.method]
+                        if not old or points > scores[old] then methods[route.method] = ordinal end
+                    end
+                end
+            end
+        end
+        for _, ordinal in pairs(trips) do
+            choices[ordinal] = true
+            if scores[ordinal] >= best * 0.85 then picks[ordinal] = true end
+        end
+        for _, ordinal in pairs(methods) do picks[ordinal], choices[ordinal] = true, true end
     end
     local function members(set)
         local list = {}
@@ -595,8 +632,8 @@ local function buildSlot(slot, contexts, routeCache, first, last)
         for index, number in ipairs(state) do packed[index] = pack(number, index == 11 and 6 or 4) end
         packedLevels[#packedLevels + 1] = table.concat(packed)
         table.sort(targets)
-        pickLevels[#pickLevels + 1] = pickPage(targets, records, items, state, level, false)
-            .. pickPage(targets, records, items, state, level, true)
+        pickLevels[#pickLevels + 1] = pickPage(targets, records, items, state, level, false, contexts[level], slot)
+            .. pickPage(targets, records, items, state, level, true, contexts[level], slot)
         fixedLevels[#fixedLevels + 1] = state.fixed
         for n, value in ipairs(targets) do targets[n] = pack(value % 131072, 3) end
         local destinations = {}

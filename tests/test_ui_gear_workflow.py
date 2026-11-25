@@ -73,7 +73,7 @@ ui.updateGuideButton:Click(); H.settle()
 assert(not heading("Ready to turn in") and heading("Reward quest in progress").collapsed)
 ui:ToggleSlot("Shoulder"); H.settle()
 assert(heading("Shoulder").count == ui.renderModel.rowCount and ui.renderModel.rowCount > 0)
-assert(entry(function(item) return item.kind == "action" and item.title == "Big Bad Pauldrons" end))
+assert(entry(function(item) return item.kind == "item-action" and item.title == "Big Bad Pauldrons" end))
 assert(not itemRow(9476), "Shoulders already in the bag should appear as an equip action")
 local lastOrder, lastLevel = 0
 ui:VisitListEntries(ui.renderModel, 0, math.huge, function(row)
@@ -232,7 +232,7 @@ local firstVisible = false
 for _, row in ipairs(ui.comparisonActiveRows) do
     if row:IsVisible() and row.comparisonData == first then
         local change = row.evidenceText:GetText()
-        assert(change:find("Slight upgrade", 1, true) and not change:find(" pts", 1, true), change)
+        assert(change:find("Slight upgrade", 1, true) and not change:find(" points", 1, true), change)
         firstVisible = true
     end
 end
@@ -245,8 +245,8 @@ for _, block in ipairs(ui.detailsWidgetPools.collapsible or {}) do
     end
 end
 assert(statRank and statRank:find("Selected reference · Worn item", 1, true))
-assert(statRank:find("Your setup · +2 score points", 1, true))
-assert(statRank:find("Champion of the Light (+0.42 score points)", 1, true))
+assert(statRank:find("Your setup · +2 points", 1, true))
+assert(statRank:find("Champion of the Light (+0.4 points)", 1, true))
 assert(statRank:find("3-piece Lightforge Armor bonus gained", 1, true))
 ''')
 
@@ -730,7 +730,7 @@ for _, size in ipairs({{1020, 560}, {1160, 660}, {900, 500}}) do
         verifyComparison()
         ui.comparisonPinnedRows[2]:GetScript("OnEnter")(ui.comparisonPinnedRows[2])
         local pinnedTip = table.concat(GameTooltip.lines, "\n")
-        assert(pinnedTip:find("Equipped", 1, true) and not pinnedTip:find("score points", 1, true), pinnedTip)
+        assert(pinnedTip:find("Equipped", 1, true) and not pinnedTip:find("points", 1, true), pinnedTip)
         for _, row in ipairs(state.rows) do
             if row.item_link == bagLink then shown = row; break end
         end

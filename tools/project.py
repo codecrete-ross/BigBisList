@@ -69,6 +69,7 @@ CANONICAL_FILES = {
 }
 
 FOREVER_ONLY_CANONICAL_FILES = {
+    "purpose_review": "purpose_review.json",
     "stat_weight_review": "stat_weight_review.json",
     "runtime_compatibility": "runtime_compatibility.json",
     "effect_benchmarks": "effect_benchmarks.json",

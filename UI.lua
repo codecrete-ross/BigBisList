@@ -4146,27 +4146,44 @@ end
 function UI:RequestItemPresentation(itemId)
     local pending = self.pendingItemLoads and self.pendingItemLoads[itemId]
     if not pending then return end
-    if pending.requested or not (Item and Item.CreateFromItemID) then
-        return
-    end
+    if pending.requested or pending.failed then return end
+    if not (Item and Item.CreateFromItemID) then self:FailItemPresentation(itemId, pending); return end
 
     pending.requested = true
+    pending.sequence = (pending.sequence or 0) + 1
+    local sequence = pending.sequence
+    if pending.statRating then
+        self.statLoadStates = self.statLoadStates or {}
+        local state = self.statLoadStates[itemId] or { attempts = 0 }
+        self.statLoadStates[itemId] = state
+        state.attempts = state.attempts + 1
+    end
     self:CountPerformance("itemLoadRequests")
-    local itemObject = Item:CreateFromItemID(itemId)
-    itemObject:ContinueOnItemLoad(function()
+    local ok, itemObject = pcall(Item.CreateFromItemID, Item, itemId)
+    if not ok or not itemObject or type(itemObject.ContinueOnItemLoad) ~= "function" then
+        self:FailItemPresentation(itemId, pending, ok and "Item data could not be requested" or itemObject)
+        return
+    end
+    local function loaded()
+        if UI.pendingItemLoads[itemId] ~= pending or pending.sequence ~= sequence then return end
         UI:CountPerformance("itemLoadCallbacks")
-        local loadedName = itemObject.GetItemName and itemObject:GetItemName()
-        local loadedLink = itemObject.GetItemLink and itemObject:GetItemLink()
-        local loadedIcon = itemObject.GetItemIcon and itemObject:GetItemIcon()
-        local _, _, loadedQuality = UI:GetItemInfo(itemId)
+        local name, link, loadedQuality, _, _, _, _, _, _, icon, price = UI:GetItemInfo(itemId)
+        local loadedName = itemObject.GetItemName and itemObject:GetItemName() or name
+        local loadedLink = itemObject.GetItemLink and itemObject:GetItemLink() or link
+        local loadedIcon = itemObject.GetItemIcon and itemObject:GetItemIcon() or icon
         local presentation = {
             name = loadedName,
             link = loadedLink,
             quality = loadedQuality,
             texture = loadedIcon,
-            loaded = true,
+            price = price,
+            loaded = loadedName ~= nil and loadedIcon ~= nil,
         }
         UI.itemPresentationCache = UI.itemPresentationCache or {}
+        local prior, metadataChanged = UI.itemPresentationCache[itemId], false
+        for _, key in ipairs({"name", "link", "quality", "texture", "price"}) do
+            if presentation[key] ~= (prior and prior[key]) then metadataChanged = true; break end
+        end
         UI.itemPresentationCache[itemId] = presentation
         local completed = UI.pendingItemLoads[itemId]
         UI.pendingItemLoads[itemId] = nil
@@ -4176,8 +4193,9 @@ function UI:RequestItemPresentation(itemId)
         local rating, owned = BigBiSList.ForeverGearRating, UI.currentOwned
         local unrelatedToGear = rating and owned and UI:GetViewKey() == "myGear"
             and (not owned[itemId] or not rating:IsPotentialGear(itemId, loadedLink))
-        if completed and completed.statRating and rating and not unrelatedToGear then
-            rating:InvalidateItem(itemId)
+        local statsChanged = completed and completed.statRating and UI:CheckItemStats(itemId, loadedLink)
+        if statsChanged and rating and not unrelatedToGear then
+            rating:InvalidateItem(itemId, true)
         end
         if completed and completed.ownedMetadata then
             UI.ownedItemMetadataResolved = UI.ownedItemMetadataResolved or {}
@@ -4186,29 +4204,130 @@ function UI:RequestItemPresentation(itemId)
                 UI:Invalidate("ownership", "owned-item-info")
                 UI:ScheduleRefresh(nil, "owned-item-info")
             end
-        elseif completed and completed.statRating and not unrelatedToGear then
+        elseif statsChanged and not unrelatedToGear then
             if not (UI.RefreshPackedRows and UI:RefreshPackedRows(itemId)) then
                 UI:Invalidate("query", "gear-stats")
                 UI:ScheduleRefresh(nil, "gear-stats")
             end
         end
-        if completed and (completed.statRating or completed.ownedMetadata) and BigBiSList.isForever
+        if completed and (statsChanged or metadataChanged or completed.ownedMetadata) and BigBiSList.isForever
             and BigBiSList.ScheduleItemTooltipRefresh then
             BigBiSList:ScheduleItemTooltipRefresh(itemId)
         end
-        if completed and completed.statRating and BigBiSList.AcquisitionHighlights then
+        if (statsChanged or metadataChanged or completed.ownedMetadata) and BigBiSList.AcquisitionHighlights then
             BigBiSList.AcquisitionHighlights:InvalidateStorage()
         end
+    end
+    local registered, failure = pcall(itemObject.ContinueOnItemLoad, itemObject, function()
+        local completed, problem = pcall(loaded)
+        if not completed then UI:FailItemPresentation(itemId, pending, problem) end
     end)
+    if not registered then self:FailItemPresentation(itemId, pending, failure) end
+    if registered and self.pendingItemLoads[itemId] == pending and pending.requested and C_Timer and C_Timer.After then
+        C_Timer.After(5, function()
+            if UI.pendingItemLoads[itemId] == pending and pending.sequence == sequence and pending.requested then
+                UI:FailItemPresentation(itemId, pending)
+            end
+        end)
+    end
+end
+
+function UI:FailItemPresentation(itemId, pending, failure)
+    if self.pendingItemLoads[itemId] and self.pendingItemLoads[itemId] ~= pending then return end
+    pending.failed, pending.requested = true, nil
+    self.pendingItemLoads[itemId] = pending
+    self.statLoadStates = self.statLoadStates or {}
+    self.statLoadStates[itemId] = {attempts = 0, exhausted = true}
+    if failure and not pending.failureLogged and geterrorhandler then pcall(geterrorhandler(), failure) end
+    pending.failureLogged = true
+    if pending.statRating then
+        self.statFactSignatures = self.statFactSignatures or {}
+        if self.statFactSignatures[itemId] ~= "unavailable" then
+            self.statFactSignatures[itemId] = "unavailable"
+            local rating = BigBiSList.ForeverGearRating
+            if rating then rating:InvalidateItem(itemId, true) end
+            self:Invalidate("query", "item-stats-unavailable")
+            self:ScheduleRefresh(nil, "item-stats-unavailable")
+            if BigBiSList.ScheduleItemTooltipRefresh then BigBiSList:ScheduleItemTooltipRefresh(itemId) end
+        end
+    end
+end
+
+-- Item:ContinueOnItemLoad only promises metadata. Tooltip stats can still be
+-- unavailable, including when that callback runs synchronously on every call.
+local statRetryDelays = { 0.1, 0.5, 2 }
+local function itemFactsKey(value)
+    if type(value) ~= "table" then return tostring(value) end
+    local keys, parts = {}, {}
+    for key in pairs(value) do keys[#keys + 1] = key end
+    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+    for _, key in ipairs(keys) do parts[#parts + 1] = tostring(key) .. "=" .. itemFactsKey(value[key]) end
+    return "{" .. table.concat(parts, "\031") .. "}"
+end
+function UI:CheckItemStats(itemId, link)
+    local state = self.statLoadStates and self.statLoadStates[itemId]
+    local rating = BigBiSList.ForeverGearRating
+    if not state or not rating then return false end
+    local links = rating.pendingStatLinks and rating.pendingStatLinks[itemId] or {}
+    if not next(links) then
+        local key, exact = rating:NormalizeLink(itemId, link or ("item:" .. itemId))
+        if key then links[key] = exact end
+    end
+    local ready, observed = next(links) ~= nil, {}
+    for key, exact in pairs(links) do
+        local facts, status = rating:ReadNative(itemId, key, exact)
+        if not facts or status or not next(facts.stats or {}) then ready = false end
+        observed[key] = facts or status or "unavailable"
+    end
+    local function changed(signature)
+        self.statFactSignatures = self.statFactSignatures or {}
+        local previous = self.statFactSignatures[itemId]
+        self.statFactSignatures[itemId] = signature
+        return previous ~= signature
+    end
+    if ready then state.ready, state.exhausted = true, nil; return changed(itemFactsKey(observed)) end
+    local delay = statRetryDelays[state.attempts]
+    if delay and C_Timer and C_Timer.After then
+        state.scheduled = true
+        C_Timer.After(delay, function()
+            if self.statLoadStates[itemId] ~= state then return end
+            state.scheduled = nil
+            self:QueueStatLoads({[itemId] = true})
+        end)
+        return false
+    end
+    state.exhausted = true
+    return changed("unavailable") -- Publish the stable unavailable state once, then stop.
+end
+
+function UI:RetryItemStats(itemId)
+    local state = self.statLoadStates and self.statLoadStates[itemId]
+    local pending = self.pendingItemLoads and self.pendingItemLoads[itemId]
+    if not state or pending and pending.requested or state.scheduled then return end
+    if pending then pending.failed, pending.failureLogged = nil, nil end
+    self.statLoadStates[itemId] = nil
+    local rating = BigBiSList.ForeverGearRating
+    if rating and rating.loadedItems then rating.loadedItems[itemId] = nil end
+    if rating and rating.native then rating.native[itemId] = nil end
+    self:QueueStatLoads({[itemId] = true})
 end
 
 function UI:QueueStatLoads(pending)
     for itemId in pairs(pending or {}) do
-        self.pendingItemLoads = self.pendingItemLoads or {}
-        local request = self.pendingItemLoads[itemId] or { subscribers = {} }
-        self.pendingItemLoads[itemId] = request
-        request.statRating = true
-        self:RequestItemPresentation(itemId)
+        local state = self.statLoadStates and self.statLoadStates[itemId]
+        if not state or not (state.ready or state.exhausted or state.scheduled) then
+            self.pendingItemLoads = self.pendingItemLoads or {}
+            local request = self.pendingItemLoads[itemId] or { subscribers = {} }
+            self.pendingItemLoads[itemId] = request
+            request.statRating = true
+            -- A row may have requested its name/icon before scoring discovered
+            -- that it also needs stats. Join that request with a stat lifecycle.
+            if request.requested and not state then
+                self.statLoadStates = self.statLoadStates or {}
+                self.statLoadStates[itemId] = {attempts = 1}
+            end
+            self:RequestItemPresentation(itemId)
+        end
     end
 end
 
@@ -5039,16 +5158,27 @@ end
 
 function UI:GearRowText(view, data, width)
     local widgets = BigBiSList.Widgets
-    local text = widgets:GearAdviceText(view)
     local swap = view.swap and (view.swap.forecast or view.swap)
+    local summary
+    if swap and swap.purpose and swap.purposes and #swap.purposes > 1 then
+        for _, evaluation in ipairs(swap.purposes) do
+            if evaluation.id == swap.purpose.id then
+                summary = BigBiSList.ForeverGearRating:PurposeAdvice({purposes = {evaluation}})
+                break
+            end
+        end
+    end
+    -- A single-line row must lead with the purpose that earned its place in
+    -- the Guide; the full tradeoff remains in the tooltip and details.
+    local text = widgets:GearAdviceText(view, summary)
     local reason, short
     if swap and swap.delta and swap.delta ~= 0 and swap.status ~= "best_owned" then
         if swap.status ~= "empty" or swap.conditional then
             reason, short = widgets:DecisionReason(data.stat_rank and data.stat_rank.item, view.swap)
         end
     elseif view.evidenceGain then reason = view.evidence end
-    if short and (#view.today + #reason) * 6.4 + 27 > width then reason = short end
-    if reason and (#view.today + #reason) * 6.4 + 27 > width then return text end
+    if short and (#(summary or view.today) + #reason) * 6.4 + 27 > width then reason = short end
+    if reason and (#(summary or view.today) + #reason) * 6.4 + 27 > width then return text end
     return reason and (text .. " · " .. reason) or text
 end
 
@@ -5183,7 +5313,7 @@ function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainI
         self:SetItemButton(icon, data.item_id, name, data.name, data.quality or (data.item and data.item.quality), data, mode)
     end
     widgets:SetCellText(name, name.fullText or data.name or "", nameLines, 14, nameWidth)
-    row.subText:SetTextColor(widgets:GearAdviceColor(gearView and gearView.tone))
+    row.subText:SetTextColor(widgets:RecommendationColor(gearView, gearView and gearView.swap))
     widgets:SetCellText(row.subText, slot, 1, 12, nameWidth)
     row.subText:SetShown(slot ~= "")
     local source, location = self:GetRowAcquisitionDisplay(data)
@@ -5286,7 +5416,7 @@ function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainI
             if not view or not view.today or not current() then return end
             row.gearAdvice = view
             local text = self:GearRowText(view, data, nameWidth)
-            row.subText:SetTextColor(widgets:GearAdviceColor(view.tone))
+            row.subText:SetTextColor(widgets:RecommendationColor(view, view.swap))
             widgets:SetCellText(row.subText, text, 1, 12, nameWidth)
             row.subText:Show()
             self:QueueGearRowExplanation(row)
@@ -5671,8 +5801,8 @@ function UI:AddGuideEquippedRows(model, slot)
         self:GetEffectivePhaseKey(), self.currentOwned, slot)
     for _, data in ipairs(equipped) do
         if data.item_id then
-            self:AddListRenderEntry(model, { kind = "action", title = "Equipped · " .. data.name,
-                detail = data.slot, height = 28,
+            self:AddListRenderEntry(model, { kind = "item-action", item = data, title = data.name,
+                detail = "Equipped · " .. data.slot, height = 36,
                 activate = function() self:OpenSlotComparison(data, "gear", true) end })
         end
     end
@@ -5943,7 +6073,7 @@ function UI:BindListEntry(parent, entry, frame, layout)
     elseif entry.kind == "row" then return self:CreateDataRow(parent, -entry.top, entry.data, entry.mode, frame, entry.rowHeight, false, layout)
     elseif entry.kind == "section" then return self:CreateVirtualSectionHeader(parent, -entry.top, entry.title, frame, entry)
     elseif entry.kind == "note" then return self:CreateVirtualNote(parent, -entry.top, entry.text, frame, entry.height, entry.tooltip)
-    elseif entry.kind == "action" then return self:CreateVirtualListAction(parent, -entry.top, entry, frame) end
+    elseif entry.kind == "action" or entry.kind == "item-action" then return self:CreateVirtualListAction(parent, -entry.top, entry, frame) end
 end
 
 function UI:UpdateVirtualList(force)
@@ -6004,7 +6134,7 @@ function UI:UpdateVirtualList(force)
                     end
                     bindingPoolKind = poolKind
                     local firstUsefulRow = self.firstRowsStarted and (entry.kind == "row" or entry.activityName
-                        or entry.nextAction or entry.kind == "action" and entry.activate)
+                        or entry.nextAction or (entry.kind == "action" or entry.kind == "item-action") and entry.activate)
                     local frame = self:AcquireRenderFrame(poolKind)
                     local alreadyTracked = frame ~= nil
                     if alreadyTracked then
@@ -6220,6 +6350,10 @@ function UI:SortDisplayRows(rows, mode)
             local gains = self.itemOpportunities and self.itemOpportunities.gains
             local av = gains and gains[a.variant_id or tostring(a.item_id)]
             local bv = gains and gains[b.variant_id or tostring(b.item_id)]
+            if (av == nil) ~= (bv == nil) then return av ~= nil end
+            local purposes = self.itemOpportunities and self.itemOpportunities.purposes or {}
+            local ap, bp = purposes[a.variant_id or tostring(a.item_id)] or "", purposes[b.variant_id or tostring(b.item_id)] or ""
+            if ap ~= bp then return ap < bp end
             if av ~= bv then
                 if not av or not bv then return av ~= nil end
                 if direction == "asc" then return av < bv end
@@ -6329,13 +6463,10 @@ function UI:GetWithinReach(rows)
                             local group = groups[nextQuest.turnIn == true and 2 or 3]
                             local action = {row = row, quest = nextQuest, swap = swap, choiceReward = source.reward_type == "choice"}
                             if action.choiceReward then
-                                local old = questChoices[questId]
-                                if not old then
-                                    group[#group + 1] = action
-                                    questChoices[questId] = #group
-                                elseif swap.delta > group[old].swap.delta or swap.delta == group[old].swap.delta and row.name < group[old].row.name then
-                                    group[old] = action
-                                end
+                                local choices = questChoices[questId] or {}
+                                questChoices[questId] = choices
+                                choices[#choices + 1] = {result = swap, action = action}
+                                group[#group + 1] = action
                             else group[#group + 1] = action end
                             seen[facts.key] = true
                         end
@@ -6343,6 +6474,28 @@ function UI:GetWithinReach(rows)
                 end
             end
         end
+    end
+    local retained = {}
+    for _, choices in pairs(questChoices) do
+        if rating:RankPurposeRewards(choices) then
+            for _, choice in ipairs(choices) do
+                if choice.bestPurposes then retained[choice.action] = true; choice.action.bestPurposes = choice.bestPurposes end
+            end
+        else
+            local best
+            for _, choice in ipairs(choices) do
+                if not best or choice.result.delta > best.result.delta
+                    or choice.result.delta == best.result.delta and choice.action.row.name < best.action.row.name then best = choice end
+            end
+            if best then retained[best.action] = true end
+        end
+    end
+    for index, actions in ipairs(groups) do
+        local keep = {}
+        for _, action in ipairs(actions) do
+            if not action.choiceReward or retained[action] then keep[#keep + 1] = action end
+        end
+        groups[index] = keep
     end
     return groups
 end
@@ -6367,9 +6520,12 @@ function UI:AddWithinReach(model, rows, scope, prepared)
                 for _, item in ipairs(items) do
                     local row, swap, quest = item.row, item.swap, item.quest
                     local detail = quest and self:GetQuestStepText(quest) or swap.definition.label
-                    if item.choiceReward then detail = (detail or row.slot) .. " · Choice reward" end
+                    if item.choiceReward then
+                        detail = (detail or row.slot) .. " · Choice reward"
+                            .. (item.bestPurposes and (" for " .. table.concat(item.bestPurposes, " and "):lower()) or "")
+                    end
                     if quest then detail = (detail or row.slot) .. " · " .. BigBiSList.ForeverGearRating:EstimateSwapPoints(swap.delta) end
-                    self:AddListRenderEntry(model, { kind = "action", title = row.name, height = 30, detail = detail,
+                    self:AddListRenderEntry(model, { kind = "item-action", item = row, title = row.name, height = 36, detail = detail,
                         activate = function()
                             local data = row
                             if item.link then
@@ -6388,6 +6544,18 @@ function UI:AddWithinReach(model, rows, scope, prepared)
 end
 
 -- Publish the full set together so the overview never sorts on half a dungeon.
+function UI:AddActivityPurposeGain(total, row, gain, purpose)
+    purpose = purpose or "Overall"
+    total.purposeGains = total.purposeGains or {}
+    local prior = total.purposeGains[purpose]
+    if not prior or gain > prior.gain or gain == prior.gain and row.name < prior.name then
+        total.purposeGains[purpose] = {gain = gain, name = row.name}
+    end
+    if not total.bestPurpose or purpose < total.bestPurpose then total.bestPurpose = purpose end
+    local best = total.purposeGains[total.bestPurpose]
+    total.bestGain, total.bestName = best.gain, best.name
+end
+
 function UI:RequestGearOpportunities(rows, selection, level, scope, activities)
     local service = BigBiSList.ForeverGearRating
     local player = service and BigBiSList:GetTooltipPlayerContext()
@@ -6403,7 +6571,7 @@ function UI:RequestGearOpportunities(rows, selection, level, scope, activities)
     batch.running = true
     batch.worker = service:QueueWork(3, function(checkpoint)
             local context = service:GetContext(selection.class, selection.spec, evaluated == 60 and "PR" or "LEVELING", evaluated, owned)
-            local gains, unknown, seen = {}, {}, {}
+            local gains, purposes, unknown, seen = {}, {}, {}, {}
             for _, row in ipairs(rows) do
                 checkpoint()
                 local id = row.variant_id or tostring(row.item_id)
@@ -6418,7 +6586,7 @@ function UI:RequestGearOpportunities(rows, selection, level, scope, activities)
                         result, status = service:GetOwnedOpportunity(context, item, row.item_link, evaluated == player.level)
                     end
                     local gain = service:ReliableGain(result)
-                    if gain then gains[id] = gain
+                    if gain then gains[id] = gain; purposes[id] = result.purpose and result.purpose.label
                     elseif not context or not item or status == "loading" or status == "unavailable" or (result and result.conditional) then
                         unknown[id] = true
                     end
@@ -6436,21 +6604,23 @@ function UI:RequestGearOpportunities(rows, selection, level, scope, activities)
                         local gain = gains[id]
                         if gain then
                             total.upgrades = total.upgrades + 1
-                            if gain > total.bestGain or (gain == total.bestGain and row.name < total.bestName) then
-                                total.bestGain, total.bestName = gain, row.name
-                            end
+                            self:AddActivityPurposeGain(total, row, gain, purposes[id])
                         end
                     end
                 end
                 totals[destination] = total
             end
-            batch.gains, batch.totals = gains, totals
+            return {gains = gains, purposes = purposes, totals = totals}
     end, function()
         return self.currentViewQueryCache == cache and self.currentOwned == owned and self.frame and self.frame:IsShown()
-    end, function()
+    end, function(result)
+        batch.gains, batch.purposes, batch.totals = result.gains, result.purposes, result.totals
         batch.worker, batch.running = nil, nil
         self:Invalidate("presentation", "activity-upgrades")
         self:ScheduleRefresh(nil, "activity-upgrades")
+    end, false, function(job)
+        if batch.worker == job then batch.worker, batch.running = nil, nil end
+        if job.state == "failed" then self:ReportGearWorkFailure(job.error) end
     end)
     return batch
 end
@@ -6589,9 +6759,12 @@ function UI:RenderLevelingActivities(groups, selection, level, filters, emptyTex
             if batch and batch.totals and order ~= "most_loot" then
                 local left, right = batch.totals[a], batch.totals[b]
                 if left.unconfirmed ~= right.unconfirmed then return not left.unconfirmed end
+                if order == "best_upgrade" and left.bestPurpose ~= right.bestPurpose then
+                    return (left.bestPurpose or "~") < (right.bestPurpose or "~")
+                end
                 if order == "best_upgrade" and left.bestGain ~= right.bestGain then return left.bestGain > right.bestGain end
                 if left.upgrades ~= right.upgrades then return left.upgrades > right.upgrades end
-                if left.bestGain ~= right.bestGain then return left.bestGain > right.bestGain end
+                if left.bestPurpose == right.bestPurpose and left.bestGain ~= right.bestGain then return left.bestGain > right.bestGain end
             end
             if a.itemCount ~= b.itemCount then return a.itemCount > b.itemCount end
             local al, bl = a.nextLevel or math.huge, b.nextLevel or math.huge
@@ -6624,7 +6797,8 @@ function UI:RenderLevelingActivities(groups, selection, level, filters, emptyTex
                         detail = detail .. " · " .. total.comparisonDetail
                     end
                     if order == "best_upgrade" and total.bestName then
-                        detail = detail .. " · " .. total.bestName .. " (" .. BigBiSList.ForeverGearRating:EstimateSwapPoints(total.bestGain) .. ")"
+                        detail = detail .. " · " .. total.bestName .. " (" .. (total.bestPurpose and total.bestPurpose ~= "Overall" and total.bestPurpose .. " · " or "")
+                            .. BigBiSList.ForeverGearRating:EstimateSwapPoints(total.bestGain) .. ")"
                     end
                 elseif batch or activities.pending then detail = detail .. " · Comparing upgrades…"
                 else detail = detail .. " · Personal comparison unavailable" end
@@ -6645,9 +6819,12 @@ function UI:RenderLevelingActivities(groups, selection, level, filters, emptyTex
 
     if self:GetViewState().sort == "best_upgrade" then
         if activities.targets then
-            local gains = {}
-            for _, row in ipairs(activity.rows) do gains[row.variant_id or tostring(row.item_id)] = row.targetVerdict.gain end
-            self.itemOpportunities = {gains = gains}
+            local gains, purposes = {}, {}
+            for _, row in ipairs(activity.rows) do
+                local key = row.variant_id or tostring(row.item_id)
+                gains[key], purposes[key] = row.targetVerdict.gain, row.targetVerdict.purpose
+            end
+            self.itemOpportunities = {gains = gains, purposes = purposes}
         else self.itemOpportunities = self:RequestGearOpportunities(activity.rows, selection, level, "activity:" .. activity.name) end
     end
     local rows = self:SortDisplayRows(activity.rows, "leveling")
@@ -6691,6 +6868,9 @@ function UI:BuildGearRowsInSlices(job, build, isCurrent, onReady)
         job.worker = service:QueueWork(2, build, isCurrent, function(rows)
             job.rows, job.worker = rows, nil
             onReady()
+        end, false, function(work)
+            if job.worker == work then job.worker = nil end
+            if work.state == "failed" then self:ReportGearWorkFailure(work.error) end
         end)
         return
     end
@@ -7258,7 +7438,7 @@ local function layoutGearSlotText(button)
             button.label:ClearAllPoints()
             button.label:SetPoint("LEFT", button.iconButton, "RIGHT", 6, -(nameHeight + 1) / 2)
             widgets:SetCellText(button.label, advice.tileAction or advice.today, 1, 12, width)
-            button.label:SetTextColor(widgets:GearAdviceColor(advice.tone))
+            button.label:SetTextColor(widgets:RecommendationColor(advice, advice.swap))
         end
         button.label:SetShown(twoLines and advice ~= nil)
         button.rating:Hide()
@@ -7328,7 +7508,7 @@ local function layoutGearSlotText(button)
         button.label:ClearAllPoints()
         button.label:SetPoint("LEFT", button.iconButton, "RIGHT", 6, metaY)
         widgets:SetCellText(button.label, action, 1, 12, showRank and actionWidth or width)
-        button.label:SetTextColor(widgets:GearAdviceColor(view.tone))
+        button.label:SetTextColor(widgets:RecommendationColor(view, view.swap))
         button.rating:SetShown(showRank and true or false)
         if showRank then
             button.rating:SetJustifyH("RIGHT")
@@ -7458,15 +7638,16 @@ function UI:CreateGearWorkspace(parent)
         preview.scoreTooltip:EnableMouse(true)
         widgets:BindTooltip(preview.scoreTooltip, function(_, tooltip)
             local data = gear.score
-            tooltip:SetText("Outfit benchmark")
+            tooltip:SetText("Guide reference score")
             local request = gear.ratingRequest
             local scope = request and (request.phase == LEVELING_PHASE_KEY and ("level " .. request.level)
                 or BigBiSList:GetPhaseDisplayName(request.phase))
             tooltip:AddLine("Your equipped score as a share of the best known legal outfit for "
                 .. (request and (request.spec .. " at " .. scope) or "this spec")
                 .. ", using the same weapon setup and default spec weights.", 1, 1, 1, true)
+            tooltip:AddLine("This is a catalog reference. Item advice compares your owned options separately for each purpose.", 1, 1, 1, true)
             if data then
-                tooltip:AddLine(string.format("%.1f / %.1f stat points", data.score, data.best))
+                tooltip:AddLine(string.format("%.1f / %.1f points", data.score, data.best))
                 if data.partial > 0 then
                     tooltip:AddLine(string.format("%d slots scored · %d unavailable", data.covered, data.partial))
                 end
@@ -7541,7 +7722,7 @@ function UI:RefreshGearScore()
     local score = gear.score
     local text = "Can't compare this outfit yet"
     if score and score.percent then
-        text = score.percent .. "% of best known outfit" .. (score.partial > 0 and (" · " .. score.partial .. " slots need stats") or "")
+        text = "Guide reference · " .. score.percent .. "%" .. (score.partial > 0 and (" · " .. score.partial .. " slots need stats") or "")
     end
     label:SetText(text)
     if score and score.tier then
@@ -7635,7 +7816,7 @@ function UI:RefreshGearSelection()
             appendText(lines, view.personalScope)
             if placement and placement.rank then appendText(lines, view.strength) end
             summary.rating:SetText(table.concat(lines, "\n"))
-            summary.rating:SetTextColor(BigBiSList.Widgets:GearAdviceColor(view.tone))
+            summary.rating:SetTextColor(BigBiSList.Widgets:RecommendationColor(view, view.swap))
         else
             summary.rating:SetText(data.recommendation_summary)
             summary.rating:SetTextColor(1, 1, 1)
@@ -7707,25 +7888,30 @@ function UI:PrepareGearAdvice(selection, phase, level, owned)
             local retained = saved and saved[row.slotKey]
             if type(retained) ~= "table" then retained = nil end
             local restored = retained and service:RestoreSavedGearAction(verifiedContext, retained.action)
-            local swap, action = nil, restored
-            if not action and retained and item and retained.key == item.key and type(retained.slot) == "string" then
+            local swap = retained and item and retained.key == item.key
+                and service:RestoreSavedGearAction(verifiedContext, retained.comparison)
+            local action = restored
+            if not swap and not action and retained and item and retained.key == item.key and type(retained.slot) == "string"
+                and #service:GetPurposeContexts(liveContext) == 0 then
                 swap = {status = "best_owned", slot = retained.slot, ownership = "equipped", delta = 0}
-            elseif not action and item and live then
+            elseif not swap and item and live then
                 swap = service:GetLiveLevelingSwap(item, row.item_link, owned, row.slotKey, live, true)
                 if saved and swap and swap.status == "best_owned" and not swap.conditional
                     and (not swap.comparisonTrace or not swap.comparisonTrace.hasEffects) then
-                    saved[row.slotKey] = {key = item.key, slot = swap.slot}
+                    saved[row.slotKey] = swap.purposes and {key = item.key, comparison = service:SaveGearAction(swap)}
+                        or {key = item.key, slot = swap.slot}
                 end
             end
             row.stat_rank, row.gearSwap, row.gearRated = placement, swap, true
-            if not action and liveContext and (not swap or swap.status ~= "best_owned") and row.overlayKind ~= "unknown" then
+            if not action and liveContext and (not swap or swap.status ~= "best_owned" or swap.purposes) and row.overlayKind ~= "unknown" then
                 action = service:GetOwnedGearAction(liveContext, row.slotKey, row.dataSlots)
             end
             row.gearAction = action
             service:GetSwapExplanation(action or swap)
             if saved and action and not restored then
                 local result = service:SaveGearAction(action)
-                if result then saved[row.slotKey] = {action = result} end
+                if result then saved[row.slotKey] = {action = result, key = item and item.key,
+                    comparison = swap and service:SaveGearAction(swap)} end
             end
             if guide and not action and row.overlayKind ~= "unknown" then
                 local target = self:FindBestGearGuideTarget(guide, row.dataSlots, player, owned, checkpoint, true)
@@ -7934,11 +8120,21 @@ end
 function UI:CreateVirtualListAction(parent, yOffset, entry, button)
     local widgets = BigBiSList.Widgets
     if not button then
-        button = widgets:CreateTextButton(parent, "", 1, entry.height, function(owner)
+        local function activate(owner)
             if owner:IsVisible() and self:IsCurrentRenderFrame(owner) then owner.__bigBisBoundRenderEntry.activate() end
-        end)
+        end
+        if entry.kind == "item-action" then
+            button = widgets:CreateItemRow(parent, entry.height)
+            button:SetScript("OnMouseUp", function(owner, mouse) if mouse == "LeftButton" then activate(owner) end end)
+            button.iconButton = CreateFrame("Button", nil, button)
+            button.iconButton:SetSize(28, 28)
+            button.iconButton:SetPoint("LEFT", 6, 0)
+            button.iconButton.icon = button.iconButton:CreateTexture(nil, "ARTWORK")
+            button.iconButton.icon:SetAllPoints()
+            button.label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        else button = widgets:CreateTextButton(parent, "", 1, entry.height, activate) end
         button.label:ClearAllPoints()
-        button.label:SetPoint("LEFT", button, "LEFT", 10, 0)
+        button.label:SetPoint("LEFT", button, "LEFT", entry.item and 42 or 10, 0)
         button.label:SetJustifyH("LEFT")
         button.detail = widgets:CreateLabel(button, "", "GameFontHighlightSmall")
         button.detail:SetJustifyH("RIGHT")
@@ -7964,11 +8160,14 @@ function UI:CreateVirtualListAction(parent, yOffset, entry, button)
     local width = self:GetTableViewportWidth(parent, 560)
     button:SetSize(width, entry.height)
     button.detail:SetText(entry.detail or "")
-    if entry.itemQuality then button.label:SetTextColor(itemQualityColor({quality = entry.itemQuality}))
+    if entry.item then
+        self:SetItemButton(button.iconButton, entry.item.item_id, button.label, entry.title,
+            entry.item.quality, entry.item, self:IsLevelingMode() and "leveling" or "phase")
+    elseif entry.itemQuality then button.label:SetTextColor(itemQualityColor({quality = entry.itemQuality}))
     else button.label:SetTextColor(1, 0.87, 0.48) end
     local detailWidth = entry.detail and math.min(width * 0.48, math.ceil(button.detail:GetStringWidth()) + 4) or 0
     widgets:SetCellText(button.detail, entry.detail, 1, 14, detailWidth)
-    widgets:SetCellText(button.label, entry.title, 1, 14, width - 45 - detailWidth)
+    widgets:SetCellText(button.label, entry.title, 1, 14, width - (entry.item and 70 or 45) - detailWidth)
     button:Show()
     return button
 end
@@ -9108,7 +9307,7 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
                     local label = stronger.conditional and "Estimated stronger at Level " or "Stronger at Level "
                     appendText(lines, label .. stronger.level .. " · " .. stronger.name)
                 end
-                if placement.rank and placement.total > 1 then appendText(lines, string.format("%.1f pts", placement.score)) end
+                if placement.rank and placement.total > 1 then appendText(lines, string.format("%.1f points", placement.score)) end
             end
             anchor = self:CreateDetailsCollapsibleText(content, anchor, calculationKey, "Rank and calculation", table.concat(lines, "\n"), nil, false)
             contentHeight = contentHeight + anchor.contentHeight
@@ -10675,10 +10874,7 @@ function UI:ShowGuideOpenNotice(message)
         notice.label:SetJustifyH("LEFT")
         notice.retry = widgets:CreateTextButton(notice, "Retry Gear Guide", 152, 28, function()
             if not self.openingGuide then return end
-            self:Invalidate("query", "retry guide")
-            self:ResetGuidePublication()
-            self:ShowGuideOpenNotice("Preparing Gear Guide…")
-            self:ScheduleRefresh(nil, "retry guide")
+            self:RetryGuideOpen()
         end)
         notice.retry:SetPoint("TOPLEFT", notice.label, "BOTTOMLEFT", 0, -12)
         self.guideOpenNotice = notice
@@ -10686,6 +10882,25 @@ function UI:ShowGuideOpenNotice(message)
     notice.label:SetText(message)
     notice:Show()
     self.frame:Show()
+end
+
+function UI:ReportGearWorkFailure(message)
+    self.gearWorkError = message
+    if self.statusText then self.statusText:SetText("Gear could not be refreshed. Reopen the Guide to try again.") end
+    if self.openingGuide then
+        if self.hasRenderedContent then self:FinishGuideOpen()
+        else self:ShowGuideOpenNotice("Gear could not be refreshed. Try again.") end
+    end
+end
+
+function UI:RetryGuideOpen()
+    self.gearWorkError = nil
+    if self.ownershipError then self:QueueOwnershipCheck("retry guide") end
+    for id in pairs(self.statLoadStates or {}) do self:RetryItemStats(id) end
+    self:Invalidate("query", "retry guide")
+    self:ResetGuidePublication()
+    if self.openingGuide then self:ShowGuideOpenNotice("Preparing Gear Guide…") end
+    self:ScheduleRefresh(nil, "retry guide")
 end
 
 function UI:GuideOpenFailed(message)
@@ -10696,6 +10911,7 @@ end
 
 function UI:Open()
     local guide = self.HasIndexedGear and self:HasIndexedGear() and self:GetViewKey() == "gearGuide"
+    if guide and self.gearWorkError and self.frame then self:RetryGuideOpen() end
     if self.openingGuide then
         if guide then return end
         self:ClearGuideOpen()
@@ -10821,6 +11037,7 @@ function UI:QueueOwnershipCheck(reason)
     self.ownershipCheckRevision = (self.ownershipCheckRevision or 0) + 1
     self.ownershipCheckReason = reason
     if self.ownershipCheck then return end
+    self.ownershipError = nil
     local started
     self.ownershipCheck = rating:QueueWork(1, function()
         started = self.ownershipCheckRevision
@@ -10851,6 +11068,11 @@ function UI:QueueOwnershipCheck(reason)
             return
         end
         local owned = result.owned
+        if result.gearChanged then
+            for id, state in pairs(self.statLoadStates or {}) do
+                if state.exhausted and (owned[id] or self.currentOwned and self.currentOwned[id]) then self:RetryItemStats(id) end
+            end
+        end
         if result.gearChanged and not result.preparedGear then BigBiSList.ForeverScoring:Invalidate() end
         self:Invalidate(result.gearChanged and "ownership" or "inventory", self.ownershipCheckReason)
         self.currentOwned = owned
@@ -10861,7 +11083,30 @@ function UI:QueueOwnershipCheck(reason)
         end
         if self:IsWindowRequested() then self:ScheduleRefresh(nil, self.ownershipCheckReason) end
         if BigBiSList.ScheduleItemTooltipRefresh then BigBiSList:ScheduleItemTooltipRefresh() end
+    end, false, function(job)
+        if self.ownershipCheck == job then self.ownershipCheck = nil end
+        if job.state == "failed" then
+            if not self.ownershipCheck and started and started ~= self.ownershipCheckRevision then
+                -- An event received while the failed scan was running still
+                -- needs its own scan. Do not require another inventory change.
+                self:QueueOwnershipCheck(self.ownershipCheckReason)
+            elseif not self.ownershipCheck then
+                -- onReady clears its handle before publication, and publication
+                -- itself can fail. That path still needs a recoverable notice.
+                self.ownershipError = "Gear could not be refreshed. Reopen the Guide to try again."
+                self:ReportGearWorkFailure(job.error)
+            end
+        end
     end)
+end
+
+function UI:GetDefenseSignature()
+    if not UnitDefense then return "" end
+    local ok, base, modifier = pcall(UnitDefense, "player")
+    if ok and type(base) == "number" and type(modifier) == "number" then
+        return tostring(base) .. "/" .. tostring(modifier)
+    end
+    return ""
 end
 
 function BigBiSList:InitUIEvents()
@@ -10882,13 +11127,21 @@ function BigBiSList:InitUIEvents()
     registerEventSafe("SKILL_LINES_CHANGED")
     registerEventSafe("SPELLS_CHANGED")
     if self.isForever then
+        registerEventSafe("ITEM_DATA_LOAD_RESULT")
         registerEventSafe("QUEST_LOG_UPDATE")
         registerEventSafe("BANKFRAME_CLOSED")
         registerEventSafe("BANK_TABS_CHANGED")
         registerEventSafe("PLAYER_INTERACTION_MANAGER_FRAME_SHOW")
         registerEventSafe("PLAYER_INTERACTION_MANAGER_FRAME_HIDE")
     end
-    frame:SetScript("OnEvent", function(_, event, interaction)
+    self.UI.defenseSignature = self.UI:GetDefenseSignature()
+    frame:SetScript("OnEvent", function(_, event, interaction, success)
+        if event == "ITEM_DATA_LOAD_RESULT" then
+            if success then self.UI:RetryItemStats(interaction) end
+            local pending = self.UI.pendingItemLoads and self.UI.pendingItemLoads[interaction]
+            if success == false and pending then self.UI:FailItemPresentation(interaction, pending) end
+            return
+        end
         if event == "QUEST_LOG_UPDATE" then
             if self.UI.QuestStateChanged and not self.UI:QuestStateChanged() then return end
             self.UI.questRevision = (self.UI.questRevision or 0) + 1
@@ -10896,6 +11149,16 @@ function BigBiSList:InitUIEvents()
             if self.UI.RefreshPackedRows and self.UI:RefreshPackedRows(nil, true) then return end
             self:RefreshUI("details", event)
             return
+        end
+        if self.isForever and event == "SKILL_LINES_CHANGED" then
+            local defense = self.UI:GetDefenseSignature()
+            if defense ~= self.UI.defenseSignature then
+                self.UI.defenseSignature = defense
+                self.ForeverScoring:Invalidate()
+                if self.AcquisitionHighlights then self.AcquisitionHighlights:InvalidateStorage() end
+                self:ScheduleItemTooltipRefresh()
+                self:RefreshUI("query", "defense-skill")
+            end
         end
         if self.ForeverScoring and event == "SPELLS_CHANGED" and self.ForeverScoring:PlayerTalentsChanged() then
             self.ForeverScoring:Invalidate()

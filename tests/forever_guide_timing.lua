@@ -35,6 +35,10 @@ if spec == "Protection" then
 end
 
 local function milliseconds() return os.clock() * 1000 end
+-- Windows Lua 5.1 clock ticks are milliseconds. Floating-point subtraction can
+-- represent exactly four ticks as 4.000000000000001; tolerate one nanosecond,
+-- not another clock tick, when checking the unchanged frame budgets.
+local function exceeds(value, budget) return value - budget > 0.000001 end
 debugprofilestop = milliseconds
 SlashCmdList = {}
 strmatch = string.match
@@ -113,7 +117,8 @@ if myGear then
             neck:Click()
             clickMs = milliseconds() - click
             advice, rows = gear.summary.rating:GetText(), gear.renderedRows
-            assert(advice:find("Keep equipped", 1, true) and advice:find("Tied for 9th", 1, true), advice)
+            assert(advice:find("Best you own for survival", 1, true)
+                and advice:find("Best you own for threat", 1, true) and advice:find("Tied for 9th", 1, true), advice)
         end
         if first and frame == first + 1 then
             local click = milliseconds()
@@ -146,14 +151,14 @@ if myGear then
         if table.concat(tip.lines, "\n"):find("Holy —", 1, true) and not addon.ForeverGearRating.workScheduled then break end
     end
     local shown = table.concat(tip.lines, "\n")
-    assert(shown:find("14 Attack Power", 1, true) and shown:find("Holy —", 1, true), shown)
+    assert(shown:find("Best you own for survival", 1, true) and shown:find("Holy —", 1, true), shown)
     assert(#H.errors == 0, table.concat(H.errors, "\n"))
     local stats = ui:GetPerformanceStats()
     local peak = math.max(stats.worstFrame or 0, openMs, clickMs, hoverMs)
     print(string.format("My Gear %dx%d %s: viewport frame %d (%.1f ms), open %.1f, select %.1f, bag hover %.1f, peak %.1f ms (%s)",
         window.width, window.height, density, first, firstMs, openMs, clickMs, hoverMs, peak, stats.worstFrameWork or ""))
-    assert(first <= 3 and firstMs <= 50, "My Gear exceeded the first-page budget")
-    assert(peak <= 4, "My Gear exceeded the interaction budget")
+    assert(first <= 3 and not exceeds(firstMs, 50), "My Gear exceeded the first-page budget")
+    assert(not exceeds(peak, 4), "My Gear exceeded the interaction budget")
     return
 end
 local function completePage()
@@ -207,8 +212,10 @@ if endgame then
         if openMs > peak then peak, work = openMs, "open" end
         print(string.format("%s: first viewport on frame %d (%.1f ms), peak %.1f ms (%s), %d results",
             tab, first, firstMs, peak, work or "", ready.rowCount))
-        if first > 3 or firstMs > 50 or peak > 4 then
-            budgetFailures[#budgetFailures + 1] = tab .. " exceeded the first-page or interaction budget"
+        print(string.format("raw timing: first %.17g ms, peak %.17g ms", firstMs, peak))
+        if first > 3 or exceeds(firstMs, 50) or exceeds(peak, 4) then
+            budgetFailures[#budgetFailures + 1] = string.format("%s exceeded the first-page or interaction budget (frame %d, first %.17g ms, peak %.17g ms)",
+                tab, first, firstMs, peak)
         end
 
         local expected = {}
@@ -322,5 +329,5 @@ print(string.format("peak measured addon frame %.1f ms (%s), full ranking reques
 print(string.format("item hover %.1f ms, route click %.1f ms", hoverTime, detailsTime))
 collectgarbage("collect")
 print(string.format("retained after browsing %.1f MiB including simulated widgets", (collectgarbage("count") - heap) / 1024))
-assert(first <= 3 and stats.firstViewportMs <= 50, "Complete first viewport exceeded 50 ms at 60 Hz")
-assert(math.max(stats.worstFrame, hoverTime, detailsTime) <= 4, "Interaction exceeded the 4 ms frame budget")
+assert(first <= 3 and not exceeds(stats.firstViewportMs, 50), "Complete first viewport exceeded 50 ms at 60 Hz")
+assert(not exceeds(math.max(stats.worstFrame, hoverTime, detailsTime), 4), "Interaction exceeded the 4 ms frame budget")

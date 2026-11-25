@@ -8,9 +8,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "80dbfc3d1dd52b2d67f82fbcd7dcc8bfca646ea6b369bdd63e3556ce83c0f6f8",
+      "input_digest": "465954f5d711f349fffff28cd76a1cc9e413040ae40aa93616551cc4c717874d",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -107,8 +107,9 @@
             "target": 10
           }
         ],
-        "input_digest": "80dbfc3d1dd52b2d67f82fbcd7dcc8bfca646ea6b369bdd63e3556ce83c0f6f8"
-      }
+        "input_digest": "465954f5d711f349fffff28cd76a1cc9e413040ae40aa93616551cc4c717874d"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Druid/Balance/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -118,9 +119,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "aea161787b45c4542f0094732367ceb883c349b28681c4234a00eb5cc0425e7a",
+      "input_digest": "2a3e3596f9a5fdaf75dceb7d817832468c9f47e225b1df76c02d8ea471f8eaa3",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -151,8 +152,9 @@
             "target": 10
           }
         ],
-        "input_digest": "aea161787b45c4542f0094732367ceb883c349b28681c4234a00eb5cc0425e7a"
-      }
+        "input_digest": "2a3e3596f9a5fdaf75dceb7d817832468c9f47e225b1df76c02d8ea471f8eaa3"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Druid/Feral dps/leveling": {
       "client_build": "1.60.1.70959",
@@ -162,9 +164,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "0882fa971c5fcb94d52265318221634dd4bbbadc267d9411e07ae068e59c84ad",
+      "input_digest": "5b33c4a1c4916f4ba0ba42e3743bc5edc8b10ba0d31ca8281b47de4702b48d79",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -262,8 +264,9 @@
             "target": 16
           }
         ],
-        "input_digest": "0882fa971c5fcb94d52265318221634dd4bbbadc267d9411e07ae068e59c84ad"
-      }
+        "input_digest": "5b33c4a1c4916f4ba0ba42e3743bc5edc8b10ba0d31ca8281b47de4702b48d79"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Druid/Feral dps/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -273,9 +276,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "ab3be32cd93a1d8b8d60ddeec4456ab900000e08b92a2c7dcc2bb5a95c5ce5d8",
+      "input_digest": "78a27a1b7a067ae74d24f3d2ed209636e1854568eee9357e4d0265052d04b60c",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -305,8 +308,9 @@
             "target": 16
           }
         ],
-        "input_digest": "ab3be32cd93a1d8b8d60ddeec4456ab900000e08b92a2c7dcc2bb5a95c5ce5d8"
-      }
+        "input_digest": "78a27a1b7a067ae74d24f3d2ed209636e1854568eee9357e4d0265052d04b60c"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Druid/Feral tank/leveling": {
       "client_build": "1.60.1.70959",
@@ -316,9 +320,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "edcc2cfb2ade95bedcf0e6bd724740451327f355c05638e06610aec3de737ca1",
+      "input_digest": "522776c6b0136f8eb06ebea29aa292b27cbc8cb3465e4f17bd736b6cfea84ae2",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -416,8 +420,9 @@
             "target": 1
           }
         ],
-        "input_digest": "edcc2cfb2ade95bedcf0e6bd724740451327f355c05638e06610aec3de737ca1"
-      }
+        "input_digest": "522776c6b0136f8eb06ebea29aa292b27cbc8cb3465e4f17bd736b6cfea84ae2"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Druid/Feral tank/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -427,9 +432,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "80372e466d7d721bd2cd8c5d87d154b8ffe695730f9348c3f834a909398b34a4",
+      "input_digest": "574d89ed0b2ea1f78d56a7fc959095a87653823adbef25d6d4316943e5de13c6",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -459,8 +464,9 @@
             "target": 1
           }
         ],
-        "input_digest": "80372e466d7d721bd2cd8c5d87d154b8ffe695730f9348c3f834a909398b34a4"
-      }
+        "input_digest": "574d89ed0b2ea1f78d56a7fc959095a87653823adbef25d6d4316943e5de13c6"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Druid/Restoration/leveling": {
       "client_build": "1.60.1.70959",
@@ -470,9 +476,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "d76891abd216df3b627444b599f5a894193302a1a7d3a7ca4947ffe3a78f1a79",
+      "input_digest": "88ba223debd76e8c875ed7b6c95042deedfeb232cb1636bc28f28523cd6c060f",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -570,8 +576,9 @@
             "target": 11
           }
         ],
-        "input_digest": "d76891abd216df3b627444b599f5a894193302a1a7d3a7ca4947ffe3a78f1a79"
-      }
+        "input_digest": "88ba223debd76e8c875ed7b6c95042deedfeb232cb1636bc28f28523cd6c060f"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Druid/Restoration/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -581,9 +588,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "f27592704183c18cb8c569947ef5d06b033dab5cdd0d4ef872e39ad2a1a8f7af",
+      "input_digest": "3054c0d85f250d145b958f192818158f1cafeb8c32bd7446b865b664780e1358",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -614,8 +621,9 @@
             "target": 11
           }
         ],
-        "input_digest": "f27592704183c18cb8c569947ef5d06b033dab5cdd0d4ef872e39ad2a1a8f7af"
-      }
+        "input_digest": "3054c0d85f250d145b958f192818158f1cafeb8c32bd7446b865b664780e1358"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Hunter/Beast mastery/leveling": {
       "client_build": "1.60.1.70959",
@@ -625,9 +633,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "3ad1f7f7060aff60d09656478c7a90d14db2e653b78a74ff133c4b648de081a4",
+      "input_digest": "a88c52a43a78a985c782b5b56e107912daec36425eb5269a5b6b9e7fe51f6692",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -724,8 +732,9 @@
             "target": 18
           }
         ],
-        "input_digest": "3ad1f7f7060aff60d09656478c7a90d14db2e653b78a74ff133c4b648de081a4"
-      }
+        "input_digest": "a88c52a43a78a985c782b5b56e107912daec36425eb5269a5b6b9e7fe51f6692"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Hunter/Beast mastery/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -735,9 +744,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "05487d1af225c774adc37f8392e4eeb6d36c42dd4897944e8ba3d6426a525e53",
+      "input_digest": "75138c31bce935dbb410d436767770e128d69d8af70c4a02baceb5a4a706b7bd",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -767,8 +776,9 @@
             "target": 18
           }
         ],
-        "input_digest": "05487d1af225c774adc37f8392e4eeb6d36c42dd4897944e8ba3d6426a525e53"
-      }
+        "input_digest": "75138c31bce935dbb410d436767770e128d69d8af70c4a02baceb5a4a706b7bd"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Hunter/Marksmanship/leveling": {
       "client_build": "1.60.1.70959",
@@ -778,9 +788,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "0b3e3c4278dff01f7946aff99b280e7611bf91b61bcfe110cf7590023e2803fd",
+      "input_digest": "cef2c26288544e3cb9fdfa937831a17df64c49bd1f4cf544325a1dd77f50c855",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -878,8 +888,9 @@
             "target": 18
           }
         ],
-        "input_digest": "0b3e3c4278dff01f7946aff99b280e7611bf91b61bcfe110cf7590023e2803fd"
-      }
+        "input_digest": "cef2c26288544e3cb9fdfa937831a17df64c49bd1f4cf544325a1dd77f50c855"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Hunter/Marksmanship/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -889,9 +900,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "d89c6e86fad33324f51f32b6db40dd692d477eec1fbd73b964da1314e6e9fa09",
+      "input_digest": "c9e01348c39ce07ccaf5dfb0b3d87180045ede5a0824f0e7b6f676ea92e87030",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -921,8 +932,9 @@
             "target": 18
           }
         ],
-        "input_digest": "d89c6e86fad33324f51f32b6db40dd692d477eec1fbd73b964da1314e6e9fa09"
-      }
+        "input_digest": "c9e01348c39ce07ccaf5dfb0b3d87180045ede5a0824f0e7b6f676ea92e87030"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Hunter/Survival/leveling": {
       "client_build": "1.60.1.70959",
@@ -932,9 +944,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "9d3d04d99988ef7fbefab18a0aec718c66f23192e96969fface6ca2e87aebc2d",
+      "input_digest": "6868b3042e0a64888b72367ca30d4a73a688826475e9e788aa7f45b932c33c71",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1032,8 +1044,9 @@
             "target": 11
           }
         ],
-        "input_digest": "9d3d04d99988ef7fbefab18a0aec718c66f23192e96969fface6ca2e87aebc2d"
-      }
+        "input_digest": "6868b3042e0a64888b72367ca30d4a73a688826475e9e788aa7f45b932c33c71"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Hunter/Survival/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -1043,9 +1056,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "2a2b99580600aadbc715eccc5e7499bb596df569f7bec6985c5c9e8872170315",
+      "input_digest": "aca7d5c4f172f2e4f4a14b2213eeb550c2f2a09141717dcb2edcf4110bb52842",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1076,8 +1089,9 @@
             "target": 11
           }
         ],
-        "input_digest": "2a2b99580600aadbc715eccc5e7499bb596df569f7bec6985c5c9e8872170315"
-      }
+        "input_digest": "aca7d5c4f172f2e4f4a14b2213eeb550c2f2a09141717dcb2edcf4110bb52842"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Mage/Arcane/leveling": {
       "client_build": "1.60.1.70959",
@@ -1087,9 +1101,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "81c9b4b357d20745d000fe4a19ae1135dee9833c6e669caccd5062def9f86f15",
+      "input_digest": "a1ef893690bc20b4d782e88dfc409cae1d69554f697c3a13e97feff41101ad2f",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1187,8 +1201,9 @@
             "target": 1
           }
         ],
-        "input_digest": "81c9b4b357d20745d000fe4a19ae1135dee9833c6e669caccd5062def9f86f15"
-      }
+        "input_digest": "a1ef893690bc20b4d782e88dfc409cae1d69554f697c3a13e97feff41101ad2f"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Mage/Arcane/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -1198,9 +1213,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "fe59b9654b868127d8cb45bf7cb5f310b965b72df4424141639a2ad8277fa072",
+      "input_digest": "7ae592e4275aa5c6d4a34747c5d716cf68c9b456312efa5ba313137089dc8a38",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1230,8 +1245,9 @@
             "target": 1
           }
         ],
-        "input_digest": "fe59b9654b868127d8cb45bf7cb5f310b965b72df4424141639a2ad8277fa072"
-      }
+        "input_digest": "7ae592e4275aa5c6d4a34747c5d716cf68c9b456312efa5ba313137089dc8a38"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Mage/Fire/leveling": {
       "client_build": "1.60.1.70959",
@@ -1241,9 +1257,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "3dd9c7cf0811c08a2b7c11dc1e3a34c33b96d8ff099d7010d506a10a2d4b72c5",
+      "input_digest": "abd62f84ea2cc10ce7e7e9dae9ef4d28aac869d50c8adf51f4614f689a911c59",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1340,8 +1356,9 @@
             "target": 18
           }
         ],
-        "input_digest": "3dd9c7cf0811c08a2b7c11dc1e3a34c33b96d8ff099d7010d506a10a2d4b72c5"
-      }
+        "input_digest": "abd62f84ea2cc10ce7e7e9dae9ef4d28aac869d50c8adf51f4614f689a911c59"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Mage/Fire/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -1351,9 +1368,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "3a2926cc0c8eb836c4b26758aaf8c5ad4583aea13ab0f6b88db029709adc7fe8",
+      "input_digest": "31e7a8b4c3f2cb7dd87b753fd6fbce4cc06e7d3c5a3c1f70588cdbac00346320",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1384,8 +1401,9 @@
             "target": 18
           }
         ],
-        "input_digest": "3a2926cc0c8eb836c4b26758aaf8c5ad4583aea13ab0f6b88db029709adc7fe8"
-      }
+        "input_digest": "31e7a8b4c3f2cb7dd87b753fd6fbce4cc06e7d3c5a3c1f70588cdbac00346320"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Mage/Frost/leveling": {
       "client_build": "1.60.1.70959",
@@ -1395,9 +1413,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "500437d3bf5548d480d3165e55d9921cf9a10de12db36f92e011d914d75c84b2",
+      "input_digest": "cee7cbd5303caf941a87d690e63190436da30df5fb7298e4d076354a1b245ad8",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1495,8 +1513,9 @@
             "target": 1
           }
         ],
-        "input_digest": "500437d3bf5548d480d3165e55d9921cf9a10de12db36f92e011d914d75c84b2"
-      }
+        "input_digest": "cee7cbd5303caf941a87d690e63190436da30df5fb7298e4d076354a1b245ad8"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Mage/Frost/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -1506,9 +1525,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "d133732e4457886b9bebd13a93d70f0c6bae6ab62c0499e938cdfd7ac6f55b44",
+      "input_digest": "c06770b5fcf1864d25f1c7edbb3e93628de0cf814c02b64f0f96de5592acf927",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1538,8 +1557,9 @@
             "target": 1
           }
         ],
-        "input_digest": "d133732e4457886b9bebd13a93d70f0c6bae6ab62c0499e938cdfd7ac6f55b44"
-      }
+        "input_digest": "c06770b5fcf1864d25f1c7edbb3e93628de0cf814c02b64f0f96de5592acf927"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Paladin/Holy/leveling": {
       "client_build": "1.60.1.70959",
@@ -1549,9 +1569,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "6706fe2680d07d2bf30be93f0f7d864abdfb4a9c05d69c3744f6ac0705045bc9",
+      "input_digest": "0e9b5225c9abd711c005c826e4ed55726ccc6cc4db45aeb466cbe900f862f3cf",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1650,8 +1670,9 @@
             "target": 11
           }
         ],
-        "input_digest": "6706fe2680d07d2bf30be93f0f7d864abdfb4a9c05d69c3744f6ac0705045bc9"
-      }
+        "input_digest": "0e9b5225c9abd711c005c826e4ed55726ccc6cc4db45aeb466cbe900f862f3cf"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Paladin/Holy/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -1661,9 +1682,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "5157811badb6caa83b3fe13dc05401e72f707209005da53c10d55017164a9e87",
+      "input_digest": "605e7d5228ebb1da03d295c020f75f62062b81f0e6b60572bf88c6bfda024e9a",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1693,8 +1714,9 @@
             "target": 11
           }
         ],
-        "input_digest": "5157811badb6caa83b3fe13dc05401e72f707209005da53c10d55017164a9e87"
-      }
+        "input_digest": "605e7d5228ebb1da03d295c020f75f62062b81f0e6b60572bf88c6bfda024e9a"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Paladin/Protection/leveling": {
       "client_build": "1.60.1.70959",
@@ -1704,9 +1726,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "78f9113ce9665e3edca8d2480f8a705be28a031b8a09849f34323eb5ae2405c0",
+      "input_digest": "14ae10cf81e7a38aaa6d23ae56715b83df48978223994b8ec662e5952cf9183a",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "codex",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1806,8 +1828,9 @@
             "target": 17
           }
         ],
-        "input_digest": "78f9113ce9665e3edca8d2480f8a705be28a031b8a09849f34323eb5ae2405c0"
-      }
+        "input_digest": "14ae10cf81e7a38aaa6d23ae56715b83df48978223994b8ec662e5952cf9183a"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Paladin/Protection/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -1817,9 +1840,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "34a5b608df0e752c6c4c13595c622b9e2b2fc9ef5e9908f82666866acb7b462f",
+      "input_digest": "4827f74487be66e30a41cc419f491932f7e43eb745198e2707f39c59ce57c10e",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "codex",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1851,8 +1874,9 @@
             "target": 17
           }
         ],
-        "input_digest": "34a5b608df0e752c6c4c13595c622b9e2b2fc9ef5e9908f82666866acb7b462f"
-      }
+        "input_digest": "4827f74487be66e30a41cc419f491932f7e43eb745198e2707f39c59ce57c10e"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Paladin/Retribution/leveling": {
       "client_build": "1.60.1.70959",
@@ -1862,9 +1886,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "3e215b5c45e8519567c2fdd475a8c0f74702050099d462f3e5c1505e0fcf378b",
+      "input_digest": "d7370b7743da3b9145c90c3e5c6f54ee11de71f81358b40b46cbbd6f75bb09ab",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "codex",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1960,8 +1984,9 @@
             "target": 3
           }
         ],
-        "input_digest": "3e215b5c45e8519567c2fdd475a8c0f74702050099d462f3e5c1505e0fcf378b"
-      }
+        "input_digest": "d7370b7743da3b9145c90c3e5c6f54ee11de71f81358b40b46cbbd6f75bb09ab"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Paladin/Retribution/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -1971,9 +1996,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "d18df2baa018ac5dc5298f88873f0f7418a7c9e810f4ba1143a4bb601da3b059",
+      "input_digest": "cc62b3ac7564691c77f7f11de99e66e72c296422d67d05ff51fd010b07871e3b",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "codex",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2002,8 +2027,9 @@
             "target": 3
           }
         ],
-        "input_digest": "d18df2baa018ac5dc5298f88873f0f7418a7c9e810f4ba1143a4bb601da3b059"
-      }
+        "input_digest": "cc62b3ac7564691c77f7f11de99e66e72c296422d67d05ff51fd010b07871e3b"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Priest/Discipline/leveling": {
       "client_build": "1.60.1.70959",
@@ -2013,9 +2039,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "7d53db61f50e2bffacc2cb1c7dbd7e327248dee3327e64432266b9e2e4c44309",
+      "input_digest": "793086fc603cc54f3eaa8aa6f565e552150fbe03a2dde0c93cff0fde7ec2d596",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2114,8 +2140,9 @@
             "target": 11
           }
         ],
-        "input_digest": "7d53db61f50e2bffacc2cb1c7dbd7e327248dee3327e64432266b9e2e4c44309"
-      }
+        "input_digest": "793086fc603cc54f3eaa8aa6f565e552150fbe03a2dde0c93cff0fde7ec2d596"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Priest/Discipline/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -2125,9 +2152,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "fa2c5154dcd2ea51b4528d9f89b516cac20ac135f07711dfdf2e9a9c719f319f",
+      "input_digest": "de04f27eee42ea242df6f4fb462e6d443ffc3783b3cc93a6f044aee252e672e9",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2157,8 +2184,9 @@
             "target": 11
           }
         ],
-        "input_digest": "fa2c5154dcd2ea51b4528d9f89b516cac20ac135f07711dfdf2e9a9c719f319f"
-      }
+        "input_digest": "de04f27eee42ea242df6f4fb462e6d443ffc3783b3cc93a6f044aee252e672e9"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Priest/Holy/leveling": {
       "client_build": "1.60.1.70959",
@@ -2168,9 +2196,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "7863f1454e4539a2623899d70df81888310b1e3c106fe8d98f108aff08f59a55",
+      "input_digest": "5b993aea6bf85890d52541e138dc2d1dc0cc6dba747e80855bf921754943f47d",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2268,8 +2296,9 @@
             "target": 11
           }
         ],
-        "input_digest": "7863f1454e4539a2623899d70df81888310b1e3c106fe8d98f108aff08f59a55"
-      }
+        "input_digest": "5b993aea6bf85890d52541e138dc2d1dc0cc6dba747e80855bf921754943f47d"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Priest/Holy/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -2279,9 +2308,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "4fec4238ec1eeb18a02b0ae60cbd384f7e7ab6fb28232e8acbe33fc4050f1864",
+      "input_digest": "d54c57cd57be810a1e59a982c89e92b1a225c37a848c41c3d778ac582b1d8ec3",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2311,8 +2340,9 @@
             "target": 11
           }
         ],
-        "input_digest": "4fec4238ec1eeb18a02b0ae60cbd384f7e7ab6fb28232e8acbe33fc4050f1864"
-      }
+        "input_digest": "d54c57cd57be810a1e59a982c89e92b1a225c37a848c41c3d778ac582b1d8ec3"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Priest/Shadow/leveling": {
       "client_build": "1.60.1.70959",
@@ -2322,9 +2352,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "bab160eff311841aace8868247c54d9fbd7b7343704ff75af6f5306f07ea2f99",
+      "input_digest": "c90f528c8966784d3b83883bf152b1e3a70ddb7cf3f6d98f97e455361b6910f7",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2421,8 +2451,9 @@
             "target": 18
           }
         ],
-        "input_digest": "bab160eff311841aace8868247c54d9fbd7b7343704ff75af6f5306f07ea2f99"
-      }
+        "input_digest": "c90f528c8966784d3b83883bf152b1e3a70ddb7cf3f6d98f97e455361b6910f7"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Priest/Shadow/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -2432,9 +2463,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "e1081f99b8f57dc801693faac410fd414316beb987007d2259c663ce6df1a24b",
+      "input_digest": "19bd53abb244f9efe831ee298b717498eec6066c4d3e4bc16f1c8391e469d938",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2464,8 +2495,9 @@
             "target": 18
           }
         ],
-        "input_digest": "e1081f99b8f57dc801693faac410fd414316beb987007d2259c663ce6df1a24b"
-      }
+        "input_digest": "19bd53abb244f9efe831ee298b717498eec6066c4d3e4bc16f1c8391e469d938"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Rogue/Assassination/leveling": {
       "client_build": "1.60.1.70959",
@@ -2475,9 +2507,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "9d513e391791494371bc6776d3349533d06075c163349e0ce0d036b8b9200c09",
+      "input_digest": "4fcacb905203176e9207e9fa659799bda8de00b78f20499856104cb81a770891",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2576,8 +2608,9 @@
             "target": 17
           }
         ],
-        "input_digest": "9d513e391791494371bc6776d3349533d06075c163349e0ce0d036b8b9200c09"
-      }
+        "input_digest": "4fcacb905203176e9207e9fa659799bda8de00b78f20499856104cb81a770891"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Rogue/Assassination/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -2587,9 +2620,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "14ed93c8ffe4e8c838754f46f6df47c1d34211d10099b68f042ef7489bc68de2",
+      "input_digest": "ffbce1eb6e525b22b15546150816285255d83d6e1923dbd2e6d9e37634386177",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2620,8 +2653,9 @@
             "target": 17
           }
         ],
-        "input_digest": "14ed93c8ffe4e8c838754f46f6df47c1d34211d10099b68f042ef7489bc68de2"
-      }
+        "input_digest": "ffbce1eb6e525b22b15546150816285255d83d6e1923dbd2e6d9e37634386177"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Rogue/Combat/leveling": {
       "client_build": "1.60.1.70959",
@@ -2631,9 +2665,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "bff0413fcaacc05f1f21f73d53181554c070bdbfd4b430fe0c603b579305dd6d",
+      "input_digest": "53c7576028b1564a91a2c0f88293814949ea1ed668bd4df90d90aa923678a9c4",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2732,8 +2766,9 @@
             "target": 17
           }
         ],
-        "input_digest": "bff0413fcaacc05f1f21f73d53181554c070bdbfd4b430fe0c603b579305dd6d"
-      }
+        "input_digest": "53c7576028b1564a91a2c0f88293814949ea1ed668bd4df90d90aa923678a9c4"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Rogue/Combat/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -2743,9 +2778,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "1d8f39cdf19724afd748bdecb00602eaf594fc97d7cbe441e4e5b70f55d43235",
+      "input_digest": "b86951f37032b959fd7c850952bb6bcd9a3b100d34a4ad88d65cde2162dccd4f",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2777,8 +2812,9 @@
             "target": 17
           }
         ],
-        "input_digest": "1d8f39cdf19724afd748bdecb00602eaf594fc97d7cbe441e4e5b70f55d43235"
-      }
+        "input_digest": "b86951f37032b959fd7c850952bb6bcd9a3b100d34a4ad88d65cde2162dccd4f"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Rogue/Subtlety/leveling": {
       "client_build": "1.60.1.70959",
@@ -2788,9 +2824,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "a1bc7e4bd2a6068874314ee0a9ec23e7edf0fb230d48333304ee2961a70b545c",
+      "input_digest": "b562f0c4f355fe2cf70b6d48af1e28e59faab308c052742f7835471702bd6121",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2888,8 +2924,9 @@
             "target": 17
           }
         ],
-        "input_digest": "a1bc7e4bd2a6068874314ee0a9ec23e7edf0fb230d48333304ee2961a70b545c"
-      }
+        "input_digest": "b562f0c4f355fe2cf70b6d48af1e28e59faab308c052742f7835471702bd6121"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Rogue/Subtlety/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -2899,9 +2936,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "9e3a2225fc1edf25b42b6570edd6b9a249c6b3491efedc41e4acfe99cdc91510",
+      "input_digest": "e4662e19f7dee00d8539421f0fd49c6d82d61dd830a63e1577ef2ecffbef11c5",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2932,8 +2969,9 @@
             "target": 17
           }
         ],
-        "input_digest": "9e3a2225fc1edf25b42b6570edd6b9a249c6b3491efedc41e4acfe99cdc91510"
-      }
+        "input_digest": "e4662e19f7dee00d8539421f0fd49c6d82d61dd830a63e1577ef2ecffbef11c5"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Shaman/Elemental/leveling": {
       "client_build": "1.60.1.70959",
@@ -2943,9 +2981,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "08dfa51693ccf6b64b81147339bdc218dd8fe5d8c5560bce7f6497548dcd9c5c",
+      "input_digest": "1f8c7fd6bb7e217b8ae857f9358edf90eb5f2849545dace4f27394c3a1cdcee3",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3045,8 +3083,9 @@
             "target": 10
           }
         ],
-        "input_digest": "08dfa51693ccf6b64b81147339bdc218dd8fe5d8c5560bce7f6497548dcd9c5c"
-      }
+        "input_digest": "1f8c7fd6bb7e217b8ae857f9358edf90eb5f2849545dace4f27394c3a1cdcee3"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Shaman/Elemental/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -3056,9 +3095,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "d88ba41ebb06f545f8fec7955fe43ab9c426a6c9ded3a677c42e81300b4a9039",
+      "input_digest": "b14e562827271fa01ee2db18617e3111dc159ea9b1d22ed219f32b6b2d93e076",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3089,8 +3128,9 @@
             "target": 10
           }
         ],
-        "input_digest": "d88ba41ebb06f545f8fec7955fe43ab9c426a6c9ded3a677c42e81300b4a9039"
-      }
+        "input_digest": "b14e562827271fa01ee2db18617e3111dc159ea9b1d22ed219f32b6b2d93e076"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Shaman/Enhancement/leveling": {
       "client_build": "1.60.1.70959",
@@ -3100,9 +3140,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "fa4936b3ec666104f034515cd3d6a594bed44af383d79e7d14f2bd39e161676c",
+      "input_digest": "322ba2b22455a3aadc3f2e0c3eba1afdd8bfc1384f9fc5b44467cc4a42b1cebc",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "codex",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3200,8 +3240,9 @@
             "target": 12
           }
         ],
-        "input_digest": "fa4936b3ec666104f034515cd3d6a594bed44af383d79e7d14f2bd39e161676c"
-      }
+        "input_digest": "322ba2b22455a3aadc3f2e0c3eba1afdd8bfc1384f9fc5b44467cc4a42b1cebc"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Shaman/Enhancement/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -3211,9 +3252,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "266cb36a0a202df00defb5a24feab40d740dea9071b61625863263ac41dca6e4",
+      "input_digest": "834024f37c2a31e49f39d1f90a10d96debe875b14b2243066ad6056fefb52bb5",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "codex",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3248,8 +3289,9 @@
             "target": 12
           }
         ],
-        "input_digest": "266cb36a0a202df00defb5a24feab40d740dea9071b61625863263ac41dca6e4"
-      }
+        "input_digest": "834024f37c2a31e49f39d1f90a10d96debe875b14b2243066ad6056fefb52bb5"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Shaman/Restoration/leveling": {
       "client_build": "1.60.1.70959",
@@ -3259,9 +3301,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "f428a1be8f61649383f6c5d2387939b7962bdecb2786f67c1e4372d2e810c248",
+      "input_digest": "80c91b442dd2dd94c695269ec8a378f0dcb9ccb09e03886d39411eaa86597d4a",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "codex",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3361,8 +3403,9 @@
             "target": 12
           }
         ],
-        "input_digest": "f428a1be8f61649383f6c5d2387939b7962bdecb2786f67c1e4372d2e810c248"
-      }
+        "input_digest": "80c91b442dd2dd94c695269ec8a378f0dcb9ccb09e03886d39411eaa86597d4a"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Shaman/Restoration/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -3372,9 +3415,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "440ee854ac70bc055e39e581d67f363709a523f6ff6624f3de064fa216fb4a7e",
+      "input_digest": "4cb8e1f2e0b6b3e88cab07450128c766ee1a8bdc82c4fcc2a0df207b73fbde87",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "codex",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3405,8 +3448,9 @@
             "target": 12
           }
         ],
-        "input_digest": "440ee854ac70bc055e39e581d67f363709a523f6ff6624f3de064fa216fb4a7e"
-      }
+        "input_digest": "4cb8e1f2e0b6b3e88cab07450128c766ee1a8bdc82c4fcc2a0df207b73fbde87"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Warlock/Affliction/leveling": {
       "client_build": "1.60.1.70959",
@@ -3416,9 +3460,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "3e217579959755aca1149a08c9c546e1a61813925bbe831af217fd87d468c957",
+      "input_digest": "31549ac6498cd00c666347820eb035648b14159dfa799a12f355396bccae1975",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3515,8 +3559,9 @@
             "target": 11
           }
         ],
-        "input_digest": "3e217579959755aca1149a08c9c546e1a61813925bbe831af217fd87d468c957"
-      }
+        "input_digest": "31549ac6498cd00c666347820eb035648b14159dfa799a12f355396bccae1975"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Warlock/Affliction/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -3526,9 +3571,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "003630c4b21e1fc8bfb6f6c93b8661ee2ce7ac4c6de1eef050c03c8e0264f840",
+      "input_digest": "e1640d1ead9ba9277f3eb478a0c9d60de9af4f2abe5973dc314bc2b46f25b764",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3558,8 +3603,9 @@
             "target": 11
           }
         ],
-        "input_digest": "003630c4b21e1fc8bfb6f6c93b8661ee2ce7ac4c6de1eef050c03c8e0264f840"
-      }
+        "input_digest": "e1640d1ead9ba9277f3eb478a0c9d60de9af4f2abe5973dc314bc2b46f25b764"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Warlock/Demonology/leveling": {
       "client_build": "1.60.1.70959",
@@ -3569,9 +3615,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "67ad4b0751ae038861ec20fb76765be28b26c0ffa621eb255d801d7f5b87bb7d",
+      "input_digest": "ba8cf8528801fe623dc3b20470d5206578db0e1bf315ba0d81919f7250276dd5",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3668,8 +3714,9 @@
             "target": 9
           }
         ],
-        "input_digest": "67ad4b0751ae038861ec20fb76765be28b26c0ffa621eb255d801d7f5b87bb7d"
-      }
+        "input_digest": "ba8cf8528801fe623dc3b20470d5206578db0e1bf315ba0d81919f7250276dd5"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Warlock/Demonology/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -3679,9 +3726,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "6ba8d2afce3a93eff3994746d1ffc07a67daf0ca09b60f2274f88a4d50691856",
+      "input_digest": "dcf33bd452cac054b09e423dd6f0897bf494fe3c80dcc47d31cb4fe13a88d42e",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3711,8 +3758,9 @@
             "target": 1
           }
         ],
-        "input_digest": "6ba8d2afce3a93eff3994746d1ffc07a67daf0ca09b60f2274f88a4d50691856"
-      }
+        "input_digest": "dcf33bd452cac054b09e423dd6f0897bf494fe3c80dcc47d31cb4fe13a88d42e"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Warlock/Destruction/leveling": {
       "client_build": "1.60.1.70959",
@@ -3722,9 +3770,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "764305f6eaa22f786accae58c3a0a24b00c2137a78db625b579d50265832e54a",
+      "input_digest": "eab1c07e544d6f33171d7f8d791145d3ea62c63dd9fbeeb431ef630f59f117fe",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3821,8 +3869,9 @@
             "target": 11
           }
         ],
-        "input_digest": "764305f6eaa22f786accae58c3a0a24b00c2137a78db625b579d50265832e54a"
-      }
+        "input_digest": "eab1c07e544d6f33171d7f8d791145d3ea62c63dd9fbeeb431ef630f59f117fe"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Warlock/Destruction/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -3832,9 +3881,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "6177f3598c4a962e7bc6976c476013ece1707cdef76d5cb980ae980f18b10c34",
+      "input_digest": "1b70b94b500d93f49ed84b2844a8b2ddba073e8e47d03c7dc029cd7b5387f7da",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3864,8 +3913,9 @@
             "target": 11
           }
         ],
-        "input_digest": "6177f3598c4a962e7bc6976c476013ece1707cdef76d5cb980ae980f18b10c34"
-      }
+        "input_digest": "1b70b94b500d93f49ed84b2844a8b2ddba073e8e47d03c7dc029cd7b5387f7da"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Warrior/Arms/leveling": {
       "client_build": "1.60.1.70959",
@@ -3875,9 +3925,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "2362e6f56271f461014078dea0b9f98a306b85349b97ebc330a33e3b858408f7",
+      "input_digest": "be87a33b9c87414530d296373136b55c5fb7386db6ccfb80de078cc479e86e98",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3971,8 +4021,9 @@
             "target": 16
           }
         ],
-        "input_digest": "2362e6f56271f461014078dea0b9f98a306b85349b97ebc330a33e3b858408f7"
-      }
+        "input_digest": "be87a33b9c87414530d296373136b55c5fb7386db6ccfb80de078cc479e86e98"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Warrior/Arms/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -3982,9 +4033,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "680608b75bc622ad438555b07724e643e9d410ac5abbc33d1d700537f1939528",
+      "input_digest": "fa74e6c99326f59a10a188e69de1a1239567becbd814758a1eb9ee99704d7c69",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -4013,8 +4064,9 @@
             "target": 16
           }
         ],
-        "input_digest": "680608b75bc622ad438555b07724e643e9d410ac5abbc33d1d700537f1939528"
-      }
+        "input_digest": "fa74e6c99326f59a10a188e69de1a1239567becbd814758a1eb9ee99704d7c69"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Warrior/Fury/leveling": {
       "client_build": "1.60.1.70959",
@@ -4024,9 +4076,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "f83539a3ed54bb0870b409f85cc310035a226a37e8ef3bd44595b1d02827b93a",
+      "input_digest": "d9da5367b20904d0cb3d921a32cbc6860e7d32d5a02859bed0d650e6adbeeb73",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -4123,8 +4175,9 @@
             "target": 17
           }
         ],
-        "input_digest": "f83539a3ed54bb0870b409f85cc310035a226a37e8ef3bd44595b1d02827b93a"
-      }
+        "input_digest": "d9da5367b20904d0cb3d921a32cbc6860e7d32d5a02859bed0d650e6adbeeb73"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Warrior/Fury/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -4134,9 +4187,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "73e8797ec0d1f0d2fcb0d472c4910904c73c50fb7d2066e7a0996e9ba12e9f5b",
+      "input_digest": "aa322fceb5df8aff65fe90f0ae01731a81de63e73d27e9b5a72540a1e9f3bb58",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -4167,8 +4220,9 @@
             "target": 17
           }
         ],
-        "input_digest": "73e8797ec0d1f0d2fcb0d472c4910904c73c50fb7d2066e7a0996e9ba12e9f5b"
-      }
+        "input_digest": "aa322fceb5df8aff65fe90f0ae01731a81de63e73d27e9b5a72540a1e9f3bb58"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Warrior/Protection/leveling": {
       "client_build": "1.60.1.70959",
@@ -4178,9 +4232,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "7ce0d075501fb8002cbc2fff50be4c06c19e8cdf0a429f7183c6d0276b97a7dd",
+      "input_digest": "58e1b5c75380f50474fca3973af4fac6b49a57fd6a1bb0825544bc6c64dd4883",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "codex",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -4276,8 +4330,9 @@
             "target": 12
           }
         ],
-        "input_digest": "7ce0d075501fb8002cbc2fff50be4c06c19e8cdf0a429f7183c6d0276b97a7dd"
-      }
+        "input_digest": "58e1b5c75380f50474fca3973af4fac6b49a57fd6a1bb0825544bc6c64dd4883"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
     "Warrior/Protection/pre_raid": {
       "client_build": "1.60.1.70959",
@@ -4287,9 +4342,9 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "a37127f1112af5b2122664ec25d589e2285506115d5abb82c9f33acf9043ef32",
+      "input_digest": "a8ea5ad1ac93c69950141b16089e53dacb02b3970dffd2fb5180285bc98cc820",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-22",
+      "reviewed_at": "2026-11-24",
       "reviewer": "codex",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -4342,8 +4397,9 @@
             "target": 16
           }
         ],
-        "input_digest": "a37127f1112af5b2122664ec25d589e2285506115d5abb82c9f33acf9043ef32"
-      }
+        "input_digest": "a8ea5ad1ac93c69950141b16089e53dacb02b3970dffd2fb5180285bc98cc820"
+      },
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     }
   },
   "class_mechanics": {

@@ -193,7 +193,7 @@ def base_loadout(loadout: dict[int, dict] | list[dict], weights: dict, operation
                 cap = caps.get(stat, float("inf"))
                 amount = min(stats[stat] + talent_stats[stat], cap) - min(talent_stats[stat], cap)
                 if stat == "hit_percent" and scenario.get("hit_curves"):
-                    amount = hit_points(stats, scenario["hit_curves"], level, talent_stats)
+                    amount = hit_points(stats, scenario["hit_curves"], level, talent_stats, scenario.get("enemy_level_delta"))
                 if stat == "expertise" and scenario.get("expertise_curve"):
                     amount = marginal_points(stats[stat], talent_stats[stat], scenario["expertise_curve"])
                 contribution = amount * weight
@@ -663,6 +663,8 @@ def compile_model(model: dict, snapshot: dict, documents: dict | None = None) ->
                     raise ValueError(f"Recheck reference talent bonuses for {name}")
                 calibrated["reference_bonuses"] = dict(bonuses)
             scenario.update(calibrated)
+            from tools.forever_purposes import purpose_models
+            scenario["purpose_models"] = purpose_models(name, mode, weights, weight_review()["profiles"][name])
             if settings.get("form_attack_period"):
                 scenario["form_attack_period"] = settings["form_attack_period"]
                 scenario["form_min_level"] = rules["spec_policies"][name]["form_level"]

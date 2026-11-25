@@ -223,23 +223,52 @@ function rating:GetWorkCheckpoint()
     return addon.AcquisitionHighlights and addon.AcquisitionHighlights:GetCheckpoint()
 end
 
+local function finishWork(job, state, result)
+    if job.finished then return end
+    job.finished = true
+    if state == "completed" and job.onReady then
+        local ok, failure = pcall(job.onReady, result)
+        if not ok then state, result = "failed", failure end
+    end
+    job.state, job.cancelled = state, state == "cancelled" or state == "failed"
+    if state == "failed" then job.error = result end
+    if job.onFinished then
+        local ok, failure = pcall(job.onFinished, job)
+        if not ok then job.state, job.cancelled, job.error = "failed", true, failure end
+    end
+    if job.error and geterrorhandler then pcall(geterrorhandler(), job.error) end
+end
+
+local function workCurrent(job)
+    if job.finished then return false end
+    if job.cancelled then finishWork(job, "cancelled"); return false end
+    local ok, current = pcall(job.isCurrent)
+    if not ok then finishWork(job, "failed", current); return false end
+    if not current then finishWork(job, "cancelled"); return false end
+    return true
+end
+
 local function runWorkSlice(self, job, start)
+    if not workCurrent(job) then return end
+    job.state = "running"
     job.started, job.steps = start, 0
     self.work = job
     local ok, result = coroutine.resume(job.thread, job.checkpoint)
     self.work = nil
     if not ok then
-        job.cancelled = true
-        if geterrorhandler then geterrorhandler()(result) else error(result) end
+        finishWork(job, "failed", result)
     elseif coroutine.status(job.thread) == "dead" then
-        if job.onReady then job.onReady(result) end
-    elseif job.isCurrent() then
+        if workCurrent(job) then finishWork(job, "completed", result) end
+    elseif workCurrent(job) then
+        job.state = "queued"
         return true
-    else job.cancelled = true end
+    end
 end
 
-function rating:QueueWork(priority, build, isCurrent, onReady, firstSlice)
-    local job = { priority = priority, thread = coroutine.create(build), isCurrent = isCurrent, onReady = onReady }
+function rating:QueueWork(priority, build, isCurrent, onReady, firstSlice, onFinished)
+    local job = { priority = priority, thread = coroutine.create(build), isCurrent = isCurrent,
+        onReady = onReady, onFinished = onFinished, state = "queued" }
+    function job:Cancel() finishWork(self, "cancelled") end
     job.checkpoint = function()
         job.steps = job.steps + 1
         if job.steps >= (job.started and 4096 or 128)
@@ -257,7 +286,7 @@ function rating:QueueWork(priority, build, isCurrent, onReady, firstSlice)
         self.workScheduled = nil
         local start = debugprofilestop and debugprofilestop()
         for index = #queue, 1, -1 do
-            if not queue[index].isCurrent() then table.remove(queue, index).cancelled = true end
+            if not workCurrent(queue[index]) then table.remove(queue, index) end
         end
         local first
         for index, nextJob in ipairs(queue) do
@@ -642,10 +671,14 @@ function rating:ReadNative(id, key, link, base)
     return facts, incomplete and (pending and "loading" or "unavailable") or nil
 end
 
-function rating:InvalidateItem(id)
+function rating:InvalidateItem(id, keepNative)
     self.loadedItems = self.loadedItems or {}
     self.loadedItems[id] = true
-    if self.native then self.native[id] = nil end
+    if not keepNative then
+        if self.native then self.native[id] = nil end
+        if addon.UI and addon.UI.statLoadStates then addon.UI.statLoadStates[id] = nil end
+        if addon.UI and addon.UI.statFactSignatures then addon.UI.statFactSignatures[id] = nil end
+    end
     if self.catalog and not BigBiSListData.guide_index then
         for key, facts in pairs(self.catalog.observed) do
             if facts.id == id then
@@ -737,7 +770,16 @@ local function resolveLink(self, context, entry)
             facts = native
         end
     end
-    if unavailable == "loading" then context.pending[id] = true end
+    if unavailable == "loading" then
+        local state = addon.UI and addon.UI.statLoadStates and addon.UI.statLoadStates[id]
+        if state and state.exhausted then unavailable = "unavailable"
+        else
+            context.pending[id] = true
+            self.pendingStatLinks = self.pendingStatLinks or {}
+            self.pendingStatLinks[id] = self.pendingStatLinks[id] or {}
+            if key and statLink then self.pendingStatLinks[id][key] = statLink end
+        end
+    end
     return facts or (key and context.catalog.observed[key]), unavailable
 end
 
@@ -1102,6 +1144,10 @@ local function applyMissingBuild(result, missing)
         result.conditional = true
         result.equipSwap, result.equipNow = nil, nil
     end
+    for _, evaluation in ipairs(result.purposes or {}) do
+        applyMissingBuild(evaluation.result, missing)
+        evaluation.confidence = "conditional"
+    end
 end
 
 local function loadoutItem(scorer, instance)
@@ -1194,14 +1240,19 @@ local function qualifyShieldBlock(result)
     local trace = result and result.comparisonTrace
     if not trace or not result.delta then return end
     local scenario = trace.active and trace.active.scenario or trace.context.referenceScenario
-    if not scenario.shield_block then return end
+    if not scenario.shield_block and not scenario.block_threat_unmodeled then return end
     local oldOff, newOff = trace.before.OffHand, trace.after.OffHand
     local oldShield = oldOff and oldOff.facts and oldOff.facts.armor_type == "Shield" and oldOff
     local newShield = newOff and newOff.facts and newOff.facts.armor_type == "Shield" and newOff
     if not oldShield and not newShield then return end
     local oldChance, oldValue = blockStats(trace.before)
     local newChance, newValue = blockStats(trace.after)
-    if (oldChance == 0 and newChance == 0) or (oldShield == newShield and oldChance == newChance and oldValue == newValue) then return end
+    if oldShield == newShield and oldChance == newChance and oldValue == newValue then return end
+    if scenario.block_threat_unmodeled then
+        result.conditional = true
+        result.purposeUncertainty = "Block-triggered threat and resource returns could change the result."
+        return
+    end
     local incomplete = oldShield and oldChance > 0 and missingShieldValue(oldShield.facts) and oldShield
         or newShield and newChance > 0 and missingShieldValue(newShield.facts) and newShield
     if incomplete then
@@ -1458,7 +1509,7 @@ function rating:QueueSwapExplanation(swap, priority, isCurrent, onReady, effects
 end
 
 function rating:WithCharacterBuild(context, live)
-    if context.activeBuild then return context end
+    if context.activeBuild or context.purpose then return context end
     local scorer = addon.ForeverScoring
     if not (scorer and scorer.ReferenceItem and (context.leveling or context.phase == "PR")) then return context end
     local active, missing = scorer:GetContext(context.class, context.spec, context.leveling and "leveling" or "pre_raid",
@@ -1469,7 +1520,7 @@ function rating:WithCharacterBuild(context, live)
     local derived = copy(context)
     derived.activeBuild, derived.weights = active, active.weights
     derived.referenceScenario, derived.raceId = active.scenario, active.race
-    derived.ownedLoadouts, derived.lastTooltip, derived.ownedBuild = {}, nil, nil
+    derived.ownedLoadouts, derived.lastTooltip, derived.ownedBuild, derived.purposeContexts = {}, nil, nil, nil
     context.ownedBuild = derived
     return derived
 end
@@ -1489,6 +1540,18 @@ local function effectRateText(rule, estimate)
 end
 
 function rating:EffectComparisonLines(result, readyOnly)
+    local evaluated = result and (result.forecast or result)
+    if evaluated and evaluated.purposes and #evaluated.purposes > 1 then
+        local lines = {}
+        for _, purpose in ipairs(evaluated.purposes) do
+            local detail = self:EffectComparisonLines(purpose.result, readyOnly)
+            if detail and #detail > 0 then
+                lines[#lines + 1] = purpose.label .. " effects"
+                for _, line in ipairs(detail) do lines[#lines + 1] = line end
+            end
+        end
+        return lines
+    end
     result = explainedSwap(result)
     local trace = result and result.comparisonTrace
     if not trace or not trace.hasEffects then return end
@@ -1514,16 +1577,17 @@ function rating:EffectComparisonLines(result, readyOnly)
         local intrinsic = value(without)
         local points = total - intrinsic
         if math.abs(points) > 0.000001 then
-            lines[#lines + 1] = string.format("%s · %+.2f score points from item effects", facts.name, points)
+            lines[#lines + 1] = string.format("%s · %+.2f points from item effects", facts.name, points)
         end
         local known = applied[position] or {}
         for _, rule in ipairs(item.effect_rules or {}) do
             local estimate = known[rule.label]
-            if type(estimate) == "table" and estimate.per_minute then
+            local irrelevantDamage = rule.kind == "damage" and (weights.proc_dps or 0) == 0
+            if not irrelevantDamage and type(estimate) == "table" and estimate.per_minute then
                 local rate = estimate.per_minute
                 lines[#lines + 1] = effectRateText(rule, estimate)
                 if rule.kind == "damage" and estimate.damage_factor and weights.proc_dps then
-                    lines[#lines + 1] = string.format("%.2f expected DPS × %g pts/DPS", rule.amount * rate * estimate.damage_factor / 60, weights.proc_dps)
+                    lines[#lines + 1] = string.format("%.2f expected DPS × %g points/DPS", rule.amount * rate * estimate.damage_factor / 60, weights.proc_dps)
                 end
                 if #item.effect_rules > 1 then
                     local reduced = copy(item)
@@ -1532,7 +1596,7 @@ function rating:EffectComparisonLines(result, readyOnly)
                         if other ~= rule then reduced.effect_rules[#reduced.effect_rules + 1] = other end
                     end
                     without[position] = reduced
-                    lines[#lines + 1] = string.format("%+.2f pts from this effect in this loadout", total - value(without))
+                    lines[#lines + 1] = string.format("%+.2f points from this effect in this loadout", total - value(without))
                 end
                 if rule.kind == "damage" and rule.bonus_targets then
                     local base = rule.delayed_bonus_only and rule.periodic_amount or rule.amount
@@ -2479,14 +2543,49 @@ local function wornReplacement(context, result, key, label)
     result.conditional = result.conditional or uncertain or hasUnscoredEffect(equipped.facts)
 end
 
-local function wornSwap(context, group, item, link, wornSlot, scope)
+local function evaluatePurposes(contexts, evaluate)
+    local evaluations, primary, preference = {}, nil, -1
+    for _, purposeContext in ipairs(contexts) do
+        local swap, names = evaluate(purposeContext)
+        if swap then
+            local purpose = purposeContext.purpose
+            local relation = swap.status == "best_owned" and "best_owned"
+                or finite(swap.delta) and (swap.delta > 0.000001 and "upgrade" or swap.delta < -0.000001 and "downgrade" or "tie")
+                or "unavailable"
+            swap.purpose = purpose
+            local evaluation = {id = purpose.id, label = purpose.label, baseline = names, replacements = swap.replacements,
+                delta = swap.delta, relation = relation, confidence = swap.conditional and "conditional" or purpose.confidence or "estimate",
+                reason = purpose.qualification, result = swap}
+            evaluations[#evaluations + 1] = evaluation
+            local priority = rating:ReliableGain(swap) and 4 or relation == "best_owned" and 3
+                or relation == "upgrade" and 2 or relation == "downgrade" and 1 or 0
+            if priority > preference then primary, preference = swap, priority end
+        end
+    end
+    if not primary then return end
+    local result = copy(primary)
+    result.purposes = evaluations
+    for _, evaluation in ipairs(evaluations) do
+        if evaluation.relation == "downgrade" and preference >= 2 then result.purposeTradeoff = true end
+        if evaluation.id == "survival" and evaluation.relation == "unavailable" then
+            result.conditional, result.equipNow, result.equipSwap = true, nil, nil
+            result.blocker = evaluation.result.blocker
+        end
+    end
+    return result
+end
+
+
+local function singleWornSwap(context, group, item, link, wornSlot, scope)
     local gear = context.equipmentFacts
     local unreadableSlots = context.owned.unreadableEquipmentSlots or {}
     local stats, uncertain = swapStats(item, link)
     local points = score(context, item, nil, nil, stats)
     local rolePoints = score(context, item, true, nil, stats)
     local scorer, live, missing = addon.ForeverScoring
-    if scorer and (context.leveling or context.phase == "PR") then
+    if context.purpose then
+        live = context.activeBuild
+    elseif scorer and (context.leveling or context.phase == "PR") then
         live, missing = scorer:GetContext(context.class, context.spec, context.leveling and "leveling" or "pre_raid",
             context.level, { live = scope.live, race = context.race })
     end
@@ -2586,6 +2685,27 @@ local function wornSwap(context, group, item, link, wornSlot, scope)
     if best and incompleteLive then best.conditional = true end
     qualifyShieldBlock(best)
     return best
+end
+
+local function wornSwap(context, group, item, link, wornSlot, scope)
+    local build, missing = rating:WithCharacterBuild(context, scope.live)
+    local contexts = rating:GetPurposeContexts(build)
+    if #contexts == 0 or context.purpose then return singleWornSwap(context, group, item, link, wornSlot, scope) end
+    local result = evaluatePurposes(contexts, function(purposeContext)
+        local swap = singleWornSwap(purposeContext, group, item, link, wornSlot, scope)
+        if swap and swap.comparisonTrace then
+            local trace = swap.comparisonTrace
+            local protected = rating:DefenseReference(purposeContext, trace.before)
+            local safe, _, requirement = rating:DefenseReference(purposeContext, trace.after)
+            if protected and safe == false then
+                swap.conditional, swap.defenseWarning = true,
+                    "Drops below the " .. requirement.skill .. " Defense reference for raid bosses"
+            end
+        end
+        return swap, swap and swap.replacements or {}
+    end)
+    applyMissingBuild(result, missing)
+    return result
 end
 
 local function explainBlockEffect(context, result, item)
@@ -2758,6 +2878,35 @@ local function compareOwnedOptions(a, b)
     return a.order < b.order
 end
 
+function rating:DefenseReference(context, gear)
+    local reference = context.purpose and context.purpose.defense_reference
+    if not reference or context.level < reference.minimum_level then return end
+    local function defense(items)
+        local scorer = addon.ForeverScoring
+        if scorer and scorer.PermanentDefense then
+            return scorer:PermanentDefense(scoringLoadout(scorer, items), context.referenceScenario, context.level)
+        end
+        local total = 0
+        for _, instance in pairs(items or {}) do
+            if instance.facts then total = total + (swapStats(instance.facts, instance.item_link).defense or 0) end
+        end
+        return total
+    end
+    local base = context.level * 5
+    if context.activeBuild and UnitDefense then
+        local ok, skill, modifier = pcall(UnitDefense, "player")
+        if ok and finite(skill) and finite(modifier) then base = skill + modifier - defense(context.equipmentFacts) end
+    end
+    local total = base + defense(gear)
+    return total >= reference.skill, total, reference
+end
+
+local function betterLoadout(proposal, best)
+    if not best then return true end
+    if proposal.protected ~= best.protected then return proposal.protected == true end
+    return proposal.score > best.score or proposal.score == best.score and proposal.preference > best.preference
+end
+
 local function bestLoadout(firstChoices, secondChoices, value)
     local checkpoint = rating:GetWorkCheckpoint()
     local best
@@ -2768,11 +2917,12 @@ local function bestLoadout(firstChoices, secondChoices, value)
             local total = first.score + second.score
             if not value and best and total < best.score then break end
             if compatiblePair(first, second) then
-                local conditional
-                if value then total, conditional = value(first, second) end
+                local conditional, protected
+                if value then total, conditional, protected = value(first, second) end
                 local preference = (first.preference or 0) + (second.preference or 0)
-                if not best or total > best.score or (total == best.score and preference > best.preference) then
-                    best = { first, second, score = total, conditional = conditional, preference = preference }
+                local proposal = {first, second, score = total, conditional = conditional, preference = preference, protected = protected}
+                if betterLoadout(proposal, best) then
+                    best = proposal
                 end
                 if not value then break end
             end
@@ -2854,7 +3004,7 @@ local function ownedLoadout(context, group)
             for _, definition in ipairs(group.definitions) do
                 conditional = conditional or uncertain[definition.inventorySlotId]
             end
-            return total, conditional
+            return total, conditional, rating:DefenseReference(context, gear)
         end
     end
     local state = { outside = outside, options = options, unresolved = unresolved, value = value, revision = revision,
@@ -2887,8 +3037,7 @@ local function ownedProposal(context, group, state, instance, quantity)
             local first = index == 1 and { option } or complementary
             local second = index == 2 and { option } or complementary
             local proposal = bestLoadout(first, second, state.value)
-            if proposal and (not best or proposal.score > best.score
-                or (proposal.score == best.score and proposal.preference > best.preference)) then
+            if proposal and betterLoadout(proposal, best) then
                 best, chosen, chosenIndex = proposal, option, index
             end
         end
@@ -2946,7 +3095,12 @@ local function equipSwap(context, group, state, worn, proposal, index)
     result.conditional = result.conditional or result.weightReversal ~= nil
     qualifyProcSwap(result)
     qualifyShieldBlock(result)
-    if rating:ReliableGain(result) or result.blockReversal or result.blocker then return result end
+    local protected = rating:DefenseReference(context, previous)
+    local safe, _, requirement = rating:DefenseReference(context, proposed)
+    if protected and safe == false then
+        result.conditional, result.defenseWarning = true, "Drops below the " .. requirement.skill .. " Defense reference for raid bosses"
+    end
+    if rating:ReliableGain(result) or result.blockReversal or result.purposeUncertainty or result.blocker or result.defenseWarning then return result end
 end
 
 local function getEquipActions(context, group, state)
@@ -2978,7 +3132,7 @@ local function getEquipActions(context, group, state)
     return actions
 end
 
-local function ownedSwap(context, group, candidate, quantity, held)
+local function singlePurposeSwap(context, group, candidate, quantity, held)
     if missingArmorFor(context, candidate.facts) then
         local status = candidate.status or (context.pending and context.pending[candidate.facts.id] and "loading")
         local missing = missingSwapStat(candidate.facts, "Armor", status)
@@ -3047,13 +3201,153 @@ local function ownedSwap(context, group, candidate, quantity, held)
             elseif action then
                 result.equippedComparison, result.conditional = action, true
                 result.blockReversal = action.blockReversal
+                result.purposeUncertainty = action.purposeUncertainty
                 if action.blocker then blockSwap(result, action) end
             end
         end
     elseif not result.blocker and not result.replacements[1] then
         result.status = "empty"
     end
+    local protected = rating:DefenseReference(context, previousGear)
+    local safe, _, requirement = rating:DefenseReference(context, gear)
+    if protected and safe == false then
+        result.conditional, result.equipNow, result.defenseWarning = true, false,
+            "Drops below the " .. requirement.skill .. " Defense reference for raid bosses"
+    end
     return result
+end
+
+-- Each purpose owns its weights and its legal paired-slot baseline. Sharing the
+-- default winner here silently compares threat gear with the wrong owned item.
+function rating:GetPurposeContexts(context)
+    if context.purpose then return {context} end
+    local revision = addon.ForeverScoring and addon.ForeverScoring.revision
+    if context.purposeContexts and context.purposeRevision == revision then return context.purposeContexts end
+    local contexts = {}
+    for _, purpose in ipairs(context.referenceScenario.purpose_models or {}) do
+        local weights
+        for _, band in ipairs(purpose.weights) do
+            if context.level >= band[1] and context.level <= band[2] then weights = band[3]; break end
+        end
+        if weights then
+            local derived = copy(context)
+            derived.purpose, derived.weights = purpose, weights
+            derived.ownedLoadouts, derived.opportunities, derived.pools = {}, {}, {}
+            derived.heldComparisons, derived.liveLevelingSwaps, derived.tooltipLookahead = nil, nil, nil
+            derived.wornReference = nil
+            derived.purposeContexts, derived.lastTooltip, derived.savedOpportunities = nil, nil, nil
+            derived.referenceScenario = copy(context.referenceScenario)
+            derived.referenceScenario.weight_alternatives, derived.referenceScenario.purpose_models = nil, nil
+            derived.referenceScenario.enemy_level_delta = purpose.enemy_level_delta
+            if purpose.shield_block ~= nil then derived.referenceScenario.shield_block = purpose.shield_block end
+            derived.referenceScenario.block_threat_unmodeled = purpose.block_threat_unmodeled
+            if purpose.expertise_curve then derived.referenceScenario.expertise_curve = purpose.expertise_curve end
+            derived.isolatedScenario = copy(context.isolatedScenario)
+            derived.isolatedScenario.weight_alternatives, derived.isolatedScenario.purpose_models = nil, nil
+            derived.isolatedScenario.enemy_level_delta = purpose.enemy_level_delta
+            if purpose.shield_block ~= nil then derived.isolatedScenario.shield_block = purpose.shield_block end
+            derived.isolatedScenario.block_threat_unmodeled = purpose.block_threat_unmodeled
+            if purpose.expertise_curve then derived.isolatedScenario.expertise_curve = purpose.expertise_curve end
+            if context.activeBuild then
+                derived.activeBuild = copy(context.activeBuild)
+                derived.activeBuild.weights, derived.activeBuild.scenario = weights, derived.referenceScenario
+                for _, key in ipairs({"baseline", "baselineEffects", "baselineItemEffects", "baselineSets", "baselineBreakdown",
+                    "roleBaseline", "alternativeBaselines", "comparisonRoleWeights", "slots"}) do derived.activeBuild[key] = nil end
+                derived.activeBuild.slots = {}
+            end
+            contexts[#contexts + 1] = derived
+        end
+    end
+    context.purposeContexts, context.purposeRevision = contexts, revision
+    return contexts
+end
+
+local function ownedSwap(context, group, candidate, quantity, held)
+    local contexts = rating:GetPurposeContexts(context)
+    if #contexts == 0 or context.purpose then return singlePurposeSwap(context, group, candidate, quantity, held) end
+    return evaluatePurposes(contexts, function(purposeContext)
+        local swap = singlePurposeSwap(purposeContext, group, candidate, quantity, held)
+        local names, state = {}, ownedLoadout(purposeContext, group)
+        for i, definition in ipairs(group.definitions) do
+            local instance = state.baseline[i].instance
+            if instance then names[#names + 1] = referenceItem(instance, definition.label) end
+        end
+        return swap, names
+    end)
+end
+
+function rating:PurposeAdvice(result)
+    result = result and (result.forecast or result)
+    if not result or not result.purposes then return end
+    if #result.purposes == 1 and result.purposes[1].id == "damage" then return end
+    local lines, favorable = {}, false
+    for _, evaluation in ipairs(result.purposes) do
+        local names = {}
+        for _, item in ipairs(evaluation.baseline or {}) do names[#names + 1] = item.name end
+        local baseline = table.concat(names, " + ")
+        local label = evaluation.label
+        local line
+        if evaluation.relation == "upgrade" then
+            line = (evaluation.confidence == "conditional" and "Possible " or "") .. label .. " upgrade"
+                .. (baseline ~= "" and (" over " .. baseline) or " for an empty slot")
+            favorable = true
+        elseif evaluation.relation == "best_owned" then
+            line, favorable = (evaluation.confidence == "conditional" and "May be best you own for " or "Best you own for ") .. label:lower(), true
+        elseif evaluation.relation == "tie" then line = "Comparable for " .. label:lower()
+        elseif evaluation.relation == "unavailable" then
+            line = "Can't compare " .. label:lower() .. " yet"
+            if evaluation.result.blocker then line = line .. " · " .. self:GuideItemDependency(evaluation.result) end
+        elseif baseline ~= "" then
+            line = baseline .. (evaluation.confidence == "conditional" and " may be better for " or " remains better for ") .. label:lower()
+        end
+        if line then lines[#lines + 1] = line end
+    end
+    if result.defenseWarning then lines[#lines + 1] = result.defenseWarning end
+    if result.buildUnavailable then lines[#lines + 1] = self:ComparisonConcern(nil, result) end
+    return table.concat(lines, "; "), favorable, lines
+end
+
+function rating:RankPurposeRewards(assessments)
+    local purposes, used = {}, false
+    for _, assessment in ipairs(assessments) do
+        local result = assessment.result
+        used = used or result.purposes and #result.purposes > 1
+        assessment.bestChoice, assessment.tiedChoice, assessment.bestPurposes = nil, nil, nil
+        if not result.buildUnavailable and not result.blocker and not result.defenseWarning then
+            for _, evaluation in ipairs(result.purposes or {}) do
+                local gain = self:ReliableGain(evaluation.result)
+                if gain then
+                    local best = purposes[evaluation.id]
+                    if not best or gain > best.gain then
+                        best = {gain = gain, label = evaluation.label, winners = {}}
+                        purposes[evaluation.id] = best
+                    end
+                    if gain == best.gain then best.winners[#best.winners + 1] = assessment end
+                end
+            end
+        end
+    end
+    if not used then return false end
+    local winners, count, purposeCount, wins = {}, 0, 0, {}
+    local ids = {}
+    for id in pairs(purposes) do ids[#ids + 1] = id end
+    table.sort(ids)
+    for _, id in ipairs(ids) do
+        local purpose = purposes[id]
+        purposeCount = purposeCount + 1
+        for _, assessment in ipairs(purpose.winners) do
+            if not winners[assessment] then winners[assessment], count = true, count + 1 end
+            wins[assessment] = (wins[assessment] or 0) + 1
+            assessment.bestPurposes = assessment.bestPurposes or {}
+            assessment.bestPurposes[#assessment.bestPurposes + 1] = purpose.label
+        end
+    end
+    local allTie = count > 1
+    for assessment in pairs(winners) do allTie = allTie and wins[assessment] == purposeCount end
+    for assessment in pairs(winners) do
+        assessment.bestChoice, assessment.tiedChoice = count == 1, allTie
+    end
+    return true
 end
 
 local function previewTooltipItem(context, candidate, quantity, held)
@@ -3190,6 +3484,7 @@ function rating:WithGuaranteedRewards(context, rewards)
     if #rewards == 0 then return context end
     local combined = copy(context)
     combined.tooltipLookahead, combined.opportunities, combined.ownedBuild = nil, nil, nil
+    combined.purposeContexts = nil
     combined.ownedCopies, combined.ownedLoadouts, combined.lastTooltip = {}, {}, nil
     combined.equipmentFacts, combined.pools = copy(context.equipmentFacts), {}
     for _, instance in ipairs(context.ownedCopies) do
@@ -3232,11 +3527,11 @@ end
 function rating:EstimateSwapPoints(delta)
     local points = self:RoundedGain(delta)
     if points == nil then return nil end
-    if delta == 0 then return "0.0 pts" end
-    if math.abs(delta) >= 0.1 then return string.format("%+.1f pts", points) end
-    if math.abs(delta) < 0.001 then return delta > 0 and "+<0.001 pts" or "-<0.001 pts" end
+    if delta == 0 then return "0.0 points" end
+    if math.abs(delta) >= 0.1 then return string.format("%+.1f points", points) end
+    if math.abs(delta) < 0.001 then return delta > 0 and "+<0.001 points" or "-<0.001 points" end
     local precise = string.format("%+.3f", delta):gsub("0+$", "")
-    return precise .. " pts"
+    return precise .. " points"
 end
 
 function rating:UpgradeSize(swap)
@@ -3276,6 +3571,7 @@ end
 
 function rating:ComparisonConcern(item, result, explanation)
     if result.blocker and result.blocker.stat then return self:GuideItemDependency(result, item) end
+    if result.purposeUncertainty then return result.purposeUncertainty end
     if result.blockReversal then return result.blockReversal end
     if result.procReversal then return result.procReversal end
     local reversal = self:WeightReversalReason(result)
@@ -3303,7 +3599,7 @@ function rating:Label(entry, layout, showProjection)
         local separator = layout == "stacked" and "\n" or " · "
         return string.format("%s%s%s / %d", label, separator, position, entry.total)
     end
-    if entry.score ~= nil then return string.format("%s%.1f pts", projected and "Projected · " or "", entry.score) end
+    if entry.score ~= nil then return string.format("%s%.1f points", projected and "Projected · " or "", entry.score) end
     if entry.status == "out_of_scope" then
         return entry.phase == "LEVELING" and "Outside Leveling rankings" or "Outside Pre-Raid rankings"
     end
@@ -3335,7 +3631,7 @@ function rating:DescriptionLines(entry)
         entry.effectPoints = self:ReferenceEffectPoints(context, item, entry.slot, entry.score)
     end
     if entry.effectPoints and entry.effectPoints ~= 0 then
-        lines[#lines + 1] = string.format("%+.2f score points from item effects", entry.effectPoints)
+        lines[#lines + 1] = string.format("%+.2f points from item effects", entry.effectPoints)
     end
     if context and item.effect_rules then
         local scorer = addon.ForeverScoring
@@ -3452,6 +3748,7 @@ function rating:GuideItemDependency(result, row)
 end
 
 function rating:GetGearPurpose(context, item, swap, note)
+    if swap and swap.purpose then return swap.purpose.label end
     local effect, purpose
     for _, line in ipairs(item and item.effects or {}) do
         purpose = reviewedPurpose(context, line)
@@ -3487,8 +3784,10 @@ function rating:GetGuideTargetVerdict(row, guide, player, owned, inspecting)
     local gain = self:ReliableGain(swap)
     local held = personal and item and personal.ownedFacts[item.key]
     local result = swap or {status = pending or status or "unavailable"}
+    purpose = result.purpose and result.purpose.label or purpose
     local kind, detail
-    if gain then kind = "upgrade"
+    if result.blocker then kind, detail = result.status == "loading" and "loading" or "unavailable", self:GuideItemDependency(result, row)
+    elseif gain then kind = "upgrade"
     elseif status == "blocked" then kind = "hidden"
     elseif swap and swap.conditional and finite(swap.delta)
         and (swap.delta > 0 or swap.procReversal or swap.weightReversal or swap.blockReversal) then
@@ -3513,6 +3812,7 @@ function rating:GetGuideTargetVerdict(row, guide, player, owned, inspecting)
         result = {forecast = result}
     end
     return {kind = kind, swap = result, gain = gain, meaningful = self:IsMeaningfulOwnedUpgrade(swap), note = note, level = evaluated,
+        purposeImprovement = swap and swap.purposes and swap.purpose and finite(swap.delta) and swap.delta > 0,
         proficiencyLevel = proficiencyLevel, owned = held, purpose = purpose, detail = detail, pending = loads}
 end
 
@@ -3520,6 +3820,17 @@ function rating:GetGuideOwnedNames(context, slot, live)
     if not context then return end
     local build, missing = self:WithCharacterBuild(context, live)
     if missing then return end
+    if not build.purpose then
+        local purposes = self:GetPurposeContexts(build)
+        if #purposes > 1 then
+            local names = {}
+            for _, purpose in ipairs(purposes) do
+                local name = self:GetGuideOwnedNames(purpose, slot, live)
+                if name and name ~= "" then names[#names + 1] = purpose.purpose.label .. ": " .. name end
+            end
+            return table.concat(names, "; ")
+        end
+    end
     local group = groupFor({slot = slot})
     if #group.definitions == 0 then return end
     local state = ownedLoadout(build, group)
@@ -3537,6 +3848,19 @@ function rating:GetOwnedGearAction(context, physical, slots)
     local group = groupFor({slot = slot})
     local build, missing = self:WithCharacterBuild(context, true)
     if missing or #group.definitions == 0 then return end
+    if not build.purpose then
+        local purposes = self:GetPurposeContexts(build)
+        if #purposes > 0 then
+            for _, purpose in ipairs(purposes) do
+                if purpose.purpose.id == "survival" and ownedLoadout(purpose, group).unresolved then return end
+            end
+            for _, purpose in ipairs(purposes) do
+                local action = self:GetOwnedGearAction(purpose, physical, slots)
+                if action then return action end
+            end
+            return
+        end
+    end
     local state = ownedLoadout(build, group)
     if state.unresolved then return end
     local actions = getEquipActions(build, group, state)
@@ -3546,6 +3870,7 @@ function rating:GetOwnedGearAction(context, physical, slots)
             -- pair. Follow what actually leaves the worn outfit.
             for _, choice in ipairs(state.baseline) do
                 local action = actions[choice.instance]
+                if action then action.purpose = build.purpose end
                 if self:ReliableGain(action) then
                     for _, old in ipairs(action.replacements) do
                         if old.slot == definition.label then return action end
@@ -3763,6 +4088,12 @@ function rating:LevelingPresentation(input)
         view.acquisition = (SOURCE_GATES[input.sourceType] or "Source available") .. atLevels(input.sourceLevel)
     end
     gearVerdict(self, input, view)
+    local purposeAdvice, favorable = self:PurposeAdvice(swap)
+    if purposeAdvice then
+        view.today, view.purposeAdvice, view.evidence, view.evidenceGain = purposeAdvice, true, nil, nil
+        view.tone = swap.conditional and "uncertain" or favorable and "gain" or "loss"
+        view.todayPoints, view.forecastPoints = nil, nil
+    end
     if input.personalSpec and view.today then view.today = view.today .. " · " .. input.personalSpec end
     view.swap = swap
     view.action = view.today

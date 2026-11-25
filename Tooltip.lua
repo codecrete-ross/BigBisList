@@ -398,6 +398,13 @@ end
 
 local function compactSpecLine(row)
     local result, assessment, view = row.result, row.assessment or {}, row.view or {}
+    local purpose, favorable = BigBiSList.ForeverGearRating:PurposeAdvice(result)
+    if purpose then
+        local reward = assessment.bestPurposes and ("Best reward for " .. table.concat(assessment.bestPurposes, " and "):lower())
+        local reason = row.activeSpec and BigBiSList.Widgets:DecisionReason(row.item, result)
+        if reason and purpose:find(reason, 1, true) then reason = nil end
+        return purpose, result.conditional and "uncertain" or favorable and "gain" or "loss", reward or reason
+    end
     if not result then
         local match = row.matches[1]
         return match and ("Guide pick · " .. (match.slot or match.spec))
@@ -504,7 +511,7 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
     if not expanded then
         for _, row in ipairs(blocks) do
             local decision, tone, summary = compactSpecLine(row)
-            local r, g, b = BigBiSList.Widgets:GearAdviceColor(tone)
+            local r, g, b = BigBiSList.Widgets:RecommendationColor(row.view, row.result, tone)
             local spec = row.class == selection.class and row.spec or row.class .. " " .. row.spec
             if decision then tooltip:AddLine(spec .. " — " .. decision, r, g, b, true) end
             if summary then tooltip:AddLine(summary, 0.88, 0.89, 0.91, true) end
@@ -515,13 +522,7 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
         tooltip:AddLine(" ")
         local spec = row.class == selection.class and row.spec or (row.class .. " " .. row.spec)
         local result = row.result
-        local r, g, b = 0.93, 0.93, 0.96
-        local tier = result and result.placement.tier
-        if row.view and row.view.grade and row.view.grade > 0 then
-            r, g, b = BigBiSList.Widgets:GetRankColor(row.view.grade)
-        elseif tier and (not row.view or result.placement.phase == "PR") then
-            r, g, b = BigBiSList.Widgets:GetRankColor(tier.quality)
-        end
+        local r, g, b = BigBiSList.Widgets:RecommendationColor(row.view, result)
         if result and result.bis then
             local title = result.placement.phase == "PR" and "Pre-Raid BiS" or "BiS"
             spec = colorText(title, unpack(BigBiSList.Widgets.Theme.bisGold)) .. "  " .. spec
@@ -558,6 +559,9 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
                 tooltip:AddLine("Best choice for " .. row.spec, 0.86, 0.88, 0.91, true)
             elseif comparison.tiedChoice then
                 tooltip:AddLine("Tied for best choice", 0.86, 0.88, 0.91, true)
+            end
+            if comparison.bestPurposes and not comparison.bestChoice and not comparison.tiedChoice then
+                tooltip:AddLine("Best reward for " .. table.concat(comparison.bestPurposes, " and "):lower(), 0.86, 0.88, 0.91, true)
             end
             if comparison.futureBiS then tooltip:AddLine("Pre-Raid Guide BiS", 0.86, 0.88, 0.91, true) end
             if BigBiSList.ForeverGearRating:SwapExplanationPending(result, true) then
@@ -600,9 +604,29 @@ local function tooltipStillMatches(tooltip, state)
     return true, owner, info
 end
 
+local prepareItemTooltip, tooltipPresentation, continueItemTooltip
+
 local function rebuildTooltip(tooltip, state)
     local matches, owner, info = tooltipStillMatches(tooltip, state)
     if not matches then return end
+    local addon = BigBiSList
+    local database = addon.isForever and addon:GetAccountDB() or BigBiSListDB
+    local settings = database and database.profile and database.profile.tooltips
+    if not settings or settings.enabled == false then return end
+    local ready = tooltip.__bigBisPrepared
+    local prepared = ready and ready.state == state and ready.result
+        or prepareItemTooltip(addon, tooltip, state.itemId, state.link, owner, info, settings, nil,
+            debugprofilestop and debugprofilestop() + 1)
+    if prepared then
+        local _, signature = tooltipPresentation(addon, prepared, settings)
+        if state.signature == signature then
+            state.prepared = prepared
+            state.pending = prepared.statBlock and prepared.statBlock.pending or {}
+            continueItemTooltip(addon, tooltip, prepared)
+            return
+        end
+    end
+    tooltip.__bigBisPrepared = prepared and {state = state, result = prepared}
     -- The native rebuild retains source-specific lines, position and the exact link.
     tooltip.__bigBisListRefreshing = true
     local function attempt(method, ...)
@@ -618,7 +642,7 @@ local function rebuildTooltip(tooltip, state)
         addTooltipInfoSafely(tooltip)
         if tooltip.Show then tooltip:Show() end
     end
-    tooltip.__bigBisListRefreshing = nil
+    tooltip.__bigBisListRefreshing, tooltip.__bigBisPrepared = nil, nil
 end
 
 local function refreshTooltipForModifier(tooltip)
@@ -653,7 +677,7 @@ function BigBiSList:ScheduleItemTooltipRefresh(itemId)
     if C_Timer and C_Timer.After then C_Timer.After(0, refresh) else refresh() end
 end
 
-local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, settings, tooltipData, deadline)
+prepareItemTooltip = function(self, tooltip, itemId, itemLink, owner, info, settings, tooltipData, deadline)
     local offer, mark
     if self.AcquisitionHighlights then offer, mark = self.AcquisitionHighlights:GetTooltipOffer(owner, itemId, itemLink) end
     local live, statBlock
@@ -706,19 +730,20 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
     }
 end
 
-local function showItemTooltip(self, tooltip, itemId, itemLink, owner, settings, prepared)
+tooltipPresentation = function(self, prepared, settings)
     local offer, statBlock, mark = prepared.offer, prepared.statBlock, prepared.mark
     local live, selection, matches = prepared.live, prepared.selection, prepared.matches
     local showExpanded, maxRows = prepared.expanded, prepared.maxRows
-    tooltip.__bigBisListState = { itemId = itemId, link = itemLink, owner = owner, acquisition = offer ~= nil,
-        expanded = not not showExpanded, stats = statBlock ~= nil, storageOffer = offer and offer.owned,
-        pending = statBlock and statBlock.pending or {} }
-    local info = primaryInfo(tooltip)
-    local args = info and readable(info.getterArgs)
-    if info and readable(info.getterName) == "GetBagItem" and type(args) == "table" then
-        tooltip.__bigBisListState.bag, tooltip.__bigBisListState.bagSlot = readable(args[1]), readable(args[2])
+    local lines, signatures = {}, {}
+    local tooltip = {}
+    local function add(method, ...)
+        local values, parts = {...}, {method}
+        for i = 1, select("#", ...) do parts[#parts + 1] = tostring(select(i, ...)) end
+        lines[#lines + 1] = {method = method, values = values}
+        signatures[#signatures + 1] = table.concat(parts, "\031")
     end
-
+    function tooltip:AddLine(...) add("AddLine", ...) end
+    function tooltip:AddDoubleLine(...) add("AddDoubleLine", ...) end
     tooltip:AddLine(" ")
     local ownership = statBlock and OWNED_LABELS[statBlock.ownership]
     if ownership then
@@ -758,6 +783,15 @@ local function showItemTooltip(self, tooltip, itemId, itemLink, owner, settings,
     if not showExpanded and settings.showAllOnAlt and (statBlock or rawDiffersFromGrouped or hasHiddenRows) then
         tooltip:AddLine(statBlock and "Hold Alt for spec details and scores" or "Hold Alt for all rankings", 0.62, 0.66, 0.72)
     end
+    return lines, table.concat(signatures, "\030"), explanations
+end
+
+continueItemTooltip = function(self, tooltip, prepared)
+    local offer, statBlock, mark = prepared.offer, prepared.statBlock, prepared.mark
+    local live, selection, matches = prepared.live, prepared.selection, prepared.matches
+    local showExpanded, maxRows = prepared.expanded, prepared.maxRows
+    local database = self.isForever and self:GetAccountDB() or BigBiSListDB
+    local _, _, explanations = tooltipPresentation(self, prepared, database.profile.tooltips)
     if statBlock then
         self.UI:QueueStatLoads(statBlock.pending)
         local state = tooltip.__bigBisListState
@@ -780,11 +814,12 @@ local function showItemTooltip(self, tooltip, itemId, itemLink, owner, settings,
                 return tooltip.__bigBisListState == state and tooltip:IsShown() and self:GetTooltipPlayerContext() == live
                     and revision == self.ForeverScoring.revision
                     and ownership == (self.UI.domainVersions and self.UI.domainVersions.ownership)
+                    and state.prepared == prepared
             end
             rating:QueueWork(0, function(checkpoint)
                 -- Publish the active reason on this hover before starting the
                 -- secondary specs. The native rebuild resumes the same block.
-                if activeFirst then rating:GetSwapExplanation(first.result); return end
+                if activeFirst then rating:GetSwapExplanation(first.result) end
                 if finish then
                     finish(checkpoint)
                     statBlock.finishSpecs = nil
@@ -798,16 +833,10 @@ local function showItemTooltip(self, tooltip, itemId, itemLink, owner, settings,
                 end
             end, current, function()
                 if current() then
-                    -- A core-only tooltip will rebuild for the level ranges.
-                    -- Supply the expanded evidence while that work finishes.
-                    if showExpanded and not finish and waitingForRanges() then
-                        if not tooltipStillMatches(tooltip, state) then return end
-                        for _, row in ipairs(explanations) do
-                            addSwapExplanation(tooltip, row, #statBlock.rows > 1)
-                        end
-                        tooltip:Show()
-                        return
-                    end
+                    -- Ranges and explanations share one presentation. Let the
+                    -- range completion publish both instead of adding lines
+                    -- and rebuilding the same hover again a moment later.
+                    if showExpanded and waitingForRanges() then return end
                     tooltip.__bigBisPrepared = {state = state, result = prepared}
                     rebuildTooltip(tooltip, state)
                     tooltip.__bigBisPrepared = nil
@@ -831,6 +860,25 @@ local function showItemTooltip(self, tooltip, itemId, itemLink, owner, settings,
             end
         end
     end
+end
+
+local function showItemTooltip(self, tooltip, itemId, itemLink, owner, settings, prepared)
+    local offer, statBlock, mark = prepared.offer, prepared.statBlock, prepared.mark
+    local live, selection, matches = prepared.live, prepared.selection, prepared.matches
+    local showExpanded, maxRows = prepared.expanded, prepared.maxRows
+    tooltip.__bigBisListState = { itemId = itemId, link = itemLink, owner = owner, acquisition = offer ~= nil,
+        expanded = not not showExpanded, stats = statBlock ~= nil, storageOffer = offer and offer.owned,
+        pending = statBlock and statBlock.pending or {} }
+    local info = primaryInfo(tooltip)
+    local args = info and readable(info.getterArgs)
+    if info and readable(info.getterName) == "GetBagItem" and type(args) == "table" then
+        tooltip.__bigBisListState.bag, tooltip.__bigBisListState.bagSlot = readable(args[1]), readable(args[2])
+    end
+
+    local lines, signature = tooltipPresentation(self, prepared, settings)
+    tooltip.__bigBisListState.signature, tooltip.__bigBisListState.prepared = signature, prepared
+    for _, line in ipairs(lines) do tooltip[line.method](tooltip, unpack(line.values)) end
+    continueItemTooltip(self, tooltip, prepared)
 end
 
 function BigBiSList:AddTooltipInfo(tooltip, tooltipData)

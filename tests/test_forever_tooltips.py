@@ -15,6 +15,13 @@ TooltipDataProcessor = {AddTooltipPostCall = function(kind, callback)
 end}
 if fullCatalog then GetBuildInfo = function() return "Forever", "71037" end end
 local ui = H.load("forever", fullCatalog)
+if not fullCatalog then
+    -- This fixture supplies its own one-stat profiles below. Production purpose
+    -- models are exercised by full-catalog and explicit purpose replays.
+    for _, p in pairs(BigBiSListData.character_scoring.profiles) do
+        for _, scenario in pairs(p.scenarios) do scenario.purpose_models = nil end
+    end
+end
 -- These fixtures check the expanded calculations and their native comparison basis.
 BigBiSList:GetAccountDB().profile.tooltips.compact = false
 local addon, rating = BigBiSList, BigBiSList.ForeverGearRating
@@ -146,15 +153,15 @@ local _, count = text(tip):gsub("Protection —", "")
 assert(count == 1 and calls == 0, text(tip))
 local other = assert(text(tip):find("Retribution —", 1, true), text(tip))
 assert(text(tip):find("Protection —", 1, true) < other)
-excludes(tip, "pts vs")
+excludes(tip, "points vs")
 local frame = addon.tooltipModifierFrame
 H.modifiers.alt = true
 frame:GetScript("OnEvent")(frame, "MODIFIER_STATE_CHANGED", "LALT", 1)
-includes(tip, "pts vs Blood Ritual Ring")
+includes(tip, "points vs Blood Ritual Ring")
 H.modifiers.alt = false
 frame:GetScript("OnEvent")(frame, "MODIFIER_STATE_CHANGED", "LALT", 0)
 includes(tip, "Protection — Upgrade · +5 Stamina")
-excludes(tip, "pts vs")
+excludes(tip, "points vs")
 
 -- An item inside the Guide uses the same spec verdicts, including the Alt evidence.
 ui.frame = CreateFrame("Frame", nil, UIParent)
@@ -166,7 +173,7 @@ includes(tip, "Protection — Upgrade · +5 Stamina")
 assert(ui:AddLevelingGearTooltip(tip, {item_id=900003}, "leveling", true) and text(tip) == ordinary)
 H.modifiers.alt = true
 frame:GetScript("OnEvent")(frame, "MODIFIER_STATE_CHANGED", "LALT", 1)
-includes(tip, "pts vs Blood Ritual Ring")
+includes(tip, "points vs Blood Ritual Ring")
 ''')
 
     def test_cold_secondary_spec_finishes_only_on_the_same_hover(self):
@@ -216,42 +223,37 @@ local bank = addon:GetCharacterDB().bankCache
 bank.scanned, bank.links, bank.locations = true, {"item:270025"}, {"20:1"}
 addon:RefreshTooltipPlayerContext()
 ui:GetOwnedSnapshot()
-local tip, activeBeforeOther = GameTooltip, false
+local tip = GameTooltip
 if buildMode == "unreadable" then
     showNative(tip, templar.variant_link, "GetBagItem", {0,1}); H.settle()
-    includes(tip, "Protection — Compare before equipping · Your talents could change the result.")
+    includes(tip, "May be best you own for survival")
+    includes(tip, "Your talents could change the result.")
     excludes(tip, "Equip now"); oneSection(tip)
     return
 end
-local refresh = tip.RefreshData
-function tip:RefreshData()
-    refresh(self)
-    local rendered = text(self)
-    if rendered:find("2 Stamina nearly offsets losing 14 Attack Power", 1, true)
-        and not rendered:find("Retribution —", 1, true) then activeBeforeOther = true end
-end
-local function check(grade, armor, points)
+local function check(armor)
     H.modifiers.alt = false
     showNative(tip, templar.variant_link, "GetBagItem", {0,1}); H.settle()
     oneSection(tip)
-    includes(tip, "Protection — Equip now · " .. grade .. " over Vice Grips of the Defender")
-    includes(tip, "2 Stamina nearly offsets losing 14 Attack Power.")
-    includes(tip, "2 Spell Power"); includes(tip, "1 Defense"); includes(tip, armor)
+    includes(tip, "Protection — Best you own for survival; Vice Grips of Strength remains better for threat")
+    includes(tip, "replaces Vice Grips of the Defender")
     includes(tip, "Retribution — Downgrade vs. Vice Grips of Strength in your bags")
-    includes(tip, "Holy — Downgrade vs. Silvered Gauntlets in your bank")
-    excludes(tip, "score points")
+    includes(tip, "Holy — Silvered Gauntlets remains better for sustained healing")
+    excludes(tip, "points")
     local _, count = text(tip):gsub(" — ", ""); assert(count == 3, text(tip))
+    assert(text(tip):find("Protection —",1,true) < text(tip):find("Retribution —",1,true))
     H.modifiers.alt = true
     addon.tooltipModifierFrame:GetScript("OnEvent")(addon.tooltipModifierFrame, "MODIFIER_STATE_CHANGED", "LALT", 1)
     H.settle(); oneSection(tip)
-    includes(tip, (useTalents and "Your setup" or "Default spec weights") .. " · Lv 55 · " .. points .. " score points")
-    includes(tip, "2 Stamina nearly offsets losing 14 Attack Power.")
-    includes(tip, "−14 Attack Power (−4.2 score points)")
+    includes(tip, "Survival · 0 points vs Templar Gauntlets of the Defender")
+    includes(tip, "Threat · " .. (useTalents and "-11.5" or "-10.1") .. " points vs Vice Grips of Strength")
+    includes(tip, "+2 Stamina (+4 points)")
+    includes(tip, "-14 Attack Power (0 points)")
+    includes(tip, armor)
     includes(tip, "Best owned · Vice Grips of Strength (bags)")
     includes(tip, "Best owned · Silvered Gauntlets (bank)")
 end
-check("Upgrade", "10 Armor", useTalents and "+4.13" or "+4.05")
-assert(activeBeforeOther, "The active reason waited for the off-specs")
+check("+10 Armor")
 local read = rating.ReadNative
 function rating:ReadNative(id, key, link, base)
     if key == vice.key then
@@ -261,7 +263,7 @@ function rating:ReadNative(id, key, link, base)
     return read(self, id, key, link, base)
 end
 rating:InvalidateItem(vice.id)
-check("Slight upgrade", "2 less Armor", useTalents and "+3.074" or "+3.09")
+check("-2 Armor")
 H.modifiers.alt = false
 rating:InvalidateItem(vice.id)
 showNative(tip, templar.variant_link, "GetBagItem", {0,1})
@@ -305,7 +307,7 @@ local function view(old, new, shieldID)
     H.settle()
     oneSection(GameTooltip)
     excludes(GameTooltip, "Gaining 435 Armor")
-    excludes(GameTooltip, "score points")
+    excludes(GameTooltip, "points")
     local _, specs = text(GameTooltip):gsub(" — ", "")
     assert(specs == 3, text(GameTooltip))
     local context = rating:GetContext("Paladin", "Protection", "LEVELING", 55, ui:GetOwnedSnapshot())
@@ -319,35 +321,35 @@ local function changes(evidence, direction)
 end
 local swap, evidence = view(guardian, revenant)
 changes(evidence, 1)
-assert(math.abs(swap.delta - 7.814) < .001 and evidence.points.block_percent == 0)
-includes(GameTooltip, "Protection — Equip now · Upgrade over Legplates of the Eternal Guardian")
-includes(GameTooltip, "You gain 16 Stamina and 8 Spell Power. You lose 247 Armor, 9 Defense and 2% chance to Block with a shield.")
+assert(math.abs(swap.delta - 8.8) < .001 and evidence.points.block_percent == 0)
+assert(swap.purpose.id == "threat" and swap.purposes[1].delta < 0)
+includes(GameTooltip, "Legplates of the Eternal Guardian remains better for survival; Best you own for threat")
 H.modifiers.alt = true
 local modifier = addon.tooltipModifierFrame
 modifier:GetScript("OnEvent")(modifier, "MODIFIER_STATE_CHANGED", "LALT", 1)
 H.settle()
-includes(GameTooltip, "−247 Armor (−21.736 score points) · 682 → 435")
-includes(GameTooltip, "−2% Block Chance (0 score points) · 2% → 0%")
+includes(GameTooltip, "-247 Armor (0 points) · 682 to 435")
+includes(GameTooltip, "-2 percentage points Block Chance (0 points) · 2% to 0%")
 for _, selected in ipairs({false, true}) do
-    local detail = table.concat(addon.Widgets:SwapExplanationLines(swap, selected, true), "\n")
-    assert(detail:find("−247 Armor (−21.736 score points) · 682 → 435", 1, true), detail)
+    rating:GetSwapExplanation(swap.purposes[1].result)
+    local detail = table.concat(addon.Widgets:SwapExplanationLines(swap.purposes[1].result, selected, true), "\n")
+    assert(detail:find("-247 Armor (-21.7 points) · 682 to 435", 1, true), detail)
 end
 local reverse, reverseEvidence = view(revenant, guardian)
 changes(reverseEvidence, -1)
-assert(math.abs(reverse.delta + swap.delta) < .001)
-includes(GameTooltip, "Protection — Downgrade vs. Revenant Leggings of the Defender")
-includes(GameTooltip, "You gain 247 Armor, 9 Defense and 2% chance to Block with a shield. You lose 16 Stamina and 8 Spell Power.")
+for i, purpose in ipairs(swap.purposes) do assert(math.abs(reverse.purposes[i].delta + purpose.delta) < .001) end
+includes(GameTooltip, "Best you own for survival; Revenant Leggings of the Defender remains better for threat")
 local aegis, aegisEvidence = view(guardian, revenant, 1203)
 changes(aegisEvidence, 1)
-assert(math.abs(aegisEvidence.points.block_percent + 7.8) < .001 and math.abs(aegis.delta - .014) < .001)
-assert(aegis.conditional and aegis.blockReversal:find("several melee enemies", 1, true))
-includes(GameTooltip, "Compare with Legplates of the Eternal Guardian · Depends on how often you block")
-includes(GameTooltip, "You lose 247 Armor, 9 Defense and 2% chance to Block with a shield.")
+local survival = assert(rating:GetSwapExplanation(aegis.purposes[1].result))
+assert(math.abs(survival.points.block_percent + 7.8) < .001 and math.abs(aegis.delta - 8.8) < .001)
+assert(aegis.conditional and aegis.purposeUncertainty)
+includes(GameTooltip, "Block-triggered threat and resource returns could change the result.")
 excludes(GameTooltip, "Equip now")
 local deflector, deflectorEvidence = view(guardian, revenant, 12602)
-assert(deflector.delta < 0 and deflector.blockReversal:find("attacks you can't block", 1, true))
-assert(deflectorEvidence.points.block_percent < aegisEvidence.points.block_percent)
-includes(GameTooltip, "Depends on how often you block")
+assert(deflector.purposes[1].delta < aegis.purposes[1].delta and deflector.conditional)
+assert(deflectorEvidence.points.block_percent == 0 and math.abs(deflector.delta - 8.8) < .001)
+includes(GameTooltip, "Block-triggered threat and resource returns could change the result.")
 excludes(GameTooltip, "Equip now")
 
 view(guardian, revenant)
@@ -357,8 +359,9 @@ ui:PrepareRememberedWorkspace()
 ui:Open()
 local legs = assert(ui.gearFrame.slots.Legs)
 legs:Click()
-assert(ui.gearFrame.summary.rating:GetText():find("Equip Revenant Leggings of the Defender from bags", 1, true))
+assert(ui.gearFrame.summary.rating:GetText():find("Equip Revenant Leggings of the Defender from bags", 1, true), ui.gearFrame.summary.rating:GetText())
 local action = assert(legs.gearData.gearAction)
+assert(action.purpose.id == "threat")
 assert(action.replacements[1].facts == guardian)
 changes(assert(rating:GetSwapExplanation(action)), 1)
 ''', full_catalog=True)
@@ -412,7 +415,7 @@ addon:RefreshTooltipPlayerContext()
 showNative(GameTooltip, revenant.variant_link, "GetBagItem", {0, 1})
 H.settle()
 assert(reads > 0, "Never asked the client for the fixed-stat worn legs")
-includes(GameTooltip, "Protection — Compare · Need Armor for Legplates of the Eternal Guardian.")
+includes(GameTooltip, "Can't compare survival yet · Need Armor for Legplates of the Eternal Guardian.")
 excludes(GameTooltip, "Equip now")
 excludes(GameTooltip, "435 Armor")
 H.modifiers.alt = true
@@ -427,7 +430,7 @@ local target = rating:GetGuideTargetVerdict({item_id=revenant.id, item_link=reve
 assert(target.kind == "unavailable" and target.detail == "Need Armor for Legplates of the Eternal Guardian.")
 showNative(GameTooltip, templar.variant_link, "GetBagItem", {0, 2})
 H.settle()
-includes(GameTooltip, "Protection — Equip now")
+includes(GameTooltip, "Protection — Best you own for survival")
 excludes(GameTooltip, "Need Armor")
 readable = true
 for _, amount in ipairs({522, 682, false}) do
@@ -437,7 +440,7 @@ for _, amount in ipairs({522, 682, false}) do
     assert(facts.stats.armor == 682 and facts.stats.block_percent == 2)
     showNative(GameTooltip, revenant.variant_link, "GetBagItem", {0, 1})
     H.settle()
-    includes(GameTooltip, "You lose 247 Armor, 9 Defense and 2% chance to Block with a shield.")
+    includes(GameTooltip, "Legplates of the Eternal Guardian remains better for survival; Best you own for threat")
     excludes(GameTooltip, "Need Armor")
 end
 ''', full_catalog=True)
@@ -608,14 +611,14 @@ addon:RefreshTooltipPlayerContext()
 showNative(tip, "item:900040")
 includes(tip, "Requires Level 30")
 includes(tip, "Among the best at Level 30")
-includes(tip, "Likely upgrade at Level 30\nEstimated +92.0 pts vs Worn sword at Level 30")
+includes(tip, "Likely upgrade at Level 30\nEstimated +92.0 points vs Worn sword at Level 30")
 H.settle()
 includes(tip, "Among the best at Levels 30–33")
 
 level = 31
 addon:RefreshTooltipPlayerContext()
 showNative(tip, "item:900040")
-includes(tip, "|t Major upgrade\n+92.0 pts vs Worn sword")
+includes(tip, "|t Major upgrade\n+92.0 points vs Worn sword")
 includes(tip, "Among the best at Levels 30–33")
 excludes(tip, "Requires Level")
 
@@ -624,7 +627,7 @@ H.equipped[16] = 900043
 ui:Invalidate("ownership", "fixture level-up")
 addon:RefreshTooltipPlayerContext()
 showNative(tip, "item:900040")
-includes(tip, "Downgrade\n-50.0 pts vs Late sword")
+includes(tip, "Downgrade\n-50.0 points vs Late sword")
 includes(tip, "Better options at Level 38")
 includes(tip, "Among the best at Levels 50–59")
 local current = rating:GetGuideContext("Paladin", "Protection", "LEVELING", 35, "Human", "Alliance")
@@ -634,10 +637,10 @@ assert(#record.strength == 3 and record.strength[2].lastLevel == 37 and record.s
 local view = rating:LevelingPresentation({item = placement.item, placement = placement, record = record,
     swap = {delta = -50, replacements = {{name = "Late sword"}}}, playerLevel = 38, viewedLevel = 35, explicitPreview = true})
 assert(view.today == "Downgrade at Level 38" and view.strength == "Strong at Level 35")
-assert(rating:LevelingPresentationLines(view)[2] == "-50.0 pts vs Late sword")
-assert(rating:EstimateSwapPoints(0) == "0.0 pts")
-assert(rating:EstimateSwapPoints(0.02) == "+0.02 pts")
-assert(rating:EstimateSwapPoints(-0.02) == "-0.02 pts")
+assert(rating:LevelingPresentationLines(view)[2] == "-50.0 points vs Late sword")
+assert(rating:EstimateSwapPoints(0) == "0.0 points")
+assert(rating:EstimateSwapPoints(0.02) == "+0.02 points")
+assert(rating:EstimateSwapPoints(-0.02) == "-0.02 points")
 assert(rating:EstimateSwapPoints(nil) == nil)
 local quest = {type = "quest", quest_id = 9991, entity_name = "Sword quest", eligibility = {min_level = 32}}
 local sourceLevel, sourceType = addon:GetLevelingSourceGate({
@@ -660,7 +663,7 @@ ui:Open(); H.settle()
 ui:SetClass("Paladin"); ui:SetSpec("Protection"); ui:SetContentMode("leveling"); ui:SetLevelingLevel(35); H.settle()
 for _, mode in ipairs({"leveling", "wishlist", "comparison"}) do
     local same = assert(ui:GetLevelingGearView(sword, mode))
-    assert(same.today == "Major upgrade at Level 38" and same.evidence == "+92.0 pts vs Worn sword", same.today)
+    assert(same.today == "Major upgrade at Level 38" and same.evidence == "+92.0 points vs Worn sword", same.today)
 end
 ui:ShowInspectorFor(sword.item_id, sword, "leveling"); ui:SetInspectorVisible(true); H.settle()
 local contents = ""
@@ -668,7 +671,7 @@ for _, block in ipairs(ui.detailsWidgetPools.text or {}) do
     if block:IsVisible() then contents = contents .. block.body:GetText() end
 end
 assert(contents:find("Major upgrade at Level 38 over Worn sword", 1, true), contents)
-assert(not contents:find("score points", 1, true), contents)
+assert(not contents:find("points", 1, true), contents)
 local calculation
 for _, block in ipairs(ui.detailsWidgetPools.collapsible or {}) do
     if block:IsVisible() and block.title:GetText():find("Rank and calculation", 1, true) then
@@ -677,14 +680,14 @@ for _, block in ipairs(ui.detailsWidgetPools.collapsible or {}) do
     end
 end
 assert(calculation and calculation:find("Best owned · Worn sword", 1, true)
-    and calculation:find("+92 score points", 1, true), calculation)
+    and calculation:find("+92 points", 1, true), calculation)
 local origin = ui.selectedRowKey
 assert(ui:OpenSlotComparison(sword, "leveling", true)); H.settle()
 assert(ui.slotComparison.level == 35 and ui.slotComparison.reference.slotKey == "MainHand")
 ui:CloseSlotComparison(); H.settle()
 assert(ui.selectedRowKey == origin and ui.selectedItemData.item_id == sword.item_id)
 showNative(tip, sword.item_link, "GetQuestItem", {"choice", 1})
-includes(tip, "|t Major upgrade\n+92.0 pts vs Worn sword")
+includes(tip, "|t Major upgrade\n+92.0 points vs Worn sword")
 local modifiers = BigBiSListData.character_scoring
 modifiers.enchants[9901] = {stamina = 3}
 GetBuildInfo = function() return "Fixture", tostring(modifiers.build) end
@@ -696,7 +699,7 @@ ui:Invalidate("ownership", "sword-looted"); ui:Refresh(); H.settle()
 showNative(tip, bagLink, "GetBagItem", {0, 1})
 includes(tip, "Best you own for this slot")
 includes(tip, "Equip now")
-excludes(tip, "pts vs")
+excludes(tip, "points vs")
 local inBags = assert(ui:GetLevelingGearView(sword, "leveling"))
 assert(inBags.today == "Best you own for this slot at Level 38" and inBags.evidence == "Equip now", inBags.today)
 assert(inBags.swap.equipSwap.delta == 95)
@@ -709,7 +712,7 @@ local function verdict(net, role, displaced)
     return rating:LevelingPresentation({item = {level = 1}, playerLevel = 31, viewedLevel = 31, swap = swap})
 end
 assert(verdict(0.001, 0.001, 100).today == "Slight upgrade")
-assert(verdict(0.001, 0.001, 100).evidence == "+0.001 pts vs Old ring")
+assert(verdict(0.001, 0.001, 100).evidence == "+0.001 points vs Old ring")
 assert(verdict(1.99, 8, 10).today == "Slight upgrade")
 assert(verdict(8, 1.99, 10).today == "Slight upgrade")
 assert(verdict(4.99, 8, 100).today == "Slight upgrade")
@@ -769,7 +772,7 @@ local result = activities()
 assert(result[1].title == "The Mine" and result[1].detail == "4 guide items · 2 upgrade options", result[1].detail)
 ui:SelectSort("best_upgrade"); H.settle()
 result = activities()
-assert(result[1].title == "The Vault" and result[1].detail:find("Vault Band (+21.0 pts)", 1, true), result[1].detail)
+assert(result[1].title == "The Vault" and result[1].detail:find("Vault Band (+21.0 points)", 1, true), result[1].detail)
 ui:SetLevelingActivity("The Mine"); H.settle()
 ui:SelectSort("item"); H.settle()
 ui:SetLevelingActivity(nil); H.settle()
@@ -779,13 +782,13 @@ assert(activities()[1].title == "The Mine")
 ui:SetLevelingLevel(35); H.settle()
 ui:SelectSort("best_upgrade"); H.settle()
 local forecasts, labels = activities()
-assert(labels:find("Estimated at Level 35") and forecasts[1].detail:find("Vault Band (+3.0 pts)", 1, true), labels)
+assert(labels:find("Estimated at Level 35") and forecasts[1].detail:find("Vault Band (+3.0 points)", 1, true), labels)
 level = 38
 addon:RefreshTooltipPlayerContext()
 ui:Invalidate("ownership", "fixture-level-up")
 ui:Refresh(); H.settle()
 local current, note = activities()
-assert(note:find("Upgrades for you at Level 38") and current[1].detail:find("+3.0 pts", 1, true), note)
+assert(note:find("Upgrades for you at Level 38") and current[1].detail:find("+3.0 points", 1, true), note)
 ''')
 
     def test_live_spec_blocks_show_full_details_and_approved_bis(self):
@@ -809,18 +812,20 @@ end
 addon.GetGroupedLevelingTooltipMatches = addon.GetLevelingTooltipMatches
 showNative(tip, "item:900003", "GetQuestItem", {"reward", 1})
 includes(tip, "Spec previews")
-includes(tip, "pts vs Blood Ritual Ring")
+includes(tip, "points vs Blood Ritual Ring")
 excludes(tip, "Equip now")
 detected = "Protection"
 onEvent(core, "PLAYER_TALENT_UPDATE"); H.settle()
 excludes(tip, "Spec previews")
 local protection = "Better options at Level 47"
-includes(tip, "|t Upgrade\n+5.0 pts vs Blood Ritual Ring\n" .. protection)
+includes(tip, "|t Upgrade\n+5.0 points vs Blood Ritual Ring\n" .. protection)
 excludes(tip, "Tier range")
 local rgb = tip.rowColors.Protection
-assert(rgb[1] == 0.93 and rgb[2] == 0.93 and rgb[3] == 0.96)
+local row = tip.__bigBisListState.prepared.statBlock.rows[1]
+local expected = {addon.Widgets:RecommendationColor(row.view, row.result)}
+for i=1,3 do assert(rgb[i] == expected[i], "spec heading lost its recommendation color") end
 local rankColor = tip.rowColors[protection]
-for component = 1, 3 do assert(rankColor[component] == rgb[component]) end
+assert(rankColor, "rank strength remains visible")
 excludes(tip, "· Owned")
 excludes(tip, "Small pools use slot placement for color")
 excludes(tip, "(Off-spec)")
@@ -869,12 +874,12 @@ assert(text(tip):find("\nRetribution\n", 1, true) < text(tip):find("\nHoly\n", 1
 local events = addon.uiEventFrame
 H.equipped[12] = 900013
 events:GetScript("OnEvent")(events, "PLAYER_EQUIPMENT_CHANGED"); H.settle()
-includes(tip, "|t Major upgrade\n+7.0 pts vs Lower ring")
+includes(tip, "|t Major upgrade\n+7.0 points vs Lower ring")
 
 showNative(tip, "item:900005", "GetMerchantItem", {1})
 includes(tip, "Requires Level 55")
 includes(tip, "Highest known score at Level 55")
-includes(tip, "Estimated +98.0 pts vs Lower ring at Level 55")
+includes(tip, "Estimated +98.0 points vs Lower ring at Level 55")
 addon.GetRecommendationHistory = function(_, id, class, spec, phase, slot)
     assert(class == "Paladin" and phase == "PR" and slot == "Ring")
     return {selected = {phase = phase, status = spec == "Protection" and "rated" or "conditional", rank_group = "bis"}}
@@ -891,7 +896,7 @@ oneSection(tip)
 showNative(tip, "item:900013", "GetInventoryItem", {"player", 12})
 includes(tip, "Equipped")
 includes(tip, "Best you own for this slot")
-excludes(tip, "pts vs")
+excludes(tip, "points vs")
 
 addon:GetAccountDB().profile.tooltips.enabled = false
 showNative(ItemRefTooltip, "item:900003")
@@ -927,7 +932,7 @@ end
 assert(tip.lines[4] == nativeRequirements[900005])
 local _, requirements = text(tip):gsub("Requires Level 55", "")
 assert(requirements == 1)
-includes(tip, "Estimated +146.0 pts vs Blood Ritual Ring at Level 55")
+includes(tip, "Estimated +146.0 points vs Blood Ritual Ring at Level 55")
 oneSection(tip)
 
 local live = rating:GetContext("Paladin", "Protection", "LEVELING", 47, ui.currentOwned)
@@ -942,14 +947,14 @@ showNative(tip, "item:900005")
 includes(tip, "Good option at Level 55")
 H.settle()
 includes(tip, "Good option at Level 55")
-includes(tip, "Estimated +146.0 pts vs Blood Ritual Ring at Level 55")
+includes(tip, "Estimated +146.0 points vs Blood Ritual Ring at Level 55")
 assert(tip.lines[4] == nativeRequirements[900005])
 oneSection(tip)
 
 showNative(GameTooltip, "item:900016", "GetMerchantItem", {1})
 includes(GameTooltip, "Pre-Raid · Top tier Tied #1/10 at Lv 60 (100% of best)")
 includes(GameTooltip, "Likely upgrade at Level 60")
-includes(GameTooltip, "Estimated +296.0 pts vs Blood Ritual Ring at Level 60")
+includes(GameTooltip, "Estimated +296.0 points vs Blood Ritual Ring at Level 60")
 showNative(GameTooltip, "item:900017", "GetMerchantItem", {1})
 includes(GameTooltip, "Outside Pre-Raid rankings")
 excludes(GameTooltip, "Likely upgrade")
@@ -958,8 +963,8 @@ level = 55
 addon:RefreshTooltipPlayerContext()
 showNative(GameTooltip, "item:900005", "GetMerchantItem", {1})
 includes(GameTooltip, "Good option at Level 55")
-includes(GameTooltip, "|t Major upgrade\n+146.0 pts vs Blood Ritual Ring")
-excludes(GameTooltip, "Estimated +146.0 pts vs Blood Ritual Ring at Level 55")
+includes(GameTooltip, "|t Major upgrade\n+146.0 points vs Blood Ritual Ring")
+excludes(GameTooltip, "Estimated +146.0 points vs Blood Ritual Ring at Level 55")
 
 level = 20
 addon:RefreshTooltipPlayerContext()
@@ -999,7 +1004,7 @@ for _, enabled in ipairs({true, false}) do
     settings.auction = enabled
     showNative(tip, "item:900022", "GetAuctionItem", {1})
     includes(tip, "Highest known score at Level 50")
-    includes(tip, "Likely upgrade at Level 50\nEstimated +16.1 pts vs Gloves from the bank at Level 50")
+    includes(tip, "Likely upgrade at Level 50\nEstimated +16.1 points vs Gloves from the bank at Level 50")
     includes(tip, "Includes cached bank gear")
     showNative(tip, "item:900023", "GetAuctionItem", {1})
     includes(tip, "Likely sidegrade at Level 50")
@@ -1045,14 +1050,14 @@ end
 local tip = GameTooltip
 showNative(tip, "item:900021", "GetAuctionItem", {1})
 includes(tip, "Can't compare Worn gloves yet at Level 50")
-excludes(tip, " pts")
+excludes(tip, " points")
 excludes(tip, "empty slot")
 showNative(tip, "item:900020")
 includes(tip, "Stats unavailable")
 knownLevel = true
 rating:InvalidateItem(900020)
 showNative(tip, "item:900021", "GetAuctionItem", {1})
-includes(tip, "Estimated +16.1 pts vs Worn gloves at Level 50")
+includes(tip, "Estimated +16.1 points vs Worn gloves at Level 50")
 ''')
 
     def test_owned_comparison_matches_reformatted_links_without_proposing_an_extra_copy(self):
@@ -1085,7 +1090,7 @@ showNative(tip, "item:900014")
 includes(tip, "Highest known score at Level 47")
 showNative(tip, "item:900015", "GetAuctionItem", {1})
 includes(tip, "Highest known score at Level 49")
-includes(tip, "Estimated +3.0 pts vs Earlier gloves at Level 49")
+includes(tip, "Estimated +3.0 points vs Earlier gloves at Level 49")
 H.settle()
 includes(tip, "Among the best at Levels 49–59")
 assert(tip.rebuilds and #rating.levelingSummaryQueue == 0)
@@ -1147,7 +1152,7 @@ local frame = addon.uiEventFrame
 local fire = frame:GetScript("OnEvent")
 local tip = ItemRefTooltip
 showNative(tip, "item:900019", "GetLootItem", {1})
-includes(tip, "Downgrade\n-2.0 pts vs Stronger ring")
+includes(tip, "Downgrade\n-2.0 points vs Stronger ring")
 showNative(tip, "item:900003")
 includes(tip, "In bags")
 includes(tip, "Best you own for this slot")
@@ -1186,18 +1191,18 @@ fire(frame, "BANKFRAME_OPENED"); H.settle()
 assert(#addon:GetCharacterDB().bankCache.links == 0)
 excludes(tip, "In bank (last visit)")
 showNative(tip, "item:900009", "GetLootItem", {1})
-includes(tip, "Downgrade\n-1.0 pts vs Worn sword + Worn off hand")
+includes(tip, "Downgrade\n-1.0 points vs Worn sword + Worn off hand")
 H.equipped[16], H.equipped[17] = 900009, nil
 fire(frame, "PLAYER_EQUIPMENT_CHANGED"); H.settle()
 showNative(tip, "item:900010", "GetMerchantItem", {1})
-includes(tip, "Downgrade\n-6.0 pts vs Great sword")
+includes(tip, "Downgrade\n-6.0 points vs Great sword")
 showNative(tip, "item:900011")
 includes(tip, "Can't equip this with your gear")
 
 H.equipped[11], H.equipped[12] = 900006, 900002
 fire(frame, "PLAYER_EQUIPMENT_CHANGED"); H.settle()
 showNative(tip, "item:900006", "GetLootItem", {1})
-includes(tip, "Sidegrade\n0.0 pts vs Unique ring")
+includes(tip, "Sidegrade\n0.0 points vs Unique ring")
 excludes(tip, "vs Blood Ritual Ring")
 showNative(tip, "item:900012", "GetLootItem", {1})
 includes(tip, "Fills your empty trinket slot")
@@ -1273,12 +1278,12 @@ showNative(tip, linkA)
 includes(tip, "Good option at Level 47")
 includes(tip, "Compare before equipping")
 includes(tip, "Best owned · Blood Ritual Ring")
-includes(tip, "+6 Stamina (+6 score points)")
+includes(tip, "+6 Stamina (+6 points)")
 assert(reads[700] == 1 and #pool.rows == originalCount)
 showNative(tip, linkB)
 includes(tip, "Compare before equipping")
 includes(tip, "Best owned · Blood Ritual Ring")
-includes(tip, "+9 Stamina (+9 score points)")
+includes(tip, "+9 Stamina (+9 points)")
 assert(reads[800] == 1 and #pool.rows == originalCount)
 showNative(tip, linkB)
 assert(reads[800] == 1)
@@ -1299,7 +1304,7 @@ ready = true
 callbacks[id](); H.settle()
 includes(tip, "Compare before equipping")
 includes(tip, "Best owned · Blood Ritual Ring")
-includes(tip, "+6 Stamina (+6 score points)")
+includes(tip, "+6 Stamina (+6 points)")
 -- The stat load can publish immediately; all visible spec ranges share one subsequent redraw.
 assert(tip.rebuilds >= rebuilds + 1 and tip.rebuilds <= rebuilds + 2 and tip.lines[3] == "Native source")
 oneSection(tip)

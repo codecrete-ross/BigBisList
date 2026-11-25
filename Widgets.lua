@@ -57,6 +57,25 @@ function Widgets:GearAdviceColor(tone)
     return 0.83, 0.85, 0.88
 end
 
+function Widgets:RecommendationColor(view, result, tone)
+    tone = tone or view and view.tone
+    if tone == "loss" or tone == "uncertain" then return self:GearAdviceColor(tone) end
+    local grade = view and view.grade
+    local tier = result and result.placement and result.placement.tier
+    if grade and grade > 0 then return self:GetRankColor(grade) end
+    if tier then return self:GetRankColor(tier.quality) end
+    return self:GearAdviceColor(tone)
+end
+
+function Widgets:GearAdviceSignature(view)
+    if not view then return "" end
+    local fields = {}
+    for _, key in ipairs({"today", "action", "evidence", "strength", "range", "requirement", "acquisition", "comparisonDetail", "tone", "grade"}) do
+        fields[#fields + 1] = tostring(view[key] or "")
+    end
+    return table.concat(fields, "\031")
+end
+
 function Widgets:GearIconText(key, text)
     local index = ICON_INDEX[key]
     if not index or not text then return text end
@@ -65,9 +84,9 @@ function Widgets:GearIconText(key, text)
         x, x + 32, y, y + 32, text)
 end
 
-function Widgets:GearAdviceText(view)
+function Widgets:GearAdviceText(view, summary)
     local icon = view.tone == "gain" and "upgradeArrow" or view.tone == "future" and "clock"
-    return self:GearIconText(icon, view.today)
+    return self:GearIconText(icon, summary or view.today)
 end
 
 local gearStats = {
@@ -166,13 +185,14 @@ local function mechanicReason(explanation, delta)
 end
 
 local function numberText(amount, signed)
-    if math.abs(amount) < 0.001 and amount ~= 0 then return (amount < 0 and "−" or signed and "+" or "") .. "<0.001" end
-    local text = string.format("%.3f", math.abs(amount)):gsub("0+$", ""):gsub("%.$", "")
-    return (amount < 0 and "−" or signed and amount > 0 and "+" or "") .. text
+    if math.abs(amount) < 0.05 and amount ~= 0 then return (amount < 0 and "-" or signed and "+" or "") .. "<0.1" end
+    local text = string.format("%.1f", math.abs(amount)):gsub("0+$", ""):gsub("%.$", "")
+    return (amount < 0 and "-" or signed and amount > 0 and "+" or "") .. text
 end
 
 local function statAmount(change, signed)
-    local pct = (change.stat:find("_percent$", 1) or change.stat == "expertise") and "%" or ""
+    local pct = (change.stat:find("_percent$", 1) or change.stat == "expertise")
+        and (math.abs(change.amount) == 1 and " percentage point" or " percentage points") or ""
     return numberText(signed and change.amount or math.abs(change.amount), signed) .. pct .. " " .. swapStatName(change.stat, 1)
 end
 
@@ -213,6 +233,7 @@ end
 
 function Widgets:SwapDecisionSummary(item, swap)
     local result = swap and (swap.forecast or swap)
+    if result and result.purposes and #result.purposes > 1 then return end
     if result and result.status == "best_owned" then
         if result.conditional and not result.equippedComparison then return self:DecisionReason(item, result) end
         result = result.equipSwap or result.equippedComparison
@@ -319,6 +340,13 @@ function Widgets:EquippedAdvice(data, view, spec, player)
         today = placement and placement.rank and ("Guide preview for " .. spec)
             or (placement and rating:Label(placement, "compact")) or "Gear comparison unavailable"
     end
+    local purposeAdvice = rating:PurposeAdvice(swap)
+    if purposeAdvice then
+        local equip = action and action.purpose and (today .. " for " .. action.purpose.label:lower())
+        today, compact, why = purposeAdvice, swap.purpose and swap.purpose.label or "Compare", nil
+        if equip then today, compact = today .. "; " .. equip, action.purpose.label .. " upgrade" end
+        view.purposeAdvice = true
+    end
     view.today, view.action, view.tileAction, view.comparisonDetail = today, today, compact, why
     if swap and placement and player and placement.level and player.level ~= placement.level then
         view.personalScope = "Owned comparison at level " .. player.level .. "."
@@ -382,14 +410,14 @@ function Widgets:DecisionReason(item, swap)
         local more = win and swapStatName(win.stat, 2)
         local less = lose and swapStatName(lose.stat, 2)
         local gainText = win and ("+" .. swapStatName(win.stat, 3))
-        local lossText = lose and ("−" .. swapStatName(lose.stat, 3))
+        local lossText = lose and ("-" .. swapStatName(lose.stat, 3))
         if extra then
             if result.delta > 0 then
                 more = more .. " and " .. swapStatName(gains[2].stat, 2)
                 gainText = gainText .. " +" .. swapStatName(gains[2].stat, 3)
             else
                 less = less .. " and " .. swapStatName(losses[2].stat, 2)
-                lossText = lossText .. " −" .. swapStatName(losses[2].stat, 3)
+                lossText = lossText .. " -" .. swapStatName(losses[2].stat, 3)
             end
         end
         if more and less then return "More " .. more .. ", less " .. less, gainText .. " / " .. lossText end
@@ -405,6 +433,7 @@ function Widgets:SwapAdvice(item, view)
     local result = swap and (swap.forecast or swap)
     local actual = result and (result.equipSwap or result)
     local verdict = view.today or view.strength
+    if view.purposeAdvice then return verdict, view.comparisonDetail end
     if not actual or view.utility then return verdict, view.comparisonDetail end
     local reference = {}
     for _, old in ipairs(actual.replacements or {}) do reference[#reference + 1] = old.name end
@@ -421,6 +450,24 @@ end
 
 function Widgets:SwapExplanationLines(swap, selected, detail)
     local result = swap and (swap.forecast or swap)
+    if result and result.purposes and #result.purposes > 1 then
+        local lines, primary = {}, nil
+        for _, evaluation in ipairs(result.purposes) do
+            local names = {}
+            for _, item in ipairs(evaluation.baseline or {}) do names[#names + 1] = item.name end
+            local points = evaluation.delta and (numberText(evaluation.delta, true) .. " points") or "Stats unavailable"
+            lines[#lines + 1] = evaluation.label .. " · " .. points
+                .. (#names > 0 and (" vs " .. table.concat(names, " + ")) or "")
+            if result.purpose and evaluation.id == result.purpose.id then primary = evaluation end
+        end
+        if detail and primary then
+            if primary.reason then lines[#lines + 1] = primary.reason end
+            for _, line in ipairs(self:SwapExplanationLines(primary.result, selected, detail) or {}) do
+                lines[#lines + 1] = line
+            end
+        end
+        return lines
+    end
     if result and result.status == "best_owned" then result = result.equipSwap or result.equippedComparison end
     if not result or result.delta == nil or not result.replacements then return end
     local trace = result.comparisonTrace
@@ -435,10 +482,10 @@ function Widgets:SwapExplanationLines(swap, selected, detail)
     local basis = rating:GetSwapBasisLabel(result.basis)
     lines[1] = reference .. " · " .. (names[1] and table.concat(names, " + ") or "Empty slot")
     local level = trace and (" · Lv " .. trace.context.level) or ""
-    lines[2] = basis .. level .. " · " .. numberText(result.delta, true) .. " score points"
+    lines[2] = basis .. level .. " · " .. numberText(result.delta, true) .. " points"
     local reversal, why = rating:WeightReversalReason(result)
     if reversal then
-        lines[#lines + 1] = reversal .. " · " .. numberText(result.weightReversal, true) .. " score points"
+        lines[#lines + 1] = reversal .. " · " .. numberText(result.weightReversal, true) .. " points"
         if why then lines[#lines + 1] = why end
     end
     if detail then
@@ -448,7 +495,9 @@ function Widgets:SwapExplanationLines(swap, selected, detail)
                 if effect == change.name .. (change.gained and " gained" or " lost") then shown = true; break end
             end
             if not shown then
-                lines[#lines + 1] = effect:gsub(" %(([+-][%d.]+)%)$", " (%1 score points)")
+                lines[#lines + 1] = effect:gsub(" %(([+-][%d.]+)%)$", function(value)
+                    return " (" .. numberText(tonumber(value), true) .. " points)"
+                end)
             end
         end
     end
@@ -472,11 +521,11 @@ function Widgets:SwapExplanationLines(swap, selected, detail)
                 lines[#lines + 1] = stat
                 stat = swapStatName(change.stat, 1) .. " contribution"
             end
-            local line = change.scored and (stat .. " (" .. numberText(points, true) .. " score points)") or stat
+            local line = change.scored and (stat .. " (" .. numberText(points, true) .. " points)") or stat
             if amount ~= 0 and evidence.before then
                 local before, after = evidence.before[change.stat] or 0, evidence.after[change.stat] or 0
                 local unit = (change.stat:find("_percent$") or change.stat == "expertise") and "%" or ""
-                line = line .. " · " .. numberText(before) .. unit .. " → " .. numberText(after) .. unit
+                line = line .. " · " .. numberText(before) .. unit .. " to " .. numberText(after) .. unit
             end
             lines[#lines + 1] = line
         end
@@ -508,7 +557,7 @@ function Widgets:AddGearAdviceLines(tooltip, service, view, spec, summary)
     for _, line in ipairs(service:LevelingPresentationLines(view, true)) do
         local r, g, b = 0.83, 0.85, 0.88
         if line == verdict then
-            r, g, b = self:GearAdviceColor(view.tone)
+            r, g, b = self:RecommendationColor(view)
             if spec then line = spec .. " — " .. line end
         elseif line == view.strength then
             if view.grade and view.grade > 0 then r, g, b = self:GetRankColor(view.grade)

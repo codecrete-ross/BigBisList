@@ -794,7 +794,9 @@ local function opportunityCache(context, missing)
         or owned.bagsIncomplete or owned.inventoryIncomplete or next(context.pending or {})
         or not rating.inventory or context.equipmentFacts ~= rating.inventory.equipment
         or next(context.unresolvedCopies or {}) then return end
-    if context.savedOpportunities and context.savedRevision == catalog.observedVersion then return context.savedOpportunities end
+    local defense = addon.UI and addon.UI.GetDefenseSignature and addon.UI:GetDefenseSignature() or ""
+    if context.savedOpportunities and context.savedRevision == catalog.observedVersion
+        and context.savedDefense == defense then return context.savedOpportunities end
     -- An exact roll or enchant can change the baseline even when its item ID stays the same.
     local liveFacts = {}
     for _, copy in ipairs(context.ownedCopies or {}) do
@@ -810,6 +812,7 @@ local function opportunityCache(context, missing)
     end
     table.sort(liveFacts)
     context.savedRevision = catalog.observedVersion
+    context.savedDefense = defense
     local talents = {}
     for id, rank in pairs(context.activeBuild and context.activeBuild.ranks or {}) do
         talents[#talents + 1] = tostring(id) .. "=" .. tostring(rank)
@@ -818,14 +821,14 @@ local function opportunityCache(context, missing)
     local _, build
     if GetBuildInfo then _, build = GetBuildInfo() end
     local generation = BigBiSListData.guide_index and BigBiSListData.guide_index.generation or source.guide_signature
-    local signature = table.concat({generation, tostring(build or ""), context.class, context.spec,
+    local signature = table.concat({generation, "forever-purposes-1", tostring(build or ""), context.class, context.spec,
         context.race or "", context.faction or "", context.phase, context.phaseIndex, context.level,
-        context.activeBuild and "active" or "reference", table.concat(talents, ","), rating:GetGearSnapshotKey(owned),
+        context.activeBuild and "active" or "reference", table.concat(talents, ","), defense, rating:GetGearSnapshotKey(owned),
         table.concat(liveFacts, "\030")}, "\029")
     local db = addon:GetCharacterDB()
     local saved = db.guideComparisons
-    if type(saved) ~= "table" or saved.version ~= 3 or type(saved.sets) ~= "table" then
-        saved = {version = 3, sets = {}}
+    if type(saved) ~= "table" or saved.version ~= 4 or type(saved.sets) ~= "table" then
+        saved = {version = 4, sets = {}}
         db.guideComparisons = saved
     end
     for _, entry in ipairs(saved.sets) do
@@ -856,12 +859,21 @@ end
 
 local function restoreSwap(context, value, item)
     if not value or type(value.slots) ~= "table" then return end
+    local root = context
+    if value.purpose then
+        local found
+        for _, purpose in ipairs(rating:GetPurposeContexts(context)) do
+            if purpose.purpose.id == value.purpose then found = purpose; break end
+        end
+        if not found then return end
+        context = found
+    end
     local definition
     for _, def in ipairs(addon:GetEquipmentSlotDefinitions()) do if def.key == value.physical then definition = def; break end end
     if not definition then return end
     local result = {definition = definition, slot = value.slot, delta = value.delta, basis = value.basis,
         roleDelta = value.roleDelta, roleDisplaced = value.roleDisplaced, status = value.status, bank = value.bank,
-        weaponSetup = value.weaponSetup}
+        weaponSetup = value.weaponSetup, purpose = context.purpose, purposeTradeoff = value.purposeTradeoff}
     local function restorePieces(entries)
         local pieces = {}
         for _, entry in ipairs(entries) do
@@ -893,8 +905,25 @@ local function restoreSwap(context, value, item)
         before[slot[1]], after[slot[1]] = old, new
     end
     result.gear = after
+    local definitions = {}
+    for _, slot in ipairs(value.slots) do
+        for _, candidate in ipairs(addon:GetEquipmentSlotDefinitions()) do
+            if candidate.key == slot[1] then definitions[#definitions + 1] = candidate; break end
+        end
+    end
     result.comparisonTrace = {context = context, before = before, after = after,
-        reference = result.incoming and "equipped" or "owned"}
+        definitions = definitions, reference = result.incoming and "equipped" or "owned"}
+    if value.purposes then
+        result.purposes = {}
+        for _, entry in ipairs(value.purposes) do
+            local swap = restoreSwap(root, entry.swap, item)
+            local baseline = restorePieces(entry.baseline)
+            if not swap or not baseline then return end
+            result.purposes[#result.purposes + 1] = {id = entry.id, label = entry.label, delta = swap.delta,
+                relation = entry.relation, confidence = entry.confidence, reason = entry.reason,
+                baseline = baseline, replacements = swap.replacements, result = swap}
+        end
+    end
     return result
 end
 
@@ -923,10 +952,21 @@ local function saveSwap(result, definitions)
         local before, after = trace.before[physical], trace.after[physical]
         if not incoming or before ~= after then slots[#slots + 1] = {physical, slotCopy(before), slotCopy(after)} end
     end
+    local purposes
+    if result.purposes then
+        purposes = {}
+        for _, entry in ipairs(result.purposes) do
+            local swap, baseline = saveSwap(entry.result, definitions), savePieces(entry.baseline)
+            if not swap or not baseline then return end
+            purposes[#purposes + 1] = {id = entry.id, label = entry.label, relation = entry.relation,
+                confidence = entry.confidence, reason = entry.reason, baseline = baseline, swap = swap}
+        end
+    end
     return {physical = result.definition.key, slot = result.slot, delta = result.delta,
         roleDelta = result.roleDelta, roleDisplaced = result.roleDisplaced, basis = result.basis,
         status = result.status, bank = result.bank, weaponSetup = result.weaponSetup,
-        displaced = displaced, incoming = incoming, slots = slots}
+        displaced = displaced, incoming = incoming, slots = slots, purpose = result.purpose and result.purpose.id,
+        purposes = purposes, purposeTradeoff = result.purposeTradeoff}
 end
 
 function rating:RestoreSavedGearAction(context, value)

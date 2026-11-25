@@ -33,7 +33,8 @@ def marginal_points(amount: float, bonus: float, curve: list) -> float:
     return total
 
 
-def hit_points(stats: dict, curves: list, level: int, talents: dict | None = None) -> float:
+def hit_points(stats: dict, curves: list, level: int, talents: dict | None = None,
+               enemy_delta: int | None = None) -> float:
     talents = talents or {}
     total = 0.0
     for curve in curves:
@@ -49,7 +50,12 @@ def hit_points(stats: dict, curves: list, level: int, talents: dict | None = Non
         for cap, share in curve["segments"]:
             # Leveling references fight same-level outdoor enemies. Pre-Raid
             # uses the documented level-63 target with fully trained skills.
-            boundary = cap if level == 60 else (4 if channel == "spell" else 5) + max(0, cap - (17 if channel == "spell" else 8))
+            boundary = cap
+            if level < 60 or enemy_delta is not None:
+                delta = enemy_delta or 0
+                base = (17 if channel == "spell" else 8) if delta >= 3 else (
+                    4 + delta if channel == "spell" else 5 + delta * .5)
+                boundary = base + max(0, cap - (17 if channel == "spell" else 8))
             total += (max(0, min(amount + bonus, boundary) - previous)
                       - max(0, min(bonus, boundary) - previous)) * share
             previous = boundary

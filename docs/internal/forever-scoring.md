@@ -1,10 +1,69 @@
 # Character-aware gear scoring for WoW Forever
 
-The Forever scoring audit covers 28 specializations in Leveling and Pre-Raid.
-Leveling uses one overall BiS ranking for outdoor play and dungeons, based on
-the reviewed level-matched reference weights. Pre-Raid uses level-60 weights
-for first-tier boss combat. Each approval covers the documented gear comparison.
-Encounter-dependent effects have separate review requirements.
+The Forever review covers 28 specializations across four leveling bands and
+Pre-Raid (140 contexts). Personal comparisons use independently optimized owned
+loadouts for each supported purpose. Catalog ranks remain reference rankings;
+they are not a promise that an item improves the player's outfit.
+
+## November 24 purpose and stability revision
+
+`data/canonical/forever/purpose_review.json` records the 140-context source review,
+activity, units, coefficient provenance, assumptions, and limitations. The existing
+numerical approval fixtures remain the evidence for the original coefficients.
+The new projections do not constitute 140 new combat simulations or independent
+validation of published simulator ratios. Guides establish purposes and priorities;
+they do not establish numerical ratios. Sources with WoWSims ancestry count as one
+model family.
+
+Tanks compare physical survival and threat separately. Healing compares sustained
+healing and throughput. Damage comparisons exclude the editorial survival budget;
+short-fight alternatives exist only where a reviewed numerical alternative already
+exists. Healing purposes exclude direct offensive and survival points. Leveling
+throughput projects healing statistics and supported conversions without giving
+mana recovery direct output credit. The level-60 throughput reference retains its
+published short-fight mana coefficients.
+
+Each purpose finds its own best legal outfit from equipped items, bags, and recorded
+bank contents. Paired slots, exact suffix/enchant identities, unique restrictions,
+and weapon/shield compatibility still apply. An explicit equipped-slot comparison
+keeps that selected baseline. The result contains ordered evaluations, baseline
+identities, replacements, delta, verdict, confidence, and reasons; Guide membership,
+My Gear, native/expanded tooltips, bag marks, and quest choices consume that result.
+Points from different purposes are never compared to choose a quest reward.
+
+Leveling tank purposes use a fully trained enemy two levels higher: 6% physical
+and spell miss and 6% dodge/parry reduction. Ordinary damage leveling retains its
+equal-level reference. Pre-Raid keeps the documented level-63 attack table. These
+references assume zero spell resistance; target resistance and weapon skill can
+change hit value. The level-60 shield-tank Defense reference is 440 against a
+level-63 boss, with full base skill and no additional critical-strike reduction.
+An available live Defense skill replaces the assumed base. A swap crossing below
+that reference is conditional and cannot receive unconditional equip advice.
+Defense keeps its avoidance value beyond the reference; leveling never inherits
+440 as a universal target.
+
+The survival model is a physical-damage budget, not effective health or a combat
+simulation. Its retained Agility coefficient mixes offense and avoidance, and it
+does not independently calibrate Strength-to-block. Threat cannot promise a
+multi-target winner from a single-target benchmark. Unknown procs, resistances,
+weapon-speed changes, and unsupported effects retain qualifications. No new AoE,
+magic-survival, or encounter profile has been fabricated to fill a matrix.
+
+The exact boots regression uses Shieldplate Sabatons (12021: 390 Armor, 15 Stamina,
+12 Strength, 9 Spirit) and Revenant Boots (10131, Defender bonus 12754: 330 Armor,
+12 Stamina, 4 Defense, 6 Spell Power). The current level-56 estimate favors the
+Sabatons in both projections; the documented level-60 threat benchmark favors
+Defender while survival favors Sabatons. That is evidence of model sensitivity,
+not proof of a universal in-game winner. The tooltip exposes the purpose and
+reference assumptions instead of claiming that six Spell Power always wins.
+
+Runtime regression replays cover failed worker cleanup, stale completion,
+synchronous metadata callbacks with missing stats, bounded delayed retries,
+unchanged warm hovers, and item-row reuse. Data callbacks compare observed facts
+before invalidation. Three delayed retries follow the initial request; exhausted
+items wait for relevant data/inventory events or explicit refresh. Comparison-cache
+version 4 invalidates derived advice without resetting settings or bank records.
+Live acceptance remains pending for the final generated artifact.
 
 ## November 22 calibration for client 1.60.1.71037
 
@@ -33,10 +92,8 @@ primary Hit model where the published outfit is already capped.
 Damage profiles use the published marginal ratios in the addon's reference
 units. Tanks retain the reviewed survival budget with physical and spell threat
 ratios calibrated to weapon DPS. Healers use the sustainable formula and also
-evaluate the published short-fight weights. A change of winner under the recorded
-alternative qualifies the personal swap. Tanks also evaluate SixtySim's threat
-reference separately from their survival budget. A survival-versus-threat reversal
-qualifies the swap. The default weights include the explicit
+evaluate the published short-fight weights. Each supported alternative has an independent owned baseline. A purpose
+tradeoff is reported directly; uncertain effects still qualify the swap. The default weights include the explicit
 representative talents. Personal scoring inverts that reference pipeline on
 the coefficients, then applies the verified active ranks to the gear. This
 preserves scaling before conversion and removes a weapon talent when its shield
@@ -65,7 +122,7 @@ Hit is a marginal loadout calculation. Physical specials and shots use the
 27%. The ordinary reference fights from behind for damage and from the front
 for tanks. Expertise is capped at 6.5% behind. The tank reference counts both
 dodge and parry until 6.5%, then retains half the value against parry through
-14%. The same-level leveling reference caps Expertise at 5%.
+14%. The ordinary same-level leveling reference caps Expertise at 5%; tank purposes use the +2-level reference above.
 Split physical, spell and off-hand channels preserve different caps and passive
 talent bonuses. Gear scores exclude the flat value of a talent already present
 without gear. The leveling reference uses equal-level enemies with 5% physical
@@ -230,14 +287,15 @@ these items. The source reviews retain the reward and eligibility evidence
 separately from the equipment stats. The planner also checks the immediate
 prerequisite before suggesting pickup.
 
-The Protection Paladin leveling reference retains the tank survivability
+The historical combined Protection Paladin catalog reference retains the tank survivability
 weights and credits Intellect at 0.55, mana per five seconds at 1.6, shield
 block value at 0.9, and general spell power, spell damage, and Holy-only
 damage at 1.1 per point. Spell and block value weights follow the existing
 pre-raid Protection profile. The mana weights reuse existing caster and healer
-reference coefficients. The resulting leveling weights balance mitigation,
-threat, and recovery. Talent ranks and associated mana refunds still need
-their own model.
+reference coefficients. This combined catalog reference mixed mitigation,
+threat, and recovery. Personal comparisons now use the separate purpose models
+described above; this combined reference no longer determines the tanking winner.
+Supported talent conversions apply per purpose. Mana refunds remain qualified.
 Specialization weight revisions reopen the rankings for that specialization.
 [Blizzard Paladin deep dive](https://worldofwarcraft.blizzard.com/en-us/news/24302099/world-of-warcraft-forever-class-deep-dives-paladin)
 [Forever leveling stat guidance](https://www.icy-veins.com/wow-forever/protection-paladin-leveling/#stats)
@@ -261,9 +319,11 @@ Zul'Farrak, Uldaman and Maraudon. It supports including physical attacks,
 block events and Holy damage in a Protection evaluation. The marginal threat
 from Strength, Attack Power and weapon DPS and the mana saved between pulls
 still need controlled gear changes. The sample contained no identified
-level-60 Pre-Raid boss comparison with controlled gear changes. Keep the 1.1
-leveling baseline. The level-60 profile still gives Strength, Attack Power
-and weapon DPS zero direct weight. Aegis of the Scarlet Commander averages
+level-60 Pre-Raid boss comparison with controlled gear changes. The retained
+leveling Spell Power coefficient is 1.1. The old level-60 survival reference
+gave Strength, Attack Power and weapon DPS zero direct weight; the separate
+threat purpose now uses the existing published threat benchmark coefficients.
+Aegis of the Scarlet Commander averages
 14 Holy damage per block. The ordinary tank presets use four blocks per minute
 while leveling and six in Pre-Raid, worth 2.66 and 3.78 points respectively.
 
@@ -343,8 +403,11 @@ reference build.
 
 ## Scoring contexts
 
-- **Levels 1–59.** Use the same ranking outdoors and in dungeons. The
-  level-matched reference accounts for throughput, survivability, and recovery.
+- **Levels 1–59.** Tank personal comparisons evaluate survival and threat for
+  group PvE against the explicit level-relative enemy assumption. Healers
+  evaluate sustained healing and throughput. The historical combined catalog
+  reference remains available for solo leveling context and reference placement,
+  but does not select the personal tanking winner.
 - **Level 60 Pre-Raid.** Rank gear obtainable before raiding for first-tier
   raid bosses. Verify the combat tables and caps. Evaluate sustained damage
   for DPS, effective healing and mana for healers, and survivability and threat

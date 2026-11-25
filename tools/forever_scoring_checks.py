@@ -25,6 +25,15 @@ def reference_issues() -> list[str]:
     references = reference_profiles(rules)
     issues = []
     calibration = weight_review()
+    purposes = dataset_json("forever", "purpose_review")
+    if purposes.get("version") != "forever-purposes-1" or set(purposes.get("profiles", {})) != set(references):
+        issues.append("Purpose review does not cover the Forever roster")
+    expected = [("leveling", 1, 9), ("leveling", 10, 19), ("leveling", 20, 39),
+                ("leveling", 40, 59), ("pre_raid", 60, 60)]
+    for name, record in purposes.get("profiles", {}).items():
+        contexts = [(row.get("mode"), row.get("level_min"), row.get("level_max")) for row in record.get("contexts", [])]
+        if contexts != expected or not record.get("priority_url", "").startswith("https://") or not record.get("qualification"):
+            issues.append(f"{name}: missing purpose coverage, source, or limitations")
     if calibration["rating_source"]["units"] != {key: list(value) for key, value in RATING_UNITS.items()}:
         issues.append("Combat-rating units differ from the reviewed client table")
     if set(calibration["profiles"]) != set(references):

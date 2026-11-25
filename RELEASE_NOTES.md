@@ -2,7 +2,7 @@
 
 Addon behavior changes in the 0.15.x releases, newest first. Each section describes changes introduced in that version.
 
-## 0.15.0 - 2026-11-22
+## 0.15.0 - 2026-11-24
 
 - Added earlier-tier recommendations for catch-up gearing, enabled by default in Upgrades and optional in BiS List, while keeping the selected tier as the gearing goal.
 - Restored directly clickable tier choices with a Target tier label and a separate Live marker.
@@ -19,6 +19,10 @@ Addon behavior changes in the 0.15.x releases, newest first. Each section descri
 
 ### WoW Forever
 
+- Tanks compare survival and threat against separate owned options. Healers compare sustained healing and throughput; advice names the purpose and the item it improves on.
+- Gear Guide and quest choices retain useful purpose-specific alternatives. Leveling tank comparisons use dungeon enemy assumptions, while level-60 tank swaps warn when they lose the supported raid-boss Defense reference.
+- Gear refreshes recover after item or inventory errors. Missing item stats stop retrying indefinitely, and unchanged tooltip content no longer triggers repeated rebuilds.
+- Restored recommendation-strength colors, consistent item rows for equipped gear and actionable rewards, readable calculation symbols, and consistent points terminology.
 - Calibrated specialization rankings against published stat weights, including Rogue Agility, Warrior weapons, caster spell schools, healer sustain, and mana recovery while leveling.
 - Fixed personal talent, enchant, and random-property comparisons on client 1.60.1.71037, and applied updated class equipment restrictions.
 - Corrected fractional Hit, Crit, Haste, Expertise, Defense, Dodge, Parry, Block, and flat weapon damage contributions. Hit and Expertise upgrades now account for the equipped loadout and passive talents.

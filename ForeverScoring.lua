@@ -78,7 +78,7 @@ local function recordCap(evidence, channel, amount, cap)
     end
 end
 
-local function hitPoints(stats, curves, level, talents, evidence)
+local function hitPoints(stats, curves, level, talents, evidence, enemyDelta)
     local total = 0
     for _, curve in ipairs(curves) do
         local amount = (stats.hit_percent or 0) + (stats[curve.channel .. "_hit_percent"] or 0)
@@ -88,9 +88,11 @@ local function hitPoints(stats, curves, level, talents, evidence)
         local previous = 0
         for _, segment in ipairs(curve.segments) do
             local cap = segment[1]
-            if level < 60 then
+            if level < 60 or enemyDelta then
                 local spell = curve.channel == "spell"
-                cap = (spell and 4 or 5) + math.max(0, cap - (spell and 17 or 8))
+                local delta = enemyDelta or 0
+                local base = delta >= 3 and (spell and 17 or 8) or (spell and (4 + delta) or (5 + delta * 0.5))
+                cap = base + math.max(0, cap - (spell and 17 or 8))
             end
             total = total + (math.max(0, math.min(amount + bonus, cap) - previous)
                 - math.max(0, math.min(bonus, cap) - previous)) * segment[2]
@@ -274,7 +276,7 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
                 local cap, bonus = (scenario.caps or {})[stat] or math.huge, talents[stat] or 0
                 local amount = math.min((stats[stat] or 0) + bonus, cap) - math.min(bonus, cap)
                 if stat == "hit_percent" and scenario.hit_curves then
-                    amount = hitPoints(stats, scenario.hit_curves, level, talents, caps)
+                    amount = hitPoints(stats, scenario.hit_curves, level, talents, caps, scenario.enemy_level_delta)
                 elseif caps and cap < math.huge then
                     recordCap(caps, stat, (stats[stat] or 0) + bonus, cap)
                 end
@@ -329,6 +331,22 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
         end
     end
     return value(breakdown), explanations, sets
+end
+
+-- Critical-strike protection requires permanent Defense, not an averaged proc
+-- or on-use uptime. Reuse the ordinary set and rating aggregation so a set
+-- appearing in both the client table and tooltip is still credited once.
+function Scoring:PermanentDefense(loadout, scenario, level)
+    local permanent, flat = {}, {}
+    for position, item in pairs(loadout) do
+        local piece = copy(item)
+        piece.procs = nil
+        permanent[position] = piece
+        for _, rule in ipairs(item.effect_rules or {}) do
+            if rule.kind == "passive_stats" then addStats(flat, rule.stats) end
+        end
+    end
+    return baseLoadout(permanent, {defense = 1}, {}, {}, {sets = scenario.sets}, nil, level, flat)
 end
 
 -- Follow the same conversions in reverse to identify which effect outputs can
