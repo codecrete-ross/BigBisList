@@ -275,6 +275,56 @@ H.settle()
 assert(ui.renderModel.targetQuery.done and #ui.activeRenderFrames > 0)
 ''')
 
+    def test_guide_restarts_when_snapshot_changes_before_publication(self):
+        self.lua_run(r'''
+local publish, stale, published = ui.PublishGuidePage, nil, 0
+function ui:PublishGuidePage(page)
+    local query = page.model.targetQuery
+    if query and query.done and not stale then
+        stale = query.owned
+        local latest = {}
+        for key, value in pairs(stale) do latest[key] = value end
+        self.currentOwned = latest
+        assert(self:OwnedLocationsMatch(latest, true), "The replacement snapshot must require no scan")
+    end
+    local before = self.guideDisplay
+    publish(self, page)
+    if query and self.guideDisplay ~= before then
+        assert(query.owned == self.currentOwned, "Published a stale ownership snapshot")
+        published = published + 1
+    end
+end
+ui:Open(); H.settle()
+assert(stale and stale ~= ui.currentOwned, "The fixture did not replace a completed query's snapshot")
+assert(ui.guideDisplay and ui.renderModel.targetQuery.done and not ui.openingGuide, "The Guide did not recover from a rejected publication")
+assert(ui.renderModel.targetQuery.owned == ui.currentOwned and published > 0)
+assert(#ui.activeRenderFrames > 0 and not rating.workScheduled)
+''')
+
+    def test_remembered_workspace_keeps_snapshot_published_while_its_scan_yields(self):
+        self.lua_run(r'''
+local scan, pending, published = ui.BuildOwnedItems, nil, nil
+function ui:BuildOwnedItems(...)
+    local snapshot = scan(self, ...)
+    if not pending then
+        pending = snapshot
+        while not published do coroutine.yield() end
+    end
+    return snapshot
+end
+assert(ui:PrepareRememberedWorkspace())
+for _ = 1, 120 do
+    H.now = H.now + 1/15; H.tick()
+    if pending then break end
+end
+assert(pending and not ui.currentOwned, "The remembered scan must be suspended before publication")
+published = ui:GetOwnedSnapshot()
+assert(published ~= pending and ui:OwnedLocationsMatch(published, true))
+H.settle()
+assert(ui.currentOwned == published, "A late remembered scan replaced an already published snapshot")
+assert(not ui.workspacePreparation and not rating.workScheduled)
+''')
+
     def test_first_page_survives_client_patches_and_index_loss(self):
         for build, index in ((70959, "shipped"), (71037, "shipped"), (71037, "missing"), (71037, "incompatible"), (71037, "partial")):
             with self.subTest(build=build, index=index):
@@ -765,7 +815,7 @@ local function row()
     error("The exact roll has no visible row")
 end
 local first = row()
-expect(first.subText.fullText, "Survival: Upgrade")
+expect(first.subText.fullText, "Survival upgrade")
 local window = addon:GetAccountDB().profile.window
 for _, dimensions in ipairs({{900,500},{1020,790}}) do
     for _, density in ipairs({"comfortable","compact"}) do
@@ -775,7 +825,7 @@ for _, dimensions in ipairs({{900,500},{1020,790}}) do
         ui:Invalidate("layout", "test gear advice width")
         ui:ScheduleRefresh(nil, "test gear advice width"); H.settle(); applyListUpdate()
         first = row()
-        expect(first.subText.fullText, "Survival: Upgrade")
+        expect(first.subText.fullText, "Survival upgrade")
         local readable = first.subText.displayedText
         assert(readable:find("Survival", 1, true), readable)
         H.expectBounded(first.subText, first, "Gear advice")
@@ -784,8 +834,8 @@ end
 first.iconButton:GetScript("OnEnter")(first.iconButton)
 H.settle()
 local hover = H.tooltipText(GameTooltip)
-expect(hover, "Survival: Upgrade")
-expect(hover, "Threat: Downgrade")
+expect(hover, "Survival upgrade")
+expect(hover, "Threat downgrade")
 assert(not hover:find("points", 1, true))
 local showBound, unchangedRefreshes = addon.Widgets.ShowBoundTooltip, 0
 function addon.Widgets:ShowBoundTooltip(...)
@@ -817,8 +867,8 @@ refreshed.targetVerdict = {kind="upgrade", swap=rating:GetOwnedOpportunity(ctx, 
 ui:UpdateGuideRowAdvice(first, refreshed); H.settle()
 assert(first.bindToken == token and first:GetTop() == top and first.iconButton.itemId == templar.id)
 assert(GameTooltip:GetOwner() == first.iconButton)
-expect(H.tooltipText(GameTooltip), "Survival: Upgrade")
-expect(first.subText.fullText, "Survival: Upgrade")
+expect(H.tooltipText(GameTooltip), "Survival upgrade")
+expect(first.subText.fullText, "Survival upgrade")
 first.iconButton:GetScript("OnLeave")(first.iconButton)
 first.iconButton:Click(); H.settle()
 assert(ui.selectedItemId == templar.id and ui:IsInspectorVisible())
@@ -833,7 +883,7 @@ local function visibleDetails()
     end
     return table.concat(lines, "\n")
 end
-expect(visibleDetails(), "Survival: Upgrade")
+expect(visibleDetails(), "Survival upgrade")
 local section = "calculation:" .. templar.key
 local getExpanded = ui.IsDetailsSectionExpanded
 function ui:IsDetailsSectionExpanded(key, default)
@@ -1160,7 +1210,7 @@ for id, name in pairs(expected) do
     ui:AddLevelingGearTooltip(GameTooltip, row, "leveling")
     assert(#GameTooltip.lines <= 4 and GameTooltip.lines[1] == "Blizzard's weapon tooltip")
     local shown = H.tooltipText(GameTooltip)
-    assert(shown:find("Damage: " .. expectedVerdict, 1, true), shown)
+    assert(shown:find("Damage " .. expectedVerdict:lower(), 1, true), shown)
     for _, internal in ipairs({"Unpriced", "points", "1294430", "description unavailable"}) do
         assert(not shown:find(internal, 1, true), shown)
     end
@@ -1183,7 +1233,7 @@ for id, name in pairs(expected) do
     icon:GetScript("OnEnter")(icon)
     assert(GameTooltip:GetOwner() == icon and #GameTooltip.lines <= 4 and wrappedLines(GameTooltip.lines) <= 4,
         H.tooltipText(GameTooltip))
-    assert(H.tooltipText(GameTooltip):find("Damage: " .. expectedVerdict, 1, true))
+    assert(H.tooltipText(GameTooltip):find("Damage " .. expectedVerdict:lower(), 1, true))
     IsAltKeyDown = function() return true end
     H.fireEvent("MODIFIER_STATE_CHANGED", "LALT", 1); H.settle()
     assert(H.tooltipText(GameTooltip):find("points", 1, true))
@@ -1194,7 +1244,7 @@ for id, name in pairs(expected) do
     for _, block in ipairs(ui.detailsWidgetPools.text or {}) do
         if block:IsVisible() then detail = detail .. block.body:GetText() end
     end
-    assert(detail:find("Damage: " .. expectedVerdict, 1, true) and not detail:find("points", 1, true), detail)
+    assert(detail:find("Damage " .. expectedVerdict:lower(), 1, true) and not detail:find("points", 1, true), detail)
     assert(ui:OpenSlotComparison(ui.selectedItemData, "leveling", true)); H.settle()
     assert(ui.slotComparison.reference.name == reference and ui.slotComparison.reference.item_id == 9372,
         ui:GetComparisonReferenceLabel(ui.slotComparison.reference))
@@ -1224,7 +1274,7 @@ for id, name in pairs(expected) do
     GameTooltip:Show()
     H.settle()
     local tip = H.tooltipText(GameTooltip)
-    assert(tip:find("Retribution\n  Damage: " .. (id == 276732 and "Downgrade" or "Upgrade"), 1, true), tip)
+    assert(tip:find("Retribution\n  Damage " .. (id == 276732 and "downgrade" or "upgrade"), 1, true), tip)
     assert(not tip:find("points", 1, true) and not tip:find("Unpriced", 1, true), tip)
     IsAltKeyDown = function() return true end
     H.fireEvent("MODIFIER_STATE_CHANGED", "LALT", 1); H.settle()
@@ -1334,10 +1384,10 @@ tip:SetOwner(UIParent)
 tip:SetHyperlink("item:7719")
 tip:Show()
 local cold = H.tooltipText(tip)
-assert(cold:find("Damage: Upgrade", 1, true), cold)
+assert(cold:find("Damage upgrade", 1, true), cold)
 H.settle()
 local lines = H.tooltipText(tip)
-assert(lines:find("Damage: Upgrade", 1, true) and lines:find("Gothic Plate Helmet of the Gorilla\n+0.5 points", 1, true), lines)
+assert(lines:find("Damage upgrade", 1, true) and lines:find("Gothic Plate Helmet of the Gorilla\n    +0.5 points", 1, true), lines)
 
 local filters = ui:GetFilters("Gear Guide")
 filters.slots, filters.search = { Head = true }, "Gothic Plate Helmet of the Gorilla"
@@ -1586,7 +1636,7 @@ H.settle()
 neck:Click(); gear.summary.detailsButton:Click(); H.settle()
 assert(neck.gearData.gearRated and ui.selectedItemData == neck.gearData)
 local why = visibleDetails()
-has(why,"Survival: Best owned"); has(why,"Threat: Best owned")
+has(why,"Survival best owned"); has(why,"Threat best owned")
 has(why,"Level 55 Guide · Tied for 9th of 1086"); has(why,"67% of the top item's score")
 lacks(why,"Pre-Raid"); lacks(why,"Not ranked"); lacks(why,"How to get it")
 has(gear.summary.rating:GetText(),"Level 55 Guide · Tied for 9th")
@@ -1616,7 +1666,7 @@ ui:SetInspectorVisible(false); H.settle()
 hands:Click(); gear.summary.detailsButton:Click()
 has(visibleDetails(),"Bank upgrade\nTemplar Gauntlets of the Defender")
 has(visibleDetails(),"Equipped · Vice Grips of the Defender")
-has(visibleDetails(),"Threat: Best owned")
+has(visibleDetails(),"Threat best owned")
 assert(not hands.label.isTruncated and hands.label.displayedText == "Bank upgrade")
 -- Select another slot while the new bank snapshot is prepared off screen.
 ui:SetInspectorVisible(false); H.settle()
@@ -1626,7 +1676,7 @@ hands:Click(); gear.summary.detailsButton:Click()
 ui:SetInspectorVisible(false); neck:Click(); gear.summary.detailsButton:Click()
 H.settle()
 assert(ui.selectedItemData == neck.gearData)
-has(visibleDetails(),"Survival: Best owned"); lacks(visibleDetails(),"Vice Grips"); lacks(visibleDetails(),"Templar")
+has(visibleDetails(),"Survival best owned"); lacks(visibleDetails(),"Vice Grips"); lacks(visibleDetails(),"Templar")
 ''', setup=setup)
 
     def test_documented_auction_house_targets_follow_the_players_market(self):

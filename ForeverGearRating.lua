@@ -293,9 +293,11 @@ function rating:GetFrameBudget()
 end
 
 function rating:GetFrameSpent()
-    local stats = addon.UI and addon.UI.performanceStats
+    local ui = addon.UI
+    local stats = ui and ui.performanceStats
     local spent = stats and stats.timingFrame == (GetTime and GetTime()) and stats.frameTime or 0
-    return spent + (self.dispatchStarted and debugprofilestop() - self.dispatchStarted or 0)
+    local start = ui and ui.addonTimingStarted or self.dispatchStarted
+    return spent + (start and debugprofilestop() - start or 0)
 end
 
 function rating:HasFrameBudget()
@@ -362,8 +364,12 @@ end
 -- All prepared views share progress, publication checks and terminal cleanup.
 -- Waiting requests retain qualified content and resume through item-data events.
 function rating:StartPreparation(request, signature, build, current, ready, priority)
+    local previous = request.job
+    local generation = (request.generation or 0) + 1
+    request.generation = generation
+    if previous then previous:Cancel() end
     request.signature, request.state, request.progress, request.error = signature, "queued", 0, nil
-    request.lastValid = request.result or request.lastValid
+    if request.result ~= nil then request.lastValid = request.result end
     local job
     job = self:QueueWork(priority or 2, function(checkpoint)
         request.state = "running"
@@ -371,17 +377,22 @@ function rating:StartPreparation(request, signature, build, current, ready, prio
             request.progress = request.progress + 1
             checkpoint()
         end, request)
-    end, function() return request.job == job and current() end, function(result)
-        request.result, request.state = result, "ready"
+    end, function() return request.generation == generation and request.job == job and current() end, function(result)
+        local previousResult = request.result
         if ready then ready(result, request) end
-        request.lastValid = request.result or request.lastValid
+        if request.generation ~= generation then return end
+        if request.result == previousResult then request.result = result end
+        request.state = "ready"
+        if request.result ~= nil then request.lastValid = request.result end
         for id in pairs(request.waitingFor or {}) do
             local state = addon.UI and addon.UI.statLoadStates and addon.UI.statLoadStates[id]
             if not state or not (state.ready or state.exhausted) then request.state = "waiting"; break end
         end
     end, false, function(job)
+        if request.generation ~= generation then return end
         if request.job == job then request.job = nil end
         if job.state == "failed" or job.state == "cancelled" then
+            request.result = request.lastValid
             request.state, request.error = job.state, job.error
             if job.state == "failed" and addon.UI then
                 addon.UI:ReportGearWorkFailure(job.error)
@@ -711,7 +722,7 @@ function rating:ReadNative(id, key, link, base)
     end
     if base then
         facts.classes, facts.races = base.classes or facts.classes, base.races or facts.races
-        facts.max_equipped, facts.unique_group = base.max_equipped, base.unique_group
+        facts.max_equipped, facts.unique_group, facts.unique_group_id = base.max_equipped, base.unique_group, base.unique_group_id
         facts.requires_dual_wield, facts.excluded = base.requires_dual_wield, base.excluded
         facts.utility = base.utility
         if key == base.key then
@@ -751,10 +762,12 @@ function rating:ReadNative(id, key, link, base)
         local spell = call(api.GetItemSpell or GetItemSpell, link)
         if readable(spell) and spell then addEffect(facts.effects, "Item spell") end
     end
-    local unique, group, _, limit = call(api.GetItemUniquenessByID, id)
+    local unique, group, limit, groupId = call(api.GetItemUniquenessByID, id)
     if readable(unique) and unique == true then facts.max_equipped = facts.max_equipped or 1 end
-    if readable(group) and type(group) == "string" and group ~= "" and finite(limit) and limit > 0 then
-        facts.unique_group, facts.max_equipped = group, limit
+    if readable(group) and type(group) == "string" and group ~= "" then facts.unique_group = group end
+    if finite(groupId) and groupId > 0 then facts.unique_group_id = groupId end
+    if (facts.unique_group or facts.unique_group_id) and finite(limit) and limit > 0 then
+        facts.max_equipped = limit
     end
     local incomplete = self:IsArmorMissing(facts) or missingShieldValue(facts)
     if not incomplete and not facts.unreadable_effects and (next(stats) or #facts.effects > 0) then
@@ -809,7 +822,8 @@ local function resolveLink(self, context, entry)
             local old = seen and seen.nativeFacts
             if not old or (old ~= native and (old.level ~= native.level or old.name ~= native.name
                 or old.unreadable_effects ~= native.unreadable_effects or old.max_equipped ~= native.max_equipped
-                or old.unique_group ~= native.unique_group or not sameValues(old.stats, native.stats)
+                or old.unique_group ~= native.unique_group or old.unique_group_id ~= native.unique_group_id
+                or not sameValues(old.stats, native.stats)
                 or not sameValues(old.effects, native.effects) or not sameValues(old.missing_effects, native.missing_effects)
                 or not sameValues(old.classes, native.classes)
                 or not sameValues(old.races, native.races))) then
@@ -825,6 +839,7 @@ local function resolveLink(self, context, entry)
                     observed.level == facts.level and observed.slot == facts.slot and observed.name == facts.name
                     and observed.unreadable_effects == facts.unreadable_effects
                     and observed.max_equipped == facts.max_equipped and observed.unique_group == facts.unique_group
+                    and observed.unique_group_id == facts.unique_group_id
                     and sameValues(facts.stats, observed.stats) and sameValues(facts.effects, observed.effects)
                     and sameValues(facts.classes, observed.classes) and sameValues(facts.races, observed.races) then
                     return facts
@@ -1099,12 +1114,13 @@ local function offHandType(item)
 end
 
 local function sharesUniqueLimit(item, equipped)
-    return item.id == equipped.id
-        or (item.unique_group and equipped.unique_group and string.lower(item.unique_group) == string.lower(equipped.unique_group))
+    if item.id == equipped.id then return true end
+    if item.unique_group_id and equipped.unique_group_id then return item.unique_group_id == equipped.unique_group_id end
+    return item.unique_group and equipped.unique_group and string.lower(item.unique_group) == string.lower(equipped.unique_group)
 end
 
 local function swapCapacity(item, physical, slot, gear)
-    local count, limit = 0, item.max_equipped or (item.unique_group and 1)
+    local count, limit = 0, item.max_equipped or ((item.unique_group or item.unique_group_id) and 1)
     for key, other in pairs(gear) do
         if key ~= physical and not (slot == "Two Hand" and key == "OffHand") then
             local equipped = other.facts
@@ -1115,7 +1131,6 @@ local function swapCapacity(item, physical, slot, gear)
             end
         end
     end
-    limit = limit or (item.unique_group and 1)
     return limit and limit - count or math.huge
 end
 
@@ -1589,17 +1604,6 @@ function rating:GetSwapExplanation(swap, readyOnly)
     if math.abs(newScore - oldScore - result.delta) > 0.000001 then
         trace.explanation = false
         return
-    end
-    -- Storage badges need only the equip decision. Price its grade on the
-    -- explanation queue, using the same displaced pieces as the Guide.
-    if result.incoming and not result.roleDelta then
-        local retained = copy(trace.before)
-        for _, definition in ipairs(addon:GetEquipmentSlotDefinitions()) do
-            for _, old in ipairs(result.replacements) do
-                if old.slot == definition.label then retained[definition.key] = nil end
-            end
-        end
-        setRoleChange(trace.context, result, trace.before, retained, trace.after)
     end
     local scorer = addon.ForeverScoring
     local points = scorer:StatDifferences(oldPoints, newPoints)
@@ -2777,7 +2781,9 @@ local function singleWornSwap(context, group, item, link, wornSlot, scope)
                 or unreadableSlots.MainHand) then
                 result.delta, result.status = nil, gear.MainHand and gear.MainHand.status or "unavailable"
             end
-            if item.unique_group and next(unreadableSlots) then result.delta, result.status = nil, result.status or "unavailable" end
+            if (item.unique_group or item.unique_group_id) and next(unreadableSlots) then
+                result.delta, result.status = nil, result.status or "unavailable"
+            end
             if item.max_equipped and #group.definitions == 2 then
                 local otherKey = group.definitions[1].key == key and group.definitions[2].key or group.definitions[1].key
                 if unreadableSlots[otherKey] then result.delta, result.status = nil, result.status or "unavailable" end
@@ -3257,7 +3263,17 @@ local function equipSwap(context, group, state, worn, proposal, index)
     if protected and safe == false then
         result.conditional, result.defenseWarning = true, "Drops below the " .. requirement.skill .. " Defense reference for raid bosses"
     end
-    if rating:ReliableGain(result) or result.blockReversal or result.purposeUncertainty or result.blocker or result.defenseWarning then return result end
+    if rating:ReliableGain(result) then
+        local retained = copy(previous)
+        for position, definition in ipairs(group.definitions) do
+            local old = worn[position].instance
+            if old and not groupHas(proposal, old) then retained[definition.key] = nil end
+        end
+        if not result.replacements[1] then result.status = "empty" end
+        setRoleChange(context, result, previous, retained, proposed)
+        return result
+    end
+    if result.blockReversal or result.purposeUncertainty or result.blocker or result.defenseWarning then return result end
 end
 
 local function getEquipActions(context, group, state)
@@ -3343,7 +3359,7 @@ local function singlePurposeSwap(context, group, candidate, quantity, held)
     if state.unresolved then
         result.delta, result.status = nil, state.unresolved
         result.blocker, result.pending = state.blocker, state.pending
-    elseif candidate.facts.unique_group and next(context.owned.unreadableEquipmentSlots or {}) then
+    elseif (candidate.facts.unique_group or candidate.facts.unique_group_id) and next(context.owned.unreadableEquipmentSlots or {}) then
         result.delta, result.status, result.comparisonTrace = nil, "unavailable", nil
     elseif not result.blocker and held and groupHas(baseline, held) then
         result.status = "best_owned"
@@ -3693,11 +3709,22 @@ end
 
 function rating:UpgradeSize(swap)
     if not self:ReliableGain(swap) then return nil end
-    if not swap.roleDelta or not swap.roleDisplaced then return "Slight upgrade" end
-    local gain = math.min(swap.delta, swap.roleDelta)
-    if gain >= math.max(6, swap.roleDisplaced * 0.15) then return "Major upgrade" end
-    if gain >= math.max(2, swap.roleDisplaced * 0.05) then return "Upgrade" end
+    local strength = self:GetUpgradeStrength(swap)
+    if strength and strength >= 4 then return "Major upgrade" end
+    if strength == 3 then return "Upgrade" end
     return "Slight upgrade"
+end
+
+function rating:GetUpgradeStrength(swap)
+    if not self:ReliableGain(swap) or swap.blocker or swap.defenseWarning or swap.buildUnavailable
+        or swap.status == "loading" or swap.status == "unavailable" or swap.status == "blocked" then return end
+    if swap.status == "empty" then return 2 end
+    if not finite(swap.roleDelta) or not finite(swap.roleDisplaced) then return end
+    local gain = math.min(swap.delta, swap.roleDelta)
+    if gain >= math.max(12, swap.roleDisplaced * 0.30) then return 5 end
+    if gain >= math.max(6, swap.roleDisplaced * 0.15) then return 4 end
+    if gain >= math.max(2, swap.roleDisplaced * 0.05) then return 3 end
+    return 2
 end
 
 function rating:IsMeaningfulOwnedUpgrade(result)

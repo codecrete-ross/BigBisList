@@ -1,0 +1,187 @@
+"""Corner widget redraws, semantic snapshots, and pooled texture state."""
+import unittest
+
+from tests import test_forever_acquisition_highlights as acquisition
+
+
+BAGANATOR = r'''
+local contents = {link(901002)}
+GetContainerNumSlots = function(bag) return bag == 0 and #contents or 0 end
+GetContainerItemLink = function(bag, slot) return bag == 0 and contents[slot] end
+GetContainerItemID = function(bag, slot) return idOf(GetContainerItemLink(bag, slot)) end
+local plugin, widget, redraws
+local button = row(UIParent, 1); button:SetSize(36,36)
+local function redraw()
+    button.BGR = {itemLink=contents[1], itemLocation={bagID=0,slotIndex=1}}
+    widget:Hide()
+    local visible = plugin.update(widget, button.BGR)
+    if visible then widget:Show() end
+    return visible
+end
+Baganator={Constants={RefreshReason={ItemWidgets="widgets"}}, API={
+    RegisterCornerWidget=function(_,_,update,init) plugin={update=update,init=init} end,
+    IsCornerWidgetActive=function() return true end,
+    RequestItemButtonsRefresh=function()
+        redraws=(redraws or 0)+1
+        if widget then C_Timer.After(0,redraw) end
+    end,
+}}
+highlights:Initialize(); H.settle()
+widget=plugin.init(button)
+local container=CreateFrame("Frame",nil,button); container:SetAllPoints(button)
+widget:SetParent(container); widget:SetPoint("TOPRIGHT",button,"TOPRIGHT",-2,-2)
+redraw(); H.settle()
+assert(widget:IsVisible(), "Fixture must start with a visible upgrade")
+'''
+
+
+class BadgeLifecycleTests(unittest.TestCase):
+    setUpClass = classmethod(acquisition.AcquisitionHighlightTests.setUpClass.__func__)
+    run_lua = acquisition.AcquisitionHighlightTests.run_lua
+
+    def test_baganator_badge_uses_actual_gain_tier_and_leaves_the_fill_visible(self):
+        self.run_lua(r'''
+local deltas={1,3,7,15}
+for i,delta in ipairs(deltas) do item(901001+i,"Head",6+delta,0) end
+''' + BAGANATOR + r'''
+local colors={{30,255,0},{0,112,221},{163,53,238},{255,128,0}}
+for i,c in ipairs(colors) do
+    contents[1]=link(901001+i)
+    ui.currentOwned=ui:BuildOwnedItems()
+    rating:GetGearSnapshotKey(ui.currentOwned)
+    highlights:InvalidateStorage();redraw();H.settle()
+    local badge=widget.background.colorTexture
+    for n=1,3 do assert(math.abs(badge[n]*255-c[n])<1,"Bag badge lost tier "..i) end
+    assert(badge[4]==1,"Tier fill was not opaque")
+    assert(widget:IsVisible() and widget.icon:IsVisible() and widget.icon:GetTexture()==10101)
+    assert(widget:GetRight()-widget.icon:GetRight()>=2,"Right edge did not expose the tier fill")
+    assert(widget:GetTop()-widget.icon:GetTop()>=2,"Top edge did not expose the tier fill")
+end
+''')
+
+    def test_failed_baganator_registration_is_isolated_and_recovers_once(self):
+        self.run_lua(r'''
+local attempts=0
+Baganator={API={RegisterCornerWidget=function()
+    attempts=attempts+1
+    if attempts==1 then error("Baganator not ready") end
+end}}
+assert(pcall(highlights.Initialize,highlights),"Optional integration aborted initialization")
+for i=1,5 do H.fireEvent("ADDON_LOADED","UnrelatedAddon");H.settle() end
+assert(attempts==1,"Unrelated load events retried optional integration")
+H.fireEvent("PLAYER_ENTERING_WORLD");H.settle()
+assert(attempts==2,"Integration did not recover when the client was ready")
+H.fireEvent("ADDON_LOADED","Baganator");H.settle()
+assert(attempts==2,"Successful integration was registered twice")
+''')
+
+    def test_bag_badge_uses_strongest_purpose_instead_of_the_first_gain(self):
+        self.run_lua(r'''
+item(901002,"Head",7,15)
+local getContext=rating.GetContext
+function rating:GetContext(class,spec,...)
+    local context=getContext(self,class,spec,...)
+    if context and spec=="Protection" and not context.purpose then
+        context.referenceScenario.purpose_models={
+            {id="survival",label="Survival",weights={{1,60,{stamina=1}}}},
+            {id="threat",label="Threat",weights={{1,60,{intellect=1}}}},
+        }
+    end
+    return context
+end
+''' + BAGANATOR + r'''
+local compared=assert(mark(button,901002))
+local rows=addon.Widgets:PurposeRows(compared.result)
+assert(#rows==2 and rows[1].verdict=="Upgrade" and rows[2].verdict=="Upgrade")
+assert(compared.storageAction==rows[2].result,"Bag badge chose the first purpose instead of the strongest")
+local c=widget.background.colorTexture
+assert(c[1]==1 and math.abs(c[2]-128/255)<.001 and c[3]==0 and c[4]==1,"The larger Threat upgrade should be orange")
+''')
+
+    def test_same_gear_snapshot_does_not_hide_or_rescore_a_warm_badge(self):
+        self.run_lua(BAGANATOR + r'''
+local comparisons=0
+local compare=rating.GetStorageComparison
+rating.GetStorageComparison=function(self,...)
+    comparisons=comparisons+1;return compare(self,...)
+end
+local previous=assert(mark(button,901002)).result
+local refreshes=redraws
+for i=1,20 do
+    -- A non-gear bag change produces a new snapshot, with identical gear.
+    local owned=ui:BuildOwnedItems()
+    rating:GetGearSnapshotKey(owned)
+    ui.currentOwned=owned
+    assert(redraw(), "An unchanged physical item lost its badge before refresh")
+    highlights:ScheduleRefresh();H.settle()
+    assert(widget:IsVisible() and mark(button,901002).result==previous)
+end
+assert(comparisons==0 and redraws==refreshes, "Warm bag redraws must reuse completed advice")
+-- A real equipment change must discard the old comparison.
+H.equipped[1]=901004
+ui.currentOwned=ui:BuildOwnedItems();rating:GetGearSnapshotKey(ui.currentOwned)
+assert(not redraw(), "A genuinely stale upgrade survived an equipment change")
+H.settle();assert(not widget:IsVisible() and not mark(button,901002))
+''')
+
+    def test_same_player_context_refresh_does_not_blank_a_badge(self):
+        self.run_lua(BAGANATOR + r'''
+local result=mark(button,901002).result
+addon:RefreshTooltipPlayerContext()
+assert(redraw(), "An unchanged spec refresh hid a completed badge")
+H.settle();assert(widget:IsVisible() and mark(button,901002).result==result)
+level=48;addon:RefreshTooltipPlayerContext()
+assert(not redraw(), "Changed level must revalidate the badge")
+H.settle();assert(widget:IsVisible())
+''')
+
+    def test_badge_recycling_resets_icon_crop_and_tightens_padding(self):
+        self.run_lua(BAGANATOR + r'''
+local cue=rating.GetLevelingCue
+rating.GetLevelingCue=function() return nil,49 end
+highlights:InvalidateStorage();H.settle()
+assert(widget.icon.iconKey=="clock")
+rating.GetLevelingCue=cue
+highlights:InvalidateStorage();H.settle()
+assert(widget.icon:GetTexture()==10101)
+local uv=widget.icon.texCoord
+assert(uv and uv[1]==0 and uv[2]==1 and uv[3]==0 and uv[4]==1,
+    "A reused spec icon retained the clock atlas crop")
+assert(widget:GetWidth()==16 and widget:GetHeight()==16)
+assert(widget.icon:GetWidth()==14 and widget.icon:GetHeight()==14)
+H.expectBounded(widget.icon,widget,"larger icon inside smaller badge")
+for _,edge in ipairs(widget.border) do
+    for i=1,3 do assert(edge.colorTexture[i]==widget.background.colorTexture[i],
+        "The outline must not cover the badge's remaining colored padding") end
+end
+''')
+
+    def test_only_the_sell_coin_has_a_dark_neutral_background(self):
+        self.run_lua(r'''
+local panel=CreateFrame("Frame",nil,UIParent)
+local a,b=row(panel,1),row(panel,2)
+a.type,b.type="choice","choice";a.objectType,b.objectType="item","item"
+a.Icon=a:CreateTexture();a.Icon:SetSize(36,36);a.Icon:SetPoint("LEFT")
+b.Icon=b:CreateTexture();b.Icon:SetSize(36,36);b.Icon:SetPoint("LEFT")
+panel.RewardButtons={a,b};QuestInfoFrame={rewardsFrame=panel}
+local ids={901010,901011}
+GetQuestItemLink=function(_,i) return link(ids[i]) end
+GetQuestItemInfo=function(_,i) return "Reward",0,1,2,true,ids[i] end
+QuestInfo_Display=function() end
+highlights:Initialize();H.settle()
+local overlay=b:GetChildren()
+assert(mark(b,901011).sellValue==50 and overlay.corner.symbol:IsVisible())
+local color=overlay.corner.background.colorTexture
+assert(color[1]<.1 and color[2]<.1 and color[3]<.1, "Coin background must be dark, not white")
+assert(overlay:GetWidth()==16 and overlay:GetHeight()==16)
+H.expectBounded(overlay.corner.symbol,overlay,"coin icon")
+assert(overlay.corner.symbol:GetWidth()==14)
+ids[2]=901004;QuestInfo_Display();H.settle()
+assert(mark(b,901004).spec and overlay.corner.symbol:GetTexture()==10101)
+color=overlay.corner.background.colorTexture
+assert(color[1]>.1 or color[2]>.1 or color[3]>.1, "Upgrade badges keep their tier color")
+''')
+
+
+if __name__ == "__main__":
+    unittest.main()

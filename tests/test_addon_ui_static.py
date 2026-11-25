@@ -794,11 +794,12 @@ class AddonUIStaticTests(unittest.TestCase):
     def test_first_open_schedules_one_refresh_after_frame_creation(self):
         ui = self.read_lua("UI.lua")
         create_body = self.ui_function("CreateMainFrame")
-        open_body = ui.split("function UI:Open()", 1)[1].split("function UI:Close()", 1)[0]
+        open_body = ui.split("local function openWindow(self)", 1)[1].split("function UI:Close()", 1)[0]
 
         self.assertNotIn("self:Refresh()", create_body)
         self.assertIn('self:ScheduleRefresh(nil, "open")', open_body)
         self.assertEqual(open_body.count("self:ScheduleRefresh("), 1)
+        self.assertIn('self:RunTimed("open", openWindow, self)', open_body)
 
     def test_ui_refreshes_are_invalidated_scheduled_and_virtualized(self):
         ui = self.read_lua("UI.lua")
@@ -837,7 +838,7 @@ class AddonUIStaticTests(unittest.TestCase):
         create_body = ui.split("function UI:CreateBody(frame)", 1)[1].split("function UI:CreateStatusBar", 1)[0]
         self.assertIn('HookScript("OnVerticalScroll"', create_body)
         vertical_scroll_body = create_body.split('HookScript("OnVerticalScroll"', 1)[1].split("end)", 1)[0]
-        self.assertIn("self:UpdateVirtualList", vertical_scroll_body)
+        self.assertIn('self:RunTimed("scroll", self.UpdateVirtualList, self)', vertical_scroll_body)
         self.assertNotIn("ScheduleRefresh", vertical_scroll_body)
 
         size_changed_body = create_body.split('self.contentScroll:SetScript("OnSizeChanged"', 1)[1].split("end)", 1)[0]

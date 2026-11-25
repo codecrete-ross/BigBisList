@@ -9,7 +9,7 @@ local fractions = {
 }
 local function changed() H.epoch = H.epoch + 1 end
 local function plain(text)
-    return (tostring(text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "XX"))
+    return (tostring(text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cnIQ%d+:", ""):gsub("|r", ""):gsub("|T.-|t", "XX"))
 end
 local function intrinsic(node)
     local longest, lines = 0, 0
@@ -95,7 +95,11 @@ function methods:HookScript(event, callback)
     local previous = self.scripts[event]
     self.scripts[event] = function(...) if previous then previous(...) end; callback(...) end
 end
-function methods:Show() local was = self.shown; self.shown = true; if not was and self.scripts.OnShow then self.scripts.OnShow(self) end end
+function methods:Show()
+    if self.kind == "GameTooltip" and H.layoutTooltip then H.layoutTooltip(self) end
+    local was = self.shown; self.shown = true
+    if not was and self.scripts.OnShow then self.scripts.OnShow(self) end
+end
 function methods:Hide() local was = self.shown; self.shown = false; if was and self.scripts.OnHide then self.scripts.OnHide(self) end end
 function methods:SetShown(shown) if shown then self:Show() else self:Hide() end end
 function methods:IsShown() return self.shown end
@@ -112,6 +116,7 @@ function methods:GetRegions() return unpack(self.regions) end
 function methods:SetText(text)
     local different = self.text ~= tostring(text or "")
     self.text = tostring(text or ""); changed()
+    if self.tooltip and self.tooltip.lines then self.tooltip.lines[self.tooltipIndex] = self.text end
     if different and self.scripts.OnTextChanged then self.scripts.OnTextChanged(self, false) end
 end
 function methods:GetText() return self.text or "" end
@@ -165,6 +170,7 @@ for _, name in ipairs({ "EnableMouse", "EnableMouseWheel", "RegisterForClicks", 
     methods[name] = function() end
 end
 function methods:SetColorTexture(r, g, b, a) self.colorTexture = { r, g, b, a } end
+function methods:SetTexCoord(...) self.texCoord = {...} end
 function methods:SetTextColor(r, g, b, a) self.textColor = { r, g, b, a } end
 function methods:RegisterEvent(event)
     self.events = self.events or {}
@@ -282,10 +288,45 @@ SetItemRef = function(link) H.referenceLink = link end
 DEFAULT_CHAT_FRAME = { AddMessage = function() end }
 GameTooltip = make("GameTooltip", "GameTooltip")
 ItemRefTooltip = make("GameTooltip", "ItemRefTooltip")
+local function tooltipLine(tooltip, index)
+    tooltip.nativeRows = tooltip.nativeRows or {}
+    local row = tooltip.nativeRows[index]
+    if not row then
+        row = tooltip:CreateFontString(tooltip.name and tooltip.name .. "TextLeft" .. index, "ARTWORK", "GameTooltipText")
+        row.tooltip, row.tooltipIndex = tooltip, index
+        tooltip.nativeRows[index] = row
+    end
+    return row
+end
+function H.layoutTooltip(tooltip)
+    local width, height = 140, 10
+    for index, text in ipairs(tooltip.lines or {}) do
+        local row = tooltipLine(tooltip, index)
+        row:SetText(text)
+        -- Inline textures reserve real native line geometry, including an
+        -- embedded addon section. Do not infer geometry from that section.
+        local textureHeight, textureWidth = text:match("ui%-icons%.tga:(%d+):(%d+)")
+        local lineWidth = tonumber(textureWidth) or row:GetStringWidth()
+        width = math.max(width, lineWidth + 20)
+        row:ClearAllPoints(); row:SetPoint("TOPLEFT", tooltip, "TOPLEFT", 10, -height)
+        row:SetWidth(lineWidth)
+        row:SetHeight(tonumber(textureHeight) or select(2, intrinsic(row)))
+        row:Show()
+        height = height + row:GetHeight() + 2
+    end
+    for index = #(tooltip.lines or {}) + 1, #(tooltip.nativeRows or {}) do tooltip.nativeRows[index]:Hide() end
+    tooltip:SetSize(width, height + 8)
+end
 function methods:SetOwner(owner) self.owner = owner; self.lines = {}; if self.scripts.OnTooltipCleared then self.scripts.OnTooltipCleared(self) end end
 function methods:GetOwner() return self.owner end
 function methods:IsOwned(owner) return self.owner == owner end
-function methods:AddLine(text) self.lines = self.lines or {}; table.insert(self.lines, text) end
+function methods:AddLine(text, r, g, b, wrap)
+    self.lines = self.lines or {}; table.insert(self.lines, text)
+    if self.kind == "GameTooltip" then
+        local row = tooltipLine(self, #self.lines)
+        row:SetText(text); row:SetTextColor(r or 1, g or 1, b or 1); row:SetWordWrap(wrap)
+    end
+end
 function methods:AddDoubleLine(left, right) self:AddLine(left .. " " .. right) end
 function methods:SetHyperlink(link)
     self.hyperlink = link; self.lines = { "Native: " .. link }
@@ -298,22 +339,25 @@ function methods:GetItem() return "Fixture", self.hyperlink end
 function methods:NumLines() return #(self.lines or {}) end
 function H.tooltipLines(tooltip)
     local lines = {}
-    for _, text in ipairs(tooltip.lines or {}) do lines[#lines + 1] = plain(text) end
     local section = tooltip.__bigBisSection
-    if section and section:IsShown() then
+    local function addSection()
+        if not section or not section:IsShown() then return end
         for _, row in ipairs(section.rows) do
-            if row:IsShown() then lines[#lines + 1] = plain(row:GetText()) end
+            if row:IsShown() then lines[#lines + 1] = (row.__bigBisIndent == 24 and "    " or row.__bigBisIndent == 12 and "  " or "") .. plain(row:GetText()) end
         end
     end
+    local embedded
+    for _, text in ipairs(tooltip.lines or {}) do
+        if section and text == section.slotText then addSection(); embedded = true
+        else lines[#lines + 1] = plain(text) end
+    end
+    if not embedded then addSection() end
     return lines
 end
 function H.tooltipText(tooltip) return table.concat(H.tooltipLines(tooltip), "\n") end
-function H.tooltipVerdictColor(tooltip, purpose)
-    for _, row in ipairs(tooltip.__bigBisSection and tooltip.__bigBisSection.rows or {}) do
-        if row:IsShown() then
-            local r,g,b = row:GetText():match("^%s*" .. purpose .. ": |cff(%x%x)(%x%x)(%x%x)")
-            if r then return {tonumber(r,16)/255,tonumber(g,16)/255,tonumber(b,16)/255} end
-        end
+function H.tooltipPurposeColor(tooltip, purpose)
+    for _, group in ipairs(tooltip.__bigBisSection and tooltip.__bigBisSection.groups or {}) do
+        if group:IsShown() and group.purpose == purpose then return group.fill.colorTexture end
     end
 end
 function H.tooltipRowColor(tooltip, text)

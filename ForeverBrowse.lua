@@ -1513,7 +1513,9 @@ function UI:PaintGuideSlice()
     end
     local host, start = self.guideStagingLayer, debugprofilestop and debugprofilestop()
     local spent = rating:GetFrameSpent()
-    if not rating.dispatching and self.refreshStartedAt and start then spent = spent + start - self.refreshStartedAt end
+    if not rating.dispatching and not self.addonTimingStarted and self.refreshStartedAt and start then
+        spent = spent + start - self.refreshStartedAt
+    end
     -- Leave room for the refresh bookkeeping and the background work sharing
     -- this interaction frame; a paint can finish on the next frame.
     local paintBudget = rating:GetFrameBudget()

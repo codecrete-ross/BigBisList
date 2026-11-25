@@ -242,10 +242,9 @@ local function onEvent(_, event, loadedAddon)
     printLine("loaded. Use /bbl or /bigbis.")
 end
 frame:SetScript("OnEvent", function(...)
-    local start = clockMilliseconds()
-    onEvent(...)
-    local _, event = ...
-    if BigBiSList.UI.RecordRuntimeEvent then BigBiSList.UI:RecordRuntimeEvent("core/" .. event, start and clockMilliseconds() - start) end
+    local ui = BigBiSList.UI
+    if ui.RunTimedEvent then return ui:RunTimedEvent("core", onEvent, ...) end
+    return onEvent(...)
 end)
 
 SLASH_BIGBISLIST1 = "/bigbis"

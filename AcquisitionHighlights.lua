@@ -26,6 +26,12 @@ local lootSlotsCleared = {}
 local hooked = {}
 local NEUTRAL = { 0.72, 0.77, 0.84 }
 local GOLD_COIN = "Interface\\MoneyFrame\\UI-GoldIcon"
+local BADGE_SIZE, BADGE_ICON_SIZE = 16, 14
+
+local function runTimed(kind, callback, ...)
+    if ui.RunTimed then return ui:RunTimed(kind, callback, ...) end
+    return callback(...)
+end
 
 local function checked(ok, ...)
     if ok then return ... end
@@ -79,11 +85,13 @@ end
 local function watchFrame(frame, kind)
     if not frame or not frame.HookScript or watchedFrames[frame] then return end
     watchedFrames[frame] = true
-    frame:HookScript("OnShow", function() highlights:ScheduleRefresh() end)
-    frame:HookScript("OnHide", function()
+    local function onShow() highlights:ScheduleRefresh() end
+    local function onHide()
         clearKind(kind, true)
         highlights:ScheduleRefresh(kind == "quest")
-    end)
+    end
+    frame:HookScript("OnShow", function() runTimed("acquisition panel show", onShow) end)
+    frame:HookScript("OnHide", function() runTimed("acquisition panel hide", onHide) end)
 end
 
 local function watchScrollBox(scrollBox)
@@ -284,12 +292,29 @@ local function storagePosition(row, kind)
     return read(call(row.GetBagID, row), "number"), read(call(row.GetID, row), "number")
 end
 
+local function samePlayerContext(first, second)
+    if first == second then return true end
+    if not first or not second or first.character ~= second.character or first.class ~= second.class
+        or first.spec ~= second.spec or first.level ~= second.level or first.phase ~= second.phase
+        or #first.specs ~= #second.specs then return false end
+    for index, spec in ipairs(first.specs) do
+        local other = second.specs[index]
+        if spec.name ~= other.name or spec.role ~= other.role or spec.icon ~= other.icon then return false end
+    end
+    return true
+end
+
 local function storageContextMatches(entry)
     local context = entry.context
-    return context ~= nil and context == storageContext and context.owned == ui.currentOwned
-        and context.player == addon:GetTooltipPlayerContext()
+    local owned = ui.currentOwned
+    -- Ownership scans also replace snapshots after non-gear changes. Compare the
+    -- already prepared fingerprint here; a bag redraw must never scan or score.
+    return context ~= nil and context == storageContext and owned ~= nil
+        and (context.owned == owned or context.key == owned.gearSnapshotKey)
+        and samePlayerContext(context.player, addon:GetTooltipPlayerContext())
         and context.revision == (addon.ForeverScoring and addon.ForeverScoring.revision)
         and context.phaseIndex == addon:GetAvailabilityPhaseIndex(context.player.phase)
+        and context.data == BigBiSListData.stat_rank
 end
 
 local function storageGUIDMatches(first, second)
@@ -404,17 +429,30 @@ local function assessmentReady(result)
         and not unresolved(result.placement) and not unresolved(result.forecast)
 end
 
-local function storageGain(result)
-    if not result or result.blocker or result.defenseWarning then return end
-    for _, purpose in ipairs(result.purposes or {}) do
-        if purpose.result.defenseWarning then return end
+local function upgradeStrength(result)
+    return rating.GetUpgradeStrength and rating:GetUpgradeStrength(result)
+end
+
+local function strongestGain(result, storage)
+    if not result or result.blocker or result.defenseWarning or (not storage and result.conditional) then return end
+    local best, strength
+    local function consider(swap)
+        local action = swap.equipSwap or swap.equippedComparison or (not storage and swap)
+        if not action or action.blocker or action.defenseWarning or (action.delta or 0) <= 0
+            or (not storage and not rating:ReliableGain(action)) then return end
+        -- Compare tiers, not points across purposes. Purpose order breaks ties.
+        local grade = upgradeStrength(action) or 0
+        if not best or grade > strength then best, strength = action, grade end
     end
-    local action = result.equipSwap or result.equippedComparison
-    if action and not action.blocker and not action.defenseWarning and (action.delta or 0) > 0 then return action end
-    for _, purpose in ipairs(result.purposes or {}) do
-        local gain = storageGain(purpose.result)
-        if gain then return gain end
+    if result.purposes and #result.purposes > 0 then
+        for _, purpose in ipairs(result.purposes) do
+            if purpose.result.defenseWarning then return end
+            consider(purpose.result)
+        end
+    else
+        consider(result)
     end
+    return best
 end
 
 local function appendComparisonSignature(signature, assessment)
@@ -424,12 +462,15 @@ local function appendComparisonSignature(signature, assessment)
     signature[#signature + 1] = table.concat({ assessment.spec.name, tostring(comparison.delta),
         tostring(comparison.status), tostring(comparison.bank), tostring(comparison.equipNow),
         tostring(result.conditional or comparison.conditional), tostring(comparison.level),
-        tostring(placement.status), tostring(placement.rank), tostring(placement.total) }, "\031")
+        tostring(placement.status), tostring(placement.rank), tostring(placement.total),
+        tostring(upgradeStrength(assessment.badgeAction or assessment.storageAction)) }, "\031")
     for _, replacement in ipairs(comparison.replacements or {}) do
         signature[#signature + 1] = replacement.name .. "\031" .. tostring(replacement.state)
     end
     for _, purpose in ipairs(comparison.purposes or {}) do
-        signature[#signature + 1] = table.concat({purpose.id, tostring(purpose.delta), purpose.relation, purpose.confidence}, "/")
+        local decision = purpose.result.equipSwap or purpose.result.equippedComparison or purpose.result
+        signature[#signature + 1] = table.concat({purpose.id, tostring(purpose.delta), purpose.relation, purpose.confidence,
+            tostring(upgradeStrength(decision))}, "/")
         for _, item in ipairs(purpose.baseline) do signature[#signature + 1] = item.key .. "/" .. tostring(item.state) end
     end
 end
@@ -470,7 +511,8 @@ local function assess(batch, entry, evaluation)
     local result = rating:CompareTooltipItem(context, candidate, false, nil, true,
         { live = true, lookahead = true, quantity = entry.quantity })
     local ready = assessmentReady(result)
-    local assessment = { spec = spec, result = result, guaranteed = evaluation.guaranteed }
+    local assessment = { spec = spec, result = result, guaranteed = evaluation.guaranteed,
+        badgeAction = strongestGain(result) }
     if quest then
         local slot = result.slot or result.placement.item and result.placement.item.slot
         if context.leveling and slot and addon.IsConfirmedGearBiS then
@@ -498,7 +540,7 @@ local function rankOffers(batch, entry)
         local assessment, ready = assess(batch, entry, evaluation)
         if assessment then
             assessments[#assessments + 1] = assessment
-            if not primary and ready and rating:ReliableGain(assessment.result) then primary = assessment end
+            if not primary and ready and assessment.badgeAction then primary = assessment end
         end
     end
     if primary then
@@ -525,10 +567,10 @@ local function rankStorage(batch, entry, checkpoint)
             local assessment = { spec = spec, result = result }
             assessments[#assessments + 1] = assessment
             local _, futureLevel = rating:GetLevelingCue(result)
-            local gain = storageGain(result)
+            local gain = strongestGain(result, true)
             assessment.storageAction = gain
             if resolved and (gain or futureLevel) then
-                if not primary or (not storageGain(primary.result) and gain) then primary = assessment end
+                if not primary or (not primary.storageAction and gain) then primary = assessment end
             end
             appendComparisonSignature(signature, assessment)
         end
@@ -551,7 +593,7 @@ local function rankRewards(batch, rewards, evaluation, rows, baselineReady, allo
             if not baselineReady or not quantityReady then
                 assessment.result = setmetatable({ conditional = true }, { __index = assessment.result })
             elseif resolved then
-                local gain = rating:ReliableGain(assessment.result)
+                local gain = assessment.badgeAction and rating:ReliableGain(assessment.result)
                 local _, futureLevel = rating:GetLevelingCue(assessment.result)
                 assessment.show = gain ~= nil or futureLevel ~= nil
                 if gain then
@@ -603,12 +645,12 @@ end
 local function newStorageBadge(row)
     local badge = CreateFrame("Frame", nil, row)
     badge:EnableMouse(false)
-    badge:SetSize(18, 18)
+    badge:SetSize(BADGE_SIZE, BADGE_SIZE)
     badge.background = badge:CreateTexture(nil, "BACKGROUND")
     badge.background:SetAllPoints()
     badge.icon = badge:CreateTexture(nil, "ARTWORK")
-    badge.icon:SetSize(12, 12)
-    badge.icon:SetPoint("CENTER")
+    badge.icon:SetSize(BADGE_ICON_SIZE, BADGE_ICON_SIZE)
+    badge.icon:SetPoint("BOTTOMLEFT")
     badge.cue = badge:CreateTexture(nil, "OVERLAY")
     badge.cue:SetSize(11, 11)
     badge.cue:SetPoint("LEFT", badge, "LEFT", 1, 0)
@@ -647,9 +689,6 @@ local function displayStorage(mark, r, g, b, immediate, futureLevel)
     end
     local bis = result.bis == true
     local icon = mark.spec and mark.spec.icon
-    if bis and not result.conditional and not (mark.storageAction and mark.storageAction.conditional) then
-        r, g, b = unpack(widgets.Theme.bisGold)
-    end
     local visualKey = table.concat({ entry.kind, entry.sourceId, tostring(icon), tostring(bis), r, g, b, futureLevel or "" }, "\031")
     if badge.visualKey == visualKey then
         if not badge.managed then badge:Show() end
@@ -657,18 +696,21 @@ local function displayStorage(mark, r, g, b, immediate, futureLevel)
         return
     end
     badge.visualKey = visualKey
-    badge:SetSize(18, 18)
+    badge:SetSize(BADGE_SIZE, BADGE_SIZE)
     badge.icon:ClearAllPoints()
-    badge.icon:SetPoint("CENTER", badge, "CENTER")
+    badge.icon:SetPoint("BOTTOMLEFT", badge, "BOTTOMLEFT")
     badge.icon:SetVertexColor(1, 1, 1)
     if futureLevel then widgets:SetIcon(badge.icon, "clock")
-    elseif icon then badge.icon:SetTexture(icon)
+    elseif icon then
+        badge.icon:SetTexture(icon)
+        badge.icon:SetTexCoord(0, 1, 0, 1)
+        badge.icon.iconKey = nil
     else widgets:SetIcon(badge.icon, "upgradeArrow") end
     badge.icon:Show()
     badge.cue:Hide()
     badge.bis:Hide()
     badge.background:SetColorTexture(r, g, b, 1)
-    for _, edge in ipairs(badge.border) do edge:SetColorTexture(0.04, 0.04, 0.05, 1) end
+    for _, edge in ipairs(badge.border) do edge:SetColorTexture(r, g, b, 1) end
     if not badge.managed then badge:Show() end
     recordMark(mark, visualKey, immediate)
 end
@@ -676,7 +718,7 @@ end
 local function newOverlay(row)
     local overlay = CreateFrame("Frame", nil, row)
     overlay:EnableMouse(false)
-    overlay:SetSize(18, 18)
+    overlay:SetSize(BADGE_SIZE, BADGE_SIZE)
     local corner = CreateFrame("Frame", nil, overlay)
     corner:EnableMouse(false)
     corner:SetAllPoints(overlay)
@@ -688,8 +730,8 @@ local function newOverlay(row)
     corner.accent:SetPoint("BOTTOMRIGHT")
     corner.accent:SetHeight(2)
     corner.symbol = corner:CreateTexture(nil, "ARTWORK")
-    corner.symbol:SetPoint("TOPLEFT", 3, -3)
-    corner.symbol:SetPoint("BOTTOMRIGHT", -3, 3)
+    corner.symbol:SetSize(BADGE_ICON_SIZE, BADGE_ICON_SIZE)
+    corner.symbol:SetPoint("BOTTOMLEFT")
     corner.arrow = corner:CreateTexture(nil, "OVERLAY")
     corner.arrow:SetAllPoints(corner.symbol)
     widgets:SetIcon(corner.arrow, "upgradeArrow")
@@ -730,17 +772,27 @@ local function newOverlay(row)
     return overlay
 end
 
+local function prepareAppearance(mark)
+    if mark.appearance then return mark.appearance end
+    local result = mark.result
+    local _, futureLevel = rating:GetLevelingCue(result)
+    local r, g, b = unpack(NEUTRAL)
+    if mark.sellValue then
+        r, g, b = .05, .05, .06
+    elseif result and not futureLevel then
+        r, g, b = widgets:ComparisonColor(mark.storageAction or mark.badgeAction, "gain")
+    end
+    local appearance = {r = r, g = g, b = b, futureLevel = futureLevel}
+    mark.appearance = appearance
+    return appearance
+end
+
 local function display(mark, animate, immediate)
     local entry, result = mark.entry, mark.result
     local row, spec = entry.row, mark.spec
-    local tier = result and result.placement and result.placement.tier
-    local grade, futureLevel = rating:GetLevelingCue(result)
+    local appearance = prepareAppearance(mark)
+    local r, g, b, futureLevel = appearance.r, appearance.g, appearance.b, appearance.futureLevel
     local bis = result and result.bis == true and (entry.kind ~= "quest" or mark.bestChoice)
-    local r, g, b = unpack(NEUTRAL)
-    if not futureLevel then
-        local conditional = result and result.conditional or mark.storageAction and mark.storageAction.conditional
-        r, g, b = widgets:RecommendationColor({grade = grade, tone = conditional and "uncertain"}, result)
-    end
     if entry.owned then displayStorage(mark, r, g, b, immediate, futureLevel); return end
     local overlay = overlays[row]
     if not overlay then overlay = newOverlay(row); overlays[row] = overlay end
@@ -757,7 +809,7 @@ local function display(mark, animate, immediate)
     local icon = not futureLevel and (mark.sellValue and GOLD_COIN or spec and spec.icon) or nil
     local showsUpgrade = not futureLevel and rating:ReliableGain(result) ~= nil
     local visualKey = table.concat({ entry.kind, entry.sourceId, entry.link, tostring(icon), tostring(bis),
-        tostring(grade or (tier and tier.quality)), tostring(showsUpgrade), tostring(animate), futureLevel or "" }, "\031")
+        r, g, b, tostring(showsUpgrade), tostring(animate), futureLevel or "" }, "\031")
     local wasShown = overlay:IsShown()
     overlay:Show()
     if overlay.visualKey ~= visualKey or not wasShown then
@@ -767,7 +819,10 @@ local function display(mark, animate, immediate)
         corner.arrow:Hide()
         corner.symbol:SetVertexColor(1, 1, 1)
         if futureLevel then widgets:SetIcon(corner.symbol, "clock")
-        elseif icon then corner.symbol:SetTexture(icon)
+        elseif icon then
+            corner.symbol:SetTexture(icon)
+            corner.symbol:SetTexCoord(0, 1, 0, 1)
+            corner.symbol.iconKey = nil
         else widgets:SetIcon(corner.symbol, "upgradeArrow") end
         corner.symbol:Show()
     end
@@ -816,7 +871,7 @@ local function selectStorageContext(owned, player)
     local data = BigBiSListData.stat_rank
     checkpoint()
     local current = storageContext
-    if not current or current.key ~= key or current.player ~= player or current.revision ~= revision
+    if not current or current.key ~= key or not samePlayerContext(current.player, player) or current.revision ~= revision
         or current.phaseIndex ~= phaseIndex or current.data ~= data then
         storageCache = {}
         current = { key = key, player = player, revision = revision, phaseIndex = phaseIndex,
@@ -906,6 +961,7 @@ local function refresh()
                 checkpoint()
                 if storageContextMatches(entry) and liveStorageEntry(entry, settings) then
                     if not cached then
+                        if mark then prepareAppearance(mark) end
                         storageCache[entry.sourceId] = { kind = entry.kind, link = entry.link, guid = entry.guid,
                             mark = mark, assessments = entry.assessments, assessmentKey = entry.assessmentKey, context = context }
                         if not ready then context.unavailable = true end
@@ -1033,7 +1089,9 @@ local function refresh()
         local api = Baganator and Baganator.API
         if hooked.baganator and api and api.RequestItemButtonsRefresh then
             local reasons = Baganator.Constants and Baganator.Constants.RefreshReason
-            api.RequestItemButtonsRefresh(reasons and { reasons.ItemWidgets } or nil)
+            if not pcall(api.RequestItemButtonsRefresh, reasons and { reasons.ItemWidgets } or nil) then
+                ui:CountPerformance("baganatorRefreshFailures")
+            end
         end
     end
 end
@@ -1142,7 +1200,7 @@ end
 
 local function hookGlobal(name, callback)
     if not hooked[name] and type(_G[name]) == "function" then
-        hooksecurefunc(name, callback)
+        hooksecurefunc(name, function(...) return runTimed("acquisition panel update", callback, ...) end)
         hooked[name] = true
     end
 end
@@ -1183,10 +1241,10 @@ end
 
 local function hookBaganator()
     local api = Baganator and Baganator.API
-    if hooked.baganator or not api or not api.RegisterCornerWidget then return end
-    hooked.baganator = true
-    migrateBaganatorCorner()
-    api.RegisterCornerWidget("Big BiS List", BAGANATOR_WIDGET_ID, function(widget, details)
+    local attempts = highlights.baganatorRegistrationAttempts or 0
+    if hooked.baganator or attempts >= 2 or not api or type(api.RegisterCornerWidget) ~= "function" then return end
+    highlights.baganatorRegistrationAttempts = attempts + 1
+    local function update(widget, details)
         local row = widget.itemButton
         if not read(details, "table") then clearMark(row, true); baganatorItems[row] = nil; return false end
         local previous = baganatorItems[row]
@@ -1232,7 +1290,8 @@ local function hookBaganator()
             highlights:ScheduleRefresh()
         end
         return marks[row] ~= nil
-    end, function(row)
+    end
+    local function initialize(row)
         local widget = newStorageBadge(row)
         widget.itemButton = row
         widget.managed = true
@@ -1242,11 +1301,25 @@ local function hookBaganator()
             baganatorItems[row] = nil
         end)
         return widget
-    end, { corner = "top_right", priority = 1 })
+    end
+    local function timedUpdate(...)
+        return runTimed("Baganator badge", update, ...)
+    end
+    local function timedInitialize(...)
+        return runTimed("Baganator badge creation", initialize, ...)
+    end
+    local ok = pcall(api.RegisterCornerWidget, "Big BiS List", BAGANATOR_WIDGET_ID, timedUpdate, timedInitialize,
+        { corner = "top_right", priority = 1 })
+    if ok then
+        hooked.baganator = true
+        if not pcall(migrateBaganatorCorner) then ui:CountPerformance("baganatorCornerMigrationFailures") end
+    else
+        ui:CountPerformance("baganatorRegistrationFailures")
+    end
 end
 
-local function hookPanels()
-    hookBaganator()
+local function hookPanels(integrationReady)
+    if integrationReady then hookBaganator() end
     hookGlobal("QuestInfo_Display", onUpdated("quest"))
     hookGlobal("QuestInfo_ShowRewards", onUpdated("quest"))
     hookGlobal("QuestInfoItem_OnClick", function() highlights:ScheduleRefresh(true) end)
@@ -1284,7 +1357,8 @@ function highlights:Initialize()
     end
     local function onEvent(_, event, id)
         if event == "ADDON_LOADED" or event == "PLAYER_ENTERING_WORLD" then
-            hookPanels()
+            local baganatorLoaded = event == "ADDON_LOADED" and read(id, "string") == "Baganator"
+            hookPanels(event == "PLAYER_ENTERING_WORLD" or baganatorLoaded)
         elseif event == "QUEST_ITEM_UPDATE" or event == "QUEST_FINISHED" then
             clearKind("quest")
             self:ScheduleRefresh(true)
@@ -1316,11 +1390,9 @@ function highlights:Initialize()
         self:ScheduleRefresh()
     end
     frame:SetScript("OnEvent", function(...)
-        local start = debugprofilestop and debugprofilestop()
-        onEvent(...)
-        local _, event = ...
-        ui:RecordRuntimeEvent("highlights/" .. event, start and debugprofilestop() - start)
+        if ui.RunTimedEvent then return ui:RunTimedEvent("highlights", onEvent, ...) end
+        return onEvent(...)
     end)
-    hookPanels()
+    hookPanels(true)
     self:ScheduleRefresh()
 end

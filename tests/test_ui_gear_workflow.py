@@ -232,7 +232,7 @@ local firstVisible = false
 for _, row in ipairs(ui.comparisonActiveRows) do
     if row:IsVisible() and row.comparisonData == first then
         local change = row.evidenceText:GetText()
-        assert(change == "Damage: Upgrade", change)
+        assert(change == "Damage upgrade", change)
         firstVisible = true
     end
 end
@@ -548,7 +548,7 @@ assert(head.gearData.bestUse and not head.guideBadge:IsVisible() and not goldVis
 assert(slots.Chest.label:GetText() == "Stats unavailable", slots.Chest.label:GetText())
 head:Click()
 local recommendation = "Guide levels 14-27"
-assert(ui.gearFrame.summary.rating:GetText():find(ui:GetLevelingGearView(head.gearData, "gear").today, 1, true))
+assert(ui.gearFrame.summary.rating:GetText():lower():find(ui:GetLevelingGearView(head.gearData, "gear").today:lower(), 1, true))
 assert(hover(head):find(recommendation, 1, true))
 ''')
 
@@ -647,7 +647,7 @@ assert(slots.Neck.gearData.bestUse and not slots.Neck.guideBadge:IsVisible())
 local recommendation = "Guide levels 40-59"
 slots.Neck:Click(); H.settle()
 local advice = ui:GetLevelingGearView(slots.Neck.gearData, "gear")
-assert(ui.gearFrame.summary.rating:GetText():find(advice.today or advice.strength, 1, true))
+assert(ui.gearFrame.summary.rating:GetText():lower():find((advice.today or advice.strength):lower(), 1, true))
 ui.gearFrame.summary.statCompare:Click(); H.settle()
 local neck = ui.comparisonPinnedRows[1]
 assert(ui.comparisonReference.dropdownText == "Compare with Triune Amulet (Neck)")
@@ -718,7 +718,7 @@ for _, size in ipairs({{1020, 560}, {1160, 660}, {900, 500}}) do
         end
         verifyGear()
         local view = ui:GetLevelingGearView(slots.Finger1.gearData, "gear")
-        assert(ui.gearFrame.summary.rating:GetText():find(view.today or view.strength, 1, true))
+        assert(ui.gearFrame.summary.rating:GetText():lower():find((view.today or view.strength):lower(), 1, true))
         ui:SetInspectorVisible(false); H.settle()
         ui.gearFrame.summary.statCompare:Click(); H.settle()
         local state, shown = ui.slotComparison

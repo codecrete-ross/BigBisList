@@ -294,8 +294,122 @@ callback()
 assert(ui.statLoadStates[900003].ready and not ui.pendingItemLoads[900003])
 ''')
 
+    def test_native_failure_does_not_request_again_when_the_row_redraws(self):
+        self.run_lua(r'''
+addon:InitUIEvents()
+local id, requests = 900003, 0
+local button = CreateFrame("Button", nil, UIParent)
+button.icon = button:CreateTexture(nil, "ARTWORK")
+local label = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+label:SetWidth(200)
+H.coldItems[id] = true
+Item = {CreateFromItemID = function(_, requested)
+    return {ContinueOnItemLoad = function(_, callback)
+        requests = requests + 1
+        callback(requested, false)
+        H.fireEvent("ITEM_DATA_LOAD_RESULT", requested, false)
+    end}
+end}
+for i = 1, 20 do ui:SetItemButton(button, id, label, "Fallback", 2) end
+assert(requests == 1, "A failed load retried on redraw: " .. requests)
+assert(ui.pendingItemLoads[id].failed and #H.errors == 0)
+H.coldItems[id] = nil
+H.fireEvent("ITEM_DATA_LOAD_RESULT", id, true)
+assert(ui.itemPresentationCache[id].loaded and label:GetText() ~= "Fallback")
+assert(not ui.pendingItemLoads[id] and requests == 1)
+''')
+
+    def test_native_sell_price_is_available_for_warm_and_cold_rows(self):
+        self.run_lua(r'''
+local warm, cold = 900003, 900004
+local function getInfo(id)
+    return "Price fixture", "item:" .. id, 2, 10, 1, "Armor", "Misc", 1, "INVTYPE_FINGER", 15, 9876
+end
+local button = CreateFrame("Button", nil, UIParent)
+button.icon = button:CreateTexture(nil, "ARTWORK")
+C_Item = {GetItemInfo = getInfo}
+ui:SetItemButton(button, warm)
+assert(ui.itemPresentationCache[warm].price == 9876, "Warm row lost sell price")
+local loaded
+C_Item.GetItemInfo = function(id) if loaded then return getInfo(id) end end
+Item = {CreateFromItemID = function(_, id)
+    return {ContinueOnItemLoad = function(_, callback)
+        loaded = true
+        callback(id, true)
+    end}
+end}
+ui:SetItemButton(button, cold)
+assert(ui.itemPresentationCache[cold].price == 9876, "Callback lost sell price")
+''')
+
+    def test_row_rebind_detaches_subscribers_and_timeout_cancels_native_callback(self):
+        self.run_lua(r'''
+local first, second, third = 900003, 900004, 900005
+H.coldItems[first], H.coldItems[second], H.coldItems[third] = true, true, true
+local callbacks, cancellations = {}, {}
+Item = {CreateFromItemID = function(_, id)
+    return {ContinueWithCancelOnItemLoad = function(_, callback)
+        callbacks[id] = callback
+        return function() cancellations[id] = (cancellations[id] or 0) + 1 end
+    end}
+end}
+local button = CreateFrame("Button", nil, UIParent)
+button.icon = button:CreateTexture(nil, "ARTWORK")
+ui:SetItemButton(button, first)
+local firstRequest = ui.pendingItemLoads[first]
+ui:SetItemButton(button, second)
+assert(firstRequest.subscribers[button] == nil, "Rebind retained the old subscriber")
+local secondRequest = ui.pendingItemLoads[second]
+ui:ResetEntityButton(button)
+assert(secondRequest.subscribers[button] == nil, "Reset retained the old subscriber")
+ui:SetItemButton(button, third)
+local thirdRequest = ui.pendingItemLoads[third]
+ui:SetSpellButton(button, 12345)
+assert(thirdRequest.subscribers[button] == nil, "Spell retained the old subscriber")
+H.now = H.now + 6
+H.tick()
+assert(cancellations[first] == 1 and cancellations[second] == 1 and cancellations[third] == 1)
+H.coldItems[first] = nil
+callbacks[first](first, true)
+assert(firstRequest.failed and not ui.itemPresentationCache[first], "Late success overwrote a timed-out generation")
+assert(button.entityType == "spell" and #H.errors == 0)
+''')
+
+    def test_failed_preparation_publication_retains_last_valid_result(self):
+        self.run_lua(r'''
+local request = {result = "prior valid result"}
+rating:StartPreparation(request, "replace", function() return "unpublished" end,
+    function() return true end, function() error("publication failed") end)
+H.settle()
+assert(request.state == "failed" and request.result == "prior valid result")
+assert(request.lastValid == "prior valid result" and not request.job and #H.errors == 1)
+''')
+
+    def test_replaced_preparation_cannot_overwrite_new_request_state(self):
+        self.run_lua(r'''
+local request = {}
+local states = {}
+local previous = rating:StartPreparation(request, "old", function()
+    while true do coroutine.yield() end
+end, function() return true end, function() error("superseded publication") end, 0)
+H.now = H.now + 1/60; H.tick()
+assert(previous.state == "queued" and previous.slices > 0)
+rating:StartPreparation(request, "new", function()
+    states[#states + 1] = request.state
+    return "ready"
+end, function()
+    states[#states + 1] = request.state
+    return true
+end, nil, 0)
+H.settle()
+assert(previous.state == "cancelled" and request.state == "ready" and request.result == "ready")
+for _, state in ipairs(states) do assert(state ~= "cancelled", "Old cleanup overwrote replacement state") end
+assert(not request.job and #H.errors == 0)
+''')
+
     def test_missing_callback_times_out_and_old_callback_cannot_publish_after_retry(self):
         self.run_lua(r'''
+addon:InitUIEvents()
 local callbacks={}
 Item={CreateFromItemID=function() return {ContinueOnItemLoad=function(_,done) callbacks[#callbacks+1]=done end} end}
 rating.ReadNative=function() return nil,'loading' end
@@ -306,6 +420,8 @@ ui:RetryItemStats(900003)
 assert(#callbacks==2)
 local state=ui.statLoadStates[900003]
 callbacks[1]()
+H.fireEvent("ITEM_DATA_LOAD_RESULT",900003,false)
+callbacks[2](900004, true)
 assert(ui.statLoadStates[900003]==state and ui.pendingItemLoads[900003].requested)
 rating.ReadNative=function() return {id=900003,key='900003',stats={stamina=9}} end
 callbacks[2]()
@@ -350,6 +466,68 @@ assert(not ui.guideOpenNotice:IsVisible())
         result=subprocess.run([self.lua,"-"],cwd=ADDON_DIR,input=SETUP+script,
                               encoding="utf-8",capture_output=True,timeout=60)
         self.assertEqual(result.returncode,0,result.stderr or result.stdout)
+
+    def test_failed_wishlist_refresh_keeps_prior_list_and_offers_explicit_retry(self):
+        script = r'''
+level=60;addon:RefreshTooltipPlayerContext()
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin","Retribution","PR","Wishlist")
+addon:GetCharacterDB().wishlist["9479"]=true
+ui:Open();H.settle()
+local previous=assert(ui.renderModel)
+assert(previous.rowCount>0 and not ui.retryGearWorkButton:IsShown())
+local original,broken,attempts=addon.GetWishlistRows,true,0
+function addon:GetWishlistRows(...)
+    attempts=attempts+1
+    if broken then error("one-time Wishlist preparation failure") end
+    return original(self,...)
+end
+ui:Invalidate("query","fixture refresh")
+ui:ScheduleRefresh(nil,"fixture refresh")
+H.settle()
+assert(ui.renderModel==previous and attempts==1 and #H.errors==1)
+assert(ui.retryGearWorkButton:IsVisible() and not rating.workScheduled)
+broken=false
+ui.retryGearWorkButton:Click()
+H.settle()
+assert(ui.renderModel and ui.renderModel~=previous and ui.renderModel.rowCount>0)
+assert(attempts==2 and not ui.retryGearWorkButton:IsShown() and #H.errors==1)
+'''
+        result = subprocess.run([self.lua, "-"], cwd=ADDON_DIR, input=SETUP + script,
+                                encoding="utf-8", capture_output=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+
+    def test_failed_details_calculation_settles_until_explicit_retry(self):
+        script = r'''
+ui:Open();H.settle()
+ui:SetFilter("slots",{Head=true});H.settle()
+ui.slotContextFrame.compareButton:Click();H.settle()
+local row=assert(ui.slotComparison.rows[2])
+local attempts,broken,finished=0,true,false
+function rating:SwapExplanationPending() return not finished end
+function rating:QueueSwapExplanation(_,priority,current,ready)
+    return self:QueueWork(priority, function()
+        attempts=attempts+1
+        if broken then error("Details calculation failed") end
+        finished=true
+    end,current,ready)
+end
+ui:ShowComparisonDetails(row)
+H.settle()
+assert(attempts==1 and ui.retryGearWorkButton:IsVisible() and #H.errors==1)
+for i=1,3 do
+    ui.detailsRenderSignature=nil
+    ui:RefreshDetailsLayout()
+    H.settle()
+end
+assert(attempts==1 and not rating.workScheduled)
+broken=false
+ui.retryGearWorkButton:Click();H.settle()
+assert(finished and attempts==2 and not ui.retryGearWorkButton:IsShown() and #H.errors==1)
+'''
+        result = subprocess.run([self.lua, "-"], cwd=ADDON_DIR, input=SETUP + script,
+                                encoding="utf-8", capture_output=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
 
     def test_unchanged_warm_tooltip_and_recommendation_colors(self):
         self.run_lua(r'''

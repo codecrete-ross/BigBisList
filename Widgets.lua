@@ -52,7 +52,8 @@ end
 function Widgets:GearAdviceColor(tone)
     if tone == "gain" then return 0.40, 0.96, 0.59 end
     if tone == "future" then return 0.62, 0.81, 1 end
-    if tone == "uncertain" then return 1, 0.80, 0.38 end
+    if tone == "uncertain" then return .65, .68, .72 end
+    if tone == "neutral" then return 1, .80, .38 end
     if tone == "loss" then return 0.92, 0.66, 0.63 end
     return 0.83, 0.85, 0.88
 end
@@ -65,6 +66,19 @@ function Widgets:RecommendationColor(view, result, tone)
     if tier then return self:GetRankColor(tier.quality) end
     if grade and grade > 0 then return self:GetRankColor(grade) end
     return self:GearAdviceColor(tone)
+end
+
+function Widgets:ComparisonColor(result, tone)
+    if tone == "uncertain" or result and (result.conditional or result.blocker or result.defenseWarning) then
+        return self:GearAdviceColor("uncertain")
+    end
+    if tone == "gain" then
+        local rating = BigBiSList.ForeverGearRating
+        local strength = rating and rating.GetUpgradeStrength and rating:GetUpgradeStrength(result)
+        if strength then return self:GetRankColor(strength) end
+        return self:GearAdviceColor("uncertain")
+    end
+    return self:GearAdviceColor(tone or "neutral")
 end
 
 -- Presentation consumes decisions, never their English explanations or scores.
@@ -84,18 +98,19 @@ function Widgets:PurposeRows(result, view)
         local pending = relation == "loading" or decision.status == "loading"
         local missing = relation == "unavailable" or decision.status == "unavailable" or decision.blocker
         local conditional = decision.conditional or owned.conditional or evaluation.confidence == "conditional"
+            or decision.defenseWarning or owned.defenseWarning
         local verdict, tone
         if pending then verdict, tone = "Loading", "uncertain"
         elseif missing then verdict, tone = "Stats unavailable", "uncertain"
         elseif relation == "incompatible" or relation == "blocked" then
             verdict, tone = "Unavailable", "uncertain"
             qualify(relation == "incompatible" and "Wrong spec" or "No legal swap", 1)
-        elseif relation == "best_owned" or relation == "equipped" then verdict, tone = "Best owned", "gain"
-        elseif relation == "tie" then verdict = "Similar"
+        elseif relation == "best_owned" or relation == "equipped" then verdict, tone = "Best owned", "neutral"
+        elseif relation == "tie" then verdict, tone = "Similar", "neutral"
         elseif relation == "upgrade" or (decision.delta or 0) > 0 then
             verdict, tone = conditional and "Possible upgrade" or "Upgrade", conditional and "uncertain" or "gain"
         elseif relation == "downgrade" or (decision.delta or 0) < 0 then verdict, tone = "Downgrade", "loss"
-        elseif decision.delta == 0 then verdict = "Similar"
+        elseif decision.delta == 0 then verdict, tone = "Similar", "neutral"
         else verdict, tone = "Stats unavailable", "uncertain" end
         if decision.defenseWarning or owned.defenseWarning then
             qualify("Defense below " .. ((decision.defenseWarning or owned.defenseWarning):match("%d+") or "requirement"), 1)
@@ -115,15 +130,19 @@ function Widgets:PurposeRows(result, view)
             if #names == 0 and not action and relation ~= "empty" then names = evaluation.baseline or {} end
             for _, item in ipairs(names) do
                 if item.name then
-                    local prefix = verdict == "Upgrade" and "Beats: " or verdict == "Downgrade" and "Below: " or "vs: "
-                    comparisons[#comparisons + 1] = prefix .. item.name
+                    local prefix = verdict == "Upgrade" and "Beats " or verdict == "Downgrade" and "Loses to " or "vs "
+                    local link = item.link or item.item_link or ""
+                    local name, color = item.name, link:match("^(|c%x%x%x%x%x%x%x%x)") or link:match("^(|cnIQ%d+:)")
+                    if color then name = color .. name .. "|r" end
+                    comparisons[#comparisons + 1] = prefix .. name
                         .. (item.state == "bank" and " (bank)" or item.state == "bag" and " (bags)" or "")
                 end
             end
             if #comparisons == 0 and (relation == "empty" or action and (action.delta or 0) > 0) then comparisons[1] = "Empty slot" end
         end
         rows[#rows + 1] = {purpose = labels[evaluation.id] or labels[evaluation.label] or evaluation.label or "Damage",
-            verdict = verdict, tone = tone, result = decision, comparisons = comparisons}
+            verdict = verdict, tone = tone, uncertain = conditional or pending or missing,
+            result = decision, comparisons = comparisons}
     end
     if result and result.purposes and #result.purposes > 0 then
         for _, evaluation in ipairs(result.purposes) do add(evaluation) end
@@ -136,18 +155,51 @@ function Widgets:ColorText(text, r, g, b)
         math.floor(b * 255 + .5), text)
 end
 
-function Widgets:AddPurposeRows(tooltip, result, view, expanded)
+function Widgets:PurposeColor(row)
+    return self:ComparisonColor(row.result, row.uncertain and "uncertain" or row.tone)
+end
+
+function Widgets:AddTooltipSpec(tooltip, class, spec, label)
+    local player = BigBiSList.GetTooltipPlayerContext and BigBiSList:GetTooltipPlayerContext()
+    local icon
+    for _, entry in ipairs(player and player.class == class and player.specs or {}) do
+        if entry.name == spec then icon = entry.icon; break end
+    end
+    local color = RAID_CLASS_COLORS and RAID_CLASS_COLORS[(class or ""):upper()]
+    tooltip:AddLine(label or spec, color and color.r or .93, color and color.g or .93, color and color.b or .96, false)
+    if tooltip.StyleLast then tooltip:StyleLast({kind = "spec", icon = icon}) end
+end
+
+function Widgets:AddPurposeRows(tooltip, result, view, expanded, selected)
     local rows, qualification = self:PurposeRows(result, view)
     for _, row in ipairs(rows) do
-        local r, g, b = self:RecommendationColor(view, row.result, row.tone)
-        tooltip:AddLine("  " .. row.purpose .. ": " .. self:ColorText(row.verdict, r, g, b), 0.83, 0.85, 0.88, false)
-        if not expanded then
+        local r, g, b = self:PurposeColor(row)
+        local line = "  " .. row.purpose .. " " .. row.verdict:lower()
+        if tooltip.StyleLast then tooltip:AddLine(line, .93, .93, .96, false)
+        else tooltip:AddLine(line, r, g, b, false) end
+        local group = tooltip.lines and #tooltip.lines
+        if tooltip.StyleLast then tooltip:StyleLast({kind = "purpose", indent = 12, group = group,
+            color = {r, g, b}, purpose = row.purpose}) end
+        local function detail(text, wrap)
+            tooltip:AddLine("    " .. text, .76, .80, .86, wrap)
+            if tooltip.StyleLast then tooltip:StyleLast({kind = "detail", indent = 24, group = group}) end
+        end
+        if expanded then
+            local lines = row.result.delta ~= nil and self:SwapExplanationLines(row.result, selected, true) or {}
+            for index, text in ipairs(lines) do detail(text, lines.wrap and lines.wrap[index] == true) end
+        else
             for _, comparison in ipairs(row.comparisons) do
-                tooltip:AddLine("    " .. comparison, 0.76, 0.80, 0.86, true)
+                detail(comparison, true)
             end
+            local reason = self:CompactPurposeReason(row.result)
+            if reason then detail(reason, false) end
         end
     end
-    if qualification then tooltip:AddLine("  " .. qualification, 1, 0.8, 0.38, false) end
+    if qualification then
+        local defense = qualification:find("^Defense ") ~= nil
+        tooltip:AddLine("  " .. qualification, defense and .98 or .76, defense and .65 or .80, defense and .57 or .86, false)
+        if tooltip.StyleLast then tooltip:StyleLast({kind = "qualification", indent = 12}) end
+    end
     return rows
 end
 
@@ -157,9 +209,10 @@ function Widgets:GearAdviceSignature(view, expanded)
     if BigBiSList.isForever then
         local rows, qualification = self:PurposeRows(view.swap, view)
         for _, row in ipairs(rows) do
-            local r, g, b = self:RecommendationColor(view, row.result, row.tone)
+            local r, g, b = self:PurposeColor(row)
             fields[#fields + 1] = table.concat({row.purpose, row.verdict, r, g, b}, "/")
             for _, comparison in ipairs(row.comparisons) do fields[#fields + 1] = comparison end
+            fields[#fields + 1] = not expanded and self:CompactPurposeReason(row.result) or ""
         end
         fields[#fields + 1] = qualification or ""
         if expanded then
@@ -173,9 +226,8 @@ function Widgets:GearAdviceSignature(view, expanded)
     return table.concat(fields, "\031")
 end
 
--- Recommendation lines live in their own attached section. Updating them must
--- never clear native lines, re-run an owner's tooltip callback, or re-anchor the
--- item tooltip. In particular, native item tips may contain other addons' rows.
+-- Prepared advice retains its structure; the renderer owns only its embedded
+-- native line and never clears item content or invokes the owner's callback.
 function Widgets:TooltipPresentation()
     local out = {lines = {}, signatures = {}}
     local function add(method, ...)
@@ -186,84 +238,247 @@ function Widgets:TooltipPresentation()
     end
     function out:AddLine(...) add("AddLine", ...) end
     function out:AddDoubleLine(...) add("AddDoubleLine", ...) end
+    function out:StyleLast(style)
+        self.lines[#self.lines].style = style
+        local color = style.color or {}
+        self.signatures[#self.signatures + 1] = table.concat({style.kind or "", style.indent or 0,
+            style.group or "", style.purpose or "", style.icon or "", color[1] or "", color[2] or "", color[3] or ""}, "/")
+    end
     function out:Signature() return table.concat(self.signatures, "\030") end
     return out
 end
 
+local function nativeTooltipLine(tooltip, index, side)
+    local name = tooltip.GetName and tooltip:GetName()
+    if BigBiSList.IsReadableValue and not BigBiSList.IsReadableValue(name) then return end
+    return name and _G[name .. (side or "TextLeft") .. index]
+end
+
+local function tooltipValue(value)
+    if not BigBiSList.IsReadableValue or BigBiSList.IsReadableValue(value) then return value end
+end
+
+local function tooltipAccessible(tooltip)
+    if not tooltip or not tooltip.AddLine then return false end
+    return not tooltip.IsForbidden or tooltipValue(tooltip:IsForbidden()) == false
+end
+
+local function runTooltipWork(kind, callback, ...)
+    local ui = BigBiSList.UI
+    if ui and ui.RunTimed then return ui:RunTimed(kind, callback, ...) end
+    return callback(...)
+end
+
+local function sectionSlot(tooltip, section)
+    if not section.slotText then return end
+    -- Track the actual line, including addons which move appended text on Show.
+    for index = 1, tooltipValue(tooltip:NumLines()) or 0 do
+        local line = nativeTooltipLine(tooltip, index)
+        if line and tooltipValue(line:GetText()) == section.slotText then return line end
+    end
+end
+
 function Widgets:ClearTooltipSection(tooltip)
     local section = tooltip and tooltip.__bigBisSection
-    if section then section:Hide(); section.signature, section.placed = nil, nil end
+    if section then
+        local slot = tooltipAccessible(tooltip) and sectionSlot(tooltip, section)
+        section:Hide()
+        section.signature, section.slot, section.slotText = nil, nil, nil
+        if slot then
+            slot:SetText("")
+            if tooltipValue(tooltip:IsShown()) then tooltip:Show() end
+        end
+    end
     if tooltip then tooltip.__bigBisSectionRefresh = nil end
 end
 
-local function placeTooltipSection(section, tooltip)
-    local scale = tooltip:GetEffectiveScale()
-    local screenWidth = UIParent:GetWidth() * UIParent:GetEffectiveScale() / scale
-    local screenHeight = UIParent:GetHeight() * UIParent:GetEffectiveScale() / scale
-    local width = section:GetWidth()
-    local reserve = math.min(screenHeight - 20, math.max(section:GetHeight(), section.expanded and 650 or 420))
-    local left, right, top, bottom = tooltip:GetLeft(), tooltip:GetRight(), tooltip:GetTop(), tooltip:GetBottom()
-    left, right, top, bottom = left or 10, right or 250, top or screenHeight - 10, bottom or 0
-    local outerLeft, outerRight = left, right
-    local comparisons = tooltip.shoppingTooltips or (tooltip == GameTooltip and {ShoppingTooltip1, ShoppingTooltip2}
-        or {ItemRefShoppingTooltip1, ItemRefShoppingTooltip2})
-    for _, comparison in pairs(comparisons) do
-        if comparison:IsShown() and comparison:GetLeft() and comparison:GetRight() then
-            local relativeScale = comparison:GetEffectiveScale() / scale
-            outerLeft = math.min(outerLeft, comparison:GetLeft() * relativeScale)
-            outerRight = math.max(outerRight, comparison:GetRight() * relativeScale)
+local function tooltipBodyFont(tooltip)
+    local body = nativeTooltipLine(tooltip, 2) or nativeTooltipLine(tooltip, 1) or GameTooltipText
+    if body then
+        local path, size, flags = body:GetFont()
+        path, size, flags = tooltipValue(path), tooltipValue(size), tooltipValue(flags)
+        if path and size then return path, size, flags end
+    end
+    return "Fonts\\FRIZQT__.TTF", 12, ""
+end
+
+local function sectionGroup(section, index)
+    local group = section.groups[index]
+    if not group then
+        group = CreateFrame("Frame", nil, section)
+        group:SetFrameLevel(section:GetFrameLevel() - 1)
+        group.fill = group:CreateTexture(nil, "BACKGROUND")
+        group.fill:SetAllPoints()
+        group.edges = {}
+        for i = 1, 4 do group.edges[i] = group:CreateTexture(nil, "BORDER") end
+        group.edges[1]:SetPoint("TOPLEFT"); group.edges[1]:SetPoint("TOPRIGHT"); group.edges[1]:SetHeight(1)
+        group.edges[2]:SetPoint("BOTTOMLEFT"); group.edges[2]:SetPoint("BOTTOMRIGHT"); group.edges[2]:SetHeight(1)
+        group.edges[3]:SetPoint("TOPLEFT"); group.edges[3]:SetPoint("BOTTOMLEFT"); group.edges[3]:SetWidth(1)
+        group.edges[4]:SetPoint("TOPRIGHT"); group.edges[4]:SetPoint("BOTTOMRIGHT"); group.edges[4]:SetWidth(1)
+        group.accent = group:CreateTexture(nil, "OVERLAY")
+        group.accent:SetPoint("TOPLEFT"); group.accent:SetPoint("BOTTOMLEFT"); group.accent:SetWidth(2)
+        section.groups[index] = group
+    end
+    return group
+end
+
+local function layoutSection(section, width)
+    section:SetWidth(width)
+    local y, used, active = 6, 0, nil
+    for index, line in ipairs(section.lines) do
+        local row, style = section.rows[index], line.style or {}
+        if style.kind == "purpose" then
+            y, used = y + 6, used + 1
+            active = sectionGroup(section, used)
+            active.key, active.purpose = style.group, style.purpose
+            active.fill:SetColorTexture(style.color[1], style.color[2], style.color[3], .10)
+            for _, edge in ipairs(active.edges) do edge:SetColorTexture(style.color[1], style.color[2], style.color[3], .45) end
+            active.accent:SetColorTexture(style.color[1], style.color[2], style.color[3], 1)
+            active:ClearAllPoints(); active:SetPoint("TOPLEFT", section, "TOPLEFT", 3, -y + 3)
+            active:SetWidth(width - 6); active.y = y - 3; active:Show()
+        elseif not active or active.key ~= style.group then
+            if active then y = y + 5 end
+            active = nil
+            if style.kind == "spec" then y = y + 4 end
         end
+        local indent = style.indent or 4
+        row:ClearAllPoints(); row:SetPoint("TOPLEFT", section, "TOPLEFT", indent + (style.icon and section.fontSize + 4 or 0), -y)
+        row:SetWidth(math.max(1, width - indent - 6 - (style.icon and section.fontSize + 4 or 0)))
+        row.__bigBisIndent = style.indent
+        if style.icon then
+            if not row.icon then row.icon = section:CreateTexture(nil, "ARTWORK") end
+            row.icon:SetTexture(style.icon); row.icon:SetSize(section.fontSize, section.fontSize)
+            row.icon:ClearAllPoints(); row.icon:SetPoint("TOPLEFT", section, "TOPLEFT", indent, -y)
+            row.icon:Show()
+        elseif row.icon then row.icon:Hide() end
+        y = y + math.max(1, row:GetStringHeight()) + 2
+        if active then active:SetHeight(y - active.y + 2) end
     end
-    local x, upper
-    if bottom >= reserve + 12 then x, upper = left, bottom - 3
-    elseif screenHeight - top >= reserve + 12 then
-        x = math.max(10, math.min(left, screenWidth - width - 10))
-        section:ClearAllPoints()
-        section:SetPoint("BOTTOMLEFT", tooltip, "TOPLEFT", x - left, 3)
-        return
-    else
-        x = outerLeft >= width + 13 and outerLeft - width - 3 or outerRight + 3
-        upper = math.max(reserve + 10, math.min(top, screenHeight - 10))
+    for i = used + 1, #section.groups do section.groups[i]:Hide() end
+    section:SetHeight(y + 5)
+end
+
+-- The unused bottom-right cell of our existing icon atlas is transparent. One
+-- native line reserves its exact dimensions, so the normal tooltip border and
+-- other addons' subsequent lines include our content without a detached frame.
+local function reservation(section)
+    return string.format("|TInterface\\AddOns\\BigBiSList\\assets\\ui-icons.tga:%d:%d:0:0:256:256:224:256:224:256|t",
+        math.ceil(section:GetHeight()), math.ceil(section.minimumWidth))
+end
+
+local function attachSection(tooltip, section)
+    section.layouting = true
+    local slot = sectionSlot(tooltip, section)
+    local text = reservation(section)
+    if not slot then
+        tooltip:AddLine(text, 1, 1, 1, false)
+        slot = nativeTooltipLine(tooltip, tooltip:NumLines())
+    elseif tooltipValue(slot:GetText()) ~= text then slot:SetText(text) end
+    section.slot, section.slotText = slot, text
+    if slot then
+        section:ClearAllPoints(); section:SetPoint("TOPLEFT", slot, "TOPLEFT")
+        section:Show()
+        tooltip:Show() -- Fit the owned line; never refill native item content.
+        local tooltipWidth = tooltipValue(tooltip:GetWidth())
+        local width = math.max(section.minimumWidth, (tooltipWidth or 0) - 20)
+        if math.abs(width - section:GetWidth()) > .5 then
+            layoutSection(section, width)
+            text = reservation(section)
+            if text ~= section.slotText then slot:SetText(text); section.slotText = text; tooltip:Show() end
+        end
+    else section:Hide() end
+    section.layouting = nil
+end
+
+local function positionTooltipSection(tooltip)
+    local section = tooltip and tooltip.__bigBisSection
+    if not section or section.layouting or not section:IsShown() or not tooltipAccessible(tooltip)
+        or not tooltipValue(tooltip:IsShown()) then return end
+    local tooltipWidth = tooltipValue(tooltip:GetWidth())
+    if not tooltipWidth then return end
+    local slot = sectionSlot(tooltip, section)
+    if not slot then section:Hide(); section.slot = nil; return end
+    if section.slot ~= slot then
+        section.slot = slot; section:ClearAllPoints(); section:SetPoint("TOPLEFT", slot, "TOPLEFT")
     end
-    x = math.max(10, math.min(x, screenWidth - width - 10))
-    section:ClearAllPoints()
-    section:SetPoint("TOPLEFT", tooltip, "TOPLEFT", x - left, upper - top)
+    local width = math.max(section.minimumWidth, tooltipWidth - 20)
+    if math.abs(width - section:GetWidth()) > .5 then
+        layoutSection(section, width); attachSection(tooltip, section)
+    end
 end
 
 function Widgets:PositionTooltipSection(tooltip)
-    local section = tooltip and tooltip.__bigBisSection
-    if section and section:IsShown() and tooltip:IsShown() then placeTooltipSection(section, tooltip) end
+    return runTooltipWork("tooltip positioning", positionTooltipSection, tooltip)
 end
 
-function Widgets:SetTooltipSection(tooltip, lines, signature, expanded, identity)
-    if not tooltip or not tooltip.CreateFontString then return end
-    tooltip.__bigBisSectionRefresh = nil
+function Widgets:RestoreTooltipSection(tooltip)
+    local section = tooltip and tooltip.__bigBisSection
+    if section and section.signature then
+        self:SetTooltipSection(tooltip, section.lines, section.signature, section.expanded, section.identity, true)
+    end
+end
+
+local function appendTooltipFallback(tooltip, lines)
+    -- Without accessible native line anchors there is nowhere to fit an embedded
+    -- frame. Append once to the current native content and let its owner clear it.
+    if tooltip.__bigBisTextSection or not tooltip.HookScript then return end
+    if not tooltip.__bigBisTextSectionHooked then
+        local function clear() tooltip.__bigBisTextSection = nil end
+        if not tooltip.HasScript or tooltip:HasScript("OnTooltipCleared") then
+            tooltip:HookScript("OnTooltipCleared", clear)
+        end
+        tooltip:HookScript("OnHide", clear)
+        tooltip.__bigBisTextSectionHooked = true
+    end
+    tooltip.__bigBisTextSection = true
+    for _, line in ipairs(lines) do
+        local style = line.style
+        if style and style.kind == "purpose" then
+            local r, g, b = unpack(style.color)
+            tooltip:AddLine(line.values[1], r, g, b, line.values[5])
+        elseif tooltip[line.method] then tooltip[line.method](tooltip, unpack(line.values)) end
+    end
+end
+
+local function setTooltipSection(self, tooltip, lines, signature, expanded, identity, restoring)
+    if not tooltipAccessible(tooltip) then return end
+    if not restoring then tooltip.__bigBisSectionRefresh = nil end
     local section = tooltip.__bigBisSection
+    if tooltip.__bigBisTextSection then return end
+    local name = tooltip.GetName and tooltipValue(tooltip:GetName())
+    local lineCount = tooltip.NumLines and tooltipValue(tooltip:NumLines())
+    if not (tooltip.CreateFontString and name and lineCount) then
+        appendTooltipFallback(tooltip, lines)
+        return
+    end
+    local screenWidth, screenScale = tooltipValue(UIParent:GetWidth()), tooltipValue(UIParent:GetEffectiveScale())
+    local tooltipScale, tooltipWidth = tooltipValue(tooltip:GetEffectiveScale()), tooltipValue(tooltip:GetWidth())
+    if not (screenWidth and screenScale and tooltipScale and tooltipScale > 0 and tooltipWidth) then return end
     if not section then
+        local strata, level = tooltipValue(tooltip:GetFrameStrata()), tooltipValue(tooltip:GetFrameLevel())
+        if not (strata and level) then return end
         section = CreateFrame("Frame", nil, tooltip)
         tooltip.__bigBisSection = section
         section:EnableMouse(false)
-        section:SetClampedToScreen(true)
-        section:SetFrameStrata(tooltip:GetFrameStrata())
-        section:SetFrameLevel(tooltip:GetFrameLevel() + 1)
+        section:SetFrameStrata(strata)
+        section:SetFrameLevel(level + 2)
         section.background = section:CreateTexture(nil, "BACKGROUND")
-        section.background:SetAllPoints()
-        section.background:SetColorTexture(0.045, 0.045, 0.055, 0.98)
-        section.accent = section:CreateTexture(nil, "BORDER")
-        section.accent:SetPoint("TOPLEFT"); section.accent:SetPoint("TOPRIGHT"); section.accent:SetHeight(1)
-        section.accent:SetColorTexture(0.7, 0.57, 0.24, 1)
-        section.rows = {}
+        section.background:SetAllPoints(); section.background:SetColorTexture(1, 1, 1, .025)
+        section.rows, section.groups = {}, {}
         tooltip:HookScript("OnHide", function() Widgets:ClearTooltipSection(tooltip) end)
+        tooltip:HookScript("OnTooltipCleared", function() section.slot = nil; section:Hide() end)
+        tooltip:HookScript("OnSizeChanged", function() Widgets:PositionTooltipSection(tooltip) end)
+        if hooksecurefunc then hooksecurefunc(tooltip, "Show", function() Widgets:PositionTooltipSection(tooltip) end) end
     end
-    if section.signature == signature and section.identity == identity and section:IsShown() then return end
-    if section.expanded ~= expanded or section.identity ~= identity then section.placed = nil end
+    local unchanged = section.signature == signature and section.identity == identity
+    local path, size, flags = tooltipBodyFont(tooltip)
+    if unchanged and section:IsShown() and sectionSlot(tooltip, section)
+        and section.fontPath == path and section.fontSize == size and section.fontFlags == flags then return end
     section.expanded, section.lines, section.signature, section.identity = expanded, lines, signature, identity
-    section.publishedAt = GetTime and GetTime() or 0
-    local scale = tooltip:GetEffectiveScale()
-    local screenWidth = UIParent:GetWidth() * UIParent:GetEffectiveScale() / scale
-    local width = math.min(360, screenWidth - 20)
-    section:SetWidth(width)
-    local y = 9
+    section.fontPath, section.fontSize, section.fontFlags = path, size, flags
+    if not unchanged then section.publishedAt = GetTime and GetTime() or 0 end
+    local maximum = math.min(expanded and 440 or 340, screenWidth * screenScale / tooltipScale - 40)
+    local width = math.min(180, maximum)
     for index, line in ipairs(lines) do
         local row = section.rows[index]
         if not row then
@@ -271,42 +486,35 @@ function Widgets:SetTooltipSection(tooltip, lines, signature, expanded, identity
             row:SetJustifyH("LEFT"); row:SetJustifyV("TOP")
             section.rows[index] = row
         end
-        local values = line.values
+        local values, style = line.values, line.style or {}
         local text, r, g, b, wrap = values[1], values[2], values[3], values[4], values[5]
         if line.method == "AddDoubleLine" then
             text = values[1] .. " " .. self:ColorText(values[2], values[6] or 1, values[7] or 1, values[8] or 1)
             r, g, b, wrap = values[3], values[4], values[5], false
         end
-        row:ClearAllPoints(); row:SetPoint("TOPLEFT", section, "TOPLEFT", 10, -y)
-        row:SetWidth(width - 20); row:SetWordWrap(wrap == true)
+        row:SetFont(path, size, flags or "")
+        row:SetWidth(0); row:SetWordWrap(wrap == true)
         row:SetTextColor(r or 1, g or 1, b or 1)
+        if style.indent then text = text:gsub("^ +", "") end
         if row:GetText() ~= text then row:SetText(text) end
+        width = math.max(width, math.min(maximum, row:GetStringWidth() + (style.indent or 4) + 6 + (style.icon and size + 4 or 0)))
         row:Show()
-        y = y + math.max(1, row:GetStringHeight()) + 2
     end
-    for index = #lines + 1, #section.rows do section.rows[index]:Hide() end
-    section:SetHeight(y + 7)
-    if not section.placed then
-        -- Reserve room for the remaining spec rows before the first background
-        -- completion. Alt is an explicit layout change; ordinary updates retain
-        -- this top edge so the text already being read stays in place.
-        placeTooltipSection(section, tooltip)
-        section.placed = true
-        -- TooltipDataProcessor runs before native Show finishes its layout.
-        -- Take one final position after that pass, never poll or re-anchor the
-        -- native tooltip. Later data updates retain the chosen attachment.
-        local placement = {}
-        section.placement = placement
-        if C_Timer and C_Timer.After then C_Timer.After(0, function()
-            if section.placement == placement and section.identity == identity and tooltip:IsShown() and section:IsShown() then
-                placeTooltipSection(section, tooltip)
-            end
-        end) end
+    for index = #lines + 1, #section.rows do
+        section.rows[index]:Hide()
+        if section.rows[index].icon then section.rows[index].icon:Hide() end
     end
-    section:Show()
+    section.minimumWidth = width
+    layoutSection(section, width)
+    attachSection(tooltip, section)
+end
+
+function Widgets:SetTooltipSection(...)
+    return runTooltipWork("tooltip publication", setTooltipSection, self, ...)
 end
 
 function Widgets:QueueTooltipSection(tooltip, lines, signature, expanded, identity, current)
+    if tooltip.__bigBisTextSection then return end
     if not C_Timer or not C_Timer.After or not GetTime then
         if current() then self:SetTooltipSection(tooltip, lines, signature, expanded, identity) end
         return
@@ -328,9 +536,13 @@ function Widgets:QueueTooltipSection(tooltip, lines, signature, expanded, identi
         section and section.identity == identity and (section.publishedAt or 0) + .8 or 0)
     if queued.scheduled then return end
     queued.scheduled = true
+    local enqueue
     local function publish()
         if tooltip.__bigBisSectionRefresh ~= queued then return end
-        if not tooltip:IsShown() then tooltip.__bigBisSectionRefresh = nil; return end
+        if not tooltipAccessible(tooltip) or not tooltipValue(tooltip:IsShown()) then
+            tooltip.__bigBisSectionRefresh = nil
+            return
+        end
         local ok, valid = pcall(queued.current)
         if not ok or not valid then
             tooltip.__bigBisSectionRefresh = nil
@@ -338,14 +550,19 @@ function Widgets:QueueTooltipSection(tooltip, lines, signature, expanded, identi
             return
         end
         local remaining = queued.due - GetTime()
-        if remaining > .001 then C_Timer.After(remaining, publish); return end
-        local start = debugprofilestop and debugprofilestop()
+        if remaining > .001 then C_Timer.After(remaining, enqueue); return end
         self:SetTooltipSection(tooltip, queued.lines, queued.signature, queued.expanded, queued.identity)
-        if start and BigBiSList.UI and BigBiSList.UI.RecordAddonTime then
-            BigBiSList.UI:RecordAddonTime("tooltip", debugprofilestop() - start)
+    end
+    enqueue = function()
+        if tooltip.__bigBisSectionRefresh ~= queued then return end
+        local rating = BigBiSList.ForeverGearRating
+        if BigBiSList.isForever and rating and rating.QueueWork then
+            rating:QueueWork(0, function() end, function() return tooltip.__bigBisSectionRefresh == queued end, publish)
+        else
+            runTooltipWork("tooltip publication", publish)
         end
     end
-    C_Timer.After(math.max(.001, queued.due - now), publish)
+    C_Timer.After(math.max(.001, queued.due - now), enqueue)
 end
 
 function Widgets:RefreshTooltipSection(tooltip, immediate)
@@ -362,7 +579,8 @@ end
 
 function Widgets:IsTooltipAdviceCurrent(tooltip, advice)
     local owner = advice and advice.owner
-    if not owner or not tooltip:IsShown() or tooltip:GetOwner() ~= owner or owner.bindToken ~= advice.binding
+    if not owner or not tooltipAccessible(tooltip) or not tooltipValue(tooltip:IsShown())
+        or tooltipValue(tooltip:GetOwner()) ~= owner or owner.bindToken ~= advice.binding
         or owner.__bigBisTooltipGeneration ~= advice.generation then return false end
     local data = owner.detailData or owner.gearData
     return not data or self:TooltipItemKey(data) == advice.itemKey
@@ -455,6 +673,18 @@ local function tradeoff(explanation, delta)
     if delta < 0 then winning, opposing = losses, totalGains end
     local more = #winning > 1 and math.abs(winning[1].points) <= opposing
     return gains, losses, more
+end
+
+function Widgets:CompactPurposeReason(result)
+    -- Compact hovers may reuse prepared evidence, but never start an explanation
+    -- or catalog calculation merely to decorate a recommendation.
+    local evidence = result and result.comparisonTrace and result.comparisonTrace.explanation
+    if not evidence or result.conditional or not result.delta or result.delta == 0 then return end
+    local gains, losses = tradeoff(evidence, result.delta)
+    local more, less = gains[1], losses[1]
+    if more and less then return "More " .. swapStatName(more.stat, 2) .. ", less " .. swapStatName(less.stat, 2) end
+    if more then return "More " .. swapStatName(more.stat, 2) end
+    if less then return "Less " .. swapStatName(less.stat, 2) end
 end
 
 local function mechanicReason(explanation, delta)

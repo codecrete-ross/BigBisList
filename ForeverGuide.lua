@@ -818,7 +818,7 @@ local function opportunityCache(context, missing)
         local item = copy.facts
         if item and (item.native or item.nativeFacts or catalog.observed[item.key]) then
             if item.stats_unavailable or item.unreadable_effects then return end
-            local values = {item.key, tostring(item.level), tostring(item.unique_group), tostring(item.max_equipped)}
+            local values = {item.key, tostring(item.level), tostring(item.unique_group), tostring(item.unique_group_id), tostring(item.max_equipped)}
             for stat, value in pairs(item.stats or {}) do values[#values + 1] = stat .. "=" .. value end
             for _, effect in ipairs(item.effects or {}) do values[#values + 1] = effect end
             table.sort(values)
@@ -829,7 +829,7 @@ local function opportunityCache(context, missing)
     -- their facts, not a session-local event counter, in persisted signatures.
     for key, item in pairs(catalog.observed or {}) do
         if not context.ownedFacts[key] then
-            local values = {key, tostring(item.level), tostring(item.unique_group), tostring(item.max_equipped),
+            local values = {key, tostring(item.level), tostring(item.unique_group), tostring(item.unique_group_id), tostring(item.max_equipped),
                 tostring(item.stats_unavailable), tostring(item.unreadable_effects)}
             for stat, value in pairs(item.stats or {}) do values[#values + 1] = stat .. "=" .. value end
             for _, effect in ipairs(item.effects or {}) do values[#values + 1] = effect end
@@ -847,7 +847,7 @@ local function opportunityCache(context, missing)
     table.sort(talents)
     local _, build
     if GetBuildInfo then _, build = GetBuildInfo() end
-    local generation = source.guide_signature .. "/comparison-model-4"
+    local generation = source.guide_signature .. "/comparison-model-5"
     local scoring = BigBiSListData.character_scoring or {}
     local signature = table.concat({generation, scoring.version or "", tostring(scoring.build or ""),
         "forever-purposes-1", tostring(build or "") .. "/" .. tostring(missing or ""), context.class, context.spec,
@@ -1026,7 +1026,8 @@ function rating:SaveGearAction(result)
 end
 
 local function candidateFactsKey(item)
-    local fields = {item.key or tostring(item.id), tostring(item.level), tostring(item.slot), tostring(item.armor_type)}
+    local fields = {item.key or tostring(item.id), tostring(item.level), tostring(item.slot), tostring(item.armor_type),
+        tostring(item.unique_group), tostring(item.unique_group_id), tostring(item.max_equipped)}
     for stat, amount in pairs(item.stats or {}) do fields[#fields + 1] = stat .. "=" .. amount end
     for _, effect in ipairs(item.effects or {}) do fields[#fields + 1] = effect end
     table.sort(fields)

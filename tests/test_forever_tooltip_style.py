@@ -1,0 +1,270 @@
+import unittest
+from pathlib import Path
+
+from PIL import Image
+
+from tests.test_addon_runtime_lua import find_lua51
+from tests import test_forever_tooltips
+
+
+class ForeverTooltipStyleTests(unittest.TestCase):
+    lua_run = test_forever_tooltips.ForeverTooltipTests.lua_run
+
+    @classmethod
+    def setUpClass(cls):
+        cls.lua = find_lua51()
+        if not cls.lua:
+            raise RuntimeError("Tooltip styling checks require Lua 5.1")
+
+    def test_native_tooltip_renders_independent_upgrade_strength_in_both_modes(self):
+        self.lua_run(r'''
+addon:GetAccountDB().profile.tooltips.compact=true
+H.equipped[11],H.equipped[12]=900001,900002
+local getContext=rating.GetContext
+function rating:GetContext(class,spec,...)
+    local context=getContext(self,class,spec,...)
+    if context and spec=="Protection" and not context.purpose then
+        context.referenceScenario.purpose_models={
+            {id="survival",label="Survival",weights={{1,60,{stamina=1}}}},
+            {id="threat",label="Threat",weights={{1,60,{spell_power=1}}}},
+        }
+    end
+    return context
+end
+for _,id in ipairs({900001,900002}) do
+    rows[tostring(id)][5].spell_power=rows[tostring(id)][5].stamina
+end
+local delta={1,3,7,15}
+for i,points in ipairs(delta) do
+    gear(900100+i,"Test ring "..i,"Ring",4+points)
+    rows[tostring(900100+i)][5].spell_power=4+delta[5-i]
+end
+local colors={{30,255,0},{0,112,221},{163,53,238},{255,128,0}}
+local function check(group,word,color)
+    assert(group.purpose==word and group:IsShown())
+    local fill=group.fill.colorTexture
+    local accent=group.accent and group.accent.colorTexture
+    for channel=1,3 do
+        assert(math.abs(fill[channel]*255-color[channel])<1,word.." has the wrong tier tint")
+        assert(accent and math.abs(accent[channel]*255-color[channel])<1,word.." has no visible tier accent")
+    end
+    assert(accent[4]==1 and group.accent:GetWidth()==2,"Expected an opaque two-pixel tier accent")
+end
+addon:RefreshTooltipPlayerContext()
+for _,expanded in ipairs({false,true}) do
+    H.modifiers.alt=expanded
+    for i=1,4 do
+        showNative(GameTooltip,"item:"..(900100+i));H.settle()
+        local section=GameTooltip.__bigBisSection
+        check(section.groups[1],"Survival",colors[i])
+        check(section.groups[2],"Threat",colors[5-i])
+        includes(GameTooltip,"Survival upgrade")
+        assert(GameTooltip.lines[1]=="Native name")
+    end
+end
+GetBuildInfo=function() return "1.60.1","71139" end
+addon.ForeverScoring:Invalidate()
+addon:RefreshTooltipPlayerContext()
+H.modifiers.alt=false
+showNative(GameTooltip,"item:900104");H.settle()
+local group=GameTooltip.__bigBisSection.groups[1]
+local c=group.accent.colorTexture
+assert(c[1]==.65 and c[2]==.68 and c[3]==.72,"Unverified builds must stay gray")
+includes(GameTooltip,"Survival possible upgrade")
+includes(GameTooltip,"Client model unverified")
+''')
+
+    def test_missing_native_line_anchor_uses_colored_verdict_without_duplicate_lines(self):
+        self.lua_run(r'''
+addon:GetAccountDB().profile.tooltips.compact=true
+H.equipped[11],H.equipped[12]=900001,900002
+local tip=GameTooltip
+tip.GetName=function() return nil end
+local addLine=tip.AddLine
+local firstVerdictColor
+tip.AddLine=function(self, line, r, g, b, ...)
+    if line=="  Damage upgrade" and not firstVerdictColor then firstVerdictColor={r,g,b} end
+    return addLine(self, line, r, g, b, ...)
+end
+addon:RefreshTooltipPlayerContext()
+showNative(tip,"item:900003");H.settle()
+assert(tip.lines[1]=="Native name" and tip.lines[2]=="Native enchant")
+local function check()
+    includes(tip,"Damage upgrade")
+    local c=firstVerdictColor
+    assert(c and c[1]==0 and math.abs(c[2]-112/255)<.001 and math.abs(c[3]-221/255)<.001,
+        "Native text fallback lost the upgrade tier")
+    oneSection(tip)
+end
+check()
+for n=1,3 do addon:ScheduleItemTooltipRefresh(900003);H.settle();check() end
+firstVerdictColor=nil
+showNative(tip,"item:900003",nil,nil,true);H.settle();check()
+''')
+
+    def test_advice_is_inside_native_border_and_uses_its_body_font(self):
+        self.lua_run(r'''
+addon:GetAccountDB().profile.tooltips.compact=true
+H.equipped[11],H.equipped[12]=900001,900002
+addon:RefreshTooltipPlayerContext()
+showNative(GameTooltip,"item:900003"); H.settle()
+GameTooltipTextLeft2:SetFont("Fonts\\CustomBody.ttf",16,"OUTLINE")
+showNative(GameTooltip,"item:900003",nil,nil,true); H.settle()
+local section=GameTooltip.__bigBisSection
+assert(section:GetTop() < GameTooltipTextLeft3:GetBottom(),"Advice overlaps native item content")
+H.expectBounded(section,GameTooltip,"Advice must share the native tooltip border")
+assert(math.abs(section:GetWidth()-(GameTooltip:GetWidth()-20))<1,"Advice does not follow tooltip width")
+for _, row in ipairs(section.rows) do
+    if row:IsShown() then
+        local path,size,flags=row:GetFont()
+        assert(path=="Fonts\\CustomBody.ttf" and size==16 and flags=="OUTLINE","Advice ignored the native body font")
+    end
+end
+includes(GameTooltip,"Damage upgrade\n    Beats Blood Ritual Ring")
+excludes(GameTooltip,"Damage:"); excludes(GameTooltip,"Beats:")
+includes(GameTooltip,"Alt for details")
+''')
+
+    def test_each_purpose_gets_its_own_tint_and_uncertainty_is_neutral(self):
+        self.lua_run(r'''
+local widgets,tip=addon.Widgets,GameTooltip
+local out=widgets:TooltipPresentation()
+out:AddLine("Protection")
+widgets:AddPurposeRows(out,{purposes={
+ {id="survival",relation="upgrade",result={delta=7,roleDelta=7,roleDisplaced=4,placement={tier={quality=2}}}},
+ {id="threat",relation="downgrade",result={delta=-2,replacements={{name="Threat ring"}}}},
+ {id="damage",relation="tie",result={delta=0,placement={tier={quality=5}}}},
+ {id="sustain",relation="upgrade",confidence="conditional",result={delta=5,conditional=true,placement={tier={quality=5}}}},
+ {id="throughput",relation="downgrade",confidence="conditional",result={delta=-1,conditional=true}},
+}})
+tip:SetOwner(owner); tip:AddLine("Native item"); tip:Show()
+widgets:SetTooltipSection(tip,out.lines,out:Signature(),false,"tints")
+local groups=tip.__bigBisSection.groups
+assert(groups and #groups==5,"Purpose groups were not styled independently")
+local function rgb(group,r,g,b)
+ local c=group.fill.colorTexture
+ assert(math.abs(c[1]-r)<.01 and math.abs(c[2]-g)<.01 and math.abs(c[3]-b)<.01,"Wrong purpose background")
+ assert(c[4]>0 and c[4]<=.15,"Purpose background overwhelms the text")
+end
+rgb(groups[1],163/255,53/255,238/255)
+rgb(groups[2],.92,.66,.63)
+rgb(groups[3],1,.80,.38)
+rgb(groups[4],.65,.68,.72)
+rgb(groups[5],.65,.68,.72)
+includes(tip,"Threat downgrade\n    Loses to Threat ring")
+excludes(tip,"Below"); excludes(tip,"Loses to:")
+for _,row in ipairs(tip.__bigBisSection.rows) do
+ if row:IsShown() and row:GetText():find("Survival",1,true) then
+  assert(not row:GetText():find("|cff",1,true),"The verdict still carries ranking colors instead of the background")
+ end
+end
+''')
+
+    def test_embedded_updates_preserve_other_addons_lines_and_quiet_period(self):
+        self.lua_run(r'''
+H.settle()
+local widgets,tip=addon.Widgets,GameTooltip
+local function presentation(text)
+ local out=widgets:TooltipPresentation(); out:AddLine(text); return out
+end
+tip:SetOwner(owner); tip:AddLine("Native rarity"); tip:AddLine("Auction price")
+tip:SetPoint("TOPLEFT",UIParent,"TOPLEFT",400,-150); tip:Show()
+local initial=presentation("Protection")
+widgets:SetTooltipSection(tip,initial.lines,initial:Signature(),false,"embedded")
+tip:AddLine("Other addon footer"); tip:Show()
+local top,left=tip:GetTop(),tip:GetLeft()
+local changed=presentation("Protection\nSurvival upgrade\nBeats an item")
+widgets:QueueTooltipSection(tip,changed.lines,changed:Signature(),false,"embedded",function() return true end)
+H.now=H.now+.1; H.tick()
+excludes(tip,"Beats an item")
+H.settle()
+assert(tip.lines[1]=="Native rarity" and tip.lines[2]=="Auction price" and tip.lines[#tip.lines]=="Other addon footer")
+assert(tip:GetTop()==top and tip:GetLeft()==left,"Advice moved the native anchor")
+assert(text(tip):find("Beats an item",1,true)<text(tip):find("Other addon footer",1,true))
+H.expectBounded(tip.__bigBisSection,tip,"Updated embedded content")
+local count=tip:NumLines()
+for i=1,20 do widgets:QueueTooltipSection(tip,changed.lines,changed:Signature(),false,"embedded",function() return true end); H.settle() end
+assert(tip:NumLines()==count and not tip.__bigBisSectionRefresh and (tip.rebuilds or 0)==0)
+''')
+
+    def test_a_color_only_change_publishes_once_after_quiet_time(self):
+        self.lua_run(r'''
+local widgets,tip=addon.Widgets,GameTooltip
+local function advice(displaced)
+    local out=widgets:TooltipPresentation()
+    widgets:AddPurposeRows(out,{purpose={id="survival"},delta=7,roleDelta=7,roleDisplaced=displaced})
+    return out
+end
+tip:SetOwner(owner);tip:AddLine("Native item");tip:Show()
+local purple,blue=advice(4),advice(100)
+assert(purple:Signature()~=blue:Signature(), "A tier-only change must invalidate the presentation")
+widgets:SetTooltipSection(tip,purple.lines,purple:Signature(),false,"color change")
+local section=tip.__bigBisSection
+local publishedAt=section.publishedAt
+local textWhenPurple=text(tip)
+local function enqueue()
+    widgets:QueueTooltipSection(tip,blue.lines,blue:Signature(),false,"color change",function() return true end)
+end
+enqueue()
+H.now=H.now+.1;H.tick()
+assert(section.publishedAt==publishedAt and section.groups[1].accent.colorTexture[1]>0)
+H.settle()
+local updatedAt=section.publishedAt
+assert(updatedAt>=publishedAt+.8 and section.groups[1].accent.colorTexture[1]==0)
+assert(text(tip)==textWhenPurple, "The upgrade sentence changed with the tier")
+for i=1,5 do enqueue();H.settle() end
+assert(section.publishedAt==updatedAt and (tip.rebuilds or 0)==0)
+''')
+
+    def test_reservation_atlas_cell_is_transparent(self):
+        with Image.open(Path(__file__).resolve().parents[1] / "assets/ui-icons.tga") as atlas:
+            self.assertEqual(atlas.size, (256, 256))
+            self.assertEqual(atlas.convert("RGBA").crop((224, 224, 256, 256)).getchannel("A").getextrema(), (0, 0))
+
+    def test_moved_native_slot_clears_without_erasing_another_addon(self):
+        self.lua_run(r'''
+local widgets,tip=addon.Widgets,GameTooltip
+tip:SetOwner(owner);tip:AddLine("Native item");tip:Show()
+local out=widgets:TooltipPresentation();out:AddLine("Protection")
+widgets:SetTooltipSection(tip,out.lines,out:Signature(),false,"move")
+local section=tip.__bigBisSection
+local reservation=section.slotText
+section.slot:SetText("Other addon inserted price")
+tip:AddLine(reservation)
+-- Clear can run before the next native Show/position callback.
+widgets:ClearTooltipSection(tip)
+assert(not section:IsShown())
+assert(tip.lines[1]=="Native item" and tip.lines[2]=="Other addon inserted price")
+for _,line in ipairs(tip.lines) do assert(line~=reservation,"An orphan reservation leaves a blank block") end
+''')
+
+    def test_pooled_rows_keep_rarity_names_and_hide_old_spec_icons(self):
+        self.lua_run(r'''
+local widgets,tip=addon.Widgets,GameTooltip
+local getContext=addon.GetTooltipPlayerContext
+addon.GetTooltipPlayerContext=function() return {class="Paladin",specs={{name="Protection",icon=10101}}} end
+RAID_CLASS_COLORS={PALADIN={r=1,g=.5,b=.7}}
+local out=widgets:TooltipPresentation()
+widgets:AddTooltipSpec(out,"Paladin","Protection")
+widgets:AddPurposeRows(out,{status="upgrade",delta=2,replacements={
+ {name="Green ring",item_link="|cnIQ2:|Hitem:1|h[Green ring]|h|r"},
+ {name="Purple ring",item_link="|cffa335ee|Hitem:2|h[Purple ring]|h|r"},
+}})
+tip:SetOwner(owner);tip:AddLine("Native item");tip:Show()
+widgets:SetTooltipSection(tip,out.lines,out:Signature(),false,"first")
+local section=tip.__bigBisSection
+assert(section.rows[1].icon:IsShown() and section.rows[1].icon:GetTexture()==10101)
+assert(section.rows[1].textColor[2]==.5)
+assert(section.rows[3]:GetText()=="Beats |cnIQ2:Green ring|r")
+assert(section.rows[4]:GetText()=="Beats |cffa335eePurple ring|r")
+local plain=widgets:TooltipPresentation();plain:AddLine("Stats unavailable")
+widgets:SetTooltipSection(tip,plain.lines,plain:Signature(),false,"second")
+assert(not section.rows[1].icon:IsShown() and not section.rows[2]:IsShown())
+assert(not section.groups[1]:IsShown())
+H.expectBounded(section,tip,"Recycled compact section")
+addon.GetTooltipPlayerContext=getContext
+''')
+
+
+if __name__ == "__main__":
+    unittest.main()
