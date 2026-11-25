@@ -5297,7 +5297,7 @@ function UI:GetLevelingGearView(data, mode, nativeRequirement, referenceOnly, in
     return view, summary, record, placement
 end
 
-function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement)
+function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, background)
     local nativeState = tooltip.__bigBisListState
     if nativeRequirement and nativeState and nativeState.stats and data and nativeState.itemId == data.item_id then return true end
     local item = BigBiSList.ForeverGearRating and BigBiSList.ForeverGearRating:GetRowItem(data)
@@ -5306,24 +5306,36 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement)
     if not view then return end
     local widgets, rating = BigBiSList.Widgets, BigBiSList.ForeverGearRating
     local settings = BigBiSList:GetAccountDB().profile.tooltips
-    if settings.enabled == false then return true end
+    if settings.enabled == false then widgets:ClearTooltipSection(tooltip); tooltip.__bigBisGearAdvice = nil; return true end
     local expanded = settings.compact == false or settings.showAllOnAlt and IsAltKeyDown and IsAltKeyDown()
-    tooltip.__bigBisGearAdvice = {owner = tooltip:GetOwner(), expanded = not not expanded}
+    local nativeTooltip, owner = tooltip, tooltip:GetOwner()
+    local token = {owner = owner, expanded = not not expanded, binding = owner and owner.bindToken,
+        generation = owner and owner.__bigBisTooltipGeneration}
+    token.itemKey = widgets:TooltipItemKey(owner and (owner.detailData or owner.gearData) or data)
+    token.refresh = function(immediate)
+        self:AddLevelingGearTooltip(nativeTooltip, owner and owner.detailData or data, mode, nativeRequirement, not immediate)
+    end
+    nativeTooltip.__bigBisGearAdvice = token
+    tooltip = widgets:TooltipPresentation()
+    local function publish()
+        local identity = tostring(owner) .. "/" .. tostring(data and (data.item_link or data.item_id)) .. "/" .. tostring(token.generation)
+        if background then
+            widgets:QueueTooltipSection(nativeTooltip, tooltip.lines, tooltip:Signature(), not not expanded, identity,
+                function() return nativeTooltip.__bigBisGearAdvice == token and widgets:IsTooltipAdviceCurrent(nativeTooltip, token) end)
+        else widgets:SetTooltipSection(nativeTooltip, tooltip.lines, tooltip:Signature(), not not expanded, identity) end
+    end
+    tooltip:AddLine("Big BiS List", 1, .82, .28, false)
     tooltip:AddLine(self:GetSelection().spec, 0.93, 0.93, 0.96, false)
-    if view.updating then tooltip:AddLine("Updating", 0.83, 0.85, 0.88, false); return true end
+    if view.updating then tooltip:AddLine("Updating", 0.83, 0.85, 0.88, false); publish(); return true end
     if mode == "comparison" and view.swap and view.swap.status == "equipped" then
         tooltip:AddLine("Selected comparison", 0.83, 0.85, 0.88, false)
-    else widgets:AddPurposeRows(tooltip, view.swap, view) end
+    else widgets:AddPurposeRows(tooltip, view.swap, view, expanded) end
     if expanded then
         if rating:SwapExplanationPending(view.swap) then
-            local owner, token = tooltip:GetOwner(), tooltip.__bigBisGearAdvice
-            local binding = owner and owner.bindToken
             rating:QueueSwapExplanation(view.swap, 0, function()
-                return tooltip:IsShown() and tooltip:GetOwner() == owner and tooltip.__bigBisGearAdvice == token
-                    and owner.bindToken == binding
+                return nativeTooltip.__bigBisGearAdvice == token and widgets:IsTooltipAdviceCurrent(nativeTooltip, token)
             end, function()
-                -- The existing native refresh path preserves anchoring and identities.
-                widgets:ShowBoundTooltip(owner)
+                widgets:RefreshTooltipSection(nativeTooltip)
             end)
         else
             local lines = widgets:SwapExplanationLines(view.swap, mode == "comparison", true) or {}
@@ -5349,6 +5361,7 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement)
             if reference.guide_note and not levels then tooltip:AddLine(reference.guide_note, 1, 0.8, 0.38, false) end
         end
     elseif settings.showAllOnAlt then tooltip:AddLine("Alt: Details", 0.62, 0.66, 0.72, false) end
+    publish()
     return true
 end
 
@@ -11431,6 +11444,8 @@ function UI:MarkOwnershipUpdating()
     for _, row in ipairs(self.activeRenderFrames or {}) do
         if row.gearAdvice and row.subText then row.subText:SetText("Updating") end
     end
+    BigBiSList.Widgets:RefreshTooltipSection(GameTooltip)
+    BigBiSList.Widgets:RefreshTooltipSection(ItemRefTooltip)
     if BigBiSList.ScheduleItemTooltipRefresh then BigBiSList:ScheduleItemTooltipRefresh() end
 end
 
@@ -11443,6 +11458,8 @@ function UI:RestoreOwnershipAdvice()
         if row.gearAdvice and row.boundData and row.subText then self:UpdateGuideRowAdvice(row, row.boundData) end
     end
     if self.statusText then self.statusText:SetText(self:GetBankStatusText()) end
+    BigBiSList.Widgets:RefreshTooltipSection(GameTooltip)
+    BigBiSList.Widgets:RefreshTooltipSection(ItemRefTooltip)
     if BigBiSList.ScheduleItemTooltipRefresh then BigBiSList:ScheduleItemTooltipRefresh() end
 end
 

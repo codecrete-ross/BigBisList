@@ -847,7 +847,7 @@ local function opportunityCache(context, missing)
     table.sort(talents)
     local _, build
     if GetBuildInfo then _, build = GetBuildInfo() end
-    local generation = source.guide_signature .. "/comparison-model-3"
+    local generation = source.guide_signature .. "/comparison-model-4"
     local scoring = BigBiSListData.character_scoring or {}
     local signature = table.concat({generation, scoring.version or "", tostring(scoring.build or ""),
         "forever-purposes-1", tostring(build or "") .. "/" .. tostring(missing or ""), context.class, context.spec,

@@ -77,7 +77,7 @@ local function itemId(value)
     return tonumber(value) or tonumber(tostring(value):match("item:(%d+)"))
 end
 local function text(tooltip)
-    return table.concat(tooltip.lines, "\n")
+    return H.tooltipText(tooltip)
 end
 local function includes(tooltip, expected)
     assert(text(tooltip):find(expected, 1, true), "Expected " .. expected .. " in:\n" .. text(tooltip))
@@ -91,7 +91,8 @@ local function oneSection(tooltip)
 end
 local owner = CreateFrame("Button", nil, UIParent)
 local nativeRequirements = {}
-local function showNative(tooltip, link, getter, args)
+local function showNative(tooltip, link, getter, args, refresh)
+    if not refresh then tooltip:Hide() end
     tooltip:SetOwner(owner, "ANCHOR_RIGHT")
     tooltip.rowColors, tooltip.purposeColors = {}, {}
     tooltip.nativeData = {id = itemId(link), hyperlink = link}
@@ -122,7 +123,7 @@ for _, tooltip in ipairs({GameTooltip, ItemRefTooltip}) do
     tooltip.GetPrimaryTooltipData = function(self) return self.nativeData end
     tooltip.RefreshData = function(self)
         self.rebuilds = (self.rebuilds or 0) + 1
-        showNative(self, self.nativeData.hyperlink, self.nativeInfo.getterName, self.nativeInfo.getterArgs)
+        showNative(self, self.nativeData.hyperlink, self.nativeInfo.getterName, self.nativeInfo.getterArgs, true)
     end
 end
 '''
@@ -132,6 +133,8 @@ class ForeverTooltipTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.lua = find_lua51()
+        if not cls.lua:
+            raise RuntimeError("Tooltip regression checks require Lua 5.1")
 
     def lua_run(self, code, *, full_catalog=False):
         if not self.lua:
@@ -143,6 +146,180 @@ class ForeverTooltipTests(unittest.TestCase):
         )
         self.assertEqual(process.returncode, 0, process.stderr or process.stdout)
 
+    def test_compact_comparison_names_the_displaced_ring_without_wide_columns(self):
+        self.lua_run(r'''
+addon:GetAccountDB().profile.tooltips.compact = true
+H.equipped[11], H.equipped[12] = 900001, 900002
+addon:RefreshTooltipPlayerContext()
+showNative(GameTooltip, "item:900003"); H.settle()
+includes(GameTooltip, "  Damage: Upgrade\n    Beats: Blood Ritual Ring")
+excludes(GameTooltip, "Beats: Stronger ring")
+excludes(GameTooltip, "points")
+''')
+
+    def test_compact_two_hand_swap_names_both_displaced_items(self):
+        self.lua_run(r'''
+addon:GetAccountDB().profile.tooltips.compact = true
+rows["900009"][5].stamina = 20
+H.equipped[16],H.equipped[17] = 900007,900008
+addon:RefreshTooltipPlayerContext()
+showNative(GameTooltip,"item:900009"); H.settle()
+includes(GameTooltip,"Damage: Upgrade\n    Beats: Worn sword\n    Beats: Worn off hand")
+excludes(GameTooltip,"points")
+''')
+
+    def test_recommendation_section_coalesces_changes_and_ignores_duplicate_notifications(self):
+        self.lua_run(r'''
+H.settle()
+local widgets, tip = addon.Widgets, GameTooltip
+local function lines(text) local out=widgets:TooltipPresentation(); out:AddLine(text); return out.lines end
+tip:SetOwner(owner); tip:SetSize(250,180); tip:SetPoint("TOPLEFT",UIParent,"TOPLEFT",400,-120); tip:Show()
+widgets:SetTooltipSection(tip,lines("Initial"),"initial",false,"hover")
+local first, valid = H.now, true
+local function current() return valid end
+local top, left = tip.__bigBisSection:GetTop(), tip.__bigBisSection:GetLeft()
+H.now=first+.1; widgets:QueueTooltipSection(tip,lines("Intermediate"),"intermediate",false,"hover",current)
+H.now=first+.25; widgets:QueueTooltipSection(tip,lines("Latest"),"latest",false,"hover",current)
+for i=1,4 do
+    H.now=first+.25+i*.1
+    widgets:QueueTooltipSection(tip,lines("Latest"),"latest",false,"hover",current); H.tick()
+    assert(H.tooltipText(tip)=="Initial", "Automatic updates skipped the reading interval")
+end
+H.now=first+.81; H.tick()
+assert(H.tooltipText(tip)=="Latest", "Duplicate events postponed publication")
+assert(tip.__bigBisSection:GetTop()==top and tip.__bigBisSection:GetLeft()==left)
+H.expectBounded(tip.__bigBisSection, UIParent, "recommendation section")
+widgets:QueueTooltipSection(tip,lines("Old hover"),"old",false,"hover",current)
+valid=false; H.settle()
+assert(H.tooltipText(tip)=="Latest", "A stale completion changed the hover")
+widgets:QueueTooltipSection(tip,lines("Never shown"),"late",false,"hover",function() return true end)
+widgets:SetTooltipSection(tip,lines("Alt details"),"alt",true,"hover")
+H.settle(); assert(H.tooltipText(tip)=="Alt details", "An automatic refresh overrode Alt")
+assert(not tip.__bigBisSectionRefresh)
+widgets:QueueTooltipSection(tip,lines("Failure"),"failure",true,"hover",function() error("fixture validity failure") end)
+H.settle()
+assert(not tip.__bigBisSectionRefresh and #H.errors==1, "A failed validity callback stranded publication")
+H.errors={}
+widgets:QueueTooltipSection(tip,lines("Recovered"),"recovered",true,"hover",function() return true end)
+H.settle(); assert(H.tooltipText(tip)=="Recovered" and not tip.__bigBisSectionRefresh)
+''')
+
+    def test_native_owner_refreshes_reuse_the_finished_hover_and_unrelated_items_do_nothing(self):
+        self.lua_run(r'''
+addon:GetAccountDB().profile.tooltips.compact = true
+addon:GetCharacterDB().tooltipTalentSpecs[2] = "Retribution"
+H.equipped[11],H.equipped[12] = 900001,900002
+addon:RefreshTooltipPlayerContext()
+showNative(GameTooltip,"item:900003"); H.settle()
+local ready=GameTooltip.__bigBisListState
+local shown=text(GameTooltip)
+local compare,calls=rating.CompareTooltipItem,0
+function rating:CompareTooltipItem(...) calls=calls+1; return compare(self,...) end
+for i=1,20 do showNative(GameTooltip,"item:900003",nil,nil,true); H.settle() end
+assert(GameTooltip.__bigBisListState==ready and calls==0, "Native refresh restarted a completed hover")
+assert(text(GameTooltip)==shown)
+for i=1,20 do addon:ScheduleItemTooltipRefresh(900004); H.settle() end
+assert(calls==0 and not GameTooltip.__bigBisSectionRefresh, "An unrelated item refreshed this hover")
+addon:ScheduleItemTooltipRefresh(900003); H.settle()
+assert(calls>0 and text(GameTooltip)==shown and not GameTooltip.__bigBisSectionRefresh)
+assert((GameTooltip.rebuilds or 0)==0)
+GameTooltip:Hide()
+assert(not GameTooltip.__bigBisListState and not GameTooltip.__bigBisSection:IsShown())
+''')
+
+    def test_short_inventory_checks_do_not_flash_updating_on_a_settled_hover(self):
+        self.lua_run(r'''
+addon:GetAccountDB().profile.tooltips.compact=true
+H.equipped[11],H.equipped[12]=900001,900002
+addon:RefreshTooltipPlayerContext()
+showNative(GameTooltip,"item:900003"); H.settle()
+local initial=text(GameTooltip)
+local widgets, paints=addon.Widgets,0
+local paint=widgets.SetTooltipSection
+function widgets:SetTooltipSection(tooltip,lines,signature,...)
+    if tooltip.__bigBisSection and tooltip.__bigBisSection.signature~=signature then paints=paints+1 end
+    return paint(self,tooltip,lines,signature,...)
+end
+ui:MarkOwnershipUpdating()
+showNative(GameTooltip,"item:900003",nil,nil,true) -- Native bag owners may refresh during the scan.
+H.now=H.now+1/60; H.tick()
+showNative(GameTooltip,"item:900003",nil,nil,true)
+ui.ownershipUpdating=nil; ui:RestoreOwnershipAdvice(); H.settle()
+assert(paints==0 and text(GameTooltip)==initial, "A short unchanged scan flashed Updating")
+ui:MarkOwnershipUpdating(); H.settle()
+includes(GameTooltip,"Updating"); assert(paints==1)
+ui.ownershipUpdating=nil; ui:RestoreOwnershipAdvice(); H.settle()
+assert(text(GameTooltip)==initial and paints==2)
+''')
+
+    def test_row_explanation_completion_cannot_update_a_recycled_exact_variant(self):
+        self.lua_run(r'''
+local data={item_id=900003,item_link="item:900003:1",stat_identity="900003:1"}
+owner.detailData=data
+GameTooltip:SetOwner(owner); GameTooltip:Show()
+ui.GetLevelingGearView=function() return {swap={delta=5,replacements={{name="Blood Ritual Ring"}}}} end
+rating.SwapExplanationPending=function() return true end
+local current,complete
+rating.QueueSwapExplanation=function(_,_,_,isCurrent,onReady) current,complete=isCurrent,onReady end
+ui:AddLevelingGearTooltip(GameTooltip,data,"leveling",false)
+assert(current() and complete)
+local shown=text(GameTooltip)
+owner.detailData={item_id=900003,item_link="item:900003:2",stat_identity="900003:2"}
+assert(not current(), "The old exact variant remained eligible for publication")
+addon.Widgets:RefreshTooltipSection(GameTooltip)
+H.settle(); assert(text(GameTooltip)==shown and not GameTooltip.__bigBisSectionRefresh)
+''')
+
+    def test_section_moves_clear_of_native_ring_comparisons_on_shift(self):
+        self.lua_run(r'''
+addon:GetAccountDB().profile.tooltips.compact=true
+H.equipped[11],H.equipped[12]=900001,900002
+addon:RefreshTooltipPlayerContext()
+GameTooltip:SetSize(240,650); GameTooltip:SetPoint("TOPLEFT",UIParent,"TOPLEFT",1400,-180)
+showNative(GameTooltip,"item:900003"); H.settle()
+local left,top=GameTooltip:GetLeft(),GameTooltip:GetTop()
+ShoppingTooltip1=CreateFrame("Frame",nil,UIParent)
+ShoppingTooltip2=CreateFrame("Frame",nil,UIParent)
+for i,comparison in ipairs({ShoppingTooltip1,ShoppingTooltip2}) do
+    comparison:SetSize(300,650); comparison:SetPoint("TOPLEFT",UIParent,"TOPLEFT",1400-i*300,-180)
+    comparison:Show()
+end
+H.fireEvent("MODIFIER_STATE_CHANGED","LSHIFT",1); H.settle()
+local section=GameTooltip.__bigBisSection
+assert(section:GetRight()<ShoppingTooltip2:GetLeft(), "Advice covers an equipped comparison")
+assert(GameTooltip:GetLeft()==left and GameTooltip:GetTop()==top and (GameTooltip.rebuilds or 0)==0)
+H.expectBounded(section,UIParent,"section beside ring comparisons")
+''')
+
+    def test_background_tooltip_completion_never_rebuilds_native_content_or_anchor(self):
+        self.lua_run(r'''
+addon:GetAccountDB().profile.tooltips.compact = true
+addon:GetCharacterDB().tooltipTalentSpecs[2] = "Retribution"
+H.equipped[11], H.equipped[12] = 900001, 900002
+addon:RefreshTooltipPlayerContext(); ui:GetOwnedSnapshot()
+local elapsed, compare = 0, rating.CompareTooltipItem
+debugprofilestop = function() return H.now * 1000 + elapsed end
+function rating:CompareTooltipItem(context, ...)
+    local result = compare(self, context, ...)
+    if context.spec == "Protection" then elapsed = elapsed + 2 end
+    return result
+end
+local tip = GameTooltip
+tip:SetSize(240, 150); tip:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 350, -150)
+showNative(tip, "item:900003")
+local left, top = tip:GetLeft(), tip:GetTop()
+local ownerWrites, native = 0, table.concat(tip.lines, "\n")
+local setOwner = tip.SetOwner
+tip.SetOwner = function(self, ...) ownerWrites = ownerWrites + 1; return setOwner(self, ...) end
+H.settle()
+includes(tip, "Retribution")
+assert((tip.rebuilds or 0) == 0 and ownerWrites == 0, "Async advice rebuilt the native tooltip")
+assert(tip:GetLeft() == left and tip:GetTop() == top)
+assert(table.concat(tip.lines, "\n") == native, "Async advice changed native item lines")
+for i=1,20 do addon:ScheduleItemTooltipRefresh(); H.settle() end
+assert((tip.rebuilds or 0) == 0 and ownerWrites == 0)
+''')
+
     def test_compact_native_hover_names_each_spec_once_and_alt_adds_the_evidence(self):
         self.lua_run(r'''
 addon:GetAccountDB().profile.tooltips.compact = true
@@ -153,7 +330,7 @@ local tip = GameTooltip
 local explain, calls = rating.GetSwapExplanation, 0
 function rating:GetSwapExplanation(...) calls = calls + 1; return explain(self, ...) end
 showNative(tip, "item:900003"); H.settle()
-includes(tip, "Protection\nDamage Upgrade")
+includes(tip, "Protection\n  Damage: Upgrade")
 local _, count = text(tip):gsub("Protection", "")
 assert(count == 1 and calls == 0, text(tip))
 local other = assert(text(tip):find("Retribution", 1, true), text(tip))
@@ -165,7 +342,7 @@ frame:GetScript("OnEvent")(frame, "MODIFIER_STATE_CHANGED", "LALT", 1); H.settle
 includes(tip, "Blood Ritual Ring\n+5 points")
 H.modifiers.alt = false
 frame:GetScript("OnEvent")(frame, "MODIFIER_STATE_CHANGED", "LALT", 0)
-includes(tip, "Protection\nDamage Upgrade")
+includes(tip, "Protection\n  Damage: Upgrade")
 excludes(tip, "points vs")
 
 -- An item inside the Guide uses the same spec verdicts, including the Alt evidence.
@@ -174,7 +351,7 @@ ui:GetSelection().class = "Paladin"
 owner:SetParent(ui.frame)
 showNative(tip, "item:900003"); H.settle()
 local ordinary = text(tip)
-includes(tip, "Protection\nDamage Upgrade")
+includes(tip, "Protection\n  Damage: Upgrade")
 assert(ui:AddLevelingGearTooltip(tip, {item_id=900003}, "leveling", true) and text(tip) == ordinary)
 H.modifiers.alt = true
 frame:GetScript("OnEvent")(frame, "MODIFIER_STATE_CHANGED", "LALT", 1); H.settle()
@@ -198,7 +375,7 @@ end
 local tip = GameTooltip
 showNative(tip, "item:900003")
 if not addon:GetAccountDB().profile.tooltips.compact then H.settle() end
-includes(tip, "Protection\nDamage Upgrade"); excludes(tip, "Retribution")
+includes(tip, "Protection\n  Damage: Upgrade"); excludes(tip, "Retribution")
 H.settle()
 includes(tip, "Retribution"); oneSection(tip)
 showNative(tip, "item:900003")
@@ -233,7 +410,7 @@ ui:GetOwnedSnapshot()
 local tip = GameTooltip
 if buildMode == "unreadable" then
     showNative(tip, templar.variant_link, "GetBagItem", {0,1}); H.settle()
-    includes(tip, "Survival Best owned")
+    includes(tip, "Survival: Possible upgrade")
     includes(tip, "Talents unavailable")
     excludes(tip, "Equip now"); oneSection(tip)
     return
@@ -242,10 +419,10 @@ local function check(armor)
     H.modifiers.alt = false
     showNative(tip, templar.variant_link, "GetBagItem", {0,1}); H.settle()
     oneSection(tip)
-    includes(tip, "Protection\nSurvival Best owned\nThreat Downgrade")
-    excludes(tip, "Vice Grips of the Defender")
-    includes(tip, "Retribution\nDamage Downgrade")
-    includes(tip, "Holy\nSustain Downgrade")
+    includes(tip, "Protection\n  Survival: Upgrade\n    Beats: Vice Grips of the Defender"); includes(tip, "Threat: Downgrade\n    Below: Vice Grips of Strength (bags)")
+    includes(tip, "Beats: Vice Grips of the Defender")
+    includes(tip, "Retribution\n  Damage: Downgrade")
+    includes(tip, "Holy\n  Sustain: Downgrade")
     excludes(tip, "points")
     local _, count = text(tip):gsub("\nProtection\n", ""); assert(count == 1, text(tip))
     assert(text(tip):find("Protection",1,true) < text(tip):find("Retribution",1,true))
@@ -332,7 +509,7 @@ local swap, evidence = view(guardian, revenant)
 changes(evidence, 1)
 assert(math.abs(swap.delta - 8.8) < .001 and evidence.points.block_percent == 0)
 assert(swap.purpose.id == "threat" and swap.purposes[1].delta < 0)
-includes(GameTooltip, "Survival Downgrade\nThreat Best owned")
+includes(GameTooltip, "Survival: Downgrade"); includes(GameTooltip, "Threat: Upgrade")
 H.modifiers.alt = true
 local modifier = addon.tooltipModifierFrame
 modifier:GetScript("OnEvent")(modifier, "MODIFIER_STATE_CHANGED", "LALT", 1)
@@ -347,7 +524,7 @@ end
 local reverse, reverseEvidence = view(revenant, guardian)
 changes(reverseEvidence, -1)
 for i, purpose in ipairs(swap.purposes) do assert(math.abs(reverse.purposes[i].delta + purpose.delta) < .001) end
-includes(GameTooltip, "Survival Best owned\nThreat Downgrade")
+includes(GameTooltip, "Survival: Upgrade"); includes(GameTooltip, "Threat: Downgrade")
 local aegis, aegisEvidence = view(guardian, revenant, 1203)
 changes(aegisEvidence, 1)
 local survival = assert(rating:GetSwapExplanation(aegis.purposes[1].result))
@@ -425,7 +602,7 @@ showNative(GameTooltip, revenant.variant_link, "GetBagItem", {0, 1})
 if not addon:GetAccountDB().profile.tooltips.compact then H.settle() end
 H.settle()
 assert(reads > 0, "Never asked the client for the fixed-stat worn legs")
-includes(GameTooltip, "Survival Stats unavailable")
+includes(GameTooltip, "Survival: Stats unavailable")
 excludes(GameTooltip, "Equip now")
 excludes(GameTooltip, "435 Armor")
 H.modifiers.alt = true
@@ -441,7 +618,7 @@ assert(target.kind == "unavailable" and target.detail == "Need Armor for Legplat
 showNative(GameTooltip, templar.variant_link, "GetBagItem", {0, 2})
 if not addon:GetAccountDB().profile.tooltips.compact then H.settle() end
 H.settle()
-includes(GameTooltip, "Protection\nSurvival Best owned")
+includes(GameTooltip, "Protection\n  Survival: Upgrade")
 excludes(GameTooltip, "Need Armor")
 readable = true
 for _, amount in ipairs({522, 682, false}) do
@@ -452,7 +629,7 @@ for _, amount in ipairs({522, 682, false}) do
     showNative(GameTooltip, revenant.variant_link, "GetBagItem", {0, 1})
     if not addon:GetAccountDB().profile.tooltips.compact then H.settle() end
     H.settle()
-    includes(GameTooltip, "Survival Downgrade\nThreat Best owned")
+    includes(GameTooltip, "Survival: Downgrade"); includes(GameTooltip, "Threat: Upgrade")
     excludes(GameTooltip, "Need Armor")
 end
 ''', full_catalog=True)
@@ -472,7 +649,7 @@ addon:RefreshTooltipPlayerContext()
 showNative(GameTooltip, "item:" .. bag, "GetBagItem", {0, 1})
 if not addon:GetAccountDB().profile.tooltips.compact then H.settle() end
 H.settle()
-includes(GameTooltip, "Damage Best owned")
+includes(GameTooltip, "Damage: Upgrade\n    Beats: Equipped legs")
 H.modifiers.alt = true; showNative(GameTooltip, "item:" .. bag, "GetBagItem", {0, 1}); H.settle()
 includes(GameTooltip, "Equipped legs\n+4 points")
 includes(GameTooltip, "+4 Stamina")
@@ -483,7 +660,7 @@ ui:Invalidate("ownership", "tie")
 showNative(GameTooltip, "item:" .. bag, "GetBagItem", {0, 1})
 if not addon:GetAccountDB().profile.tooltips.compact then H.settle() end
 H.settle()
-includes(GameTooltip, "Protection\nDamage Similar")
+includes(GameTooltip, "Protection\n  Damage: Similar")
 excludes(GameTooltip, "Equip now")
 ''')
 
@@ -509,19 +686,19 @@ end
 local tip = GameTooltip
 visit(900061)
 showNative(tip, "item:900060", "GetInventoryItem", {"player", 17}); H.settle()
-includes(tip, "Protection\nDamage Best owned")
+includes(tip, "Protection\n  Damage: Best owned")
 excludes(tip, "better gear in your bank")
 H.modifiers.alt = true; showNative(tip, "item:900060")
 includes(tip, "Bank sword (bank)\nOnly shield")
 H.modifiers.alt = false; showNative(tip, "item:900062", "GetLootItem", {1})
-includes(tip, "Protection\nDamage Similar"); excludes(tip, "your bank")
+includes(tip, "Protection\n  Damage: Similar"); excludes(tip, "your bank")
 visit(900063); showNative(tip, "item:900060"); H.settle()
-includes(tip, "Protection\nDamage Downgrade")
+includes(tip, "Protection\n  Damage: Downgrade")
 visit(900064); showNative(tip, "item:900060"); H.settle()
-includes(tip, "Protection\nDamage Downgrade")
+includes(tip, "Protection\n  Damage: Downgrade")
 H.equipped[17] = nil
 visit(900060); showNative(tip, "item:900060"); H.settle()
-includes(tip, "Protection\nDamage Best owned")
+includes(tip, "Protection\n  Damage: Upgrade\n    Empty slot")
 excludes(tip, "better gear in your bank")
 ''')
 
@@ -542,13 +719,13 @@ addon:GetCharacterDB().tooltipTalentSpecs[2] = "Retribution"
 addon:GetAccountDB().profile.tooltips.compact = true
 addon:RefreshTooltipPlayerContext()
 showNative(GameTooltip, "item:900071", "GetBagItem", {0,1}); H.settle()
-includes(GameTooltip, "Protection\nDamage Downgrade")
-includes(GameTooltip, "Retribution\nDamage Best owned")
+includes(GameTooltip, "Protection\n  Damage: Downgrade")
+includes(GameTooltip, "Retribution\n  Damage: Upgrade\n    Beats: Worn gloves")
 excludes(GameTooltip, "Equip now")
 showNative(GameTooltip, "item:900072", "GetMerchantItem", {1}); H.settle()
-includes(GameTooltip, "Damage Downgrade\nRequires Level 55\nAt level 55")
+includes(GameTooltip, "Damage: Downgrade"); includes(GameTooltip, "Requires Level 55\nAt level 55")
 showNative(GameTooltip, "item:900073", "GetMerchantItem", {1}); H.settle()
-includes(GameTooltip, "Damage Similar\nRequires Level 55\nAt level 55")
+includes(GameTooltip, "Damage: Similar"); includes(GameTooltip, "Requires Level 55\nAt level 55")
 ''')
 
     def test_anonymous_withdrawal_cannot_fill_two_slots(self):
@@ -606,10 +783,10 @@ C_Container = {GetContainerNumSlots=function(bag) return bag == 0 and 1 or 0 end
     GetContainerItemID=function() return 900091 end, GetContainerItemLink=function() return "item:900091" end}
 addon:GetAccountDB().profile.tooltips.compact = true
 showNative(GameTooltip,"item:900091","GetBagItem",{0,1}); H.settle()
-includes(GameTooltip,"Protection\nDamage Similar")
-includes(GameTooltip,"Damage Similar"); excludes(GameTooltip,"Equip now")
+includes(GameTooltip,"Protection\n  Damage: Similar")
+includes(GameTooltip,"Damage: Similar"); excludes(GameTooltip,"Equip now")
 showNative(GameTooltip,"item:900090","GetLootItem",{1}); H.settle()
-includes(GameTooltip,"Protection\nDamage Possible upgrade")
+includes(GameTooltip,"Protection\n  Damage: Possible upgrade")
 includes(GameTooltip,"Effect unmodeled"); excludes(GameTooltip,"Equip now")
 ''')
 
@@ -720,8 +897,8 @@ GetContainerItemLink = function() return bagLink end
 ui:Invalidate("ownership", "sword-looted"); ui:Refresh(); H.settle()
 showNative(tip, bagLink, "GetBagItem", {0, 1})
 if not addon:GetAccountDB().profile.tooltips.compact then H.settle() end
-includes(tip, "Best owned")
-includes(tip, "Best owned")
+includes(tip, "Damage: Upgrade")
+includes(tip, "Worn sword\n+95 points")
 excludes(tip, "points vs")
 local inBags = assert(ui:GetLevelingGearView(sword, "leveling"))
 assert(inBags.swap.status == "best_owned" and inBags.swap.equipSwap.delta > 0)
@@ -844,13 +1021,13 @@ detected = "Protection"
 onEvent(core, "PLAYER_TALENT_UPDATE"); H.settle()
 excludes(tip, "Spec previews")
 local protection = "Lv 47 Weaker"
-includes(tip, "Damage Upgrade\n" .. protection)
+includes(tip, "Damage: Upgrade\n" .. protection)
 excludes(tip, "Tier range")
-local rgb = tip.purposeColors.Damage
+local rgb = H.tooltipVerdictColor(tip, "Damage")
 local row = tip.__bigBisListState.prepared.statBlock.rows[1]
 local expected = {addon.Widgets:RecommendationColor(row.view, row.result)}
-for i=1,3 do assert(rgb[i] == expected[i], "purpose verdict lost its recommendation color") end
-local rankColor = tip.rowColors[protection]
+for i=1,3 do assert(math.abs(rgb[i] - expected[i]) <= 1/255, "purpose verdict lost its recommendation color") end
+local rankColor = H.tooltipRowColor(tip, protection)
 assert(rankColor, "rank strength remains visible")
 excludes(tip, "· Owned")
 excludes(tip, "Small pools use slot placement for color")
@@ -858,9 +1035,9 @@ excludes(tip, "(Off-spec)")
 includes(tip, "Guide fixture")
 excludes(tip, "Hold Alt")
 assert(addon.tooltipModifierFrame)
-for index, line in ipairs(tip.lines) do
+for index, line in ipairs(H.tooltipLines(tip)) do
     if line == "Protection" or line == "Retribution" or line == "Holy" then
-        assert(tip.lines[index - 1] == " ", "Each spec starts a separate block")
+        assert(H.tooltipLines(tip)[index - 1] == " ", "Each spec starts a separate block")
     end
 end
 assert(ui.frame == nil)
@@ -920,7 +1097,7 @@ includes(tip, "Pre-Raid BiS")
 local _, badges = text(tip):gsub("Pre%-Raid BiS", "")
 assert(badges == 1)
 includes(tip, "Guide rank #1 / 7")
-local topTier = tip.purposeColors.Damage
+local topTier = H.tooltipVerdictColor(tip, "Damage")
 assert(topTier[1] == 1 and topTier[2] == 128/255 and topTier[3] == 0)
 oneSection(tip)
 showNative(tip, "item:900013", "GetInventoryItem", {"player", 12})
@@ -1000,7 +1177,7 @@ addon:RefreshTooltipPlayerContext()
 showNative(GameTooltip, "item:900005", "GetMerchantItem", {1})
 if not addon:GetAccountDB().profile.tooltips.compact then H.settle() end
 includes(GameTooltip, "Lv 55 Good")
-includes(GameTooltip, "Damage Upgrade")
+includes(GameTooltip, "Damage: Upgrade")
 excludes(GameTooltip, "At level 55")
 
 level = 20
@@ -1049,7 +1226,7 @@ for _, enabled in ipairs({true, false}) do
     includes(tip, "Gloves from the bank (bank)")
     showNative(tip, "item:900023", "GetAuctionItem", {1})
     if not addon:GetAccountDB().profile.tooltips.compact then H.settle() end
-    includes(tip, "Damage Similar")
+    includes(tip, "Damage: Similar")
     excludes(tip, "Likely upgrade")
 end
 
@@ -1141,7 +1318,7 @@ includes(tip, "Lv 49 Highest known")
 includes(tip, "Earlier gloves\n+3 points")
 H.settle()
 includes(tip, "Lv 49-59 Top")
-assert(tip.rebuilds and #rating.levelingSummaryQueue == 0)
+assert((tip.rebuilds or 0) == 0 and #rating.levelingSummaryQueue == 0)
 
 local context = rating:GetGuideContext("Paladin", "Protection", "LEVELING", 47, "Human", "Alliance")
 local pool = rating:GetGuidePlacement(context, "Hands")
@@ -1207,7 +1384,7 @@ includes(tip, "Stronger ring\n-2 points")
 showNative(tip, "item:900003")
 if not addon:GetAccountDB().profile.tooltips.compact then H.settle() end
 includes(tip, "In bags")
-includes(tip, "Best owned")
+includes(tip, "Damage: Upgrade")
 excludes(tip, "In your best gear")
 excludes(tip, ", Best owned")
 excludes(tip, "Hold Alt")
@@ -1285,7 +1462,7 @@ level = 60
 addon:RefreshTooltipPlayerContext()
 showNative(tip, "item:900013")
 if not addon:GetAccountDB().profile.tooltips.compact then H.settle() end
-includes(tip, "Protection\nDamage Stats unavailable\nOutside Pre-Raid rankings")
+includes(tip, "Protection\n  Damage: Stats unavailable\nOutside Pre-Raid rankings")
 excludes(tip, "Est.")
 oneSection(tip)
 ''')
@@ -1376,7 +1553,7 @@ includes(tip, "Possible upgrade")
 includes(tip, "vs Best owned\nBlood Ritual Ring")
 includes(tip, "+6 Stamina (+6 points)")
 -- The stat load can publish immediately; all visible spec ranges share one subsequent redraw.
-assert(tip.rebuilds >= rebuilds + 1 and tip.rebuilds <= rebuilds + 2 and tip.lines[3] == "Native source")
+assert((tip.rebuilds or 0) == rebuilds and tip.lines[3] == "Native source")
 oneSection(tip)
 
 C_Item.GetItemStats = function() return {ITEM_MOD_STAMINA_SHORT = 9} end

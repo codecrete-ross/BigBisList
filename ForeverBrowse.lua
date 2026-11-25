@@ -1317,7 +1317,7 @@ function UI:UpdateGuideRowAdvice(frame, data)
         C_Timer.After(0, function()
             if self:IsCurrentRenderFrame(frame) and frame.boundData == data and GameTooltip:IsVisible()
                 and owner.__bigBisTooltipGeneration == generation
-                and GameTooltip:GetOwner() == owner then addon.Widgets:ShowBoundTooltip(owner) end
+                and GameTooltip:GetOwner() == owner then addon.Widgets:RefreshTooltipSection(GameTooltip) end
         end)
     end
 end

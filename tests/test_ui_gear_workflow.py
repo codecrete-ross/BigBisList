@@ -502,7 +502,7 @@ local function hover(row)
     H.modifiers.alt = true
     row:GetScript("OnEnter")(row)
     H.modifiers.alt = false
-    return table.concat(GameTooltip.lines, "\n")
+    return H.tooltipText(GameTooltip)
 end
 assert(head.gearData.history.selected.status == "rated" and head.gearData.history.selected.rank_group == "bis")
 assert(head.guideBadge:GetText() == "BiS" and head.guideBadge:IsVisible() and goldVisible(head))
@@ -655,7 +655,7 @@ assert(neck.metaText:GetText() == "Neck · Recommended")
 H.modifiers.alt = true
 neck:GetScript("OnEnter")(neck)
 H.modifiers.alt = false
-assert(table.concat(GameTooltip.lines, "\n"):find(recommendation, 1, true))
+assert(H.tooltipText(GameTooltip):find(recommendation, 1, true))
 ui:CloseSlotComparison(); H.settle()
 assert(slots.Trinket0.gearData.stat_rank.status == "effect")
 assert(slots.Trinket1.gearData.stat_rank.status == "utility")
@@ -726,7 +726,7 @@ for _, size in ipairs({{1020, 560}, {1160, 660}, {900, 500}}) do
         assert(ui.comparisonColumns.rank.stacked == (size[1] == 900))
         verifyComparison()
         ui.comparisonPinnedRows[2]:GetScript("OnEnter")(ui.comparisonPinnedRows[2])
-        local pinnedTip = table.concat(GameTooltip.lines, "\n")
+        local pinnedTip = H.tooltipText(GameTooltip)
         assert(pinnedTip:find("Selected comparison", 1, true) and not pinnedTip:find("points", 1, true), pinnedTip)
         for _, row in ipairs(state.rows) do
             if row.item_link == bagLink then shown = row; break end

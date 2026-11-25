@@ -296,6 +296,32 @@ function methods:SetItemByID(id) self:SetHyperlink("item:" .. tostring(id)) end
 function methods:SetSpellByID(id) self:SetHyperlink("spell:" .. tostring(id)) end
 function methods:GetItem() return "Fixture", self.hyperlink end
 function methods:NumLines() return #(self.lines or {}) end
+function H.tooltipLines(tooltip)
+    local lines = {}
+    for _, text in ipairs(tooltip.lines or {}) do lines[#lines + 1] = plain(text) end
+    local section = tooltip.__bigBisSection
+    if section and section:IsShown() then
+        for _, row in ipairs(section.rows) do
+            if row:IsShown() then lines[#lines + 1] = plain(row:GetText()) end
+        end
+    end
+    return lines
+end
+function H.tooltipText(tooltip) return table.concat(H.tooltipLines(tooltip), "\n") end
+function H.tooltipVerdictColor(tooltip, purpose)
+    for _, row in ipairs(tooltip.__bigBisSection and tooltip.__bigBisSection.rows or {}) do
+        if row:IsShown() then
+            local r,g,b = row:GetText():match("^%s*" .. purpose .. ": |cff(%x%x)(%x%x)(%x%x)")
+            if r then return {tonumber(r,16)/255,tonumber(g,16)/255,tonumber(b,16)/255} end
+        end
+    end
+end
+function H.tooltipRowColor(tooltip, text)
+    for _, row in ipairs(tooltip.__bigBisSection and tooltip.__bigBisSection.rows or {}) do
+        if row:IsShown() and plain(row:GetText()) == text then return row.textColor end
+    end
+    return tooltip.rowColors and tooltip.rowColors[text]
+end
 function H.tick()
     local activity = false
     for _, node in ipairs(H.frames) do
@@ -331,6 +357,9 @@ function H.settle()
             end
             for _, frame in ipairs(H.frames) do
                 if frame:IsVisible() and frame.scripts.OnUpdate then nextFrameTimer = true; break end
+            end
+            for _, tooltip in ipairs({GameTooltip, ItemRefTooltip}) do
+                if tooltip.__bigBisSectionRefresh then nextFrameTimer = true end
             end
             if not nextFrameTimer then return end
         end

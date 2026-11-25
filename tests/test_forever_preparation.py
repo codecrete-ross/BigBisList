@@ -389,9 +389,10 @@ for _,delta in ipairs({0.00000001,-0.00000001}) do
  assert(tied[1].verdict=='Similar','The formatter overruled the evaluated tie')
 end
 local calls = {}
-local tooltip = {AddDoubleLine=function(_, a,b) calls[#calls+1]={a,b} end, AddLine=function(_, text) calls[#calls+1]={text} end}
+local tooltip = {AddDoubleLine=function() error('Purpose verdicts must stay beside their labels') end,
+ AddLine=function(_, text) calls[#calls+1]={(text:gsub('|c%x%x%x%x%x%x%x%x',''):gsub('|r',''))} end}
 widgets:AddPurposeRows(tooltip, {purposes={{id='threat',relation='downgrade',result={delta=-6}}}})
-assert(#calls == 1 and calls[1][1] == 'Threat' and calls[1][2] == 'Downgrade')
+assert(#calls == 1 and calls[1][1] == '  Threat: Downgrade')
 for _, row in ipairs(calls) do for _, text in ipairs(row) do assert(#text <= 20 and not text:find('\n')) end end
 ''')
 

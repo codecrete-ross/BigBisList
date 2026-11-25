@@ -1235,7 +1235,14 @@ local function applyMissingBuild(result, missing)
     result.buildUnavailable = missing
     if missing ~= "talents" or not result.estimatedEffects then
         result.conditional = true
+        -- Keep the legal equipped comparison as qualified evidence. Losing it
+        -- here hid every bag upgrade on a newer client, even with complete facts.
+        result.equippedComparison = result.equipSwap or result.equippedComparison
         result.equipSwap, result.equipNow = nil, nil
+        if result.equippedComparison then
+            result.equippedComparison.conditional = true
+            result.equippedComparison.buildUnavailable = missing
+        end
     end
     for _, evaluation in ipairs(result.purposes or {}) do
         applyMissingBuild(evaluation.result, missing)

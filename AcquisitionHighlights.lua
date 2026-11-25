@@ -398,8 +398,23 @@ local function unresolved(result)
 end
 
 local function assessmentReady(result)
-    return result and not result.buildUnavailable and not unresolved(result)
+    -- A missing character model is a qualification, not missing item facts.
+    -- ReliableGain still excludes it from unconditional reward/equip advice.
+    return result and not unresolved(result)
         and not unresolved(result.placement) and not unresolved(result.forecast)
+end
+
+local function storageGain(result)
+    if not result or result.blocker or result.defenseWarning then return end
+    for _, purpose in ipairs(result.purposes or {}) do
+        if purpose.result.defenseWarning then return end
+    end
+    local action = result.equipSwap or result.equippedComparison
+    if action and not action.blocker and not action.defenseWarning and (action.delta or 0) > 0 then return action end
+    for _, purpose in ipairs(result.purposes or {}) do
+        local gain = storageGain(purpose.result)
+        if gain then return gain end
+    end
 end
 
 local function appendComparisonSignature(signature, assessment)
@@ -510,8 +525,10 @@ local function rankStorage(batch, entry, checkpoint)
             local assessment = { spec = spec, result = result }
             assessments[#assessments + 1] = assessment
             local _, futureLevel = rating:GetLevelingCue(result)
-            if resolved and (result.equipSwap or futureLevel) then
-                if not primary or (not primary.result.equipSwap and result.equipSwap) then primary = assessment end
+            local gain = storageGain(result)
+            assessment.storageAction = gain
+            if resolved and (gain or futureLevel) then
+                if not primary or (not storageGain(primary.result) and gain) then primary = assessment end
             end
             appendComparisonSignature(signature, assessment)
         end
@@ -630,7 +647,9 @@ local function displayStorage(mark, r, g, b, immediate, futureLevel)
     end
     local bis = result.bis == true
     local icon = mark.spec and mark.spec.icon
-    if bis then r, g, b = unpack(widgets.Theme.bisGold) end
+    if bis and not result.conditional and not (mark.storageAction and mark.storageAction.conditional) then
+        r, g, b = unpack(widgets.Theme.bisGold)
+    end
     local visualKey = table.concat({ entry.kind, entry.sourceId, tostring(icon), tostring(bis), r, g, b, futureLevel or "" }, "\031")
     if badge.visualKey == visualKey then
         if not badge.managed then badge:Show() end
@@ -719,7 +738,8 @@ local function display(mark, animate, immediate)
     local bis = result and result.bis == true and (entry.kind ~= "quest" or mark.bestChoice)
     local r, g, b = unpack(NEUTRAL)
     if not futureLevel then
-        r, g, b = widgets:RecommendationColor({grade = grade, tone = result and result.conditional and "uncertain"}, result)
+        local conditional = result and result.conditional or mark.storageAction and mark.storageAction.conditional
+        r, g, b = widgets:RecommendationColor({grade = grade, tone = conditional and "uncertain"}, result)
     end
     if entry.owned then displayStorage(mark, r, g, b, immediate, futureLevel); return end
     local overlay = overlays[row]

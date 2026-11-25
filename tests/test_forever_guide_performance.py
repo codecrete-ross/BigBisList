@@ -332,7 +332,7 @@ H.settle(); ui:Close(); ui:Open(); tick()
 assert(visible() > 0)
 local _, reopened = visible()
 reopened.iconButton:GetScript("OnEnter")(reopened.iconButton); H.settle()
-local help = table.concat(GameTooltip.lines, "\n"):lower()
+local help = H.tooltipText(GameTooltip):lower()
 assert(help:find("upgrade", 1, true) or help:find("compare", 1, true) or help:find("guide pick", 1, true)
     or help:find("fills your empty", 1, true)
     or reopened.boundData.targetVerdict.kind == "utility" and #GameTooltip.lines >= 2, help)
@@ -783,9 +783,9 @@ for _, dimensions in ipairs({{900,500},{1020,790}}) do
 end
 first.iconButton:GetScript("OnEnter")(first.iconButton)
 H.settle()
-local hover = table.concat(GameTooltip.lines, "\n")
-expect(hover, "Survival Upgrade")
-expect(hover, "Threat Downgrade")
+local hover = H.tooltipText(GameTooltip)
+expect(hover, "Survival: Upgrade")
+expect(hover, "Threat: Downgrade")
 assert(not hover:find("points", 1, true))
 local showBound, unchangedRefreshes = addon.Widgets.ShowBoundTooltip, 0
 function addon.Widgets:ShowBoundTooltip(...)
@@ -817,7 +817,7 @@ refreshed.targetVerdict = {kind="upgrade", swap=rating:GetOwnedOpportunity(ctx, 
 ui:UpdateGuideRowAdvice(first, refreshed); H.settle()
 assert(first.bindToken == token and first:GetTop() == top and first.iconButton.itemId == templar.id)
 assert(GameTooltip:GetOwner() == first.iconButton)
-expect(table.concat(GameTooltip.lines, "\n"), "Survival Upgrade")
+expect(H.tooltipText(GameTooltip), "Survival: Upgrade")
 expect(first.subText.fullText, "Survival: Upgrade")
 first.iconButton:GetScript("OnLeave")(first.iconButton)
 first.iconButton:Click(); H.settle()
@@ -1159,8 +1159,8 @@ for id, name in pairs(expected) do
     GameTooltip:AddLine("Blizzard's weapon tooltip")
     ui:AddLevelingGearTooltip(GameTooltip, row, "leveling")
     assert(#GameTooltip.lines <= 4 and GameTooltip.lines[1] == "Blizzard's weapon tooltip")
-    local shown = table.concat(GameTooltip.lines, "\n")
-    assert(shown:find("Damage " .. expectedVerdict, 1, true), shown)
+    local shown = H.tooltipText(GameTooltip)
+    assert(shown:find("Damage: " .. expectedVerdict, 1, true), shown)
     for _, internal in ipairs({"Unpriced", "points", "1294430", "description unavailable"}) do
         assert(not shown:find(internal, 1, true), shown)
     end
@@ -1168,7 +1168,7 @@ for id, name in pairs(expected) do
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     ui:AddLevelingGearTooltip(GameTooltip, row, "leveling"); GameTooltip:Show(); H.settle()
     GameTooltip.lines = {}; ui:AddLevelingGearTooltip(GameTooltip, row, "leveling")
-    assert(table.concat(GameTooltip.lines, "\n"):find("points", 1, true))
+    assert(H.tooltipText(GameTooltip):find("points", 1, true))
     if swap.conditional then
         local bucket = ui.renderModel.targetQuery.slots["Two Hand"]
         assert(not (bucket and bucket.positions[tostring(id)]), "Unconfirmed swap in default targets")
@@ -1182,11 +1182,11 @@ for id, name in pairs(expected) do
     IsAltKeyDown = function() return false end
     icon:GetScript("OnEnter")(icon)
     assert(GameTooltip:GetOwner() == icon and #GameTooltip.lines <= 4 and wrappedLines(GameTooltip.lines) <= 4,
-        table.concat(GameTooltip.lines, "\n"))
-    assert(table.concat(GameTooltip.lines, "\n"):find("Damage " .. expectedVerdict, 1, true))
+        H.tooltipText(GameTooltip))
+    assert(H.tooltipText(GameTooltip):find("Damage: " .. expectedVerdict, 1, true))
     IsAltKeyDown = function() return true end
     H.fireEvent("MODIFIER_STATE_CHANGED", "LALT", 1); H.settle()
-    assert(table.concat(GameTooltip.lines, "\n"):find("points", 1, true))
+    assert(H.tooltipText(GameTooltip):find("points", 1, true))
     icon:GetScript("OnLeave")(icon)
     icon:Click(); H.settle()
     assert(ui.selectedItemData and ui.selectedItemData.item_id == id)
@@ -1223,12 +1223,12 @@ for id, name in pairs(expected) do
     GameTooltip:SetHyperlink("item:" .. id)
     GameTooltip:Show()
     H.settle()
-    local tip = table.concat(GameTooltip.lines, "\n")
-    assert(tip:find("Retribution\nDamage " .. (id == 276732 and "Downgrade" or "Best owned"), 1, true), tip)
+    local tip = H.tooltipText(GameTooltip)
+    assert(tip:find("Retribution\n  Damage: " .. (id == 276732 and "Downgrade" or "Upgrade"), 1, true), tip)
     assert(not tip:find("points", 1, true) and not tip:find("Unpriced", 1, true), tip)
     IsAltKeyDown = function() return true end
     H.fireEvent("MODIFIER_STATE_CHANGED", "LALT", 1); H.settle()
-    tip = table.concat(GameTooltip.lines, "\n")
+    tip = H.tooltipText(GameTooltip)
     assert(tip:find("Sul'thraze the Lasher", 1, true) and tip:find("points", 1, true), tip)
 
 end
@@ -1333,11 +1333,11 @@ H.modifiers.alt = true
 tip:SetOwner(UIParent)
 tip:SetHyperlink("item:7719")
 tip:Show()
-local cold = table.concat(tip.lines or {}, "\n")
-assert(cold:find("Damage Upgrade", 1, true), cold)
+local cold = H.tooltipText(tip)
+assert(cold:find("Damage: Upgrade", 1, true), cold)
 H.settle()
-local lines = table.concat(tip.lines or {}, "\n")
-assert(lines:find("Damage Upgrade", 1, true) and lines:find("Gothic Plate Helmet of the Gorilla\n+0.5 points", 1, true), lines)
+local lines = H.tooltipText(tip)
+assert(lines:find("Damage: Upgrade", 1, true) and lines:find("Gothic Plate Helmet of the Gorilla\n+0.5 points", 1, true), lines)
 
 local filters = ui:GetFilters("Gear Guide")
 filters.slots, filters.search = { Head = true }, "Gothic Plate Helmet of the Gorilla"
