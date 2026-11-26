@@ -1,6 +1,7 @@
 """Integrated regressions for background preparation and compact advice."""
 
 import subprocess
+from tempfile import TemporaryDirectory
 import unittest
 
 from tests.test_addon_runtime_lua import find_lua51
@@ -480,7 +481,7 @@ local item = context.catalog.items['9479']
 local result = rating:GetOwnedOpportunity(context,item,'item:9479',true)
 assert(result and result.conditional and result.buildUnavailable)
 local cache = addon:GetCharacterDB().guideComparisons
-assert(cache and cache.version == 5 and #cache.sets == 1 and #cache.sets[1].order > 0)
+assert(cache and cache.version == 6 and next(cache.comparisons))
 '''
         first = subprocess.run([self.lua, '-'], cwd=ADDON_DIR, input=setup + common + SERIALIZE,
                                capture_output=True, encoding='utf-8', timeout=120)
@@ -508,7 +509,7 @@ end
         for name, (mutation, body) in variants.items():
             with self.subTest(changed=name):
                 body = body.replace('assert(result and result.conditional and result.buildUnavailable)', 'assert(result and result.conditional)')
-                body = body.replace('assert(cache and cache.version == 5 and #cache.sets == 1 and #cache.sets[1].order > 0)', 'assert(cache and cache.version == 5)')
+                body = body.replace('assert(cache and cache.version == 6 and next(cache.comparisons))', 'assert(cache and cache.version == 6)')
                 changed = subprocess.run([self.lua, '-'], cwd=ADDON_DIR,
                     input=setup + restore + mutation + body + "\nassert(calls == 0, 'Stale comparison reused')\n",
                     capture_output=True, encoding='utf-8', timeout=120)
@@ -579,7 +580,7 @@ end
 
     def test_saved_page_checks_quest_recipe_and_progression_dependencies(self):
         self.lua_run(r'''
-local page={progression=ui:GetProgressionCacheKey(), quests={[42]='Not started/nil'}, recipes={}}
+local page={progression=ui:GetProgressionCacheKey(), quests={[42]='Not started/nil'}, recipes={}, standings={}, native={}}
 local completed=false
 C_QuestLog={IsQuestFlaggedCompleted=function() return completed end, IsOnQuest=function()return false end}
 assert(ui:ValidatePreparedPageDependencies(page,function()end))
@@ -601,16 +602,81 @@ end
 local first,context,item=compare()
 assert(first and first.delta)
 local cache=assert(addon:GetCharacterDB().guideComparisons)
-local entry=cache.sets[1]
-for index=1,400 do rating:SaveOpportunity(context,item,'fixture-'..index,first,'build') end
-local count=0;for _ in pairs(entry.values)do count=count+1 end
-assert(count==256 and #entry.order==256)
-for index=1,4 do level=48+index;compare() end
-assert(#cache.sets==3)
+for index=1,1024 do rating:SaveOpportunity(context,item,'fixture-'..index,{status='blocked'},'build') end
+assert(rating:ReadSavedOpportunity(context,item,'fixture-1','build').status=='blocked')
+rating:SaveOpportunity(context,item,'new',{status='blocked'},'build')
+assert(rating:ReadSavedOpportunity(context,item,'fixture-1','build'))
+assert(not rating:ReadSavedOpportunity(context,item,'fixture-2','build'))
+local count=0
+for _, records in pairs(cache.comparisons) do for _ in pairs(records) do count=count+1 end end
+assert(count==1024 and cache.bytes<=4*1024*1024)
 '''
         result = subprocess.run([self.lua, '-'], cwd=ADDON_DIR, input=setup + common,
                                 capture_output=True, encoding='utf-8', timeout=120)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_view_writes_are_atomic_and_follow_lru(self):
+        self.lua_run(r'''
+local owned=ui:GetOwnedSnapshot()
+local inputs={progression=ui:GetProgressionCacheKey(),quests={},recipes={},standings={},native={},observed={}}
+local function current() return true end
+local char=addon:GetCharacterDB()
+char.guideComparisons={version=5,sets={{page={incomplete=true}}}}
+char.wishlist['9479']=true
+local bank=char.bankCache
+assert(not rating:GetSavedPreparedPage(owned,'old'))
+assert(char.wishlist['9479'] and char.bankCache==bank)
+local function save(key, value)
+    rating:SavePreparedPage(owned,key,{rows={value}},inputs,current)
+end
+for i=1,32 do save('view-'..i,i) end
+assert(rating:GetSavedPreparedPage(owned,'view-1').rows[1]==1)
+save('view-new',33)
+assert(not rating:GetSavedPreparedPage(owned,'view-2'))
+assert(rating:GetSavedPreparedPage(owned,'view-1').rows[1]==1)
+local writing, valid = nil, true
+writing=coroutine.create(function()
+    rating:SavePreparedPage(owned,'view-1',{rows={100}},inputs,function() return valid end,coroutine.yield)
+end)
+assert(coroutine.resume(writing))
+assert(coroutine.status(writing)=='suspended')
+assert(rating:GetSavedPreparedPage(owned,'view-1').rows[1]==1)
+valid=false
+while coroutine.status(writing)~='dead' do assert(coroutine.resume(writing)) end
+assert(rating:GetSavedPreparedPage(owned,'view-1').rows[1]==1)
+char.guideComparisons.views['view-1'].root='invalid'
+assert(not rating:GetSavedPreparedPage(owned,'view-1'))
+assert(not char.guideComparisons.views['view-1'])
+assert(char.wishlist['9479'] and char.bankCache==bank)
+''')
+
+    def test_fresh_process_restores_each_remembered_view(self):
+        build = ADDON_DIR / "build"
+        build.mkdir(exist_ok=True)
+        with TemporaryDirectory(dir=build) as directory:
+            def replay(view, source, target, variant="default", mode="seed", fps=60):
+                result = subprocess.run(
+                    [self.lua, "tests/replay_forever_preparation.lua", str(fps), view,
+                     str(source), str(target), "-", "100", "71139", "-", variant, mode],
+                    cwd=ADDON_DIR, capture_output=True, encoding="utf-8", timeout=150,
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                return result.stdout
+
+            cache = directory + "/saved.lua"
+            for view, variant in (("Gear Guide", "default"), ("Equipped", "default"), ("Upgrades", "default"),
+                                  ("By Slot", "default"), ("Wishlist", "default"), ("Gear Guide", "large"),
+                                  ("Gear Guide", "search"), ("Gear Guide", "activity"), ("Gear Guide", "reference"),
+                                  ("Wishlist", "empty")):
+                with self.subTest(view=view, variant=variant):
+                    replay(view, "-", cache, variant)
+                    for mode in ("reload", "relog") if variant == "default" else ("relog",):
+                        output = replay(view, cache, "-", variant, mode)
+                        self.assertIn("candidate_scans=0 score_calls=0", output)
+                    if view == "Gear Guide" and variant == "default":
+                        replay(view, cache, "-", variant, "reload", fps=20)
+                        for change in ("gear", "bank", "native", "character", "damaged"):
+                            replay(view, cache, "-", variant, change)
 
     def test_endgame_views_publish_populated_content_and_recover_when_hidden(self):
         self.lua_run(r'''

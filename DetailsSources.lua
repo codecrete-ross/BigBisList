@@ -340,7 +340,12 @@ end
 function UI:GetAcquisitionQuestState(questId)
     local state, turnIn = readQuestState(questId)
     self.watchedQuests = self.watchedQuests or {}
-    if questId then self.watchedQuests[questId] = state .. "/" .. tostring(turnIn) end
+    if questId then
+        local value = state .. "/" .. tostring(turnIn)
+        self.watchedQuests[questId] = value
+        local rating = BigBiSList.ForeverGearRating
+        if rating and rating.RecordSavedInput then rating:RecordSavedInput("quests", questId, value) end
+    end
     return state, turnIn
 end
 

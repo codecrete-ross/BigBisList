@@ -796,314 +796,612 @@ function rating:PackedGuideRowInfo(context, slot, ordinal, targetLevel)
     return record, placement, routeLevel, order, evaluation == level
 end
 
--- Save plain, reproducible comparisons only. Runtime gear, frames and effect
--- traces contain references to the whole outfit and must stay in this session.
-local function opportunityCache(context, missing)
-    local owned, catalog = context.owned, context.catalog
-    if not source or not source.guide_signature or not owned or owned.equippedOnly
-        or owned.bagsIncomplete or owned.inventoryIncomplete or next(context.pending or {})
-        or not rating.inventory or context.equipmentFacts ~= rating.inventory.equipment
-        or next(context.unresolvedCopies or {}) then return end
-    local defense = addon.UI and addon.UI.GetDefenseSignature and addon.UI:GetDefenseSignature() or ""
-    if context.savedOpportunities and context.savedRevision == catalog.observedVersion
-        and context.savedDefense == defense then
-        local saved = addon:GetCharacterDB().guideComparisons
-        for _, entry in ipairs(saved and saved.sets or {}) do
-            if entry == context.savedOpportunities then return entry end
+-- Store a request with one assignment, after it has finished and been checked.
+-- References are plain records. Runtime contexts and rows are rebuilt on demand.
+local CACHE_VERSION, CACHE_BYTES = 6, 4 * 1024 * 1024
+local limits = {views = 32, comparisons = 1024}
+
+local function stableValue(value)
+    local kind = type(value)
+    if kind == "string" then return #value .. ":" .. value end
+    if kind ~= "table" then return kind .. ":" .. tostring(value) end
+    local fields = {}
+    for key, field in pairs(value) do
+        if key ~= "ownedItems" and type(field) ~= "function" then
+            fields[#fields + 1] = stableValue(key) .. "=" .. stableValue(field)
         end
     end
-    -- An exact roll or enchant can change the baseline even when its item ID stays the same.
-    local liveFacts = {}
-    for _, copy in ipairs(context.ownedCopies or {}) do
-        local item = copy.facts
-        if item and (item.native or item.nativeFacts or catalog.observed[item.key]) then
-            if item.stats_unavailable or item.unreadable_effects then return end
-            local values = {item.key, tostring(item.level), tostring(item.unique_group), tostring(item.unique_group_id), tostring(item.max_equipped)}
-            for stat, value in pairs(item.stats or {}) do values[#values + 1] = stat .. "=" .. value end
-            for _, effect in ipairs(item.effects or {}) do values[#values + 1] = effect end
-            table.sort(values)
-            liveFacts[#liveFacts + 1] = table.concat(values, "|")
-        end
-    end
-    -- Observed non-owned items can change shortlist membership too. Include
-    -- their facts, not a session-local event counter, in persisted signatures.
-    for key, item in pairs(catalog.observed or {}) do
-        if not context.ownedFacts[key] then
-            local values = {key, tostring(item.level), tostring(item.unique_group), tostring(item.unique_group_id), tostring(item.max_equipped),
-                tostring(item.stats_unavailable), tostring(item.unreadable_effects)}
-            for stat, value in pairs(item.stats or {}) do values[#values + 1] = stat .. "=" .. value end
-            for _, effect in ipairs(item.effects or {}) do values[#values + 1] = effect end
-            table.sort(values)
-            liveFacts[#liveFacts + 1] = table.concat(values, "|")
-        end
-    end
-    table.sort(liveFacts)
-    context.savedRevision = catalog.observedVersion
-    context.savedDefense = defense
-    local talents = {}
-    for id, rank in pairs(context.activeBuild and context.activeBuild.ranks or {}) do
-        talents[#talents + 1] = tostring(id) .. "=" .. tostring(rank)
-    end
-    table.sort(talents)
+    table.sort(fields)
+    return "{" .. table.concat(fields, ";") .. "}"
+end
+
+function rating:SavedInputKey(...)
+    return stableValue({...})
+end
+
+local function generation()
+    local scoring = BigBiSListData.character_scoring or {}
     local _, build
     if GetBuildInfo then _, build = GetBuildInfo() end
-    local generation = source.guide_signature .. "/comparison-model-5"
-    local scoring = BigBiSListData.character_scoring or {}
-    local signature = table.concat({generation, scoring.version or "", tostring(scoring.build or ""),
-        "forever-purposes-1", tostring(build or "") .. "/" .. tostring(missing or ""), context.class, context.spec,
-        context.race or "", context.faction or "", context.phase, context.phaseIndex, context.level,
-        context.activeBuild and "active" or "reference", table.concat(talents, ","), defense, rating:GetGearSnapshotKey(owned),
-        table.concat(liveFacts, "\030")}, "\029")
-    local db = addon:GetCharacterDB()
+    local guid = UnitGUID and UnitGUID("player")
+    return rating:SavedInputKey(source.guide_signature, bundle and bundle.generation, scoring.version, scoring.build,
+        addon.IsReadableValue(build) and build or false, addon.IsReadableValue(guid) and guid or false)
+end
+
+local function unlink(cache, entry)
+    if entry.prev then entry.prev.next = entry.next else cache.first = entry.next end
+    if entry.next then entry.next.prev = entry.prev else cache.last = entry.prev end
+end
+
+local function appendEntry(cache, entry)
+    entry.prev, entry.next = cache.last, nil
+    if cache.last then cache.last.next = entry else cache.first = entry end
+    cache.last = entry
+end
+
+local function removeEntry(cache, entry)
+    unlink(cache, entry)
+    entry.index[entry.key] = nil
+    entry.store[entry.key] = nil
+    cache.counts[entry.kind] = cache.counts[entry.kind] - 1
+    cache.root.bytes = cache.root.bytes - entry.record.bytes
+    if entry.scope and not next(entry.store) then
+        cache.root.comparisons[entry.scope] = nil
+        cache.comparisons[entry.scope] = nil
+        cache.root.bytes = cache.root.bytes - (4 * #entry.scope + 32)
+    end
+end
+
+local function trim(cache, kind)
+    while cache.counts[kind] > limits[kind] do
+        local entry = cache.first
+        while entry.kind ~= kind do entry = entry.next end
+        removeEntry(cache, entry)
+    end
+    while cache.root.bytes > CACHE_BYTES and cache.first do removeEntry(cache, cache.first) end
+end
+
+local function savedCache()
+    if not (source and source.guide_signature) then return end
+    local db, current = addon:GetCharacterDB(), generation()
     local saved = db.guideComparisons
-    if type(saved) ~= "table" or saved.version ~= 5 or type(saved.sets) ~= "table" then
-        saved = {version = 5, sets = {}}
+    local cache = rating.savedResults
+    if cache and cache.root == saved and saved.generation == current then return cache end
+    if type(saved) ~= "table" or saved.version ~= CACHE_VERSION or saved.generation ~= current
+        or type(saved.views) ~= "table" or type(saved.comparisons) ~= "table" then
+        saved = {version = CACHE_VERSION, generation = current, views = {}, comparisons = {}}
         db.guideComparisons = saved
     end
-    for _, entry in ipairs(saved.sets) do
-        if entry.signature == signature then context.savedOpportunities = entry; return entry end
-    end
-    if #saved.sets >= 3 then table.remove(saved.sets, 1) end
-    local entry = {signature = signature, values = {}, order = {}, next = 1}
-    saved.sets[#saved.sets + 1], context.savedOpportunities = entry, entry
-    return entry
-end
-
-local function savedOwnedCopy(context, entry)
-    local owned = context.ownedFacts[entry.key]
-    if owned and owned.state == entry.state and owned.item_link == entry.link then return owned end
-    for _, instance in ipairs(context.ownedCopies) do
-        if instance.key == entry.key and instance.state == entry.state and instance.item_link == entry.link then return instance end
-    end
-end
-
-function rating:GetSavedGearAdvice(context)
-    local active, missing = self:WithCharacterBuild(context, true)
-    local cache = opportunityCache(active, missing)
-    if cache then
-        if type(cache.equipped) ~= "table" then cache.equipped = {} end
-        return cache.equipped, active
-    end
-end
-
-local function restoreSwap(context, value, item)
-    if not value or type(value.slots) ~= "table" then return end
-    local root = context
-    if value.purpose then
-        local found
-        for _, purpose in ipairs(rating:GetPurposeContexts(context)) do
-            if purpose.purpose.id == value.purpose then found = purpose; break end
-        end
-        if not found then return end
-        context = found
-    end
-    local definition
-    for _, def in ipairs(addon:GetEquipmentSlotDefinitions()) do if def.key == value.physical then definition = def; break end end
-    if not definition then return end
-    local result = {definition = definition, slot = value.slot, delta = value.delta, basis = value.basis,
-        roleDelta = value.roleDelta, roleDisplaced = value.roleDisplaced, status = value.status, bank = value.bank,
-        purpose = context.purpose, purposeTradeoff = value.purposeTradeoff,
-        conditional = value.conditional, buildUnavailable = value.buildUnavailable, defenseWarning = value.defenseWarning,
-        equipNow = value.equipNow, purposeUncertainty = value.purposeUncertainty,
-        hasEffects = value.hasEffects, estimatedEffects = value.estimatedEffects,
-        procReversal = value.procReversal, blockReversal = value.blockReversal,
-        weightReversal = value.weightReversal, unscoredHolyBlock = value.unscoredHolyBlock}
-    local function restorePieces(entries)
-        local pieces = {}
-        for _, entry in ipairs(entries) do
-            local owned = savedOwnedCopy(context, entry)
-            if entry.link and not owned then return end
-            local facts = owned and owned.facts or context.catalog.items[entry.key]
-            if not facts then return end
-            pieces[#pieces + 1] = {key = entry.key, slot = entry.slot, state = entry.state, name = entry.name,
-                facts = facts, item_link = entry.link}
-        end
-        return pieces
-    end
-    result.weaponSetup = value.weaponSetup and restorePieces(value.weaponSetup)
-    if value.weaponSetup and not result.weaponSetup then return end
-    result.replacements = restorePieces(value.displaced)
-    if not result.replacements then return end
-    if value.incoming then
-        result.incoming = restorePieces(value.incoming)
-        if not result.incoming then return end
-    end
-    local before, after = {}, {}
-    for physical, instance in pairs(context.equipmentFacts) do before[physical], after[physical] = instance, instance end
-    local function restore(entry)
-        if not entry then return nil end
-        if item and not entry.state and entry.key == item.key then return {facts = item, item_link = entry.link} end
-        return savedOwnedCopy(context, entry)
-    end
-    for _, slot in ipairs(value.slots) do
-        local old, new = restore(slot[2]), restore(slot[3])
-        if (slot[2] and not old) or (slot[3] and not new) then return end
-        before[slot[1]], after[slot[1]] = old, new
-    end
-    result.gear = after
-    local definitions = {}
-    for _, slot in ipairs(value.slots) do
-        for _, candidate in ipairs(addon:GetEquipmentSlotDefinitions()) do
-            if candidate.key == slot[1] then definitions[#definitions + 1] = candidate; break end
+    cache = {root = saved, views = {}, comparisons = {}, counts = {views = 0, comparisons = 0}}
+    local ordered = {}
+    saved.bytes, saved.clock = 256 + 4 * #current, 0
+    local function load(kind, store, index, scope)
+        for key, record in pairs(store) do
+            if type(key) == "string" and type(record) == "table" and type(record.nodes) == "table"
+                and type(record.bytes) == "number" and record.bytes > #key and record.bytes <= CACHE_BYTES
+                and type(record.used) == "number" and record.used >= 0 and record.used < 1e12 then
+                local entry = {kind = kind, key = key, store = store, index = index, record = record, scope = scope}
+                ordered[#ordered + 1], index[key] = entry, entry
+                saved.bytes = saved.bytes + record.bytes
+                saved.clock = math.max(saved.clock, record.used)
+            else store[key] = nil end
         end
     end
-    result.comparisonTrace = {context = context, before = before, after = after,
-        definitions = definitions, hasEffects = value.hasEffects, reference = result.incoming and "equipped" or "owned"}
-    if value.purposes then
-        result.purposes = {}
-        for _, entry in ipairs(value.purposes) do
-            local swap = restoreSwap(root, entry.swap, item)
-            local baseline = restorePieces(entry.baseline)
-            if not swap or not baseline then return end
-            result.purposes[#result.purposes + 1] = {id = entry.id, label = entry.label, delta = swap.delta,
-                relation = entry.relation, confidence = entry.confidence, reason = entry.reason,
-                baseline = baseline, replacements = swap.replacements, result = swap}
+    load("views", saved.views, cache.views)
+    for scope, store in pairs(saved.comparisons) do
+        if type(scope) == "string" and type(store) == "table" then
+            local index = {}
+            load("comparisons", store, index, scope)
+            if next(index) then
+                cache.comparisons[scope] = index
+                saved.bytes = saved.bytes + 4 * #scope + 32
+            else saved.comparisons[scope] = nil end
+        else saved.comparisons[scope] = nil end
+    end
+    table.sort(ordered, function(a, b) return a.record.used < b.record.used end)
+    for _, entry in ipairs(ordered) do
+        cache.counts[entry.kind] = cache.counts[entry.kind] + 1
+        appendEntry(cache, entry)
+    end
+    trim(cache, "views")
+    trim(cache, "comparisons")
+    rating.savedResults = cache
+    return cache
+end
+
+local function touch(cache, entry)
+    cache.root.clock = cache.root.clock + 1
+    entry.record.used = cache.root.clock
+    unlink(cache, entry)
+    appendEntry(cache, entry)
+end
+
+local function storeRecord(cache, kind, key, record, scope)
+    local root = cache.root
+    if record.bytes + 256 + 4 * #root.generation + (scope and 4 * #scope + 32 or 0) > CACHE_BYTES then return end
+    local index = scope and cache.comparisons[scope] or not scope and cache.views
+    if index and index[key] then removeEntry(cache, index[key]) end
+    local store = scope and root.comparisons[scope] or not scope and root.views
+    if not store then
+        store, index = {}, {}
+        root.comparisons[scope], cache.comparisons[scope] = store, index
+        root.bytes = root.bytes + 4 * #scope + 32
+    end
+    local entry = {key = key, kind = kind, index = index, store = store, record = record, scope = scope}
+    root.clock = root.clock + 1
+    record.used = root.clock
+    store[key], index[key] = record, entry
+    root.bytes = root.bytes + record.bytes
+    cache.counts[kind] = cache.counts[kind] + 1
+    appendEntry(cache, entry)
+    trim(cache, kind)
+end
+
+local reference = "\001"
+-- Allow for SavedVariables indentation, quoting and array comments.
+local function fieldBytes(value)
+    if type(value) == "string" then
+        local _, escapes = value:gsub('[%z\001-\031\\"]', "")
+        return #value + escapes * 3 + 2
+    end
+    return type(value) == "number" and 25 or 5
+end
+
+local function encodeRecord(value, owned, key, inputs, checkpoint)
+    local nodes, indexes = {}, {}
+    local bytes, invalid, hasCopies = fieldBytes(key) + 180, false, false
+    local encode
+    local inventory = rating.snapshot == owned and rating.inventory
+    local instances = inventory and inventory.savedCopyReferences
+    if inventory and not instances then
+        instances = {}
+        for slot, instance in pairs(inventory.equipment) do instances[instance] = slot end
+        for index, instance in ipairs(inventory.copies) do
+            if not instances[instance] then instances[instance] = index end
         end
+        inventory.savedCopyReferences = instances
     end
-    if value.equipSwap then result.equipSwap = restoreSwap(root, value.equipSwap, item) end
-    if value.equippedComparison then result.equippedComparison = restoreSwap(root, value.equippedComparison, item) end
-    if value.equipSwap and not result.equipSwap or value.equippedComparison and not result.equippedComparison then return end
-    return result
-end
-
-local function saveSwap(result, definitions)
-    local trace = result.comparisonTrace
-    if type(result.delta) ~= "number" or not result.definition or not trace then return end
-    local function savePieces(pieces)
-        local entries = {}
-        for i, entry in ipairs(pieces) do
-            if not entry.facts then return end
-            entries[i] = {key = entry.key, name = entry.name, slot = entry.slot, state = entry.state, link = entry.item_link}
-        end
-        return entries
+    local function external(value, tag, ...)
+        local index = #nodes + 1
+        local node = {tag, ...}
+        nodes[index], indexes[value] = node, reference .. index
+        bytes = bytes + 26
+        for _, field in ipairs(node) do bytes = bytes + 24 + fieldBytes(field) end
+        return indexes[value]
     end
-    local displaced = savePieces(result.replacements)
-    local incoming = result.incoming and savePieces(result.incoming)
-    if not displaced or result.incoming and not incoming then return end
-    local function slotCopy(instance)
-        if not instance then return false end
-        return {key = instance.facts.key, state = instance.state, link = instance.item_link}
-    end
-    local slots = {}
-    for _, definition in ipairs(definitions or trace.definitions) do
-        local physical = definition.key
-        local before, after = trace.before[physical], trace.after[physical]
-        local equipped = trace.context.equipmentFacts[physical]
-        if before ~= after or before ~= equipped or after ~= equipped then
-            slots[#slots + 1] = {physical, slotCopy(before), slotCopy(after)}
-        end
-    end
-    local purposes
-    if result.purposes then
-        purposes = {}
-        for _, entry in ipairs(result.purposes) do
-            local swap, baseline = saveSwap(entry.result, definitions), savePieces(entry.baseline)
-            if not swap or not baseline then return end
-            purposes[#purposes + 1] = {id = entry.id, label = entry.label, relation = entry.relation,
-                confidence = entry.confidence, reason = entry.reason, baseline = baseline, swap = swap}
-        end
-    end
-    return {physical = result.definition.key, slot = result.slot, delta = result.delta,
-        roleDelta = result.roleDelta, roleDisplaced = result.roleDisplaced, basis = result.basis,
-        status = result.status, bank = result.bank, weaponSetup = result.weaponSetup and savePieces(result.weaponSetup),
-        displaced = displaced, incoming = incoming, slots = slots, purpose = result.purpose and result.purpose.id,
-        purposes = purposes, purposeTradeoff = result.purposeTradeoff,
-        conditional = result.conditional, buildUnavailable = result.buildUnavailable, defenseWarning = result.defenseWarning,
-        equipNow = result.equipNow, purposeUncertainty = result.purposeUncertainty,
-        hasEffects = trace.hasEffects, estimatedEffects = result.estimatedEffects,
-        procReversal = result.procReversal, blockReversal = result.blockReversal,
-        weightReversal = result.weightReversal, unscoredHolyBlock = result.unscoredHolyBlock,
-        equipSwap = result.equipSwap and saveSwap(result.equipSwap, definitions),
-        equippedComparison = result.equippedComparison and saveSwap(result.equippedComparison, definitions)}
-end
-
-function rating:RestoreSavedGearAction(context, value)
-    return value and restoreSwap(context, value)
-end
-
-function rating:SaveGearAction(result)
-    return saveSwap(result, addon:GetEquipmentSlotDefinitions())
-end
-
-local function candidateFactsKey(item)
-    local fields = {item.key or tostring(item.id), tostring(item.level), tostring(item.slot), tostring(item.armor_type),
-        tostring(item.unique_group), tostring(item.unique_group_id), tostring(item.max_equipped)}
-    for stat, amount in pairs(item.stats or {}) do fields[#fields + 1] = stat .. "=" .. amount end
-    for _, effect in ipairs(item.effects or {}) do fields[#fields + 1] = effect end
-    table.sort(fields)
-    return table.concat(fields, "|")
-end
-
-local function storeComparison(cache, key, value)
-    if not cache.values[key] then
-        -- The prepared page pins at most 100 of the same 256 compact records.
-        while cache.order[cache.next] and cache.page and cache.page.pinned[cache.order[cache.next]] do
-            cache.next = cache.next % 256 + 1
-        end
-        local prior = cache.order[cache.next]
-        if prior then cache.values[prior] = nil end
-        cache.order[cache.next], cache.next = key, cache.next % 256 + 1
-    end
-    cache.values[key] = value
-end
-
-function rating:ReadSavedOpportunity(context, item, key, missing)
-    if not context.catalog.data.items[item.key] and not context.ownedFacts[item.key] then return end
-    local cache = opportunityCache(context, missing)
-    local value = cache and cache.values[key]
-    return value and value.candidateFacts == candidateFactsKey(item) and restoreSwap(context, value, item)
-end
-
-function rating:GetSavedPreparedPage(context, key)
-    local active, missing = self:WithCharacterBuild(context, true)
-    local cache = opportunityCache(active, missing)
-    return cache and cache.page and cache.page.key == key and cache.page or nil
-end
-
-function rating:SavePreparedPage(context, key, rows, query)
-    local active, missing = self:WithCharacterBuild(context, true)
-    local cache = opportunityCache(active, missing)
-    if not cache then return end
-    local page = {key = key, rows = {}, pinned = {}, complete = query ~= nil and #rows <= 100, slots = {}}
-    cache.page = page
-    local checkpoint = self:GetWorkCheckpoint()
-    for index = 1, math.min(100, #rows) do
+    function encode(value)
+        if invalid then return end
+        if not addon.IsReadableValue(value) then invalid = true; return end
+        local kind = type(value)
+        if kind == "string" then
+            return value:sub(1, 1) == reference and reference .. value or value
+        elseif kind == "number" then
+            if value == math.huge then return reference .. "+" end
+            if value == -math.huge then return reference .. "-" end
+            if value ~= value then invalid = true; return end
+            return value
+        elseif kind == "boolean" or kind == "nil" then return value
+        elseif kind ~= "table" then invalid = true; return end
+        if indexes[value] then return indexes[value] end
         if checkpoint then checkpoint() end
-        local row = rows[index]
-        page.rows[index] = {slot = row.slot, key = row.stat_identity}
-        local swap = row.targetVerdict and row.targetVerdict.swap
-        local trace = swap and swap.comparisonTrace
-        if trace and trace.context.level == active.level and trace.context.spec == active.spec then
-            local item = active.catalog.items[row.stat_identity]
-            local value = item and saveSwap(swap)
-            if value then
-                local identity = self:GetOwnedOpportunityKey(item, row.item_link, missing)
-                value.candidateFacts = candidateFactsKey(item)
-                page.pinned[identity] = true
-                storeComparison(cache, identity, value)
+        if bytes > CACHE_BYTES then invalid = true; return end
+        if value == owned then return external(value, "owned") end
+        if instances and instances[value] then
+            hasCopies = true
+            return external(value, "copy", instances[value])
+        end
+        local catalog = rating.catalog
+        if value.catalog == catalog and catalog and value.referenceScenario and value.equipment then
+            return external(value, "context", value.class, value.spec, value.phase, value.level,
+                value.guide or false, value.race or false, value.faction or false,
+                value.activeBuild ~= nil, value.purpose and value.purpose.id or false)
+        end
+        if type(value.context) == "table" and value.context.packedSummary == value then
+            return external(value, "summary", encode(value.context))
+        end
+        if catalog and value.key and value.stats and rawget(catalog.items, value.key) == value then
+            return external(value, "item", value.key)
+        end
+        local id, code = #nodes + 1, reference .. (#nodes + 1)
+        local fields = {}
+        nodes[id], indexes[value] = {value.item_id and value.name and "row" or "table", fields}, code
+        bytes = bytes + 80
+        for field, data in pairs(value) do
+            local encodedKey = encode(field)
+            local encoded
+            if field == "nextStepRequest" and value.slotKey then
+                -- A navigation worker belongs to the session that launched it.
+            elseif field == "activate" and value.equippedComparison == true then
+                -- The equipped row's action is attached by the list renderer.
+            elseif field == "data" and value.ordinal and value.context and value.context.guide and data.indices then
+                encoded = indexes[data] or external(data, "ranks", encode(value.context), value.slot)
+            elseif field == "active" and value.context and type(data) == "table" and data.profile and data.ranks then
+                encoded = encode({weights = data.weights, scenario = data.scenario, ranks = data.ranks,
+                    race = data.race, profile = {operations = data.profile.operations}})
+            else encoded = encode(data) end
+            if invalid then break end
+            if encodedKey ~= nil and encoded ~= nil then
+                fields[encodedKey] = encoded
+                bytes = bytes + 24 + fieldBytes(encodedKey) + fieldBytes(encoded)
+            end
+        end
+        return code
+    end
+    local root, dependencies = encode(value), encode(inputs)
+    if invalid or not root or bytes > CACHE_BYTES then return end
+    return {nodes = nodes, root = root, dependencies = dependencies, bytes = bytes, nodeCount = #nodes, copies = hasCopies or nil}
+end
+
+function rating:HydrateSavedRow(row)
+    local meta = getmetatable(row)
+    if meta and meta.hydrate and not meta.hydrate(row) then return end
+    return row
+end
+
+local rowKeys = {"item_id", "item_link", "stat_identity", "variant_id", "slot", "slotKey"}
+
+local function decodeRecord(record, owned, onDamagedRow)
+    if type(record.nodeCount) ~= "number" or #record.nodes ~= record.nodeCount or type(record.root) ~= "string" then return end
+    local nodes, decoded, bad = record.nodes, {}, false
+    local decode
+    local function fill(value, fields)
+        for key, field in pairs(fields) do
+            local resolved = decode(key)
+            if resolved == nil then bad = true
+            else value[resolved] = decode(field) end
+        end
+    end
+    function decode(value)
+        local kind = type(value)
+        if kind ~= "string" then
+            if kind == "nil" or kind == "boolean" or kind == "number" then return value end
+            bad = true
+            return
+        end
+        if value:sub(1, 1) ~= reference then return value end
+        local code = value:sub(2)
+        if code:sub(1, 1) == reference then return code end
+        if code == "+" then return math.huge end
+        if code == "-" then return -math.huge end
+        local index = tonumber(code)
+        if not index or index < 1 or index ~= math.floor(index) then bad = true; return end
+        if decoded[index] ~= nil then return decoded[index] end
+        local node = nodes[index]
+        if type(node) ~= "table" then bad = true; return end
+        local tag = node[1]
+        if (tag == "table" or tag == "row") and type(node[2]) == "table" then
+            local out, fields = {}, node[2]
+            decoded[index] = out
+            if onDamagedRow and tag == "row" then
+                for _, key in ipairs(rowKeys) do out[key] = decode(fields[key]) end
+                local function hydrate(row)
+                    setmetatable(row, nil)
+                    fill(row, fields)
+                    if bad or type(row.item_id) ~= "number" or type(row.name) ~= "string" then
+                        onDamagedRow()
+                        return false
+                    end
+                    return true
+                end
+                setmetatable(out, {hydrate = hydrate, __index = function(row, key)
+                    if hydrate(row) then return rawget(row, key) end
+                end})
+            else fill(out, fields) end
+            return out
+        end
+        decoded[index] = false
+        local out
+        if tag == "owned" then out = owned
+        elseif tag == "copy" then
+            local inventory = rating.snapshot == owned and rating.inventory
+            if inventory then
+                if type(node[2]) == "number" then out = inventory.copies[node[2]]
+                elseif type(node[2]) == "string" then out = inventory.equipment[node[2]] end
+            end
+        elseif tag == "context" and type(node[2]) == "string" and type(node[3]) == "string"
+            and type(node[4]) == "string" and type(node[5]) == "number" then
+            if node[6] then out = rating:GetGuideContext(node[2], node[3], node[4], node[5], node[7] or nil, node[8] or nil)
+            else out = rating:GetContext(node[2], node[3], node[4], node[5], owned) end
+            if out and node[9] then
+                out = rating:WithCharacterBuild(out, true)
+                if not out.activeBuild then out = nil end
+            end
+            if out and node[10] then
+                local match
+                for _, purpose in ipairs(rating:GetPurposeContexts(out)) do
+                    if purpose.purpose.id == node[10] then match = purpose; break end
+                end
+                out = match
+            end
+        elseif tag == "item" and type(node[2]) == "string" then out = rating:GetPublishedFacts(node[2])
+        elseif tag == "ranks" or tag == "summary" then
+            local context = decode(node[2])
+            if type(context) == "table" and context.guide then
+                if tag == "summary" then out = rating:GetLevelingSummary(context)
+                else local packed = rating:GetPackedGuide(context); out = packed and packed[node[3]] end
+            end
+        end
+        if out then decoded[index] = out else bad = true end
+        return out
+    end
+    return decode, function() return not bad end
+end
+
+function rating:RecordSavedInput(kind, key, value)
+    local job = self.work
+    local inputs = job and job.savedInputs
+    if not inputs or not key then return end
+    local records = inputs[kind]
+    if records then
+        if records[key] ~= nil and records[key] ~= value then inputs.changed = true end
+        records[key] = value
+    end
+end
+
+function rating:GetSavedInputs()
+    local job = self.work
+    if not job then return end
+    if not job.savedInputs then
+        job.savedInputs = {quests = {}, recipes = {}, standings = {}, native = {}, exactFacts = {}, observed = {},
+            progression = addon.UI:GetProgressionCacheKey()}
+        for _, item in pairs(self.catalog and self.catalog.observed or {}) do
+            if item.statLink and item.nativeFacts then self:TrackSavedNative({}, item.statLink, item.nativeFacts) end
+        end
+    end
+    return job.savedInputs
+end
+
+function rating:SavedGearKey(owned)
+    if not owned.sessionGearKey then
+        local links, equipment = {}, {}
+        for slot, item in pairs(owned.equippedSlots or {}) do equipment[slot] = item.item_link or false end
+        for index, item in ipairs(owned.gearCopies or {}) do links[index] = item.item_link or false end
+        owned.sessionGearKey = self:SavedInputKey(self:GetGearSnapshotKey(owned), equipment, links, owned.bankRecordsKey)
+    end
+    return owned.sessionGearKey
+end
+
+local function nativeValue(facts, status)
+    if facts then
+        rating.nativeFingerprints = rating.nativeFingerprints or setmetatable({}, {__mode = "k"})
+        local saved = rating.nativeFingerprints[facts]
+        if saved and saved.status == status then return saved.key end
+        local key = rating:SavedInputKey(facts, status)
+        rating.nativeFingerprints[facts] = {key = key, status = status}
+        return key
+    end
+    return status or "unavailable"
+end
+
+function rating:TrackSavedNative(context, link, facts, status)
+    local inputs = self.work and self.work.savedInputs
+    if not inputs and not context.equipment then return end
+    local value = nativeValue(facts, status)
+    if context.equipment then
+        context.nativeInputs = context.nativeInputs or {}
+        context.nativeInputs[link] = value
+        context.exactFacts = context.exactFacts or {}
+        context.exactFacts[link] = not status and facts or nil
+    end
+    self:RecordSavedInput("native", link, value)
+    if inputs then inputs.exactFacts[link] = not status and facts or nil end
+end
+
+function rating:TrackSavedInventory(inventory)
+    local inputs = self.work and self.work.savedInputs
+    if not inputs or self.work.savedInventory == inventory then return end
+    for link, value in pairs(inventory.nativeInputs or {}) do self:RecordSavedInput("native", link, value) end
+    for link, facts in pairs(inventory.exactFacts or {}) do inputs.exactFacts[link] = facts end
+    -- The scratch inventory is kept on the job, outside the saved input table.
+    self.work.savedInventory = inventory
+end
+
+function rating:ValidateSavedNative(dependencies, checkpoint)
+    local native = dependencies.native
+    if type(native) ~= "table" then return false end
+    for link, previous in pairs(native) do
+        if checkpoint then checkpoint() end
+        if type(link) ~= "string" or type(previous) ~= "string" then return false end
+        local id = tonumber(link:match("item:(%d+)"))
+        local key = id and self:NormalizeLink(id, link)
+        if not key then return false end
+        local facts, status = self:ReadNative(id, key, link, self:GetPublishedFacts(tostring(id)))
+        if nativeValue(facts, status) ~= previous then
+            local prior = dependencies.exactFacts and dependencies.exactFacts[link]
+            if status ~= "loading" or type(prior) ~= "table" or prior.id ~= id or prior.key ~= key
+                or prior.statLink ~= link or nativeValue(prior) ~= previous then return false end
+            dependencies.borrowed = dependencies.borrowed or {}
+            dependencies.borrowed[link] = prior
+        end
+    end
+    for _, observed in pairs(self.catalog and self.catalog.observed or {}) do
+        if not native[observed.statLink] then return false end
+    end
+    return true
+end
+
+function rating:RecheckSavedNative(id)
+    local pending = self.borrowedNative and self.borrowedNative[id]
+    if not pending then return end
+    for link, prior in pairs(pending) do
+        if self.native[id] then self.native[id][link] = nil end
+        local fresh, status = self:ReadNative(id, prior.key, link, self:GetPublishedFacts(tostring(id)))
+        if status == "loading" then
+            self.native[id] = self.native[id] or {}
+            self.native[id][link] = prior
+        else
+            pending[link] = nil
+            if nativeValue(fresh, status) ~= nativeValue(prior) then
+                if self.catalog then
+                    local observed = self.catalog.observed[prior.key]
+                    if observed and observed.statLink == link then
+                        self.catalog.observed[prior.key] = nil
+                        self.catalog.observedVersion = (self.catalog.observedVersion or 0) + 1
+                    end
+                end
+                self:InvalidateItem(id, true)
+                addon:RefreshUI("query", "item stats changed")
+                if addon.ScheduleItemTooltipRefresh then addon:ScheduleItemTooltipRefresh(id) end
+                if addon.AcquisitionHighlights then addon.AcquisitionHighlights:InvalidateStorage() end
             end
         end
     end
-    if query then
-        for slot, bucket in pairs(query.slots) do
-            page.slots[slot] = {best = bucket.best, comparisonDetail = bucket.comparisonDetail}
-            if next(bucket.pending or {}) then page.complete = false end
-        end
-        page.quests, page.recipes = {}, {}
-        for id, value in pairs(addon.UI.watchedQuests or {}) do page.quests[id] = value end
-        for id, value in pairs(addon.UI.currentAccess.checkedRecipes or {}) do page.recipes[id] = value end
-        page.progression = addon.UI:GetProgressionCacheKey()
+    if not next(pending) then self.borrowedNative[id] = nil end
+end
 
+local function borrowNative(dependencies)
+    for link, facts in pairs(dependencies.borrowed or {}) do
+        local id = facts.id
+        rating.native[id] = rating.native[id] or {}
+        rating.native[id][link] = facts
+        rating.borrowedNative = rating.borrowedNative or {}
+        local pending = rating.borrowedNative[id]
+        if not pending then pending = {}; rating.borrowedNative[id] = pending end
+        local scheduled = next(pending) ~= nil
+        pending[link] = facts
+        if not scheduled and Item and Item.CreateFromItemID then
+            local item = Item:CreateFromItemID(id)
+            if item and item.ContinueOnItemLoad then
+                item:ContinueOnItemLoad(function() rating:RecheckSavedNative(id) end)
+            end
+        end
     end
-    cache.page = page
+end
+
+local function restoreObservations(dependencies)
+    local catalog = rating.catalog
+    if not catalog then return end
+    for key, item in pairs(dependencies.observed) do
+        if not catalog.observed[key] then
+            local version = (catalog.observedVersion or 0) + 1
+            catalog.observed[key], catalog.observedVersion = item, version
+            catalog.changedSlots = catalog.changedSlots or {}
+            catalog.changedSlots[item.slot] = version
+            if item.slot == "One Hand" then
+                catalog.changedSlots["Main Hand"], catalog.changedSlots["Off Hand"] = version, version
+            end
+        end
+    end
+end
+
+function rating:HasSavedViews()
+    local saved = addon:GetCharacterDB().guideComparisons
+    return type(saved) == "table" and saved.version == CACHE_VERSION and type(saved.views) == "table" and next(saved.views) ~= nil
+end
+
+function rating:GetSavedPreparedPage(owned, key, checkpoint)
+    local cache = key and savedCache()
+    local entry = cache and cache.views[key]
+    if not entry then return end
+    local job = self.work
+    if job then job.restoringView, job.deadline = true, job.frameDeadline end
+    local function damagedRow()
+        if cache.views[key] == entry then removeEntry(cache, entry) end
+        addon.UI:Invalidate("query", "saved results unreadable")
+        addon.UI:ScheduleRefresh(nil, "saved results unreadable")
+    end
+    local decode, valid = decodeRecord(entry.record, owned, damagedRow)
+    local dependencies = decode and decode(entry.record.dependencies)
+    if type(dependencies) == "table" and type(dependencies.observed) == "table" and valid()
+        and addon.UI:ValidatePreparedPageDependencies(dependencies, checkpoint) then
+        for key, item in pairs(dependencies.observed) do
+            if type(item) ~= "table" or item.key ~= key or type(item.slot) ~= "string"
+                or type(item.statLink) ~= "string" or dependencies.native[item.statLink] ~= nativeValue(item.nativeFacts) then
+                if job then job.restoringView = nil end
+                if cache.views[key] == entry then removeEntry(cache, entry) end
+                return
+            end
+        end
+        restoreObservations(dependencies)
+        borrowNative(dependencies)
+        if entry.record.copies then self:ResolveOwnedInventory(owned) end
+        local result = decode(entry.record.root)
+        if type(result) == "table" and valid() then
+            if job then job.restoringView = nil end
+            if cache.views[key] == entry then touch(cache, entry) end
+            return result
+        end
+    end
+    if job then job.restoringView = nil end
+    if cache.views[key] == entry then removeEntry(cache, entry) end
+end
+
+function rating:SavePreparedPage(owned, key, value, inputs, current, checkpoint)
+    if not key or not inputs or inputs.changed or not current() then return end
+    local cache = savedCache()
+    local record = cache and encodeRecord(value, owned, key, inputs, checkpoint)
+    if record and cache == savedCache() and current() then storeRecord(cache, "views", key, record) end
+end
+
+function rating:QueuePreparedPage(owned, key, value, inputs, current)
+    if not key or not inputs or inputs.changed then return end
+    for identity, item in pairs(self.catalog and self.catalog.observed or {}) do
+        if item.statLink and inputs.native[item.statLink] == nativeValue(item.nativeFacts) then
+            inputs.observed[identity] = item
+        end
+    end
+    self:QueueWork(5, function(checkpoint)
+        self:SavePreparedPage(owned, key, value, inputs, current, checkpoint)
+    end, current)
+end
+
+local function comparisonScope(context, missing)
+    local owned = context.owned
+    if not owned or owned.equippedOnly or owned.bagsIncomplete or owned.inventoryIncomplete
+        or next(context.pending or {}) or next(context.unresolvedCopies or {})
+        or not rating.inventory or context.equipmentFacts ~= rating.inventory.equipment then return end
+    local defense = addon.UI and addon.UI.GetDefenseSignature and addon.UI:GetDefenseSignature() or ""
+    local catalog = context.catalog
+    local memo = context.savedComparisonScope
+    if memo and memo.defense == defense and memo.missing == missing and memo.observed == catalog.observedVersion then
+        return memo.key
+    end
+    local liveFacts = {}
+    for key, facts in pairs(catalog.observed) do liveFacts[key] = facts.nativeFacts or facts end
+    for _, instance in ipairs(context.ownedCopies) do
+        if instance.facts.native then liveFacts[instance.item_link] = instance.facts.nativeFacts or instance.facts end
+    end
+    local key = rating:SavedInputKey(context.class, context.spec, context.phase, context.level,
+        context.phaseIndex, context.race, context.faction, missing or "", defense, rating:SavedGearKey(owned),
+        context.activeBuild and context.activeBuild.ranks or false, liveFacts)
+    context.savedComparisonScope = {key = key, defense = defense, missing = missing, observed = catalog.observedVersion}
+    return key
+end
+
+local function comparisonIdentity(item, key)
+    if not item.stats_unavailable and not item.unreadable_effects then
+        return key .. (item.native and rating:SavedInputKey(item) or "")
+    end
+end
+
+function rating:ReadSavedOpportunity(context, item, key, missing)
+    local scope, identity = comparisonScope(context, missing), comparisonIdentity(item, key)
+    local cache = identity and scope and savedCache()
+    local index = cache and cache.comparisons[scope]
+    local entry = index and index[identity]
+    if not entry then return end
+    local decode, valid = decodeRecord(entry.record, context.owned)
+    local result = decode and decode(entry.record.root)
+    if type(result) == "table" and valid() then touch(cache, entry); return result end
+    removeEntry(cache, entry)
+end
+
+local function resolvedComparison(result)
+    if result.blocker or result.pending and next(result.pending) or result.status == "loading" or result.status == "unavailable" then
+        return false
+    end
+    if result.placement and not resolvedComparison(result.placement) then return false end
+    if result.forecast and not resolvedComparison(result.forecast) then return false end
+    if result.equipSwap and not resolvedComparison(result.equipSwap) then return false end
+    if result.equippedComparison and not resolvedComparison(result.equippedComparison) then return false end
+    for _, purpose in ipairs(result.purposes or {}) do if not resolvedComparison(purpose.result) then return false end end
+    return true
 end
 
 function rating:SaveOpportunity(context, item, key, result, missing)
-    if not context.catalog.data.items[item.key] and not context.ownedFacts[item.key] then return end
-    local value = saveSwap(result)
-    if not value then return end
-    local cache = opportunityCache(context, missing)
-    if not cache then return end
-    value.candidateFacts = candidateFactsKey(item)
-    storeComparison(cache, key, value)
+    if not result or not resolvedComparison(result) then return end
+    local scope, identity = comparisonScope(context, missing), comparisonIdentity(item, key)
+    local cache = identity and scope and savedCache()
+    local record = cache and encodeRecord(result, context.owned, identity)
+    if record then storeRecord(cache, "comparisons", identity, record, scope) end
 end

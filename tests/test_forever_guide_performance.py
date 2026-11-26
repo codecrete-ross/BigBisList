@@ -747,7 +747,7 @@ addon:GetCharacterDB().guideComparisons = {version = 2, sets = {{signature = "ol
 local first, firstReason = inspect(addon)
 assert(first and firstReason)
 local cache = assert(addon:GetCharacterDB().guideComparisons)
-assert(first.delta and cache.version == 5 and #cache.sets == 1 and #cache.sets[1].order > 0)
+assert(first.delta and cache.version == 6 and next(cache.comparisons))
 BigBiSList, BigBiSListData = nil, nil
 ui = H.load("forever", true)
 addon, rating = BigBiSList, BigBiSList.ForeverGearRating
@@ -769,7 +769,9 @@ bank.links, bank.locations = {"item:9479"}, {"bank:1"}
 ui:Invalidate("ownership", "bank visit")
 local banked = assert(inspect(addon))
 assert(hits == 1 and (banked.status == "best_owned" or banked.delta == 0))
-assert(#addon:GetCharacterDB().guideComparisons.sets == 2)
+local scopes = 0
+for _ in pairs(addon:GetCharacterDB().guideComparisons.comparisons) do scopes = scopes + 1 end
+assert(scopes == 2)
 ''')
 
     def test_defender_gloves_explain_the_same_swap_in_rows_hover_and_details(self):

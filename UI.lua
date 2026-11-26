@@ -1184,6 +1184,8 @@ local function getFactionStandingRank(factionName, accessState)
             bestStanding = standing
         end
     end
+    local rating = BigBiSList.ForeverGearRating
+    if rating and rating.RecordSavedInput then rating:RecordSavedInput("standings", factionName, bestStanding or false) end
     return bestStanding
 end
 
@@ -1767,16 +1769,29 @@ end
 
 function UI:ValidatePreparedPageDependencies(page, checkpoint)
     if page.progression ~= self:GetProgressionCacheKey() then return false end
+    if type(page.quests) ~= "table" or type(page.recipes) ~= "table" or type(page.standings) ~= "table" then return false end
     for id, previous in pairs(page.quests or {}) do
-        checkpoint()
+        if type(id) ~= "number" or type(previous) ~= "string" then return false end
+        if checkpoint then checkpoint() end
         local state, ready = self:GetAcquisitionQuestState(id)
         if state .. "/" .. tostring(ready) ~= previous then return false end
     end
     for spell, known in pairs(page.recipes or {}) do
-        checkpoint()
+        if type(spell) ~= "number" or type(known) ~= "boolean" then return false end
+        if checkpoint then checkpoint() end
         if isSpellKnownSafe(spell) ~= known then return false end
+        if self.currentAccess then
+            self.currentAccess.checkedRecipes = self.currentAccess.checkedRecipes or {}
+            self.currentAccess.checkedRecipes[spell] = known
+        end
     end
-    return true
+    local access = {reputations = {}}
+    for name, standing in pairs(page.standings) do
+        if type(name) ~= "string" then return false end
+        if checkpoint then checkpoint() end
+        if (getFactionStandingRank(name, access) or false) ~= standing then return false end
+    end
+    return BigBiSList.ForeverGearRating:ValidateSavedNative(page, checkpoint)
 end
 
 function UI:GuideAccessChanged(event)
@@ -1842,6 +1857,8 @@ function UI:EvaluateRequirement(requirement, accessState)
         if requirement.spell_id then
             accessState.checkedRecipes = accessState.checkedRecipes or {}
             accessState.checkedRecipes[requirement.spell_id] = known
+            local rating = BigBiSList.ForeverGearRating
+            if rating and rating.RecordSavedInput then rating:RecordSavedInput("recipes", requirement.spell_id, known) end
         end
         if not known then
             return "needs_recipe"
@@ -3144,15 +3161,51 @@ function UI:GetProgressionCacheKey()
     return tostring((BigBiSListData or {}).active_schedule) .. ":" .. tostring(livePhase) .. ":" .. tostring(selectedPhase)
 end
 
+function UI:PreparedViewKey(kind, selection, phase, level, filters, owned, scope)
+    local rating = BigBiSList.ForeverGearRating
+    if not self.HasIndexedGear or not self:HasIndexedGear() or not owned or owned.equippedOnly
+        or owned.inventoryIncomplete or owned.bagsIncomplete then return end
+    local scorer = BigBiSList.ForeverScoring
+    local player = BigBiSList:GetTooltipPlayerContext()
+    local char = BigBiSList:GetCharacterDB()
+    local access = self.currentAccess or self:BuildAccessState()
+    local items = {}
+    for id, state in pairs(owned) do if type(id) == "number" then items[id] = state end end
+    local density = self:GetDensityMetrics()
+    local state = self:GetViewState()
+    return rating:SavedInputKey(kind, selection.class, selection.spec, phase, level, filters, scope,
+        state.groupBy, state.sort, state.sortDirection, state.activitySort, state.collapsedGroups,
+        self.upgradesView, density, selection.mode, self:GetProgressionCacheKey(), self:GetDefenseSignature(),
+        scorer and scorer:GetPlayerTalentSignature(), player and player.spec, player and player.level,
+        access.playerRace, access.playerSide, access.professions, BigBiSList:GetGuideMarket(access.playerSide),
+        char.ignoredItems, char.wishlist,
+        char.leveling and char.leveling.manualLevel, rating:SavedGearKey(owned), items)
+end
+
 function UI:RequestViewQuery(key, build)
     if not BigBiSList.isForever then return self:GetCachedViewQuery(key, build) end
     local cache = self:GetCachedViewQuery("prepared/" .. key, function() return {} end)
     local filters = self.currentFilterPayload
-    local request = BigBiSList.ForeverGearRating:RequestPreparation(cache, key, build,
-        function() return self.currentFilterPayload == filters and self:IsPreparationRequested() end,
+    local rating = BigBiSList.ForeverGearRating
+    local selection, owned, phase = self:GetSelection(), self.currentOwned, self:GetEffectivePhaseKey()
+    local function current() return self.currentFilterPayload == filters and self:IsPreparationRequested() end
+    local request = rating:RequestPreparation(cache, key, function(checkpoint, progress)
+        if key == "enhance" then return build(checkpoint, progress) end
+        local identity = self:PreparedViewKey(key, selection, phase, filters.level, filters, owned)
+        local restored = rating:GetSavedPreparedPage(owned, identity, checkpoint)
+        if restored and current() and self:CanPublishOwned(owned) then return restored end
+        local inputs = rating:GetSavedInputs()
+        local result = build(checkpoint, progress)
+        if not result.statsPending or not next(result.statsPending) then
+            rating:QueuePreparedPage(owned, identity, result, inputs, current)
+        end
+        return result
+    end, current,
         function() self:ScheduleRefresh(nil, "view ready") end, 1)
     if request.state == "ready" then return request.result end
-    if not self.hasRenderedContent then self:RenderEmpty(request.state == "failed" and "Unavailable" or "Loading") end
+    if self:IsWindowRequested() and not self.hasRenderedContent then
+        self:RenderEmpty(request.state == "failed" and "Unavailable" or "Loading")
+    end
 end
 
 function UI:GetCachedViewQuery(cacheKey, builder)
@@ -4541,6 +4594,8 @@ function UI:CheckItemStats(itemId, link, observeOnly)
 end
 
 function UI:ObserveItemStats(itemId)
+    local rating = BigBiSList.ForeverGearRating
+    if rating and rating.RecheckSavedNative then rating:RecheckSavedNative(itemId) end
     local pending = self.pendingItemLoads and self.pendingItemLoads[itemId]
     if pending and pending.requested then return end
     if pending and pending.failed then
@@ -4549,7 +4604,6 @@ function UI:ObserveItemStats(itemId)
         return
     end
     local state = self.statLoadStates and self.statLoadStates[itemId]
-    local rating = BigBiSList.ForeverGearRating
     if not state or state.scheduled or not rating then return end
     if rating.native then rating.native[itemId] = nil end
     -- ContinueOnItemLoad itself fires ITEM_DATA_LOAD_RESULT, including for
@@ -5421,6 +5475,7 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, backg
     if settings.enabled == false then widgets:ClearTooltipSection(tooltip); tooltip.__bigBisGearAdvice = nil; return true end
     local expanded = settings.compact == false or settings.showAllOnAlt and IsAltKeyDown and IsAltKeyDown()
     local nativeTooltip, owner = tooltip, tooltip:GetOwner()
+    if not BigBiSList.IsReadableValue(owner) then owner = nil end
     local token = {owner = owner, expanded = not not expanded, binding = owner and owner.bindToken,
         generation = owner and owner.__bigBisTooltipGeneration}
     token.itemKey = widgets:TooltipItemKey(owner and (owner.detailData or owner.gearData) or data)
@@ -6085,8 +6140,16 @@ function UI:AddGuideEquippedRows(model, slot)
     for _, data in ipairs(equipped) do
         if data.item_id then
             self:AddListRenderEntry(model, { kind = "item-action", item = data, title = data.name,
-                detail = "Equipped · " .. data.slot, height = 36,
+                detail = "Equipped · " .. data.slot, height = 36, equippedComparison = true,
                 activate = function() self:OpenSlotComparison(data, "gear", true) end })
+        end
+    end
+end
+
+function UI:RestorePreparedListActions(model)
+    for _, entry in ipairs(model.entries) do
+        if entry.equippedComparison then
+            entry.activate = function() self:OpenSlotComparison(entry.item, "gear", true) end
         end
     end
 end
@@ -6125,7 +6188,8 @@ function UI:BuildGroupedModel(rows, mode, groupBy, defaultTitle, notes)
     local guide = BigBiSList.isForever and mode == "leveling"
     self.itemOpportunities = nil
     if self:GetViewState().sort == "best_upgrade" then
-        self.itemOpportunities = self:RequestGearOpportunities(rows, self:GetSelection(), self:IsLevelingMode() and BigBiSList:GetSelectedLevelingLevel() or 60, mode)
+        local level = self:IsLevelingMode() and BigBiSList:GetSelectedLevelingLevel() or 60
+        self.itemOpportunities = self:RequestGearOpportunities(rows, self:GetSelection(), level, mode, nil, checkpoint)
     end
     if guide then
         self:AddListRenderEntry(model, { kind = "note", text = defaultTitle, height = 22 })
@@ -6352,6 +6416,9 @@ function UI:RenderListModel(model)
 end
 
 function UI:BindListEntry(parent, entry, frame, layout)
+    local rating = BigBiSList.ForeverGearRating
+    if rating and rating.HydrateSavedRow and (entry.data or entry.item)
+        and not rating:HydrateSavedRow(entry.data or entry.item) then return end
     if entry.nextAction then return self:CreateNextUpgradeCard(parent, -entry.top, entry.nextAction, frame, entry.rowHeight)
     elseif entry.kind == "row" then return self:CreateDataRow(parent, -entry.top, entry.data, entry.mode, frame, entry.rowHeight, false, layout)
     elseif entry.kind == "section" then return self:CreateVirtualSectionHeader(parent, -entry.top, entry.title, frame, entry)
@@ -6838,7 +6905,7 @@ function UI:AddActivityPurposeGain(total, row, gain, purpose)
     total.bestGain, total.bestName = best.gain, best.name
 end
 
-function UI:RequestGearOpportunities(rows, selection, level, scope, activities)
+function UI:RequestGearOpportunities(rows, selection, level, scope, activities, prepare)
     local service = BigBiSList.ForeverGearRating
     local player = service and BigBiSList:GetTooltipPlayerContext()
     if not player or player.class ~= selection.class or not selection.spec or not self.currentOwned then return nil end
@@ -6850,54 +6917,62 @@ function UI:RequestGearOpportunities(rows, selection, level, scope, activities)
     if batch.worker and batch.worker.cancelled then batch.worker, batch.running = nil, nil end
     if batch.gains or batch.running then return batch end
     local cache = self.currentViewQueryCache
-    batch.running = true
-    batch.worker = service:QueueWork(3, function(checkpoint)
-            local context = service:GetContext(selection.class, selection.spec, evaluated == 60 and "PR" or "LEVELING", evaluated, owned)
-            local gains, purposes, unknown, seen = {}, {}, {}, {}
-            for _, row in ipairs(rows) do
+    local function build(checkpoint)
+        local context = service:GetContext(selection.class, selection.spec, evaluated == 60 and "PR" or "LEVELING", evaluated, owned)
+        local gains, purposes, unknown, seen = {}, {}, {}, {}
+        for _, row in ipairs(rows) do
+            checkpoint()
+            local id = row.variant_id or tostring(row.item_id)
+            if not seen[id] then
+                seen[id] = true
+                local item = service:GetRowItem(row)
+                local result, status
+                if not activities and evaluated == player.level then
+                    result = row.planner_swap or service:GetLiveLevelingSwap(item, row.item_link, owned, row.slotKey, context)
+                    status = result and result.status
+                else
+                    result, status = service:GetOwnedOpportunity(context, item, row.item_link, evaluated == player.level)
+                end
+                local gain = service:ReliableGain(result)
+                if gain then gains[id] = gain; purposes[id] = result.purpose and result.purpose.label
+                elseif not context or not item or status == "loading" or status == "unavailable" or (result and result.conditional) then
+                    unknown[id] = true
+                end
+            end
+        end
+        local totals = {}
+        for _, destination in ipairs(activities or {}) do
+            local counted, total = {}, {upgrades = 0, bestGain = 0}
+            for _, row in ipairs(destination.rows) do
                 checkpoint()
                 local id = row.variant_id or tostring(row.item_id)
-                if not seen[id] then
-                    seen[id] = true
-                    local item = service:GetRowItem(row)
-                    local result, status
-                    if not activities and evaluated == player.level then
-                        result = row.planner_swap or service:GetLiveLevelingSwap(item, row.item_link, owned, row.slotKey, context)
-                        status = result and result.status
-                    else
-                        result, status = service:GetOwnedOpportunity(context, item, row.item_link, evaluated == player.level)
-                    end
-                    local gain = service:ReliableGain(result)
-                    if gain then gains[id] = gain; purposes[id] = result.purpose and result.purpose.label
-                    elseif not context or not item or status == "loading" or status == "unavailable" or (result and result.conditional) then
-                        unknown[id] = true
+                if not counted[id] and (row.guide_available_now or not row.guide_order or row.guide_order == 1) and hasVerifiedLevelingRoute(row) then
+                    counted[id] = true
+                    total.unknown = total.unknown or unknown[id]
+                    local gain = gains[id]
+                    if gain then
+                        total.upgrades = total.upgrades + 1
+                        self:AddActivityPurposeGain(total, row, gain, purposes[id])
                     end
                 end
             end
-            local totals = {}
-            for _, destination in ipairs(activities or {}) do
-                local counted, total = {}, {upgrades = 0, bestGain = 0}
-                for _, row in ipairs(destination.rows) do
-                    checkpoint()
-                    local id = row.variant_id or tostring(row.item_id)
-                    if not counted[id] and (row.guide_available_now or not row.guide_order or row.guide_order == 1) and hasVerifiedLevelingRoute(row) then
-                        counted[id] = true
-                        total.unknown = total.unknown or unknown[id]
-                        local gain = gains[id]
-                        if gain then
-                            total.upgrades = total.upgrades + 1
-                            self:AddActivityPurposeGain(total, row, gain, purposes[id])
-                        end
-                    end
-                end
-                totals[destination] = total
-            end
-            return {gains = gains, purposes = purposes, totals = totals}
-    end, function()
-        return self.currentViewQueryCache == cache and self.currentOwned == owned and self.frame and self.frame:IsShown()
-    end, function(result)
+            totals[destination] = total
+        end
+        return {gains = gains, purposes = purposes, totals = totals}
+    end
+    local function publish(result)
         batch.gains, batch.purposes, batch.totals = result.gains, result.purposes, result.totals
         batch.worker, batch.running = nil, nil
+    end
+    if prepare then
+        publish(build(prepare))
+        return batch
+    end
+    batch.running = true
+    batch.worker = service:QueueWork(3, build, function()
+        return self.currentViewQueryCache == cache and self.currentOwned == owned and self.frame and self.frame:IsShown()
+    end, function(result)
+        publish(result)
         self:Invalidate("presentation", "activity-upgrades")
         self:ScheduleRefresh(nil, "activity-upgrades")
     end, false, function(job)
@@ -8121,7 +8196,7 @@ function UI:RefreshGearSelection()
 end
 
 function UI:RequestGearNextStep(data)
-    if data.disabledReason or data.nextStepRequest and data.nextStepRequest.state ~= "cancelled" then return end
+    if data.disabledReason or data.gearNextStepReady or data.nextStepRequest and data.nextStepRequest.state ~= "cancelled" then return end
     local service, owned = BigBiSList.ForeverGearRating, self.currentOwned
     local player = BigBiSList:GetTooltipPlayerContext()
     local selection = self:GetSelection()
@@ -8136,12 +8211,12 @@ function UI:RequestGearNextStep(data)
         local source = target and self:GetSourceNextStep(target)
         return source and source ~= "" and (target.name .. "\n" .. source) or nil
     end, function() return self.currentOwned == owned and self:GetNavigationContextKey() == navigation end, function(value)
-        data.gearNextStep = value
+        data.gearNextStep, data.gearNextStepReady = value, true
         if self:GetViewKey() == "myGear" then self:ScheduleRefresh(nil, "gear next step") end
     end, 3)
 end
 
-function UI:RequestGearAdvice(selection, phase, level, owned)
+function UI:RequestGearAdvice(selection, phase, level, owned, priority)
     local service = BigBiSList.ForeverGearRating
     if not service then return end
     owned = owned or self:GetOwnedSnapshot()
@@ -8170,12 +8245,17 @@ function UI:RequestGearAdvice(selection, phase, level, owned)
     self.gearPreparation = owner
     local selected = {class = selection.class, spec = selection.spec}
     local request = service:RequestPreparation(owner, "gear", function(checkpoint, progress)
+        local key = self:PreparedViewKey("gear", selected, phase, level, nil, owned)
+        local saved = service:GetSavedPreparedPage(owned, key, checkpoint)
+        if saved and type(saved.rows) == "table" and saved.scoreResolved and self:CanPublishOwned(owned) then return saved end
+        progress.savedKey, progress.savedInputs = key, service:GetSavedInputs()
         return self:PrepareGearAdvice(selected, phase, level, owned, progress)
     end, function() return self.gearPreparation == owner and self.currentOwned == owned end, function(result, progress)
         progress.rows, progress.score, progress.context, progress.ready = result.rows, result.score, result.context, true
+        progress.scoreResolved = result.scoreResolved
         progress.contentVersion = (progress.contentVersion or 0) + 1
         if self:GetViewKey() == "myGear" then self:ScheduleRefresh(nil, "gear advice ready") end
-    end, 1)
+    end, priority or 1)
     request.rows = BigBiSList:GetEquippedGearRows(selection.class, selection.spec, phase, owned, level, true)
     request.updateProgress = self:NewUpdateProgress("slots", #request.rows)
     for _, row in ipairs(request.rows) do
@@ -8217,8 +8297,6 @@ function UI:PrepareGearAdvice(selection, phase, level, owned, progress)
     }
     local liveContext = live and service:GetContext(live.class, live.spec, live.phase, live.level, owned)
     local guide = liveContext and context and service:GetGuideContext(context.class, context.spec, phase, level, context.race, context.faction)
-    local saved, verifiedContext
-    if liveContext then saved, verifiedContext = service:GetSavedGearAdvice(liveContext) end
     local checkpoint = service:GetWorkCheckpoint() or function() end
     if update then update.estimateFrom = GetTime and GetTime() end
     for _, row in ipairs(rows) do
@@ -8227,32 +8305,13 @@ function UI:PrepareGearAdvice(selection, phase, level, owned, progress)
         if row.item_id or not row.disabledReason then
             local placement = row.item_id and context and service:GetEquippedPlacement(context, row.slotKey, row.dataSlots)
             local item = placement and placement.item
-            local retained = saved and saved[row.slotKey]
-            if type(retained) ~= "table" then retained = nil end
-            local restored = retained and service:RestoreSavedGearAction(verifiedContext, retained.action)
-            local swap = retained and item and retained.key == item.key
-                and service:RestoreSavedGearAction(verifiedContext, retained.comparison)
-            local action = restored
-            if not swap and not action and retained and item and retained.key == item.key and type(retained.slot) == "string"
-                and #service:GetPurposeContexts(liveContext) == 0 then
-                swap = {status = "best_owned", slot = retained.slot, ownership = "equipped", delta = 0}
-            elseif not swap and item and live then
-                swap = service:GetLiveLevelingSwap(item, row.item_link, owned, row.slotKey, live, true)
-                if saved and swap and swap.status == "best_owned" then
-                    saved[row.slotKey] = swap.purposes and {key = item.key, comparison = service:SaveGearAction(swap)}
-                        or {key = item.key, slot = swap.slot}
-                end
-            end
+            local swap = item and live and service:GetLiveLevelingSwap(item, row.item_link, owned, row.slotKey, live, true)
+            local action
             row.stat_rank, row.gearSwap, row.gearRated = placement, swap, true
-            if not action and liveContext and (not swap or swap.status ~= "best_owned" or swap.purposes) and row.overlayKind ~= "unknown" then
+            if liveContext and (not swap or swap.status ~= "best_owned" or swap.purposes) and row.overlayKind ~= "unknown" then
                 action = service:GetOwnedGearAction(liveContext, row.slotKey, row.dataSlots)
             end
             row.gearAction = action
-            if saved and action and not restored then
-                local result = service:SaveGearAction(action)
-                if result then saved[row.slotKey] = {action = result, key = item and item.key,
-                    comparison = swap and service:SaveGearAction(swap)} end
-            end
         end
         row.gearAdvice = BigBiSList.Widgets:EquippedAdvice(row, {}, selection.spec, player)
         if progress then
@@ -8261,7 +8320,7 @@ function UI:PrepareGearAdvice(selection, phase, level, owned, progress)
             if self:GetViewKey() == "myGear" then self:ScheduleRefresh(nil, "gear slot ready") end
         end
     end
-    prepared = {rows = rows, owned = owned, context = context, ready = true}
+    prepared = {rows = rows, owned = owned, context = context, ready = true, scoreResolved = not context}
     if progress then progress.waitingFor = context and context.pending end
     cache.requests[key], cache.order[#cache.order + 1] = prepared, key
     cache.observed = service.catalog and service.catalog.observedVersion or 0
@@ -8282,12 +8341,19 @@ function UI:RenderGearTab()
     local rows = request and request.rows or self:GetCachedViewQuery("gear", function()
         return BigBiSList:GetEquippedGearRows(selection.class, selection.spec, self:GetEffectivePhaseKey(), self.currentOwned, filters.level)
     end)
-    if request and request.ready and request.context and not request.scoreRequest then
+    if request and request.ready and request.context and not request.scoreResolved and not request.scoreRequest then
         local owner = self.gearPreparation
-        request.scoreRequest = BigBiSList.ForeverGearRating:RequestPreparation(request, "reference-score", function()
-            return BigBiSList.ForeverGearRating:GetGearScore(request.context, BigBiSList:GetEquipmentSlotDefinitions())
-        end, function() return self.gearPreparation == owner end, function(score)
-            request.score = score
+        local service = BigBiSList.ForeverGearRating
+        local function current() return self.gearPreparation == owner and self.currentOwned == owner.owned end
+        request.scoreRequest = service:RequestPreparation(request, "reference-score", function()
+            local score = service:GetGearScore(request.context, BigBiSList:GetEquipmentSlotDefinitions())
+            if not next(request.waitingFor or {}) then
+                service:QueuePreparedPage(owner.owned, request.savedKey, {rows = request.rows, context = request.context,
+                    score = score, scoreResolved = true}, request.savedInputs, current)
+            end
+            return score
+        end, current, function(score)
+            request.score, request.scoreResolved = score, true
             if self:GetViewKey() == "myGear" then self:ScheduleRefresh(nil, "reference score ready") end
         end, 5)
     end
@@ -8378,7 +8444,10 @@ function UI:RenderWishlistTab()
     local wishlist = BigBiSList:GetCharacterDB().wishlist or {}
     local filters = self.currentFilterPayload or self:BuildFilterPayload()
     self.currentOwned = filters.ownedItems
-    if tableCount(wishlist) == 0 then self:RenderEmpty("No saved items yet. Select a star beside an item to save it here."); return end
+    local empty = tableCount(wishlist) == 0
+    if empty and not BigBiSList.isForever then
+        self:RenderEmpty("No saved items yet. Select a star beside an item to save it here."); return
+    end
     local model = self:RequestViewQuery("wishlist", function()
         local rows = BigBiSList:GetWishlistRows(wishlist, selection.class, selection.spec, selection.phase, filters)
         if BigBiSList.isForever then
@@ -8393,10 +8462,15 @@ function UI:RenderWishlistTab()
         end
         local prepared = self:BuildGroupedModel(rows, "wishlist", self:GetViewState().groupBy or "none", "Wishlist")
         prepared.packed = BigBiSList.isForever
+        prepared.preparedOwned = BigBiSList.isForever and filters.ownedItems or nil
         return prepared
     end)
     if not model then return end
-    if model.rowCount == 0 then self:RenderEmpty("No saved items match the current filters."); return end
+    if model.rowCount == 0 then
+        self:RenderEmpty(empty and "No saved items yet. Select a star beside an item to save it here."
+            or "No saved items match the current filters.")
+        return
+    end
     self:RenderListModel(model)
 end
 
@@ -10043,8 +10117,7 @@ function UI:ScheduleRefresh(delay, reason)
             local level = phase == LEVELING_PHASE_KEY and filters.level or 60
             local context = service:GetGuideContext(selected.class, selected.spec, phase, level, filters.race, filters.faction)
             if context then service:GetPackedGuide(context) end
-            service:GetContext(selected.class, selected.spec, phase, level, self.currentOwned)
-            self:RequestGearAdvice(selected, phase, level, self.currentOwned)
+            if self:GetViewKey() == "myGear" then self:RequestGearAdvice(selected, phase, level, self.currentOwned) end
             self.preparedInputs = filters
         end
         if self:GetViewKey() == "myGear" and not self.gearFrame then
@@ -11396,23 +11469,26 @@ function UI:PrepareRememberedWorkspace()
     if self.workspacePreparation then return true end
     local service = BigBiSList.ForeverGearRating
     if not service then return false end
-    self.workspacePreparation = service:QueueWork(1, function(checkpoint)
+    local restoring = service.HasSavedViews and service:HasSavedViews()
+    self.workspacePreparation = service:QueueWork(restoring and -1 or 1, function(checkpoint)
         self:ValidateSelection()
         -- An open or highlight worker can publish ownership while this scan
         -- yields. Use the shared snapshot publisher so a late scan keeps it.
         self:GetOwnedSnapshot()
         checkpoint()
+        if not self.currentFilterPayload then self:BuildFilterPayload() end
+        if self:GetViewKey() == "gearGuide" then self:RenderLevelingTab(true) end
+        if not restoring and self:GetViewKey() ~= "myGear" then
+            self:RequestGearAdvice(self:GetSelection(), self:GetEffectivePhaseKey(), BigBiSList:GetSelectedLevelingLevel(), self.currentOwned, 3)
+        end
         if not self.frame then self:CreateMainFrame(true, true) end
-        while self.framePreparing do checkpoint(); coroutine.yield() end
-        checkpoint()
-        self:BuildFilterPayload()
-        self:RequestGearAdvice(self:GetSelection(), self:GetEffectivePhaseKey(), BigBiSList:GetSelectedLevelingLevel())
     end, function() return self.workspaceRequested end, function()
         self:ScheduleRefresh(nil, "login")
     end, false, function(job)
         self.workspacePreparation = nil
         if job.state == "failed" then self:ReportGearWorkFailure(job.error) end
     end)
+    self.workspacePreparation.restoringView = restoring
     return true
 end
 

@@ -908,7 +908,7 @@ function Scoring:Invalidate()
     self.revision = (self.revision or 0) + 1
 end
 
-function Scoring:PlayerTalentsChanged()
+function Scoring:GetPlayerTalentSignature()
     local class = BigBiSList:DetectPlayerClass()
     local spec = class and BigBiSList:DetectPlayerSpec(class)
     local level = BigBiSList:GetDetectedPlayerLevel()
@@ -926,6 +926,11 @@ function Scoring:PlayerTalentsChanged()
             key = key .. "/" .. table.concat(values, ",")
         end
     end
+    return key
+end
+
+function Scoring:PlayerTalentsChanged()
+    local key = self:GetPlayerTalentSignature()
     local changed = key ~= self.talentSignature
     self.talentSignature = key
     return changed

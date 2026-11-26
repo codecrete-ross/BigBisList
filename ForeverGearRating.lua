@@ -258,7 +258,8 @@ local function runWorkSlice(self, job, start)
     job.slices = (job.slices or 0) + 1
     job.started, job.steps = start, 0
     if start then
-        job.deadline = start + math.min(0.5, math.max(0, self:GetFrameBudget() - self:GetFrameSpent()))
+        job.frameDeadline = start + math.max(0, self:GetFrameBudget() - self:GetFrameSpent())
+        job.deadline = job.restoringView and job.frameDeadline or math.min(start + 0.5, job.frameDeadline)
     end
     self.work = job
     local ok, result = coroutine.resume(job.thread, job.checkpoint)
@@ -676,8 +677,11 @@ local function missingShieldValue(item)
 end
 
 function rating:ReadNative(id, key, link, base)
+    local _, build = call(GetBuildInfo)
+    build = readable(build) and build or nil
+    if self.nativeBuild ~= build then self.native, self.nativeBuild = {}, build end
     local cache = self.native[id]
-    if cache and cache[key] and cache[key].statLink == link then return cache[key] end
+    if cache and cache[link] then return cache[link] end
     local api = C_Item or {}
     local name, _, _, _, level = call(api.GetItemInfo or GetItemInfo, link)
     local _, _, _, location, _, class, subclass = call(api.GetItemInfoInstant or GetItemInfoInstant, link)
@@ -772,7 +776,7 @@ function rating:ReadNative(id, key, link, base)
     local incomplete = self:IsArmorMissing(facts) or missingShieldValue(facts)
     if not incomplete and not facts.unreadable_effects and (next(stats) or #facts.effects > 0) then
         self.native[id] = cache or {}
-        self.native[id][key] = facts
+        self.native[id][link] = facts
     end
     return facts, incomplete and (pending and "loading" or "unavailable") or nil
 end
@@ -814,6 +818,7 @@ local function resolveLink(self, context, entry)
     if statLink and (checkRoll or not facts or facts.stats_unavailable or not facts.level or partialEquipment or readEffects) then
         local native
         native, unavailable = self:ReadNative(id, key, statLink, base)
+        if self.TrackSavedNative then self:TrackSavedNative(context, statLink, native, unavailable) end
         if native and (checkRoll or not facts or facts.stats_unavailable or partialEquipment or readEffects)
             and (next(native.stats or {}) or readEffects and not native.unreadable_effects) then
             -- Keep the readable exact item in the same slot pool on the next
@@ -1004,6 +1009,17 @@ local function contextAtLevel(context, phase, level)
     return projected
 end
 
+function rating:ResolveOwnedInventory(owned)
+    local data = model()
+    if not data or not owned then return nil end
+    if self.snapshot == owned and self.contextData == data and self.inventory then return self.inventory end
+    local inventory = resolveInventory(self, self:GetCatalog(data), owned)
+    if self.snapshot ~= owned or self.contextData ~= data or not self.inventory then
+        self.snapshot, self.contextData, self.inventory, self.contexts = owned, data, inventory, {}
+    end
+    return self.inventory
+end
+
 function rating:GetContext(className, spec, phase, level, owned)
     local data = model()
     if not data or not owned then return nil end
@@ -1016,20 +1032,19 @@ function rating:GetContext(className, spec, phase, level, owned)
     local key = table.concat({className, spec, phase, level, livePhase, race or "", faction or ""}, "\031")
     local matches = self.snapshot == owned and self.contextData == data
     local cached = matches and self.contexts and self.contexts[key]
-    if cached then return cached end
-    local inventory = matches and self.inventory or resolveInventory(self, self:GetCatalog(data), owned)
-    if self.snapshot ~= owned or self.contextData ~= data or not self.inventory then
-        self.snapshot, self.contextData, self.inventory, self.contexts = owned, data, inventory, {}
-    else
-        inventory = self.inventory
-        if self.contexts[key] then return self.contexts[key] end
+    if cached then
+        if self.TrackSavedInventory then self:TrackSavedInventory(self.inventory) end
+        return cached
     end
+    local inventory = self:ResolveOwnedInventory(owned)
+    if self.contexts[key] then return self.contexts[key] end
     local context = scoringContext(data, profile, className, spec, phase, level, livePhase, race, faction)
     context.owned, context.catalog, context.pending = owned, inventory.catalog, inventory.pending
     context.equipmentFacts, context.ownedFacts = inventory.equipment, inventory.byVariant
     context.storageCopies = inventory.bySource
     context.ownedCopies, context.unresolvedCopies, context.ownedLoadouts = inventory.copies, inventory.unresolvedCopies, {}
     self.contexts[key] = context
+    if self.TrackSavedInventory then self:TrackSavedInventory(inventory) end
     return context
 end
 
@@ -3615,10 +3630,22 @@ function rating:CompareTooltipItem(context, candidate, useWorn, wornSlot, extraC
         and (last.lookahead == scope.lookahead or last.result.slot) then
         return last.result
     end
-    local result = assessTooltipItem(context, candidate, useWorn, wornSlot, extraCopy, scope)
-    local owned = scope.ownedCopy or context.ownedFacts[candidate.key]
-    result.ownership = result.ownership or (owned and owned.state)
-    result.bis = approvedBiS(context, candidate, result.slot)
+    local result, savedContext, missing, key
+    if self.ReadSavedOpportunity and candidate.facts and candidate.status ~= "loading" then
+        local held = scope.ownedCopy
+        savedContext, missing = self:WithCharacterBuild(context, scope.live)
+        key = self:SavedInputKey("tooltip", candidate.item_link, candidate.key, useWorn, wornSlot, extraCopy,
+            scope.live, scope.physical, scope.slot, scope.lookahead, scope.skipPlacement, scope.quantity,
+            held and held.state, held and held.entry and held.entry.sourceId)
+        result = self:ReadSavedOpportunity(savedContext, candidate.facts, key, missing)
+    end
+    if not result then
+        result = assessTooltipItem(context, candidate, useWorn, wornSlot, extraCopy, scope)
+        local owned = scope.ownedCopy or context.ownedFacts[candidate.key]
+        result.ownership = result.ownership or (owned and owned.state)
+        result.bis = approvedBiS(context, candidate, result.slot)
+        if key then self:SaveOpportunity(savedContext, candidate.facts, key, result, missing) end
+    end
     context.lastTooltip = { candidate = candidate, useWorn = useWorn, wornSlot = wornSlot, extraCopy = extraCopy,
         result = result, revision = revision, live = scope.live, physical = scope.physical, slot = scope.slot,
         lookahead = scope.lookahead, skipPlacement = scope.skipPlacement, quantity = scope.quantity, ownedCopy = scope.ownedCopy }

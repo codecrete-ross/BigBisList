@@ -198,6 +198,76 @@ excludes(GameTooltip,"Damage:"); excludes(GameTooltip,"Beats:")
 includes(GameTooltip,"Alt for details")
 ''')
 
+    def test_restricted_width_and_height_fall_back_and_recover(self):
+        for method in ("GetStringWidth", "GetStringHeight", "GetText"):
+            with self.subTest(method=method):
+                self.lua_run(f'local method = "{method}"\n' + r'''
+local widgets, tip, ui = addon.Widgets, GameTooltip, addon.UI
+addon:GetAccountDB().profile.tooltips.compact = true
+H.equipped[11], H.equipped[12] = 900001, 900002
+addon:RefreshTooltipPlayerContext()
+local secret = setmetatable({}, {__add = function() error("secret arithmetic") end})
+issecretvalue = function(value) return value == secret end
+local data = {item_id = 900003, item_link = "item:900003", slot = "Ring"}
+local function open()
+    tip:Hide()
+    tip:SetOwner(owner, "ANCHOR_RIGHT")
+    tip:AddLine("Native name")
+    tip:AddLine("Native enchant")
+    tip:Show()
+    assert(ui:AddLevelingGearTooltip(tip, data, "wishlist"))
+end
+local function checkNative()
+    assert(tip.lines[1] == "Native name" and tip.lines[2] == "Native enchant")
+    oneSection(tip)
+    assert(#H.errors == 0, table.concat(H.errors, "\n"))
+end
+open()
+local section = assert(tip.__bigBisSection)
+assert(section:IsShown())
+local row = assert(section.rows[1])
+local measure = row[method]
+row[method] = function() return secret end
+open()
+if method ~= "GetText" then
+    checkNative()
+    assert(not section:IsShown() and tip.__bigBisTextSection)
+    ui:AddLevelingGearTooltip(tip, data, "wishlist")
+    H.settle(); checkNative()
+else
+    -- The addon owns the value it passes to SetText. Restricted reads do not
+    -- prevent positioning when both string measurements remain readable.
+    assert(section:IsShown() and #H.errors == 0)
+end
+row[method] = measure
+open(); checkNative(); assert(section:IsShown())
+
+local previous = section.slotText
+local spacerLine = tip:NumLines()
+local nativeSlot, nativeText = section.slot, section.slot.GetText
+tip:AddLine("Another addon's footer")
+tip:Show()
+if method == "GetText" then section.slot.GetText = function() return secret end
+else row[method] = function() return secret end end
+local changed = widgets:TooltipPresentation()
+changed:AddLine("Big BiS List")
+changed:AddLine("Updated advice")
+local function queue()
+    widgets:QueueTooltipSection(tip, changed.lines, changed:Signature(), false, section.identity, function() return true end)
+end
+queue(); H.settle()
+assert(not section:IsShown())
+assert(tip.lines[spacerLine] == (method == "GetText" and previous or ""), "Changed a line without identifying the spacer")
+assert(tip.lines[spacerLine + 1] == "Another addon's footer")
+if method ~= "GetText" then includes(tip, "Updated advice") end
+local count = tip:NumLines()
+queue(); H.settle(); checkNative()
+assert(tip:NumLines() == count, "Deferred refresh duplicated the fallback")
+row[method] = measure
+nativeSlot.GetText = nativeText
+open(); checkNative(); assert(section:IsShown() and not tip.__bigBisTextSection)
+''')
+
     def test_each_purpose_gets_its_own_tint_and_uncertainty_is_neutral(self):
         self.lua_run(r'''
 local widgets,tip=addon.Widgets,GameTooltip
