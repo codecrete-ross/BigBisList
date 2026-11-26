@@ -1604,13 +1604,15 @@ local function bankRecordsKey(bank)
     return table.concat(fields, "\031")
 end
 
-function UI:BuildOwnedItems(equippedOnly)
+function UI:BuildOwnedItems(equippedOnly, progress)
     self:CountPerformance("ownershipBuilds")
     local checkpoint = BigBiSList.ForeverGearRating and BigBiSList.ForeverGearRating:GetWorkCheckpoint()
     local char = BigBiSList:GetCharacterDB()
     local bankCache = not BigBiSList.isForever and char.bankCache
     local statBank = not equippedOnly and BigBiSList.isForever and char.bankCache.scanned and char.bankCache
     local snapshot = statBank or bankCache
+    local lastBag = equippedOnly and -1 or (BigBiSList.isForever and self:GetLastCarriedBagID() or 4)
+    if progress then progress.completed, progress.total = 0, lastBag + 2 + (statBank and 1 or 0) end
 
     local owned = {
         equippedSlots = {},
@@ -1685,7 +1687,7 @@ function UI:BuildOwnedItems(equippedOnly)
         end
     end
 
-    local lastBag = equippedOnly and -1 or (BigBiSList.isForever and self:GetLastCarriedBagID() or 4)
+    if progress then self:AdvanceUpdateProgress(progress) end
     for bag = 0, lastBag do
         local numSlots, bagReadable = getContainerNumSlotsSafe(bag)
         owned.locationKeys["bag:" .. bag] = numSlots
@@ -1709,6 +1711,7 @@ function UI:BuildOwnedItems(equippedOnly)
             self:AddOwnedInventoryItem(owned, itemId, itemLink, "bags", nil, guid, bag .. ":" .. slot)
             addEnhancedItem(itemLink, "bag", "Bags")
         end
+        if progress then self:AdvanceUpdateProgress(progress) end
     end
     if equippedOnly then owned.bagsIncomplete = true end
     if owned.bagsIncomplete then owned.inventoryIncomplete = true end
@@ -1733,6 +1736,7 @@ function UI:BuildOwnedItems(equippedOnly)
 
     if statBank and owned.gearCopies then
         self:AddForeverBankItems(owned, statBank, addEnhancedItem, checkpoint)
+        if progress then self:AdvanceUpdateProgress(progress) end
     end
 
     return owned
@@ -2867,6 +2871,7 @@ function UI:Invalidate(domains, reason)
             self:CancelGuideStage()
             self.lastGuideRender = nil
         end
+        if self.statusRequest then self:UpdateStatusBar() end
     end
     if expanded.availability then
         self.currentAvailabilitySnapshot = nil
@@ -8172,6 +8177,7 @@ function UI:RequestGearAdvice(selection, phase, level, owned)
         if self:GetViewKey() == "myGear" then self:ScheduleRefresh(nil, "gear advice ready") end
     end, 1)
     request.rows = BigBiSList:GetEquippedGearRows(selection.class, selection.spec, phase, owned, level, true)
+    request.updateProgress = self:NewUpdateProgress("slots", #request.rows)
     for _, row in ipairs(request.rows) do
         if row.item_id then row.gearAdvice = {today = "Loading", tileAction = "Loading"} end
     end
@@ -8202,7 +8208,9 @@ function UI:PrepareGearAdvice(selection, phase, level, owned, progress)
 
     local context = service:GetContext(selection.class, selection.spec, phase, level, owned)
     local rows = BigBiSList:GetEquippedGearRows(selection.class, selection.spec, phase, owned, level)
+    local update = progress and progress.updateProgress
     if progress then progress.rows, progress.state = rows, "partial" end
+    if update then update.total = #rows end
     local player = BigBiSList:GetTooltipPlayerContext()
     local live = player and player.class == selection.class and {
         class = player.class, spec = selection.spec, phase = player.phase, level = player.level,
@@ -8212,6 +8220,7 @@ function UI:PrepareGearAdvice(selection, phase, level, owned, progress)
     local saved, verifiedContext
     if liveContext then saved, verifiedContext = service:GetSavedGearAdvice(liveContext) end
     local checkpoint = service:GetWorkCheckpoint() or function() end
+    if update then update.estimateFrom = GetTime and GetTime() end
     for _, row in ipairs(rows) do
         checkpoint()
         row.preparedOwned = owned
@@ -8247,6 +8256,7 @@ function UI:PrepareGearAdvice(selection, phase, level, owned, progress)
         end
         row.gearAdvice = BigBiSList.Widgets:EquippedAdvice(row, {}, selection.spec, player)
         if progress then
+            if update then self:AdvanceUpdateProgress(update) end
             progress.contentVersion = (progress.contentVersion or 0) + 1
             if self:GetViewKey() == "myGear" then self:ScheduleRefresh(nil, "gear slot ready") end
         end
@@ -8268,6 +8278,7 @@ function UI:RenderGearTab()
     local gear = self.gearFrame
     if not self:CanPublishOwned(self.currentOwned) then return end
     local request = self:RequestGearAdvice(selection, self:GetEffectivePhaseKey(), filters.level)
+    if request then self:TrackViewUpdate(request, filters) end
     local rows = request and request.rows or self:GetCachedViewQuery("gear", function()
         return BigBiSList:GetEquippedGearRows(selection.class, selection.spec, self:GetEffectivePhaseKey(), self.currentOwned, filters.level)
     end)
@@ -9942,9 +9953,7 @@ function UI:RefreshControls()
         self.filterToggleButton.label:SetText(count > 0 and ("Filters (" .. count .. ")") or "Filters")
         self.filterToggleButton:SetSelected(count > 0)
     end
-    if not self.transientStatusMessage and self.statusText then
-        self.statusText:SetText(self.gearWorkError and "Gear could not be refreshed." or self:GetBankStatusText())
-    end
+    self:UpdateStatusBar()
     if self.undoButton then self.undoButton:SetShown(self.undoAction ~= nil) end
     checkpoint()
     self:ApplyBodyLayout()
@@ -9961,8 +9970,8 @@ function UI:SetStatusMessage(message, undoAction)
         if undoAction then self.undoButton:Show() else self.undoButton:Hide() end
     end
     if self.statusText then
-        self.statusText:SetText(message or "")
         self.statusText:SetTextColor(0.72, 0.88, 0.76, 1)
+        self:UpdateStatusBar()
     end
     self.statusMessageSerial = (self.statusMessageSerial or 0) + 1
     local serial = self.statusMessageSerial
@@ -9974,7 +9983,7 @@ function UI:SetStatusMessage(message, undoAction)
                 if self.undoButton then self.undoButton:Hide() end
                 if self.statusText then
                     self.statusText:SetTextColor(unpack(BigBiSList.Widgets.Theme.status))
-                    self.statusText:SetText(self.GetBankStatusText and self:GetBankStatusText() or "")
+                    self:UpdateStatusBar()
                 end
             end
         end)
@@ -10186,6 +10195,7 @@ function UI:Refresh(reason)
         error(refreshError, 0)
     end
     if self.openingGuide and self:GetViewKey() ~= "gearGuide" then self:FinishGuideOpen() end
+    self:UpdateStatusBar()
 
     local dirtyAfterRefresh = self.dirtyDomains or {}
     local needsLayout = self.layoutPending or dirtyAfterRefresh.layout
@@ -11145,12 +11155,95 @@ function UI:GetBankStatusText()
     return "Bank cache · " .. ((owned.bankUpdatedAt and owned.bankUpdatedAt ~= "") and owned.bankUpdatedAt or "Scanned")
 end
 
+function UI:NewUpdateProgress(unit, total, stage)
+    return { unit = unit, total = total, stage = stage, completed = 0, startedAt = GetTime and GetTime() or 0 }
+end
+
+function UI:AdvanceUpdateProgress(progress)
+    progress.completed = progress.completed + 1
+    if progress.estimateFrom then progress.completedAt = GetTime() end
+end
+
+function UI:TrackViewUpdate(request, filters)
+    self.statusRequest, self.statusFilters, self.statusView = request, filters, self:GetViewKey()
+    self:UpdateStatusBar()
+end
+
+function UI:GetUpdateProgress()
+    local scan = self.ownershipCheck
+    if scan and not scan.finished and (self.ownershipUpdating or not self.currentOwned) then
+        return scan.updateProgress
+    end
+    if self.settingsSelection or self.slotComparison then return end
+    local request = self.statusRequest
+    if request then
+        if self.currentFilterPayload == self.statusFilters and self:GetViewKey() == self.statusView
+            and (request.job and not request.job.finished or request.previewThread) then
+            return request.updateProgress
+        end
+        self.statusRequest, self.statusFilters, self.statusView = nil, nil, nil
+    end
+    local page = self.guideStage
+    if page and page.updateProgress and page.intent == (self.guideRequestSerial or 0) then
+        page.updateProgress.completed = page.index - 1
+        return page.updateProgress
+    end
+end
+
+local function updatingDuration(seconds)
+    seconds = math.max(0, math.floor(seconds))
+    if seconds < 60 then return ("%ds"):format(seconds) end
+    return ("%dm %02ds"):format(math.floor(seconds / 60), seconds % 60)
+end
+
+local function updatingText(progress)
+    local now = GetTime and GetTime() or progress.startedAt
+    local done, total = progress.completed, progress.total
+    local title = progress.title or "Updating"
+    local unit = total == 1 and progress.unit == "slots" and "slot" or progress.unit
+    local text = total and total > 0 and ("%s · %d/%d %s"):format(title, done, total, unit)
+        or (title .. (progress.stage and (" · " .. progress.stage) or ""))
+    if progress.itemTotal and progress.itemTotal > 0 then
+        text = text .. (" · %s %d/%d"):format(progress.itemSlot, progress.itemsDone, progress.itemTotal)
+    end
+    text = text .. " · " .. updatingDuration(now - progress.startedAt) .. " elapsed"
+    if progress.completedAt and done >= 2 and total and done < total then
+        local sample = progress.completedAt - progress.estimateFrom
+        local remaining = sample * (total - done) / done - math.max(0, now - progress.completedAt)
+        if sample >= 1 and remaining > 0 then text = text .. " · ~" .. updatingDuration(math.ceil(remaining)) .. " left" end
+    end
+    return text
+end
+
+local function tickStatusBar(frame, elapsed)
+    frame.statusElapsed = frame.statusElapsed + elapsed
+    if frame.statusElapsed < 0.25 then return end
+    frame.statusElapsed = 0
+    UI:RunTimed("status text", UI.UpdateStatusBar, UI)
+end
+
+function UI:UpdateStatusBar()
+    local label, bar = self.statusText, self.statusBar
+    if not label then return end
+    local message = self.transientStatusMessage or (self.gearWorkError and "Gear could not be refreshed.")
+    local progress = not message and BigBiSList.isForever and self:GetUpdateProgress()
+    local text = message or (progress and updatingText(progress)) or self:GetBankStatusText()
+    if label:GetText() ~= text then label:SetText(text) end
+    if not bar then return end
+    local tick = progress and GetTime and bar:IsVisible() and tickStatusBar or nil
+    if bar:GetScript("OnUpdate") ~= tick then
+        bar.statusElapsed = 0
+        bar:SetScript("OnUpdate", tick)
+    end
+end
+
 function UI:CreateStatusBar(frame)
     local widgets = BigBiSList.Widgets
     local status = widgets:CreatePanel(nil, frame, { 0.060, 0.060, 0.068, 0.95 }, { 0.18, 0.18, 0.20, 1 })
     status:SetHeight(26)
     status:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 1, 1)
     status:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
+    self.statusBar = status
 
     self.statusText = status:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     self.statusText:SetPoint("LEFT", status, "LEFT", 10, 0)
@@ -11162,6 +11255,7 @@ function UI:CreateStatusBar(frame)
     self.undoButton:SetPoint("RIGHT", status, "RIGHT", -32, 0)
     self.undoButton:Hide()
     if BigBiSList.isForever then
+        self.statusText:SetWordWrap(false)
         self.updateGuideButton = widgets:CreateTextButton(status, "Update list", 96, 24, function()
             local model = self.pendingGuideModel
             if model then self:QueueGuidePage(model, true) end
@@ -11249,6 +11343,7 @@ function UI:CreateMainFrame(hidden, deferred)
     frame:HookScript("OnHide", function()
         if self.openingGuide then self.viewportStarted, self.firstRowsStarted = nil, nil end
         self:ClearGuideOpen()
+        self:UpdateStatusBar()
         self.resumeGuideRefresh = self.pendingGuideModel or self.guideStage or self.renderModel
             and (self.renderModel.targetQuery and not self.renderModel.targetQuery.done
                 or self.renderModel.endgame and not self.renderModel.complete)
@@ -11261,6 +11356,7 @@ function UI:CreateMainFrame(hidden, deferred)
     end)
     frame:HookScript("OnShow", function()
         self:ApplyResizeBounds()
+        self:UpdateStatusBar()
     end)
 
     return frame
@@ -11371,7 +11467,7 @@ function UI:ClearGearWorkFailure()
     if self.retryGearWorkButton then self.retryGearWorkButton:Hide() end
     if self.frameConstruction and self.frameConstruction.retry then self.frameConstruction.retry:Hide() end
     if self.guideOpenNotice and self.guideOpenNotice.retry then self.guideOpenNotice.retry:Hide() end
-    if not self.transientStatusMessage and self.statusText then self.statusText:SetText(self:GetBankStatusText()) end
+    self:UpdateStatusBar()
 end
 
 function UI:ReportGearWorkFailure(message, openingMessage)
@@ -11387,7 +11483,7 @@ function UI:ReportGearWorkFailure(message, openingMessage)
         construction.retry:Show()
         return
     end
-    if self.statusText then self.statusText:SetText("Gear could not be refreshed.") end
+    self:UpdateStatusBar()
     if self.openingGuide then
         if self.hasRenderedContent then self:FinishGuideOpen()
         else
@@ -11591,7 +11687,6 @@ end
 function UI:CanPublishOwned(owned)
     if not owned then return true end
     if owned == self.currentOwned and self:OwnedLocationsMatch(owned, true) then return true end
-    if self.statusText then self.statusText:SetText("Updating") end
     if owned ~= self.currentOwned then
         -- The new snapshot may already match every live location. A scan can
         -- then finish without invalidating this completed but obsolete query.
@@ -11600,13 +11695,14 @@ function UI:CanPublishOwned(owned)
     else
         self:QueueOwnershipCheck("publication")
     end
+    self:UpdateStatusBar()
     return false
 end
 
 function UI:MarkOwnershipUpdating()
     if self.ownershipUpdating then return end
     self.ownershipUpdating = true
-    if self.statusText then self.statusText:SetText("Updating") end
+    self:UpdateStatusBar()
     for _, tile in pairs(self.gearFrame and self.gearFrame.slots or {}) do
         if tile.gearData and tile.gearData.item_id then
             BigBiSList.Widgets:SetCellText(tile.label, "Updating", 1, 12, tile.label:GetWidth())
@@ -11628,7 +11724,7 @@ function UI:RestoreOwnershipAdvice()
     for _, row in ipairs(self.activeRenderFrames or {}) do
         if row.gearAdvice and row.boundData and row.subText then self:UpdateGuideRowAdvice(row, row.boundData) end
     end
-    if self.statusText then self.statusText:SetText(self:GetBankStatusText()) end
+    self:UpdateStatusBar()
     BigBiSList.Widgets:RefreshTooltipSection(GameTooltip)
     BigBiSList.Widgets:RefreshTooltipSection(ItemRefTooltip)
     if BigBiSList.ScheduleItemTooltipRefresh then BigBiSList:ScheduleItemTooltipRefresh() end
@@ -11648,6 +11744,7 @@ function UI:QueueOwnershipCheck(reason)
     self.ownershipCheckReason = reason
     if self.ownershipCheck then return end
     self.ownershipError = nil
+    local progress = self:NewUpdateProgress("inventory areas", nil, "Checking inventory")
     local started
     self.ownershipCheck = rating:QueueWork(1, function()
         started = self.ownershipCheckRevision
@@ -11658,12 +11755,12 @@ function UI:QueueOwnershipCheck(reason)
         end
         if self.currentOwned and self:OwnedLocationsMatch(self.currentOwned) then return end
         if self.currentOwned then self:MarkOwnershipUpdating() end
-        local owned, previous = self:BuildOwnedItems(), self.currentOwned
+        local owned, previous = self:BuildOwnedItems(false, progress), self.currentOwned
         -- Confirm facts, not silence. Continuous identical events must not
         -- discard a complete snapshot or prevent publication.
         while started ~= self.ownershipCheckRevision do
             started = self.ownershipCheckRevision
-            local confirmed = self:BuildOwnedItems()
+            local confirmed = self:BuildOwnedItems(false, progress)
             local unchanged = ownershipKey(rating, owned) == ownershipKey(rating, confirmed)
             owned = confirmed
             if unchanged then break end
@@ -11672,8 +11769,7 @@ function UI:QueueOwnershipCheck(reason)
         local retry = previous and self.GetGuideStorageChanges and self:GetGuideStorageChanges(previous, owned)
         local gearChanged = not previous or rating:GetGearSnapshotKey(previous) ~= rating:GetGearSnapshotKey(owned)
             or previous.inventoryIncomplete ~= owned.inventoryIncomplete
-        local bankChanged = not previous or previous.bankScanned ~= owned.bankScanned or previous.bankUpdatedAt ~= owned.bankUpdatedAt
-        return {owned = owned, retry = retry, gearChanged = gearChanged, bankChanged = bankChanged}
+        return {owned = owned, retry = retry, gearChanged = gearChanged}
     end, function() return true end, function(result)
         self.ownershipCheck = nil
         if result and not self:OwnedLocationsMatch(result.owned, true) then
@@ -11703,7 +11799,6 @@ function UI:QueueOwnershipCheck(reason)
         self.currentOwned = owned
         self.targetRetry = result.retry
         if not result.gearChanged and self:GetViewKey() == "myGear" then
-            if result.bankChanged and not self.transientStatusMessage and self.statusText then self.statusText:SetText(self:GetBankStatusText()) end
             return
         end
         if self:IsPreparationRequested() then
@@ -11725,7 +11820,10 @@ function UI:QueueOwnershipCheck(reason)
                 self:ReportGearWorkFailure(job.error)
             end
         end
+        self:UpdateStatusBar()
     end)
+    self.ownershipCheck.updateProgress = progress
+    if not self.currentOwned then self:UpdateStatusBar() end
 end
 
 function UI:GetDefenseSignature()

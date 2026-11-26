@@ -376,7 +376,7 @@ local function visible(verdict, search)
         or (search or verdict.purposeImprovement) and verdict.kind == "situational"
 end
 
-local function visitTargets(context, data, filters, search, player, owned, checkpoint, visit)
+local function visitTargets(context, data, filters, search, player, owned, checkpoint, visit, progress)
     local seen = {}
     -- The shipped page already applies slot, class, race, faction, level and phase.
     -- The live access check still handles finished quests and alternative routes.
@@ -386,6 +386,7 @@ local function visitTargets(context, data, filters, search, player, owned, check
     local focused = search or matchFilters
     for level = context.level, last do
         local page = rating:GetGuideTargetPage(data, level, not focused and "candidates" or nil)
+        if progress then progress.itemSlot, progress.itemsDone, progress.itemTotal = data.slot, 0, page and page.count end
         for index = 1, page and page.count or 0 do
             checkpoint()
             local ordinal = page.at(index)
@@ -399,8 +400,10 @@ local function visitTargets(context, data, filters, search, player, owned, check
                     visit(row, level)
                 end
             end
+            if progress then progress.itemsDone = index end
         end
     end
+    if progress then progress.itemTotal = nil end
 end
 
 local function comparisonValue(row)
@@ -892,8 +895,12 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
         if request.questRevision ~= self.questRevision then
             request.rows, request.preview, request.previewThread = nil, nil, nil
         end
-        request.model, request.job, request.error = nil, nil, nil
+        request.model, request.job, request.error, request.updateProgress = nil, nil, nil, nil
         request.presentation, request.questRevision = presentation, self.questRevision
+    end
+    if not request.updateProgress then
+        request.updateProgress = self:NewUpdateProgress("steps", 2)
+        if request.rows then request.updateProgress.completed = 1 end
     end
     if not request.preview and not self.pendingNavigation and self.guideDisplay and self.renderModel
         and self.renderModel.endgame and self.renderModel.contextKey == self:GetNavigationContextKey()
@@ -925,6 +932,7 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
         end)
         if not request.preview then
             self.refreshPending, self.pendingRefreshReason = true, "endgame preview"
+            self:TrackViewUpdate(request, filters)
             return true
         end
     end
@@ -944,6 +952,7 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
                 end
                 request.rows = rows
             end
+            request.updateProgress.completed = 1
             local model
             if mode == "planner" then
                 local actions = self:GetNextUpgradeActions(rows)
@@ -951,6 +960,7 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
                 model.hasActions = #actions > 0
             else model = self:BuildGroupedModel(rows, "phase", self:GetViewState().groupBy or "slot", "BiS List") end
             model.packed, model.endgame, model.complete = true, true, true
+            request.updateProgress.completed = 2
             return model
         end
         rating:StartPreparation(request, context.key .. "/" .. mode, build, current, function(model)
@@ -959,6 +969,7 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
         end, 1)
     end
     if prepare then return true end
+    self:TrackViewUpdate(request, filters)
     local model = request.model or request.preview
     if request.model then
         if mode == "planner" then
@@ -1040,6 +1051,19 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare)
     local search = (filters.search or ""):match("^%s*(.-)%s*$")
     query.search = search ~= "" and search or nil
     scoped.search = query.search
+    local slots, lookups = {}, query.search and {}
+    for _, slot in ipairs(addon.slotOrder) do
+        local data = packed[slot]
+        if data and slotSelected(filters, slot) then slots[#slots + 1] = slot end
+        if lookups then
+            local indices = data and data.indices or ((BigBiSListData.guide_index or {}).slots or {})[slot]
+            if indices then lookups[#lookups + 1] = {slot, indices} end
+        end
+    end
+    local progress = query.previewThread and query.updateProgress
+        or lookups and self:NewUpdateProgress("slots searched", #lookups, "Finding item")
+        or self:NewUpdateProgress("slots", #slots)
+    query.updateProgress = progress
     query.activities = activity and {ordered = {}, byName = {}, context = context, targets = true}
     query.context, query.sort, query.direction, query.owned = context, state.sort, state.sortDirection, owned
     query.questRevision, query.catalogRevision = self.questRevision, context.catalog.observedVersion
@@ -1086,6 +1110,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare)
     local function build(checkpoint)
         local saved = pageKey and rating:GetSavedPreparedPage(personal, pageKey)
         if saved then
+            progress.unit, progress.total, progress.stage = "saved rows", #saved.rows, "Checking saved gear"
             local restored, validated = {}, saved.complete and self:ValidatePreparedPageDependencies(saved, checkpoint)
             for slot, value in pairs(saved.slots or {}) do
                 local bucket = newBucket()
@@ -1105,6 +1130,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare)
                         append(targetBucket(bucket, row, scoped._guideMarket), row)
                     else validated = false end
                 else validated = false end
+                progress.completed = index
                 if index == 6 and next(restored) and current() then
                     query.previewSlots, query.first, query.restored = restored, true, true
                     self:ScheduleRefresh(nil, "gear targets ready")
@@ -1124,33 +1150,33 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare)
         local hasExact = false
         local lookupId = tonumber(search:match("item:(%d+)"))
         local native = lookupId and rating:GetTooltipItem(lookupId, search)
-        for _, slot in ipairs(addon.slotOrder) do
-            local indices = query.search and (packed[slot] and packed[slot].indices
-                or ((BigBiSListData.guide_index or {}).slots or {})[slot])
-            if indices and query.search then
-                local ordinal, identity, link = rating:FindGuideItem(context, indices, search, owned, slot)
-                local found = identity and (native and native.facts or context.catalog.items[identity])
-                if ordinal or found and (found.slot == slot or found.slot == "One Hand" and slot == "Main Hand") then
-                    local row = exactLookup(context, slot, ordinal, identity, search, scoped, player, owned, link)
-                    if row then
-                        local bucket = newBucket()
-                        bucket.pending = row.targetVerdict.pending
-                        self:QueueStatLoads(bucket.pending)
-                        append(bucket, row)
-                        query.slots[slot] = bucket
-                        query.lookupReason = row.lookupReason or query.lookupReason
-                        hasExact = true
-                    end
+        for _, lookup in ipairs(lookups or {}) do
+            local slot, indices = unpack(lookup)
+            local ordinal, identity, link = rating:FindGuideItem(context, indices, search, owned, slot)
+            local found = identity and (native and native.facts or context.catalog.items[identity])
+            if ordinal or found and (found.slot == slot or found.slot == "One Hand" and slot == "Main Hand") then
+                local row = exactLookup(context, slot, ordinal, identity, search, scoped, player, owned, link)
+                if row then
+                    local bucket = newBucket()
+                    bucket.pending = row.targetVerdict.pending
+                    self:QueueStatLoads(bucket.pending)
+                    append(bucket, row)
+                    query.slots[slot] = bucket
+                    query.lookupReason = row.lookupReason or query.lookupReason
+                    hasExact = true
                 end
             end
+            self:AdvanceUpdateProgress(progress)
         end
         if hasExact then query.exact = true; return end
-        for _, slot in ipairs(addon.slotOrder) do
-            local data = slotSelected(filters, slot) and packed[slot]
-            if data and retry and not retry.changed[slot] and retry.query.slots[slot] then
+        progress.unit, progress.completed, progress.total, progress.stage = "slots", 0, #slots, nil
+        progress.estimateFrom = not retry and GetTime and GetTime()
+        for _, slot in ipairs(slots) do
+            local data = packed[slot]
+            if retry and not retry.changed[slot] and retry.query.slots[slot] then
                 query.slots[slot] = retry.query.slots[slot]
                 query.comparisonDetail = query.comparisonDetail or query.slots[slot].comparisonDetail
-            elseif data then
+            else
                 local bucket = newBucket()
                 if activity then bucket.activities = {ordered = {}, byName = {}} end
                 query.slots[slot] = bucket
@@ -1180,7 +1206,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare)
                             end
                         end
                     end
-                end)
+                end, progress)
                 selectTargets(bucket, focusedRoute(scoped), context, checkpoint, query.search)
                 bucket.rows = targetSort(self, bucket.rows, state, checkpoint)
                 for index, row in ipairs(bucket.rows) do bucket.positions[row.stat_identity] = index end
@@ -1198,25 +1224,24 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare)
                     bucket.best = rating:GetGuideOwnedNames(personal, slot, level == player.level)
                 end
             end
-            if data then
-                query.completedSlots = query.completedSlots or {}
-                query.completedSlots[slot] = query.slots[slot]
-                query.completedCount = (query.completedCount or 0) + 1
-                query.state = "partial"
-                local bucket = query.slots[slot]
-                for id in pairs(bucket.pending or {}) do
-                    query.waitingFor = query.waitingFor or {}
-                    query.waitingFor[id] = true
-                end
-                if not prepare and not activity and not query.search and not query.reference
-                    and (#bucket.rows > 0 or bucket.market and #bucket.market.rows > 0 or query.completedCount >= 3)
-                    and current() then
-                    -- Publish only finished buckets; the next bucket can still
-                    -- be collecting candidates when the refresh timer runs.
-                    query.first = true
-                    self:ScheduleRefresh(nil, "gear targets ready")
-                    coroutine.yield()
-                end
+            query.completedSlots = query.completedSlots or {}
+            query.completedSlots[slot] = query.slots[slot]
+            query.completedCount = (query.completedCount or 0) + 1
+            self:AdvanceUpdateProgress(progress)
+            query.state = "partial"
+            local bucket = query.slots[slot]
+            for id in pairs(bucket.pending or {}) do
+                query.waitingFor = query.waitingFor or {}
+                query.waitingFor[id] = true
+            end
+            if not prepare and not activity and not query.search and not query.reference
+                and (#bucket.rows > 0 or bucket.market and #bucket.market.rows > 0 or query.completedCount >= 3)
+                and current() then
+                -- Publish only finished buckets; the next bucket can still
+                -- be collecting candidates when the refresh timer runs.
+                query.first = true
+                self:ScheduleRefresh(nil, "gear targets ready")
+                coroutine.yield()
             end
         end
         if pageKey then
@@ -1326,6 +1351,7 @@ local function holdGuidePage(ui, model)
     if ui.pendingGuideModel == model then return end
     ui.pendingGuideModel = model
     ui.updateGuideButton:Show()
+    ui:UpdateStatusBar()
     if model.endgame then return end
     local display = ui.renderModel
     local function current() return ui.pendingGuideModel == model and ui.renderModel == display end
@@ -1437,7 +1463,12 @@ function UI:QueueGuidePage(model, apply, scrollOnly)
         if self.updateGuideButton then self.updateGuideButton:Hide() end
     end
     self.guideStage = page
+    if not scrollOnly then
+        page.updateProgress = self:NewUpdateProgress("rows", #page.entries)
+        page.updateProgress.title = "Showing results"
+    end
     if self.guidePainting then self:ScheduleGuidePaint() else self:PaintGuidePage() end
+    if page.updateProgress then self:UpdateStatusBar() end
 end
 
 function UI:ScheduleGuidePaint()
@@ -1568,11 +1599,13 @@ function UI:PublishGuidePage(page)
     local query = page.model.targetQuery
     if query and not self:CanPublishOwned(query.owned) then
         self:CancelGuideStage()
+        self:UpdateStatusBar()
         return
     end
     if page.model.emptyMessage then
         self:CancelGuideStage()
         self:RenderEmpty(page.model.emptyMessage)
+        self:UpdateStatusBar()
         return
     end
     self.publishingGuide = page
@@ -1612,7 +1645,7 @@ function UI:PublishGuidePage(page)
     self.guideDisplay, self.publishingGuide = page, nil
     if page.personal and not page.scrollOnly then self.guidePersonalized = true end
     if self.openingGuide then self:FinishGuideOpen() end
-    if query and not query.done and self.statusText then self.statusText:SetText("Updating") end
+    self:UpdateStatusBar()
     if self.viewportStarted then
         local stats = self:GetPerformanceStats()
         stats.firstViewportMs = debugprofilestop() - self.viewportStarted
@@ -1628,6 +1661,7 @@ end
 function UI:RenderPackedGuide(context, filters, title, prepare)
     local activity = self:IsLevelingActivityView() == true
     local query = self:RequestPackedGuideRows(context, filters, activity, prepare)
+    if not prepare then self:TrackViewUpdate(query, filters) end
     if query.previewThread then return end
     local reach = not query.search and self:RequestPackedReach(context, filters, prepare)
     if prepare then return end

@@ -148,9 +148,12 @@ end
 worn=9479;H.fireEvent('PLAYER_EQUIPMENT_CHANGED',1)
 H.now=H.now+1/60;H.tick()
 assert(ui.ownershipUpdating and ui.gearFrame.slots.Head.label:GetText()=='Updating')
+assert(ui.statusText:GetText():find('Checking inventory',1,true) and ui.statusText:GetText():find('elapsed',1,true),
+    ui.statusText:GetText())
 assert(ui:GetLevelingGearView(prior,'gear').updating)
 H.settle()
 assert(not ui.ownershipUpdating and ui.gearFrame.slots.Head.gearData.item_id==worn)
+assert(ui.statusText:GetText()==ui:GetBankStatusText() and not ui.statusBar:GetScript('OnUpdate'))
 assert(ui:GetLevelingGearView(prior,'gear').updating,'Old rows regained an equip claim after the snapshot changed')
 ''')
 
@@ -289,6 +292,67 @@ for _,entry in ipairs({{'By Slot','GetPhaseRows'},{'Wishlist','GetWishlistRows'}
  assert(not rating.workScheduled)
  addon[name]=build
 end
+''')
+
+    def test_guide_footer_reports_completed_work_and_time(self):
+        self.lua_run(r'''
+local compared, lastSlot = rating.GetGuideTargetVerdict, nil
+function rating:GetGuideTargetVerdict(row, ...)
+    if row.slot ~= lastSlot and self:GetWorkCheckpoint() then
+        lastSlot = row.slot
+        for _ = 1, 24 do coroutine.yield() end
+    end
+    return compared(self, row, ...)
+end
+ui:Open()
+local progress, elapsed, estimate = 0, 0, false
+for _ = 1, 1200 do
+    H.now = H.now + 1/30; H.tick()
+    local text = ui.statusText and ui.statusText:GetText() or ''
+    local done, total = text:match('(%d+)/(%d+) slots')
+    if done then
+        done, total = tonumber(done), tonumber(total)
+        assert(total > 1 and done >= progress and done <= total, text)
+        progress = done
+        elapsed = math.max(elapsed, tonumber(text:match('(%d+)s elapsed')) or 0)
+        estimate = estimate or text:match('~%d+s left') ~= nil
+    end
+    if not rating.workScheduled and ui.guideDisplay then break end
+end
+assert(progress > 1 and elapsed > 0 and estimate, 'Footer did not report progress, elapsed time and ETA')
+assert(ui.renderModel.targetQuery.done and ui.statusText:GetText() == ui:GetBankStatusText())
+assert(not ui.statusBar:GetScript('OnUpdate'), 'The settled footer still ticks')
+''')
+
+    def test_filtered_footer_shows_item_progress_and_releases_stale_status(self):
+        self.lua_run(r'''
+ui:GetFilters().slots = {Feet=true}
+local compare, hold = rating.GetGuideTargetVerdict, true
+function rating:GetGuideTargetVerdict(row, ...)
+    if row.slot == 'Feet' and self:GetWorkCheckpoint() then
+        while hold do coroutine.yield() end
+    end
+    return compare(self, row, ...)
+end
+ui:Open()
+local text
+for _ = 1, 120 do
+    H.now = H.now + 1/60; H.tick()
+    text = ui.statusText and ui.statusText:GetText() or ''
+    if text:match('0/1 slot.*Feet %d+/%d+') then break end
+end
+assert(text:match('0/1 slot.*Feet %d+/[1-9]%d*') and not ui.statusText.wordWrap, text)
+ui:Close()
+assert(not ui.statusBar:GetScript('OnUpdate'), 'Hidden footer still ticks')
+ui:Open()
+ui:SetStatusMessage('Selection saved')
+ui:SetTab('Equipped')
+hold = false
+H.settle()
+assert(ui.statusText:GetText() == 'Selection saved' and not ui.statusBar:GetScript('OnUpdate'))
+H.now = H.now + 3.25; H.tick()
+assert(ui.statusText:GetText() == ui:GetBankStatusText(), ui.statusText:GetText())
+assert(not ui.statusBar:GetScript('OnUpdate'), 'Old Guide progress outlived the tab change')
 ''')
 
     def test_stale_completion_and_failed_publication_clean_up_once(self):
