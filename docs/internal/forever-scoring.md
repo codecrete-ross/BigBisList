@@ -1,9 +1,44 @@
 # Character-aware gear scoring for WoW Forever
 
 The Forever review covers 28 specializations across four leveling bands and
-Pre-Raid (140 contexts). Personal comparisons use independently optimized owned
-loadouts for each supported purpose. Catalog ranks remain reference rankings;
-they are not a promise that an item improves the player's outfit.
+Pre-Raid (140 contexts). Personal comparisons optimize the affected slots
+independently for each purpose using the player's owned copies. Catalog ranks
+use reference equipment and assumptions.
+
+## November 25 Damage and reward comparisons
+
+Leveling Damage uses the existing fully trained +2 target table. Its weights
+omit the flat mana budget, regeneration, and survivability. Talent conversions
+still contribute through their destination stat. Solo keeps the original
+leveling weights and same-level table. At 60 it uses the final leveling band.
+Pre-Raid estimates use the level-60 reference and currently verified talent
+ranks, with the gear the player already owns. The first-equip comparison
+continues to use the first legal level.
+
+The attack-table audit checks the four leveling bands and Pre-Raid for every
+spec using the typed channels in `stat_weight_review.json`. The physical
+special and ranged caps are 5% for a same-level target, 6% at +2, and 8% in
+Pre-Raid. The corresponding spell caps are 4%, 6%, and 17%. Reviewed dual-wield
+curves carry a separate higher swing boundary. The score applies known talent
+bonuses before evaluating marginal hit. Melee, ranged, spell, and combined
+physical Crit reach their supported attack channels via the reviewed shares.
+Effective Crit limits depend on the attack table, other avoidance, and buffs.
+The review establishes no fixed Crit cap for these gear comparisons.
+
+Level-matched numerical evidence is still needed for leveling Threat Crit
+for Feral tank, Protection Paladin, and Protection Warrior. The affected Crit
+changes are qualified. Hunters price ranged Hit in every band, including the
+ranged portion of Survival. Paladin Judgements can use a ranged attack table,
+but the reviewed hybrid budgets do not resolve that marginal share. Swaps
+changing typed ranged Hit in the affected Paladin profiles are qualified.
+Existing healer purposes keep their healing-focused coefficients.
+
+The quest recommendation uses the complete reward set, each tracked spec,
+and the best legal paired-slot setup in each purpose after guaranteed rewards.
+Shared current and advisory wins can produce one Best reward cue. A split can
+show the winning purposes by spec. Positive or unresolved gear evidence
+withholds the vendor recommendation. Solo and level-60 estimates carry no
+acquisition badge. Changing the scoring model invalidates saved comparisons.
 
 ## November 24 purpose and stability revision
 
@@ -31,9 +66,9 @@ identities, replacements, delta, verdict, confidence, and reasons; Guide members
 My Gear, native/expanded tooltips, bag marks, and quest choices consume that result.
 Points from different purposes are never compared to choose a quest reward.
 
-Leveling tank purposes use a fully trained enemy two levels higher: 6% physical
-and spell miss and 6% dodge/parry reduction. Ordinary damage leveling retains its
-equal-level reference. Pre-Raid keeps the documented level-63 attack table. These
+Leveling tank purposes and Damage use a fully trained enemy two levels higher:
+6% physical and spell miss and 6% dodge/parry reduction. Pre-Raid keeps the
+documented level-63 attack table. These
 references assume zero spell resistance; target resistance and weapon skill can
 change hit value. The level-60 shield-tank Defense reference is 440 against a
 level-63 boss, with full base skill and no additional critical-strike reduction.
@@ -505,9 +540,8 @@ or loses.
   active and remembered inactive specs, an upgrade mark requires a reliable
   gain from adding the exact item to the best legal setup from equipment, bags,
   and the last readable personal bank scan. Quest choices also account for
-  guaranteed rewards. If the choices offer no reliable gain at the current
-  level or their first usable level, the coin marks the highest total vendor
-  value. Relevant unreadable inputs defer the recommendation.
+  guaranteed rewards. The coin marks the highest total vendor value once all
+  relevant comparisons resolve without plausible gear value.
 - Storage tooltips compare the exact copy with the best legal slot or paired
   setup from equipment, bags, and the last readable personal bank scan. A
   winning copy shows **Best you own**. A stored winner gets an equip cue when

@@ -130,7 +130,7 @@ assert(#result.purposes==2)
 assert(result.purposes[1].id=="sustained" and result.purposes[1].baseline[1].facts.id==mana.id)
 assert(result.purposes[2].id=="throughput" and result.purposes[2].baseline[1].facts.id==healing.id)
 assert(result.purposes[1].delta<0 and result.purposes[2].delta>0)
-assert(rating:PurposeAdvice(result):find("Healing throughput upgrade",1,true))
+assert(rating:PurposeAdvice(result):find("Throughput upgrade",1,true))
 '''
         result = subprocess.run([self.lua, "-"], cwd=ADDON_DIR,
                                 input="local fullCatalog=true\n" + FIXTURE + code,

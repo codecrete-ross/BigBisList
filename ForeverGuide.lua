@@ -1347,7 +1347,7 @@ end
 
 local function comparisonScope(context, missing)
     local owned = context.owned
-    if not owned or owned.equippedOnly or owned.bagsIncomplete or owned.inventoryIncomplete
+    if not owned or context.guaranteedRewards or owned.equippedOnly or owned.bagsIncomplete or owned.inventoryIncomplete
         or next(context.pending or {}) or next(context.unresolvedCopies or {})
         or not rating.inventory or context.equipmentFacts ~= rating.inventory.equipment then return end
     local defense = addon.UI and addon.UI.GetDefenseSignature and addon.UI:GetDefenseSignature() or ""

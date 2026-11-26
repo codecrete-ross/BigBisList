@@ -82,17 +82,17 @@ function Widgets:ComparisonColor(result, tone)
 end
 
 -- Presentation consumes decisions, never their English explanations or scores.
-function Widgets:PurposeRows(result, view)
-    result = result and (result.forecast or result)
+function Widgets:PurposeRows(result, view, advisory, expanded)
+    local firstEquip = result and result.forecast
+    result = firstEquip or result
     local rows, qualification, qualificationPriority = {}, nil, math.huge
     local function qualify(text, priority)
         if priority < qualificationPriority then qualification, qualificationPriority = text, priority end
     end
-    local labels = {["Sustained healing"] = "Sustain", survival = "Survival", threat = "Threat", sustain = "Sustain", sustained_healing = "Sustain",
-        sustainable_healing = "Sustain", throughput = "Output", damage = "Damage"}
-    local function add(evaluation)
+    local labels = {survival = "Survivability", threat = "Threat", sustained = "Sustain", throughput = "Throughput"}
+    local function add(evaluation, projection)
         local owned = evaluation.result or result or {}
-        local action = owned.equipSwap or owned.equippedComparison
+        local action = projection ~= "pre_raid" and (owned.equipSwap or owned.equippedComparison)
         local decision = action or owned
         local relation = not action and evaluation.relation or decision.status or decision.placement and decision.placement.status
         local pending = relation == "loading" or decision.status == "loading"
@@ -118,36 +118,39 @@ function Widgets:PurposeRows(result, view)
         elseif decision.procReversal then qualify("Proc conditions matter", 3)
         elseif decision.weightReversal then qualify("Short fights may differ", 3)
         elseif decision.purposeUncertainty then qualify("Block threat unmodeled", 3)
+        elseif decision.attackUncertainty then qualify(decision.attackUncertainty, 3)
         elseif decision.blocker and decision.blocker.stat then qualify("Need " .. decision.blocker.stat, 2)
         elseif decision.buildUnavailable then
             qualify(decision.buildUnavailable == "talents" and "Talents unavailable" or "Client model unverified", 4)
         elseif conditional then
             qualify(decision.comparisonTrace and decision.comparisonTrace.hasEffects and "Effect unmodeled" or "Estimated", 5)
         end
-        local comparisons = {}
-        if verdict ~= "Best owned" and not pending and not missing then
-            local names = decision.replacements or {}
-            if #names == 0 and not action and relation ~= "empty" then names = evaluation.baseline or {} end
-            for _, item in ipairs(names) do
-                if item.name then
-                    local prefix = verdict == "Upgrade" and "Beats " or verdict == "Downgrade" and "Loses to " or "vs "
-                    local link = item.link or item.item_link or ""
-                    local name, color = item.name, link:match("^(|c%x%x%x%x%x%x%x%x)") or link:match("^(|cnIQ%d+:)")
-                    if color then name = color .. name .. "|r" end
-                    comparisons[#comparisons + 1] = prefix .. name
-                        .. (item.state == "bank" and " (bank)" or item.state == "bag" and " (bags)" or "")
-                end
-            end
-            if #comparisons == 0 and (relation == "empty" or action and (action.delta or 0) > 0) then comparisons[1] = "Empty slot" end
-        end
-        rows[#rows + 1] = {purpose = labels[evaluation.id] or labels[evaluation.label] or evaluation.label or "Damage",
+        rows[#rows + 1] = {id = evaluation.id, purpose = labels[evaluation.id] or evaluation.label or "Damage",
             verdict = verdict, tone = tone, uncertain = conditional or pending or missing,
-            result = decision, comparisons = comparisons}
+            result = decision, projection = projection, baseline = not action and evaluation.baseline}
+        return rows[#rows]
     end
     if result and result.purposes and #result.purposes > 0 then
-        for _, evaluation in ipairs(result.purposes) do add(evaluation) end
+        for _, evaluation in ipairs(result.purposes) do
+            if expanded or evaluation.id ~= "short_fight" then add(evaluation) end
+        end
     else add(result and result.purpose and {id = result.purpose.id, label = result.purpose.label} or {}) end
-    return rows, qualification
+    local primary = rows[1]
+    for _, row in ipairs(rows) do
+        if result and result.purpose and row.id == result.purpose.id then primary = row; break end
+    end
+    for _, projection in ipairs(advisory or {}) do
+        local projected = projection.result
+        local duplicate = projection.id == "pre_raid" and firstEquip and firstEquip.level == 60
+        if projected.delta ~= nil and not duplicate then
+            local priorQualification, priorPriority = qualification, qualificationPriority
+            qualification, qualificationPriority = nil, math.huge
+            local row = add(projection, projection.id)
+            row.qualification, qualification, qualificationPriority = qualification, priorQualification, priorPriority
+            if not expanded and primary and row.verdict == primary.verdict then rows[#rows] = nil end
+        end
+    end
+    return rows, qualification, primary
 end
 
 function Widgets:ColorText(text, r, g, b)
@@ -156,6 +159,7 @@ function Widgets:ColorText(text, r, g, b)
 end
 
 function Widgets:PurposeColor(row)
+    if row.projection then return self:GearAdviceColor("neutral") end
     return self:ComparisonColor(row.result, row.uncertain and "uncertain" or row.tone)
 end
 
@@ -170,8 +174,8 @@ function Widgets:AddTooltipSpec(tooltip, class, spec, label)
     if tooltip.StyleLast then tooltip:StyleLast({kind = "spec", icon = icon}) end
 end
 
-function Widgets:AddPurposeRows(tooltip, result, view, expanded, selected)
-    local rows, qualification = self:PurposeRows(result, view)
+function Widgets:AddPurposeRows(tooltip, result, view, expanded, selected, advisory)
+    local rows, qualification = self:PurposeRows(result, view, advisory, expanded)
     for _, row in ipairs(rows) do
         local r, g, b = self:PurposeColor(row)
         local line = "  " .. row.purpose .. " " .. row.verdict:lower()
@@ -185,14 +189,10 @@ function Widgets:AddPurposeRows(tooltip, result, view, expanded, selected)
             if tooltip.StyleLast then tooltip:StyleLast({kind = "detail", indent = 24, group = group}) end
         end
         if expanded then
-            local lines = row.result.delta ~= nil and self:SwapExplanationLines(row.result, selected, true) or {}
+            local lines = row.result.delta ~= nil and self:SwapExplanationLines(row.result,
+                selected and row.projection ~= "pre_raid", true, row.baseline, true) or {}
             for index, text in ipairs(lines) do detail(text, lines.wrap and lines.wrap[index] == true) end
-        else
-            for _, comparison in ipairs(row.comparisons) do
-                detail(comparison, true)
-            end
-            local reason = self:CompactPurposeReason(row.result)
-            if reason then detail(reason, false) end
+            if row.qualification then detail(row.qualification, false) end
         end
     end
     if qualification then
@@ -203,20 +203,39 @@ function Widgets:AddPurposeRows(tooltip, result, view, expanded, selected)
     return rows
 end
 
+local SHORT_VERDICT = {
+    ["Possible upgrade"] = "Compare", ["Stats unavailable"] = "No stats", ["Unavailable"] = "No swap",
+}
+
+function Widgets:FitGearVerdict(row, width)
+    local text = row.purpose .. " " .. row.verdict:lower()
+    if not width then return text end
+    if not self.gearVerdictMeasure then
+        self.gearVerdictMeasure = self:CreateLabel(UIParent, "", "GameFontNormalSmall")
+        self.gearVerdictMeasure:Hide()
+    end
+    local measure = self.gearVerdictMeasure
+    measure:SetText(text)
+    if measure:GetStringWidth() <= width then return text end
+    measure:SetText(row.verdict)
+    if measure:GetStringWidth() <= width then return row.verdict end
+    return SHORT_VERDICT[row.verdict] or row.verdict
+end
+
 function Widgets:GearAdviceSignature(view, expanded)
     if not view then return "" end
     local fields = {}
     if BigBiSList.isForever then
-        local rows, qualification = self:PurposeRows(view.swap, view)
+        local rows, qualification = self:PurposeRows(view.swap, view, view.advisory, expanded)
         for _, row in ipairs(rows) do
             local r, g, b = self:PurposeColor(row)
             fields[#fields + 1] = table.concat({row.purpose, row.verdict, r, g, b}, "/")
-            for _, comparison in ipairs(row.comparisons) do fields[#fields + 1] = comparison end
-            fields[#fields + 1] = not expanded and self:CompactPurposeReason(row.result) or ""
         end
         fields[#fields + 1] = qualification or ""
         if expanded then
-            for _, line in ipairs(self:SwapExplanationLines(view.swap, false, true) or {}) do fields[#fields + 1] = line end
+            for _, row in ipairs(rows) do
+                for _, line in ipairs(self:SwapExplanationLines(row.result, false, true) or {}) do fields[#fields + 1] = line end
+            end
         end
         return table.concat(fields, "\031")
     end
@@ -713,18 +732,6 @@ local function tradeoff(explanation, delta)
     return gains, losses, more
 end
 
-function Widgets:CompactPurposeReason(result)
-    -- Compact hovers may reuse prepared evidence, but never start an explanation
-    -- or catalog calculation merely to decorate a recommendation.
-    local evidence = result and result.comparisonTrace and result.comparisonTrace.explanation
-    if not evidence or result.conditional or not result.delta or result.delta == 0 then return end
-    local gains, losses = tradeoff(evidence, result.delta)
-    local more, less = gains[1], losses[1]
-    if more and less then return "More " .. swapStatName(more.stat, 2) .. ", less " .. swapStatName(less.stat, 2) end
-    if more then return "More " .. swapStatName(more.stat, 2) end
-    if less then return "Less " .. swapStatName(less.stat, 2) end
-end
-
 local function mechanicReason(explanation, delta)
     local mechanic = explanation.mechanic
     if not mechanic then return explanation.cap end
@@ -866,7 +873,7 @@ function Widgets:EquippedAdvice(data, view, spec, player)
     view.swap, view.evidence = swap, nil
     view.swap = action or swap
     local today, compact, why = data.disabledReason or (not data.item_id and (data.overlay or "Empty slot"))
-    local purposes, qualification = self:PurposeRows(action or swap)
+    local purposes, qualification, primary = self:PurposeRows(action or swap)
     local best, available = {}, false
     for _, purpose in ipairs(purposes) do
         if purpose.verdict == "Best owned" then best[#best + 1] = purpose.purpose:lower() end
@@ -889,7 +896,7 @@ function Widgets:EquippedAdvice(data, view, spec, player)
     end
     today, why = compact or today, qualification
     view.purposeRows = self:PurposeRows(swap or action)
-    view.tone = qualification and "uncertain" or purposes[1] and purposes[1].tone
+    view.tone = primary and (primary.uncertain and "uncertain" or primary.tone)
     view.today, view.action, view.tileAction, view.comparisonDetail = today, today, compact, why
     if swap and placement and player and placement.level and player.level ~= placement.level then
         view.personalScope = "Owned comparison at level " .. player.level .. "."
@@ -991,16 +998,22 @@ function Widgets:SwapAdvice(item, view)
     return verdict, self:SwapDecisionSummary(item, swap) or view.comparisonDetail
 end
 
-function Widgets:SwapExplanationLines(swap, selected, detail)
+function Widgets:SwapExplanationLines(swap, selected, detail, baseline, rarityColors)
     local result = swap and (swap.forecast or swap)
     if not result then return end
     local lines = {wrap = {}}
+    local function name(item)
+        local link = item.item_link or ""
+        local color = rarityColors and (link:match("^(|c%x%x%x%x%x%x%x%x)") or link:match("^(|cnIQ%d+:)"))
+        local rendered = color and color .. item.name .. "|r" or item.name
+        return rendered .. (item.state == "bank" and " (bank)" or item.state == "bag" and " (bags)" or "")
+    end
     local function add(decision, label, baseline)
         if decision.status == "best_owned" or decision.status == "equipped" then
             if decision.weaponSetup and #decision.weaponSetup > 0 then
                 lines[#lines + 1] = "Weapon setup"
                 for _, item in ipairs(decision.weaponSetup) do
-                    lines[#lines + 1] = item.name .. (item.state == "bank" and " (bank)" or item.state == "bag" and " (bags)" or "")
+                    lines[#lines + 1] = name(item)
                     lines.wrap[#lines] = true
                 end
             end
@@ -1010,14 +1023,18 @@ function Widgets:SwapExplanationLines(swap, selected, detail)
         if decision.delta == nil then lines[#lines + 1] = "Stats unavailable"; return end
         local trace = decision.comparisonTrace
         lines[#lines + 1] = selected and "vs Selected" or trace and trace.reference == "equipped" and "vs Equipped" or "vs Best owned"
-        local names = baseline or decision.weaponSetup or decision.replacements or {}
+        local names = decision.weaponSetup or decision.replacements
+        if not names or #names == 0 then names = baseline or {} end
         for _, item in ipairs(names) do
-            lines[#lines + 1] = item.name .. (item.state == "bank" and " (bank)" or item.state == "bag" and " (bags)" or "")
+            lines[#lines + 1] = name(item)
             lines.wrap[#lines] = true
         end
         if #names == 0 then lines[#lines + 1] = "Empty slot" end
         if decision.delta then lines[#lines + 1] = numberText(decision.delta, true) .. " points" end
         if detail and decision.status ~= "best_owned" then
+            if trace and trace.context and trace.context.referenceScenario.enemy_level_delta == 2 then
+                lines[#lines + 1] = "Target 2 levels higher"
+            end
             local evidence = displayEvidence(BigBiSList.ForeverGearRating, decision)
             if evidence then
                 for index, change in ipairs(scoredChanges(evidence)) do
@@ -1048,7 +1065,7 @@ function Widgets:SwapExplanationLines(swap, selected, detail)
             end
         end
     else
-        add(result)
+        add(result, nil, baseline)
         local equipped = result.equipSwap or result.equippedComparison
         if equipped and (equipped.delta or 0) ~= 0 then add(equipped, "Equipped change") end
     end

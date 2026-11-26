@@ -543,6 +543,12 @@ local TOOLTIP_CHANCES = { hit = "hit_percent", dodge = "dodge_percent", parry = 
     block = "block_percent", ["get a critical strike"] = "crit_percent", ["dodge an attack"] = "dodge_percent",
     ["parry an attack"] = "parry_percent", ["block an attack"] = "block_percent",
     ["block attacks with a shield"] = "block_percent",
+    ["hit with spells"] = "spell_hit_percent",
+    ["hit with melee attacks"] = "melee_hit_percent",
+    ["hit with ranged attacks"] = "ranged_hit_percent",
+    ["hit with melee and ranged attacks"] = "physical_hit_percent",
+    ["get a critical strike with melee attacks"] = "melee_crit_percent",
+    ["get a critical strike with ranged attacks"] = "ranged_crit_percent",
     ["get a critical strike with spells"] = "spell_crit_percent",
     ["get a critical strike with melee and ranged attacks"] = "physical_crit_percent" }
 local TOOLTIP_SCHOOLS = { Arcane = "arcane_damage", Fire = "fire_damage", Frost = "frost_damage",
@@ -661,7 +667,7 @@ local function readTooltip(link, stats, facts)
         passive.spell_power = nil
     end
     for stat, value in pairs(passive) do
-        if stats[stat] == nil then stats[stat] = value end
+        if stats[stat] == nil or stat:match("_percent$") or stat == "expertise" then stats[stat] = value end
     end
     return true, triggers
 end
@@ -706,7 +712,6 @@ function rating:ReadNative(id, key, link, base)
             if normalized and finite(value) then stats[normalized] = math.max(stats[normalized] or value, value) end
         end
     end
-    if addon.ForeverScoring then stats = addon.ForeverScoring.NormalizeStats(stats) end
     local facts = {
         id = id, key = key, name = name, slot = slot, level = level, stats = stats, effects = {},
         armor_type = class == 4 and ARMOR_TYPES[subclass] or nil,
@@ -714,6 +719,7 @@ function rating:ReadNative(id, key, link, base)
         native = true, statLink = link,
     }
     local read, nativeTriggers = readTooltip(link, stats, facts)
+    if addon.ForeverScoring then stats = addon.ForeverScoring.NormalizeStats(stats); facts.stats = stats end
     if not read and C_TooltipInfo and C_TooltipInfo.GetHyperlink then
         if pending then return nil, "loading" end
         facts.unreadable_effects = true
@@ -960,21 +966,44 @@ local function resolveInventory(self, catalog, owned)
     return inventory
 end
 
+local function weightsAtLevel(bands, level)
+    for _, band in ipairs(bands) do
+        if level >= band[1] and level <= band[2] then return band[3] end
+    end
+end
+
+local function purposeScenario(scenario, purpose)
+    local projected = copy(scenario)
+    projected.enemy_level_delta = purpose.enemy_level_delta
+    if purpose.expertise_curve then projected.expertise_curve = purpose.expertise_curve end
+    if purpose.shield_block ~= nil then projected.shield_block = purpose.shield_block end
+    projected.block_threat_unmodeled = purpose.block_threat_unmodeled
+    projected.unpriced_crit = purpose.unpriced_crit
+    return projected
+end
+
 local function scoringContext(data, profile, className, spec, phase, level, phaseIndex, race, faction)
     local leveling = phase == "LEVELING"
     local policy = leveling and profile.leveling or profile.pre_raid
     local weights = policy.weights
-    if leveling then
-        for _, band in ipairs(policy.weights) do
-            if level >= band[1] and level <= band[2] then weights = band[3]; break end
-        end
-    end
+    local bandLevel = leveling and math.min(level, addon.maxLevelingLevel or 59)
+    if leveling then weights = weightsAtLevel(policy.weights, bandLevel) end
     local scorer = addon.ForeverScoring
     local scenario = scorer and scorer.GetPreset
         and scorer:GetPreset(className, spec, leveling and "leveling" or "pre_raid")
     scenario = copy(scenario)
     scenario.crit_domain = (profile.role == "caster" or profile.role == "healer") and "spell"
         or (profile.role == "ranged" or profile.role == "melee") and "physical"
+    local damage
+    local soloWeights = leveling and #(scenario.purpose_models or {}) > 0 and weights or nil
+    for _, purpose in ipairs(leveling and scenario.purpose_models or {}) do
+        if purpose.id == "damage" and purpose.scope == "dungeon" then
+            damage = purpose
+            weights = weightsAtLevel(purpose.weights, bandLevel)
+            scenario = purposeScenario(scenario, purpose)
+            break
+        end
+    end
     local raceId
     for identifier, actor in pairs(scenario.personas or {}) do
         if actor[1] == race and actor[2] == faction then raceId = tonumber(identifier); break end
@@ -990,7 +1019,7 @@ local function scoringContext(data, profile, className, spec, phase, level, phas
         commonSlots = data.common_slots, feralPolicy = profile.leveling, feralDps = data.feral_uses_weapon_dps,
         phaseIndex = phaseIndex, inScope = {}, pools = {},
         referenceScenario = scorer and scorer.PersonalScenario and scorer:PersonalScenario(className, spec, scenario) or scenario,
-        isolatedScenario = isolated, raceId = raceId,
+        isolatedScenario = isolated, raceId = raceId, damage = damage, soloWeights = soloWeights,
     }
 end
 
@@ -1003,6 +1032,7 @@ local function contextAtLevel(context, phase, level)
         context.race, context.faction)
     projected.catalog, projected.ownedFacts = context.catalog, context.ownedFacts
     projected.owned, projected.equipmentFacts, projected.guide = context.owned, context.equipmentFacts, context.guide
+    projected.pending = context.pending
     projected.ownedCopies, projected.unresolvedCopies, projected.ownedLoadouts = context.ownedCopies, context.unresolvedCopies, {}
     -- Native source scope checks the content phase. Guide routes also depend on the level.
     if samePhase and not context.guide then projected.inScope = context.inScope end
@@ -1260,6 +1290,35 @@ local function traceComparison(context, result, before, after, item, reference)
     result.comparisonTrace = {context = context, before = before, after = after, reference = reference, hasEffects = involved}
 end
 
+local function qualifyAttackStats(result)
+    local trace = result and result.comparisonTrace
+    if not trace then return end
+    local scenario = trace.context.referenceScenario
+    local crit = scenario.unpriced_crit and scenario.crit_shares
+    local ranged = scenario.unpriced_ranged_hit and (trace.context.weights.hit_percent or 0) > 0
+    if not crit and not ranged then return end
+    local changes = {}
+    local function accumulate(gear, other, sign)
+        for slot, instance in pairs(gear) do
+            if instance ~= other[slot] then
+                local stats = addon.ForeverScoring.NormalizeStats(swapStats(instance.facts, instance.item_link))
+                for stat, value in pairs(stats) do changes[stat] = (changes[stat] or 0) + sign * value end
+            end
+        end
+    end
+    accumulate(trace.before, trace.after, -1)
+    accumulate(trace.after, trace.before, 1)
+    local unknownCrit = crit and math.abs(changes.crit_percent or 0) > 0.000001
+    for channel in pairs(crit or {}) do
+        unknownCrit = unknownCrit or math.abs(changes[channel .. "_crit_percent"] or 0) > 0.000001
+    end
+    if unknownCrit then result.attackUncertainty = "Threat crit unmodeled"
+    elseif ranged and math.abs(changes.ranged_hit_percent or 0) > 0.000001 then
+        result.attackUncertainty = "Ranged hit unmodeled"
+    end
+    if result.attackUncertainty then result.conditional = true end
+end
+
 local function applyMissingBuild(result, missing)
     if not result or not missing then return end
     result.buildUnavailable = missing
@@ -1496,6 +1555,9 @@ local function cappedStat(raw, points, before, after, delta)
         "hit_percent", "expertise"}) do
         local old, new = before[channel], after[channel]
         local change = (raw[channel] or 0) + (channel ~= "expertise" and channel ~= "hit_percent" and (raw.hit_percent or 0) or 0)
+        if channel == "ranged_hit_percent" or channel == "melee_hit_percent" or channel == "offhand_hit_percent" then
+            change = change + (raw.physical_hit_percent or 0)
+        end
         if channel == "offhand_hit_percent" then change = change + (raw.melee_hit_percent or 0) end
         local scored = channel == "expertise" and "expertise" or "hit_percent"
         if old and new and change * delta < -0.000001 then
@@ -1691,11 +1753,16 @@ function rating:WithCharacterBuild(context, live)
         context.level, { live = live, race = context.race, faction = context.faction })
     if not active then return context, missing end
     local recorded = context.ownedBuild
-    if recorded and recorded.activeBuild == active then return recorded end
+    if recorded and recorded.sourceBuild == active then return recorded end
     local derived = copy(context)
     derived.loadoutMemo, derived.unblockedBaselines = nil, nil
-    derived.activeBuild, derived.weights = active, active.weights
+    derived.activeBuild, derived.weights, derived.sourceBuild = active, active.weights, active
     derived.referenceScenario, derived.raceId = active.scenario, active.race
+    if context.damage then
+        derived.activeBuild = copy(active)
+        derived.weights, derived.referenceScenario = context.weights, purposeScenario(active.scenario, context.damage)
+        derived.activeBuild.weights, derived.activeBuild.scenario = derived.weights, derived.referenceScenario
+    end
     derived.ownedLoadouts, derived.lastTooltip, derived.ownedBuild, derived.purposeContexts = {}, nil, nil, nil
     context.ownedBuild = derived
     return derived
@@ -2733,7 +2800,7 @@ local function evaluatePurposes(contexts, evaluate)
                 delta = swap.delta, relation = relation, confidence = swap.conditional and "conditional" or purpose.confidence or "estimate",
                 reason = purpose.qualification, result = swap}
             evaluations[#evaluations + 1] = evaluation
-            local priority = rating:ReliableGain(swap) and 4 or relation == "best_owned" and 3
+            local priority = purpose.id == "damage" and 5 or rating:ReliableGain(swap) and 4 or relation == "best_owned" and 3
                 or relation == "upgrade" and 2 or relation == "downgrade" and 1 or 0
             if priority > preference then primary, preference = swap, priority end
         end
@@ -2858,10 +2925,15 @@ local function singleWornSwap(context, group, item, link, wornSlot, scope)
             end
         end
     end
-    if bestLive and not incompleteLive then qualifyShieldBlock(bestLive); return bestLive end
+    if bestLive and not incompleteLive then
+        qualifyShieldBlock(bestLive)
+        qualifyAttackStats(bestLive)
+        return bestLive
+    end
     applyMissingBuild(best, missing)
     if best and incompleteLive then best.conditional = true end
     qualifyShieldBlock(best)
+    qualifyAttackStats(best)
     return best
 end
 
@@ -3071,7 +3143,7 @@ function rating:DefenseReference(context, gear)
         return total
     end
     local base = context.level * 5
-    if context.activeBuild and UnitDefense then
+    if context.activeBuild and UnitDefense and context.level == addon:GetDetectedPlayerLevel() then
         local ok, skill, modifier = pcall(UnitDefense, "player")
         if ok and finite(skill) and finite(modifier) then base = skill + modifier - defense(context.equipmentFacts) end
     end
@@ -3273,6 +3345,7 @@ local function equipSwap(context, group, state, worn, proposal, index)
     result.conditional = result.conditional or result.weightReversal ~= nil
     qualifyProcSwap(result)
     qualifyShieldBlock(result)
+    qualifyAttackStats(result)
     local protected = rating:DefenseReference(context, previous)
     local safe, _, requirement = rating:DefenseReference(context, proposed)
     if protected and safe == false then
@@ -3368,6 +3441,7 @@ local function singlePurposeSwap(context, group, candidate, quantity, held)
         end
         qualifyProcSwap(result)
         qualifyShieldBlock(result)
+        qualifyAttackStats(result)
     end
     if context.activeBuild and addon.ForeverScoring:HasUnmodeledSwap(context.activeBuild, candidate.facts,
         result.definition.inventorySlotId, result.slot) then result.conditional = true end
@@ -3389,6 +3463,7 @@ local function singlePurposeSwap(context, group, candidate, quantity, held)
                 result.equippedComparison, result.conditional = action, true
                 result.blockReversal = action.blockReversal
                 result.purposeUncertainty = action.purposeUncertainty
+                result.attackUncertainty = action.attackUncertainty
                 if action.blocker then blockSwap(result, action) end
             end
         end
@@ -3412,10 +3487,7 @@ function rating:GetPurposeContexts(context)
     if context.purposeContexts and context.purposeRevision == revision then return context.purposeContexts end
     local contexts = {}
     for _, purpose in ipairs(context.referenceScenario.purpose_models or {}) do
-        local weights
-        for _, band in ipairs(purpose.weights) do
-            if context.level >= band[1] and context.level <= band[2] then weights = band[3]; break end
-        end
+        local weights = weightsAtLevel(purpose.weights, context.level)
         if weights then
             local derived = copy(context)
             derived.loadoutMemo, derived.unblockedBaselines = nil, nil
@@ -3424,24 +3496,19 @@ function rating:GetPurposeContexts(context)
             derived.heldComparisons, derived.liveLevelingSwaps, derived.tooltipLookahead = nil, nil, nil
             derived.wornReference = nil
             derived.purposeContexts, derived.lastTooltip, derived.savedOpportunities = nil, nil, nil
-            derived.referenceScenario = copy(context.referenceScenario)
+            derived.referenceScenario = purposeScenario(context.referenceScenario, purpose)
             derived.referenceScenario.weight_alternatives, derived.referenceScenario.purpose_models = nil, nil
-            derived.referenceScenario.enemy_level_delta = purpose.enemy_level_delta
-            if purpose.shield_block ~= nil then derived.referenceScenario.shield_block = purpose.shield_block end
-            derived.referenceScenario.block_threat_unmodeled = purpose.block_threat_unmodeled
-            if purpose.expertise_curve then derived.referenceScenario.expertise_curve = purpose.expertise_curve end
-            derived.isolatedScenario = copy(context.isolatedScenario)
+            derived.isolatedScenario = purposeScenario(context.isolatedScenario, purpose)
             derived.isolatedScenario.weight_alternatives, derived.isolatedScenario.purpose_models = nil, nil
-            derived.isolatedScenario.enemy_level_delta = purpose.enemy_level_delta
-            if purpose.shield_block ~= nil then derived.isolatedScenario.shield_block = purpose.shield_block end
-            derived.isolatedScenario.block_threat_unmodeled = purpose.block_threat_unmodeled
-            if purpose.expertise_curve then derived.isolatedScenario.expertise_curve = purpose.expertise_curve end
             if context.activeBuild then
                 derived.activeBuild = copy(context.activeBuild)
                 derived.activeBuild.weights, derived.activeBuild.scenario = weights, derived.referenceScenario
                 for _, key in ipairs({"baseline", "baselineEffects", "baselineItemEffects", "baselineSets", "baselineBreakdown",
                     "roleBaseline", "alternativeBaselines", "comparisonRoleWeights", "slots"}) do derived.activeBuild[key] = nil end
                 derived.activeBuild.slots = {}
+            end
+            if context.guaranteedRewards then
+                derived = self:WithGuaranteedRewards(derived, context.guaranteedRewards)
             end
             contexts[#contexts + 1] = derived
         end
@@ -3538,11 +3605,12 @@ function rating:RankPurposeRewards(assessments)
     return true
 end
 
-local function previewTooltipItem(context, candidate, quantity, held)
+local function previewTooltipItem(context, candidate, quantity, held, quest)
     local item = candidate.facts
-    local placement, scope, preview = lookaheadPlacement(context, item)
+    local placement, scope, preview = lookaheadPlacement(context.guaranteedBase or context, item)
     local result = { placement = placement, rankScope = scope, preview = true }
-    if preview and (placement.status ~= "out_of_scope" or held) then
+    if preview and (placement.status ~= "out_of_scope" or held or quest) then
+        if context.guaranteedRewards then preview = rating:WithGuaranteedRewards(preview, context.guaranteedRewards) end
         local comparison = ownedSwap(preview, groupFor(item), candidate, quantity, held)
         result.forecast = comparison or { status = "blocked" }
         result.forecast.level, result.forecast.phase = preview.level, preview.phase
@@ -3557,24 +3625,24 @@ local function assessTooltipItem(context, candidate, useWorn, wornSlot, extraCop
     local held = scope.ownedCopy or (not useWorn and not extraCopy and findOwnedCopy(context, candidate))
     local quantity = extraCopy and scope.quantity
     if item.level > context.level then
-        if scope.lookahead then return previewTooltipItem(context, candidate, quantity, held) end
+        if scope.lookahead then return previewTooltipItem(context, candidate, quantity, held, scope.quest) end
         return { placement = { status = "level" } }
     end
     local inGuide = inScope(context, item)
     local outside = not inGuide and { status = "out_of_scope", phase = context.phase }
-    if outside and not held then return { placement = outside } end
+    if outside and not held and not scope.quest then return { placement = outside } end
     local group = groupFor(item)
     local slot = firstUsableSlot(context, group, item)
     if not slot then
         if scope.lookahead and context.leveling then
-            return previewTooltipItem(context, candidate, quantity, held)
+            return previewTooltipItem(context, candidate, quantity, held, scope.quest)
         end
         return { placement = { status = "incompatible" } }
     end
     local result
     if useWorn then
         result = wornSwap(context, group, item, candidate.item_link, wornSlot, scope)
-    elseif inGuide and not held and (not quantity or quantity == 1) then
+    elseif inGuide and not held and not scope.quest and (not quantity or quantity == 1) then
         local shared = rating:GetOwnedOpportunity(context, item, candidate.item_link, scope.live)
         if shared and shared.status ~= "blocked" then result = copy(shared) end
     else
@@ -3626,7 +3694,7 @@ function rating:CompareTooltipItem(context, candidate, useWorn, wornSlot, extraC
         and last.extraCopy == extraCopy and last.revision == revision and last.live == scope.live
         and last.physical == scope.physical and last.slot == scope.slot
         and last.skipPlacement == scope.skipPlacement
-        and last.quantity == scope.quantity and last.ownedCopy == scope.ownedCopy
+        and last.quantity == scope.quantity and last.ownedCopy == scope.ownedCopy and last.quest == scope.quest
         and (last.lookahead == scope.lookahead or last.result.slot) then
         return last.result
     end
@@ -3635,7 +3703,7 @@ function rating:CompareTooltipItem(context, candidate, useWorn, wornSlot, extraC
         local held = scope.ownedCopy
         savedContext, missing = self:WithCharacterBuild(context, scope.live)
         key = self:SavedInputKey("tooltip", candidate.item_link, candidate.key, useWorn, wornSlot, extraCopy,
-            scope.live, scope.physical, scope.slot, scope.lookahead, scope.skipPlacement, scope.quantity,
+            scope.live, scope.physical, scope.slot, scope.lookahead, scope.skipPlacement, scope.quantity, scope.quest,
             held and held.state, held and held.entry and held.entry.sourceId)
         result = self:ReadSavedOpportunity(savedContext, candidate.facts, key, missing)
     end
@@ -3648,7 +3716,8 @@ function rating:CompareTooltipItem(context, candidate, useWorn, wornSlot, extraC
     end
     context.lastTooltip = { candidate = candidate, useWorn = useWorn, wornSlot = wornSlot, extraCopy = extraCopy,
         result = result, revision = revision, live = scope.live, physical = scope.physical, slot = scope.slot,
-        lookahead = scope.lookahead, skipPlacement = scope.skipPlacement, quantity = scope.quantity, ownedCopy = scope.ownedCopy }
+        lookahead = scope.lookahead, skipPlacement = scope.skipPlacement, quantity = scope.quantity, ownedCopy = scope.ownedCopy,
+        quest = scope.quest }
     return result
 end
 
@@ -3684,12 +3753,15 @@ function rating:WithGuaranteedRewards(context, rewards)
     if #rewards == 0 then return context end
     local combined = copy(context)
     combined.tooltipLookahead, combined.opportunities, combined.ownedBuild = nil, nil, nil
-    combined.purposeContexts = nil
-    combined.ownedCopies, combined.ownedLoadouts, combined.lastTooltip = {}, {}, nil
-    combined.equipmentFacts, combined.pools = copy(context.equipmentFacts), {}
-    for _, instance in ipairs(context.ownedCopies) do
-        combined.ownedCopies[#combined.ownedCopies + 1] = instance
+    combined.purposeContexts, combined.loadoutMemo, combined.unblockedBaselines = nil, nil, nil
+    combined.guaranteedBase, combined.guaranteedRewards = context, rewards
+    combined.ownedLoadouts, combined.lastTooltip, combined.pools = {}, nil, {}
+    if not context.purpose and #(context.referenceScenario.purpose_models or {}) > 0 then
+        -- A guaranteed piece may belong in one purpose's baseline but not another's.
+        return combined
     end
+    combined.ownedCopies, combined.equipmentFacts = {}, copy(context.equipmentFacts)
+    for index, instance in ipairs(context.ownedCopies) do combined.ownedCopies[index] = instance end
     local groups, seen = {}, {}
     for _, reward in ipairs(rewards) do
         local candidate = reward.candidate
@@ -3712,6 +3784,79 @@ function rating:WithGuaranteedRewards(context, rewards)
     end
     combined.ownedLoadouts = {}
     return combined
+end
+
+local SOLO = {id = "solo", label = "Solo", enemy_level_delta = 0, expertise_curve = {{5, 1}}}
+local PRE_RAID_ESTIMATE = "Pre-Raid at 60 (est.)"
+
+function rating:GetAdvisoryContexts(context, live, rewards, preRaid)
+    local build, missing = self:WithCharacterBuild(context, live)
+    local revision = addon.ForeverScoring.revision
+    local cached = build.advisoryContexts
+    if cached and cached.rewards == rewards and cached.preRaid == preRaid and cached.revision == revision
+        and cached.missing == missing then return cached end
+    local contexts = {rewards = rewards, preRaid = preRaid, revision = revision, missing = missing}
+    local function prepare(projected)
+        local active = build.activeBuild
+        if active then
+            -- Forecasts use the ranks the player has today. Do not invent future ranks.
+            projected.activeBuild = {weights = projected.weights, scenario = projected.referenceScenario,
+                gear = active.gear, profile = active.profile, ranks = active.ranks, race = active.race,
+                level = projected.level, model = active.model, slots = {}}
+        end
+        return rewards and self:WithGuaranteedRewards(projected, rewards) or projected
+    end
+    if context.soloWeights or context.level == 60 then
+        local leveling = contextAtLevel(context, "LEVELING", context.level)
+        if leveling.soloWeights then
+            local source = context.leveling and build.referenceScenario or leveling.referenceScenario
+            leveling.weights, leveling.purpose = leveling.soloWeights, SOLO
+            leveling.referenceScenario = purposeScenario(source, SOLO)
+            leveling.referenceScenario.purpose_models, leveling.referenceScenario.weight_alternatives = nil, nil
+            leveling.isolatedScenario = purposeScenario(leveling.isolatedScenario, SOLO)
+            contexts.solo = prepare(leveling)
+        end
+    end
+    if preRaid and context.leveling then contexts.pr = prepare(contextAtLevel(context, "PR", 60)) end
+    build.advisoryContexts = contexts
+    return contexts
+end
+
+function rating:GetAdvisoryComparisons(context, candidate, scope)
+    local item = candidate and candidate.facts
+    if not item or not item.level then return end
+    local preRaid = context.leveling and (scope.quest or context.level >= 58)
+    if not context.soloWeights and context.level ~= 60 and not preRaid then return end
+    local contexts = self:GetAdvisoryContexts(context, scope.live, scope.rewards, not not preRaid)
+    local held = scope.ownedCopy or (not scope.worn and not scope.extraCopy and findOwnedCopy(context, candidate))
+    local group = groupFor(item)
+    local advisory = {}
+    local function compare(projected, id, label, worn)
+        if not projected then return end
+        local result
+        if item.level <= projected.level and firstUsableSlot(projected, group, item) then
+            if worn then
+                if scope.wornGear then
+                    projected = copy(projected)
+                    projected.equipmentFacts = scope.wornGear
+                end
+                result = singleWornSwap(projected, group, item, candidate.item_link, scope.wornSlot, scope)
+            else
+                result = ownedSwap(projected, group, candidate, scope.extraCopy and scope.quantity, held)
+            end
+        end
+        result = result or {status = "blocked"}
+        applyMissingBuild(result, contexts.missing)
+        advisory[#advisory + 1] = {id = id, label = label, result = result}
+    end
+    compare(contexts.solo, "solo", SOLO.label, scope.worn)
+    compare(contexts.pr, "pre_raid", PRE_RAID_ESTIMATE)
+    return advisory
+end
+
+function rating:CanCompareAdvisory(context)
+    return context.soloWeights or context.leveling and context.level >= 58
+        or context.level == 60 and #(context.referenceScenario.purpose_models or {}) > 0
 end
 
 function rating:RoundedGain(delta)

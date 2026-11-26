@@ -18,7 +18,7 @@ from tools.forever_stats import hit_points, marginal_points, normalized_stats, p
 from tools.forever_compatibility import supported_builds, supported_profile_builds
 
 
-VERSION = "forever-character-scoring-1"
+VERSION = "forever-character-scoring-2"
 MODES = ("leveling", "pre_raid")
 SCENARIO_FIELDS = {"weights", "caps", "conversions", "evidence", "terrain", "target_family",
                    "effect_expectations", "effect_state_observations"}
@@ -663,6 +663,10 @@ def compile_model(model: dict, snapshot: dict, documents: dict | None = None) ->
                     raise ValueError(f"Recheck reference talent bonuses for {name}")
                 calibrated["reference_bonuses"] = dict(bonuses)
             scenario.update(calibrated)
+            if name in {"Paladin/Protection", "Paladin/Retribution"}:
+                # Judgements can also use a ranged attack table. The reviewed
+                # hybrid model does not establish a ranged marginal share.
+                scenario["unpriced_ranged_hit"] = True
             from tools.forever_purposes import purpose_models
             scenario["purpose_models"] = purpose_models(name, mode, weights, weight_review()["profiles"][name])
             if settings.get("form_attack_period"):

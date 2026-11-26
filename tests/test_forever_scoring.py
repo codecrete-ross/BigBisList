@@ -231,8 +231,8 @@ local player = {class="Paladin",spec="Retribution",phase="LEVELING",level=49}
 local owned = {equippedSlots={Head={item_id=10090,item_link=link}},gearCopies={}}
 local swap = rating:GetLiveLevelingSwap(raging.item, "item:7719", owned, "Head", player, false)
 local verdict = rating:LevelingPresentation({item=raging.item,swap=swap,viewedLevel=49,playerLevel=49})
--- Damage excludes the 1.6-point Stamina survival budget in the catalog rank.
-assert(verdict.today == "Slight upgrade" and verdict.evidence == "+0.5 points vs Gothic Plate Helmet of the Gorilla")
+-- With matching Strength, the helm's 1% Crit contributes seven Damage points.
+assert(verdict.today == "Major upgrade" and verdict.evidence == "+7.0 points vs Gothic Plate Helmet of the Gorilla", verdict.evidence)
 local legacy = {["10090:0:0:1:1:12723:1:28:5253"]={item_id=10090,variant_id="old",item_link=link},["10090"]=true}
 addon:NormalizeWishlistVariants(legacy)
 assert(legacy[key].variant_id == key and legacy["10090"] and not legacy["10090:0:0:1:1:12723:1:28:5253"])
@@ -1130,7 +1130,7 @@ local scenario = {personas = {[96] = {"Skyborne", faction}},
         Ring = {{"1",horde},{"2",horde},{"3",horde},{"4",horde},{"5",alliance},{"6",{[96] = {{45,59}}}}},
         ["Two Hand"] = {{"13",horde}},
     }}
-BigBiSListData = {character_scoring = {version = "forever-character-scoring-1", build = 70938,
+BigBiSListData = {character_scoring = {version = "forever-character-scoring-2", build = 70938,
     items = {leveling = items, pre_raid = {}}, traits = {[10] = {node_id = 20, definition_id = 21,
         max_rank = 5, spell_id = 30, tree_id = 1}},
     profiles = {["Paladin/Retribution"] = {entries = {10}, scenarios = {leveling = scenario},
@@ -1224,7 +1224,8 @@ assert(shoulder and shoulder.stat_rank.rank and shoulder.matched_access_option.s
 local guideContext = addon.ForeverGearRating:GetGuideContext("Paladin", "Retribution", "LEVELING", 48, "Human", "Alliance")
 local pool = addon.ForeverGearRating:GetGuidePlacement(guideContext, "Shoulder")
 assert(pool.byVariant["9476"].score > pool.byVariant["9411"].score)
-assert(guideContext.weights.intellect == 0.5 and guideContext.weights.spell_power == 0.65)
+assert(guideContext.weights.intellect == 0 and guideContext.weights.spell_power == 0.65)
+assert(guideContext.referenceScenario.enemy_level_delta == 2 and guideContext.soloWeights.intellect == 0.5)
 build, level = reviewedBuild, 60
 local phaseRows = addon:GetPhaseRows("Paladin", "Retribution", "PR", {})
 assert(#phaseRows > 10 and not phaseRows[1].items[1].scoring_basis)
@@ -1405,8 +1406,8 @@ local swap = rating:CompareTooltipItem(context, candidate, true, nil, true, { ph
 -- The enchant gives four to all primary stats. Human Spirit applies to its
 -- Spirit component, and Champion adds 9.6 damage from the enchanted Intellect.
 assert(swap.basis == "active" and not swap.conditional)
--- Stamina on the enchant is survival, not part of this damage comparison.
-local expected = (18-4)*1.6 + (6-4)*1.2 - 4.4*0.15 - 16*0.5 - (5 + 9.6)*0.65
+-- Damage prices the offensive conversion from the enchant's Intellect.
+local expected = (18-4)*1.6 + (6-4)*1.2 - (5 + 9.6)*0.65
 assert(math.abs(swap.delta - expected) < 1e-7, swap.delta)
 rank = 0
 scoring:Invalidate()

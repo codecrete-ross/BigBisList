@@ -8,7 +8,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "465954f5d711f349fffff28cd76a1cc9e413040ae40aa93616551cc4c717874d",
+      "input_digest": "6a1904198d07557d15d81395f74634ec26fa1c4e552fde2f0d5bc4b3b6fd4502",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -107,7 +107,7 @@
             "target": 10
           }
         ],
-        "input_digest": "465954f5d711f349fffff28cd76a1cc9e413040ae40aa93616551cc4c717874d"
+        "input_digest": "6a1904198d07557d15d81395f74634ec26fa1c4e552fde2f0d5bc4b3b6fd4502"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -119,7 +119,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "2a3e3596f9a5fdaf75dceb7d817832468c9f47e225b1df76c02d8ea471f8eaa3",
+      "input_digest": "c26cddd1c44a7e5eb9987449f097c178d9ca1ad345b85f4dbe53f03c393b6b61",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -152,7 +152,7 @@
             "target": 10
           }
         ],
-        "input_digest": "2a3e3596f9a5fdaf75dceb7d817832468c9f47e225b1df76c02d8ea471f8eaa3"
+        "input_digest": "c26cddd1c44a7e5eb9987449f097c178d9ca1ad345b85f4dbe53f03c393b6b61"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -164,7 +164,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "5b33c4a1c4916f4ba0ba42e3743bc5edc8b10ba0d31ca8281b47de4702b48d79",
+      "input_digest": "250072b6e5226ebea1305fcc783dc30650e845d82c584b0a74ec44df5efc20f3",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -264,7 +264,7 @@
             "target": 16
           }
         ],
-        "input_digest": "5b33c4a1c4916f4ba0ba42e3743bc5edc8b10ba0d31ca8281b47de4702b48d79"
+        "input_digest": "250072b6e5226ebea1305fcc783dc30650e845d82c584b0a74ec44df5efc20f3"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -276,7 +276,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "78a27a1b7a067ae74d24f3d2ed209636e1854568eee9357e4d0265052d04b60c",
+      "input_digest": "cc9ea0b4c2cac5cc292e410c16253dc7d12c15a78f0bac2240fb1fccce6b8514",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -308,7 +308,7 @@
             "target": 16
           }
         ],
-        "input_digest": "78a27a1b7a067ae74d24f3d2ed209636e1854568eee9357e4d0265052d04b60c"
+        "input_digest": "cc9ea0b4c2cac5cc292e410c16253dc7d12c15a78f0bac2240fb1fccce6b8514"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -320,7 +320,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "522776c6b0136f8eb06ebea29aa292b27cbc8cb3465e4f17bd736b6cfea84ae2",
+      "input_digest": "2982e3ee97df5a8b6c1e95a46e63fbbf79ed237218d1b2ef5d8c461bccc1deb9",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -420,7 +420,7 @@
             "target": 1
           }
         ],
-        "input_digest": "522776c6b0136f8eb06ebea29aa292b27cbc8cb3465e4f17bd736b6cfea84ae2"
+        "input_digest": "2982e3ee97df5a8b6c1e95a46e63fbbf79ed237218d1b2ef5d8c461bccc1deb9"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -432,7 +432,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "574d89ed0b2ea1f78d56a7fc959095a87653823adbef25d6d4316943e5de13c6",
+      "input_digest": "72a1deac2ed6a6b8220f9193bf3360455c3027131c43283aacb07cb0dc72b403",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -464,7 +464,7 @@
             "target": 1
           }
         ],
-        "input_digest": "574d89ed0b2ea1f78d56a7fc959095a87653823adbef25d6d4316943e5de13c6"
+        "input_digest": "72a1deac2ed6a6b8220f9193bf3360455c3027131c43283aacb07cb0dc72b403"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -476,7 +476,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "88ba223debd76e8c875ed7b6c95042deedfeb232cb1636bc28f28523cd6c060f",
+      "input_digest": "cada287f07b583630c025b4ac2ba8d0695cfe1ab7d3a936c80418459b2d502bf",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -576,7 +576,7 @@
             "target": 11
           }
         ],
-        "input_digest": "88ba223debd76e8c875ed7b6c95042deedfeb232cb1636bc28f28523cd6c060f"
+        "input_digest": "cada287f07b583630c025b4ac2ba8d0695cfe1ab7d3a936c80418459b2d502bf"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -588,7 +588,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "3054c0d85f250d145b958f192818158f1cafeb8c32bd7446b865b664780e1358",
+      "input_digest": "3078907097b6d2c13653990196262146a7109d419a70195ed3f32e11ba780264",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -621,7 +621,7 @@
             "target": 11
           }
         ],
-        "input_digest": "3054c0d85f250d145b958f192818158f1cafeb8c32bd7446b865b664780e1358"
+        "input_digest": "3078907097b6d2c13653990196262146a7109d419a70195ed3f32e11ba780264"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -633,7 +633,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "a88c52a43a78a985c782b5b56e107912daec36425eb5269a5b6b9e7fe51f6692",
+      "input_digest": "c1269ab6e05cbfb067ba8bc425c7a5867387c0ee218448ad90a836eea462d40c",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -732,7 +732,7 @@
             "target": 18
           }
         ],
-        "input_digest": "a88c52a43a78a985c782b5b56e107912daec36425eb5269a5b6b9e7fe51f6692"
+        "input_digest": "c1269ab6e05cbfb067ba8bc425c7a5867387c0ee218448ad90a836eea462d40c"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -744,7 +744,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "75138c31bce935dbb410d436767770e128d69d8af70c4a02baceb5a4a706b7bd",
+      "input_digest": "4c3b843d4307e2fbc6a05f7147c18da8db18bce6e0f9fc1cb48d6beb20e548f1",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -776,7 +776,7 @@
             "target": 18
           }
         ],
-        "input_digest": "75138c31bce935dbb410d436767770e128d69d8af70c4a02baceb5a4a706b7bd"
+        "input_digest": "4c3b843d4307e2fbc6a05f7147c18da8db18bce6e0f9fc1cb48d6beb20e548f1"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -788,7 +788,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "cef2c26288544e3cb9fdfa937831a17df64c49bd1f4cf544325a1dd77f50c855",
+      "input_digest": "76ab60e3d246d8dedbffc803b92184052aa6903a20473e516142b8d1eeeba1eb",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -888,7 +888,7 @@
             "target": 18
           }
         ],
-        "input_digest": "cef2c26288544e3cb9fdfa937831a17df64c49bd1f4cf544325a1dd77f50c855"
+        "input_digest": "76ab60e3d246d8dedbffc803b92184052aa6903a20473e516142b8d1eeeba1eb"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -900,7 +900,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "c9e01348c39ce07ccaf5dfb0b3d87180045ede5a0824f0e7b6f676ea92e87030",
+      "input_digest": "c3485f6de0b5db66d56e34d7fd023541abd20e582f10a0bb6375fb1a3c2d68e2",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -932,7 +932,7 @@
             "target": 18
           }
         ],
-        "input_digest": "c9e01348c39ce07ccaf5dfb0b3d87180045ede5a0824f0e7b6f676ea92e87030"
+        "input_digest": "c3485f6de0b5db66d56e34d7fd023541abd20e582f10a0bb6375fb1a3c2d68e2"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -944,7 +944,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "6868b3042e0a64888b72367ca30d4a73a688826475e9e788aa7f45b932c33c71",
+      "input_digest": "273f2ab13f4a67c0fc992474af6bc259cb463b1389905b404b11a489aa54da12",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -1044,7 +1044,7 @@
             "target": 11
           }
         ],
-        "input_digest": "6868b3042e0a64888b72367ca30d4a73a688826475e9e788aa7f45b932c33c71"
+        "input_digest": "273f2ab13f4a67c0fc992474af6bc259cb463b1389905b404b11a489aa54da12"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -1056,7 +1056,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "aca7d5c4f172f2e4f4a14b2213eeb550c2f2a09141717dcb2edcf4110bb52842",
+      "input_digest": "38840379e95b10f0026ca844cebeffb7fb203b766c603674a86a84aa591177f6",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -1089,7 +1089,7 @@
             "target": 11
           }
         ],
-        "input_digest": "aca7d5c4f172f2e4f4a14b2213eeb550c2f2a09141717dcb2edcf4110bb52842"
+        "input_digest": "38840379e95b10f0026ca844cebeffb7fb203b766c603674a86a84aa591177f6"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -1101,7 +1101,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "a1ef893690bc20b4d782e88dfc409cae1d69554f697c3a13e97feff41101ad2f",
+      "input_digest": "36f5514bf183581e5398c21110481c2ac647080da755fa0ef8d2ffba6c0ded9a",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -1201,7 +1201,7 @@
             "target": 1
           }
         ],
-        "input_digest": "a1ef893690bc20b4d782e88dfc409cae1d69554f697c3a13e97feff41101ad2f"
+        "input_digest": "36f5514bf183581e5398c21110481c2ac647080da755fa0ef8d2ffba6c0ded9a"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -1213,7 +1213,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "7ae592e4275aa5c6d4a34747c5d716cf68c9b456312efa5ba313137089dc8a38",
+      "input_digest": "a800b61e00ac5cdf7424e9c27e9851f676141eb8a7f772b419744892df2e281f",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -1245,7 +1245,7 @@
             "target": 1
           }
         ],
-        "input_digest": "7ae592e4275aa5c6d4a34747c5d716cf68c9b456312efa5ba313137089dc8a38"
+        "input_digest": "a800b61e00ac5cdf7424e9c27e9851f676141eb8a7f772b419744892df2e281f"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -1257,7 +1257,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "abd62f84ea2cc10ce7e7e9dae9ef4d28aac869d50c8adf51f4614f689a911c59",
+      "input_digest": "b8ddf631cf34ac60c9a98922f1e974fa0f56418e34067bb67466e02617cf9747",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -1356,7 +1356,7 @@
             "target": 18
           }
         ],
-        "input_digest": "abd62f84ea2cc10ce7e7e9dae9ef4d28aac869d50c8adf51f4614f689a911c59"
+        "input_digest": "b8ddf631cf34ac60c9a98922f1e974fa0f56418e34067bb67466e02617cf9747"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -1368,7 +1368,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "31e7a8b4c3f2cb7dd87b753fd6fbce4cc06e7d3c5a3c1f70588cdbac00346320",
+      "input_digest": "bb1b30b4f24cf9eac1cbe7ec221eacd25aa89ab71144bb54b876a4318caaf690",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -1401,7 +1401,7 @@
             "target": 18
           }
         ],
-        "input_digest": "31e7a8b4c3f2cb7dd87b753fd6fbce4cc06e7d3c5a3c1f70588cdbac00346320"
+        "input_digest": "bb1b30b4f24cf9eac1cbe7ec221eacd25aa89ab71144bb54b876a4318caaf690"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -1413,7 +1413,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "cee7cbd5303caf941a87d690e63190436da30df5fb7298e4d076354a1b245ad8",
+      "input_digest": "4443ae38bec1924c7cc6300e47b79add12ee2ca3e18a600ccc46b8b1644cfe03",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -1513,7 +1513,7 @@
             "target": 1
           }
         ],
-        "input_digest": "cee7cbd5303caf941a87d690e63190436da30df5fb7298e4d076354a1b245ad8"
+        "input_digest": "4443ae38bec1924c7cc6300e47b79add12ee2ca3e18a600ccc46b8b1644cfe03"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -1525,7 +1525,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "c06770b5fcf1864d25f1c7edbb3e93628de0cf814c02b64f0f96de5592acf927",
+      "input_digest": "616dd5223602eab51c951a46c6cae8cf88e2b7e053c05657a84ebaec3fe0b39f",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -1557,7 +1557,7 @@
             "target": 1
           }
         ],
-        "input_digest": "c06770b5fcf1864d25f1c7edbb3e93628de0cf814c02b64f0f96de5592acf927"
+        "input_digest": "616dd5223602eab51c951a46c6cae8cf88e2b7e053c05657a84ebaec3fe0b39f"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -1569,7 +1569,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "0e9b5225c9abd711c005c826e4ed55726ccc6cc4db45aeb466cbe900f862f3cf",
+      "input_digest": "894dfac29e968ce809c6722b202b061a1a9370983292a255304f3bff18f4713c",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -1670,7 +1670,7 @@
             "target": 11
           }
         ],
-        "input_digest": "0e9b5225c9abd711c005c826e4ed55726ccc6cc4db45aeb466cbe900f862f3cf"
+        "input_digest": "894dfac29e968ce809c6722b202b061a1a9370983292a255304f3bff18f4713c"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -1682,7 +1682,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "605e7d5228ebb1da03d295c020f75f62062b81f0e6b60572bf88c6bfda024e9a",
+      "input_digest": "8c8982dddd876092236a37898093ce64bbf33f55fcaf6a86fb3b4f6a13f47ef2",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -1714,7 +1714,7 @@
             "target": 11
           }
         ],
-        "input_digest": "605e7d5228ebb1da03d295c020f75f62062b81f0e6b60572bf88c6bfda024e9a"
+        "input_digest": "8c8982dddd876092236a37898093ce64bbf33f55fcaf6a86fb3b4f6a13f47ef2"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -1726,7 +1726,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "14ae10cf81e7a38aaa6d23ae56715b83df48978223994b8ec662e5952cf9183a",
+      "input_digest": "f8d388c3e38121dac38918fa6c946d1f385d3bba4c1084722b0a616ed565256d",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "codex",
@@ -1828,7 +1828,7 @@
             "target": 17
           }
         ],
-        "input_digest": "14ae10cf81e7a38aaa6d23ae56715b83df48978223994b8ec662e5952cf9183a"
+        "input_digest": "f8d388c3e38121dac38918fa6c946d1f385d3bba4c1084722b0a616ed565256d"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -1840,7 +1840,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "4827f74487be66e30a41cc419f491932f7e43eb745198e2707f39c59ce57c10e",
+      "input_digest": "c8bc3f334252bcda2622f6159f4ad21052ebf10a3b589c78736894ee6f266666",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "codex",
@@ -1874,7 +1874,7 @@
             "target": 17
           }
         ],
-        "input_digest": "4827f74487be66e30a41cc419f491932f7e43eb745198e2707f39c59ce57c10e"
+        "input_digest": "c8bc3f334252bcda2622f6159f4ad21052ebf10a3b589c78736894ee6f266666"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -1886,7 +1886,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "d7370b7743da3b9145c90c3e5c6f54ee11de71f81358b40b46cbbd6f75bb09ab",
+      "input_digest": "0677aa9ac54611e0adc65dde62d4d04d1f882eea56c952461df155e54a881f0e",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "codex",
@@ -1984,7 +1984,7 @@
             "target": 3
           }
         ],
-        "input_digest": "d7370b7743da3b9145c90c3e5c6f54ee11de71f81358b40b46cbbd6f75bb09ab"
+        "input_digest": "0677aa9ac54611e0adc65dde62d4d04d1f882eea56c952461df155e54a881f0e"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -1996,7 +1996,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "cc62b3ac7564691c77f7f11de99e66e72c296422d67d05ff51fd010b07871e3b",
+      "input_digest": "3041d9f51224ab293b4a28d396025c551dc36950f3e99af1c5495e8415669d16",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "codex",
@@ -2027,7 +2027,7 @@
             "target": 3
           }
         ],
-        "input_digest": "cc62b3ac7564691c77f7f11de99e66e72c296422d67d05ff51fd010b07871e3b"
+        "input_digest": "3041d9f51224ab293b4a28d396025c551dc36950f3e99af1c5495e8415669d16"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -2039,7 +2039,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "793086fc603cc54f3eaa8aa6f565e552150fbe03a2dde0c93cff0fde7ec2d596",
+      "input_digest": "14674c538cda4a4ba33fd95ead99c054feb92b0104b953f65fb7c2cc10bc982c",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -2140,7 +2140,7 @@
             "target": 11
           }
         ],
-        "input_digest": "793086fc603cc54f3eaa8aa6f565e552150fbe03a2dde0c93cff0fde7ec2d596"
+        "input_digest": "14674c538cda4a4ba33fd95ead99c054feb92b0104b953f65fb7c2cc10bc982c"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -2152,7 +2152,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "de04f27eee42ea242df6f4fb462e6d443ffc3783b3cc93a6f044aee252e672e9",
+      "input_digest": "a91653c859f345f5a13a8ddffa2d5b3e3f867799a9a9b1514fb287c0bb340aba",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -2184,7 +2184,7 @@
             "target": 11
           }
         ],
-        "input_digest": "de04f27eee42ea242df6f4fb462e6d443ffc3783b3cc93a6f044aee252e672e9"
+        "input_digest": "a91653c859f345f5a13a8ddffa2d5b3e3f867799a9a9b1514fb287c0bb340aba"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -2196,7 +2196,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "5b993aea6bf85890d52541e138dc2d1dc0cc6dba747e80855bf921754943f47d",
+      "input_digest": "e392afebf80faeea1ba22cad90cfc6595b5d34bc549392970bcf72fef0eca45d",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -2296,7 +2296,7 @@
             "target": 11
           }
         ],
-        "input_digest": "5b993aea6bf85890d52541e138dc2d1dc0cc6dba747e80855bf921754943f47d"
+        "input_digest": "e392afebf80faeea1ba22cad90cfc6595b5d34bc549392970bcf72fef0eca45d"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -2308,7 +2308,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "d54c57cd57be810a1e59a982c89e92b1a225c37a848c41c3d778ac582b1d8ec3",
+      "input_digest": "7c173fc15b732f3b7a016ba9e148c412f9018aeb95c950bf6683c5e618063432",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -2340,7 +2340,7 @@
             "target": 11
           }
         ],
-        "input_digest": "d54c57cd57be810a1e59a982c89e92b1a225c37a848c41c3d778ac582b1d8ec3"
+        "input_digest": "7c173fc15b732f3b7a016ba9e148c412f9018aeb95c950bf6683c5e618063432"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -2352,7 +2352,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "c90f528c8966784d3b83883bf152b1e3a70ddb7cf3f6d98f97e455361b6910f7",
+      "input_digest": "b4e53b53ccdf0a10406f57020e20946245bbd55d573bad351c1e936f3ffbd694",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -2451,7 +2451,7 @@
             "target": 18
           }
         ],
-        "input_digest": "c90f528c8966784d3b83883bf152b1e3a70ddb7cf3f6d98f97e455361b6910f7"
+        "input_digest": "b4e53b53ccdf0a10406f57020e20946245bbd55d573bad351c1e936f3ffbd694"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -2463,7 +2463,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "19bd53abb244f9efe831ee298b717498eec6066c4d3e4bc16f1c8391e469d938",
+      "input_digest": "c76f5fad2461941e939caeed3b88c012fd7c1d4465a30f84c32f2559a8e8af90",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -2495,7 +2495,7 @@
             "target": 18
           }
         ],
-        "input_digest": "19bd53abb244f9efe831ee298b717498eec6066c4d3e4bc16f1c8391e469d938"
+        "input_digest": "c76f5fad2461941e939caeed3b88c012fd7c1d4465a30f84c32f2559a8e8af90"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -2507,7 +2507,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "4fcacb905203176e9207e9fa659799bda8de00b78f20499856104cb81a770891",
+      "input_digest": "b1db40cecdba92f386de227e6a6cbbf0b4e856d6638ac1e06b1ff1f44facddd4",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -2608,7 +2608,7 @@
             "target": 17
           }
         ],
-        "input_digest": "4fcacb905203176e9207e9fa659799bda8de00b78f20499856104cb81a770891"
+        "input_digest": "b1db40cecdba92f386de227e6a6cbbf0b4e856d6638ac1e06b1ff1f44facddd4"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -2620,7 +2620,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "ffbce1eb6e525b22b15546150816285255d83d6e1923dbd2e6d9e37634386177",
+      "input_digest": "92db15528b41d4fb36fb7201b1d2f2713f8161f9d9875c1e7284a2446a3d6f76",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -2653,7 +2653,7 @@
             "target": 17
           }
         ],
-        "input_digest": "ffbce1eb6e525b22b15546150816285255d83d6e1923dbd2e6d9e37634386177"
+        "input_digest": "92db15528b41d4fb36fb7201b1d2f2713f8161f9d9875c1e7284a2446a3d6f76"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -2665,7 +2665,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "53c7576028b1564a91a2c0f88293814949ea1ed668bd4df90d90aa923678a9c4",
+      "input_digest": "8ad28f718b146a28e97fa66834ae561b7b4a07c895e74350fd675fea8b57dd1f",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -2766,7 +2766,7 @@
             "target": 17
           }
         ],
-        "input_digest": "53c7576028b1564a91a2c0f88293814949ea1ed668bd4df90d90aa923678a9c4"
+        "input_digest": "8ad28f718b146a28e97fa66834ae561b7b4a07c895e74350fd675fea8b57dd1f"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -2778,7 +2778,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "b86951f37032b959fd7c850952bb6bcd9a3b100d34a4ad88d65cde2162dccd4f",
+      "input_digest": "eeb9e520ed4a56a95d50f6446cc54cb66cacb3da9ca87f884d55810e32ac124b",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -2812,7 +2812,7 @@
             "target": 17
           }
         ],
-        "input_digest": "b86951f37032b959fd7c850952bb6bcd9a3b100d34a4ad88d65cde2162dccd4f"
+        "input_digest": "eeb9e520ed4a56a95d50f6446cc54cb66cacb3da9ca87f884d55810e32ac124b"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -2824,7 +2824,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "b562f0c4f355fe2cf70b6d48af1e28e59faab308c052742f7835471702bd6121",
+      "input_digest": "46e93e5b992e3ab9a3bee575c2de9d7723b33722d2d1cdfd06db5607b1c8f934",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -2924,7 +2924,7 @@
             "target": 17
           }
         ],
-        "input_digest": "b562f0c4f355fe2cf70b6d48af1e28e59faab308c052742f7835471702bd6121"
+        "input_digest": "46e93e5b992e3ab9a3bee575c2de9d7723b33722d2d1cdfd06db5607b1c8f934"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -2936,7 +2936,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "e4662e19f7dee00d8539421f0fd49c6d82d61dd830a63e1577ef2ecffbef11c5",
+      "input_digest": "e8b3e04bc653d4409994d091dd731d44fe93e43b8ab0d2f86dcdf11055a738af",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -2969,7 +2969,7 @@
             "target": 17
           }
         ],
-        "input_digest": "e4662e19f7dee00d8539421f0fd49c6d82d61dd830a63e1577ef2ecffbef11c5"
+        "input_digest": "e8b3e04bc653d4409994d091dd731d44fe93e43b8ab0d2f86dcdf11055a738af"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -2981,7 +2981,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "1f8c7fd6bb7e217b8ae857f9358edf90eb5f2849545dace4f27394c3a1cdcee3",
+      "input_digest": "1b64aa78636ca5109832497abc4c929b49c86a3e26787e73d6de71feb17d3b9e",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -3083,7 +3083,7 @@
             "target": 10
           }
         ],
-        "input_digest": "1f8c7fd6bb7e217b8ae857f9358edf90eb5f2849545dace4f27394c3a1cdcee3"
+        "input_digest": "1b64aa78636ca5109832497abc4c929b49c86a3e26787e73d6de71feb17d3b9e"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -3095,7 +3095,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "b14e562827271fa01ee2db18617e3111dc159ea9b1d22ed219f32b6b2d93e076",
+      "input_digest": "0e48c045137f2911b651bedf5f61e95c57ade75bdfc5a5a850afb0a7c52316c3",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -3128,7 +3128,7 @@
             "target": 10
           }
         ],
-        "input_digest": "b14e562827271fa01ee2db18617e3111dc159ea9b1d22ed219f32b6b2d93e076"
+        "input_digest": "0e48c045137f2911b651bedf5f61e95c57ade75bdfc5a5a850afb0a7c52316c3"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -3140,7 +3140,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "322ba2b22455a3aadc3f2e0c3eba1afdd8bfc1384f9fc5b44467cc4a42b1cebc",
+      "input_digest": "dbbbb6fb9dd08f346d21d2c1c6954bee0538c681a382759e4bb32a65cb1826db",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "codex",
@@ -3240,7 +3240,7 @@
             "target": 12
           }
         ],
-        "input_digest": "322ba2b22455a3aadc3f2e0c3eba1afdd8bfc1384f9fc5b44467cc4a42b1cebc"
+        "input_digest": "dbbbb6fb9dd08f346d21d2c1c6954bee0538c681a382759e4bb32a65cb1826db"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -3252,7 +3252,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "834024f37c2a31e49f39d1f90a10d96debe875b14b2243066ad6056fefb52bb5",
+      "input_digest": "ae415d32d1f2f4966664585b583bab54bedf29a1fe9a6c8de1f6208a4aa04764",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "codex",
@@ -3289,7 +3289,7 @@
             "target": 12
           }
         ],
-        "input_digest": "834024f37c2a31e49f39d1f90a10d96debe875b14b2243066ad6056fefb52bb5"
+        "input_digest": "ae415d32d1f2f4966664585b583bab54bedf29a1fe9a6c8de1f6208a4aa04764"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -3301,7 +3301,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "80c91b442dd2dd94c695269ec8a378f0dcb9ccb09e03886d39411eaa86597d4a",
+      "input_digest": "b7e5b621bdeca0711aaf77d4661ba375d7252a167059d9594f1f6336fb01a566",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "codex",
@@ -3403,7 +3403,7 @@
             "target": 12
           }
         ],
-        "input_digest": "80c91b442dd2dd94c695269ec8a378f0dcb9ccb09e03886d39411eaa86597d4a"
+        "input_digest": "b7e5b621bdeca0711aaf77d4661ba375d7252a167059d9594f1f6336fb01a566"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -3415,7 +3415,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "4cb8e1f2e0b6b3e88cab07450128c766ee1a8bdc82c4fcc2a0df207b73fbde87",
+      "input_digest": "cb944627715e990c1edc3689c784ff60dde8bcbb70e27fff6972e145e6de4635",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "codex",
@@ -3448,7 +3448,7 @@
             "target": 12
           }
         ],
-        "input_digest": "4cb8e1f2e0b6b3e88cab07450128c766ee1a8bdc82c4fcc2a0df207b73fbde87"
+        "input_digest": "cb944627715e990c1edc3689c784ff60dde8bcbb70e27fff6972e145e6de4635"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -3460,7 +3460,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "31549ac6498cd00c666347820eb035648b14159dfa799a12f355396bccae1975",
+      "input_digest": "71df1d5516b4914c52a59e8521a21a63d9e6490d651eff61a9fcaddb3b96752e",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -3559,7 +3559,7 @@
             "target": 11
           }
         ],
-        "input_digest": "31549ac6498cd00c666347820eb035648b14159dfa799a12f355396bccae1975"
+        "input_digest": "71df1d5516b4914c52a59e8521a21a63d9e6490d651eff61a9fcaddb3b96752e"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -3571,7 +3571,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "e1640d1ead9ba9277f3eb478a0c9d60de9af4f2abe5973dc314bc2b46f25b764",
+      "input_digest": "b105760a2dedb7e888fe157187db5aac4cd34a797cd9bc318d2984926508865d",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -3603,7 +3603,7 @@
             "target": 11
           }
         ],
-        "input_digest": "e1640d1ead9ba9277f3eb478a0c9d60de9af4f2abe5973dc314bc2b46f25b764"
+        "input_digest": "b105760a2dedb7e888fe157187db5aac4cd34a797cd9bc318d2984926508865d"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -3615,7 +3615,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "ba8cf8528801fe623dc3b20470d5206578db0e1bf315ba0d81919f7250276dd5",
+      "input_digest": "2a1d0f943302eb29b1bdba78b1a6429eeb9aebbba019f03f1e149c7a5ae18526",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -3714,7 +3714,7 @@
             "target": 9
           }
         ],
-        "input_digest": "ba8cf8528801fe623dc3b20470d5206578db0e1bf315ba0d81919f7250276dd5"
+        "input_digest": "2a1d0f943302eb29b1bdba78b1a6429eeb9aebbba019f03f1e149c7a5ae18526"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -3726,7 +3726,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "dcf33bd452cac054b09e423dd6f0897bf494fe3c80dcc47d31cb4fe13a88d42e",
+      "input_digest": "5d4b596b269b471945c3319748cc54492abc3abf60556f9d1689252445d80a78",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -3758,7 +3758,7 @@
             "target": 1
           }
         ],
-        "input_digest": "dcf33bd452cac054b09e423dd6f0897bf494fe3c80dcc47d31cb4fe13a88d42e"
+        "input_digest": "5d4b596b269b471945c3319748cc54492abc3abf60556f9d1689252445d80a78"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -3770,7 +3770,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "eab1c07e544d6f33171d7f8d791145d3ea62c63dd9fbeeb431ef630f59f117fe",
+      "input_digest": "61bd52e8a5c7a43c91b06b859b505137b71d57fa795936ef5a959899146f1f61",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -3869,7 +3869,7 @@
             "target": 11
           }
         ],
-        "input_digest": "eab1c07e544d6f33171d7f8d791145d3ea62c63dd9fbeeb431ef630f59f117fe"
+        "input_digest": "61bd52e8a5c7a43c91b06b859b505137b71d57fa795936ef5a959899146f1f61"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -3881,7 +3881,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "1b70b94b500d93f49ed84b2844a8b2ddba073e8e47d03c7dc029cd7b5387f7da",
+      "input_digest": "39997ec5c1f78c83ae69213db8a53245410b794f36236b2025055441806d215f",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -3913,7 +3913,7 @@
             "target": 11
           }
         ],
-        "input_digest": "1b70b94b500d93f49ed84b2844a8b2ddba073e8e47d03c7dc029cd7b5387f7da"
+        "input_digest": "39997ec5c1f78c83ae69213db8a53245410b794f36236b2025055441806d215f"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -3925,7 +3925,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "be87a33b9c87414530d296373136b55c5fb7386db6ccfb80de078cc479e86e98",
+      "input_digest": "3bbd4173f867afef41a5d4e3a932e966394dded8a7df37d168a6e42c6d989cd9",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -4021,7 +4021,7 @@
             "target": 16
           }
         ],
-        "input_digest": "be87a33b9c87414530d296373136b55c5fb7386db6ccfb80de078cc479e86e98"
+        "input_digest": "3bbd4173f867afef41a5d4e3a932e966394dded8a7df37d168a6e42c6d989cd9"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -4033,7 +4033,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "fa74e6c99326f59a10a188e69de1a1239567becbd814758a1eb9ee99704d7c69",
+      "input_digest": "5bcdd1d06ba0d579d735ad9244e37e06ec7a498ad2926a428e514e7cc3f7628f",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -4064,7 +4064,7 @@
             "target": 16
           }
         ],
-        "input_digest": "fa74e6c99326f59a10a188e69de1a1239567becbd814758a1eb9ee99704d7c69"
+        "input_digest": "5bcdd1d06ba0d579d735ad9244e37e06ec7a498ad2926a428e514e7cc3f7628f"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -4076,7 +4076,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "d9da5367b20904d0cb3d921a32cbc6860e7d32d5a02859bed0d650e6adbeeb73",
+      "input_digest": "f61f1f14c895c7d8b95ae037fa20d39f11bbc7801aab1233fcd46b90093d5233",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -4175,7 +4175,7 @@
             "target": 17
           }
         ],
-        "input_digest": "d9da5367b20904d0cb3d921a32cbc6860e7d32d5a02859bed0d650e6adbeeb73"
+        "input_digest": "f61f1f14c895c7d8b95ae037fa20d39f11bbc7801aab1233fcd46b90093d5233"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -4187,7 +4187,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "aa322fceb5df8aff65fe90f0ae01731a81de63e73d27e9b5a72540a1e9f3bb58",
+      "input_digest": "dd894356927045d408d1137224932df92ab5a7437b19cae7fef682a336f8861d",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "Codex (offline client data and swap fixture review)",
@@ -4220,7 +4220,7 @@
             "target": 17
           }
         ],
-        "input_digest": "aa322fceb5df8aff65fe90f0ae01731a81de63e73d27e9b5a72540a1e9f3bb58"
+        "input_digest": "dd894356927045d408d1137224932df92ab5a7437b19cae7fef682a336f8861d"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -4232,7 +4232,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "58e1b5c75380f50474fca3973af4fac6b49a57fd6a1bb0825544bc6c64dd4883",
+      "input_digest": "2024b58fac117716184b516f61dab6f573b438531aaaeea36a6e22867fd6145e",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "codex",
@@ -4330,7 +4330,7 @@
             "target": 12
           }
         ],
-        "input_digest": "58e1b5c75380f50474fca3973af4fac6b49a57fd6a1bb0825544bc6c64dd4883"
+        "input_digest": "2024b58fac117716184b516f61dab6f573b438531aaaeea36a6e22867fd6145e"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     },
@@ -4342,7 +4342,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "a8ea5ad1ac93c69950141b16089e53dacb02b3970dffd2fb5180285bc98cc820",
+      "input_digest": "1559cf0ec925b5327e258c99cba659e007c626a5bbaf915c5eba27c377f2b5af",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
       "reviewed_at": "2026-11-24",
       "reviewer": "codex",
@@ -4397,7 +4397,7 @@
             "target": 16
           }
         ],
-        "input_digest": "a8ea5ad1ac93c69950141b16089e53dacb02b3970dffd2fb5180285bc98cc820"
+        "input_digest": "1559cf0ec925b5327e258c99cba659e007c626a5bbaf915c5eba27c377f2b5af"
       },
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
     }
@@ -5963,5 +5963,5 @@
       "spell": 13715
     }
   },
-  "version": "forever-character-scoring-1"
+  "version": "forever-character-scoring-2"
 }

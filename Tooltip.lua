@@ -332,6 +332,10 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
     end
     local snapshot = ui:GetOwnedSnapshot()
     local offerAssessments = offer and offer.assessments or {}
+    local state = tooltip.__bigBisListState
+    local previous = state and state.revision == addon.ForeverScoring.revision
+        and state.ownership == (ui.domainVersions and ui.domainVersions.ownership)
+        and state.prepared and state.prepared.statBlock
     local inventoryPending
     local function addSpec(spec)
         local context = rating:GetContext(player.class, spec.name, player.phase, player.level, snapshot)
@@ -344,25 +348,38 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
                     break
                 end
             end
+            local held, extraCopy
             if not assessment and (#offerAssessments == 0 or offer.kind ~= "quest") then
                 local result
                 if storageId and not snapshot.equippedOnly then
                     result = rating:GetStorageComparison(context, candidate, storageId, offer and offer.guid)
+                    if result then held = context.storageCopies[storageId] end
                 elseif equippedKey then
-                    local held = context.equipmentFacts[equippedKey]
+                    held = context.equipmentFacts[equippedKey]
                     if held and held.facts and rating:SameExactItemLink(candidate.entry.item_id, candidate.item_link, held.item_link) then
                         result = rating:GetHeldComparison(context, held)
-                    end
+                    else held = nil end
                 end
-                local extraCopy = EXTRA_COPY_GETTERS[getter]
+                extraCopy = EXTRA_COPY_GETTERS[getter]
                 if offer then extraCopy = not offer.owned end
                 assessment = { result = result or rating:CompareTooltipItem(context, candidate, false, nil, extraCopy,
                     { live = true, lookahead = true, quantity = offer and offer.quantity }) }
             end
             if assessment then
                 local view, summary, slot = tooltipLevelingView(addon, tooltip, tooltipData, context, candidate, assessment, spec, offer)
-                block.rows[#block.rows + 1] = { spec = spec.name, activeSpec = spec.role == "active", result = assessment.result, assessment = assessment,
-                    view = view, summary = summary, summarySlot = slot, item = candidate.facts, context = context }
+                local row = {spec = spec.name, activeSpec = spec.role == "active", result = assessment.result, assessment = assessment,
+                    view = view, summary = summary, summarySlot = slot, item = candidate.facts, context = context, advisory = assessment.advisory}
+                if not row.advisory and previous and previous.candidate == candidate and previous.offer == offer then
+                    for _, old in ipairs(previous.rows) do
+                        if old.context == context and old.result == row.result then row.advisory = old.advisory; break end
+                    end
+                end
+                if not row.advisory and not snapshot.equippedOnly and not (offer and offer.kind == "quest")
+                    and rating:CanCompareAdvisory(context) then
+                    row.projectionScope = { live = true, ownedCopy = held or offer and offer.owned and context.storageCopies[offer.sourceId],
+                        extraCopy = extraCopy or offer and not offer.owned, quantity = offer and offer.quantity }
+                end
+                block.rows[#block.rows + 1] = row
                 block.ownership = block.ownership or assessment.result.ownership
             end
         end
@@ -385,7 +402,7 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
     for id, request in pairs(ui.pendingItemLoads or {}) do
         if request.ownedMetadata then block.pending[id] = true end
     end
-    if #block.rows > 0 then return block end
+    if #block.rows > 0 then block.candidate, block.offer = candidate, offer; return block end
 end
 
 local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded, explanations)
@@ -410,20 +427,24 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
         local spec = row.class == selection.class and row.spec or row.class .. " " .. row.spec
         widgets:AddTooltipSpec(tooltip, row.class, row.spec, spec)
         if row.result then
-            widgets:AddPurposeRows(tooltip, row.result, row.view, expanded)
+            local advisory = row.advisory
+            if advisory and not expanded and row.context.level < 58 then
+                advisory = {}
+                for _, projection in ipairs(row.advisory) do
+                    if projection.id ~= "pre_raid" then advisory[#advisory + 1] = projection end
+                end
+            end
+            widgets:AddPurposeRows(tooltip, row.result, row.view, expanded, nil, advisory)
             if row.view and row.view.requirement then tooltip:AddLine(row.view.requirement, 0.76, 0.8, 0.86, false) end
             local choice = row.assessment or row
             if choice.bestChoice then tooltip:AddLine("Best reward", 0.86, 0.88, 0.91, false)
-            elseif choice.tiedChoice then tooltip:AddLine("Tied reward", 0.86, 0.88, 0.91, false) end
+            elseif choice.bestPurposes then
+                tooltip:AddLine("Best for " .. table.concat(choice.bestPurposes, ", "), 0.86, 0.88, 0.91, true)
+            end
             if row.result.forecast and row.result.forecast.level then
                 tooltip:AddLine("At level " .. row.result.forecast.level, 0.76, 0.8, 0.86, false)
             end
             if choice.guaranteed then tooltip:AddLine("Includes guaranteed reward", 0.76, 0.8, 0.86, false) end
-            if choice.bestPurposes and not choice.bestChoice and not choice.tiedChoice then
-                for _, purpose in ipairs(choice.bestPurposes) do
-                    tooltip:AddLine("Best reward: " .. purpose, 0.86, 0.88, 0.91, false)
-                end
-            end
             if expanded then
                 local placement = row.result.placement
                 if row.result.bis then tooltip:AddLine(placement.phase == "PR" and "Pre-Raid BiS" or "BiS", 1, 0.82, 0.32, false) end
@@ -437,7 +458,11 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
                 if row.view and row.view.compactRange and row.view.compactRange ~= row.view.compact then
                     tooltip:AddLine(row.view.compactRange:gsub("–", "-"), 0.76, 0.8, 0.86, false)
                 end
-                if rating:SwapExplanationPending(row.result) then explanations[#explanations + 1] = row end
+                local pending = rating:SwapExplanationPending(row.result)
+                for _, projection in ipairs(row.advisory or {}) do
+                    pending = pending or rating:SwapExplanationPending(projection.result)
+                end
+                if pending then explanations[#explanations + 1] = row end
                 if row.result.bank then tooltip:AddLine("Includes bank gear", 0.76, 0.8, 0.86, false) end
             end
         else tooltip:AddLine("Guide pick", 0.76, 0.8, 0.86, false) end
@@ -703,9 +728,7 @@ continueItemTooltip = function(self, tooltip, prepared)
         local rating = self.ForeverGearRating
         local finish = statBlock.finishSpecs
         local pending = #explanations > 0
-        local first = statBlock.rows[1]
-        local activeFirst = false
-        pending = pending or activeFirst
+        for _, row in ipairs(statBlock.rows) do pending = pending or row.projectionScope ~= nil end
         local function waitingForRanges()
             for _, row in ipairs(statBlock.rows) do
                 if row.summary and not row.summary.packed and not row.summary.slots[row.summarySlot] then return true end
@@ -715,23 +738,28 @@ continueItemTooltip = function(self, tooltip, prepared)
         if finish or pending then
             local revision = self.ForeverScoring.revision
             local ownership = self.UI.domainVersions and self.UI.domainVersions.ownership
+            local binding = state.owner and state.owner.__bigBisTooltipGeneration
             local function current()
-                return not self.UI.ownershipUpdating and tooltip.__bigBisListState == state and tooltip:IsShown() and self:GetTooltipPlayerContext() == live
+                return not self.UI.ownershipUpdating and tooltipStillMatches(tooltip, state) and self:GetTooltipPlayerContext() == live
+                    and (not state.owner or binding == state.owner.__bigBisTooltipGeneration)
                     and revision == self.ForeverScoring.revision
                     and ownership == (self.UI.domainVersions and self.UI.domainVersions.ownership)
                     and state.prepared == prepared
             end
             rating:QueueWork(0, function(checkpoint)
-                -- Resolve deferred evidence without rebuilding native content.
-                if activeFirst then rating:GetSwapExplanation(first.result) end
                 if finish then
                     finish(checkpoint)
                     statBlock.finishSpecs = nil
                 end
-                if showExpanded then
-                    for _, row in ipairs(statBlock.rows) do
-                        checkpoint()
+                for _, row in ipairs(statBlock.rows) do
+                    checkpoint()
+                    if row.projectionScope then
+                        row.advisory = rating:GetAdvisoryComparisons(row.context, statBlock.candidate, row.projectionScope) or {}
+                        row.projectionScope = nil
+                    end
+                    if showExpanded then
                         rating:GetSwapExplanation(row.result)
+                        for _, projection in ipairs(row.advisory or {}) do rating:GetSwapExplanation(projection.result) end
                     end
                 end
             end, current, function()

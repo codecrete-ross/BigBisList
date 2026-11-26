@@ -131,6 +131,9 @@ local function collectQuest(items)
     local questLog = read(info.questLog, "boolean") == true
     local questId = questLog and call(C_QuestLog and C_QuestLog.GetSelectedQuest) or call(GetQuestID)
     local getLink = questLog and GetQuestLogItemLink or GetQuestItemLink
+    local countChoices, countRewards = GetNumQuestChoices, GetNumQuestRewards
+    if questLog then countChoices, countRewards = GetNumQuestLogChoices, GetNumQuestLogRewards end
+    local choiceCount, rewardCount = read(call(countChoices), "number"), read(call(countRewards), "number")
     for _, row in ipairs(panel.RewardButtons or {}) do
         local kind = read(row.type, "string")
         if shown(row) and read(row.objectType, "string") == "item" and (kind == "choice" or kind == "reward") then
@@ -145,6 +148,7 @@ local function collectQuest(items)
             end
         end
     end
+    return {choice = choiceCount, reward = rewardCount}
 end
 
 local function collectVendor(items)
@@ -444,7 +448,9 @@ local function strongestGain(result, storage)
         local grade = upgradeStrength(action) or 0
         if not best or grade > strength then best, strength = action, grade end
     end
-    if result.purposes and #result.purposes > 0 then
+    if result.purpose and result.purpose.id == "damage" then
+        consider(result)
+    elseif result.purposes and #result.purposes > 0 then
         for _, purpose in ipairs(result.purposes) do
             if purpose.result.defenseWarning then return end
             consider(purpose.result)
@@ -472,6 +478,16 @@ local function appendComparisonSignature(signature, assessment)
         signature[#signature + 1] = table.concat({purpose.id, tostring(purpose.delta), purpose.relation, purpose.confidence,
             tostring(upgradeStrength(decision))}, "/")
         for _, item in ipairs(purpose.baseline) do signature[#signature + 1] = item.key .. "/" .. tostring(item.state) end
+    end
+    for _, projection in ipairs(assessment.advisory or {}) do
+        local projected = projection.result
+        signature[#signature + 1] = table.concat({projection.id, tostring(projected.status), tostring(projected.delta),
+            tostring(projected.conditional), projected.attackUncertainty or ""}, "/")
+        for _, purpose in ipairs(projected.purposes or {}) do
+            signature[#signature + 1] = table.concat({purpose.id, purpose.relation, tostring(purpose.delta), purpose.confidence}, "/")
+            for _, item in ipairs(purpose.baseline) do signature[#signature + 1] = item.key .. "/" .. tostring(item.state) end
+        end
+        for _, item in ipairs(projected.replacements or {}) do signature[#signature + 1] = item.key .. "/" .. tostring(item.state) end
     end
 end
 
@@ -509,10 +525,14 @@ local function assess(batch, entry, evaluation)
     if cached then return cached.assessment, cached.ready end
 
     local result = rating:CompareTooltipItem(context, candidate, false, nil, true,
-        { live = true, lookahead = true, quantity = entry.quantity })
+        { live = true, lookahead = true, quantity = entry.quantity, quest = quest })
     local ready = assessmentReady(result)
     local assessment = { spec = spec, result = result, guaranteed = evaluation.guaranteed,
         badgeAction = strongestGain(result) }
+    if entry.group == "choice" and evaluation.projectionContext then
+        assessment.advisory = rating:GetAdvisoryComparisons(evaluation.projectionContext, candidate,
+            {live = true, quest = true, extraCopy = true, quantity = entry.quantity, rewards = evaluation.rewards})
+    end
     if quest then
         local slot = result.slot or result.placement.item and result.placement.item.slot
         if context.leveling and slot and addon.IsConfirmedGearBiS then
@@ -579,36 +599,90 @@ local function rankStorage(batch, entry, checkpoint)
     return primary and exactMark(primary, entry), ready
 end
 
-local function rankRewards(batch, rewards, evaluation, rows, baselineReady, allowBest)
-    local bestGain, best = 0, {}
-    local assessments = {}
-    local allReady = baselineReady
+local function rewardEvidence(result)
+    if not result then return true end
+    if unresolved(result) or result.blocker or unresolved(result.placement) then return false, true end
+    if result.conditional or result.buildUnavailable or result.defenseWarning then return false, true end
+    local status = result.status or (result.placement and result.placement.status)
+    if status == "incompatible" or status == "blocked" or status == "level" or status == "out_of_scope" then return true end
+    if result.delta == nil and status ~= "best_owned" and status ~= "equipped" then return false, true end
+    return true, (result.delta or 0) > 0
+end
+
+local function rankRewards(batch, rewards, evaluation, rows, baselineReady, decision, checkpoint)
+    local contests, contestOrder = {}, {}
+    local ready, plausible = baselineReady, false
+    local function consider(assessment, result, projection, label, id)
+        local resolved, possible = rewardEvidence(result)
+        ready, plausible = ready and resolved, plausible or possible
+        if not resolved or not rating:ReliableGain(result) then return end
+        local meaningful = projection and rating:RoundedGain(result.delta) >= .1 or rating:IsMeaningfulOwnedUpgrade(result)
+        if not meaningful then return end
+        local key = (projection or "current") .. "/" .. id
+        local contest = contests[key]
+        if not contest then
+            contest = { label = label, current = projection == nil, gain = 0, winners = {} }
+            contests[key], contestOrder[#contestOrder + 1] = contest, contest
+        end
+        if result.delta - contest.gain > 0.000001 then contest.gain, contest.winners = result.delta, {} end
+        if math.abs(result.delta - contest.gain) <= 0.000001 then contest.winners[#contest.winners + 1] = assessment end
+    end
+    local function considerPurposes(assessment, result, projection, label)
+        if result.purposes and #result.purposes > 0 then
+            for _, purpose in ipairs(result.purposes) do
+                local comparison = projection or (purpose.id == "short_fight" and purpose.id or nil)
+                consider(assessment, purpose.result, comparison, label or purpose.label, purpose.id)
+            end
+        else
+            consider(assessment, result, projection, label or result.purpose and result.purpose.label or "Damage", "overall")
+        end
+    end
     for _, entry in ipairs(rewards) do
+        checkpoint()
         local assessment, resolved = assess(batch, entry, evaluation)
-        local quantityReady = entry.quantity and entry.quantity >= 1
-        allReady = allReady and resolved and quantityReady
+        local quantityReady = entry.quantity and entry.quantity >= 1 and entry.quantity % 1 == 0
+        ready = ready and resolved and quantityReady
         if assessment then
-            assessments[#assessments + 1] = assessment
+            assessment.entry = entry
             rows[entry.row][#rows[entry.row] + 1] = assessment
             if not baselineReady or not quantityReady then
                 assessment.result = setmetatable({ conditional = true }, { __index = assessment.result })
             elseif resolved then
-                local gain = assessment.badgeAction and rating:ReliableGain(assessment.result)
                 local _, futureLevel = rating:GetLevelingCue(assessment.result)
-                assessment.show = gain ~= nil or futureLevel ~= nil
-                if gain then
-                    if gain > bestGain then bestGain, best = gain, {} end
-                    if gain == bestGain then best[#best + 1] = assessment end
+                assessment.show = assessment.badgeAction ~= nil or futureLevel ~= nil
+            end
+            if decision and baselineReady and quantityReady then
+                local result, firstEquip = assessment.result, assessment.result.forecast
+                if firstEquip then
+                    considerPurposes(assessment, firstEquip, "equip/" .. firstEquip.level, "Level " .. firstEquip.level)
+                else
+                    considerPurposes(assessment, result)
+                end
+                for _, projection in ipairs(assessment.advisory or {}) do
+                    considerPurposes(assessment, projection.result, projection.id, projection.label)
                 end
             end
         end
     end
-    if allowBest and allReady then
-        if not rating:RankPurposeRewards(assessments) then
-            for _, mark in ipairs(best) do mark.bestChoice = #best == 1; mark.tiedChoice = #best > 1 end
+    if not decision then return end
+    decision.ready, decision.plausible = decision.ready and ready, decision.plausible or plausible
+    if not ready then return end
+    for _, contest in ipairs(contestOrder) do
+        local winner = #contest.winners == 1 and contest.winners[1]
+        if winner then
+            if decision.winner and decision.winner.entry ~= winner.entry then decision.conflict = true end
+            decision.winner = decision.winner or winner
+            if contest.current then decision.current = decision.current or winner end
+            winner.bestPurposes = winner.bestPurposes or {}
+            winner.wonLabels = winner.wonLabels or {}
+            if not winner.wonLabels[contest.label] then
+                winner.bestPurposes[#winner.bestPurposes + 1] = contest.label
+                winner.wonLabels[contest.label] = true
+            end
+        else
+            decision.conflict = true
         end
     end
-    return allReady
 end
 
 local function highestSellValue(batch, entries)
@@ -934,10 +1008,14 @@ local function refresh()
     end
     local settings = addon:GetAccountDB().profile.gearHighlights
     local items, storage, results, currentOffers = {}, {}, {}, {}
+    local questCounts
     for _, setting in ipairs(highlights.settings) do
         local kind = setting[1]
         local collect = collectors[kind]
-        if collect and settings[kind] ~= false then collect(items) end
+        if collect and settings[kind] ~= false then
+            local counts = collect(items)
+            if kind == "quest" then questCounts = counts end
+        end
     end
     collectStorage(storage, settings, checkpoint)
     if #items > 0 or #storage > 0 then
@@ -989,17 +1067,19 @@ local function refresh()
                 if mark then entry.assessments, results[entry.row] = mark.assessments, mark end
             end
         end
-        local guaranteed, fixedReady, selected = {}, true, false
+        local guaranteed, selected = {}, false
+        local fixedReady = not questCounts or not questCounts.reward or questCounts.reward == #rewards.reward
         for _, entry in ipairs(rewards.reward) do
             local candidate, ready = rewardItem(batch, entry)
-            if candidate and candidate.facts.level and entry.quantity and entry.quantity >= 1 then
+            if candidate and candidate.facts.level and entry.quantity and entry.quantity >= 1 and entry.quantity % 1 == 0 then
                 guaranteed[#guaranteed + 1] = { candidate = candidate, quantity = entry.quantity }
             elseif candidate or not ready then
                 fixedReady = false
             end
         end
         local rows = {}
-        local canSuggestSale = fixedReady and batch and #batch.contexts > 0 and not batch.missingContext
+        local decision = {ready = fixedReady and batch and #batch.contexts > 0 and not batch.missingContext
+            and (not questCounts or not questCounts.choice or questCounts.choice == #rewards.choice)}
         for _, kind in ipairs({ "reward", "choice" }) do
             table.sort(rewards[kind], function(a, b) return a.order < b.order end)
             for _, entry in ipairs(rewards[kind]) do
@@ -1009,28 +1089,28 @@ local function refresh()
         end
         if next(rows) then
             for _, evaluation in ipairs(batch.contexts) do
-                rankRewards(batch, rewards.reward, evaluation, rows, true, false)
+                rankRewards(batch, rewards.reward, evaluation, rows, true, nil, checkpoint)
                 local build = rating:WithCharacterBuild(evaluation.context, true)
                 local choice = { spec = evaluation.spec, context = rating:WithGuaranteedRewards(build, guaranteed),
-                    guaranteed = #guaranteed > 0 }
-                local choicesReady = rankRewards(batch, rewards.choice, choice, rows, fixedReady, #rewards.choice > 1)
-                canSuggestSale = canSuggestSale and choicesReady
+                    guaranteed = #guaranteed > 0, projectionContext = evaluation.context, rewards = guaranteed }
+                rankRewards(batch, rewards.choice, choice, rows, fixedReady, decision, checkpoint)
             end
+            local best = decision.ready and not decision.conflict and #rewards.choice > 1 and decision.current
             for _, kind in ipairs({ "reward", "choice" }) do
                 for _, entry in ipairs(rewards[kind]) do
                     entry.assessments = rows[entry.row]
-                    local primary, bestChoice
+                    local primary
                     local signature = {}
                     for _, assessment in ipairs(entry.assessments) do
-                        local result = assessment.result
-                        if assessment.show and (not primary
-                            or (rating:ReliableGain(result) and not rating:ReliableGain(primary.result))) then
+                        if assessment.show and (not primary or assessment.badgeAction and not primary.badgeAction) then
                             primary = assessment
                         end
-                        bestChoice = bestChoice or assessment.bestChoice
+                        assessment.bestChoice = best == assessment or nil
+                        if best or not decision.ready or #rewards.choice < 2 then assessment.bestPurposes = nil end
+                        assessment.wonLabels = nil
                         appendComparisonSignature(signature, assessment)
                         signature[#signature + 1] = table.concat({
-                            tostring(assessment.bestChoice), tostring(assessment.tiedChoice), table.concat(assessment.bestPurposes or {}, ","), tostring(assessment.futureBiS),
+                            tostring(assessment.bestChoice), table.concat(assessment.bestPurposes or {}, ","), tostring(assessment.futureBiS),
                             tostring(assessment.guaranteed), tostring(entry.turnIn)}, "\031")
                     end
                     entry.assessmentKey = table.concat(signature, "\030")
@@ -1038,14 +1118,13 @@ local function refresh()
                     if not previous or previous.assessmentKey ~= entry.assessmentKey then highlights.tooltipDirty = true end
                     if primary then
                         local mark = exactMark(primary, entry)
-                        mark.assessments, mark.bestChoice = entry.assessments, bestChoice
-                        mark.outline = kind == "choice" and #rewards.choice > 1 and not selected and bestChoice
+                        mark.assessments, mark.bestChoice = entry.assessments, best and best.entry == entry or nil
+                        mark.outline = not selected and mark.bestChoice
                         results[entry.row] = mark
-                        if kind == "choice" then canSuggestSale = false end
                     end
                 end
             end
-            if canSuggestSale and #rewards.choice > 1 then
+            if decision.ready and not decision.plausible and #rewards.choice > 1 then
                 local sale = highestSellValue(batch, rewards.choice)
                 if sale then sale.outline = not selected; results[sale.entry.row] = sale end
             end

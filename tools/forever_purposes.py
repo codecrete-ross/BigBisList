@@ -1,8 +1,8 @@
 """Compile explicit uses of the reviewed coefficients, without inventing new ratios.
 
-The projections are estimates, not combat simulations. In particular, a marginal
-boss benchmark is never transplanted into a leveling band. The original combined
-reference remains available for catalog placement and solo leveling context.
+The projections are estimates, not combat simulations. A marginal boss
+benchmark is never transplanted into a leveling band. DPS Guide ranks use
+the leveling Damage projection, and Solo retains the original leveling weights.
 """
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ from tools.project import dataset_json
 SURVIVAL = {"stamina", "armor", "bonus_armor", "defense", "dodge_percent", "parry_percent",
             "block_percent", "block_value", "hp5", "health", "proc_hps"}
 RECOVERY = {"mp5", "spirit", "intellect"}
+DEFENSIVE_RESISTANCES = {"arcane_resistance", "fire_resistance", "frost_resistance",
+                         "nature_resistance", "shadow_resistance", "holy_resistance"}
 HEALING = {"healing_power", "spell_power", "crit_percent", "haste_percent", "spell_crit_percent",
            "spell_haste_percent", "intellect", "mp5", "spirit", "proc_hps"}
 
@@ -58,6 +60,10 @@ def purpose_models(name: str, mode: str, bands: list, review: dict) -> list[dict
                 values.update(alternatives[0])
             if kind in {"damage", "short_fight"}:
                 values = {key: 0 if key in SURVIVAL else value for key, value in values.items()}
+                if mode == "leveling":
+                    # The leveling Intellect coefficient is a flat mana budget.
+                    # The scorer still applies talent conversions to damage stats.
+                    values.update(dict.fromkeys(RECOVERY | DEFENSIVE_RESISTANCES | {"healing_power"}, 0))
             elif kind in {"sustained", "throughput"}:
                 values = {key: value if key in HEALING else 0 for key, value in values.items()}
             if low < 10 and name == "Druid/Feral tank":
@@ -67,17 +73,22 @@ def purpose_models(name: str, mode: str, bands: list, review: dict) -> list[dict
             weights.append([low, high, values])
         if not weights:
             continue
+        dungeon = mode == "leveling" and (role == "tank" or kind == "damage")
         result.append({**definition, "weights": weights, "version": policy["version"],
                        "confidence": "estimate", "source": record["priority_url"],
-                       "scope": "dungeon" if mode == "leveling" and role == "tank" else mode,
+                       "scope": "dungeon" if dungeon else mode,
                        "qualification": record["qualification"]})
+        if kind == "damage" and mode == "pre_raid":
+            result[-1]["label"] = "Pre-Raid"
         if mode == "pre_raid" and record.get("defense_reference"):
             result[-1]["defense_reference"] = record["defense_reference"]
-        if mode == "leveling" and role == "tank":
+        if dungeon:
             result[-1]["enemy_level_delta"] = 2
             result[-1]["expertise_curve"] = [[6, 1]]
         if kind == "threat":
             result[-1]["shield_block"] = False
             if name == "Paladin/Protection" or (name == "Warrior/Protection" and mode == "leveling"):
                 result[-1]["block_threat_unmodeled"] = True
+            if mode == "leveling":
+                result[-1]["unpriced_crit"] = True
     return result

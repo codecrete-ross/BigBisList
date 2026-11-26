@@ -56,9 +56,9 @@ for _,expanded in ipairs({false,true}) do
     for i=1,4 do
         showNative(GameTooltip,"item:"..(900100+i));H.settle()
         local section=GameTooltip.__bigBisSection
-        check(section.groups[1],"Survival",colors[i])
+        check(section.groups[1],"Survivability",colors[i])
         check(section.groups[2],"Threat",colors[5-i])
-        includes(GameTooltip,"Survival upgrade")
+        includes(GameTooltip,"Survivability upgrade")
         assert(GameTooltip.lines[1]=="Native name")
     end
 end
@@ -70,7 +70,7 @@ showNative(GameTooltip,"item:900104");H.settle()
 local group=GameTooltip.__bigBisSection.groups[1]
 local c=group.accent.colorTexture
 assert(c[1]==.65 and c[2]==.68 and c[3]==.72,"Unverified builds must stay gray")
-includes(GameTooltip,"Survival possible upgrade")
+includes(GameTooltip,"Survivability possible upgrade")
 includes(GameTooltip,"Client model unverified")
 ''')
 
@@ -116,14 +116,14 @@ addon:RefreshTooltipPlayerContext()
 addon.AcquisitionHighlights:Initialize()
 showNative(GameTooltip, sabatons, "GetBagItem", {0, 1})
 H.settle()
-includes(GameTooltip, "Survival upgrade")
-includes(GameTooltip, "Beats Revenant Boots of the Defender")
+includes(GameTooltip, "Survivability upgrade")
+excludes(GameTooltip, "Revenant Boots of the Defender")
 excludes(GameTooltip, "Client model unverified")
 local badge = assert(owner:GetChildren(), "Real bag slot lost its recommendation badge")
 assert(badge:IsVisible() and badge.background.colorTexture[4] == 1)
 local accent = GameTooltip.__bigBisSection.groups[1].accent.colorTexture
 assert(accent[1] == 0 and math.abs(accent[2] - 112/255) < .001
-    and math.abs(accent[3] - 221/255) < .001 and accent[4] == 1, "Expected a blue Survival upgrade")
+    and math.abs(accent[3] - 221/255) < .001 and accent[4] == 1, "Expected a blue Survivability upgrade")
 for channel = 1, 3 do
     assert(math.abs(accent[channel] - badge.background.colorTexture[channel]) < .001,
         "71139 bag badge and matching purpose have different tiers")
@@ -193,8 +193,8 @@ for _, row in ipairs(section.rows) do
         assert(path=="Fonts\\CustomBody.ttf" and size==16 and flags=="OUTLINE","Advice ignored the native body font")
     end
 end
-includes(GameTooltip,"Damage upgrade\n    Beats Blood Ritual Ring")
-excludes(GameTooltip,"Damage:"); excludes(GameTooltip,"Beats:")
+includes(GameTooltip,"Damage upgrade")
+excludes(GameTooltip,"Blood Ritual Ring")
 includes(GameTooltip,"Alt for details")
 ''')
 
@@ -277,7 +277,7 @@ widgets:AddPurposeRows(out,{purposes={
  {id="survival",relation="upgrade",result={delta=7,roleDelta=7,roleDisplaced=4,placement={tier={quality=2}}}},
  {id="threat",relation="downgrade",result={delta=-2,replacements={{name="Threat ring"}}}},
  {id="damage",relation="tie",result={delta=0,placement={tier={quality=5}}}},
- {id="sustain",relation="upgrade",confidence="conditional",result={delta=5,conditional=true,placement={tier={quality=5}}}},
+ {id="sustained",relation="upgrade",confidence="conditional",result={delta=5,conditional=true,placement={tier={quality=5}}}},
  {id="throughput",relation="downgrade",confidence="conditional",result={delta=-1,conditional=true}},
 }})
 tip:SetOwner(owner); tip:AddLine("Native item"); tip:Show()
@@ -294,8 +294,8 @@ rgb(groups[2],.92,.66,.63)
 rgb(groups[3],1,.80,.38)
 rgb(groups[4],.65,.68,.72)
 rgb(groups[5],.65,.68,.72)
-includes(tip,"Threat downgrade\n    Loses to Threat ring")
-excludes(tip,"Below"); excludes(tip,"Loses to:")
+includes(tip,"Threat downgrade")
+excludes(tip,"Threat ring")
 for _,row in ipairs(tip.__bigBisSection.rows) do
  if row:IsShown() and row:GetText():find("Survival",1,true) then
   assert(not row:GetText():find("|cff",1,true),"The verdict still carries ranking colors instead of the background")
@@ -316,7 +316,7 @@ local initial=presentation("Protection")
 widgets:SetTooltipSection(tip,initial.lines,initial:Signature(),false,"embedded")
 tip:AddLine("Other addon footer"); tip:Show()
 local top,left=tip:GetTop(),tip:GetLeft()
-local changed=presentation("Protection\nSurvival upgrade\nBeats an item")
+local changed=presentation("Protection\nSurvivability upgrade\nBeats an item")
 widgets:QueueTooltipSection(tip,changed.lines,changed:Signature(),false,"embedded",function() return true end)
 H.now=H.now+.1; H.tick()
 excludes(tip,"Beats an item")
@@ -392,14 +392,14 @@ widgets:AddTooltipSpec(out,"Paladin","Protection")
 widgets:AddPurposeRows(out,{status="upgrade",delta=2,replacements={
  {name="Green ring",item_link="|cnIQ2:|Hitem:1|h[Green ring]|h|r"},
  {name="Purple ring",item_link="|cffa335ee|Hitem:2|h[Purple ring]|h|r"},
-}})
+}}, nil, true)
 tip:SetOwner(owner);tip:AddLine("Native item");tip:Show()
-widgets:SetTooltipSection(tip,out.lines,out:Signature(),false,"first")
+widgets:SetTooltipSection(tip,out.lines,out:Signature(),true,"first")
 local section=tip.__bigBisSection
 assert(section.rows[1].icon:IsShown() and section.rows[1].icon:GetTexture()==10101)
 assert(section.rows[1].textColor[2]==.5)
-assert(section.rows[3]:GetText()=="Beats |cnIQ2:Green ring|r")
-assert(section.rows[4]:GetText()=="Beats |cffa335eePurple ring|r")
+assert(section.rows[4]:GetText()=="|cnIQ2:Green ring|r")
+assert(section.rows[5]:GetText()=="|cffa335eePurple ring|r")
 local plain=widgets:TooltipPresentation();plain:AddLine("Stats unavailable")
 widgets:SetTooltipSection(tip,plain.lines,plain:Signature(),false,"second")
 assert(not section.rows[1].icon:IsShown() and not section.rows[2]:IsShown())

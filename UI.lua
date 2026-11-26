@@ -5463,6 +5463,62 @@ function UI:GetLevelingGearView(data, mode, nativeRequirement, referenceOnly, in
     return view, summary, record, placement
 end
 
+function UI:QueueGearAdvisory(data, mode, swap, expanded, isCurrent, onReady)
+    local rating = BigBiSList.ForeverGearRating
+    local compared = swap and (swap.forecast or swap)
+    local trace = compared and compared.comparisonTrace
+    local player = trace and trace.context and BigBiSList:GetTooltipPlayerContext()
+    if not player or trace.context.class ~= player.class or not data or not data.item_id then return end
+    if not rating:CanCompareAdvisory(trace.context) and not (player.level == 60 and trace.context.purpose) then return end
+    local revision = BigBiSList.ForeverScoring.revision
+    local inventory = self.domainVersions and self.domainVersions.ownership
+    local cached = data.gearAdvisory
+    if not cached or cached.swap ~= swap or cached.mode ~= mode or cached.player ~= player
+        or cached.revision ~= revision or cached.inventory ~= inventory then cached = nil end
+    local prior = cached and cached.advisory
+    local pending = not cached
+    if expanded then
+        for _, projection in ipairs(prior or {}) do pending = pending or rating:SwapExplanationPending(projection.result) end
+    end
+    if not pending then return prior end
+    local owned = self.currentOwned or trace.context.owned
+    if not owned or owned.equippedOnly then return end
+    local function current()
+        return isCurrent() and revision == BigBiSList.ForeverScoring.revision and not self.ownershipUpdating
+            and inventory == (self.domainVersions and self.domainVersions.ownership) and player == BigBiSList:GetTooltipPlayerContext()
+    end
+    rating:QueueWork(0, function()
+        local advisory = prior
+        if not advisory then
+            local context = rating:GetContext(player.class, trace.context.spec, player.phase, player.level, owned)
+            if context and rating:CanCompareAdvisory(context) then
+                local piece = compared.definition and trace.after and trace.after[compared.definition.key]
+                local facts = piece and piece.facts
+                local item = facts and facts.id == data.item_id and facts or data.stat_rank and data.stat_rank.item
+                local link = data.item_link or item and (item.variant_link or not item.roll_group and "item:" .. item.id)
+                local candidate = item and link and {facts = item, item_link = link, key = item.key, entry = {item_id = item.id}}
+                local held = mode == "gear" and context.equipmentFacts[data.slotKey]
+                if held and not rating:SameExactItemLink(data.item_id, link, held.item_link) then held = nil end
+                local worn = mode == "comparison" and trace.reference == "equipped"
+                advisory = rating:GetAdvisoryComparisons(context, candidate, {
+                    live = true, ownedCopy = held, extraCopy = not compared.ownership,
+                    worn = worn, wornGear = worn and trace.before, slot = compared.slot,
+                    physical = worn and compared.definition and compared.definition.key,
+                })
+            end
+        end
+        if expanded then
+            for _, projection in ipairs(advisory or {}) do rating:GetSwapExplanation(projection.result) end
+        end
+        return advisory or {}
+    end, current, function(advisory)
+        if not current() then return end
+        data.gearAdvisory = {swap = swap, mode = mode, player = player, revision = revision, inventory = inventory, advisory = advisory}
+        if #advisory > 0 then onReady() end
+    end)
+    return prior
+end
+
 function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, background)
     local nativeState = tooltip.__bigBisListState
     if nativeRequirement and nativeState and nativeState.stats and data and nativeState.itemId == data.item_id then return true end
@@ -5483,12 +5539,15 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, backg
         self:AddLevelingGearTooltip(nativeTooltip, owner and owner.detailData or data, mode, nativeRequirement, not immediate)
     end
     nativeTooltip.__bigBisGearAdvice = token
+    local function current()
+        return nativeTooltip.__bigBisGearAdvice == token and widgets:IsTooltipAdviceCurrent(nativeTooltip, token)
+    end
     tooltip = widgets:TooltipPresentation()
     local function publish()
         local identity = tostring(owner) .. "/" .. tostring(data and (data.item_link or data.item_id)) .. "/" .. tostring(token.generation)
         if background then
             widgets:QueueTooltipSection(nativeTooltip, tooltip.lines, tooltip:Signature(), not not expanded, identity,
-                function() return nativeTooltip.__bigBisGearAdvice == token and widgets:IsTooltipAdviceCurrent(nativeTooltip, token) end)
+                current)
         else widgets:SetTooltipSection(nativeTooltip, tooltip.lines, tooltip:Signature(), not not expanded, identity) end
     end
     tooltip:AddLine("Big BiS List", 1, .82, .28, false)
@@ -5496,12 +5555,15 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, backg
     if view.updating then tooltip:AddLine("Updating", 0.83, 0.85, 0.88, false); publish(); return true end
     if mode == "comparison" and view.swap and view.swap.status == "equipped" then
         tooltip:AddLine("Selected comparison", 0.83, 0.85, 0.88, false)
-    else widgets:AddPurposeRows(tooltip, view.swap, view, expanded, mode == "comparison") end
+    else
+        local advisory = self:QueueGearAdvisory(data, mode, view.swap, expanded, current, function()
+            widgets:RefreshTooltipSection(nativeTooltip)
+        end)
+        widgets:AddPurposeRows(tooltip, view.swap, view, expanded, mode == "comparison", advisory)
+    end
     if expanded then
         if rating:SwapExplanationPending(view.swap) then
-            rating:QueueSwapExplanation(view.swap, 0, function()
-                return nativeTooltip.__bigBisGearAdvice == token and widgets:IsTooltipAdviceCurrent(nativeTooltip, token)
-            end, function()
+            rating:QueueSwapExplanation(view.swap, 0, current, function()
                 widgets:RefreshTooltipSection(nativeTooltip)
             end)
         end
@@ -5531,12 +5593,8 @@ function UI:GearRowText(view, data, width)
     local widgets = BigBiSList.Widgets
     local swap = view.swap and (view.swap.forecast or view.swap)
     if not swap then return view.today end
-    local rows = widgets:PurposeRows(swap, view)
-    local chosen = rows[1]
-    for _, row in ipairs(rows) do
-        if row.verdict == "Upgrade" or row.verdict == "Possible upgrade" then chosen = row; break end
-    end
-    return chosen.purpose .. " " .. chosen.verdict:lower()
+    local _, _, primary = widgets:PurposeRows(swap, view)
+    return widgets:FitGearVerdict(primary, width)
 end
 
 function UI:UpdateRowOwnership(row, data, state)
@@ -8310,6 +8368,7 @@ function UI:PrepareGearAdvice(selection, phase, level, owned, progress)
             row.stat_rank, row.gearSwap, row.gearRated = placement, swap, true
             if liveContext and (not swap or swap.status ~= "best_owned" or swap.purposes) and row.overlayKind ~= "unknown" then
                 action = service:GetOwnedGearAction(liveContext, row.slotKey, row.dataSlots)
+                if action and action.purpose and action.purpose.id == "short_fight" then action = nil end
             end
             row.gearAction = action
         end
@@ -9552,6 +9611,18 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     local detailContext = self:GetItemContext()
     local contextPhase = self.slotComparison and detailContext.phase or self:GetEffectivePhaseKey()
     local selectedReference = detailMode == "comparison" and self.slotComparison and self.slotComparison.reference
+    local rating, widgets = BigBiSList.ForeverGearRating, BigBiSList.Widgets
+    local whySwap = gearSlot and detailData.gearSwap or swap
+    local function matchesSelection()
+        local reference = detailMode == "comparison" and self.slotComparison and self.slotComparison.reference
+        return self.selectedItemData == detailData and self.selectedItemId == itemId and self.selectedItemMode == detailMode
+            and reference == selectedReference and self:IsInspectorVisible()
+    end
+    local function refreshEvidence()
+        self.detailsRenderSignature = nil
+        self:RefreshDetails(itemId, detailData, detailMode)
+    end
+    local advisory = whySwap and self:QueueGearAdvisory(detailData, detailMode, whySwap, true, matchesSelection, refreshEvidence)
     local signature = table.concat({
         tostring(itemId or "none"),
         tostring(detailMode or ""),
@@ -9561,7 +9632,7 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         tostring(math.floor((detailsWidth or 0) + 0.5)),
         summary and tostring(summary.revision) or "",
         stronger and tostring(stronger.level) or "",
-        tostring(swap), tostring(selectedReference), tostring(rated),
+        tostring(swap), tostring(selectedReference), tostring(rated), tostring(advisory),
         gearSlot and tostring(detailData.gearRated) or "", gearSlot and (detailData.gearNextStep or "") or "",
     }, ":")
     if self.detailsRenderSignature == signature then
@@ -9569,7 +9640,6 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         self.pendingDetailsRequest = nil
         return
     end
-    local rating, widgets = BigBiSList.ForeverGearRating, BigBiSList.Widgets
     if swap and rating:SwapExplanationPending(swap, calculationOpen) then
         local request = self.detailsExplanationRequest
         if not request or (request.job and request.job.state == "cancelled") or request.swap ~= swap
@@ -9577,17 +9647,8 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
             or request.reference ~= selectedReference then
             request = {swap = swap, data = detailData, calculation = calculationOpen, reference = selectedReference}
             self.detailsExplanationRequest = request
-            local function matchesSelection()
-                local reference = detailMode == "comparison" and self.slotComparison and self.slotComparison.reference
-                return self.selectedItemData == detailData
-                    and self.selectedItemId == itemId and self.selectedItemMode == detailMode
-                    and reference == selectedReference and self:IsInspectorVisible()
-            end
             local function current() return self.detailsExplanationRequest == request and matchesSelection() end
-            request.job = rating:QueueSwapExplanation(swap, 0, current, function()
-                self.detailsRenderSignature = nil
-                self:RefreshDetails(itemId, detailData, detailMode)
-            end, calculationOpen)
+            request.job = rating:QueueSwapExplanation(swap, 0, current, refreshEvidence, calculationOpen)
             if request.job then
                 request.job.onFinished = function(job)
                     if job.state ~= "failed" or not matchesSelection() then return end
@@ -9760,9 +9821,15 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     end
     if gearView then
         local why = {}
-        local purposes, qualification = widgets:PurposeRows(gearSlot and detailData.gearSwap or gearView.swap, gearView)
+        local purposes, qualification = widgets:PurposeRows(whySwap, gearView, advisory, true)
         for _, purpose in ipairs(purposes) do
             why[#why + 1] = purpose.purpose .. " " .. purpose.verdict:lower()
+            local chosen = purpose.result
+            if chosen.delta ~= nil then
+                local selected = selectedReference and purpose.projection ~= "pre_raid"
+                for _, line in ipairs(widgets:SwapExplanationLines(chosen, selected, true, purpose.baseline) or {}) do appendText(why, line) end
+            end
+            appendText(why, purpose.qualification)
         end
         appendText(why, qualification)
         if gearSlot then

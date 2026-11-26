@@ -148,26 +148,54 @@ class ForeverTooltipTests(unittest.TestCase):
         )
         self.assertEqual(process.returncode, 0, process.stderr or process.stdout)
 
-    def test_compact_comparison_names_the_displaced_ring_without_wide_columns(self):
+    def test_alt_names_the_displaced_ring_without_wide_columns(self):
         self.lua_run(r'''
 addon:GetAccountDB().profile.tooltips.compact = true
 H.equipped[11], H.equipped[12] = 900001, 900002
 addon:RefreshTooltipPlayerContext()
 showNative(GameTooltip, "item:900003"); H.settle()
-includes(GameTooltip, "  Damage upgrade\n    Beats Blood Ritual Ring")
-excludes(GameTooltip, "Beats Stronger ring")
+includes(GameTooltip, "  Damage upgrade")
+excludes(GameTooltip, "Blood Ritual Ring")
 excludes(GameTooltip, "points")
+H.modifiers.alt = true
+showNative(GameTooltip, "item:900003"); H.settle()
+includes(GameTooltip, "Blood Ritual Ring")
+excludes(GameTooltip, "Stronger ring")
 ''')
 
-    def test_compact_two_hand_swap_names_both_displaced_items(self):
+    def test_alt_names_both_displaced_weapons(self):
         self.lua_run(r'''
 addon:GetAccountDB().profile.tooltips.compact = true
 rows["900009"][5].stamina = 20
 H.equipped[16],H.equipped[17] = 900007,900008
 addon:RefreshTooltipPlayerContext()
 showNative(GameTooltip,"item:900009"); H.settle()
-includes(GameTooltip,"Damage upgrade\n    Beats Worn sword\n    Beats Worn off hand")
+includes(GameTooltip,"Damage upgrade")
+excludes(GameTooltip,"Worn sword")
 excludes(GameTooltip,"points")
+H.modifiers.alt = true
+showNative(GameTooltip,"item:900009"); H.settle()
+includes(GameTooltip,"Worn sword\n    Worn off hand")
+''')
+
+    def test_native_percentages_take_precedence_over_raw_rating(self):
+        self.lua_run(r'''
+C_Item = {
+    GetItemInfo = function() return "Exact ring", nil, nil, nil, 30 end,
+    GetItemInfoInstant = function() return nil,nil,nil,"INVTYPE_FINGER",nil,4,0 end,
+    GetItemStats = function()
+        return {ITEM_MOD_CRIT_RATING_SHORT=14, ITEM_MOD_HIT_RANGED_RATING_SHORT=10,
+            ITEM_MOD_HIT_SPELL_RATING_SHORT=20}
+    end,
+}
+C_TooltipInfo = {GetHyperlink = function()
+    return {lines={{leftText="Equip: Improves your chance to get a critical strike by 1.25%."},
+        {leftText="Equip: Increases your chance to hit with ranged attacks by 1.5%."}}}
+end}
+local exact = assert(rating:ReadNative(999991, "999991", "item:999991"))
+assert(exact.stats.crit_percent == 1.25 and not exact.stats.crit_rating)
+assert(exact.stats.ranged_hit_percent == 1.5 and not exact.stats.ranged_hit_rating)
+assert(exact.stats.spell_hit_percent == 2, "The unrelated spell channel lost its rating fallback")
 ''')
 
     def test_recommendation_section_coalesces_changes_and_ignores_duplicate_notifications(self):
@@ -388,6 +416,126 @@ assert(tip.__bigBisListState.itemId == 900004)
 includes(tip, "Retribution"); oneSection(tip)
 ''')
 
+    def test_retribution_ring_advice_at_58_59_and_60(self):
+        self.lua_run(r'''
+local combat = addon.ForeverScoring
+local magni = assert(rating:GetTooltipItem(12548, "item:12548"))
+local signet = assert(rating:GetTooltipItem(20505, "item:20505"))
+detected = "Retribution"
+UnitRace = function() return "Human", "Human", 1 end
+H.equipped[11], H.equipped[12] = 12548, 17713
+local function byId(advisory, id)
+    for _, projection in ipairs(advisory) do
+        if projection.id == id then return projection.result end
+    end
+end
+local function close(points, expected)
+    assert(math.abs(points - expected) < .001, tostring(points) .. " vs " .. expected)
+end
+for _, useTalents in ipairs({false, true}) do
+    if useTalents then H.usePaladinReferenceTalents("Retribution") end
+    for _, current in ipairs({58, 59, 60}) do
+        level = current
+        combat:Invalidate()
+        addon:RefreshTooltipPlayerContext()
+        local phase = current < 60 and "LEVELING" or "PR"
+        local owned = {equippedSlots = {Finger0 = {item_id=12548, item_link="item:12548"},
+            Finger1 = {item_id=17713, item_link="item:17713"}}, gearStatLinks = {}}
+        local context = assert(rating:GetContext("Paladin", detected, phase, current, owned))
+        local active = rating:WithCharacterBuild(context, useTalents)
+        if useTalents then assert(active.activeBuild, "verified Ret talents were not acquired") end
+        local projected = rating:GetAdvisoryContexts(context, useTalents, nil, current < 60)
+        local solo = assert(projected.solo)
+        assert(solo.level == current and solo.referenceScenario.enemy_level_delta == 0)
+        local primary = rating:GetPurposeContexts(active)[1]
+        assert(primary.purpose.label == (current < 60 and "Damage" or "Pre-Raid"))
+        local function points(view, candidate)
+            local build = view.activeBuild
+            return combat.ScoreLoadout({[11]=combat:ReferenceItem(candidate.facts, candidate.facts.stats)}, view.weights,
+                build and build.profile.operations or {}, build and build.ranks or {},
+                view.referenceScenario, view.raceId, view.level)
+        end
+        local function advantage(view) return points(view, magni) - points(view, signet) end
+        local difference = advantage(primary)
+        if current < 60 then
+            assert(primary.referenceScenario.enemy_level_delta == 2)
+            close(primary.weights.intellect, 0)
+            if useTalents then
+                assert(difference < 3.1 and difference > 0, "Champion of the Light lost its offensive conversion")
+            else
+                close(difference, 3.1)
+                close(rating:GetUnfilteredReferenceEntry(context, magni.facts, "Ring").score
+                    - rating:GetUnfilteredReferenceEntry(context, signet.facts, "Ring").score, 3.1)
+            end
+            assert(advantage(rating:GetPurposeContexts(projected.pr)[1]) > 0)
+        else assert(difference > 0) end
+        if not useTalents then assert(advantage(solo) < 0 and advantage(solo) > -1) end
+        local holy = assert(rating:GetContext("Paladin", "Holy", phase, current, owned))
+        assert(advantage(rating:GetPurposeContexts(holy)[1]) < 0, "Signet lost its Holy value")
+        local results = rating:GetAdvisoryComparisons(context, signet, {live=useTalents, extraCopy=true})
+        assert(byId(results, "solo"))
+        assert((byId(results, "pre_raid") ~= nil) == (current < 60))
+    end
+end
+level = 58
+combat:Invalidate()
+local owned = {equippedSlots = {Finger0 = {item_id=12548, item_link="item:12548"}}}
+local prot = assert(rating:GetContext("Paladin", "Protection", "LEVELING", level, owned))
+local compared = rating:CompareTooltipItem(prot, signet, true, nil, true, { physical="Finger0", quest=true })
+assert(compared.purposes[2].result.attackUncertainty == "Threat crit unmodeled")
+local ret = assert(rating:GetContext("Paladin", detected, "LEVELING", level, owned))
+local typed = {facts = {}, item_link = magni.item_link, entry = magni.entry, key = magni.key}
+for field, value in pairs(magni.facts) do typed.facts[field] = value end
+typed.facts.stats = {crit_percent=1, ranged_hit_percent=1, stamina=8, strength=7}
+local swap = rating:CompareTooltipItem(ret, typed, true, nil, true, { physical="Finger0", quest=true })
+assert(swap.conditional and swap.attackUncertainty == "Ranged hit unmodeled")
+assert(#H.errors == 0, table.concat(H.errors, "\n"))
+''', full_catalog=True)
+
+    def test_level_60_projection_reuses_the_hover_and_rejects_a_recycled_binding(self):
+        self.lua_run(r'''
+level = 58
+local widgets = addon.Widgets
+addon:GetAccountDB().profile.tooltips.compact = true
+H.equipped[11], H.equipped[12] = 900001, 900002
+addon:RefreshTooltipPlayerContext()
+local compare, deferred = rating.GetAdvisoryComparisons
+function rating:GetAdvisoryComparisons(context, candidate, scope)
+    assert(coroutine.running(), "preview ran in the native tooltip call")
+    if candidate.entry.item_id ~= 900003 then return compare(self, context, candidate, scope) end
+    deferred = true
+    coroutine.yield()
+    return {{id="pre_raid", label="Pre-Raid at 60 (est.)", result={delta=-4,
+        replacements={{name="Banked ring",state="bank"}}}}}
+end
+local tip = GameTooltip
+tip:SetSize(240, 150)
+tip:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 350, -150)
+showNative(tip, "item:900003")
+includes(tip, "Damage upgrade"); excludes(tip, "Pre-Raid at 60")
+local left, top = tip:GetLeft(), tip:GetTop()
+for _=1,12 do H.tick(); if deferred then break end end
+assert(deferred)
+showNative(tip, "item:900013")
+H.settle()
+excludes(tip, "Banked ring"); excludes(tip, "Pre-Raid at 60")
+
+showNative(tip, "item:900003"); H.settle()
+includes(tip, "Damage upgrade"); includes(tip, "Pre-Raid at 60 (est.) downgrade")
+excludes(tip, "Banked ring")
+assert(tip:GetLeft() == left and tip:GetTop() == top and not tip.rebuilds)
+assert(table.concat({tip.lines[1],tip.lines[2],tip.lines[3]}, "|") == "Native name|Native enchant|Native source")
+H.modifiers.alt = true
+local frame = addon.tooltipModifierFrame
+frame:GetScript("OnEvent")(frame, "MODIFIER_STATE_CHANGED", "LALT", 1)
+H.settle()
+includes(tip, "Banked ring"); includes(tip, "-4 points")
+
+local result={purpose={id="survival"},delta=1,roleDelta=1,roleDisplaced=12}
+local _,_,row=widgets:PurposeRows(result)
+assert(widgets:FitGearVerdict(row, 60)=="Upgrade")
+''')
+
     def test_bag_hover_explains_the_equipped_glove_swap_before_other_specs(self):
         script = r'''
 level = 55
@@ -413,7 +561,7 @@ ui:GetOwnedSnapshot()
 local tip = GameTooltip
 if buildMode == "unreadable" then
     showNative(tip, templar.variant_link, "GetBagItem", {0,1}); H.settle()
-    includes(tip, "Survival possible upgrade")
+    includes(tip, "Survivability possible upgrade")
     includes(tip, "Talents unavailable")
     excludes(tip, "Equip now"); oneSection(tip)
     return
@@ -422,8 +570,8 @@ local function check(armor)
     H.modifiers.alt = false
     showNative(tip, templar.variant_link, "GetBagItem", {0,1}); H.settle()
     oneSection(tip)
-    includes(tip, "Protection\n  Survival upgrade\n    Beats Vice Grips of the Defender"); includes(tip, "Threat downgrade\n    Loses to Vice Grips of Strength (bags)")
-    includes(tip, "Beats Vice Grips of the Defender")
+    includes(tip, "Protection\n  Survivability upgrade"); includes(tip, "Threat downgrade")
+    excludes(tip, "Vice Grips of the Defender")
     includes(tip, "Retribution\n  Damage downgrade")
     includes(tip, "Holy\n  Sustain downgrade")
     excludes(tip, "points")
@@ -432,7 +580,7 @@ local function check(armor)
     H.modifiers.alt = true
     addon.tooltipModifierFrame:GetScript("OnEvent")(addon.tooltipModifierFrame, "MODIFIER_STATE_CHANGED", "LALT", 1)
     H.settle(); oneSection(tip)
-    includes(tip, "Survival upgrade\n    vs Equipped\n    Vice Grips of the Defender\n    " .. (armor == "+10 Armor" and "+6.1" or "+5.1") .. " points")
+    includes(tip, "Survivability upgrade\n    vs Equipped\n    Vice Grips of the Defender\n    " .. (armor == "+10 Armor" and "+6.1" or "+5.1") .. " points")
     includes(tip, "Threat downgrade\n    vs Best owned\n    Vice Grips of Strength (bags)\n    " .. (useTalents and "-11.5" or "-10.1") .. " points")
     includes(tip, "+2 Stamina")
     includes(tip, "-14 Attack Power")
@@ -512,7 +660,7 @@ local swap, evidence = view(guardian, revenant)
 changes(evidence, 1)
 assert(math.abs(swap.delta - 8.8) < .001 and evidence.points.block_percent == 0)
 assert(swap.purpose.id == "threat" and swap.purposes[1].delta < 0)
-includes(GameTooltip, "Survival downgrade"); includes(GameTooltip, "Threat upgrade")
+includes(GameTooltip, "Survivability downgrade"); includes(GameTooltip, "Threat upgrade")
 H.modifiers.alt = true
 local modifier = addon.tooltipModifierFrame
 modifier:GetScript("OnEvent")(modifier, "MODIFIER_STATE_CHANGED", "LALT", 1)
@@ -527,7 +675,7 @@ end
 local reverse, reverseEvidence = view(revenant, guardian)
 changes(reverseEvidence, -1)
 for i, purpose in ipairs(swap.purposes) do assert(math.abs(reverse.purposes[i].delta + purpose.delta) < .001) end
-includes(GameTooltip, "Survival upgrade"); includes(GameTooltip, "Threat downgrade")
+includes(GameTooltip, "Survivability upgrade"); includes(GameTooltip, "Threat downgrade")
 local aegis, aegisEvidence = view(guardian, revenant, 1203)
 changes(aegisEvidence, 1)
 local survival = assert(rating:GetSwapExplanation(aegis.purposes[1].result))
@@ -605,7 +753,7 @@ showNative(GameTooltip, revenant.variant_link, "GetBagItem", {0, 1})
 if not addon:GetAccountDB().profile.tooltips.compact then H.settle() end
 H.settle()
 assert(reads > 0, "Never asked the client for the fixed-stat worn legs")
-includes(GameTooltip, "Survival stats unavailable")
+includes(GameTooltip, "Survivability stats unavailable")
 excludes(GameTooltip, "Equip now")
 excludes(GameTooltip, "435 Armor")
 H.modifiers.alt = true
@@ -621,7 +769,7 @@ assert(target.kind == "unavailable" and target.detail == "Need Armor for Legplat
 showNative(GameTooltip, templar.variant_link, "GetBagItem", {0, 2})
 if not addon:GetAccountDB().profile.tooltips.compact then H.settle() end
 H.settle()
-includes(GameTooltip, "Protection\n  Survival upgrade")
+includes(GameTooltip, "Protection\n  Survivability upgrade")
 excludes(GameTooltip, "Need Armor")
 readable = true
 for _, amount in ipairs({522, 682, false}) do
@@ -632,7 +780,7 @@ for _, amount in ipairs({522, 682, false}) do
     showNative(GameTooltip, revenant.variant_link, "GetBagItem", {0, 1})
     if not addon:GetAccountDB().profile.tooltips.compact then H.settle() end
     H.settle()
-    includes(GameTooltip, "Survival downgrade"); includes(GameTooltip, "Threat upgrade")
+    includes(GameTooltip, "Survivability downgrade"); includes(GameTooltip, "Threat upgrade")
     excludes(GameTooltip, "Need Armor")
 end
 ''', full_catalog=True)
@@ -652,7 +800,8 @@ addon:RefreshTooltipPlayerContext()
 showNative(GameTooltip, "item:" .. bag, "GetBagItem", {0, 1})
 if not addon:GetAccountDB().profile.tooltips.compact then H.settle() end
 H.settle()
-includes(GameTooltip, "Damage upgrade\n    Beats Equipped legs")
+includes(GameTooltip, "Damage upgrade")
+excludes(GameTooltip, "Equipped legs")
 H.modifiers.alt = true; showNative(GameTooltip, "item:" .. bag, "GetBagItem", {0, 1}); H.settle()
 includes(GameTooltip, "Equipped legs\n    +4 points")
 includes(GameTooltip, "+4 Stamina")
@@ -701,7 +850,8 @@ visit(900064); showNative(tip, "item:900060"); H.settle()
 includes(tip, "Protection\n  Damage downgrade")
 H.equipped[17] = nil
 visit(900060); showNative(tip, "item:900060"); H.settle()
-includes(tip, "Protection\n  Damage upgrade\n    Empty slot")
+includes(tip, "Protection\n  Damage upgrade")
+excludes(tip, "Empty slot")
 excludes(tip, "better gear in your bank")
 ''')
 
@@ -723,7 +873,8 @@ addon:GetAccountDB().profile.tooltips.compact = true
 addon:RefreshTooltipPlayerContext()
 showNative(GameTooltip, "item:900071", "GetBagItem", {0,1}); H.settle()
 includes(GameTooltip, "Protection\n  Damage downgrade")
-includes(GameTooltip, "Retribution\n  Damage upgrade\n    Beats Worn gloves")
+includes(GameTooltip, "Retribution\n  Damage upgrade")
+excludes(GameTooltip, "Worn gloves")
 excludes(GameTooltip, "Equip now")
 showNative(GameTooltip, "item:900072", "GetMerchantItem", {1}); H.settle()
 includes(GameTooltip, "Damage downgrade"); includes(GameTooltip, "Requires Level 55\nAt level 55")
@@ -872,7 +1023,7 @@ for _, block in ipairs(ui.detailsWidgetPools.text or {}) do
     if block:IsVisible() then contents = contents .. block.body:GetText() end
 end
 assert(contents:find("Damage upgrade", 1, true), contents)
-assert(not contents:find("points", 1, true), contents)
+assert(contents:find("Worn sword\n+92 points", 1, true), contents)
 local calculation
 for _, block in ipairs(ui.detailsWidgetPools.collapsible or {}) do
     if block:IsVisible() and block.title:GetText():find("Rank and calculation", 1, true) then

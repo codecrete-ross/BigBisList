@@ -8,7 +8,8 @@ import subprocess
 from tools.forever import has_review, numeric, roster, scoring_profiles
 from tools.forever_comparison import normalized_item_stats, reference_profiles
 from tools.project import ROOT, dataset_json
-from tools.forever_stats import RATING_UNITS, weight_review
+from tools.forever_purposes import RECOVERY, purpose_models
+from tools.forever_stats import RATING_UNITS, hit_points, hit_segments, profile_scenario, weight_review
 
 
 TOLERANCE = 0.01
@@ -26,7 +27,7 @@ def reference_issues() -> list[str]:
     issues = []
     calibration = weight_review()
     purposes = dataset_json("forever", "purpose_review")
-    if purposes.get("version") != "forever-purposes-1" or set(purposes.get("profiles", {})) != set(references):
+    if purposes.get("version") != "forever-purposes-2" or set(purposes.get("profiles", {})) != set(references):
         issues.append("Purpose review does not cover the Forever roster")
     expected = [("leveling", 1, 9), ("leveling", 10, 19), ("leveling", 20, 39),
                 ("leveling", 40, 59), ("pre_raid", 60, 60)]
@@ -61,6 +62,7 @@ def reference_issues() -> list[str]:
             issues.append(f"{name}/leveling: invalid weight coverage")
         if not valid_weights(profile["pre_raid"]["weights"]):
             issues.append(f"{name}/pre_raid: invalid weights")
+        issues.extend(attack_table_issues(name, profile, reviewed))
         for low, _, weights in [*bands, [60, 60, profile["pre_raid"]["weights"]]]:
             if name == "Druid/Feral tank" and low >= 10 and (
                     weights.get("stamina", 0) <= 0 or weights.get("armor", 0) <= 0
@@ -78,6 +80,54 @@ def reference_issues() -> list[str]:
                 # Tooltips round each damage endpoint to whole points.
                 if abs((low + high) / 2 - dps * speed) > 0.5 + 0.0051 * speed:
                     issues.append(f"{family}/{item['id']}: displayed weapon damage, speed and DPS disagree")
+    return issues
+
+
+def attack_table_issues(name: str, profile: dict, review: dict) -> list[str]:
+    issues = []
+    role = review["role"]
+    for mode in ("leveling", "pre_raid"):
+        bands = profile[mode]["weights"] if mode == "leveling" else [[60, 60, profile[mode]["weights"]]]
+        scenario = profile_scenario(name, mode)
+        channels = {curve["channel"] for curve in scenario["hit_curves"]}
+        crit = scenario["crit_shares"]
+        if (not channels <= {"melee", "offhand", "ranged", "spell"}
+                or not crit or any(not numeric(share) or not 0 < share <= 1 for share in crit.values())
+                or not crit.keys() <= {"physical", "melee", "ranged", "spell"}):
+            issues.append(f"{name}/{mode}: invalid modeled hit or crit channels")
+        if role == "ranged" and ("ranged" not in channels or not crit.get("ranged")):
+            issues.append(f"{name}/{mode}: ranged hit and crit must reach the ranged attack channel")
+        purposes = purpose_models(name, mode, bands, review)
+        for low, high, weights in bands:
+            label = f"{name}/{mode}/{low}-{high}"
+            for purpose in purposes:
+                by_band = next((values for start, end, values in purpose["weights"] if (start, end) == (low, high)), None)
+                if by_band is None:  # Bear Form is unavailable before level 10.
+                    continue
+                delta = purpose.get("enemy_level_delta")
+                if mode == "leveling" and purpose["id"] == "damage":
+                    if delta != 2 or any(by_band.get(stat) for stat in RECOVERY):
+                        issues.append(f"{label}: Damage needs the dungeon target and no direct recovery credit")
+                if mode == "leveling" and purpose["id"] == "threat":
+                    if not by_band.get("crit_percent") and not purpose.get("unpriced_crit"):
+                        issues.append(f"{label}: missing qualification for unpriced Threat crit")
+                if (role not in {"tank", "healer"} and purpose["id"] == "damage"
+                        and (not by_band.get("crit_percent", weights.get("crit_percent")) or not by_band.get("hit_percent"))):
+                    issues.append(f"{label}: Damage has no value for applicable hit or crit")
+                if not by_band.get("hit_percent"):
+                    continue
+                for curve in scenario["hit_curves"]:
+                    channel = curve["channel"]
+                    segments = hit_segments(curve, high, delta)
+                    cap = segments[-1][0]
+                    stat = f"{channel}_hit_percent"
+                    curve_only = [curve]
+                    if (any(share <= 0 for _, share in segments)
+                            or any(one[0] >= two[0] for one, two in zip(segments, segments[1:]))
+                            or not hit_points({stat: 1}, curve_only, high, enemy_delta=delta) > 0
+                            or hit_points({stat: cap + 1}, curve_only, high, enemy_delta=delta)
+                            != hit_points({stat: cap}, curve_only, high, enemy_delta=delta)):
+                        issues.append(f"{label}/{purpose['id']}: invalid {channel} hit cap")
     return issues
 
 

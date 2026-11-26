@@ -33,6 +33,16 @@ def marginal_points(amount: float, bonus: float, curve: list) -> float:
     return total
 
 
+def hit_segments(curve: dict, level: int, enemy_delta: int | None) -> list:
+    if level >= 60 and enemy_delta is None:
+        return curve["segments"]
+    spell = curve["channel"] == "spell"
+    delta = enemy_delta or 0
+    boss_cap = 17 if spell else 8
+    base = boss_cap if delta >= 3 else (4 + delta if spell else 5 + delta * .5)
+    return [(base + max(0, cap - boss_cap), share) for cap, share in curve["segments"]]
+
+
 def hit_points(stats: dict, curves: list, level: int, talents: dict | None = None,
                enemy_delta: int | None = None) -> float:
     talents = talents or {}
@@ -44,21 +54,12 @@ def hit_points(stats: dict, curves: list, level: int, talents: dict | None = Non
         if channel == "offhand":
             amount += stats.get("melee_hit_percent", 0)
         bonus = talents.get("hit_percent", 0) + talents.get(channel + "_hit_percent", 0)
+        if channel != "spell":
+            amount += stats.get("physical_hit_percent", 0)
+            bonus += talents.get("physical_hit_percent", 0)
         if channel == "offhand":
             bonus += talents.get("melee_hit_percent", 0)
-        previous = 0
-        for cap, share in curve["segments"]:
-            # Leveling references fight same-level outdoor enemies. Pre-Raid
-            # uses the documented level-63 target with fully trained skills.
-            boundary = cap
-            if level < 60 or enemy_delta is not None:
-                delta = enemy_delta or 0
-                base = (17 if channel == "spell" else 8) if delta >= 3 else (
-                    4 + delta if channel == "spell" else 5 + delta * .5)
-                boundary = base + max(0, cap - (17 if channel == "spell" else 8))
-            total += (max(0, min(amount + bonus, boundary) - previous)
-                      - max(0, min(bonus, boundary) - previous)) * share
-            previous = boundary
+        total += marginal_points(amount, bonus, hit_segments(curve, level, enemy_delta))
     return total
 
 

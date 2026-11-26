@@ -686,17 +686,14 @@ function UI:BindComparisonRow(row, entry, pinned)
         local swap = data.stat_swap
         local delta = swap and (state.sort ~= "comparison" or swap.basis == state.swapBasis) and swap.delta
         local change = "—"
-        local evidence
         if view then
-            change = self:GearRowText(view, data) or "Stats unavailable"
-            if swap then local _, qualification = widgets:PurposeRows(swap, view); evidence = qualification end
+            change = self:GearRowText(view, data, columns.evidence.width) or "Stats unavailable"
         end
         if pinned and data.context.slotKey == state.reference.slotKey then
-            change, evidence = COMPARED_ITEM, nil
+            change = COMPARED_ITEM
         end
         if not pinned or data.context.slotKey == state.reference.slotKey then
-            setCell(row.evidenceText, evidence and (change .. "\n" .. evidence) or change,
-                columns.evidence.x, columns.evidence.width, entry.height, 2)
+            setCell(row.evidenceText, change, columns.evidence.x, columns.evidence.width, entry.height, 1)
             row.evidenceText:SetTextColor(widgets:RecommendationColor(view, swap))
         else
             row.referenceButton:ClearAllPoints(); row.referenceButton:SetPoint("LEFT", row, "LEFT", columns.evidence.x, 0)

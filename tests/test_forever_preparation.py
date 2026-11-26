@@ -441,7 +441,7 @@ local rows, warning = widgets:PurposeRows({purposes={
     {id='threat', relation='upgrade', confidence='conditional',
         result={delta=8, conditional=true, defenseWarning='Drops below the 300 Defense reference for raid bosses'}},
 }})
-assert(rows[1].purpose == 'Survival' and rows[1].verdict == 'Best owned')
+assert(rows[1].purpose == 'Survivability' and rows[1].verdict == 'Best owned')
 assert(rows[2].purpose == 'Threat' and rows[2].verdict == 'Possible upgrade')
 assert(warning == 'Defense below 300')
 rows,warning=widgets:PurposeRows({purposes={

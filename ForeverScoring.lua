@@ -2,7 +2,7 @@ local BigBiSList = _G.BigBiSList
 local Scoring = {}
 BigBiSList.ForeverScoring = Scoring
 
-local VERSION = "forever-character-scoring-1"
+local VERSION = "forever-character-scoring-2"
 local SLOTS = {
     Head = {1}, Neck = {2}, Shoulder = {3}, Chest = {5}, Waist = {6},
     Legs = {7}, Feet = {8}, Wrist = {9}, Hands = {10}, Ring = {11, 12},
@@ -85,9 +85,13 @@ local function hitPoints(stats, curves, level, talents, evidence, enemyDelta)
     local total = 0
     for _, curve in ipairs(curves) do
         local amount = (stats.hit_percent or 0) + (stats[curve.channel .. "_hit_percent"] or 0)
-        if curve.channel == "offhand" then amount = amount + (stats.melee_hit_percent or 0) end
         local bonus = (talents.hit_percent or 0) + (talents[curve.channel .. "_hit_percent"] or 0)
-        if curve.channel == "offhand" then bonus = bonus + (talents.melee_hit_percent or 0) end
+        if curve.channel ~= "spell" then
+            amount, bonus = amount + (stats.physical_hit_percent or 0), bonus + (talents.physical_hit_percent or 0)
+        end
+        if curve.channel == "offhand" then
+            amount, bonus = amount + (stats.melee_hit_percent or 0), bonus + (talents.melee_hit_percent or 0)
+        end
         local previous = 0
         for _, segment in ipairs(curve.segments) do
             local cap = segment[1]
@@ -382,7 +386,11 @@ local function scoredChannels(loadout, weights, operations, ranks, scenario, lev
             channels[channel .. "_haste_percent"] = channels.haste_percent
         end
     end
-    for _, curve in ipairs(scenario.hit_curves or {}) do channels[curve.channel .. "_hit_percent"] = channels.hit_percent end
+    for _, curve in ipairs(scenario.hit_curves or {}) do
+        channels[curve.channel .. "_hit_percent"] = channels.hit_percent
+        if curve.channel ~= "spell" then channels.physical_hit_percent = channels.hit_percent end
+        if curve.channel == "offhand" then channels.melee_hit_percent = channels.hit_percent end
+    end
     if channels.dps or channels.ranged_dps then channels.weapon_damage = true end
     if scenario.form_attack_period and channels.attack_power then channels.feral_attack_power = true end
     local conversions = scenario.conversions or {}

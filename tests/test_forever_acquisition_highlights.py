@@ -19,7 +19,9 @@ function addon.ForeverScoring:GetPreset(...)
     local scenario, profile = getPreset(self, ...)
     if scenario and BigBiSListData.stat_rank ~= publishedRanks then
         local isolated = {}
-        for key, value in pairs(scenario) do if key ~= "purpose_models" then isolated[key] = value end end
+        for key, value in pairs(scenario) do
+            if key ~= "purpose_models" and key ~= "weight_alternatives" then isolated[key] = value end
+        end
         return isolated, profile
     end
     return scenario, profile
@@ -658,10 +660,11 @@ checkChampion()
 assert(rating:GetExactBaseFacts(10128, champion).stats.defense == 5)
 local plain = champion:match("item:[%d:]+"):gsub(":49:1486:", ":50:1486:")
 local tip = showTip(rows[1], plain)
-assert(tip:find("Survival upgrade", 1, true) and not tip:find("+36.1 points", 1, true), tip)
+assert(tip:find("Survivability upgrade", 1, true) and tip:find("+46.5 points", 1, true), tip)
+assert(tip:find("Solo upgrade\n    vs Equipped\n    Embossed Plate Armor of the Gorilla\n    +36.1 points", 1, true), tip)
 assert(not tip:find("Equip now", 1, true), tip)
 tip = showTip(rows[2], (golem:match("item:[%d:]+"):gsub("::1::1:", "::1:0:1:")))
-assert(tip:find("Survival downgrade\n    vs Best owned\n    Revenant Chestplate of the Champion (bags)", 1, true), tip)
+assert(tip:find("Survivability downgrade\n    vs Best owned\n    Revenant Chestplate of the Champion (bags)", 1, true), tip)
 assert(not highlights:GetTooltipOffer(rows[1], 10128, plain:gsub("12753", "12723")))
 assert(not highlights:GetTooltipOffer(rows[1], 10128, plain:gsub("item:10128::", "item:10128:1900:")))
 assert(not highlights:GetTooltipOffer(rows[1], 10128, plain:gsub("item:10128:::", "item:10128::4001:")))
@@ -682,13 +685,13 @@ bank.links[1] = bankUpgrade
 refresh()
 assert(not mark(rows[1], champion))
 tip = showTip(rows[1], plain)
-assert(tip:find("Survival downgrade\n    vs Best owned\n    Bank upgrade (bank)", 1, true) and tip:find("(bank)", 1, true), tip)
+assert(tip:find("Survivability downgrade\n    vs Best owned\n    Bank upgrade (bank)", 1, true) and tip:find("(bank)", 1, true), tip)
 bank.links[1] = mail
 fixtures[10128].lines[2] = "Use: Unleash a burst of Holy damage. (5 Min Cooldown)"
 refresh(10128)
 assert(not mark(rows[1], champion))
 local conditional = showTip(rows[1], plain)
-assert(conditional:find("Survival best owned", 1, true) and conditional:find("Effect unmodeled", 1, true), conditional)
+assert(conditional:find("Survivability best owned", 1, true) and conditional:find("Effect unmodeled", 1, true), conditional)
 
 contents[1], contents[2] = defenseOnly, nil
 refresh()
@@ -1215,7 +1218,7 @@ for _ = 1, 10 do
 end
 H.settle()
 assert(not mark(first, unscored) and not gearBadge:IsShown())
-assert(mark(second, 901011).sellValue == 50 and coin:IsShown())
+assert(not mark(second, 901011) and not coin:IsShown())
 local uncertain=showTip(first, link(unscored))
 assert(uncertain:find("possible upgrade",1,true) and uncertain:find("Effect unmodeled",1,true),uncertain)
 ''')
@@ -1239,13 +1242,13 @@ QuestInfo_Display = function() end
 highlights:Initialize(); H.settle()
 assert(mark(first, 901004).spec.name == "Protection" and mark(first, 901004).result.delta == 2)
 assert(mark(second, 901005).spec.name == "Holy" and mark(second, 901005).result.delta == 20)
-do local reward=showTip(first, link(901004)); assert(reward:find("Protection\n  Damage upgrade",1,true) and reward:find("Best reward",1,true),reward) end
-do local reward=showTip(second, link(901005)); assert(reward:find("Holy\n  Damage upgrade",1,true) and reward:find("Best reward",1,true),reward) end
+do local reward=showTip(first, link(901004)); assert(reward:find("Protection\n  Damage upgrade",1,true) and reward:find("Best for Damage",1,true),reward) end
+do local reward=showTip(second, link(901005)); assert(reward:find("Holy\n  Damage upgrade",1,true) and reward:find("Best for Damage",1,true),reward) end
 QuestFrameRewardPanel = CreateFrame("Frame", nil, UIParent)
 QuestFrameRewardPanel:Show()
 QuestInfo_Display(); H.settle()
 local turnIn = showTip(first, link(901004))
-assert(turnIn:find("Best reward", 1, true) and turnIn:find("Fixture gear 901002 (bags)\n    +2 points", 1, true), turnIn)
+assert(turnIn:find("Best for Damage", 1, true) and turnIn:find("Fixture gear 901002 (bags)\n    +2 points", 1, true), turnIn)
 assert(not showTip(second, link(901005)):find("Choose this reward", 1, true))
 
 guaranteed = nil
@@ -1262,7 +1265,7 @@ choices, guaranteed = {901004, 901004}, 901003
 QuestInfo_Display(); H.settle()
 assert(mark(first, 901004) and not mark(first, 901004).bestChoice)
 assert(mark(second, 901004) and not mark(second, 901004).bestChoice)
-assert(showTip(first, link(901004)):find("Tied reward", 1, true))
+assert(not showTip(first, link(901004)):find("Best reward", 1, true))
 
 choices = {901004, nil}
 QuestInfo_Display(); H.settle()
@@ -1274,7 +1277,68 @@ QuestInfo_Display(); H.settle()
 local offer = highlights:GetTooltipOffer(second, 901005, link(901005))
 assert(#offer.assessments == 2)
 assert(offer.assessments[1].spec.name == "Protection" and not offer.assessments[1].bestChoice)
-assert(offer.assessments[2].spec.name == "Holy" and offer.assessments[2].bestChoice)
+assert(offer.assessments[2].spec.name == "Holy" and not offer.assessments[2].bestChoice
+    and offer.assessments[2].bestPurposes[1] == "Damage")
+''')
+
+    def test_advisory_reward_wins_withhold_universal_cues_and_vendor_coins(self):
+        self.run_lua(r'''
+local panel = CreateFrame("Frame", nil, UIParent)
+local first, second = row(panel, 1), row(panel, 2)
+for _, button in ipairs({first, second}) do button.type, button.objectType = "choice", "item" end
+panel.RewardButtons = {first, second}
+QuestInfoFrame = {rewardsFrame = panel}
+local choices, count = {901004, 901006}, 2
+GetNumQuestChoices = function() return count end
+GetQuestItemInfo = function(_, index) return "Item", 0, 1, 2, true, choices[index] end
+GetQuestItemLink = function(_, index) return link(choices[index]) end
+QuestInfo_Display = function() end
+prices[901003], prices[901006] = 5, 40
+
+local projectionMode = "agree"
+local native = rating.GetAdvisoryComparisons
+function rating:GetAdvisoryComparisons(context, candidate, scope)
+    if not scope.quest then return native(self, context, candidate, scope) end
+    local firstChoice = candidate.entry.item_id == choices[1]
+    if context.spec ~= "Protection" then return {} end
+    if projectionMode == "agree" or projectionMode == "split" then
+        local wins = (projectionMode == "agree") == firstChoice
+        return {{id="pre_raid",label="Pre-Raid at 60 (est.)",result={delta=wins and 7 or -2}}}
+    elseif projectionMode == "solo" then
+        return {{id="solo",label="Solo",result={delta=firstChoice and .4 or -1}}}
+    elseif projectionMode == "unknown" then
+        return {{id="pre_raid",label="Pre-Raid at 60 (est.)",result={status="unavailable"}}}
+    elseif projectionMode == "conditional" then
+        return {{id="pre_raid",label="Pre-Raid at 60 (est.)",result={delta=-2,conditional=true}}}
+    end
+    return {}
+end
+highlights:Initialize()
+H.settle()
+assert(mark(first, choices[1]).bestChoice)
+assert(not mark(second, choices[2]))
+
+projectionMode = "split"
+QuestInfo_Display(); H.settle()
+assert(mark(first, choices[1]) and not mark(first, choices[1]).bestChoice)
+assert(not mark(second, choices[2]), "An estimated Pre-Raid win acquired a badge")
+local split = showTip(second, link(choices[2]))
+assert(split:find("Best for Pre-Raid at 60 (est.)",1,true) and not split:find("Best reward",1,true),split)
+
+choices[1], projectionMode = 901003, "solo"
+QuestInfo_Display(); H.settle()
+assert(not mark(first, choices[1]) and not mark(second, choices[2]), "A Solo-only gain allowed an acquisition badge or coin")
+assert(showTip(first, link(choices[1])):find("Best for Solo",1,true))
+
+for _, mode in ipairs({"conditional", "unknown", "resolved"}) do
+    projectionMode = mode
+    QuestInfo_Display(); H.settle()
+    local badge = mark(second, choices[2])
+    if mode == "resolved" then assert(badge and badge.sellValue == 40) else assert(not badge) end
+end
+count = 3
+QuestInfo_Display(); H.settle()
+assert(not mark(second, choices[2]), "An incomplete choice set allowed a coin")
 ''')
 
     def test_direct_loot_and_active_rolls_recycle_exact_bindings(self):
