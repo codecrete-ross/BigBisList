@@ -748,7 +748,7 @@ addon:GetCharacterDB().guideComparisons = {version = 2, sets = {{signature = "ol
 local first, firstReason = inspect(addon)
 assert(first and firstReason)
 local cache = assert(addon:GetCharacterDB().guideComparisons)
-assert(first.delta and cache.version == 7 and next(cache.comparisons))
+assert(first.delta and cache.version == 8 and next(cache.comparisons))
 BigBiSList, BigBiSListData = nil, nil
 ui = H.load("forever", true)
 addon, rating = BigBiSList, BigBiSList.ForeverGearRating

@@ -5,6 +5,67 @@ Pre-Raid (140 contexts). Personal comparisons optimize the affected slots
 independently for each purpose using the player's owned copies. Catalog ranks
 use reference equipment and assumptions.
 
+## November 26 source and arithmetic audit
+
+The [stat audit](../../data/canonical/forever/stat_arithmetic_review.json)
+records all 140 spec-and-level contexts and each supported purpose. It includes
+source revisions, the 28 current SixtySim benchmarks and their exact gear and
+talents, the historical comparison inputs, published Solo checkpoints, and a
+real equipped-item swap for every spec. GearMatic 6.2.0 and 6.7.1 ship the same
+Forever scale file. The archive gives partial source settings. SixtySim's
+published comparisons use its own beta build, rotations, cap states and
+one-minute outfits. Treat the simulated DPS and Threat evidence as related to
+WoWSims. The GearMatic sustained healing and tank survival terms also use role
+formulas. The audit records each applied anchor, unit conversion and override.
+[GearMatic 6.2.0](https://www.curseforge.com/wow/addons/gearmatic/files/9737035) ·
+[GearMatic 6.7.1](https://www.curseforge.com/wow/addons/gearmatic/files/9776718) ·
+[SixtySim method](https://sixtysim.com/method/)
+
+The [attribute review](../../data/canonical/forever/attribute_conversions.json)
+binds levels 1–60 for the nine classes to the matching rows from builds 70959,
+71037 and 71139. Physical crit from Agility passes through the same channels
+as direct physical crit. Unified item Crit also applies to the model's spell
+channel where supported. Agility still supplies the applicable melee or ranged
+attack power and armor. Cat Form attack power starts at 20. The survival
+estimate keeps the reviewed Agility budget because dodge per Agility remains
+unresolved. Tank Threat uses its own weights. Changes in applicable direct or
+derived crit qualify leveling Threat, whose marginal crit value is unresolved.
+[Client attributes](https://wago.tools/db2/PlayerExpectedStat/csv?build=1.60.1.71139) ·
+[Class attack power](https://wago.tools/db2/ChrClasses/csv?build=1.60.1.71139) ·
+[Character-sheet source](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_UIPanels_Game/Camelot/PaperDollFrameStats.lua)
+
+Leveling publications offer equal-level solo cycles and stat perturbations at
+five-level checkpoints beginning at 10. They leave open the additive score ratios
+for +2 enemies, group tanking and healing, and levels 1–9. The equal-level studies
+also use Classic mob values. The addon keeps its documented purpose-specific
+edits to editorial weights. At 60 the current one-minute results provide a
+crit sensitivity check for Damage, Threat and healing Throughput. A swap whose
+sign depends on that marginal estimate is conditional. The separate physical
+and spell shares are estimates, and a verdict that depends on the split is also
+conditional.
+[Paladin leveling method](https://sixtysim.com/guides/paladin/leveling/method/) ·
+[Retribution benchmark](https://sixtysim.com/guides/paladin/retribution/stats/)
+
+The equipped Leggings of the Ursa (21316) beat Centurion Legplates (10740) for
+Retribution Damage. At level 58 the Centurion swap loses 3.1486 from crit and
+3.2 from Strength at default ranks, or 3.52 from Strength with the verified
+talents in the isolated outfit. The physical crit change uses 15 × 0.0524
+percentage points before applying the physical share. The level-60 model uses
+the calibrated 23.147787 points per percentage point of unified crit. The
+Protection replay evaluates the same worn item separately for Survival and
+Threat. Magni's Will exercises an unpriced-crit Threat gain and an equal-crit
+swap whose Strength and attack-power contributions remain meaningful.
+
+Strict scoring independently recalculates the published and retained inputs,
+checks the reviewed coefficient digests and every emitted purpose coefficient,
+and replays rating units and caps. The packed Gear Guide uses the Agility
+conversion at each character level. Its order and scores are checked
+with real gear at both ends of each leveling band, at 58, and in Pre-Raid for
+every spec. By Slot leads with the approved Pre-Raid shortlist,
+including on the first preview and cached restore. Switching from Leveling
+opens it, and an Endgame reload restores the active tab. Cache version 8
+discards old advice. Live client acceptance is pending.
+
 ## November 25 Damage and reward comparisons
 
 Leveling Damage uses the existing fully trained +2 target table. Its weights

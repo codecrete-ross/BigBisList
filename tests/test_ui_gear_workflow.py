@@ -915,9 +915,9 @@ for _, mode in ipairs({"leveling", "endgame"}) do
     }
     local char = addon:GetCharacterDB()
     local selection = addon:GetSelection()
-    local expected = mode == "leveling" and "Gear Guide" or "Upgrades"
+    local expected = mode == "leveling" and "Gear Guide" or "By Slot"
     assert(selection.mode == mode and selection.tab == expected and char.selectedTab == expected)
-    assert(selection.lastTabs.endgame == "Upgrades" and selection.lastTabs.leveling == "Gear Guide")
+    assert(selection.lastTabs.endgame == "By Slot" and selection.lastTabs.leveling == "Gear Guide")
     assert(selection.class == "Paladin" and selection.spec == "Retribution" and selection.phase == "PR")
     assert(addon:GetSelectedLevelingLevel() == 48 and char.leveling.manualLevel)
     assert(char.wishlist == wishlist and char.wishlist[18520])
@@ -929,7 +929,7 @@ for _, mode in ipairs({"leveling", "endgame"}) do
 end
 
 ui:Open(); H.settle()
-assert(ui.contentScroll:IsVisible() and ui:GetViewKey() == "upgrades")
+assert(ui.contentScroll:IsVisible() and ui:GetViewKey() == "bisList")
 ui:SetTab("Equipped"); H.settle()
 assert(ui.gearFrame:IsVisible() and not ui.contentScroll:IsVisible())
 ui:SetContentMode("leveling"); H.settle()

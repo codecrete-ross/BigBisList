@@ -1011,6 +1011,9 @@ local function purposeScenario(scenario, purpose)
     if purpose.shield_block ~= nil then projected.shield_block = purpose.shield_block end
     projected.block_threat_unmodeled = purpose.block_threat_unmodeled
     projected.unpriced_crit = purpose.unpriced_crit
+    projected.spell_crit_from_intellect = purpose.spell_crit_from_intellect
+    projected.crit_sensitivity = purpose.crit_sensitivity
+    if purpose.agility_conversion then projected.agility_conversion = purpose.agility_conversion end
     return projected
 end
 
@@ -1327,8 +1330,13 @@ local function qualifyAttackStats(result)
     if not trace then return end
     local scenario = trace.context.referenceScenario
     local crit = scenario.unpriced_crit and scenario.crit_shares
-    local ranged = scenario.unpriced_ranged_hit and (trace.context.weights.hit_percent or 0) > 0
-    if not crit and not ranged then return end
+    local weights, level = trace.context.weights, trace.context.level
+    local ranged = scenario.unpriced_ranged_hit and (weights.hit_percent or 0) > 0
+    local agility, shares = scenario.agility_conversion, scenario.crit_shares
+    local hybrid = agility and shares.physical and shares.spell
+    local calibratedAgility = agility and level == 60 and scenario.reference_ranks and weights.agility
+    local sensitivity = scenario.crit_sensitivity
+    if not crit and not ranged and not hybrid and not calibratedAgility and not sensitivity then return end
     local changes = {}
     local function accumulate(gear, other, sign)
         for slot, instance in pairs(gear) do
@@ -1340,13 +1348,48 @@ local function qualifyAttackStats(result)
     end
     accumulate(trace.before, trace.after, -1)
     accumulate(trace.after, trace.before, 1)
-    local unknownCrit = crit and math.abs(changes.crit_percent or 0) > 0.000001
-    for channel in pairs(crit or {}) do
-        unknownCrit = unknownCrit or math.abs(changes[channel .. "_crit_percent"] or 0) > 0.000001
+    local general = changes.crit_percent or 0
+    local agilityChange = changes.agility or 0
+    local agilityCrit = agility and agility.crit[level] / 10000 or 0
+    local physical = (changes.physical_crit_percent or 0) + agilityChange * agilityCrit
+    local spell = changes.spell_crit_percent or 0
+    local melee = changes.melee_crit_percent or 0
+    local shots = changes.ranged_crit_percent or 0
+    if scenario.spell_crit_from_intellect then
+        spell = spell + (changes.intellect or 0) * scenario.spell_crit_from_intellect[level] / 10000
     end
-    if unknownCrit then result.attackUncertainty = "Threat crit unmodeled"
+    local unknownCrit = crit and ((crit.melee and math.abs(general + physical + melee) > 0.000001)
+        or (crit.ranged and math.abs(general + physical + shots) > 0.000001)
+        or (crit.physical and not (crit.melee or crit.ranged) and math.abs(general + physical) > 0.000001)
+        or (crit.spell and math.abs(general + spell) > 0.000001))
+    local function couldReverse(adjustment)
+        return result.delta and result.delta ~= 0 and result.delta * (result.delta + adjustment) <= 0
+    end
+    local critWeight = weights.crit_percent or 0
+    if unknownCrit then
+        result.attackUncertainty = "Threat crit unmodeled"
     elseif ranged and math.abs(changes.ranged_hit_percent or 0) > 0.000001 then
         result.attackUncertainty = "Ranged hit unmodeled"
+    elseif hybrid then
+        local physicalChange = physical + melee
+        local assumed = physicalChange * shares.physical + spell * shares.spell
+        if couldReverse((physicalChange - assumed) * critWeight) or couldReverse((spell - assumed) * critWeight) then
+            result.attackUncertainty = "Crit weighting varies"
+        end
+    end
+    if not result.attackUncertainty and sensitivity then
+        local change = general + physical * (shares.physical or 0) + spell * (shares.spell or 0)
+            + melee * (shares.melee or 0) + shots * (shares.ranged or 0)
+        if couldReverse(change * (sensitivity - critWeight)) then result.attackUncertainty = "Crit weighting varies" end
+    end
+    if not result.attackUncertainty and calibratedAgility and agilityChange ~= 0 then
+        local meleePower = agility.attack_power + (agility.cat_level and level >= agility.cat_level and agility.cat_attack_power or 0)
+        local converted = agilityCrit * (shares.physical or 0) * critWeight
+            + meleePower * (weights.attack_power or 0) + agility.ranged_attack_power * (weights.ranged_attack_power or 0)
+            + agility.armor * (weights.armor or 0)
+        if couldReverse(agilityChange * (calibratedAgility - converted)) then
+            result.attackUncertainty = "Agility weighting varies"
+        end
     end
     if result.attackUncertainty then result.conditional = true end
 end
@@ -1787,7 +1830,7 @@ function rating:WithCharacterBuild(context, live)
     local recorded = context.ownedBuild
     if recorded and recorded.sourceBuild == active then return recorded end
     local derived = copy(context)
-    derived.loadoutMemo, derived.unblockedBaselines = nil, nil
+    derived.loadoutMemo, derived.unblockedBaselines, derived.referenceScores = nil, nil, nil
     derived.activeBuild, derived.weights, derived.sourceBuild = active, active.weights, active
     derived.referenceScenario, derived.raceId = active.scenario, active.race
     if context.damage then
@@ -1938,16 +1981,25 @@ function rating:GetReviewedGuideEffect(context, item)
     end
 end
 
+function rating:ReferenceAgilityCrit(context)
+    local scenario = context.isolatedScenario or context.referenceScenario
+    local conversion = scenario and scenario.agility_conversion
+    if conversion and (context.weights.crit_percent or 0) ~= 0 and (scenario.crit_shares.physical or 0) ~= 0 then
+        return conversion.crit[context.level]
+    end
+    return 0
+end
+
 local function resultFor(context, item, status, slot)
-    -- Reference loadouts have no talent ranks. Identical weight bands can
-    -- share the item score; equip levels and routes still vary at each level.
+    -- Reference scores can share a band only when its weights and active
+    -- attribute conversions match. Routes have their own level boundaries.
     local cache = context.referenceScores
     if not cache and context.catalog then
         local catalog = context.catalog
         catalog.scoreBands = catalog.scoreBands or {}
         local form = context.feralPolicy.form_level
         local key = table.concat({context.class, context.spec, context.phase, context.race or "", tostring(context.weights),
-            tostring(form and context.level >= form)}, "/")
+            tostring(form and context.level >= form), rating:ReferenceAgilityCrit(context)}, "/")
         cache = catalog.scoreBands[key]
         if not cache then
             catalog.scoreBandOrder = catalog.scoreBandOrder or {}
@@ -3563,7 +3615,7 @@ function rating:GetPurposeContexts(context)
         local weights = weightsAtLevel(purpose.weights, context.level)
         if weights then
             local derived = copy(context)
-            derived.loadoutMemo, derived.unblockedBaselines = nil, nil
+            derived.loadoutMemo, derived.unblockedBaselines, derived.referenceScores = nil, nil, nil
             derived.purpose, derived.weights = purpose, weights
             derived.ownedLoadouts, derived.opportunities, derived.pools = {}, {}, {}
             derived.heldComparisons, derived.liveLevelingSwaps, derived.tooltipLookahead = nil, nil, nil

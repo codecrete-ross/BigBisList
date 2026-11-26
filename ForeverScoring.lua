@@ -152,6 +152,16 @@ function Scoring:PersonalScenario(className, specName, preset)
     return scenario
 end
 
+local function addAgility(stats, scenario, level, amount)
+    local conversion = scenario.agility_conversion
+    local share = scenario.crit_shares.physical or 0
+    local catPower = conversion.cat_level and level >= conversion.cat_level and conversion.cat_attack_power or 0
+    stats.crit_percent = (stats.crit_percent or 0) + amount * conversion.crit[level] / 10000 * share
+    stats.attack_power = (stats.attack_power or 0) + amount * (conversion.attack_power + catPower)
+    stats.ranged_attack_power = (stats.ranged_attack_power or 0) + amount * conversion.ranged_attack_power
+    stats.armor = (stats.armor or 0) + amount * conversion.armor
+end
+
 local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level, bonusStats, breakdown, evidence)
     local stats, sets, explanations = {}, {}, {}
     local tooltipSets
@@ -247,6 +257,8 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
     elseif specificCrit and not weights[specificCrit] then
         stats.crit_percent = (stats.crit_percent or 0) + (stats[specificCrit] or 0)
     end
+    local convertsAgility = scenario.agility_conversion ~= nil
+    local agilityScale = 1
     if not scenario.hit_curves and scenario.crit_domain == "spell" and not weights.spell_hit_percent then
         stats.hit_percent = (stats.hit_percent or 0) + (stats.spell_hit_percent or 0)
     end
@@ -271,10 +283,18 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
                     for _, stat in ipairs(operation.stats) do
                         local value = coefficients[stat] or 0
                         coefficients[stat] = operation.kind == "scale" and value / (1 + factor) or value * (1 + factor)
+                        if convertsAgility and stat == "agility" and operation.kind == "scale" then
+                            agilityScale = agilityScale / (1 + factor)
+                        end
                     end
                 end
             end
         end
+    end
+    if convertsAgility then
+        if coefficients == weights then coefficients = copy(weights) end
+        coefficients.agility = 0
+        if stats.agility then addAgility(stats, scenario, level, stats.agility * agilityScale) end
     end
     local function value(points)
         local total, caps = 0, points and evidence and evidence.caps and evidence
@@ -333,6 +353,9 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
                     stats[stat] = amount + offhandDps * offhandFactor * ((1 + factor) / (1 + reference) - 1)
                 else
                     stats[stat] = amount * (1 + factor)
+                    if convertsAgility and stat == "agility" then
+                        addAgility(stats, scenario, level, amount * factor * agilityScale)
+                    end
                 end
             end
             explanations[operation.entry] = (explanations[operation.entry] or 0) + value() - before
@@ -385,6 +408,12 @@ local function scoredChannels(loadout, weights, operations, ranks, scenario, lev
             channels[channel .. "_crit_percent"] = channels.crit_percent
             channels[channel .. "_haste_percent"] = channels.haste_percent
         end
+    end
+    local agility = scenario.agility_conversion
+    if agility then
+        channels.agility = channels.physical_crit_percent or channels.armor and agility.armor > 0
+            or channels.attack_power and (agility.attack_power > 0 or agility.cat_level and level >= agility.cat_level)
+            or channels.ranged_attack_power and agility.ranged_attack_power > 0
     end
     for _, curve in ipairs(scenario.hit_curves or {}) do
         channels[curve.channel .. "_hit_percent"] = channels.hit_percent

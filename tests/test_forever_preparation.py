@@ -1,5 +1,7 @@
 """Integrated regressions for background preparation and compact advice."""
 
+import json
+from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
@@ -38,9 +40,9 @@ class ForeverPreparationTests(unittest.TestCase):
         if not cls.lua:
             raise RuntimeError("These regressions require an executable Lua 5.1 interpreter")
 
-    def lua_run(self, body):
+    def lua_run(self, body, setup=SETUP):
         result = subprocess.run(
-            [self.lua, "-"], cwd=ADDON_DIR, input=SETUP + body +
+            [self.lua, "-"], cwd=ADDON_DIR, input=setup + body +
             "\nassert(#H.errors == 0, table.concat(H.errors, '\\n'))",
             capture_output=True, encoding="utf-8", timeout=120,
         )
@@ -842,7 +844,7 @@ local item = context.catalog.items['9479']
 local result = rating:GetOwnedOpportunity(context,item,'item:9479',true)
 assert(result and result.conditional and result.buildUnavailable)
 local cache = addon:GetCharacterDB().guideComparisons
-assert(cache and cache.version == 7 and next(cache.comparisons))
+assert(cache and cache.version == 8 and next(cache.comparisons))
 '''
         first = subprocess.run([self.lua, '-'], cwd=ADDON_DIR, input=setup + common + SERIALIZE,
                                capture_output=True, encoding='utf-8', timeout=120)
@@ -870,7 +872,7 @@ end
         for name, (mutation, body) in variants.items():
             with self.subTest(changed=name):
                 body = body.replace('assert(result and result.conditional and result.buildUnavailable)', 'assert(result and result.conditional)')
-                body = body.replace('assert(cache and cache.version == 7 and next(cache.comparisons))', 'assert(cache and cache.version == 7)')
+                body = body.replace('assert(cache and cache.version == 8 and next(cache.comparisons))', 'assert(cache and cache.version == 8)')
                 changed = subprocess.run([self.lua, '-'], cwd=ADDON_DIR,
                     input=setup + restore + mutation + body + "\nassert(calls == 0, 'Stale comparison reused')\n",
                     capture_output=True, encoding='utf-8', timeout=120)
@@ -1059,6 +1061,111 @@ for _,tab in ipairs({'Upgrades','By Slot','Wishlist'}) do
  assert(not rating.workScheduled and not ui.ownershipCheck,tab..' did not settle')
 end
 ''')
+
+    def test_slot_first_endgame_keeps_reviewed_leaders_in_cold_and_restored_pages(self):
+        for level in (58, 60):
+            with self.subTest(level=level), TemporaryDirectory() as directory:
+                saved = Path(directory) / "selection.lua"
+                spec = "Protection" if level == 58 else "Retribution"
+                head, legs = (16731, 16728) if level == 58 else (16667, 12963)
+                verified = f'''
+local spec = "{spec}"
+level = {level}
+addon.DetectPlayerSpec = function() return spec end
+addon:SetSelectedLevelingLevel(level, false)
+addon:RefreshTooltipPlayerContext()
+'''
+                model_checks = f"local reviewed = {{Head = {head}, Legs = {legs}}}\n" + r'''
+local function checkSlots(model, leaders, onlySlot)
+    local heading, seen = nil, {}
+    for _, row in ipairs(model.entries) do
+        if row.kind == "section" then
+            heading = assert(row.compareSlot, "Expected a slot heading")
+            assert(not onlySlot or heading == onlySlot, "Unexpected slot " .. heading)
+        elseif row.kind == "row" then
+            assert(heading == row.data.slot, row.data.name .. " is outside its slot")
+            if leaders and not seen[heading] and leaders[heading] then
+                assert(row.data.item_id == leaders[heading], "Reviewed pick lost its lead in " .. heading)
+            end
+            assert(row.data.rank_group ~= "bis" and not row.data.guide_bis, "Unapproved BiS badge")
+            seen[heading] = true
+        end
+    end
+    assert(next(seen), "The slot view rendered no item rows")
+    return seen
+end
+'''
+                seeded = self.lua_run(verified + model_checks + r'''
+addon:SetContentMode("leveling")
+addon:SetSelection("Paladin", spec, "PR", "Gear Guide")
+addon:GetCharacterDB().selection.lastTabs.endgame = "Upgrades"
+local leaders = {}
+local publish = ui.RenderListModel
+local cold, complete
+function ui:RenderListModel(model)
+    if self.publishingGuide and model.endgame and self:GetSelection().tab == "By Slot" and model.rowCount > 0
+        and not (cold and complete) then
+        local filters = self.currentWorkspaceTarget.filters
+        if not next(leaders) then
+            for _, group in ipairs(addon:GetPhasePreviewRows("Paladin", spec, "PR", filters, function() end)) do
+                leaders[group.slot] = group.items[1].item_id
+            end
+            assert(leaders.Head == reviewed.Head and leaders.Legs == reviewed.Legs, "Reviewed shortlist order changed")
+        end
+        checkSlots(model, leaders)
+        if model.complete then complete = true else cold = true end
+    end
+    return publish(self, model)
+end
+ui:SetContentMode("endgame")
+assert(addon:GetSelection().tab == "By Slot", "Endgame did not open By Slot")
+ui:Open(); H.settle()
+assert(cold and complete, "Cold entry must publish a slot preview and a complete page")
+assert(checkSlots(ui.renderModel, leaders).Legs)
+ui:SelectGrouping("none"); H.settle()
+for _, entry in ipairs(ui.renderModel.entries) do assert(entry.kind ~= "section", "Ungrouped view has headings") end
+ui:SelectGrouping("activity"); H.settle()
+assert(ui.renderModel.entries[1].kind == "section" and not ui.renderModel.entries[1].compareSlot)
+ui:SelectGrouping("slot"); H.settle()
+ui:SetFilter("slots", {Legs=true}); H.settle()
+assert(checkSlots(ui.renderModel, leaders, "Legs").Legs)
+ui:SetTab("Upgrades"); H.settle()
+assert(ui:GetSelection().tab == "Upgrades" and ui.renderModel.complete and ui.renderModel.rowCount > 0)
+if level == 58 then assert(ui.renderModel.referenceOnly); checkSlots(ui.renderModel) end
+assert(next(addon:GetCharacterDB().guideComparisons.views), "The completed views were not saved")
+addon:GetCharacterDB().viewState.bisList.groupBy = "invalid save"
+''' + SERIALIZE.replace("addon:GetCharacterDB().guideComparisons", "BigBiSListCharDB"))
+                saved.write_text("return " + seeded, encoding="utf-8")
+                # Configure the persisted character before Config initializes it in a fresh Lua process.
+                restored_setup = SETUP.split("local selection = ui:GetSelection()", 1)[0]
+                restored_setup = restored_setup.replace("local level, worn = 49", f"local level, worn = {level}")
+                restored_setup = restored_setup.replace('return "Retribution" end', f'return "{spec}" end')
+                restored_setup = restored_setup.replace('local ui = H.load("forever", true)',
+                    f'BigBiSListCharDB = dofile({json.dumps(saved.as_posix())})\nlocal ui = H.load("forever", true)')
+                self.lua_run(model_checks + r'''
+assert(addon:GetContentMode() == "endgame" and addon:GetSelection().tab == "Upgrades")
+assert(ui:GetViewState("By Slot").groupBy == "slot", "Invalid saved grouping was retained")
+local cacheHits = {}
+local restore = rating.GetSavedPreparedPage
+function rating:GetSavedPreparedPage(...)
+    local page, inputs = restore(self, ...)
+    if page and page.workspaceKey then cacheHits[page.workspaceKey] = true end
+    return page, inputs
+end
+ui:PrepareRememberedWorkspace(); H.settle()
+assert(ui.workspaceTargets["endgame/Upgrades"].request.model.complete)
+assert(ui.workspaceTargets["endgame/By Slot"].request.model.complete)
+assert(ui.workspaceTargets["leveling/Gear Guide"].request.done)
+assert(cacheHits["endgame/By Slot"], "Startup rebuilt the saved By Slot page")
+ui:Open(); H.settle()
+assert(ui:GetSelection().tab == "Upgrades" and ui.renderModel.complete)
+ui:SetTab("By Slot"); H.settle()
+assert(checkSlots(ui.renderModel, reviewed, "Legs").Legs)
+ui:SetContentMode("leveling"); H.settle()
+addon:GetSelection().lastTabs.endgame = "Upgrades"
+ui:SetContentMode("endgame"); H.settle()
+assert(ui:GetSelection().tab == "By Slot" and checkSlots(ui.renderModel, nil, "Legs").Legs)
+''', setup=restored_setup)
 
     def test_all_views_finish_after_rapid_navigation_and_hidden_updates(self):
         self.lua_run(r'''

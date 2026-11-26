@@ -7,6 +7,7 @@ the leveling Damage projection, and Solo retains the original leveling weights.
 from __future__ import annotations
 
 from tools.project import dataset_json
+from tools.forever_stats import agility_conversion, attribute_review
 
 SURVIVAL = {"stamina", "armor", "bonus_armor", "defense", "dodge_percent", "parry_percent",
             "block_percent", "block_value", "hp5", "health", "proc_hps"}
@@ -87,8 +88,12 @@ def purpose_models(name: str, mode: str, bands: list, review: dict) -> list[dict
             result[-1]["expertise_curve"] = [[6, 1]]
         if kind == "threat":
             result[-1]["shield_block"] = False
+            result[-1]["agility_conversion"] = agility_conversion(name)
             if name == "Paladin/Protection" or (name == "Warrior/Protection" and mode == "leveling"):
                 result[-1]["block_threat_unmodeled"] = True
             if mode == "leveling":
                 result[-1]["unpriced_crit"] = True
+                if review["crit_shares"].get("spell"):
+                    result[-1]["spell_crit_from_intellect"] = attribute_review()["classes"][name.split("/")[0]][
+                        "spell_crit_per_intellect"]
     return result

@@ -7088,6 +7088,7 @@ function LEVELING_HELPERS.addPhaseGuideAlternatives(addon, index, grouped, conte
                 candidate.phase, candidate.leveling = context.phase, nil
                 candidate.category, candidate.category_label, candidate.leveling_category_key = nil, nil, nil
                 candidate.rank_group = "option"
+                candidate.phase_reference_only = true
                 if includeByFilter(candidate, filters, context.phaseIndex) then
                     local display = addon:GetRowAcquisitionDisplay(candidate, filters, context.phase, false, true)
                     if (candidate.guide_source_unknown and not hasActiveSourceContextFilter(filters))
@@ -7105,8 +7106,8 @@ function LEVELING_HELPERS.addPhaseGuideAlternatives(addon, index, grouped, conte
     end
 end
 
-function BigBiSList:GetPhaseRows(className, specName, phaseKey, filters)
-    local checkpoint = LEVELING_HELPERS.workCheckpoint(self)
+function LEVELING_HELPERS.phaseRows(self, className, specName, phaseKey, filters, previewCheckpoint)
+    local checkpoint = previewCheckpoint or LEVELING_HELPERS.workCheckpoint(self)
     filters = FILTER_FACETS.progressionFilters(filters, phaseKey, className) or {}
     local index = self:GetDataIndex(phaseKey)
     local useRefs = index.useRefsByClassSpecPhase[className]
@@ -7116,7 +7117,9 @@ function BigBiSList:GetPhaseRows(className, specName, phaseKey, filters)
     local seenBySlot = {}
     local selectedItems = {}
     local selectedIndex = self:GetAvailabilityPhaseIndex(phaseKey)
-    local statGuide = self.isForever and LEVELING_HELPERS.statGuideContext(self, className, specName, phaseKey, 60, filters)
+    local statGuide = not previewCheckpoint and self.isForever
+        and LEVELING_HELPERS.statGuideContext(self, className, specName, phaseKey, 60, filters)
+    local preRaid = self.isForever and phaseKey == "PR"
 
     for _, ref in ipairs(useRefs or {}) do
         if checkpoint then checkpoint() end
@@ -7179,6 +7182,10 @@ function BigBiSList:GetPhaseRows(className, specName, phaseKey, filters)
             if lower(a.name) ~= lower(b.name) then return lower(a.name) < lower(b.name) end
             return a.item_id < b.item_id
         end
+        if preRaid then
+            if a.phase_reference_only ~= b.phase_reference_only then return not a.phase_reference_only end
+            if not a.phase_reference_only then return sortUses(a, b) end
+        end
         if statGuide then
             local aRank = a.stat_rank and a.stat_rank.rank or math.huge
             local bRank = b.stat_rank and b.stat_rank.rank or math.huge
@@ -7203,6 +7210,14 @@ function BigBiSList:GetPhaseRows(className, specName, phaseKey, filters)
     end
 
     return rows
+end
+
+function BigBiSList:GetPhaseRows(className, specName, phaseKey, filters)
+    return LEVELING_HELPERS.phaseRows(self, className, specName, phaseKey, filters)
+end
+
+function BigBiSList:GetPhasePreviewRows(className, specName, phaseKey, filters, checkpoint)
+    return LEVELING_HELPERS.phaseRows(self, className, specName, phaseKey, filters, checkpoint)
 end
 
 function BigBiSList:GetLevelingSlotStatus(className, specName, level, slot, context)
@@ -7512,7 +7527,7 @@ function BigBiSList:GetPlannerRows(className, specName, selectedPhaseKey, filter
         end
     end
 
-    local rows = {statsPending = personal and personal.pending}
+    local rows = {statsPending = personal and personal.pending, referenceOnly = self.isForever and not personal}
     for _, group in pairs(groups) do
         if checkpoint then checkpoint() end
         table.sort(group.uses, function(a, b)
@@ -7557,6 +7572,7 @@ function BigBiSList:GetPlannerRows(className, specName, selectedPhaseKey, filter
             else
                 group.acquisition_display = self:GetRowAcquisitionDisplay(group, filters, selectedPhaseKey)
                 group.matched_access_option = group.acquisition_display.option
+                group.planner_reference_only = rows.referenceOnly
                 table.insert(rows, group)
             end
         end
@@ -7580,6 +7596,7 @@ function BigBiSList:GetPlannerRows(className, specName, selectedPhaseKey, filter
     if checkpoint then
         local ordered = rating:SortInWork(rows, sortPlannerRows, checkpoint)
         ordered.statsPending = rows.statsPending
+        ordered.referenceOnly = rows.referenceOnly
         return ordered
     end
     table.sort(rows, sortPlannerRows)

@@ -1,6 +1,10 @@
 """Forever combat-rating units and marginal reference-stat calculations."""
 from __future__ import annotations
 
+from functools import lru_cache
+
+from tools.project import dataset_json
+
 # Forever's level-independent client gametable units. Keep source ratings until
 # the scoring boundary, where tooltip percentages can take precedence once.
 RATING_UNITS = {
@@ -64,8 +68,27 @@ def hit_points(stats: dict, curves: list, level: int, talents: dict | None = Non
 
 
 def weight_review() -> dict:
-    from tools.project import dataset_json
     return dataset_json("forever", "stat_weight_review")
+
+
+@lru_cache(maxsize=1)
+def attribute_review() -> dict:
+    return dataset_json("forever", "attribute_conversions")
+
+
+def agility_conversion(name: str) -> dict:
+    class_name, spec = name.split("/")
+    review = attribute_review()
+    facts = review["classes"][class_name]
+    sheet = review["character_sheet"]
+    cat = name == "Druid/Feral dps"
+    # Hunter's melee and ranged attack power use separate coefficients.
+    # Beast Mastery and Marksmanship model ranged output.
+    melee = facts["attack_power_per_agility"] if class_name != "Hunter" or spec == "Survival" else 0
+    ranged = facts["ranged_attack_power_per_agility"] if class_name == "Hunter" else 0
+    return {"crit": facts["crit_per_agility"], "attack_power": melee, "ranged_attack_power": ranged,
+            "armor": sheet["armor_per_agility"],
+            **({"cat_attack_power": sheet["cat_attack_power_per_agility"], "cat_level": 20} if cat else {})}
 
 
 def profile_scenario(name: str, mode: str) -> dict:
@@ -73,6 +96,8 @@ def profile_scenario(name: str, mode: str) -> dict:
     scenario = {"hit_curves": review["hit_curves"], "caps": {"expertise": review["expertise_cap"]}}
     scenario["expertise_curve"] = review["expertise_curve"] if mode == "pre_raid" else [[5, 1]]
     scenario["crit_shares"] = review["crit_shares"]
+    if review["role"] in {"melee", "ranged"}:
+        scenario["agility_conversion"] = agility_conversion(name)
     if mode == "pre_raid":
         scenario["reference_ranks"] = review["reference_ranks"]
         scenario["reference_bonuses"] = review.get("reference_bonuses", {})

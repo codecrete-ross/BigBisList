@@ -73,7 +73,7 @@ if BigBiSList.isForever then
 end
 
 local MODE_DEFAULT_TABS = {
-    endgame = "Upgrades",
+    endgame = BigBiSList.isForever and "By Slot" or "Upgrades",
     leveling = "Gear Guide",
 }
 
@@ -213,15 +213,15 @@ BigBiSList.defaults = {
         selectedSpec = DEFAULT_SELECTED_SPEC,
         selectedPhase = "PR",
         lastDetectedPhase = "PR",
-        selectedTab = "Upgrades",
+        selectedTab = MODE_DEFAULT_TABS.endgame,
         selection = {
             class = DEFAULT_SELECTED_CLASS,
             spec = DEFAULT_SELECTED_SPEC,
             phase = DEFAULT_ENDGAME_PHASE_KEY,
             mode = DEFAULT_CONTENT_MODE,
-            tab = "Upgrades",
+            tab = MODE_DEFAULT_TABS.endgame,
             lastTabs = {
-                endgame = "Upgrades",
+                endgame = MODE_DEFAULT_TABS.endgame,
                 leveling = "Gear Guide",
             },
         },
@@ -1000,6 +1000,9 @@ local function setContentModeOnChar(char, requestedMode)
     end
 
     selection.mode = targetMode
+    if BigBiSList.isForever and currentMode == "leveling" and targetMode == "endgame" then
+        selection.lastTabs.endgame = MODE_DEFAULT_TABS.endgame
+    end
     selection.tab = selection.lastTabs[targetMode] or MODE_DEFAULT_TABS[targetMode]
 end
 
@@ -1309,13 +1312,19 @@ function BigBiSList:EnsureDatabase()
     normalizeContentModeState(characterDB)
     migrateViewState(characterDB, charPreviousVersion)
     if self.isForever then
+        local bis, upgrades = characterDB.viewState.bisList, characterDB.viewState.upgrades
+        if bis.groupBy == "source" then bis.groupBy = "activity" end
+        if bis.groupBy ~= "activity" and bis.groupBy ~= "none" then bis.groupBy = "slot" end
+        if upgrades.groupBy == "source" then upgrades.groupBy = "activity" end
+        if upgrades.groupBy ~= "activity" and upgrades.groupBy ~= "none"
+            and upgrades.groupBy ~= "slot" and upgrades.groupBy ~= "priority" then upgrades.groupBy = nil end
         -- Retire the saved state for Builds and activity-specific rankings.
         characterDB.trackedBuilds = nil
         characterDB.viewState.builds = nil
         characterDB.viewState.home = nil
         characterDB.foreverScenarios = nil
         if not charPreviousVersion or charPreviousVersion < 19 then
-            local guide, bis = characterDB.viewState.gearGuide, characterDB.viewState.bisList
+            local guide = characterDB.viewState.gearGuide
             if guide.sort == "priority" then guide.sort, guide.sortDirection = "stat_rank", "asc" end
             if bis.sort == "rank" then bis.sort, bis.sortDirection = "stat_rank", "asc" end
         end

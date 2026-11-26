@@ -208,9 +208,13 @@ complete[8997] = true
 assert(nextStep() == "Pick up Saving the Best for Last")
 active[9002] = true
 assert(nextStep() == "Turn in Saving the Best for Last")
-for _, id in ipairs({9479, 8142, 17767, 10008}) do
+for _, id in ipairs({9479, 17767}) do
     local helm = assert(pool.byVariant[tostring(id)])
     assert(helm.rank < raging.rank and helm.total == raging.total)
+end
+for _, id in ipairs({8142, 10008}) do
+    local helm = assert(pool.byVariant[tostring(id)])
+    assert(helm.rank > raging.rank and helm.total == raging.total)
 end
 local link = "item:10090::::::::50:1486::1:1:12723:1:28:5253:::::"
 local key = rating:NormalizeLink(10090, link)
@@ -246,9 +250,8 @@ for _, pair in ipairs({{10086,79.88,83.98}, {14915,87.93,91.88}, {10128,88.65,92
 end
 local circlet = rating:GetPublishedFacts("253959")
 local at60 = guide("Protection", 60)
--- 35 Armor, 10 Stamina and 11 Holy damage under the reviewed tank scale.
-assert(math.abs(rating:GetReferenceCandidate(at60, circlet, "Head").score
-    - (35 * .08 + 10 * 2 + 11 * .568681)) < .0001)
+-- The cloth circlet is outside the level-60 tank armor policy.
+assert(circlet.armor_type == "Cloth" and not rating:GetReferenceCandidate(at60, circlet, "Head"))
 local arrow = addon.Widgets:GearAdviceText({today = "Slight upgrade", tone = "gain"})
 local clock = addon.Widgets:GearAdviceText({today = "Keep for Level 50", tone = "future"})
 assert(arrow:match("^|T.-ui%-icons%.tga:.-|t Slight upgrade$") and clock:match("^|T.-|t Keep for Level 50$"))
@@ -1407,7 +1410,7 @@ local swap = rating:CompareTooltipItem(context, candidate, true, nil, true, { ph
 -- Spirit component, and Champion adds 9.6 damage from the enchanted Intellect.
 assert(swap.basis == "active" and not swap.conditional)
 -- Damage prices the offensive conversion from the enchant's Intellect.
-local expected = (18-4)*1.6 + (6-4)*1.2 - (5 + 9.6)*0.65
+local expected = (18-4)*1.6 + (6-4)*.0632*.7*7 - (5 + 9.6)*0.65
 assert(math.abs(swap.delta - expected) < 1e-7, swap.delta)
 rank = 0
 scoring:Invalidate()

@@ -95,6 +95,16 @@ def operation_applies(operation: dict, rank: int, level: int, shield: bool, two_
             and (not condition or condition == "shield" and shield or condition == "two_hand" and two_hand))
 
 
+def add_agility(stats: dict, scenario: dict, level: int, amount: float) -> None:
+    conversion = scenario["agility_conversion"]
+    share = scenario["crit_shares"].get("physical", 0)
+    cat_power = conversion.get("cat_attack_power", 0) if level >= conversion.get("cat_level", 61) else 0
+    stats["crit_percent"] += amount * conversion["crit"][level - 1] / 10_000 * share
+    stats["attack_power"] += amount * (conversion["attack_power"] + cat_power)
+    stats["ranged_attack_power"] += amount * conversion["ranged_attack_power"]
+    stats["armor"] += amount * conversion["armor"]
+
+
 def base_loadout(loadout: dict[int, dict] | list[dict], weights: dict, operations: list[dict], ranks: dict,
                  scenario: dict, race_id: int | None, level: int, bonus_stats: dict,
                  breakdown: dict | None = None) -> tuple[float, dict]:
@@ -165,6 +175,8 @@ def base_loadout(loadout: dict[int, dict] | list[dict], weights: dict, operation
             stats["haste_percent"] += stats[channel + "_haste_percent"] * share
     elif specific_crit and specific_crit not in weights:
         stats["crit_percent"] += stats[specific_crit]
+    converts_agility = "agility_conversion" in scenario
+    agility_scale = 1.0
     if not scenario.get("hit_curves") and scenario.get("crit_domain") == "spell" and "spell_hit_percent" not in weights:
         stats["hit_percent"] += stats["spell_hit_percent"]
 
@@ -184,6 +196,13 @@ def base_loadout(loadout: dict[int, dict] | list[dict], weights: dict, operation
             for stat in operation["stats"]:
                 value = coefficients.get(stat, 0)
                 coefficients[stat] = value / (1 + factor) if operation["kind"] == "scale" else value * (1 + factor)
+                if converts_agility and stat == "agility" and operation["kind"] == "scale":
+                    agility_scale /= 1 + factor
+
+    if converts_agility:
+        coefficients["agility"] = 0
+        if stats["agility"]:
+            add_agility(stats, scenario, level, stats["agility"] * agility_scale)
 
     def value(points: dict | None = None) -> float:
         total = 0.0
@@ -223,6 +242,8 @@ def base_loadout(loadout: dict[int, dict] | list[dict], weights: dict, operation
             elif operation["kind"] == "offhand_damage":
                 stats[stat] += offhand_dps * offhand_factor * ((1 + factor) / (1 + reference) - 1)
             else:
+                if converts_agility and stat == "agility":
+                    add_agility(stats, scenario, level, stats[stat] * factor * agility_scale)
                 stats[stat] *= 1 + factor
         explanations[operation["entry"]] = explanations.get(operation["entry"], 0) + value() - basis
     return value(breakdown), explanations
@@ -522,6 +543,7 @@ def compile_model(model: dict, snapshot: dict, documents: dict | None = None) ->
     rules = document("leveling_rules")
     pre_raid = scoring_profiles()
     leveling = document("leveling_scoring_profiles")
+    stat_audit = document("stat_arithmetic_review")["profiles"]
     references = reference_profiles(rules, leveling=leveling, model=model)
     variants = document("item_variants")["item_variants"]
     source_items = {
@@ -669,6 +691,11 @@ def compile_model(model: dict, snapshot: dict, documents: dict | None = None) ->
                 scenario["unpriced_ranged_hit"] = True
             from tools.forever_purposes import purpose_models
             scenario["purpose_models"] = purpose_models(name, mode, weights, weight_review()["profiles"][name])
+            if mode == "pre_raid":
+                sensitivity = stat_audit[name]["current_raid"]["crit_comparison"]["weight"]
+                for purpose in scenario["purpose_models"]:
+                    if purpose["id"] in {"damage", "threat", "throughput"}:
+                        purpose["crit_sensitivity"] = sensitivity
             if settings.get("form_attack_period"):
                 scenario["form_attack_period"] = settings["form_attack_period"]
                 scenario["form_min_level"] = rules["spec_policies"][name]["form_level"]
@@ -794,12 +821,16 @@ def scoring_audit(*, strict: bool = False, lua: str | None = None, input_dir: Pa
         validation = {}
         if strict:
             from tools.forever_scoring_checks import reference_issues, reference_ranking_issues, validation_issues
+            from tools.forever_stat_audit import stat_arithmetic_issues
 
             issues.extend(reference_issues())
             fixture_issues, verified, breakdowns = validation_issues(model, runtime, bindings, lua)
             issues.extend(fixture_issues)
             validation = {"required_contexts": len(required), "validated_contexts": verified,
                           "missing_contexts": missing}
+            arithmetic_issues, arithmetic_summary = stat_arithmetic_issues(model, runtime, lua, packaged=input_dir is None)
+            issues.extend(arithmetic_issues)
+            validation["stat_arithmetic"] = arithmetic_summary
             if input_dir is None:
                 ranking_issues, ranking_summary = reference_ranking_issues(lua)
                 issues.extend(ranking_issues)

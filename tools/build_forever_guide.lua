@@ -389,10 +389,12 @@ local function pickPage(targets, records, items, state, level, fixedOnly, contex
     -- A strong threat/healing option must survive the combined-reference
     -- shortlist. Do this offline; native hover never scans the item corpus.
     for _, purpose in ipairs(rating:GetPurposeContexts(context)) do
-        local cacheKey = table.concat({context.class, context.spec, context.phase, slot, context.raceId or 0,
-            tostring(purpose.weights), context.isolatedScenario.isolated_swing_damage or 0}, "/")
+        local form = context.feralPolicy.form_level
+        local cacheKey = table.concat({context.spec, context.phase, slot, context.raceId or 0,
+            tostring(purpose.weights), purpose.isolatedScenario.isolated_swing_damage or 0,
+            rating:ReferenceAgilityCrit(purpose), form and level >= form and 1 or 0}, "/")
         local scores = purposeScoreCache[cacheKey]
-        if not scores then
+        if not scores and purpose.purpose ~= context.damage then
             scores = {}
             for ordinal, item in ipairs(items) do
                 local entry = rating:GetUnfilteredReferenceEntry(purpose, item, slot)
@@ -400,25 +402,30 @@ local function pickPage(targets, records, items, state, level, fixedOnly, contex
             end
             purposeScoreCache[cacheKey] = scores
         end
+        local function pointsFor(ordinal)
+            if scores then return scores[ordinal] end
+            local position = state.positions[ordinal]
+            return position and state.scores[position].points / 10000 or 0
+        end
         local trips, methods, best = {}, {}, 0
         for _, value in ipairs(targets) do
             local ordinal = value % 131072
             if not fixedOnly or source.items[items[ordinal].key] then
-                local points = scores[ordinal]
+                local points = pointsFor(ordinal)
                 best = math.max(best, points)
                 if points > 0 then
                     for trip, route in pairs(records[ordinal].methods[level]) do
                         local old = trips[trip]
-                        if not old or points > scores[old] then trips[trip] = ordinal end
+                        if not old or points > pointsFor(old) then trips[trip] = ordinal end
                         old = methods[route.method]
-                        if not old or points > scores[old] then methods[route.method] = ordinal end
+                        if not old or points > pointsFor(old) then methods[route.method] = ordinal end
                     end
                 end
             end
         end
         for _, ordinal in pairs(trips) do
             choices[ordinal] = true
-            if scores[ordinal] >= best * 0.85 then picks[ordinal] = true end
+            if pointsFor(ordinal) >= best * 0.85 then picks[ordinal] = true end
         end
         for _, ordinal in pairs(methods) do picks[ordinal], choices[ordinal] = true, true end
     end
@@ -471,8 +478,10 @@ local function buildSlot(slot, contexts, routeCache, first, last)
     local low = first
     while low <= last do
         local context = contexts[low]
+        local agilityCrit = rating:ReferenceAgilityCrit(context)
         local high = low
         while high < last and contexts[high + 1].weights == context.weights do
+            if rating:ReferenceAgilityCrit(contexts[high + 1]) ~= agilityCrit then break end
             local form = context.feralPolicy.form_level
             if form and high + 1 == form then break end
             if slot == "Trinket" and contexts[high + 1].isolatedScenario.isolated_swing_damage

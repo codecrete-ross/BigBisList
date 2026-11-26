@@ -3756,12 +3756,25 @@ function UI:IsLevelingActivityView()
         and self:IsLevelingMode() and self:GetViewState().groupBy == "activity"
 end
 
+function UI:GetListGrouping(tab, state, referenceOnly)
+    if tab == "Upgrades" then
+        if referenceOnly and (state.groupBy == nil or state.groupBy == "priority") then return "slot" end
+        return state.groupBy or "priority"
+    end
+    return state.groupBy or (tab == "Wishlist" and "none" or "slot")
+end
+
 function UI:GetGroupingDropdownItems()
     local tab = self:GetSelection().tab
     local state = self:GetViewState()
+    local referenceOnly = self.renderModel and self.renderModel.referenceOnly
     local values = (tab == "Upgrades") and { "priority", "activity", "none" }
         or ((tab == "Wishlist") and { "activity", "none" } or { "slot", "activity", "none" })
-    local items = filterDropdownItems(values, { priority = "By priority", activity = "By activity", slot = "By slot", none = "Ungrouped" }, state.groupBy or (tab == "Upgrades" and "priority" or (tab == "Wishlist" and "none" or "slot")))
+    if tab == "Upgrades" and BigBiSList.isForever then
+        values = referenceOnly and { "slot", "activity", "none" } or { "priority", "slot", "activity", "none" }
+    end
+    local items = filterDropdownItems(values, { priority = "By priority", activity = "By activity", slot = "By slot", none = "Ungrouped" },
+        self:GetListGrouping(tab, state, referenceOnly))
     if self:IsLevelingActivityView() and not self.levelingActivity then return items end
     items[#items+1] = { text = "Expand all sections", value = "expand", notCheckable = true }
     items[#items+1] = { text = "Collapse all sections", value = "collapse", notCheckable = true }
@@ -5850,7 +5863,9 @@ function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainI
     -- BiS List ranks a reference outfit. Its rows can use their published
     -- ranking without calculating a personal swap during frame binding.
     local gearView
-    if mode ~= "phase" then gearView = self:GetLevelingGearView(data, mode, nil, deferPersonal) end
+    if mode ~= "phase" and not data.planner_reference_only then
+        gearView = self:GetLevelingGearView(data, mode, nil, deferPersonal)
+    end
     row.gearAdvice = gearView and gearView.today and gearView or nil
     local slot = (mode == "phase" and (self:GetViewState().groupBy or "slot") == "slot") and "" or self:GetRowSlotDisplay(data)
     if mode == "leveling" and data.guide_note then slot = slot .. " · " .. data.guide_note end
@@ -6404,13 +6419,13 @@ function UI:RenderGroupedRows(rows, mode, groupBy, defaultTitle, notes)
     self:RenderListModel(self:BuildGroupedModel(rows, mode, groupBy, defaultTitle, notes))
 end
 
-function UI:BuildGroupedModel(rows, mode, groupBy, defaultTitle, notes, target)
-    local checkpoint = BigBiSList.ForeverGearRating and BigBiSList.ForeverGearRating:GetWorkCheckpoint()
+function UI:BuildGroupedModel(rows, mode, groupBy, defaultTitle, notes, target, previewCheckpoint)
+    local checkpoint = previewCheckpoint or BigBiSList.ForeverGearRating and BigBiSList.ForeverGearRating:GetWorkCheckpoint()
     local model = self:NewListRenderModel()
     local guide = BigBiSList.isForever and mode == "leveling"
     local state = target and target.state or self:GetViewState()
     local opportunities
-    if state.sort == "best_upgrade" then
+    if state.sort == "best_upgrade" and not previewCheckpoint then
         local level = target and target.level or self:IsLevelingMode() and BigBiSList:GetSelectedLevelingLevel() or 60
         opportunities = self:RequestGearOpportunities(rows, target and target.selection or self:GetSelection(),
             level, mode, nil, checkpoint, target)
@@ -6462,7 +6477,9 @@ function UI:BuildGroupedModel(rows, mode, groupBy, defaultTitle, notes, target)
                 and (mode == "leveling" or mode == "phase") then
                 self:AddGuideEquippedRows(model, groups[title][1].slot, target)
             end
-            local sorted = self:SortDisplayRows(groups[title], mode, target, opportunities)
+            local reviewedSlotOrder = BigBiSList.isForever and groupBy == "slot" and mode == "phase"
+                and (state.sort == "rank" or state.sort == "stat_rank") and state.sortDirection ~= "desc"
+            local sorted = reviewedSlotOrder and groups[title] or self:SortDisplayRows(groups[title], mode, target, opportunities)
             if guide then self:AddGearGuideRows(model, sorted, "slot:" .. title)
             else
                 for _, row in ipairs(sorted) do
@@ -6616,6 +6633,7 @@ function UI:RenderListModel(model)
         if not model.packed then self:ReleaseRenderFrames() end
         self.renderModel = model
         model.contextKey = contextKey
+        if model.endgame and self:GetViewKey() == "upgrades" and self.groupDropdown then self.groupDropdown:Refresh() end
         self.hasRenderedContent = true
         self:RebindSelectedRowFromModel(model)
         self.renderModelSerial = (self.renderModelSerial or 0) + 1
@@ -7721,7 +7739,9 @@ function UI:BuildPlannerModel(rows, actions, target)
         return model
     end
     local state = target and target.state or self:GetViewState()
-    return self:BuildGroupedModel(rows, "planner", state.groupBy or "priority", "Upgrades", nil, target)
+    local model = self:BuildGroupedModel(rows, "planner", self:GetListGrouping("Upgrades", state, rows.referenceOnly), "Upgrades", nil, target)
+    model.referenceOnly = rows.referenceOnly
+    return model
 end
 
 local PAPER_DOLL = {
@@ -10959,7 +10979,7 @@ function UI:CreateListToolbar(parent)
     self.groupDropdown = widgets:CreateDropdown("BigBiSListGroupDropdown", toolbar, 132,
         function()
             local tab = self:GetSelection().tab
-            local value = self:GetViewState().groupBy or (tab == "Upgrades" and "priority" or (tab == "Wishlist" and "none" or "slot"))
+            local value = self:GetListGrouping(tab, self:GetViewState(), self.renderModel and self.renderModel.referenceOnly)
             return ({ slot = "By slot", source = "By activity", activity = "By activity", priority = "By priority", none = "Ungrouped" })[value]
         end,
         function() return self:GetGroupingDropdownItems() end,
@@ -11781,7 +11801,7 @@ function UI:PrepareRememberedWorkspace()
     end
     append(mode, normalizeTabName(selection.tab))
     local other = mode == "leveling" and "endgame" or "leveling"
-    append(other, selection.lastTabs and selection.lastTabs[other])
+    append(other, other == "endgame" and "By Slot" or selection.lastTabs and selection.lastTabs[other])
     self.workspacePlan = plan
     self:ScheduleWorkspacePreparation()
     return true

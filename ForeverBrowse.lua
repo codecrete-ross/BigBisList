@@ -996,8 +996,7 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
     if selection.phase ~= "PR" or not self:HasIndexedGear() or not (C_Timer and C_Timer.After) then return false end
     local context = rating:GetGuideContext(selection.class, selection.spec, selection.phase, 60,
         filters.race or addon:GetPlayerRaceName(), filters.faction or addon:GetPlayerFactionName())
-    local packed = context and rating:GetPackedGuide(context)
-    if not packed then return false end
+    if not context then return false end
     local request
     if target then
         request = target.request
@@ -1016,8 +1015,9 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
     end
     if not target and (request.presentation ~= presentation or request.questRevision ~= self.questRevision) then
         if request.job then request.job:Cancel() end
+        request.preview, request.previewThread = nil, nil
         if request.questRevision ~= self.questRevision then
-            request.rows, request.preview, request.previewThread = nil, nil, nil
+            request.rows = nil
         end
         request.model, request.job, request.error, request.updateProgress, request.cacheChecked = nil, nil, nil, nil, nil
         request.presentation, request.questRevision = presentation, self.questRevision
@@ -1036,24 +1036,24 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
         local deadline = debugprofilestop and (debugprofilestop() + math.min(0.5,
             math.max(0, rating:GetFrameBudget() - rating:GetFrameSpent())))
         request.preview = stepPreview(request, deadline, function(checkpoint)
-            local model = self:NewListRenderModel()
-            model.workspaceKey = target and target.key
-            model.packed, model.endgame, model.guideContext = true, true, context
-            local heading = mode == "planner" and "Pre-Raid targets · Comparing your gear" or "Pre-Raid gear"
-            self:AddListRenderEntry(model, {kind = "note", text = heading, height = 22})
-            if not filtered(filters) then
-                local scoped = {}
-                for k, v in pairs(filters) do scoped[k] = v end
-                scoped._guideMarket, scoped._questAvailable = addon:GetGuideMarket(context.faction), questAvailable
-                local rowHeight = self:GetDensityMetrics()
-                local visible = math.ceil(self.contentScroll:GetHeight() / rowHeight) + 2
-                local slots = previewRows(context, packed, scoped, false, checkpoint, math.max(6, visible))
-                for _, slot in ipairs(addon.slotOrder) do
-                    local bucket = slots[slot]
-                    for _, row in ipairs(bucket and bucket.rows or {}) do self:AddListRow(model, row, "leveling") end
-                    for _, row in ipairs(bucket and bucket.market and bucket.market.rows or {}) do self:AddListRow(model, row, "leveling") end
+            local state = target and target.state or self:GetViewState()
+            local referenceOnly = mode == "planner"
+            local rows = {}
+            for _, group in ipairs(addon:GetPhasePreviewRows(selection.class, selection.spec, selection.phase, filters, checkpoint)) do
+                for _, row in ipairs(group.items) do
+                    if referenceOnly then
+                        local reference = {planner_reference_only = true}
+                        for key, value in pairs(row) do reference[key] = value end
+                        row = reference
+                    end
+                    rows[#rows + 1] = row
                 end
             end
+            local grouping = self:GetListGrouping(selection.tab, state, referenceOnly)
+            local model = self:BuildGroupedModel(rows, mode, grouping, referenceOnly and "Upgrades" or "BiS List", nil, target, checkpoint)
+            model.workspaceKey = target and target.key
+            model.packed, model.endgame, model.guideContext = true, true, context
+            model.referenceOnly = referenceOnly
             return model
         end)
         if not request.preview then
