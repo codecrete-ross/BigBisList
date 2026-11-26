@@ -798,7 +798,8 @@ end
 
 -- Store a request with one assignment, after it has finished and been checked.
 -- References are plain records. Runtime contexts and rows are rebuilt on demand.
-local CACHE_VERSION, CACHE_BYTES = 6, 4 * 1024 * 1024
+local CACHE_VERSION = 7
+local VIEW_CACHE_BYTES, COMPARISON_CACHE_BYTES = 12 * 1024 * 1024, 4 * 1024 * 1024
 local limits = {views = 32, comparisons = 1024}
 
 local function stableValue(value)
@@ -858,7 +859,12 @@ local function trim(cache, kind)
         while entry.kind ~= kind do entry = entry.next end
         removeEntry(cache, entry)
     end
-    while cache.root.bytes > CACHE_BYTES and cache.first do removeEntry(cache, cache.first) end
+    while cache.first and cache.root.bytes > (cache.counts.views > 0 and VIEW_CACHE_BYTES or COMPARISON_CACHE_BYTES) do
+        -- A completed page has more reuse value than an individual comparison.
+        local entry = cache.first
+        while entry and entry.kind ~= "comparisons" do entry = entry.next end
+        removeEntry(cache, entry or cache.first)
+    end
 end
 
 local function savedCache()
@@ -878,7 +884,7 @@ local function savedCache()
     local function load(kind, store, index, scope)
         for key, record in pairs(store) do
             if type(key) == "string" and type(record) == "table" and type(record.nodes) == "table"
-                and type(record.bytes) == "number" and record.bytes > #key and record.bytes <= CACHE_BYTES
+                and type(record.bytes) == "number" and record.bytes > #key and record.bytes <= VIEW_CACHE_BYTES
                 and type(record.used) == "number" and record.used >= 0 and record.used < 1e12 then
                 local entry = {kind = kind, key = key, store = store, index = index, record = record, scope = scope}
                 ordered[#ordered + 1], index[key] = entry, entry
@@ -918,7 +924,8 @@ end
 
 local function storeRecord(cache, kind, key, record, scope)
     local root = cache.root
-    if record.bytes + 256 + 4 * #root.generation + (scope and 4 * #scope + 32 or 0) > CACHE_BYTES then return end
+    local budget = scope and COMPARISON_CACHE_BYTES or VIEW_CACHE_BYTES
+    if record.bytes + 256 + 4 * #root.generation + (scope and 4 * #scope + 32 or 0) > budget then return end
     local index = scope and cache.comparisons[scope] or not scope and cache.views
     if index and index[key] then removeEntry(cache, index[key]) end
     local store = scope and root.comparisons[scope] or not scope and root.views
@@ -984,7 +991,7 @@ local function encodeRecord(value, owned, key, inputs, checkpoint)
         elseif kind ~= "table" then invalid = true; return end
         if indexes[value] then return indexes[value] end
         if checkpoint then checkpoint() end
-        if bytes > CACHE_BYTES then invalid = true; return end
+        if bytes > VIEW_CACHE_BYTES then invalid = true; return end
         if value == owned then return external(value, "owned") end
         if instances and instances[value] then
             hasCopies = true
@@ -1028,7 +1035,7 @@ local function encodeRecord(value, owned, key, inputs, checkpoint)
         return code
     end
     local root, dependencies = encode(value), encode(inputs)
-    if invalid or not root or bytes > CACHE_BYTES then return end
+    if invalid or not root or bytes > VIEW_CACHE_BYTES then return end
     return {nodes = nodes, root = root, dependencies = dependencies, bytes = bytes, nodeCount = #nodes, copies = hasCopies or nil}
 end
 
@@ -1044,14 +1051,15 @@ local function decodeRecord(record, owned, onDamagedRow)
     if type(record.nodeCount) ~= "number" or #record.nodes ~= record.nodeCount or type(record.root) ~= "string" then return end
     local nodes, decoded, bad = record.nodes, {}, false
     local decode
-    local function fill(value, fields)
+    local function fill(value, fields, checkpoint)
         for key, field in pairs(fields) do
-            local resolved = decode(key)
+            if checkpoint then checkpoint() end
+            local resolved = decode(key, checkpoint)
             if resolved == nil then bad = true
-            else value[resolved] = decode(field) end
+            else value[resolved] = decode(field, checkpoint) end
         end
     end
-    function decode(value)
+    function decode(value, checkpoint)
         local kind = type(value)
         if kind ~= "string" then
             if kind == "nil" or kind == "boolean" or kind == "number" then return value end
@@ -1086,7 +1094,7 @@ local function decodeRecord(record, owned, onDamagedRow)
                 setmetatable(out, {hydrate = hydrate, __index = function(row, key)
                     if hydrate(row) then return rawget(row, key) end
                 end})
-            else fill(out, fields) end
+            else fill(out, fields, checkpoint) end
             return out
         end
         decoded[index] = false
@@ -1115,7 +1123,7 @@ local function decodeRecord(record, owned, onDamagedRow)
             end
         elseif tag == "item" and type(node[2]) == "string" then out = rating:GetPublishedFacts(node[2])
         elseif tag == "ranks" or tag == "summary" then
-            local context = decode(node[2])
+            local context = decode(node[2], checkpoint)
             if type(context) == "table" and context.guide then
                 if tag == "summary" then out = rating:GetLevelingSummary(context)
                 else local packed = rating:GetPackedGuide(context); out = packed and packed[node[3]] end
@@ -1323,7 +1331,7 @@ function rating:GetSavedPreparedPage(owned, key, checkpoint, options)
         addon.UI:ScheduleRefresh(nil, "saved results unreadable")
     end
     local decode, valid = decodeRecord(entry.record, owned, damagedRow)
-    local dependencies = decode and decode(entry.record.dependencies)
+    local dependencies = decode and decode(entry.record.dependencies, checkpoint)
     local function leave(damaged)
         if job then job.restoringView = nil end
         if damaged or not options then
@@ -1336,6 +1344,7 @@ function rating:GetSavedPreparedPage(owned, key, checkpoint, options)
     end
     if addon.UI:ValidatePreparedPageDependencies(dependencies, checkpoint, options) and (not options or options.current()) then
         for key, item in pairs(dependencies.observed) do
+            if checkpoint then checkpoint() end
             if type(item) ~= "table" or item.key ~= key or type(item.slot) ~= "string"
                 or type(item.statLink) ~= "string" or dependencies.native[item.statLink] ~= nativeValue(item.nativeFacts) then
                 leave(true)
@@ -1345,7 +1354,7 @@ function rating:GetSavedPreparedPage(owned, key, checkpoint, options)
         restoreObservations(dependencies)
         borrowNative(dependencies)
         if entry.record.copies then self:ResolveOwnedInventory(owned) end
-        local result = decode(entry.record.root)
+        local result = decode(entry.record.root, checkpoint)
         if type(result) == "table" and valid() then
             if job then job.restoringView = nil end
             if options and not options.current() then return end

@@ -23857,6 +23857,105 @@
       "wowhead_url": "https://www.wowhead.com/forever/item=13098"
     },
     {
+      "armor": 369,
+      "armor_type": "Plate",
+      "binding": "bind_on_pickup",
+      "boe": false,
+      "effect_stats": [
+        {
+          "raw_text": "Equip: Improves your chance to hit by 1.0%.",
+          "stats": {
+            "hit_percent": 1.0
+          },
+          "type": "passive"
+        }
+      ],
+      "equip_effects": [
+        "Equip: Improves your chance to hit by 1.0%."
+      ],
+      "id": 13142,
+      "item_level": 63,
+      "name": "Brigam Girdle",
+      "parse_confidence": "tooltip_endpoint",
+      "phase": "PR",
+      "primary_source": {
+        "available_from_phase": "PR",
+        "client_build": "1.60.1.71139",
+        "confidence": "reviewed",
+        "content_type": "dungeon",
+        "eligibility": {
+          "min_level": 60
+        },
+        "entity_id": 10363,
+        "entity_name": "General Drakkisath",
+        "evidence_refs": [
+          {
+            "content_digest": "a39ecfeaada1035fd52f0a8c6ceac498ee82cc97f529abb7c60e5e142ead5c55",
+            "evidence_id": "wowhead:ebf4e79b80d3855c2aff76cf"
+          },
+          {
+            "content_digest": "19410d8b9fa89456de1cfe5fcc82348f866473f985c284d1349492c51d97d609",
+            "evidence_id": "wowhead:c964946e1b53366e476abe26"
+          },
+          {
+            "content_digest": "7e6b84319d07b70961550356b819bbdc46d08f2c707949afe4c7120ef2563b1c",
+            "evidence_id": "wowhead:da97b3dd7770a74ca54d3dc7"
+          }
+        ],
+        "reason": "The Forever item tooltip identifies this boss as the drop source. The committed dungeon overview identifies the boss in Upper Blackrock Spire. The shared dungeon route is reviewed for characters at level 60.",
+        "reviewed_at": "2026-11-26",
+        "reviewer": "Codex (offline source review)",
+        "side": "Both",
+        "source_url": "https://www.wowhead.com/forever/item=13142",
+        "type": "drop",
+        "zone": "Upper Blackrock Spire"
+      },
+      "quality": "rare",
+      "required_level": 58,
+      "slot": "Waist",
+      "source_summary": "",
+      "sources": [
+        {
+          "available_from_phase": "PR",
+          "client_build": "1.60.1.71139",
+          "confidence": "reviewed",
+          "content_type": "dungeon",
+          "eligibility": {
+            "min_level": 60
+          },
+          "entity_id": 10363,
+          "entity_name": "General Drakkisath",
+          "evidence_refs": [
+            {
+              "content_digest": "a39ecfeaada1035fd52f0a8c6ceac498ee82cc97f529abb7c60e5e142ead5c55",
+              "evidence_id": "wowhead:ebf4e79b80d3855c2aff76cf"
+            },
+            {
+              "content_digest": "19410d8b9fa89456de1cfe5fcc82348f866473f985c284d1349492c51d97d609",
+              "evidence_id": "wowhead:c964946e1b53366e476abe26"
+            },
+            {
+              "content_digest": "7e6b84319d07b70961550356b819bbdc46d08f2c707949afe4c7120ef2563b1c",
+              "evidence_id": "wowhead:da97b3dd7770a74ca54d3dc7"
+            }
+          ],
+          "reason": "The Forever item tooltip identifies this boss as the drop source. The committed dungeon overview identifies the boss in Upper Blackrock Spire. The shared dungeon route is reviewed for characters at level 60.",
+          "reviewed_at": "2026-11-26",
+          "reviewer": "Codex (offline source review)",
+          "side": "Both",
+          "source_url": "https://www.wowhead.com/forever/item=13142",
+          "type": "drop",
+          "zone": "Upper Blackrock Spire"
+        }
+      ],
+      "stats": {
+        "hit_percent": 1.0,
+        "stamina": 18.0,
+        "strength": 14.0
+      },
+      "wowhead_url": "https://www.wowhead.com/forever/item=13142"
+    },
+    {
       "binding": "bind_on_pickup",
       "boe": false,
       "effect_stats": [
@@ -24083,6 +24182,93 @@
       },
       "weapon_type": "One Hand",
       "wowhead_url": "https://www.wowhead.com/forever/item=13245"
+    },
+    {
+      "armor": 369,
+      "armor_type": "Plate",
+      "binding": "bind_on_pickup",
+      "boe": false,
+      "id": 13502,
+      "item_level": 63,
+      "name": "Handcrafted Mastersmith Girdle",
+      "parse_confidence": "tooltip_endpoint",
+      "phase": "PR",
+      "primary_source": {
+        "available_from_phase": "PR",
+        "client_build": "1.60.1.71139",
+        "confidence": "reviewed",
+        "content_type": "dungeon",
+        "eligibility": {
+          "min_level": 60
+        },
+        "entity_id": 10899,
+        "entity_name": "Goraluk Anvilcrack",
+        "evidence_refs": [
+          {
+            "content_digest": "8d5c3314bb1df7bbcdeb8b0bad76c473c5b9e3841d2da42e78c8f6bc841d91f5",
+            "evidence_id": "wowhead:2eef8f26808357cec711ed08"
+          },
+          {
+            "content_digest": "c3bfc3e739fb0098a7d3fde8bcd6cb186d2ed76aac78be6f514c0263a7bde0c8",
+            "evidence_id": "wowhead:76e0d8b7a5e38d1c9bf2d914"
+          },
+          {
+            "content_digest": "7e6b84319d07b70961550356b819bbdc46d08f2c707949afe4c7120ef2563b1c",
+            "evidence_id": "wowhead:da97b3dd7770a74ca54d3dc7"
+          }
+        ],
+        "reason": "The Forever item tooltip identifies this boss as the drop source. The committed dungeon overview identifies the boss in Upper Blackrock Spire. The shared dungeon route is reviewed for characters at level 60.",
+        "reviewed_at": "2026-11-26",
+        "reviewer": "Codex (offline source review)",
+        "side": "Both",
+        "source_url": "https://www.wowhead.com/forever/item=13502",
+        "type": "drop",
+        "zone": "Upper Blackrock Spire"
+      },
+      "quality": "rare",
+      "required_level": 58,
+      "slot": "Waist",
+      "source_summary": "",
+      "sources": [
+        {
+          "available_from_phase": "PR",
+          "client_build": "1.60.1.71139",
+          "confidence": "reviewed",
+          "content_type": "dungeon",
+          "eligibility": {
+            "min_level": 60
+          },
+          "entity_id": 10899,
+          "entity_name": "Goraluk Anvilcrack",
+          "evidence_refs": [
+            {
+              "content_digest": "8d5c3314bb1df7bbcdeb8b0bad76c473c5b9e3841d2da42e78c8f6bc841d91f5",
+              "evidence_id": "wowhead:2eef8f26808357cec711ed08"
+            },
+            {
+              "content_digest": "c3bfc3e739fb0098a7d3fde8bcd6cb186d2ed76aac78be6f514c0263a7bde0c8",
+              "evidence_id": "wowhead:76e0d8b7a5e38d1c9bf2d914"
+            },
+            {
+              "content_digest": "7e6b84319d07b70961550356b819bbdc46d08f2c707949afe4c7120ef2563b1c",
+              "evidence_id": "wowhead:da97b3dd7770a74ca54d3dc7"
+            }
+          ],
+          "reason": "The Forever item tooltip identifies this boss as the drop source. The committed dungeon overview identifies the boss in Upper Blackrock Spire. The shared dungeon route is reviewed for characters at level 60.",
+          "reviewed_at": "2026-11-26",
+          "reviewer": "Codex (offline source review)",
+          "side": "Both",
+          "source_url": "https://www.wowhead.com/forever/item=13502",
+          "type": "drop",
+          "zone": "Upper Blackrock Spire"
+        }
+      ],
+      "stats": {
+        "agility": 10.0,
+        "stamina": 10.0,
+        "strength": 11.0
+      },
+      "wowhead_url": "https://www.wowhead.com/forever/item=13502"
     },
     {
       "armor": 60,

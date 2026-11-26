@@ -5,6 +5,7 @@
 -- mode. Argument 8 is reserved for the late-fact replay.
 -- Arguments 11 and 12 can select a deployed runtime and the baseline control.
 -- Use '-' to omit optional paths. Build defaults to the installed Forever build.
+if hostClock then os.clock = hostClock end
 local H=dofile('tests/lua_ui_harness.lua')
 local fixture=dofile('tests/fixtures/forever_level56_gear.lua')
 local fps,view=tonumber(arg[1]) or 60,arg[2] or 'Gear Guide'
@@ -17,6 +18,8 @@ assert(not lateTotal or view=='Gear Guide' and (lateTotal==14 or lateTotal==15),
 local variant, mode = arg[9] or 'default', arg[10] or 'seed'
 local runtime = arg[11] and arg[11]~='-' and arg[11]..'/' or ''
 local baselineControl = arg[12]=='baseline'
+local workspace = arg[13] == 'workspace' or arg[13] == 'workspace-mid'
+local openDuringWarmup = arg[13] == 'workspace-mid'
 assert(not baselineControl or lateTotal, 'Baseline control requires a late-fact slot count')
 local expectsHit = mode == 'reload' or mode == 'relog'
 local expectsMiss = mode == 'gear' or mode == 'bank' or mode == 'native' or mode == 'character' or mode == 'damaged'
@@ -155,7 +158,7 @@ for _,event in ipairs({'ADDON_LOADED','PLAYER_LOGIN','PLAYER_ENTERING_WORLD'}) d
   if variant=='activity' then ui:GetViewState().groupBy='activity' end
   if variant=='search' then ui:GetFilters().search='item:12021' end
   if variant=='empty' then ui:GetFilters().search='unmatchable replay filter' end
-  if view=='Wishlist' and variant~='empty' then addon:GetCharacterDB().wishlist['9479']=true end
+  if workspace or view=='Wishlist' and variant~='empty' then addon:GetCharacterDB().wishlist['9479']=true end
  end
  print(event..'_ms='..((os.clock()-before)*1000))
 end
@@ -203,12 +206,13 @@ countCalls(addon.ForeverScoring,{'ScoreLoadout'},function() scores=scores+1 end)
 local firstGear,allGear,visibleGearFirst,visibleGearAll
 local shell,firstViewport,firstGroup,validatedCachedViewport,complete
 local frames,addonTimes,activeTimes,activeFrames={},{},{},{}
-local openStart=os.clock();ui:Open();print('open_ms='..((os.clock()-openStart)*1000))
+local openStart, openFrame
+if not workspace then openStart=os.clock();ui:Open();print('open_ms='..((os.clock()-openStart)*1000)) end
 local function shellVisible()
  local frame=ui.frame
  return frame and frame:IsVisible() and frame:GetWidth()>0 and frame:GetHeight()>0
 end
-print('shell_ready_on_open='..tostring(shellVisible()==true))
+if not workspace then print('shell_ready_on_open='..tostring(shellVisible()==true)) end
 
 local function visibleListEntries(visit)
  local scroll=ui.contentScroll
@@ -232,6 +236,144 @@ local function literal(v)
  table.sort(keys,function(a,b)return tostring(a)<tostring(b)end)
  for _,k in ipairs(keys) do parts[#parts+1]='['..literal(k)..']='..literal(v[k]) end
  return '{'..table.concat(parts,',')..'}'
+end
+
+-- Whole-workspace login and reload use the real Core events and dispatcher.
+-- Keep the window closed until settlement, or open the Guide during its job.
+if workspace then
+ assert(BigBiSListData.guide_index, "Workspace measurements require the generated Guide index")
+ local function elapsed(frame) return string.format('%.1f', frame/fps*1000) end
+ local function frameCost(label, values)
+  table.sort(values)
+  local peak, p95, over = values[#values], values[math.ceil(#values*.95)], 0
+  for _, value in ipairs(values) do if value > 0.500001 then over = over + 1 end end
+  print(label..'_p95_ms='..tostring(p95)..' peak_ms='..tostring(peak)..' over_background_budget='..over..' frames='..#values)
+ end
+ local expected = {leveling = {'Gear Guide','Equipped','Wishlist'}, endgame = {'Upgrades','By Slot','Equipped','Wishlist'}}
+ local selectionBefore = literal(char.selection)
+ local filterBefore = {}
+ for _, tabs in pairs(expected) do
+  for _, tab in ipairs(tabs) do filterBefore[tab] = literal(ui:GetFilters(tab)) end
+ end
+ local order, start = {}, rating.StartPreparation
+ function rating:StartPreparation(request,...)
+  local target = request.workspaceTarget
+  if target and target.request == request then order[#order+1] = target.key end
+  return start(self, request, ...)
+ end
+ local ready, readyCount, hidden, active, adopted, allReady, clicked, content = {}, 0, {}, {}
+ local elapsedAtReadiness, settled, firstJob, partial
+ local scansOnClick, scoresOnClick, openCpuMs
+ local function open(frame)
+  clicked, scansOnClick, scoresOnClick = frame, scans, scores
+  local start = os.clock()
+  ui:Open()
+  openCpuMs = (os.clock() - start) * 1000
+ end
+ for frame = 1, replaySeconds*fps do
+  H.now = H.now + 1/fps
+  H.tick()
+  local stats = ui:GetPerformanceStats()
+  local cost = stats.timingFrame == H.now and stats.frameTime or 0
+  local costs = clicked and active or hidden
+  costs[#costs+1] = cost
+  local jobs = 0
+  for modeName, tabs in pairs(expected) do
+   for _, tab in ipairs(tabs) do
+    local key = modeName..'/'..tab
+    local target = ui.workspaceTargets and ui.workspaceTargets[key]
+    local request = target and target.request
+    if request and request.job then jobs = jobs + 1 end
+    if request and request.state == 'ready' and not ready[key] then
+     ready[key], readyCount = frame, readyCount+1
+     print('ready '..key..' ms='..elapsed(frame))
+    end
+    assert(not request or request.state ~= 'failed', key..': '..tostring(request and request.error))
+   end
+  end
+  if not clicked then assert(jobs <= 1, 'More than one hidden view was prepared at a time') end
+  local guide = ui.workspaceTargets and ui.workspaceTargets['leveling/Gear Guide']
+  local isGuide = view == 'Gear Guide' and not endgame
+  if openDuringWarmup and not clicked and guide and guide.request and guide.request.job and guide.request.completedCount > 0 then
+   assert(isGuide and not guide.request.done)
+   adopted, firstJob = guide.request, guide.request.job
+   open(frame)
+  end
+  if readyCount == 7 and not allReady then
+   allReady, elapsedAtReadiness = frame, elapsed(frame)
+   assert(literal(char.selection) == selectionBefore, 'Warmup changed the selected mode, phase, spec or view')
+   for tab, filters in pairs(filterBefore) do
+    assert(literal(ui:GetFilters(tab)) == filters, tab..' filters changed during warmup')
+   end
+   for key in pairs(ready) do
+    local target = ui.workspaceTargets[key]
+    assert(target.access == ui.currentAccess and target.owned == ui.currentOwned, 'Request did not share the verified snapshot')
+   end
+   assert(order[1] == (endgame and 'endgame/' or 'leveling/')..view, 'Remembered view did not start first')
+  end
+  if allReady and not rating.workScheduled and not ui.workspacePreparation and not settled then
+   settled = frame
+   if not clicked then
+    assert(not ui:IsWindowRequested(), 'Startup unexpectedly opened the window')
+    open(frame)
+   end
+  end
+  if clicked and not content then
+   if view == 'Equipped' then
+    if ui.gearFrame and ui.gearFrame:IsVisible() and ui.gearFrame.ratingRequest and ui.gearFrame.ratingRequest.ready then content = frame end
+   else
+    visibleListEntries(function() content = frame end)
+    local model = ui.renderModel
+    if adopted and content == frame and model and model.targetQuery == adopted and not adopted.done then
+     partial = adopted.completedCount
+    end
+    if not content and shellVisible() and model and model.rowCount == 0
+     and (model.guideComplete or model.complete) and not ui.guideStage then content = frame end
+   end
+  end
+  if settled and content and not rating.workScheduled then break end
+ end
+ assert(#H.errors==0, table.concat(H.errors, '\n'))
+ if not (allReady and settled and content) then
+  print('settled='..tostring(settled)..' clicked='..tostring(clicked)..' shell='..tostring(shellVisible())
+   ..' rows='..tostring(ui.renderModel and ui.renderModel.rowCount)..' display='..tostring(not not ui.guideDisplay)
+   ..' finished='..tostring(ui.activePackedGuide and ui.activePackedGuide.done)
+   ..' workQueue='..#(rating.workQueue or {})..' workspaceWorker='..tostring(not not ui.workspacePreparation))
+  if ui.activePackedGuide then
+   local query = ui.activePackedGuide
+   print('guide groups='..tostring(query.completedCount)..' cur='..tostring(query.matches())
+    ..' active='..tostring(ui:IsWorkspaceTargetActive(query.workspaceTarget))
+    ..' target='..tostring(query.workspaceTarget == ui.currentWorkspaceTarget))
+  end
+ end
+ assert(allReady and settled and content, 'Workspace did not settle or publish: '..readyCount..' ready')
+ assert(not ui.workspacePreparation and not rating.workScheduled)
+ if openDuringWarmup then
+  assert(ui.activePackedGuide == adopted and firstJob.state == 'completed', 'Opening replaced the queued Guide request')
+  assert(partial and partial > 0, "Opening hid completed Guide slots until the end of the request")
+  print('midwarmup_reused_request=true partial_slots='..partial)
+ else
+  assert(scans == scansOnClick and scores == scoresOnClick, 'Opening a prepared view repeated scoring')
+ end
+ local before, started = #rating.workQueue, #order
+ H.fireEvent('PLAYER_ENTERING_WORLD', false, false)
+ for _ = 1, fps do H.now=H.now+1/fps; H.tick() end
+ assert(not ui.workspacePreparation and #rating.workQueue == before and #order == started, 'World entry restarted workspace preparation')
+ local savedViews = 0
+ for _, _ in pairs(char.guideComparisons and char.guideComparisons.views or {}) do savedViews = savedViews + 1 end
+ print('saved_views='..savedViews..' saved_bytes='..tostring(char.guideComparisons and char.guideComparisons.bytes))
+ print('workspace_ready_ms='..elapsedAtReadiness..' dispatcher_idle_ms='..elapsed(settled)
+  ..' click_to_content_ms='..elapsed(content-clicked)..' open_handler_ms='..string.format('%.3f',openCpuMs))
+ print('candidate_scans='..scans..' score_calls='..scores..' view_hits='..pageHits..' zone_event_view_requests='..(#order-started))
+ frameCost('hidden_addon', hidden)
+ frameCost('visible_addon', active)
+ if expectsHit then assert(pageHits == 7 and scans == 0 and scores == 0, 'Matching saved views did scoring work') end
+ if savePath then
+  local out=assert(io.open(savePath,'w'))
+  out:write('return ',literal({character=char}),'\n')
+  out:close()
+ end
+ return
 end
 local late,lateStarted,lateBuckets,lateFeet,lateScans
 local baselineRestarts,baselinePrior,baselineHead=0,nil,nil

@@ -213,7 +213,7 @@ local function onEvent(_, event, loadedAddon)
         local selectionChanged = retryDetectedPlayerSelection()
         local ui = BigBiSList.UI
         if addonInitialized and event == "PLAYER_ENTERING_WORLD" and not startupPrepared
-            and ui.HasIndexedGear and ui:HasIndexedGear() and not ui:IsWindowRequested() then
+            and ui.HasIndexedGear and ui:HasIndexedGear() then
             startupPrepared = ui:PrepareRememberedWorkspace()
         end
         if scoringChanged or selectionChanged then

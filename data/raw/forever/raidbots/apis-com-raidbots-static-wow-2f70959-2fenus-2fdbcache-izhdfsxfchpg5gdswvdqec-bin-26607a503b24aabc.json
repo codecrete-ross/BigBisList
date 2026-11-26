@@ -4739,12 +4739,12 @@
   "equipment_compatibility": {
     "equipment_rows": {
       "Item": {
-        "base_rows": 1014,
-        "server_rows": 483
+        "base_rows": 1016,
+        "server_rows": 485
       },
       "ItemSparse": {
         "base_rows": 607,
-        "server_rows": 483
+        "server_rows": 485
       }
     },
     "from_build": "1.60.1.70938",
@@ -4955,11 +4955,11 @@
         "source_url": "https://www.raidbots.com/api/dbcache/verified"
       }
     },
-    "published_item_count": 1014,
+    "published_item_count": 1016,
     "published_item_effect_count": 54,
     "published_quest_ids_checked": 122,
     "published_quest_ids_with_cache_rows": 19,
-    "scope_digest": "dff9fa2f4528c7c52164a4bd086f00550623b0afaf6dba2cc7b3bbbb0c521c68",
+    "scope_digest": "79f944aafcfdf481a998895e8e8ecc6f3be5f380974cd0db572cfbeedee842aa",
     "to_build": "1.60.1.70959",
     "training_changes_outside_scope": {
       "2538": "Rogue Poisons skill tier"

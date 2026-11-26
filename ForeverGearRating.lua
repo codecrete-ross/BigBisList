@@ -252,13 +252,14 @@ local function workCurrent(job)
     return true
 end
 
-local function runWorkSlice(self, job, start)
+local function runWorkSlice(self, job, start, backgroundBudget)
     if not workCurrent(job) then return end
     job.state = "running"
     job.slices = (job.slices or 0) + 1
     job.started, job.steps = start, 0
     if start then
-        job.frameDeadline = start + math.max(0, self:GetFrameBudget() - self:GetFrameSpent())
+        local remaining = math.max(0, self:GetFrameBudget() - self:GetFrameSpent())
+        job.frameDeadline = start + math.min(remaining, backgroundBudget or remaining)
         job.deadline = job.restoringView and job.frameDeadline or math.min(start + 0.5, job.frameDeadline)
     end
     self.work = job
@@ -311,7 +312,12 @@ function rating:DispatchWork()
     self.dispatchedFrame = frame
     local mayStart = self:HasFrameBudget()
     self.dispatchStarted, self.dispatching = debugprofilestop and debugprofilestop(), true
-    local queue, resumes = self.workQueue, 0
+    local queue, resumes, backgroundSpent = self.workQueue, 0, 0
+    local ui = addon.UI
+    local function background(job)
+        return job.workspaceBackground or job.workspaceTarget
+            and not (ui:IsWindowRequested() and ui:IsWorkspaceTargetActive(job.workspaceTarget))
+    end
     -- Even an expensive native currentness check or coarse clock must permit
     -- one bounded step on an otherwise unused frame. Its overrun is recorded.
     while #queue > 0 and resumes < 8 and (resumes == 0 and mayStart or self:HasFrameBudget()) do
@@ -321,14 +327,17 @@ function rating:DispatchWork()
         end
         for index, job in ipairs(queue) do
             local age = frame and (frame - (job.lastRun or job.queuedAt or frame)) or 0
-            local order = job.priority - age * 2
-            if job.notBeforeFrame ~= frame and (not best or order < best) then first, best = index, order end
+            local order = job.priority < 0 and job.priority or math.max(0, job.priority - age * 2)
+            if job.notBeforeFrame ~= frame and (not background(job) or backgroundSpent < 0.5)
+                and (not best or order < best) then first, best = index, order end
         end
         if not first then break end
         local job = table.remove(queue, first)
         local start = debugprofilestop and debugprofilestop()
         job.lastRun = frame
-        local pending = runWorkSlice(self, job, start)
+        local hidden = background(job)
+        local pending = runWorkSlice(self, job, start, hidden and 0.5 - backgroundSpent or nil)
+        if hidden and start then backgroundSpent = backgroundSpent + debugprofilestop() - start end
         if pending then queue[#queue + 1] = job end
         resumes = resumes + 1
     end
@@ -400,8 +409,10 @@ function rating:StartPreparation(request, signature, build, current, ready, prio
                 addon.UI:ScheduleRefresh(nil, "preparation failed")
             end
         end
+        if request.workspaceTarget then addon.UI:WorkspaceRequestFinished(request.workspaceTarget, "view ready") end
     end)
     request.job = job
+    job.workspaceTarget = request.workspaceTarget
     return job
 end
 
@@ -2066,8 +2077,29 @@ local function usable(context, item, slot)
         and fitsEquipment(context, item, slot)
 end
 
+local function armorTiers(context, slot)
+    local policy = context.catalog and context.catalog.data.recommendation_armor
+    if policy and contains(policy.slots, slot) then return policy.specs[context.class .. "/" .. context.spec] end
+end
+
+local function armorRecommended(context, item, slot)
+    local tiers = armorTiers(context, slot)
+    if not tiers then return true end
+    for index = #tiers, 1, -1 do
+        if context.level >= tiers[index][1] then
+            if not item.armor_type then return nil end
+            return item.armor_type == tiers[index][2]
+        end
+    end
+    return false
+end
+
+local function recommended(context, item, slot)
+    return usable(context, item, slot) and armorRecommended(context, item, slot)
+end
+
 function rating:GetReferenceCandidate(context, item, slot)
-    if usable(context, item, slot) then return resultFor(context, item, nil, slot) end
+    if recommended(context, item, slot) then return resultFor(context, item, nil, slot) end
 end
 
 -- The offline index uses the same score and compatibility rules as a live pool.
@@ -2080,6 +2112,18 @@ function rating:GetReferenceWindow(firstContext, lastContext, item, slot, contex
         if slot == "Two Hand" and policy.weapon_style == "dual_wield" and policy.dual_wield_level then
             last = math.min(last, policy.dual_wield_level - 1)
         end
+    end
+    local tiers = armorTiers(firstContext, slot)
+    if tiers then
+        for index, tier in ipairs(tiers) do
+            if tier[2] == item.armor_type then
+                first = math.max(first, tier[1])
+                local later = tiers[index + 1]
+                if later then last = math.min(last, later[1] - 1) end
+                break
+            end
+        end
+        if first > last or not armorRecommended(contextAt(last), item, slot) then return end
     end
     if item.excluded or first > last or not fitsEquipment(contextAt(last), item, slot, anyRace) then return end
     local low, high = first, last
@@ -2111,12 +2155,13 @@ local function slotPool(context, physical, slot, handType, gear, cacheKey, check
         local family = item.roll_group and item.id or item
         local fits = eligible[family]
         if fits == nil then
-            fits = usable(context, item, slot) and legalSwap(context, item, physical, slot, gear)
+            fits = recommended(context, item, slot) and legalSwap(context, item, physical, slot, gear)
             eligible[family] = fits or false
         end
         if not fits then
             if item.has_random_stats and not item.roll_group and item.level and item.level <= context.level
-                and fitsEquipment(context, item, slot) and inScope(context, item) and not item.excluded then
+                and armorRecommended(context, item, slot) and fitsEquipment(context, item, slot)
+                and inScope(context, item) and not item.excluded then
                 unresolved = true
                 candidates[item.key] = { item = item, status = "unavailable", spec = context.spec, level = context.level,
                     phase = context.phase, slot = slot, source_unknown = guideAccess(context, item.id) ~= "verified" }
@@ -2140,7 +2185,7 @@ local function slotPool(context, physical, slot, handType, gear, cacheKey, check
         candidates[item.key] = entry
     end
     local function eligibleFamily(base)
-        if base.excluded or not base.level or base.level > context.level or not fitsEquipment(context, base, slot)
+        if base.excluded or not base.level or base.level > context.level or not armorRecommended(context, base, slot) or not fitsEquipment(context, base, slot)
             or (handType and offHandType(base) ~= handType) or not legalSwap(context, base, physical, slot, gear) then return false end
         local access = guideAccess(context, base.id)
         if access == "route_out_of_scope" or access == "character_restriction" then return false end
@@ -2195,7 +2240,9 @@ local function slotPool(context, physical, slot, handType, gear, cacheKey, check
         scope = { context = context, key = cacheKey, physical = physical, slot = slot, handType = handType, gear = gear } }
     if equipped then
         local placement = resultFor(context, reference, equipped.status, slot)
-        if placement.score ~= nil and reference then placement = rating:ProjectPlacement(reference, placement, pool) end
+        if placement.score ~= nil and reference and armorRecommended(context, reference, slot) then
+            placement = rating:ProjectPlacement(reference, placement, pool)
+        end
         pool.reference = placement
     end
     if checkpoint then checkpoint() end
@@ -2236,7 +2283,7 @@ function rating:GetGuideComparisonPool(context, guide, physical, slots)
     local reference = self:GetEquippedPlacement(context, physical, slots)
     for _, placement in ipairs(self:GetBrowsePlacements(guide, slot, context.ownedFacts)) do
         local item = placement.item
-        if (not hand or offHandType(item) == hand) and usable(context, item, slot)
+        if (not hand or offHandType(item) == hand) and recommended(context, item, slot)
             and legalSwap(context, item, physical, slot, context.equipmentFacts) then
             local entry = copy(placement)
             entry.ownership = context.ownedFacts[item.key]
@@ -2264,7 +2311,7 @@ function rating:GetComparisonCandidates(pool)
     local function add(key, record)
         if checkpoint then checkpoint() end
         local item = record.item
-        if not pool.byVariant[key] and usable(context, item, pool.slot)
+        if not pool.byVariant[key] and recommended(context, item, pool.slot)
             and legalSwap(context, item, pool.scope.physical, pool.slot, pool.scope.gear) then
             local other = self:LevelingPlacementAt(record, context.level)
             if other and other.level ~= context.level then rows[#rows + 1] = other end
@@ -2570,7 +2617,7 @@ local function benchmarkChoices(context, definition, slots, handType)
             local seen = {}
             local function add(item)
                 if checkpoint then checkpoint() end
-                if seen[item.key] or not usable(context, item, slot) or (handType and offHandType(item) ~= handType) then return end
+                if seen[item.key] or not recommended(context, item, slot) or (handType and offHandType(item) ~= handType) then return end
                 local access = guideAccess(context, item.id)
                 if access == "future_phase" or access == "route_out_of_scope" or access == "character_restriction"
                     or not inScope(context, item) then return end
@@ -2869,6 +2916,7 @@ local function singleWornSwap(context, group, item, link, wornSlot, scope)
         local slot = targetSlot(item, definition)
         local key = definition.key
         if (not scope.physical or scope.physical == key) and slot and (not scope.slot or scope.slot == slot)
+            and (scope.threatMail or armorRecommended(context, item, slot))
             and usable(context, item, slot) and legalSwap(context, item, key, slot, gear) then
             local result = { definition = definition, slot = slot, gear = gear, delta = points, replacements = {},
                 roleDisplaced = 0, basis = "reference", conditional = uncertain or hasUnscoredEffect(item) }
@@ -3041,7 +3089,7 @@ end
 local function firstUsableSlot(context, group, item)
     for _, definition in ipairs(group.definitions) do
         local slot = targetSlot(item, definition)
-        if slot and usable(context, item, slot) then return slot end
+        if slot and recommended(context, item, slot) then return slot end
     end
 end
 
@@ -3063,7 +3111,7 @@ local function referencePlacement(context, item, slot)
             if indexed then return { item = item, slot = slot, phase = context.phase, level = context.level, status = "out_of_scope" } end
             local function at(level)
                 local other = contextAtLevel(reference, "LEVELING", level)
-                if usable(other, item, slot) and inScope(other, item) then
+                if recommended(other, item, slot) and inScope(other, item) then
                     local peers = rating:GetGuidePlacement(other, slot)
                     return peers.byVariant[item.key], peers.scope
                 end
@@ -3121,7 +3169,7 @@ local OWNED_PREFERENCE = { equipped = 9, bag = 3, bank = 1 }
 local function ownedOption(context, outside, definition, instance)
     local item = instance.facts
     local slot = targetSlot(item, definition)
-    if not slot or not usable(context, item, slot) then return nil end
+    if not slot or not (recommended(context, item, slot) or context.threatMail == instance and usable(context, item, slot)) then return nil end
     local capacity = swapCapacity(item, definition.key, slot, outside)
     if capacity < 1 then return nil end
     local stats, uncertain = swapStats(item, instance.item_link)
@@ -3226,7 +3274,10 @@ local function ownedLoadout(context, group)
         for order, instance in ipairs(context.ownedCopies) do
             if checkpoint then checkpoint() end
             local option = ownedOption(context, outside, definition, instance)
-            if option then
+            if not option and instance.facts and targetSlot(instance.facts, definition)
+                and armorRecommended(context, instance.facts, instance.facts.slot) == nil then
+                markUnresolved(instance.status, instance.entry, instance.facts, "armor type")
+            elseif option then
                 if missingArmorFor(context, instance.facts) then
                     markUnresolved(instance.status, instance.entry, instance.facts, "Armor")
                 elseif option.score ~= nil then
@@ -3245,7 +3296,8 @@ local function ownedLoadout(context, group)
             local item = copy.item
             local slot = item and targetSlot(item, definition)
             if not item or (slot and not item.excluded
-                and (not item.level or item.level <= context.level) and fitsEquipment(context, item, slot)) then
+                and (not item.level or item.level <= context.level) and armorRecommended(context, item, slot) ~= false
+                and fitsEquipment(context, item, slot)) then
                 markUnresolved(copy.status, copy.entry, item)
             end
         end
@@ -3552,8 +3604,49 @@ local function ownedSwap(context, group, candidate, quantity, held)
     end)
 end
 
+-- Compare the Mail piece in the Threat model against the Plate-only
+-- owned loadout, including banked gear.
+function rating:GetTankMailThreat(context, candidate, live)
+    local item = candidate.facts
+    local tiers = armorTiers(context, item.slot)
+    if not (tiers and tiers[2] and tiers[2][2] == "Plate" and context.level >= tiers[2][1]
+        and item.armor_type == "Mail" and usable(context, item, item.slot)) then return end
+
+    local build, missing = self:WithCharacterBuild(context, live)
+    if missing then return nil, "unavailable" end
+    local threat, defense
+    for _, purpose in ipairs(self:GetPurposeContexts(build)) do
+        if purpose.purpose.id == "threat" then threat = purpose end
+        if purpose.purpose.id == "survival" then defense = purpose end
+    end
+    if not threat then return nil, "unavailable" end
+    local group = groupFor(item)
+    local state = ownedLoadout(threat, group)
+    if state.unresolved then return nil, state.unresolved, state.pending end
+    local plate = state.baseline[1].instance
+    if not plate or plate.facts.armor_type ~= "Plate" then return end
+    local exception = copy(threat)
+    exception.threatMail = candidate
+    local swap = singlePurposeSwap(exception, group, candidate)
+    if not swap or swap.status == "empty" or self:GetUpgradeStrength(swap) ~= 5 then return end
+
+    local worn = singleWornSwap(threat, group, item, candidate.item_link, nil, {threatMail = true})
+    if worn and (worn.status == "loading" or worn.status == "unavailable" or worn.blocker) then
+        return nil, worn.status or "unavailable", worn.pending
+    end
+    if not self:ReliableGain(worn) or worn.defenseWarning then return end
+    if defense then
+        local baselineSafe = self:DefenseReference(defense, state.baselineGear)
+        local currentSafe = self:DefenseReference(defense, threat.equipmentFacts)
+        local proposedSafe = self:DefenseReference(defense, swap.gear)
+        if (baselineSafe or currentSafe) and proposedSafe == false then return end
+    end
+    return swap
+end
+
 function rating:PurposeAdvice(result)
     result = result and (result.forecast or result)
+    if result and result.threatAdvice then return "Threat-only upgrade", true end
     if not result or not result.purposes then return end
     if #result.purposes == 1 and result.purposes[1].id == "damage" then return end
     local lines, favorable = {}, false
@@ -3655,6 +3748,17 @@ local function assessTooltipItem(context, candidate, useWorn, wornSlot, extraCop
     local group = groupFor(item)
     local slot = firstUsableSlot(context, group, item)
     if not slot then
+        local armor = armorRecommended(context, item, item.slot)
+        if armor == nil then
+            local state = addon.UI and addon.UI.statLoadStates and addon.UI.statLoadStates[item.id]
+            local waiting = not (state and (state.ready or state.exhausted))
+            return { placement = { status = waiting and "loading" or "unavailable" },
+                pending = waiting and {[item.id] = true} or nil }
+        end
+        if armor == false then
+            local threat, pending, items = rating:GetTankMailThreat(context, candidate, scope.live)
+            return { placement = { status = pending or "incompatible" }, threatAdvice = threat, pending = items }
+        end
         if scope.lookahead and context.leveling then
             return previewTooltipItem(context, candidate, quantity, held, scope.quest)
         end
@@ -3864,6 +3968,14 @@ function rating:GetAdvisoryComparisons(context, candidate, scope)
                 result = singleWornSwap(projected, group, item, candidate.item_link, scope.wornSlot, scope)
             else
                 result = ownedSwap(projected, group, candidate, scope.extraCopy and scope.quantity, held)
+            end
+        end
+        if not result and item.level <= projected.level then
+            if armorRecommended(projected, item, item.slot) == nil then
+                result = {status = candidate.status or "unavailable"}
+            else
+                local threat, pending, items = self:GetTankMailThreat(projected, candidate, false)
+                if threat or pending then result = {status = pending or "blocked", threatAdvice = threat, pending = items} end
             end
         end
         result = result or {status = "blocked"}

@@ -1729,43 +1729,21 @@
     },
     {
       "approved_item_ids": [
-        16707,
-        16698,
-        16693
+        16707
       ],
-      "candidate_digest": "b328715545b848aea57743b4a17a47076f6236e4ea8e613967b7b7d844f1cf61",
+      "candidate_digest": "c855a8d04a4e70ab78f65f527b8d59e077ddf1434327d5c4aed1d795d0776ffc",
       "candidates": [
         {
           "item_id": 16707,
           "score": 74.69438
         },
         {
-          "item_id": 16698,
-          "score": 35.68
-        },
-        {
           "item_id": 16720,
           "score": 32.69438
         },
         {
-          "item_id": 16693,
-          "score": 31.68
-        },
-        {
           "item_id": 6688,
           "score": 29.12
-        },
-        {
-          "item_id": 16686,
-          "score": 25.68
-        },
-        {
-          "item_id": 7720,
-          "score": 22.16
-        },
-        {
-          "item_id": 7691,
-          "score": 17.36
         }
       ],
       "class": "Druid",
@@ -1819,7 +1797,7 @@
         10774,
         12927
       ],
-      "candidate_digest": "031e58a3144e1f7e2af0503bc0806a95d9904bfbf31415a2bd69a792d081b1f4",
+      "candidate_digest": "dcbd2ce113bf984c076d7264e4cb8a707bdc6d025b50688303f7e619a5724c61",
       "candidates": [
         {
           "item_id": 16708,
@@ -1834,20 +1812,8 @@
           "score": 40.391696
         },
         {
-          "item_id": 16701,
-          "score": 33.12
-        },
-        {
           "item_id": 16718,
           "score": 28.16
-        },
-        {
-          "item_id": 16689,
-          "score": 17.12
-        },
-        {
-          "item_id": 16695,
-          "score": 13.12
         },
         {
           "item_id": 5404,
@@ -1856,38 +1822,6 @@
         {
           "item_id": 5254,
           "score": 6.96
-        },
-        {
-          "item_id": 6697,
-          "score": 6.34
-        },
-        {
-          "item_id": 3748,
-          "score": 4.92
-        },
-        {
-          "item_id": 11310,
-          "score": 4.08
-        },
-        {
-          "item_id": 19507,
-          "score": 3.68
-        },
-        {
-          "item_id": 7712,
-          "score": 3.12
-        },
-        {
-          "item_id": 7684,
-          "score": 3.04
-        },
-        {
-          "item_id": 6685,
-          "score": 2.96
-        },
-        {
-          "item_id": 6461,
-          "score": 2.56
         }
       ],
       "class": "Druid",
@@ -1969,79 +1903,29 @@
     },
     {
       "approved_item_ids": [
-        16721,
-        16700,
-        10762
+        16721
       ],
-      "candidate_digest": "42fd1fccd56f14e03f669a32adce1a535c13e820f07c50febefcded8a600e278",
+      "candidate_digest": "f1c14f50a393e27fddb5e054917c56d546ed4989961511f207e563587a43e38b",
       "candidates": [
         {
           "item_id": 16721,
           "score": 72.68
         },
         {
-          "item_id": 16700,
-          "score": 47.12
-        },
-        {
           "item_id": 12603,
           "score": 45.7177
-        },
-        {
-          "item_id": 10762,
-          "score": 44.96
         },
         {
           "item_id": 16706,
           "score": 40.08
         },
         {
-          "item_id": 16690,
-          "score": 33.12
-        },
-        {
           "item_id": 10399,
           "score": 31.36292
         },
         {
-          "item_id": 9415,
-          "score": 25.44
-        },
-        {
-          "item_id": 16688,
-          "score": 25.12
-        },
-        {
-          "item_id": 6226,
-          "score": 23.36
-        },
-        {
-          "item_id": 14150,
-          "score": 14.8
-        },
-        {
-          "item_id": 6324,
-          "score": 13.68
-        },
-        {
-          "item_id": 5202,
-          "score": 13.2
-        },
-        {
-          "item_id": 7711,
-          "score": 12.16
-        },
-        {
-          "item_id": 6682,
-          "score": 11.84
-        },
-        {
           "item_id": 6473,
           "score": 7.98719
-        },
-        {
-          "item_id": 6465,
-          "score": 3.90719
         }
       ],
       "class": "Druid",
@@ -2058,7 +1942,7 @@
         19508,
         6902
       ],
-      "candidate_digest": "dfe10067044878e3e96237f47e4e6aeb07f6dddc6a138cd7f21da41bb3cf8346",
+      "candidate_digest": "13f515e243922074ced29814062cee3089a274f2e4c001c60cf02fc7490d5e8f",
       "candidates": [
         {
           "item_id": 3230,
@@ -2071,14 +1955,6 @@
         {
           "item_id": 6902,
           "score": 10.85438
-        },
-        {
-          "item_id": 14148,
-          "score": 5.2
-        },
-        {
-          "item_id": 9448,
-          "score": 1.76
         }
       ],
       "class": "Druid",
@@ -2095,7 +1971,7 @@
         7690,
         10765
       ],
-      "candidate_digest": "2187ae0d19d9f3042834c00bb77129a063f16354be9a28617a55bbf9ed810b9b",
+      "candidate_digest": "25a6121bf30efde96c111d3cd755848adc86143602ae81a99bf337e36980afde",
       "candidates": [
         {
           "item_id": 16712,
@@ -2110,20 +1986,12 @@
           "score": 24.48
         },
         {
-          "item_id": 16692,
-          "score": 20.16
-        },
-        {
           "item_id": 888,
           "score": 13.82292
         },
         {
           "item_id": 10413,
           "score": 11.70292
-        },
-        {
-          "item_id": 5970,
-          "score": 8.6
         },
         {
           "item_id": 7756,
@@ -2136,10 +2004,6 @@
         {
           "item_id": 1945,
           "score": 3.68
-        },
-        {
-          "item_id": 5195,
-          "score": 3.65011
         }
       ],
       "class": "Druid",
@@ -2153,18 +2017,13 @@
     {
       "approved_item_ids": [
         10412,
-        6908,
         6911
       ],
-      "candidate_digest": "5fd8430a34b3f6c4bc1b7b594ab0f0c023b0e67a19edd9b731e43e5966444b37",
+      "candidate_digest": "de89c811071132e7aa638f21bf28a2f8c1d746f2bfa7df08dc1472d75d7c038f",
       "candidates": [
         {
           "item_id": 10412,
           "score": 17.22
-        },
-        {
-          "item_id": 6908,
-          "score": 16.0
         },
         {
           "item_id": 6911,
@@ -2177,14 +2036,6 @@
         {
           "item_id": 10403,
           "score": 5.928772
-        },
-        {
-          "item_id": 6392,
-          "score": 4.28
-        },
-        {
-          "item_id": 10771,
-          "score": 2.64
         }
       ],
       "class": "Druid",
@@ -2198,10 +2049,9 @@
     {
       "approved_item_ids": [
         16709,
-        16719,
-        16699
+        16719
       ],
-      "candidate_digest": "42d724aa42d09ce716b28b9a174af9c498bf308e351e76f60a28cbcd29b0938d",
+      "candidate_digest": "bcac7645440b9ff3a34d0a8ee94453b5b555610050c82f2048a6fd86731f9c4f",
       "candidates": [
         {
           "item_id": 16709,
@@ -2216,28 +2066,12 @@
           "score": 40.907174
         },
         {
-          "item_id": 16699,
-          "score": 36.08
-        },
-        {
-          "item_id": 16687,
-          "score": 34.58
-        },
-        {
-          "item_id": 16694,
-          "score": 30.08
-        },
-        {
           "item_id": 9414,
           "score": 29.56
         },
         {
           "item_id": 10410,
           "score": 25.31865
-        },
-        {
-          "item_id": 9407,
-          "score": 22.24
         },
         {
           "item_id": 5199,
@@ -2248,20 +2082,8 @@
           "score": 13.7
         },
         {
-          "item_id": 6910,
-          "score": 13.28
-        },
-        {
           "item_id": 6690,
           "score": 10.466004
-        },
-        {
-          "item_id": 7709,
-          "score": 3.6
-        },
-        {
-          "item_id": 6903,
-          "score": 3.2
         }
       ],
       "class": "Druid",
@@ -2275,10 +2097,9 @@
     {
       "approved_item_ids": [
         16711,
-        9398,
-        16704
+        9398
       ],
-      "candidate_digest": "c720d798ea35c449a8118bbe0e18318af5a145f3cac3ae6acfcaa412af796f92",
+      "candidate_digest": "f6ebbc40d37fccbab09023aa5dd8f289e6e85c88d765b16eaed1376ce6ddc26d",
       "candidates": [
         {
           "item_id": 16711,
@@ -2289,10 +2110,6 @@
           "score": 41.26
         },
         {
-          "item_id": 16704,
-          "score": 38.64
-        },
-        {
           "item_id": 9450,
           "score": 30.08
         },
@@ -2301,32 +2118,12 @@
           "score": 29.2
         },
         {
-          "item_id": 22247,
-          "score": 24.88
-        },
-        {
           "item_id": 10411,
           "score": 23.48
         },
         {
-          "item_id": 16691,
-          "score": 22.64
-        },
-        {
           "item_id": 10402,
           "score": 19.32
-        },
-        {
-          "item_id": 16682,
-          "score": 18.64
-        },
-        {
-          "item_id": 13530,
-          "score": 4.8
-        },
-        {
-          "item_id": 9454,
-          "score": 2.72
         }
       ],
       "class": "Druid",
@@ -9828,7 +9625,7 @@
         6392,
         6908
       ],
-      "candidate_digest": "15314ae96d025934b11112691b7a85a204c21bf7250e81f014cf94edd2cdb5c2",
+      "candidate_digest": "2a9cb25fffcd944eb6b6026679af3f2de26a12df690d0b4aff99227b8f77d174",
       "candidates": [
         {
           "item_id": 10771,
@@ -9845,6 +9642,14 @@
         {
           "item_id": 6319,
           "score": 8.0
+        },
+        {
+          "item_id": 13142,
+          "score": 3.6
+        },
+        {
+          "item_id": 13502,
+          "score": 2.0
         },
         {
           "item_id": 6911,
@@ -10316,10 +10121,9 @@
     {
       "approved_item_ids": [
         16731,
-        16727,
-        16677
+        16727
       ],
-      "candidate_digest": "f48cedf2cbbfd5183f04f1234b394738af37aa7a8c2712c3ad6e005e4a7694b7",
+      "candidate_digest": "bc368e8302dc9bdb302865c4c0513279621c590cfc2608df9f44a3ef4c568377",
       "candidates": [
         {
           "item_id": 16731,
@@ -10330,60 +10134,8 @@
           "score": 107.520886
         },
         {
-          "item_id": 16677,
-          "score": 83.91
-        },
-        {
-          "item_id": 16667,
-          "score": 72.904615
-        },
-        {
-          "item_id": 16707,
-          "score": 67.426094
-        },
-        {
-          "item_id": 12953,
-          "score": 63.824254
-        },
-        {
-          "item_id": 16698,
-          "score": 56.291534
-        },
-        {
           "item_id": 10763,
           "score": 54.120886
-        },
-        {
-          "item_id": 16693,
-          "score": 48.860767
-        },
-        {
-          "item_id": 16686,
-          "score": 48.435491
-        },
-        {
-          "item_id": 16720,
-          "score": 48.269499
-        },
-        {
-          "item_id": 7719,
-          "score": 47.617439
-        },
-        {
-          "item_id": 6688,
-          "score": 33.100767
-        },
-        {
-          "item_id": 7720,
-          "score": 31.640767
-        },
-        {
-          "item_id": 6686,
-          "score": 31.456537
-        },
-        {
-          "item_id": 7691,
-          "score": 21.909448
         }
       ],
       "class": "Paladin",
@@ -10461,10 +10213,9 @@
     {
       "approved_item_ids": [
         16733,
-        16729,
-        16679
+        16729
       ],
-      "candidate_digest": "82ab876f0a6184f40f862bf6863a7442b94bee0a9d6d8878a97aea5023f4f6f6",
+      "candidate_digest": "1c87552b1136ba9ffb981e73b360bfa511bf2bf32a1901c575b253a50a4c0b6f",
       "candidates": [
         {
           "item_id": 16733,
@@ -10473,90 +10224,6 @@
         {
           "item_id": 16729,
           "score": 85.569141
-        },
-        {
-          "item_id": 16679,
-          "score": 66.28
-        },
-        {
-          "item_id": 16669,
-          "score": 60.151745
-        },
-        {
-          "item_id": 7718,
-          "score": 47.822396
-        },
-        {
-          "item_id": 16701,
-          "score": 47.625491
-        },
-        {
-          "item_id": 10774,
-          "score": 44.121745
-        },
-        {
-          "item_id": 16708,
-          "score": 43.46
-        },
-        {
-          "item_id": 12927,
-          "score": 42.104792
-        },
-        {
-          "item_id": 16718,
-          "score": 42.040767
-        },
-        {
-          "item_id": 16689,
-          "score": 33.769448
-        },
-        {
-          "item_id": 9411,
-          "score": 32.267219
-        },
-        {
-          "item_id": 16695,
-          "score": 26.944724
-        },
-        {
-          "item_id": 19507,
-          "score": 14.810767
-        },
-        {
-          "item_id": 6697,
-          "score": 14.452086
-        },
-        {
-          "item_id": 7684,
-          "score": 13.108129
-        },
-        {
-          "item_id": 6685,
-          "score": 12.422086
-        },
-        {
-          "item_id": 3748,
-          "score": 10.694724
-        },
-        {
-          "item_id": 7712,
-          "score": 10.400767
-        },
-        {
-          "item_id": 5404,
-          "score": 8.69
-        },
-        {
-          "item_id": 6461,
-          "score": 7.36
-        },
-        {
-          "item_id": 5254,
-          "score": 6.96
-        },
-        {
-          "item_id": 11310,
-          "score": 4.08
         }
       ],
       "class": "Paladin",
@@ -10667,10 +10334,9 @@
     {
       "approved_item_ids": [
         16730,
-        16726,
-        16666
+        16726
       ],
-      "candidate_digest": "a71537a13b1c25736d8c1022706731a98f22bfa860e90fc6ded0b91191f2a2d3",
+      "candidate_digest": "6c872f261ef9b9dd7aed121fb4cd6acc98c8c202d7d79ef8acd69991063f7eb5",
       "candidates": [
         {
           "item_id": 16730,
@@ -10681,104 +10347,8 @@
           "score": 114.056988
         },
         {
-          "item_id": 16674,
-          "score": 86.594792
-        },
-        {
-          "item_id": 16666,
-          "score": 79.679663
-        },
-        {
           "item_id": 10775,
           "score": 70.28349
-        },
-        {
-          "item_id": 10328,
-          "score": 62.194792
-        },
-        {
-          "item_id": 16721,
-          "score": 60.98
-        },
-        {
-          "item_id": 16700,
-          "score": 58.67
-        },
-        {
-          "item_id": 7688,
-          "score": 57.896094
-        },
-        {
-          "item_id": 16706,
-          "score": 53.354724
-        },
-        {
-          "item_id": 16690,
-          "score": 50.300767
-        },
-        {
-          "item_id": 16688,
-          "score": 47.344172
-        },
-        {
-          "item_id": 12603,
-          "score": 46.58665
-        },
-        {
-          "item_id": 10762,
-          "score": 44.96
-        },
-        {
-          "item_id": 10764,
-          "score": 36.210767
-        },
-        {
-          "item_id": 9415,
-          "score": 33.87681
-        },
-        {
-          "item_id": 10399,
-          "score": 31.167396
-        },
-        {
-          "item_id": 6627,
-          "score": 28.76349
-        },
-        {
-          "item_id": 6226,
-          "score": 25.634724
-        },
-        {
-          "item_id": 6682,
-          "score": 21.870767
-        },
-        {
-          "item_id": 6907,
-          "score": 19.84
-        },
-        {
-          "item_id": 6324,
-          "score": 17.092086
-        },
-        {
-          "item_id": 14150,
-          "score": 17.0
-        },
-        {
-          "item_id": 5202,
-          "score": 14.906043
-        },
-        {
-          "item_id": 7711,
-          "score": 12.16
-        },
-        {
-          "item_id": 6473,
-          "score": 10.503047
-        },
-        {
-          "item_id": 6465,
-          "score": 6.47909
         }
       ],
       "class": "Paladin",
@@ -10805,47 +10375,13 @@
     },
     {
       "approved_item_ids": [
-        18754,
-        3228,
-        3230
+        18754
       ],
-      "candidate_digest": "7e1d6137fdec54c0e7df0b0e57ef8ef8bca431c7c02eb7d94cd380f6790a3743",
+      "candidate_digest": "b3ea8cea78d164072f5e10ecf273d247cfca478e3ed27a9eb2421df1d7847c8b",
       "candidates": [
         {
           "item_id": 18754,
           "score": 56.682188
-        },
-        {
-          "item_id": 3228,
-          "score": 24.933047
-        },
-        {
-          "item_id": 19508,
-          "score": 19.97066
-        },
-        {
-          "item_id": 3230,
-          "score": 19.754132
-        },
-        {
-          "item_id": 5943,
-          "score": 15.537362
-        },
-        {
-          "item_id": 6902,
-          "score": 12.586094
-        },
-        {
-          "item_id": 9448,
-          "score": 11.678129
-        },
-        {
-          "item_id": 14147,
-          "score": 7.288698
-        },
-        {
-          "item_id": 14148,
-          "score": 5.2
         }
       ],
       "class": "Paladin",
@@ -10872,79 +10408,13 @@
     },
     {
       "approved_item_ids": [
-        16737,
-        16676,
-        16712
+        16737
       ],
-      "candidate_digest": "09b48480c55528e47d6d1b9f4b4d6fcc6d330bcdbf8c12692c3360035c1efd1e",
+      "candidate_digest": "54db0d84b877b74a1d7b933e968d8ed6b0f37311701ad0faca8b90df0cf02e54",
       "candidates": [
         {
           "item_id": 16737,
           "score": 66.743933
-        },
-        {
-          "item_id": 16676,
-          "score": 52.04
-        },
-        {
-          "item_id": 16712,
-          "score": 42.219141
-        },
-        {
-          "item_id": 16672,
-          "score": 38.852086
-        },
-        {
-          "item_id": 10765,
-          "score": 35.83
-        },
-        {
-          "item_id": 7724,
-          "score": 33.153056
-        },
-        {
-          "item_id": 16692,
-          "score": 28.503405
-        },
-        {
-          "item_id": 7690,
-          "score": 27.597396
-        },
-        {
-          "item_id": 6906,
-          "score": 24.754792
-        },
-        {
-          "item_id": 9445,
-          "score": 17.916094
-        },
-        {
-          "item_id": 888,
-          "score": 17.820801
-        },
-        {
-          "item_id": 10413,
-          "score": 10.157396
-        },
-        {
-          "item_id": 7756,
-          "score": 9.964792
-        },
-        {
-          "item_id": 5970,
-          "score": 9.880767
-        },
-        {
-          "item_id": 1944,
-          "score": 7.253047
-        },
-        {
-          "item_id": 5195,
-          "score": 5.670443
-        },
-        {
-          "item_id": 1945,
-          "score": 5.33
         }
       ],
       "class": "Paladin",
@@ -10971,44 +10441,18 @@
     },
     {
       "approved_item_ids": [
-        6911,
-        6908,
-        6319,
-        10412
+        13142,
+        13502
       ],
-      "candidate_digest": "39e8aa87b218674e72bb518e58167d8e9df2929ed050417f99c8b5ff48edc905",
+      "candidate_digest": "fa91779ae856b8d860b33a7c62a58719f99fb911c6f16006e51520aa7e7a90a5",
       "candidates": [
         {
-          "item_id": 6911,
-          "score": 21.464172
+          "item_id": 13142,
+          "score": 77.860886
         },
         {
-          "item_id": 6908,
-          "score": 20.549448
-        },
-        {
-          "item_id": 6319,
-          "score": 18.300767
-        },
-        {
-          "item_id": 10412,
-          "score": 15.87
-        },
-        {
-          "item_id": 10771,
-          "score": 14.870767
-        },
-        {
-          "item_id": 6460,
-          "score": 14.180443
-        },
-        {
-          "item_id": 6392,
-          "score": 10.148129
-        },
-        {
-          "item_id": 10403,
-          "score": 7.213594
+          "item_id": 13502,
+          "score": 73.787839
         }
       ],
       "class": "Paladin",
@@ -11036,10 +10480,9 @@
     {
       "approved_item_ids": [
         16728,
-        16732,
-        16709
+        16732
       ],
-      "candidate_digest": "1a239c0c75947da273cc250d013d220f8935a8d89953d776e53dd82ac4152e85",
+      "candidate_digest": "1d0d667ca2cf195b9106324078d63648348eed994db4dbfef3ed68d9c374807b",
       "candidates": [
         {
           "item_id": 16728,
@@ -11048,78 +10491,6 @@
         {
           "item_id": 16732,
           "score": 93.770027
-        },
-        {
-          "item_id": 16678,
-          "score": 62.746094
-        },
-        {
-          "item_id": 16719,
-          "score": 58.541636
-        },
-        {
-          "item_id": 16709,
-          "score": 56.25
-        },
-        {
-          "item_id": 16668,
-          "score": 55.411534
-        },
-        {
-          "item_id": 16699,
-          "score": 50.604172
-        },
-        {
-          "item_id": 12963,
-          "score": 47.365694
-        },
-        {
-          "item_id": 16687,
-          "score": 46.810767
-        },
-        {
-          "item_id": 16694,
-          "score": 42.879448
-        },
-        {
-          "item_id": 9407,
-          "score": 30.620767
-        },
-        {
-          "item_id": 6910,
-          "score": 24.123405
-        },
-        {
-          "item_id": 10410,
-          "score": 22.711745
-        },
-        {
-          "item_id": 9414,
-          "score": 21.46
-        },
-        {
-          "item_id": 5199,
-          "score": 20.08
-        },
-        {
-          "item_id": 1943,
-          "score": 19.617396
-        },
-        {
-          "item_id": 6690,
-          "score": 18.921858
-        },
-        {
-          "item_id": 1934,
-          "score": 10.55
-        },
-        {
-          "item_id": 6903,
-          "score": 10.024172
-        },
-        {
-          "item_id": 7709,
-          "score": 3.6
         }
       ],
       "class": "Paladin",
@@ -11146,79 +10517,13 @@
     },
     {
       "approved_item_ids": [
-        16734,
-        16675,
-        19509
+        16734
       ],
-      "candidate_digest": "c2fb489cc56c45fdc0678d886a045cd72549e4f9e9e6a236c632a540f60b25c4",
+      "candidate_digest": "6523dcafa97db6cadc8fe40b7f874c3ee61b48116c41678a4b92f4ac3ea11b38",
       "candidates": [
         {
           "item_id": 16734,
           "score": 84.389141
-        },
-        {
-          "item_id": 16675,
-          "score": 52.5
-        },
-        {
-          "item_id": 19509,
-          "score": 49.6
-        },
-        {
-          "item_id": 16704,
-          "score": 47.608129
-        },
-        {
-          "item_id": 16711,
-          "score": 42.35
-        },
-        {
-          "item_id": 16715,
-          "score": 36.424724
-        },
-        {
-          "item_id": 22247,
-          "score": 36.029448
-        },
-        {
-          "item_id": 9398,
-          "score": 35.41
-        },
-        {
-          "item_id": 16670,
-          "score": 33.011534
-        },
-        {
-          "item_id": 9450,
-          "score": 32.354724
-        },
-        {
-          "item_id": 16682,
-          "score": 31.458129
-        },
-        {
-          "item_id": 16691,
-          "score": 30.414724
-        },
-        {
-          "item_id": 6459,
-          "score": 24.72
-        },
-        {
-          "item_id": 10411,
-          "score": 20.78
-        },
-        {
-          "item_id": 10402,
-          "score": 16.62
-        },
-        {
-          "item_id": 9454,
-          "score": 9.963405
-        },
-        {
-          "item_id": 13530,
-          "score": 4.8
         }
       ],
       "class": "Paladin",
@@ -12178,8 +11483,16 @@
         6460,
         10403
       ],
-      "candidate_digest": "81358befd7995fcedf4484bdae6758d6278ef88fa120c1efb64b6d18c98b9a60",
+      "candidate_digest": "3e75e6968f54721bd2fc896e59525266368c5580bdf781e01af0ce3135a413fc",
       "candidates": [
+        {
+          "item_id": 13142,
+          "score": 71.081067
+        },
+        {
+          "item_id": 13502,
+          "score": 31.45813
+        },
         {
           "item_id": 10771,
           "score": 23.812075
@@ -23919,8 +23232,16 @@
         10403,
         10412
       ],
-      "candidate_digest": "5a0dd8700146cc5d2a807fb9d6797121d8eb1001917dea8b6805a01db11c1727",
+      "candidate_digest": "fe22ae2087f3e388ef97c8568c6f3fa86dcc681b12fa97c3759b36cf583ce6fd",
       "candidates": [
+        {
+          "item_id": 13142,
+          "score": 70.164917
+        },
+        {
+          "item_id": 13502,
+          "score": 37.66553
+        },
         {
           "item_id": 6460,
           "score": 17.729659
@@ -24950,8 +24271,16 @@
         10403,
         10412
       ],
-      "candidate_digest": "0f78dce8bc684afd04dd426ee83dd83cca63b7ef25c96bd90791104c1104ef5c",
+      "candidate_digest": "bc55c898664f4a3848fbe27bf8edf9de548ebd5294fb8c4de8907b951e34a930",
       "candidates": [
+        {
+          "item_id": 13142,
+          "score": 59.303733
+        },
+        {
+          "item_id": 13502,
+          "score": 33.96453
+        },
         {
           "item_id": 6460,
           "score": 15.509359
@@ -25543,10 +24872,9 @@
     {
       "approved_item_ids": [
         16731,
-        16727,
-        16677
+        16727
       ],
-      "candidate_digest": "375e2c72d9795c70e825f3feb99a412e9e4d8890539f179aa00a518c48ac9f9b",
+      "candidate_digest": "0f3a3e471cbd75228bad2c0c6478c35cc2060c52ecd7a194b327783ff4c48acf",
       "candidates": [
         {
           "item_id": 16731,
@@ -25557,60 +24885,8 @@
           "score": 94.183784
         },
         {
-          "item_id": 16677,
-          "score": 76.76
-        },
-        {
-          "item_id": 16707,
-          "score": 67.517336
-        },
-        {
-          "item_id": 12953,
-          "score": 64.627536
-        },
-        {
-          "item_id": 16667,
-          "score": 53.536892
-        },
-        {
           "item_id": 10763,
           "score": 48.833784
-        },
-        {
-          "item_id": 7719,
-          "score": 47.016249
-        },
-        {
-          "item_id": 16698,
-          "score": 35.68
-        },
-        {
-          "item_id": 16720,
-          "score": 34.517336
-        },
-        {
-          "item_id": 16693,
-          "score": 31.68
-        },
-        {
-          "item_id": 6686,
-          "score": 31.654228
-        },
-        {
-          "item_id": 6688,
-          "score": 29.12
-        },
-        {
-          "item_id": 16686,
-          "score": 25.68
-        },
-        {
-          "item_id": 7720,
-          "score": 22.16
-        },
-        {
-          "item_id": 7691,
-          "score": 17.36
         }
       ],
       "class": "Warrior",
@@ -25689,10 +24965,9 @@
     {
       "approved_item_ids": [
         16733,
-        16729,
-        16679
+        16729
       ],
-      "candidate_digest": "2169b402d00ea02df86a96eb9bcdded09e1c244a5527a43c5ec8d25f97dcef75",
+      "candidate_digest": "e19980a551910f52b61a665e2a618d5bd3c5b29606bb104ce02fd1ed4661c577",
       "candidates": [
         {
           "item_id": 16733,
@@ -25701,90 +24976,6 @@
         {
           "item_id": 16729,
           "score": 80.206004
-        },
-        {
-          "item_id": 16679,
-          "score": 62.43
-        },
-        {
-          "item_id": 16669,
-          "score": 51.97778
-        },
-        {
-          "item_id": 7718,
-          "score": 48.076064
-        },
-        {
-          "item_id": 10774,
-          "score": 44.19778
-        },
-        {
-          "item_id": 16708,
-          "score": 43.46
-        },
-        {
-          "item_id": 12927,
-          "score": 42.612128
-        },
-        {
-          "item_id": 16701,
-          "score": 33.12
-        },
-        {
-          "item_id": 16718,
-          "score": 28.16
-        },
-        {
-          "item_id": 9411,
-          "score": 18.338668
-        },
-        {
-          "item_id": 16689,
-          "score": 17.12
-        },
-        {
-          "item_id": 16695,
-          "score": 13.12
-        },
-        {
-          "item_id": 5404,
-          "score": 8.69
-        },
-        {
-          "item_id": 5254,
-          "score": 6.96
-        },
-        {
-          "item_id": 6697,
-          "score": 4.99
-        },
-        {
-          "item_id": 11310,
-          "score": 4.08
-        },
-        {
-          "item_id": 3748,
-          "score": 4.02
-        },
-        {
-          "item_id": 19507,
-          "score": 3.68
-        },
-        {
-          "item_id": 7712,
-          "score": 3.12
-        },
-        {
-          "item_id": 7684,
-          "score": 3.04
-        },
-        {
-          "item_id": 6685,
-          "score": 2.96
-        },
-        {
-          "item_id": 6461,
-          "score": 2.56
         }
       ],
       "class": "Warrior",
@@ -25895,10 +25086,9 @@
     {
       "approved_item_ids": [
         16730,
-        16726,
-        16674
+        16726
       ],
-      "candidate_digest": "e854fd85834e4df8f43698c5c215cf6c1837dadbecb427af12dd2d0ae56b7792",
+      "candidate_digest": "8de47992e15bbcc040c871bc59d22302ef700e2670e4f77abca5a6a47deb0aa6",
       "candidates": [
         {
           "item_id": 16730,
@@ -25909,104 +25099,8 @@
           "score": 105.055239
         },
         {
-          "item_id": 16674,
-          "score": 79.566448
-        },
-        {
           "item_id": 10775,
           "score": 70.43556
-        },
-        {
-          "item_id": 10328,
-          "score": 62.316448
-        },
-        {
-          "item_id": 16721,
-          "score": 60.98
-        },
-        {
-          "item_id": 7688,
-          "score": 57.987336
-        },
-        {
-          "item_id": 16666,
-          "score": 55.6
-        },
-        {
-          "item_id": 12603,
-          "score": 47.6436
-        },
-        {
-          "item_id": 16700,
-          "score": 47.12
-        },
-        {
-          "item_id": 10762,
-          "score": 44.96
-        },
-        {
-          "item_id": 16706,
-          "score": 40.08
-        },
-        {
-          "item_id": 16690,
-          "score": 33.12
-        },
-        {
-          "item_id": 10399,
-          "score": 31.228224
-        },
-        {
-          "item_id": 6627,
-          "score": 28.91556
-        },
-        {
-          "item_id": 10764,
-          "score": 27.28
-        },
-        {
-          "item_id": 9415,
-          "score": 25.44
-        },
-        {
-          "item_id": 16688,
-          "score": 25.12
-        },
-        {
-          "item_id": 6226,
-          "score": 23.36
-        },
-        {
-          "item_id": 6907,
-          "score": 19.84
-        },
-        {
-          "item_id": 14150,
-          "score": 14.8
-        },
-        {
-          "item_id": 6324,
-          "score": 13.68
-        },
-        {
-          "item_id": 5202,
-          "score": 13.2
-        },
-        {
-          "item_id": 7711,
-          "score": 12.16
-        },
-        {
-          "item_id": 6682,
-          "score": 11.84
-        },
-        {
-          "item_id": 6473,
-          "score": 8.898668
-        },
-        {
-          "item_id": 6465,
-          "score": 4.818668
         }
       ],
       "class": "Warrior",
@@ -26033,47 +25127,13 @@
     },
     {
       "approved_item_ids": [
-        18754,
-        3228,
-        3230
+        18754
       ],
-      "candidate_digest": "7e7ab07da177bb9242cde542d7657471aa6c92e8a3b19d2fd1694833a113c32b",
+      "candidate_digest": "ebe8eeb1f089cee3bfa6f951856e7fce4ec44b95b6d4d31f903c778b9be91e00",
       "candidates": [
         {
           "item_id": 18754,
           "score": 56.864672
-        },
-        {
-          "item_id": 3228,
-          "score": 24.978668
-        },
-        {
-          "item_id": 19508,
-          "score": 20.39344
-        },
-        {
-          "item_id": 3230,
-          "score": 19.838688
-        },
-        {
-          "item_id": 5943,
-          "score": 14.4
-        },
-        {
-          "item_id": 6902,
-          "score": 12.677336
-        },
-        {
-          "item_id": 14147,
-          "score": 7.319112
-        },
-        {
-          "item_id": 14148,
-          "score": 5.2
-        },
-        {
-          "item_id": 9448,
-          "score": 1.76
         }
       ],
       "class": "Warrior",
@@ -26100,79 +25160,13 @@
     },
     {
       "approved_item_ids": [
-        16737,
-        16676,
-        16712
+        16737
       ],
-      "candidate_digest": "39d1dfd0d733aceb64f83d5abd411029a24ca3b7e072c0d877996fbdb86b4d24",
+      "candidate_digest": "1db7533acfe390609e042d3f95ddf83ee548571520b1d18ca3b813cbe3f7e9bd",
       "candidates": [
         {
           "item_id": 16737,
           "score": 67.002452
-        },
-        {
-          "item_id": 16676,
-          "score": 46.54
-        },
-        {
-          "item_id": 16712,
-          "score": 42.356004
-        },
-        {
-          "item_id": 7724,
-          "score": 33.829504
-        },
-        {
-          "item_id": 16672,
-          "score": 29.94
-        },
-        {
-          "item_id": 7690,
-          "score": 27.658224
-        },
-        {
-          "item_id": 6906,
-          "score": 24.876448
-        },
-        {
-          "item_id": 10765,
-          "score": 24.48
-        },
-        {
-          "item_id": 16692,
-          "score": 20.16
-        },
-        {
-          "item_id": 9445,
-          "score": 18.007336
-        },
-        {
-          "item_id": 888,
-          "score": 15.038224
-        },
-        {
-          "item_id": 7756,
-          "score": 10.472128
-        },
-        {
-          "item_id": 10413,
-          "score": 10.218224
-        },
-        {
-          "item_id": 1944,
-          "score": 7.298668
-        },
-        {
-          "item_id": 5970,
-          "score": 5.9
-        },
-        {
-          "item_id": 5195,
-          "score": 5.776892
-        },
-        {
-          "item_id": 1945,
-          "score": 3.68
         }
       ],
       "class": "Warrior",
@@ -26199,43 +25193,18 @@
     },
     {
       "approved_item_ids": [
-        6908,
-        10412,
-        6911
+        13142,
+        13502
       ],
-      "candidate_digest": "b557fc368a483469e727f7433e214778435e902b0b581c421058539db46a1c52",
+      "candidate_digest": "90aec330e2164da920c8a692f59c541770882c35b4567ce4ca518142d8f497c9",
       "candidates": [
         {
-          "item_id": 6908,
-          "score": 16.0
+          "item_id": 13142,
+          "score": 78.073784
         },
         {
-          "item_id": 10412,
-          "score": 15.87
-        },
-        {
-          "item_id": 6911,
-          "score": 14.64
-        },
-        {
-          "item_id": 6319,
-          "score": 14.32
-        },
-        {
-          "item_id": 6460,
-          "score": 14.286892
-        },
-        {
-          "item_id": 10403,
-          "score": 7.594096
-        },
-        {
-          "item_id": 6392,
-          "score": 3.38
-        },
-        {
-          "item_id": 10771,
-          "score": 2.64
+          "item_id": 13502,
+          "score": 73.955116
         }
       ],
       "class": "Warrior",
@@ -26263,10 +25232,9 @@
     {
       "approved_item_ids": [
         16732,
-        16728,
-        16709
+        16728
       ],
-      "candidate_digest": "e8e4925bdabc59559c7585c9431d1cf2b5c1002ac7af44fc75042a784aec33cd",
+      "candidate_digest": "c531bc47d95ebf543e377875a11e9da71289c1adceb8ddc485081d92d5ece6c8",
       "candidates": [
         {
           "item_id": 16732,
@@ -26275,78 +25243,6 @@
         {
           "item_id": 16728,
           "score": 89.20112
-        },
-        {
-          "item_id": 16678,
-          "score": 57.337336
-        },
-        {
-          "item_id": 16709,
-          "score": 56.25
-        },
-        {
-          "item_id": 12963,
-          "score": 47.074149
-        },
-        {
-          "item_id": 16719,
-          "score": 46.474672
-        },
-        {
-          "item_id": 16668,
-          "score": 39.2
-        },
-        {
-          "item_id": 16699,
-          "score": 36.08
-        },
-        {
-          "item_id": 16687,
-          "score": 34.58
-        },
-        {
-          "item_id": 16694,
-          "score": 30.08
-        },
-        {
-          "item_id": 10410,
-          "score": 22.78778
-        },
-        {
-          "item_id": 9407,
-          "score": 22.24
-        },
-        {
-          "item_id": 9414,
-          "score": 21.46
-        },
-        {
-          "item_id": 5199,
-          "score": 20.08
-        },
-        {
-          "item_id": 1943,
-          "score": 19.678224
-        },
-        {
-          "item_id": 6910,
-          "score": 13.28
-        },
-        {
-          "item_id": 6690,
-          "score": 12.871472
-        },
-        {
-          "item_id": 1934,
-          "score": 10.55
-        },
-        {
-          "item_id": 7709,
-          "score": 3.6
-        },
-        {
-          "item_id": 6903,
-          "score": 3.2
         }
       ],
       "class": "Warrior",
@@ -26373,79 +25269,13 @@
     },
     {
       "approved_item_ids": [
-        16734,
-        16675,
-        19509
+        16734
       ],
-      "candidate_digest": "f15932f3763be63c26b16c4201d51e40d0995ef8372af5bc8e5f2a8354e7cafb",
+      "candidate_digest": "f0894fe09511e6876aed265b08a2aeab2f4620b2f87e1e535bd5f3cdae334315",
       "candidates": [
         {
           "item_id": 16734,
           "score": 84.526004
-        },
-        {
-          "item_id": 16675,
-          "score": 50.85
-        },
-        {
-          "item_id": 19509,
-          "score": 49.6
-        },
-        {
-          "item_id": 16711,
-          "score": 42.35
-        },
-        {
-          "item_id": 16704,
-          "score": 38.64
-        },
-        {
-          "item_id": 9398,
-          "score": 35.41
-        },
-        {
-          "item_id": 9450,
-          "score": 30.08
-        },
-        {
-          "item_id": 16715,
-          "score": 29.2
-        },
-        {
-          "item_id": 16670,
-          "score": 25.05
-        },
-        {
-          "item_id": 22247,
-          "score": 24.88
-        },
-        {
-          "item_id": 6459,
-          "score": 24.72
-        },
-        {
-          "item_id": 16691,
-          "score": 22.64
-        },
-        {
-          "item_id": 10411,
-          "score": 20.78
-        },
-        {
-          "item_id": 16682,
-          "score": 18.64
-        },
-        {
-          "item_id": 10402,
-          "score": 16.62
-        },
-        {
-          "item_id": 13530,
-          "score": 4.8
-        },
-        {
-          "item_id": 9454,
-          "score": 2.72
         }
       ],
       "class": "Warrior",

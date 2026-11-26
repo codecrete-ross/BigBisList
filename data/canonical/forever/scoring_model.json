@@ -4,13 +4,14 @@
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "6a1904198d07557d15d81395f74634ec26fa1c4e552fde2f0d5bc4b3b6fd4502",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "bc85095d792c3a444fd975f899ba88e30fd921371347178401a1dc9c0d6d834c",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -107,21 +108,21 @@
             "target": 10
           }
         ],
-        "input_digest": "6a1904198d07557d15d81395f74634ec26fa1c4e552fde2f0d5bc4b3b6fd4502"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "bc85095d792c3a444fd975f899ba88e30fd921371347178401a1dc9c0d6d834c"
+      }
     },
     "Druid/Balance/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "c26cddd1c44a7e5eb9987449f097c178d9ca1ad345b85f4dbe53f03c393b6b61",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "0b4db949f7af4ef361b6895935dd467fe091b424711ca16e2b4014afaa4fc551",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -152,21 +153,21 @@
             "target": 10
           }
         ],
-        "input_digest": "c26cddd1c44a7e5eb9987449f097c178d9ca1ad345b85f4dbe53f03c393b6b61"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "0b4db949f7af4ef361b6895935dd467fe091b424711ca16e2b4014afaa4fc551"
+      }
     },
     "Druid/Feral dps/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "250072b6e5226ebea1305fcc783dc30650e845d82c584b0a74ec44df5efc20f3",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "1c916cb82784d51d7f6f0f3e3555ca4c4ee6db05a755bf2feb9467098a9da24a",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -264,21 +265,21 @@
             "target": 16
           }
         ],
-        "input_digest": "250072b6e5226ebea1305fcc783dc30650e845d82c584b0a74ec44df5efc20f3"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "1c916cb82784d51d7f6f0f3e3555ca4c4ee6db05a755bf2feb9467098a9da24a"
+      }
     },
     "Druid/Feral dps/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "cc9ea0b4c2cac5cc292e410c16253dc7d12c15a78f0bac2240fb1fccce6b8514",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "fe77e9b627395614cfadcc8d2ef055eb7762ccde0e1cbc591910f6531bbeb619",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -308,21 +309,21 @@
             "target": 16
           }
         ],
-        "input_digest": "cc9ea0b4c2cac5cc292e410c16253dc7d12c15a78f0bac2240fb1fccce6b8514"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "fe77e9b627395614cfadcc8d2ef055eb7762ccde0e1cbc591910f6531bbeb619"
+      }
     },
     "Druid/Feral tank/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "2982e3ee97df5a8b6c1e95a46e63fbbf79ed237218d1b2ef5d8c461bccc1deb9",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "01956ae42b1cd3d8618a3ce150942e1f86648576836fbe640b59f77554ba6c01",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -334,17 +335,17 @@
             "level": 9,
             "offers": [
               {
-                "delta": 2.4,
-                "variant": "2578"
-              },
-              {
                 "delta": 0.2,
                 "variant": "3000"
+              },
+              {
+                "delta": 0.0,
+                "variant": "799"
               }
             ],
             "race_id": 4,
             "ranks": {},
-            "reason": "Exact recorded loadout and candidates reviewed under the November 22 weights. Expected deltas bind the current stat products, talent changes relative to the reference, attack caps and modeled item effects. Python and Lua must agree on each contribution and legal order.",
+            "reason": "The level-nine model counts one stamina at 0.2. Armor and strength make zero weighted contribution before form in this fixture.",
             "slot": "Chest",
             "target": 5
           },
@@ -359,15 +360,15 @@
                 "variant": "10399"
               },
               {
-                "delta": 0.38,
-                "variant": "14150"
+                "delta": -5.34,
+                "variant": "5781"
               }
             ],
             "race_id": 4,
             "ranks": {
               "129618": 5
             },
-            "reason": "Exact recorded loadout and candidates reviewed under the November 22 weights. Expected deltas bind the current stat products, talent changes relative to the reference, attack caps and modeled item effects. Python and Lua must agree on each contribution and legal order.",
+            "reason": "Against Starsight Tunic, Defias changes Agility by 3, Spirit by -10, Stamina by 6 and Strength by 4. Murloc Scale changes those by 3, -10, -4 and 5, and lowers Armor by 13.",
             "slot": "Chest",
             "target": 5
           },
@@ -378,12 +379,12 @@
             "level": 39,
             "offers": [
               {
-                "delta": 11.33,
-                "variant": "271812"
+                "delta": 36.948,
+                "variant": "10399"
               },
               {
-                "delta": 3.4,
-                "variant": "19972"
+                "delta": 18.4,
+                "variant": "12988"
               }
             ],
             "race_id": 4,
@@ -391,9 +392,9 @@
               "129582": 2,
               "129618": 4
             },
-            "reason": "Exact recorded loadout and candidates reviewed under the November 22 weights. Expected deltas bind the current stat products, talent changes relative to the reference, attack caps and modeled item effects. Python and Lua must agree on each contribution and legal order.",
-            "slot": "Head",
-            "target": 1
+            "reason": "At level 39 the reviewed Head pool has fewer than two candidates for this persona. Keep the worn headdress and fill Chest. Defias adds 3.3 Agility points, 7.12 Armor, 23.2 Stamina and 3.328 Strength. Starsight adds 7.12 Armor, 2 Spirit and 9.28 Stamina.",
+            "slot": "Chest",
+            "target": 5
           },
           {
             "gear": {
@@ -420,21 +421,21 @@
             "target": 1
           }
         ],
-        "input_digest": "2982e3ee97df5a8b6c1e95a46e63fbbf79ed237218d1b2ef5d8c461bccc1deb9"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "01956ae42b1cd3d8618a3ce150942e1f86648576836fbe640b59f77554ba6c01"
+      }
     },
     "Druid/Feral tank/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "72a1deac2ed6a6b8220f9193bf3360455c3027131c43283aacb07cb0dc72b403",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "b2d9370812dc65afd04405e08eaaf8da8244efa504878ede87e6c903c0894943",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -450,8 +451,8 @@
                 "variant": "16707"
               },
               {
-                "delta": 4.0,
-                "variant": "16698"
+                "delta": 1.01438,
+                "variant": "16720"
               }
             ],
             "race_id": 4,
@@ -459,26 +460,26 @@
               "129582": 5,
               "129618": 5
             },
-            "reason": "Exact recorded loadout and candidates reviewed under the November 22 weights. Expected deltas bind the current stat products, talent changes relative to the reference, attack caps and modeled item effects. Python and Lua must agree on each contribution and legal order.",
+            "reason": "Keep Devout Crown as the actual worn baseline. Both Leather pieces add 70 Armor and six Strength. Shadowcraft also adds 20 Agility and seven Stamina. Wildheart has three fewer Stamina.",
             "slot": "Head",
             "target": 1
           }
         ],
-        "input_digest": "72a1deac2ed6a6b8220f9193bf3360455c3027131c43283aacb07cb0dc72b403"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "b2d9370812dc65afd04405e08eaaf8da8244efa504878ede87e6c903c0894943"
+      }
     },
     "Druid/Restoration/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "cada287f07b583630c025b4ac2ba8d0695cfe1ab7d3a936c80418459b2d502bf",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "c198788aa5911b3afd30b6c42ec6e310ce2ef7d81bb73d430845fdaf36d5af72",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -576,21 +577,21 @@
             "target": 11
           }
         ],
-        "input_digest": "cada287f07b583630c025b4ac2ba8d0695cfe1ab7d3a936c80418459b2d502bf"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "c198788aa5911b3afd30b6c42ec6e310ce2ef7d81bb73d430845fdaf36d5af72"
+      }
     },
     "Druid/Restoration/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "3078907097b6d2c13653990196262146a7109d419a70195ed3f32e11ba780264",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "a5ea713131c7b99c87920575cbdb7a859f794541bc2baf6e4437ebd0ae3afcb5",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -621,21 +622,21 @@
             "target": 11
           }
         ],
-        "input_digest": "3078907097b6d2c13653990196262146a7109d419a70195ed3f32e11ba780264"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "a5ea713131c7b99c87920575cbdb7a859f794541bc2baf6e4437ebd0ae3afcb5"
+      }
     },
     "Hunter/Beast mastery/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "c1269ab6e05cbfb067ba8bc425c7a5867387c0ee218448ad90a836eea462d40c",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "ba5750c75fbcfb8331a34b0b0b28df6165efdeae0b64c3720f70173fd87812f9",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -732,21 +733,21 @@
             "target": 18
           }
         ],
-        "input_digest": "c1269ab6e05cbfb067ba8bc425c7a5867387c0ee218448ad90a836eea462d40c"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "ba5750c75fbcfb8331a34b0b0b28df6165efdeae0b64c3720f70173fd87812f9"
+      }
     },
     "Hunter/Beast mastery/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "4c3b843d4307e2fbc6a05f7147c18da8db18bce6e0f9fc1cb48d6beb20e548f1",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "bc75c20a1cf89cccbbeecd2c025d771a813d893f1e71e40b64c5d68f574e0209",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -776,21 +777,21 @@
             "target": 18
           }
         ],
-        "input_digest": "4c3b843d4307e2fbc6a05f7147c18da8db18bce6e0f9fc1cb48d6beb20e548f1"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "bc75c20a1cf89cccbbeecd2c025d771a813d893f1e71e40b64c5d68f574e0209"
+      }
     },
     "Hunter/Marksmanship/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "76ab60e3d246d8dedbffc803b92184052aa6903a20473e516142b8d1eeeba1eb",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "18dd299688026396551cd2c65e633dde717a9d612bb670f1f9011d72599ecda0",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -888,21 +889,21 @@
             "target": 18
           }
         ],
-        "input_digest": "76ab60e3d246d8dedbffc803b92184052aa6903a20473e516142b8d1eeeba1eb"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "18dd299688026396551cd2c65e633dde717a9d612bb670f1f9011d72599ecda0"
+      }
     },
     "Hunter/Marksmanship/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "c3485f6de0b5db66d56e34d7fd023541abd20e582f10a0bb6375fb1a3c2d68e2",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "bc20713b9da87b65e2bd01c59ed65fb211e4a1b3bb60de41a7004d877a1ede77",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -932,21 +933,21 @@
             "target": 18
           }
         ],
-        "input_digest": "c3485f6de0b5db66d56e34d7fd023541abd20e582f10a0bb6375fb1a3c2d68e2"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "bc20713b9da87b65e2bd01c59ed65fb211e4a1b3bb60de41a7004d877a1ede77"
+      }
     },
     "Hunter/Survival/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "273f2ab13f4a67c0fc992474af6bc259cb463b1389905b404b11a489aa54da12",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "128915892a6cb14a021a399f7465570ef1ff3c50645617d52edd33dabadbfd37",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1044,21 +1045,21 @@
             "target": 11
           }
         ],
-        "input_digest": "273f2ab13f4a67c0fc992474af6bc259cb463b1389905b404b11a489aa54da12"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "128915892a6cb14a021a399f7465570ef1ff3c50645617d52edd33dabadbfd37"
+      }
     },
     "Hunter/Survival/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "38840379e95b10f0026ca844cebeffb7fb203b766c603674a86a84aa591177f6",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "c3218a1c47c919364de86ddb64b8133368b6b4dd64217402e6c710bdc33658e0",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1089,21 +1090,21 @@
             "target": 11
           }
         ],
-        "input_digest": "38840379e95b10f0026ca844cebeffb7fb203b766c603674a86a84aa591177f6"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "c3218a1c47c919364de86ddb64b8133368b6b4dd64217402e6c710bdc33658e0"
+      }
     },
     "Mage/Arcane/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "36f5514bf183581e5398c21110481c2ac647080da755fa0ef8d2ffba6c0ded9a",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "aad0736d77b6538d0c003963f181ff5bd3d1c0642a2697750e4d7fd8cee63532",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1201,21 +1202,21 @@
             "target": 1
           }
         ],
-        "input_digest": "36f5514bf183581e5398c21110481c2ac647080da755fa0ef8d2ffba6c0ded9a"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "aad0736d77b6538d0c003963f181ff5bd3d1c0642a2697750e4d7fd8cee63532"
+      }
     },
     "Mage/Arcane/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "a800b61e00ac5cdf7424e9c27e9851f676141eb8a7f772b419744892df2e281f",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "b2303906126e18a2942c33b32676d12c90630270ce8eb1fe59eae00664611dab",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1245,21 +1246,21 @@
             "target": 1
           }
         ],
-        "input_digest": "a800b61e00ac5cdf7424e9c27e9851f676141eb8a7f772b419744892df2e281f"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "b2303906126e18a2942c33b32676d12c90630270ce8eb1fe59eae00664611dab"
+      }
     },
     "Mage/Fire/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "b8ddf631cf34ac60c9a98922f1e974fa0f56418e34067bb67466e02617cf9747",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "4e57fffe43cfda0cbcff72adc0678e27b0a7dad24ede8a958145684d9025786b",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1356,21 +1357,21 @@
             "target": 18
           }
         ],
-        "input_digest": "b8ddf631cf34ac60c9a98922f1e974fa0f56418e34067bb67466e02617cf9747"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "4e57fffe43cfda0cbcff72adc0678e27b0a7dad24ede8a958145684d9025786b"
+      }
     },
     "Mage/Fire/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "bb1b30b4f24cf9eac1cbe7ec221eacd25aa89ab71144bb54b876a4318caaf690",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "f024225bef20b7a473ad7099767c25980f0782e0cf04620b5fc3ad5d9e056016",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1401,21 +1402,21 @@
             "target": 18
           }
         ],
-        "input_digest": "bb1b30b4f24cf9eac1cbe7ec221eacd25aa89ab71144bb54b876a4318caaf690"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "f024225bef20b7a473ad7099767c25980f0782e0cf04620b5fc3ad5d9e056016"
+      }
     },
     "Mage/Frost/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "4443ae38bec1924c7cc6300e47b79add12ee2ca3e18a600ccc46b8b1644cfe03",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "d82abd317709d89b3cb6bb4b057692d0707b977c15518d75ef0d0ecfd808dbce",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1513,21 +1514,21 @@
             "target": 1
           }
         ],
-        "input_digest": "4443ae38bec1924c7cc6300e47b79add12ee2ca3e18a600ccc46b8b1644cfe03"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "d82abd317709d89b3cb6bb4b057692d0707b977c15518d75ef0d0ecfd808dbce"
+      }
     },
     "Mage/Frost/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "616dd5223602eab51c951a46c6cae8cf88e2b7e053c05657a84ebaec3fe0b39f",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "90a6ac102cb68bda84cc39f4a47faa76f1d1a12f6ff10135619910e928dc54cb",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1557,21 +1558,21 @@
             "target": 1
           }
         ],
-        "input_digest": "616dd5223602eab51c951a46c6cae8cf88e2b7e053c05657a84ebaec3fe0b39f"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "90a6ac102cb68bda84cc39f4a47faa76f1d1a12f6ff10135619910e928dc54cb"
+      }
     },
     "Paladin/Holy/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "894dfac29e968ce809c6722b202b061a1a9370983292a255304f3bff18f4713c",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "344e551cf539875f9d3ebe9be2797cbc4a19118c82ba989a886f76084c5c5dfb",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1670,21 +1671,21 @@
             "target": 11
           }
         ],
-        "input_digest": "894dfac29e968ce809c6722b202b061a1a9370983292a255304f3bff18f4713c"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "344e551cf539875f9d3ebe9be2797cbc4a19118c82ba989a886f76084c5c5dfb"
+      }
     },
     "Paladin/Holy/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "8c8982dddd876092236a37898093ce64bbf33f55fcaf6a86fb3b4f6a13f47ef2",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "f3eb60b37fb2b24e82afbe77d403c1c22b14609d89f82a2b03f5dfdb60435d0c",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1714,21 +1715,21 @@
             "target": 11
           }
         ],
-        "input_digest": "8c8982dddd876092236a37898093ce64bbf33f55fcaf6a86fb3b4f6a13f47ef2"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "f3eb60b37fb2b24e82afbe77d403c1c22b14609d89f82a2b03f5dfdb60435d0c"
+      }
     },
     "Paladin/Protection/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "f8d388c3e38121dac38918fa6c946d1f385d3bba4c1084722b0a616ed565256d",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "c3c457381e7675e08a2201c34f69d7d118a0cde3f84996f89ada2be59b9a8405",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "codex",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1828,21 +1829,21 @@
             "target": 17
           }
         ],
-        "input_digest": "f8d388c3e38121dac38918fa6c946d1f385d3bba4c1084722b0a616ed565256d"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "c3c457381e7675e08a2201c34f69d7d118a0cde3f84996f89ada2be59b9a8405"
+      }
     },
     "Paladin/Protection/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "c8bc3f334252bcda2622f6159f4ad21052ebf10a3b589c78736894ee6f266666",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "b4e989a0fdb15255e860634e831df0fc1b25855f712601d968f6cbb337c4cd49",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "codex",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1874,21 +1875,21 @@
             "target": 17
           }
         ],
-        "input_digest": "c8bc3f334252bcda2622f6159f4ad21052ebf10a3b589c78736894ee6f266666"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "b4e989a0fdb15255e860634e831df0fc1b25855f712601d968f6cbb337c4cd49"
+      }
     },
     "Paladin/Retribution/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "0677aa9ac54611e0adc65dde62d4d04d1f882eea56c952461df155e54a881f0e",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "6b7cb35d7a610ff65663715104c14edca3299980ccc6e8f3b9d9abc6317c1bcb",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "codex",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1984,21 +1985,21 @@
             "target": 3
           }
         ],
-        "input_digest": "0677aa9ac54611e0adc65dde62d4d04d1f882eea56c952461df155e54a881f0e"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "6b7cb35d7a610ff65663715104c14edca3299980ccc6e8f3b9d9abc6317c1bcb"
+      }
     },
     "Paladin/Retribution/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "3041d9f51224ab293b4a28d396025c551dc36950f3e99af1c5495e8415669d16",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "6dd189239cf7689e1083bae882f48f186f6693dfe5b628d6185cdfd76172e8e0",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "codex",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2027,21 +2028,21 @@
             "target": 3
           }
         ],
-        "input_digest": "3041d9f51224ab293b4a28d396025c551dc36950f3e99af1c5495e8415669d16"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "6dd189239cf7689e1083bae882f48f186f6693dfe5b628d6185cdfd76172e8e0"
+      }
     },
     "Priest/Discipline/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "14674c538cda4a4ba33fd95ead99c054feb92b0104b953f65fb7c2cc10bc982c",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "388e53ddfaeb06ab7933f14af0b57253f0dbaf7563d54fef29c5817021ef573d",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2140,21 +2141,21 @@
             "target": 11
           }
         ],
-        "input_digest": "14674c538cda4a4ba33fd95ead99c054feb92b0104b953f65fb7c2cc10bc982c"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "388e53ddfaeb06ab7933f14af0b57253f0dbaf7563d54fef29c5817021ef573d"
+      }
     },
     "Priest/Discipline/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "a91653c859f345f5a13a8ddffa2d5b3e3f867799a9a9b1514fb287c0bb340aba",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "b76a4afe2137308779dd6d666236574b7f7de28e67fefdd666c14387cac34c6c",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2184,21 +2185,21 @@
             "target": 11
           }
         ],
-        "input_digest": "a91653c859f345f5a13a8ddffa2d5b3e3f867799a9a9b1514fb287c0bb340aba"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "b76a4afe2137308779dd6d666236574b7f7de28e67fefdd666c14387cac34c6c"
+      }
     },
     "Priest/Holy/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "e392afebf80faeea1ba22cad90cfc6595b5d34bc549392970bcf72fef0eca45d",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "d7b2d79ef8e805f6fcd2be6afd96935a22867f9068a97cb4752d434b7da2df2d",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2296,21 +2297,21 @@
             "target": 11
           }
         ],
-        "input_digest": "e392afebf80faeea1ba22cad90cfc6595b5d34bc549392970bcf72fef0eca45d"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "d7b2d79ef8e805f6fcd2be6afd96935a22867f9068a97cb4752d434b7da2df2d"
+      }
     },
     "Priest/Holy/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "7c173fc15b732f3b7a016ba9e148c412f9018aeb95c950bf6683c5e618063432",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "7031f0925342bccb0cfd23cc3d648ba2eb3a3d559ff6b832042c1f3dc8d4771e",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2340,21 +2341,21 @@
             "target": 11
           }
         ],
-        "input_digest": "7c173fc15b732f3b7a016ba9e148c412f9018aeb95c950bf6683c5e618063432"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "7031f0925342bccb0cfd23cc3d648ba2eb3a3d559ff6b832042c1f3dc8d4771e"
+      }
     },
     "Priest/Shadow/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "b4e53b53ccdf0a10406f57020e20946245bbd55d573bad351c1e936f3ffbd694",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "1dcb29a8d52d13b957a46eaf381fef032273d738fa5b6a9a43fb7c022833fa33",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2451,21 +2452,21 @@
             "target": 18
           }
         ],
-        "input_digest": "b4e53b53ccdf0a10406f57020e20946245bbd55d573bad351c1e936f3ffbd694"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "1dcb29a8d52d13b957a46eaf381fef032273d738fa5b6a9a43fb7c022833fa33"
+      }
     },
     "Priest/Shadow/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "c76f5fad2461941e939caeed3b88c012fd7c1d4465a30f84c32f2559a8e8af90",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "d91e08b31c08b152f27e7a66e62671fdfd87fb6c226270367335d03f11c59582",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2495,21 +2496,21 @@
             "target": 18
           }
         ],
-        "input_digest": "c76f5fad2461941e939caeed3b88c012fd7c1d4465a30f84c32f2559a8e8af90"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "d91e08b31c08b152f27e7a66e62671fdfd87fb6c226270367335d03f11c59582"
+      }
     },
     "Rogue/Assassination/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "b1db40cecdba92f386de227e6a6cbbf0b4e856d6638ac1e06b1ff1f44facddd4",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "e701e0879247cdb77de041b58461ec3db01a65d9ad79dc72953dc54acb92b58d",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2608,21 +2609,21 @@
             "target": 17
           }
         ],
-        "input_digest": "b1db40cecdba92f386de227e6a6cbbf0b4e856d6638ac1e06b1ff1f44facddd4"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "e701e0879247cdb77de041b58461ec3db01a65d9ad79dc72953dc54acb92b58d"
+      }
     },
     "Rogue/Assassination/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "92db15528b41d4fb36fb7201b1d2f2713f8161f9d9875c1e7284a2446a3d6f76",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "3a3de8e5505c5e1428f576707104448e6d11ce09cbfcaa49435ebeb5ce0f9e75",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2653,21 +2654,21 @@
             "target": 17
           }
         ],
-        "input_digest": "92db15528b41d4fb36fb7201b1d2f2713f8161f9d9875c1e7284a2446a3d6f76"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "3a3de8e5505c5e1428f576707104448e6d11ce09cbfcaa49435ebeb5ce0f9e75"
+      }
     },
     "Rogue/Combat/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "8ad28f718b146a28e97fa66834ae561b7b4a07c895e74350fd675fea8b57dd1f",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "1f81ec4fd6b4ad433a27281f0521031157db9c6ded5f629add8eabf6ae87e52b",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2766,21 +2767,21 @@
             "target": 17
           }
         ],
-        "input_digest": "8ad28f718b146a28e97fa66834ae561b7b4a07c895e74350fd675fea8b57dd1f"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "1f81ec4fd6b4ad433a27281f0521031157db9c6ded5f629add8eabf6ae87e52b"
+      }
     },
     "Rogue/Combat/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "eeb9e520ed4a56a95d50f6446cc54cb66cacb3da9ca87f884d55810e32ac124b",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "c39a674ee6572fa49dc7d45c2d7ffeeed7b59bc54d7cf952e2cc20215a5e734f",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2812,21 +2813,21 @@
             "target": 17
           }
         ],
-        "input_digest": "eeb9e520ed4a56a95d50f6446cc54cb66cacb3da9ca87f884d55810e32ac124b"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "c39a674ee6572fa49dc7d45c2d7ffeeed7b59bc54d7cf952e2cc20215a5e734f"
+      }
     },
     "Rogue/Subtlety/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "46e93e5b992e3ab9a3bee575c2de9d7723b33722d2d1cdfd06db5607b1c8f934",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "831e23c7d51c265611c5ed6f6eee85d4f3a4ddadb3ed78a6cbb4a06f835e2014",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2924,21 +2925,21 @@
             "target": 17
           }
         ],
-        "input_digest": "46e93e5b992e3ab9a3bee575c2de9d7723b33722d2d1cdfd06db5607b1c8f934"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "831e23c7d51c265611c5ed6f6eee85d4f3a4ddadb3ed78a6cbb4a06f835e2014"
+      }
     },
     "Rogue/Subtlety/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "e8b3e04bc653d4409994d091dd731d44fe93e43b8ab0d2f86dcdf11055a738af",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "3af764b7f2a4826a71b53cb5b523a9352d3514c0ae586d0bde21d75e44580fd9",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -2969,21 +2970,21 @@
             "target": 17
           }
         ],
-        "input_digest": "e8b3e04bc653d4409994d091dd731d44fe93e43b8ab0d2f86dcdf11055a738af"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "3af764b7f2a4826a71b53cb5b523a9352d3514c0ae586d0bde21d75e44580fd9"
+      }
     },
     "Shaman/Elemental/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "1b64aa78636ca5109832497abc4c929b49c86a3e26787e73d6de71feb17d3b9e",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "ab2f8bdfccfe21c903445c56370c02cf5c0794e82cc3f30b6742b741442801e9",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3083,21 +3084,21 @@
             "target": 10
           }
         ],
-        "input_digest": "1b64aa78636ca5109832497abc4c929b49c86a3e26787e73d6de71feb17d3b9e"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "ab2f8bdfccfe21c903445c56370c02cf5c0794e82cc3f30b6742b741442801e9"
+      }
     },
     "Shaman/Elemental/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "0e48c045137f2911b651bedf5f61e95c57ade75bdfc5a5a850afb0a7c52316c3",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "02184a7f3350deb669848cc968a5c2817535e113ea0dd3eb192ded97a4778af3",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3128,21 +3129,21 @@
             "target": 10
           }
         ],
-        "input_digest": "0e48c045137f2911b651bedf5f61e95c57ade75bdfc5a5a850afb0a7c52316c3"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "02184a7f3350deb669848cc968a5c2817535e113ea0dd3eb192ded97a4778af3"
+      }
     },
     "Shaman/Enhancement/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "dbbbb6fb9dd08f346d21d2c1c6954bee0538c681a382759e4bb32a65cb1826db",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "a73576350b73f9125157979e250d659e6ec130f7c0d70812686b30327428a192",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "codex",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3240,21 +3241,21 @@
             "target": 12
           }
         ],
-        "input_digest": "dbbbb6fb9dd08f346d21d2c1c6954bee0538c681a382759e4bb32a65cb1826db"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "a73576350b73f9125157979e250d659e6ec130f7c0d70812686b30327428a192"
+      }
     },
     "Shaman/Enhancement/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "ae415d32d1f2f4966664585b583bab54bedf29a1fe9a6c8de1f6208a4aa04764",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "0ef4432c9f143fea4eefd87264465456f5a0611beacd55e8586dcc24f04a9123",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "codex",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3289,21 +3290,21 @@
             "target": 12
           }
         ],
-        "input_digest": "ae415d32d1f2f4966664585b583bab54bedf29a1fe9a6c8de1f6208a4aa04764"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "0ef4432c9f143fea4eefd87264465456f5a0611beacd55e8586dcc24f04a9123"
+      }
     },
     "Shaman/Restoration/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "b7e5b621bdeca0711aaf77d4661ba375d7252a167059d9594f1f6336fb01a566",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "85d661a6e7a27cc76d52cf03ad3e4d458b6eea76478764e900a01bb2e568018f",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "codex",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3403,21 +3404,21 @@
             "target": 12
           }
         ],
-        "input_digest": "b7e5b621bdeca0711aaf77d4661ba375d7252a167059d9594f1f6336fb01a566"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "85d661a6e7a27cc76d52cf03ad3e4d458b6eea76478764e900a01bb2e568018f"
+      }
     },
     "Shaman/Restoration/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "cb944627715e990c1edc3689c784ff60dde8bcbb70e27fff6972e145e6de4635",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "4225bd0f2ed4c3588caeafb6461ddce7a6ca8e18ea321990c0568ce07c76dd8c",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "codex",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3448,21 +3449,21 @@
             "target": 12
           }
         ],
-        "input_digest": "cb944627715e990c1edc3689c784ff60dde8bcbb70e27fff6972e145e6de4635"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "4225bd0f2ed4c3588caeafb6461ddce7a6ca8e18ea321990c0568ce07c76dd8c"
+      }
     },
     "Warlock/Affliction/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "71df1d5516b4914c52a59e8521a21a63d9e6490d651eff61a9fcaddb3b96752e",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "c997276de4c0229760f92a2c3f4dc8c24813c66965193bfac2fae9e50a4a25b0",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3559,21 +3560,21 @@
             "target": 11
           }
         ],
-        "input_digest": "71df1d5516b4914c52a59e8521a21a63d9e6490d651eff61a9fcaddb3b96752e"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "c997276de4c0229760f92a2c3f4dc8c24813c66965193bfac2fae9e50a4a25b0"
+      }
     },
     "Warlock/Affliction/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "b105760a2dedb7e888fe157187db5aac4cd34a797cd9bc318d2984926508865d",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "a11bb607eea83167c44555fa40459abcc3af75b4bac364174075d3dc7bb31b67",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3603,21 +3604,21 @@
             "target": 11
           }
         ],
-        "input_digest": "b105760a2dedb7e888fe157187db5aac4cd34a797cd9bc318d2984926508865d"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "a11bb607eea83167c44555fa40459abcc3af75b4bac364174075d3dc7bb31b67"
+      }
     },
     "Warlock/Demonology/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "2a1d0f943302eb29b1bdba78b1a6429eeb9aebbba019f03f1e149c7a5ae18526",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "28dfbd9f2087d465218c324e0105239b57b8c86ef7cde724305e0cb90be8d22b",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3714,21 +3715,21 @@
             "target": 9
           }
         ],
-        "input_digest": "2a1d0f943302eb29b1bdba78b1a6429eeb9aebbba019f03f1e149c7a5ae18526"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "28dfbd9f2087d465218c324e0105239b57b8c86ef7cde724305e0cb90be8d22b"
+      }
     },
     "Warlock/Demonology/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "5d4b596b269b471945c3319748cc54492abc3abf60556f9d1689252445d80a78",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "0be528c0597a656ee56955298db3d22b05e823a411356859bf1f4009f2039248",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3758,21 +3759,21 @@
             "target": 1
           }
         ],
-        "input_digest": "5d4b596b269b471945c3319748cc54492abc3abf60556f9d1689252445d80a78"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "0be528c0597a656ee56955298db3d22b05e823a411356859bf1f4009f2039248"
+      }
     },
     "Warlock/Destruction/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "61bd52e8a5c7a43c91b06b859b505137b71d57fa795936ef5a959899146f1f61",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "83ea5983e6f418d9db2720bb6e9ebe36fb911e79adb47a0b5eb0f518a411ea31",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3869,21 +3870,21 @@
             "target": 11
           }
         ],
-        "input_digest": "61bd52e8a5c7a43c91b06b859b505137b71d57fa795936ef5a959899146f1f61"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "83ea5983e6f418d9db2720bb6e9ebe36fb911e79adb47a0b5eb0f518a411ea31"
+      }
     },
     "Warlock/Destruction/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "39997ec5c1f78c83ae69213db8a53245410b794f36236b2025055441806d215f",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "865cf3c4fba68bd0c2fe3a2849986d0071828f902c4b2e5cdc7cac31e8cb9608",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3913,21 +3914,21 @@
             "target": 11
           }
         ],
-        "input_digest": "39997ec5c1f78c83ae69213db8a53245410b794f36236b2025055441806d215f"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "865cf3c4fba68bd0c2fe3a2849986d0071828f902c4b2e5cdc7cac31e8cb9608"
+      }
     },
     "Warrior/Arms/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "3bbd4173f867afef41a5d4e3a932e966394dded8a7df37d168a6e42c6d989cd9",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "63754f079ee3bfa68c8981e2a3cfa8b38ffe606e0d93ba4aa3b6d4f2edab186a",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -4021,21 +4022,21 @@
             "target": 16
           }
         ],
-        "input_digest": "3bbd4173f867afef41a5d4e3a932e966394dded8a7df37d168a6e42c6d989cd9"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "63754f079ee3bfa68c8981e2a3cfa8b38ffe606e0d93ba4aa3b6d4f2edab186a"
+      }
     },
     "Warrior/Arms/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "5bcdd1d06ba0d579d735ad9244e37e06ec7a498ad2926a428e514e7cc3f7628f",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "9787b2d2e0ee36f7b7c66194b3754264e95dde8fe485ed723bafd9c2d16154e6",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -4064,21 +4065,21 @@
             "target": 16
           }
         ],
-        "input_digest": "5bcdd1d06ba0d579d735ad9244e37e06ec7a498ad2926a428e514e7cc3f7628f"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "9787b2d2e0ee36f7b7c66194b3754264e95dde8fe485ed723bafd9c2d16154e6"
+      }
     },
     "Warrior/Fury/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "f61f1f14c895c7d8b95ae037fa20d39f11bbc7801aab1233fcd46b90093d5233",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "f1fe471b2b03d7cd44bbe1b7c26de5047349b6ced372e47288a444c5d8c0ad89",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -4175,21 +4176,21 @@
             "target": 17
           }
         ],
-        "input_digest": "f61f1f14c895c7d8b95ae037fa20d39f11bbc7801aab1233fcd46b90093d5233"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "f1fe471b2b03d7cd44bbe1b7c26de5047349b6ced372e47288a444c5d8c0ad89"
+      }
     },
     "Warrior/Fury/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "dd894356927045d408d1137224932df92ab5a7437b19cae7fef682a336f8861d",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "53593a62d12f9ea32a8f6a40f800604c95ee3dfc3335cdedf825a0b3bee77784",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -4220,21 +4221,21 @@
             "target": 17
           }
         ],
-        "input_digest": "dd894356927045d408d1137224932df92ab5a7437b19cae7fef682a336f8861d"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "53593a62d12f9ea32a8f6a40f800604c95ee3dfc3335cdedf825a0b3bee77784"
+      }
     },
     "Warrior/Protection/leveling": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "2024b58fac117716184b516f61dab6f573b438531aaaeea36a6e22867fd6145e",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "e8cf0ccd95c3378aa12c78dea2be34110f7392335da43260feb0bd1f9cb240e3",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "codex",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -4330,21 +4331,21 @@
             "target": 12
           }
         ],
-        "input_digest": "2024b58fac117716184b516f61dab6f573b438531aaaeea36a6e22867fd6145e"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "e8cf0ccd95c3378aa12c78dea2be34110f7392335da43260feb0bd1f9cb240e3"
+      }
     },
     "Warrior/Protection/pre_raid": {
       "client_build": "1.60.1.70959",
       "evidence_refs": [
         {
-          "content_digest": "2db006324a6371550882b5bb8a041265f38af9040fbf2d7c7f9efac1df5d0280",
+          "content_digest": "cdc0e60cb64f17bbfe717a408cfeb321ece484afa855a9c872ea3754b159227c",
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "1559cf0ec925b5327e258c99cba659e007c626a5bbaf915c5eba27c377f2b5af",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json.",
-      "reviewed_at": "2026-11-24",
+      "input_digest": "30bc49d952fa330c93095dd66795b5be966ea7dad242cab08a818ca135b237c4",
+      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
+      "reviewed_at": "2026-11-26",
       "reviewer": "codex",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -4397,9 +4398,8 @@
             "target": 16
           }
         ],
-        "input_digest": "1559cf0ec925b5327e258c99cba659e007c626a5bbaf915c5eba27c377f2b5af"
-      },
-      "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values."
+        "input_digest": "30bc49d952fa330c93095dd66795b5be966ea7dad242cab08a818ca135b237c4"
+      }
     }
   },
   "class_mechanics": {

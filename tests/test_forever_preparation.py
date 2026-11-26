@@ -90,12 +90,12 @@ assert(not ui.ownershipCheck)
 addon:InitUIEvents()
 ui:PrepareRememberedWorkspace(); H.settle()
 assert(not ui.frame:IsShown())
-local previous = ui.currentOwned
+local previous, priorQuery = ui.currentOwned, ui.activePackedGuide
 worn = 9479
 H.fireEvent('PLAYER_EQUIPMENT_CHANGED', 1)
 H.settle()
 assert(ui.currentOwned ~= previous and ui.currentOwned.equippedSlots.Head.item_id == worn)
-assert(ui.currentViewQueryCache and next(ui.currentViewQueryCache), 'No replacement prepared while hidden')
+assert(ui.workspaceTargets['leveling/Gear Guide'].request ~= priorQuery, 'No replacement prepared while hidden')
 assert(ui.renderModel and ui.renderModel.targetQuery and ui.renderModel.targetQuery.done)
 assert(not ui.frame:IsShown(), 'Background preparation opened the window')
 ''')
@@ -294,6 +294,8 @@ for _,entry in ipairs({{'By Slot','GetPhaseRows'},{'Wishlist','GetWishlistRows'}
   if broken then error('fixture '..tab..' failure') end
   return build(self,...)
  end
+ local target = ui.workspaceTargets["endgame/" .. tab]
+ if target then target.stale = true end
  ui:SetTab(tab);H.settle()
  assert(ui.gearWorkError and #H.errors==1,tab)
  assert(not rating.workScheduled,tab..' retried a failed job without input')
@@ -373,7 +375,7 @@ for _ = 1, 2400 do
         assert(query.factRevision == revision, 'An unrelated native observation dirtied the Guide')
         H.fireEvent('ITEM_DATA_LOAD_RESULT', changedItem, true)
         H.fireEvent('ITEM_DATA_LOAD_RESULT', changedItem, true)
-        assert(query.factRevision == revision+1, 'Duplicate callbacks dirtied the same evidence twice')
+        assert(query.factRevision == revision+1, 'Expected one fact revision, got '..(query.factRevision-revision))
         assert(ui:GetLevelingGearView(row, 'leveling').updating, 'The previous slot retained stale advice')
     elseif active then
         assert(query == active, 'Late item evidence replaced the active Guide request')
@@ -840,7 +842,7 @@ local item = context.catalog.items['9479']
 local result = rating:GetOwnedOpportunity(context,item,'item:9479',true)
 assert(result and result.conditional and result.buildUnavailable)
 local cache = addon:GetCharacterDB().guideComparisons
-assert(cache and cache.version == 6 and next(cache.comparisons))
+assert(cache and cache.version == 7 and next(cache.comparisons))
 '''
         first = subprocess.run([self.lua, '-'], cwd=ADDON_DIR, input=setup + common + SERIALIZE,
                                capture_output=True, encoding='utf-8', timeout=120)
@@ -868,7 +870,7 @@ end
         for name, (mutation, body) in variants.items():
             with self.subTest(changed=name):
                 body = body.replace('assert(result and result.conditional and result.buildUnavailable)', 'assert(result and result.conditional)')
-                body = body.replace('assert(cache and cache.version == 6 and next(cache.comparisons))', 'assert(cache and cache.version == 6)')
+                body = body.replace('assert(cache and cache.version == 7 and next(cache.comparisons))', 'assert(cache and cache.version == 7)')
                 changed = subprocess.run([self.lua, '-'], cwd=ADDON_DIR,
                     input=setup + restore + mutation + body + "\nassert(calls == 0, 'Stale comparison reused')\n",
                     capture_output=True, encoding='utf-8', timeout=120)

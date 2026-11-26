@@ -88,7 +88,8 @@ local function watchFrame(frame, kind)
     local function onShow() highlights:ScheduleRefresh() end
     local function onHide()
         clearKind(kind, true)
-        highlights:ScheduleRefresh(kind == "quest")
+        if kind == "quest" then highlights:ClearQuestRequest()
+        else highlights:ScheduleRefresh() end
     end
     frame:HookScript("OnShow", function() runTimed("acquisition panel show", onShow) end)
     frame:HookScript("OnHide", function() runTimed("acquisition panel hide", onHide) end)
@@ -148,7 +149,9 @@ local function collectQuest(items)
             end
         end
     end
-    return {choice = choiceCount, reward = rewardCount}
+    return {choice = choiceCount, reward = rewardCount, questId = read(questId, "number"),
+        completeChoices = not countChoices or choiceCount ~= nil, completeRewards = not countRewards or rewardCount ~= nil,
+        panel = panel, log = questLog}
 end
 
 local function collectVendor(items)
@@ -419,7 +422,7 @@ local function collectStorage(items, settings, checkpoint)
     end
 end
 
-local collectors = { quest = collectQuest, vendor = collectVendor, loot = collectLoot, roll = collectRolls,
+local collectors = { vendor = collectVendor, loot = collectLoot, roll = collectRolls,
     auction = collectAuctions, trade = collectTrade, mail = collectMail, crafting = collectCrafting }
 
 local function unresolved(result)
@@ -513,6 +516,10 @@ local function rewardItem(batch, entry)
     return candidate, true
 end
 
+local function awaitComparison(batch, comparison)
+    for itemId in pairs(comparison and comparison.pending or {}) do batch.pending[itemId] = true end
+end
+
 local function assess(batch, entry, evaluation)
     local candidate, exact = rewardItem(batch, entry)
     if not candidate then return nil, exact end
@@ -527,12 +534,10 @@ local function assess(batch, entry, evaluation)
     local result = rating:CompareTooltipItem(context, candidate, false, nil, true,
         { live = true, lookahead = true, quantity = entry.quantity, quest = quest })
     local ready = assessmentReady(result)
+    awaitComparison(batch, result)
+    awaitComparison(batch, result.forecast)
     local assessment = { spec = spec, result = result, guaranteed = evaluation.guaranteed,
         badgeAction = strongestGain(result) }
-    if entry.group == "choice" and evaluation.projectionContext then
-        assessment.advisory = rating:GetAdvisoryComparisons(evaluation.projectionContext, candidate,
-            {live = true, quest = true, extraCopy = true, quantity = entry.quantity, rewards = evaluation.rewards})
-    end
     if quest then
         local slot = result.slot or result.placement.item and result.placement.item.slot
         if context.leveling and slot and addon.IsConfirmedGearBiS then
@@ -601,6 +606,7 @@ end
 
 local function rewardEvidence(result)
     if not result then return true end
+    if result.threatAdvice then return true, true end
     if unresolved(result) or result.blocker or unresolved(result.placement) then return false, true end
     if result.conditional or result.buildUnavailable or result.defenseWarning then return false, true end
     local status = result.status or (result.placement and result.placement.status)
@@ -609,8 +615,8 @@ local function rewardEvidence(result)
     return true, (result.delta or 0) > 0
 end
 
-local function rankRewards(batch, rewards, evaluation, rows, baselineReady, decision, checkpoint)
-    local contests, contestOrder = {}, {}
+local function rankRewards(batch, rewards, evaluation, rows, baselineReady, decision, checkpoint, publish)
+    local contests, contestOrder, projections = {}, {}, {}
     local ready, plausible = baselineReady, false
     local function consider(assessment, result, projection, label, id)
         local resolved, possible = rewardEvidence(result)
@@ -650,6 +656,7 @@ local function rankRewards(batch, rewards, evaluation, rows, baselineReady, deci
             elseif resolved then
                 local _, futureLevel = rating:GetLevelingCue(assessment.result)
                 assessment.show = assessment.badgeAction ~= nil or futureLevel ~= nil
+                if assessment.show then publish(entry, assessment) end
             end
             if decision and baselineReady and quantityReady then
                 local result, firstEquip = assessment.result, assessment.result.forecast
@@ -658,9 +665,23 @@ local function rankRewards(batch, rewards, evaluation, rows, baselineReady, deci
                 else
                     considerPurposes(assessment, result)
                 end
-                for _, projection in ipairs(assessment.advisory or {}) do
-                    considerPurposes(assessment, projection.result, projection.id, projection.label)
-                end
+            end
+            if evaluation.projectionContext then projections[#projections + 1] = assessment end
+        end
+    end
+    -- Current comparisons can paint while the complete set is still being projected.
+    for _, assessment in ipairs(projections) do
+        checkpoint()
+        local entry = assessment.entry
+        local candidate = rewardItem(batch, entry)
+        assessment.advisory = rating:GetAdvisoryComparisons(evaluation.projectionContext, candidate,
+            {live = true, quest = true, extraCopy = true, quantity = entry.quantity, rewards = evaluation.rewards})
+        local quantity = entry.quantity
+        local comparable = decision and baselineReady and quantity and quantity >= 1 and quantity % 1 == 0
+        for _, projection in ipairs(assessment.advisory or {}) do
+            awaitComparison(batch, projection.result)
+            if comparable then
+                considerPurposes(assessment, projection.result, projection.id, projection.label)
             end
         end
     end
@@ -692,7 +713,7 @@ local function highestSellValue(batch, entries)
         local price = read(select(11, call(getter, entry.link)), "number")
         if not price or not entry.quantity or entry.quantity < 1 then
             local id = entry.itemId
-            if not price and id and not (rating.loadedItems and rating.loadedItems[id]) then batch.pending[id] = true end
+            if not price and id then batch.pending[id] = true end
             return nil
         end
         local value = price * entry.quantity
@@ -920,8 +941,8 @@ function highlights:GetCheckpoint()
     if self.worker and coroutine.running() == self.worker then return checkpoint end
 end
 
-local function newBatch(player, owned)
-    local batch = { contexts = {}, items = {}, swaps = {}, pending = {} }
+local function newBatch(player, owned, batch)
+    batch = batch or { contexts = {}, items = {}, swaps = {}, pending = {} }
     if player and player.spec then
         for _, spec in ipairs(player.specs) do
             if spec.role == "active" or spec.role == "dual" then
@@ -995,6 +1016,238 @@ local function publishStorage(entry, mark, animate)
     if mark then display(mark, animate) end
 end
 
+local function evaluateQuest(request, batch, publish, checkpoint)
+    local questCounts, results = request.counts, {}
+    local rewards = {choice = {}, reward = {}}
+    for _, entry in ipairs(request.entries) do
+        local group = rewards[entry.group]
+        group[#group + 1] = entry
+    end
+    local guaranteed, selected = {}, false
+    local fixedReady = questCounts.completeRewards and (questCounts.reward == nil or questCounts.reward == #rewards.reward)
+    for _, entry in ipairs(rewards.reward) do
+        local candidate, ready = rewardItem(batch, entry)
+        if candidate and candidate.facts.level and entry.quantity and entry.quantity >= 1 and entry.quantity % 1 == 0 then
+            guaranteed[#guaranteed + 1] = { candidate = candidate, quantity = entry.quantity }
+        elseif candidate or not ready then
+            fixedReady = false
+        end
+    end
+    local rows = {}
+    local decision = {ready = fixedReady and batch and #batch.contexts > 0 and not batch.missingContext
+        and questCounts.completeChoices and (questCounts.choice == nil or questCounts.choice == #rewards.choice)}
+    for _, kind in ipairs({ "reward", "choice" }) do
+        table.sort(rewards[kind], function(a, b) return a.order < b.order end)
+        for _, entry in ipairs(rewards[kind]) do
+            rows[entry.row] = {}
+            selected = selected or entry.selected
+        end
+    end
+    if next(rows) then
+        for _, evaluation in ipairs(batch.contexts) do
+            rankRewards(batch, rewards.reward, evaluation, rows, true, nil, checkpoint, publish)
+            local build = rating:WithCharacterBuild(evaluation.context, true)
+            local hasGuaranteed = #guaranteed > 0
+            local choice = { spec = evaluation.spec, context = rating:WithGuaranteedRewards(build, guaranteed),
+                guaranteed = hasGuaranteed, projectionContext = evaluation.context, rewards = hasGuaranteed and guaranteed or nil }
+            rankRewards(batch, rewards.choice, choice, rows, fixedReady, decision, checkpoint, publish)
+        end
+        local best = decision.ready and not decision.conflict and #rewards.choice > 1 and decision.current
+        for _, kind in ipairs({ "reward", "choice" }) do
+            for _, entry in ipairs(rewards[kind]) do
+                entry.assessments = rows[entry.row]
+                local primary
+                local signature = {}
+                for _, assessment in ipairs(entry.assessments) do
+                    if assessment.show and (not primary or assessment.badgeAction and not primary.badgeAction) then
+                        primary = assessment
+                    end
+                    assessment.bestChoice = best == assessment or nil
+                    if best or not decision.ready or #rewards.choice < 2 then assessment.bestPurposes = nil end
+                    assessment.wonLabels = nil
+                    appendComparisonSignature(signature, assessment)
+                    signature[#signature + 1] = table.concat({
+                        tostring(assessment.bestChoice), table.concat(assessment.bestPurposes or {}, ","), tostring(assessment.futureBiS),
+                        tostring(assessment.guaranteed), tostring(entry.turnIn)}, "\031")
+                end
+                entry.assessmentKey = table.concat(signature, "\030")
+                local previous = offers[entry.row]
+                if not previous or previous.assessmentKey ~= entry.assessmentKey then highlights.tooltipDirty = true end
+                if primary then
+                    local mark = exactMark(primary, entry)
+                    mark.assessments, mark.bestChoice = entry.assessments, best and best.entry == entry or nil
+                    mark.outline = not selected and mark.bestChoice
+                    results[entry.row] = mark
+                end
+            end
+        end
+        if decision.ready and not decision.plausible and #rewards.choice > 1 then
+            local sale = highestSellValue(batch, rewards.choice)
+            if sale then sale.outline = not selected; results[sale.entry.row] = sale end
+        end
+    end
+    return results
+end
+
+-- The native panel can recycle the same button objects for a different quest.
+local function readQuest(withPrices)
+    local entries = {}
+    local counts = collectQuest(entries)
+    if not counts or #entries == 0 then return end
+    local bindings, fields = {}, {}
+    for _, entry in ipairs(entries) do
+        bindings[entry.row] = entry
+        local price = withPrices and entry.link and read(select(11, call(C_Item and C_Item.GetItemInfo or GetItemInfo, entry.link)), "number")
+        fields[#fields + 1] = tostring(entry.selected) .. "/" .. tostring(price)
+    end
+    return {entries = entries, counts = counts, bindings = bindings, facts = table.concat(fields, "/")}
+end
+
+local function sameQuestPanel(first, second)
+    if not first or not second then return false end
+    local a, b = first.counts, second.counts
+    return a.panel == b.panel and a.log == b.log and a.questId == b.questId
+end
+
+local function sameReward(entry, match)
+    return match and match.sourceId == entry.sourceId and match.itemId == entry.itemId and match.icon == entry.icon
+        and match.link == entry.link and match.quantity == entry.quantity and match.turnIn == entry.turnIn
+end
+
+local function sameQuest(first, second)
+    if not sameQuestPanel(first, second) then return false end
+    local a, b = first.counts, second.counts
+    if a.choice ~= b.choice or a.reward ~= b.reward or a.completeChoices ~= b.completeChoices
+        or a.completeRewards ~= b.completeRewards or #first.entries ~= #second.entries then return false end
+    for _, entry in ipairs(first.entries) do
+        if not sameReward(entry, second.bindings[entry.row]) then return false end
+    end
+    return true
+end
+
+local function keepQuestMarks(previous, snapshot)
+    local fixedReady = previous.counts.reward == snapshot.counts.reward
+        and previous.counts.completeRewards == snapshot.counts.completeRewards
+    for _, entry in ipairs(previous.entries) do
+        if entry.group == "reward" and not sameReward(entry, snapshot.bindings[entry.row]) then fixedReady = false end
+    end
+    for row, entry in pairs(offers) do
+        if entry.kind == "quest" then
+            local mark = marks[row]
+            if not sameReward(entry, snapshot.bindings[row]) or entry.group == "choice" and not fixedReady
+                or mark and (mark.bestChoice or mark.sellValue) then clearMark(row, true) end
+        end
+    end
+end
+
+function highlights:ClearQuestRequest()
+    local request = self.questRequest
+    self.questRequest = nil
+    if request and request.job then request.job:Cancel() end
+    clearKind("quest", true)
+    if self.tooltipDirty then
+        self.tooltipDirty = nil
+        addon:ScheduleItemTooltipRefresh()
+    end
+end
+
+function highlights:QuestItemReady(itemId, statsChanged)
+    local request = self.questRequest
+    if not request then return end
+    local relevant = request.pending[itemId] or statsChanged and request.owned and request.owned[itemId]
+    if statsChanged and not relevant then
+        for _, entry in ipairs(request.entries) do
+            if entry.itemId == itemId then relevant = true; break end
+        end
+    end
+    if relevant then
+        if request.job then request.refreshAfter = true
+        else self:ScheduleQuestRefresh(false, itemId) end
+    end
+end
+
+function highlights:ScheduleQuestRefresh(ownershipChanged, itemId)
+    if not self.eventFrame then return end
+    local settings = addon:GetAccountDB().profile.gearHighlights
+    local snapshot = settings.quest ~= false and readQuest(true)
+    local previous = self.questRequest
+    if not snapshot then
+        if previous then self:ClearQuestRequest() end
+        return
+    end
+    snapshot.player = addon:GetTooltipPlayerContext()
+    local scorer = addon.ForeverScoring
+    snapshot.talents, snapshot.defense = scorer and scorer.talentSignature, ui.defenseSignature
+    local sameContext = not ownershipChanged and sameQuestPanel(previous, snapshot)
+        and samePlayerContext(previous.player, snapshot.player) and previous.talents == snapshot.talents
+        and previous.defense == snapshot.defense and (not previous.owned or previous.owned == ui.currentOwned)
+    if sameContext then
+        if sameQuest(previous, snapshot) then
+            if previous.facts == snapshot.facts and not itemId then return end
+        else keepQuestMarks(previous, snapshot) end
+    else self:ClearQuestRequest() end
+    self.questRequest = snapshot
+    if sameContext and previous.job then previous.job:Cancel() end
+    snapshot.pending = {}
+    local function current()
+        return self.questRequest == snapshot and samePlayerContext(snapshot.player, addon:GetTooltipPlayerContext())
+            and snapshot.talents == (scorer and scorer.talentSignature) and snapshot.defense == ui.defenseSignature
+            and addon:GetAccountDB().profile.gearHighlights.quest ~= false
+    end
+    local function publishable(complete)
+        if not current() then return false end
+        local live = readQuest(complete)
+        if not sameQuest(snapshot, live) or complete and snapshot.facts ~= live.facts then
+            self:ScheduleQuestRefresh()
+            return false
+        end
+        return snapshot.owned == ui.currentOwned and not ui.ownershipUpdating and ui:CanPublishOwned(snapshot.owned)
+    end
+    local function build(checkpoint)
+        local batch = {contexts = {}, items = {}, swaps = {}, pending = snapshot.pending}
+        for _, entry in ipairs(snapshot.entries) do
+            checkpoint()
+            rewardItem(batch, entry)
+        end
+        ui:QueueStatLoads(batch.pending)
+        local owned = snapshot.player and snapshot.player.spec and ui:GetOwnedSnapshot()
+        snapshot.owned = owned
+        newBatch(snapshot.player, owned, batch)
+        local published = {}
+        local function publish(entry, assessment)
+            local prior = published[entry.row]
+            if prior and (prior.badgeAction or not assessment.badgeAction) then return end
+            if not publishable() then return end
+            published[entry.row] = assessment
+            local mark = exactMark(assessment, entry)
+            mark.assessments = {assessment}
+            if entry.link then offers[entry.row] = entry end
+            display(mark, settings.animate ~= false)
+        end
+        local results = evaluateQuest(snapshot, batch, publish, checkpoint)
+        ui:QueueStatLoads(batch.pending)
+        return results
+    end
+    snapshot.job = rating:QueueWork(-1, build, current, function(results)
+        if not publishable(true) then return end
+        for _, entry in ipairs(snapshot.entries) do
+            local row = entry.row
+            if not results[row] and marks[row] then clearMark(row, true) end
+            if entry.link then offers[row] = entry end
+            if results[row] then display(results[row], settings.animate ~= false) end
+        end
+        if self.tooltipDirty then
+            self.tooltipDirty = nil
+            addon:ScheduleItemTooltipRefresh()
+        end
+    end, false, function(job)
+        if self.questRequest ~= snapshot then return end
+        snapshot.job = nil
+        if job.state == "cancelled" then self:ScheduleQuestRefresh()
+        elseif snapshot.refreshAfter then self:ScheduleQuestRefresh(false, true) end
+    end)
+end
+
 local function refresh()
     local scan = ui.pendingPersonalBankScan
     if scan then
@@ -1008,14 +1261,10 @@ local function refresh()
     end
     local settings = addon:GetAccountDB().profile.gearHighlights
     local items, storage, results, currentOffers = {}, {}, {}, {}
-    local questCounts
     for _, setting in ipairs(highlights.settings) do
         local kind = setting[1]
         local collect = collectors[kind]
-        if collect and settings[kind] ~= false then
-            local counts = collect(items)
-            if kind == "quest" then questCounts = counts end
-        end
+        if collect and settings[kind] ~= false then collect(items) end
     end
     collectStorage(storage, settings, checkpoint)
     if #items > 0 or #storage > 0 then
@@ -1050,7 +1299,6 @@ local function refresh()
             end
         end
         if #items > 0 then batch = batch or newBatch(player, owned) end
-        local rewards = { choice = {}, reward = {} }
         for _, entry in ipairs(items) do
             checkpoint()
             if entry.link then
@@ -1059,75 +1307,8 @@ local function refresh()
                     or previous.kind ~= entry.kind then highlights.tooltipDirty = true end
                 currentOffers[entry.row] = entry
             end
-            if entry.group then
-                local group = rewards[entry.group]
-                group[#group + 1] = entry
-            else
-                local mark = rankOffers(batch, entry)
-                if mark then entry.assessments, results[entry.row] = mark.assessments, mark end
-            end
-        end
-        local guaranteed, selected = {}, false
-        local fixedReady = not questCounts or not questCounts.reward or questCounts.reward == #rewards.reward
-        for _, entry in ipairs(rewards.reward) do
-            local candidate, ready = rewardItem(batch, entry)
-            if candidate and candidate.facts.level and entry.quantity and entry.quantity >= 1 and entry.quantity % 1 == 0 then
-                guaranteed[#guaranteed + 1] = { candidate = candidate, quantity = entry.quantity }
-            elseif candidate or not ready then
-                fixedReady = false
-            end
-        end
-        local rows = {}
-        local decision = {ready = fixedReady and batch and #batch.contexts > 0 and not batch.missingContext
-            and (not questCounts or not questCounts.choice or questCounts.choice == #rewards.choice)}
-        for _, kind in ipairs({ "reward", "choice" }) do
-            table.sort(rewards[kind], function(a, b) return a.order < b.order end)
-            for _, entry in ipairs(rewards[kind]) do
-                rows[entry.row] = {}
-                selected = selected or entry.selected
-            end
-        end
-        if next(rows) then
-            for _, evaluation in ipairs(batch.contexts) do
-                rankRewards(batch, rewards.reward, evaluation, rows, true, nil, checkpoint)
-                local build = rating:WithCharacterBuild(evaluation.context, true)
-                local choice = { spec = evaluation.spec, context = rating:WithGuaranteedRewards(build, guaranteed),
-                    guaranteed = #guaranteed > 0, projectionContext = evaluation.context, rewards = guaranteed }
-                rankRewards(batch, rewards.choice, choice, rows, fixedReady, decision, checkpoint)
-            end
-            local best = decision.ready and not decision.conflict and #rewards.choice > 1 and decision.current
-            for _, kind in ipairs({ "reward", "choice" }) do
-                for _, entry in ipairs(rewards[kind]) do
-                    entry.assessments = rows[entry.row]
-                    local primary
-                    local signature = {}
-                    for _, assessment in ipairs(entry.assessments) do
-                        if assessment.show and (not primary or assessment.badgeAction and not primary.badgeAction) then
-                            primary = assessment
-                        end
-                        assessment.bestChoice = best == assessment or nil
-                        if best or not decision.ready or #rewards.choice < 2 then assessment.bestPurposes = nil end
-                        assessment.wonLabels = nil
-                        appendComparisonSignature(signature, assessment)
-                        signature[#signature + 1] = table.concat({
-                            tostring(assessment.bestChoice), table.concat(assessment.bestPurposes or {}, ","), tostring(assessment.futureBiS),
-                            tostring(assessment.guaranteed), tostring(entry.turnIn)}, "\031")
-                    end
-                    entry.assessmentKey = table.concat(signature, "\030")
-                    local previous = offers[entry.row]
-                    if not previous or previous.assessmentKey ~= entry.assessmentKey then highlights.tooltipDirty = true end
-                    if primary then
-                        local mark = exactMark(primary, entry)
-                        mark.assessments, mark.bestChoice = entry.assessments, best and best.entry == entry or nil
-                        mark.outline = not selected and mark.bestChoice
-                        results[entry.row] = mark
-                    end
-                end
-            end
-            if decision.ready and not decision.plausible and #rewards.choice > 1 then
-                local sale = highestSellValue(batch, rewards.choice)
-                if sale then sale.outline = not selected; results[sale.entry.row] = sale end
-            end
+            local mark = rankOffers(batch, entry)
+            if mark then entry.assessments, results[entry.row] = mark.assessments, mark end
         end
         if batch then
             highlights.pendingItems = batch.pending
@@ -1144,7 +1325,7 @@ local function refresh()
             and settings.bags ~= false and storageContextMatches(entry) then
             -- The parent hides its badge. Keep the binding for a synchronous reopen.
             currentOffers[row] = entry
-        elseif not currentOffers[row] or (not entry.owned and marks[row] and not results[row]) then
+        elseif entry.kind ~= "quest" and (not currentOffers[row] or (not entry.owned and marks[row] and not results[row])) then
             clearMark(row, true)
         end
     end
@@ -1194,7 +1375,8 @@ local function step()
     end
 end
 
-function highlights:ScheduleRefresh(restart)
+function highlights:ScheduleRefresh(restart, skipQuest)
+    if not skipQuest then self:ScheduleQuestRefresh() end
     if restart then self.generation = (self.generation or 0) + 1 end
     if not self.eventFrame then return end
     self.requested = true
@@ -1220,13 +1402,17 @@ function highlights:ScheduleRefresh(restart)
 end
 
 function highlights:OwnershipChanged()
-    self:ScheduleRefresh(true)
+    self:ScheduleQuestRefresh(true)
+    self:ScheduleRefresh(true, true)
 end
 
-function highlights:InvalidateStorage()
+function highlights:InvalidateStorage(itemId, statsChanged)
     storageCache = {}
     storageContext = nil
-    self:OwnershipChanged()
+    if itemId then
+        self:QuestItemReady(itemId, statsChanged)
+        self:ScheduleRefresh(true, true)
+    else self:OwnershipChanged() end
 end
 
 function highlights:ShouldDeferStorageTooltip(owner, getter)
@@ -1287,7 +1473,7 @@ end
 local function onUpdated(kind)
     return function()
         clearKind(kind)
-        highlights:ScheduleRefresh(kind == "quest")
+        highlights:ScheduleRefresh()
     end
 end
 
@@ -1399,9 +1585,10 @@ end
 
 local function hookPanels(integrationReady)
     if integrationReady then hookBaganator() end
-    hookGlobal("QuestInfo_Display", onUpdated("quest"))
-    hookGlobal("QuestInfo_ShowRewards", onUpdated("quest"))
-    hookGlobal("QuestInfoItem_OnClick", function() highlights:ScheduleRefresh(true) end)
+    local function questUpdated() highlights:ScheduleQuestRefresh() end
+    hookGlobal("QuestInfo_Display", questUpdated)
+    hookGlobal("QuestInfo_ShowRewards", questUpdated)
+    hookGlobal("QuestInfoItem_OnClick", questUpdated)
     hookGlobal("MerchantFrame_Update", onUpdated("vendor"))
     hookGlobal("TradeFrame_UpdateTargetItem", onUpdated("trade"))
     hookGlobal("GroupLootFrame_SetupItemDisplay", function(row)
@@ -1431,16 +1618,18 @@ function highlights:Initialize()
         "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "ITEM_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_ADDED", "BIDS_UPDATED",
         "TRADE_SHOW", "TRADE_CLOSED", "MAIL_SHOW", "MAIL_CLOSED", "MAIL_INBOX_UPDATE",
         "BAG_UPDATE_DELAYED", "BAG_CONTAINER_UPDATE", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "BANK_TABS_CHANGED",
-        "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "GET_ITEM_INFO_RECEIVED", "PLAYER_REGEN_ENABLED" }) do
+        "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT", "PLAYER_REGEN_ENABLED" }) do
         pcall(frame.RegisterEvent, frame, event)
     end
-    local function onEvent(_, event, id)
+    local function onEvent(_, event, id, success)
         if event == "ADDON_LOADED" or event == "PLAYER_ENTERING_WORLD" then
             local baganatorLoaded = event == "ADDON_LOADED" and read(id, "string") == "Baganator"
             hookPanels(event == "PLAYER_ENTERING_WORLD" or baganatorLoaded)
-        elseif event == "QUEST_ITEM_UPDATE" or event == "QUEST_FINISHED" then
-            clearKind("quest")
-            self:ScheduleRefresh(true)
+        elseif event == "QUEST_ITEM_UPDATE" then
+            self:ScheduleQuestRefresh()
+            return
+        elseif event == "QUEST_FINISHED" then
+            self:ClearQuestRequest()
             return
         elseif event == "LOOT_SLOT_CHANGED" or event == "LOOT_SLOT_CLEARED" then
             local slot = read(id, "number")
@@ -1457,11 +1646,15 @@ function highlights:Initialize()
         elseif event == "LOOT_OPENED" or event == "LOOT_CLOSED" then
             lootSlotsCleared = {}
             clearKind("loot", true)
-        elseif event == "GET_ITEM_INFO_RECEIVED" then
+        elseif event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
             local itemId = read(id, "number")
-            if not ((self.pendingItems and self.pendingItems[itemId])
+            if not itemId or not addon.IsReadableValue(success) or success == false then return end
+            self:QuestItemReady(itemId)
+            if event == "ITEM_DATA_LOAD_RESULT" or not ((self.pendingItems and self.pendingItems[itemId])
                 or (storageContext and storageContext.pending[itemId])) then return end
-            self:InvalidateStorage()
+            storageCache, storageContext = {}, nil
+            self:ScheduleRefresh(true, true)
+            return
         elseif event == "PLAYER_REGEN_ENABLED" then
             if not storageContext or not storageContext.unavailable then return end
             self:InvalidateStorage()

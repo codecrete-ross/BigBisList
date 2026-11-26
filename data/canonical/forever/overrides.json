@@ -41872,9 +41872,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "b328715545b848aea57743b4a17a47076f6236e4ea8e613967b7b7d844f1cf61",
+      "candidate_digest": "c855a8d04a4e70ab78f65f527b8d59e077ddf1434327d5c4aed1d795d0776ffc",
       "class": "Druid",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70790",
         "item_ids": [
@@ -41895,23 +41895,17 @@
       ],
       "faction_item_ids": {
         "Alliance": [
-          16707,
-          16698,
-          16693
+          16707
         ],
         "Horde": [
-          16707,
-          16698,
-          16693
+          16707
         ]
       },
       "item_ids": [
-        16707,
-        16698,
-        16693
+        16707
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Retained the previously reviewed recommendations that meet the new body armor requirement for this tank specialization. The candidate digest binds the policy-filtered Pre-Raid pool.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -42345,10 +42339,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips",
           "spec": "Feral tank",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "b328715545b848aea57743b4a17a47076f6236e4ea8e613967b7b7d844f1cf61",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            16707,
+            16698,
+            16693
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Head",
       "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips",
       "spec": "Feral tank",
@@ -42901,9 +42909,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "031e58a3144e1f7e2af0503bc0806a95d9904bfbf31415a2bd69a792d081b1f4",
+      "candidate_digest": "dcbd2ce113bf984c076d7264e4cb8a707bdc6d025b50688303f7e619a5724c61",
       "class": "Druid",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70888",
         "item_ids": [
@@ -42948,7 +42956,7 @@
         12927
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Retained the previously reviewed recommendations that meet the new body armor requirement for this tank specialization. The candidate digest binds the policy-filtered Pre-Raid pool.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -43464,10 +43472,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips",
           "spec": "Feral tank",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "031e58a3144e1f7e2af0503bc0806a95d9904bfbf31415a2bd69a792d081b1f4",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            16708,
+            10774,
+            12927
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Shoulder",
       "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips",
       "spec": "Feral tank",
@@ -44006,9 +44028,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "42fd1fccd56f14e03f669a32adce1a535c13e820f07c50febefcded8a600e278",
+      "candidate_digest": "f1c14f50a393e27fddb5e054917c56d546ed4989961511f207e563587a43e38b",
       "class": "Druid",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70888",
         "item_ids": [
@@ -44033,23 +44055,17 @@
       ],
       "faction_item_ids": {
         "Alliance": [
-          16721,
-          16700,
-          10762
+          16721
         ],
         "Horde": [
-          16721,
-          16700,
-          10762
+          16721
         ]
       },
       "item_ids": [
-        16721,
-        16700,
-        10762
+        16721
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Retained the previously reviewed recommendations that meet the new body armor requirement for this tank specialization. The candidate digest binds the policy-filtered Pre-Raid pool.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -44522,10 +44538,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips",
           "spec": "Feral tank",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "42fd1fccd56f14e03f669a32adce1a535c13e820f07c50febefcded8a600e278",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            16721,
+            16700,
+            10762
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Chest",
       "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips",
       "spec": "Feral tank",
@@ -44533,9 +44563,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "dfe10067044878e3e96237f47e4e6aeb07f6dddc6a138cd7f21da41bb3cf8346",
+      "candidate_digest": "13f515e243922074ced29814062cee3089a274f2e4c001c60cf02fc7490d5e8f",
       "class": "Druid",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70790",
         "item_ids": [
@@ -44576,7 +44606,7 @@
         6902
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Retained the previously reviewed recommendations that meet the new body armor requirement for this tank specialization. The candidate digest binds the policy-filtered Pre-Raid pool.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -45049,10 +45079,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips",
           "spec": "Feral tank",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "dfe10067044878e3e96237f47e4e6aeb07f6dddc6a138cd7f21da41bb3cf8346",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            3230,
+            19508,
+            6902
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Wrist",
       "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips",
       "spec": "Feral tank",
@@ -45060,9 +45104,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "2187ae0d19d9f3042834c00bb77129a063f16354be9a28617a55bbf9ed810b9b",
+      "candidate_digest": "25a6121bf30efde96c111d3cd755848adc86143602ae81a99bf337e36980afde",
       "class": "Druid",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70790",
         "item_ids": [
@@ -45099,7 +45143,7 @@
         10765
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Retained the previously reviewed recommendations that meet the new body armor requirement for this tank specialization. The candidate digest binds the policy-filtered Pre-Raid pool.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -45533,10 +45577,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips",
           "spec": "Feral tank",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "2187ae0d19d9f3042834c00bb77129a063f16354be9a28617a55bbf9ed810b9b",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            16712,
+            7690,
+            10765
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Hands",
       "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips",
       "spec": "Feral tank",
@@ -45544,9 +45602,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "5fd8430a34b3f6c4bc1b7b594ab0f0c023b0e67a19edd9b731e43e5966444b37",
+      "candidate_digest": "de89c811071132e7aa638f21bf28a2f8c1d746f2bfa7df08dc1472d75d7c038f",
       "class": "Druid",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70790",
         "item_ids": [
@@ -45568,22 +45626,19 @@
       "faction_item_ids": {
         "Alliance": [
           10412,
-          6908,
           6911
         ],
         "Horde": [
           10412,
-          6908,
           6911
         ]
       },
       "item_ids": [
         10412,
-        6908,
         6911
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Retained the previously reviewed recommendations that meet the new body armor requirement for this tank specialization. The candidate digest binds the policy-filtered Pre-Raid pool.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -46017,10 +46072,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips",
           "spec": "Feral tank",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "5fd8430a34b3f6c4bc1b7b594ab0f0c023b0e67a19edd9b731e43e5966444b37",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            10412,
+            6908,
+            6911
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Waist",
       "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips",
       "spec": "Feral tank",
@@ -46028,9 +46097,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "42d724aa42d09ce716b28b9a174af9c498bf308e351e76f60a28cbcd29b0938d",
+      "candidate_digest": "bcac7645440b9ff3a34d0a8ee94453b5b555610050c82f2048a6fd86731f9c4f",
       "class": "Druid",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70888",
         "item_ids": [
@@ -46056,22 +46125,19 @@
       "faction_item_ids": {
         "Alliance": [
           16709,
-          16719,
-          16699
+          16719
         ],
         "Horde": [
           16709,
-          16719,
-          16699
+          16719
         ]
       },
       "item_ids": [
         16709,
-        16719,
-        16699
+        16719
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Retained the previously reviewed recommendations that meet the new body armor requirement for this tank specialization. The candidate digest binds the policy-filtered Pre-Raid pool.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -46544,10 +46610,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips",
           "spec": "Feral tank",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "42d724aa42d09ce716b28b9a174af9c498bf308e351e76f60a28cbcd29b0938d",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            16709,
+            16719,
+            16699
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Legs",
       "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips",
       "spec": "Feral tank",
@@ -46555,9 +46635,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "c720d798ea35c449a8118bbe0e18318af5a145f3cac3ae6acfcaa412af796f92",
+      "candidate_digest": "f6ebbc40d37fccbab09023aa5dd8f289e6e85c88d765b16eaed1376ce6ddc26d",
       "class": "Druid",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70888",
         "item_ids": [
@@ -46587,22 +46667,19 @@
       "faction_item_ids": {
         "Alliance": [
           16711,
-          9398,
-          16704
+          9398
         ],
         "Horde": [
           16711,
-          9398,
-          16704
+          9398
         ]
       },
       "item_ids": [
         16711,
-        9398,
-        16704
+        9398
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Retained the previously reviewed recommendations that meet the new body armor requirement for this tank specialization. The candidate digest binds the policy-filtered Pre-Raid pool.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -47075,10 +47152,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips",
           "spec": "Feral tank",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "c720d798ea35c449a8118bbe0e18318af5a145f3cac3ae6acfcaa412af796f92",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            16711,
+            9398,
+            16704
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Feet",
       "source_url": "https://www.wowhead.com/forever/guide/classes/druid/feral/tank-leveling-tips",
       "spec": "Feral tank",
@@ -111059,9 +111150,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "15314ae96d025934b11112691b7a85a204c21bf7250e81f014cf94edd2cdb5c2",
+      "candidate_digest": "2a9cb25fffcd944eb6b6026679af3f2de26a12df690d0b4aff99227b8f77d174",
       "class": "Paladin",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70790",
         "item_ids": [
@@ -111098,7 +111189,7 @@
         6908
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Rechecked eligibility after the two verified Plate waist drops entered the Pre-Raid pool. The existing specialization's approved recommendations are retained.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -111532,10 +111623,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/holy/healer-leveling-tips",
           "spec": "Holy",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "15314ae96d025934b11112691b7a85a204c21bf7250e81f014cf94edd2cdb5c2",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            10771,
+            6392,
+            6908
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/holy/healer-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Waist",
       "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/holy/healer-leveling-tips",
       "spec": "Holy",
@@ -115109,9 +115214,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "f48cedf2cbbfd5183f04f1234b394738af37aa7a8c2712c3ad6e005e4a7694b7",
+      "candidate_digest": "bc368e8302dc9bdb302865c4c0513279621c590cfc2608df9f44a3ef4c568377",
       "class": "Paladin",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70888",
         "item_ids": [
@@ -115141,22 +115246,19 @@
       "faction_item_ids": {
         "Alliance": [
           16731,
-          16727,
-          16677
+          16727
         ],
         "Horde": [
           16731,
-          16727,
-          16677
+          16727
         ]
       },
       "item_ids": [
         16731,
-        16727,
-        16677
+        16727
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Retained the previously reviewed recommendations that meet the new body armor requirement for this tank specialization. The candidate digest binds the policy-filtered Pre-Raid pool.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -115672,10 +115774,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips",
           "spec": "Protection",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "f48cedf2cbbfd5183f04f1234b394738af37aa7a8c2712c3ad6e005e4a7694b7",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            16731,
+            16727,
+            16677
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Head",
       "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips",
       "spec": "Protection",
@@ -116228,9 +116344,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "82ab876f0a6184f40f862bf6863a7442b94bee0a9d6d8878a97aea5023f4f6f6",
+      "candidate_digest": "1c87552b1136ba9ffb981e73b360bfa511bf2bf32a1901c575b253a50a4c0b6f",
       "class": "Paladin",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70888",
         "item_ids": [
@@ -116260,22 +116376,19 @@
       "faction_item_ids": {
         "Alliance": [
           16733,
-          16729,
-          16679
+          16729
         ],
         "Horde": [
           16733,
-          16729,
-          16679
+          16729
         ]
       },
       "item_ids": [
         16733,
-        16729,
-        16679
+        16729
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Retained the previously reviewed recommendations that meet the new body armor requirement for this tank specialization. The candidate digest binds the policy-filtered Pre-Raid pool.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -116834,10 +116947,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips",
           "spec": "Protection",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "82ab876f0a6184f40f862bf6863a7442b94bee0a9d6d8878a97aea5023f4f6f6",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            16733,
+            16729,
+            16679
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Shoulder",
       "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips",
       "spec": "Protection",
@@ -117376,9 +117503,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "a71537a13b1c25736d8c1022706731a98f22bfa860e90fc6ded0b91191f2a2d3",
+      "candidate_digest": "6c872f261ef9b9dd7aed121fb4cd6acc98c8c202d7d79ef8acd69991063f7eb5",
       "class": "Paladin",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70888",
         "item_ids": [
@@ -117408,22 +117535,19 @@
       "faction_item_ids": {
         "Alliance": [
           16730,
-          16726,
-          16666
+          16726
         ],
         "Horde": [
           16730,
-          16726,
-          16666
+          16726
         ]
       },
       "item_ids": [
         16730,
-        16726,
-        16666
+        16726
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Retained the previously reviewed recommendations that meet the new body armor requirement for this tank specialization. The candidate digest binds the policy-filtered Pre-Raid pool.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -117982,10 +118106,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips",
           "spec": "Protection",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "a71537a13b1c25736d8c1022706731a98f22bfa860e90fc6ded0b91191f2a2d3",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            16730,
+            16726,
+            16666
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Chest",
       "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips",
       "spec": "Protection",
@@ -117993,9 +118131,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "7e1d6137fdec54c0e7df0b0e57ef8ef8bca431c7c02eb7d94cd380f6790a3743",
+      "candidate_digest": "b3ea8cea78d164072f5e10ecf273d247cfca478e3ed27a9eb2421df1d7847c8b",
       "class": "Paladin",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70938",
         "item_ids": [
@@ -118044,23 +118182,17 @@
       ],
       "faction_item_ids": {
         "Alliance": [
-          18754,
-          3228,
-          3230
+          18754
         ],
         "Horde": [
-          18754,
-          3228,
-          3230
+          18754
         ]
       },
       "item_ids": [
-        18754,
-        3228,
-        3230
+        18754
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Retained the previously reviewed recommendations that meet the new body armor requirement for this tank specialization. The candidate digest binds the policy-filtered Pre-Raid pool.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -118574,10 +118706,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips",
           "spec": "Protection",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "7e1d6137fdec54c0e7df0b0e57ef8ef8bca431c7c02eb7d94cd380f6790a3743",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            18754,
+            3228,
+            3230
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Wrist",
       "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips",
       "spec": "Protection",
@@ -118585,9 +118731,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "09b48480c55528e47d6d1b9f4b4d6fcc6d330bcdbf8c12692c3360035c1efd1e",
+      "candidate_digest": "54db0d84b877b74a1d7b933e968d8ed6b0f37311701ad0faca8b90df0cf02e54",
       "class": "Paladin",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70790",
         "item_ids": [
@@ -118608,23 +118754,17 @@
       ],
       "faction_item_ids": {
         "Alliance": [
-          16737,
-          16676,
-          16712
+          16737
         ],
         "Horde": [
-          16737,
-          16676,
-          16712
+          16737
         ]
       },
       "item_ids": [
-        16737,
-        16676,
-        16712
+        16737
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Retained the previously reviewed recommendations that meet the new body armor requirement for this tank specialization. The candidate digest binds the policy-filtered Pre-Raid pool.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -119058,10 +119198,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips",
           "spec": "Protection",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "09b48480c55528e47d6d1b9f4b4d6fcc6d330bcdbf8c12692c3360035c1efd1e",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            16737,
+            16676,
+            16712
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Hands",
       "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips",
       "spec": "Protection",
@@ -119069,9 +119223,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "39e8aa87b218674e72bb518e58167d8e9df2929ed050417f99c8b5ff48edc905",
+      "candidate_digest": "fa91779ae856b8d860b33a7c62a58719f99fb911c6f16006e51520aa7e7a90a5",
       "class": "Paladin",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70790",
         "item_ids": [
@@ -119088,28 +119242,32 @@
         {
           "content_digest": "b2f3815af10e69036b6a4c8c751154bd850f6c6c5f443d9d17913682671c5348",
           "evidence_id": "wowhead:d8f4616b504129cce7990ce0"
+        },
+        {
+          "content_digest": "a39ecfeaada1035fd52f0a8c6ceac498ee82cc97f529abb7c60e5e142ead5c55",
+          "evidence_id": "wowhead:ebf4e79b80d3855c2aff76cf"
+        },
+        {
+          "content_digest": "8d5c3314bb1df7bbcdeb8b0bad76c473c5b9e3841d2da42e78c8f6bc841d91f5",
+          "evidence_id": "wowhead:2eef8f26808357cec711ed08"
         }
       ],
       "faction_item_ids": {
         "Alliance": [
-          6908,
-          6319,
-          10412
+          13142,
+          13502
         ],
         "Horde": [
-          6908,
-          6319,
-          10412
+          13142,
+          13502
         ]
       },
       "item_ids": [
-        6911,
-        6908,
-        6319,
-        10412
+        13142,
+        13502
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Replaced the previous waist choices with the reviewed Plate drops from Upper Blackrock Spire. Both routes are open to both factions. The existing Pre-Raid scorer orders the verified choices.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -119543,10 +119701,25 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips",
           "spec": "Protection",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "39e8aa87b218674e72bb518e58167d8e9df2929ed050417f99c8b5ff48edc905",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            6911,
+            6908,
+            6319,
+            10412
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Waist",
       "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips",
       "spec": "Protection",
@@ -119554,9 +119727,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "1a239c0c75947da273cc250d013d220f8935a8d89953d776e53dd82ac4152e85",
+      "candidate_digest": "1d0d667ca2cf195b9106324078d63648348eed994db4dbfef3ed68d9c374807b",
       "class": "Paladin",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70888",
         "item_ids": [
@@ -119582,22 +119755,19 @@
       "faction_item_ids": {
         "Alliance": [
           16732,
-          16728,
-          16709
+          16728
         ],
         "Horde": [
           16732,
-          16728,
-          16709
+          16728
         ]
       },
       "item_ids": [
         16728,
-        16732,
-        16709
+        16732
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Retained the previously reviewed recommendations that meet the new body armor requirement for this tank specialization. The candidate digest binds the policy-filtered Pre-Raid pool.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -120070,10 +120240,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips",
           "spec": "Protection",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "1a239c0c75947da273cc250d013d220f8935a8d89953d776e53dd82ac4152e85",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            16728,
+            16732,
+            16709
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Legs",
       "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips",
       "spec": "Protection",
@@ -120081,9 +120265,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "c2fb489cc56c45fdc0678d886a045cd72549e4f9e9e6a236c632a540f60b25c4",
+      "candidate_digest": "6523dcafa97db6cadc8fe40b7f874c3ee61b48116c41678a4b92f4ac3ea11b38",
       "class": "Paladin",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70888",
         "item_ids": [
@@ -120116,23 +120300,17 @@
       ],
       "faction_item_ids": {
         "Alliance": [
-          16734,
-          16675,
-          19509
+          16734
         ],
         "Horde": [
-          16734,
-          16675,
-          19509
+          16734
         ]
       },
       "item_ids": [
-        16734,
-        16675,
-        19509
+        16734
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Retained the previously reviewed recommendations that meet the new body armor requirement for this tank specialization. The candidate digest binds the policy-filtered Pre-Raid pool.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -120648,10 +120826,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips",
           "spec": "Protection",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "c2fb489cc56c45fdc0678d886a045cd72549e4f9e9e6a236c632a540f60b25c4",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            16734,
+            16675,
+            19509
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Feet",
       "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/tank-leveling-tips",
       "spec": "Protection",
@@ -126968,9 +127160,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "81358befd7995fcedf4484bdae6758d6278ef88fa120c1efb64b6d18c98b9a60",
+      "candidate_digest": "3e75e6968f54721bd2fc896e59525266368c5580bdf781e01af0ce3135a413fc",
       "class": "Paladin",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70790",
         "item_ids": [
@@ -127008,7 +127200,7 @@
         10403
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Rechecked eligibility after the two verified Plate waist drops entered the Pre-Raid pool. The existing specialization's approved recommendations are retained.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -127442,10 +127634,25 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/retribution/dps-leveling-tips",
           "spec": "Retribution",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "81358befd7995fcedf4484bdae6758d6278ef88fa120c1efb64b6d18c98b9a60",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            10771,
+            6392,
+            6460,
+            10403
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/retribution/dps-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Waist",
       "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/retribution/dps-leveling-tips",
       "spec": "Retribution",
@@ -231770,9 +231977,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "5a0dd8700146cc5d2a807fb9d6797121d8eb1001917dea8b6805a01db11c1727",
+      "candidate_digest": "fe22ae2087f3e388ef97c8568c6f3fa86dcc681b12fa97c3759b36cf583ce6fd",
       "class": "Warrior",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70790",
         "item_ids": [
@@ -231809,7 +232016,7 @@
         10412
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Rechecked eligibility after the two verified Plate waist drops entered the Pre-Raid pool. The existing specialization's approved recommendations are retained.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -232243,10 +232450,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/arms/dps-leveling-tips",
           "spec": "Arms",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "5a0dd8700146cc5d2a807fb9d6797121d8eb1001917dea8b6805a01db11c1727",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            6460,
+            10403,
+            10412
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/arms/dps-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Waist",
       "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/arms/dps-leveling-tips",
       "spec": "Arms",
@@ -239326,9 +239547,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "0f78dce8bc684afd04dd426ee83dd83cca63b7ef25c96bd90791104c1104ef5c",
+      "candidate_digest": "bc55c898664f4a3848fbe27bf8edf9de548ebd5294fb8c4de8907b951e34a930",
       "class": "Warrior",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70790",
         "item_ids": [
@@ -239365,7 +239586,7 @@
         10412
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Rechecked eligibility after the two verified Plate waist drops entered the Pre-Raid pool. The existing specialization's approved recommendations are retained.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -239799,10 +240020,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/fury/dps-leveling-tips",
           "spec": "Fury",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "0f78dce8bc684afd04dd426ee83dd83cca63b7ef25c96bd90791104c1104ef5c",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            6460,
+            10403,
+            10412
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/fury/dps-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Waist",
       "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/fury/dps-leveling-tips",
       "spec": "Fury",
@@ -243908,9 +244143,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "375e2c72d9795c70e825f3feb99a412e9e4d8890539f179aa00a518c48ac9f9b",
+      "candidate_digest": "0f3a3e471cbd75228bad2c0c6478c35cc2060c52ecd7a194b327783ff4c48acf",
       "class": "Warrior",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70888",
         "item_ids": [
@@ -243940,22 +244175,19 @@
       "faction_item_ids": {
         "Alliance": [
           16731,
-          16727,
-          16677
+          16727
         ],
         "Horde": [
           16731,
-          16727,
-          16677
+          16727
         ]
       },
       "item_ids": [
         16731,
-        16727,
-        16677
+        16727
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Retained the previously reviewed recommendations that meet the new body armor requirement for this tank specialization. The candidate digest binds the policy-filtered Pre-Raid pool.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -244514,10 +244746,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips",
           "spec": "Protection",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "375e2c72d9795c70e825f3feb99a412e9e4d8890539f179aa00a518c48ac9f9b",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            16731,
+            16727,
+            16677
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Head",
       "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips",
       "spec": "Protection",
@@ -245070,9 +245316,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "2169b402d00ea02df86a96eb9bcdded09e1c244a5527a43c5ec8d25f97dcef75",
+      "candidate_digest": "e19980a551910f52b61a665e2a618d5bd3c5b29606bb104ce02fd1ed4661c577",
       "class": "Warrior",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70888",
         "item_ids": [
@@ -245102,22 +245348,19 @@
       "faction_item_ids": {
         "Alliance": [
           16733,
-          16729,
-          16679
+          16729
         ],
         "Horde": [
           16733,
-          16729,
-          16679
+          16729
         ]
       },
       "item_ids": [
         16733,
-        16729,
-        16679
+        16729
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Retained the previously reviewed recommendations that meet the new body armor requirement for this tank specialization. The candidate digest binds the policy-filtered Pre-Raid pool.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -245676,10 +245919,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips",
           "spec": "Protection",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "2169b402d00ea02df86a96eb9bcdded09e1c244a5527a43c5ec8d25f97dcef75",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            16733,
+            16729,
+            16679
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Shoulder",
       "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips",
       "spec": "Protection",
@@ -246218,9 +246475,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "e854fd85834e4df8f43698c5c215cf6c1837dadbecb427af12dd2d0ae56b7792",
+      "candidate_digest": "8de47992e15bbcc040c871bc59d22302ef700e2670e4f77abca5a6a47deb0aa6",
       "class": "Warrior",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70888",
         "item_ids": [
@@ -246250,22 +246507,19 @@
       "faction_item_ids": {
         "Alliance": [
           16730,
-          16726,
-          16674
+          16726
         ],
         "Horde": [
           16730,
-          16726,
-          16674
+          16726
         ]
       },
       "item_ids": [
         16730,
-        16726,
-        16674
+        16726
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Retained the previously reviewed recommendations that meet the new body armor requirement for this tank specialization. The candidate digest binds the policy-filtered Pre-Raid pool.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -246781,10 +247035,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips",
           "spec": "Protection",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "e854fd85834e4df8f43698c5c215cf6c1837dadbecb427af12dd2d0ae56b7792",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            16730,
+            16726,
+            16674
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Chest",
       "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips",
       "spec": "Protection",
@@ -246792,9 +247060,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "7e7ab07da177bb9242cde542d7657471aa6c92e8a3b19d2fd1694833a113c32b",
+      "candidate_digest": "ebe8eeb1f089cee3bfa6f951856e7fce4ec44b95b6d4d31f903c778b9be91e00",
       "class": "Warrior",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70938",
         "item_ids": [
@@ -246843,23 +247111,17 @@
       ],
       "faction_item_ids": {
         "Alliance": [
-          18754,
-          3228,
-          3230
+          18754
         ],
         "Horde": [
-          18754,
-          3228,
-          3230
+          18754
         ]
       },
       "item_ids": [
-        18754,
-        3228,
-        3230
+        18754
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Retained the previously reviewed recommendations that meet the new body armor requirement for this tank specialization. The candidate digest binds the policy-filtered Pre-Raid pool.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -247373,10 +247635,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips",
           "spec": "Protection",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "7e7ab07da177bb9242cde542d7657471aa6c92e8a3b19d2fd1694833a113c32b",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            18754,
+            3228,
+            3230
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Wrist",
       "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips",
       "spec": "Protection",
@@ -247384,9 +247660,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "39d1dfd0d733aceb64f83d5abd411029a24ca3b7e072c0d877996fbdb86b4d24",
+      "candidate_digest": "1db7533acfe390609e042d3f95ddf83ee548571520b1d18ca3b813cbe3f7e9bd",
       "class": "Warrior",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70790",
         "item_ids": [
@@ -247407,23 +247683,17 @@
       ],
       "faction_item_ids": {
         "Alliance": [
-          16737,
-          16676,
-          16712
+          16737
         ],
         "Horde": [
-          16737,
-          16676,
-          16712
+          16737
         ]
       },
       "item_ids": [
-        16737,
-        16676,
-        16712
+        16737
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Retained the previously reviewed recommendations that meet the new body armor requirement for this tank specialization. The candidate digest binds the policy-filtered Pre-Raid pool.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -247857,10 +248127,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips",
           "spec": "Protection",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "39d1dfd0d733aceb64f83d5abd411029a24ca3b7e072c0d877996fbdb86b4d24",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            16737,
+            16676,
+            16712
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Hands",
       "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips",
       "spec": "Protection",
@@ -247868,9 +248152,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "b557fc368a483469e727f7433e214778435e902b0b581c421058539db46a1c52",
+      "candidate_digest": "90aec330e2164da920c8a692f59c541770882c35b4567ce4ca518142d8f497c9",
       "class": "Warrior",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70790",
         "item_ids": [
@@ -247887,27 +248171,32 @@
         {
           "content_digest": "013e0e57d3060cccaabd5803792f7781ef7edd703a413a1b14d443bdf8204e96",
           "evidence_id": "wowhead:58e496238afbe8a232f58275"
+        },
+        {
+          "content_digest": "a39ecfeaada1035fd52f0a8c6ceac498ee82cc97f529abb7c60e5e142ead5c55",
+          "evidence_id": "wowhead:ebf4e79b80d3855c2aff76cf"
+        },
+        {
+          "content_digest": "8d5c3314bb1df7bbcdeb8b0bad76c473c5b9e3841d2da42e78c8f6bc841d91f5",
+          "evidence_id": "wowhead:2eef8f26808357cec711ed08"
         }
       ],
       "faction_item_ids": {
         "Alliance": [
-          6908,
-          10412,
-          6911
+          13142,
+          13502
         ],
         "Horde": [
-          6908,
-          10412,
-          6911
+          13142,
+          13502
         ]
       },
       "item_ids": [
-        6908,
-        10412,
-        6911
+        13142,
+        13502
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Replaced the previous waist choices with the reviewed Plate drops from Upper Blackrock Spire. Both routes are open to both factions. The existing Pre-Raid scorer orders the verified choices.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -248341,10 +248630,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips",
           "spec": "Protection",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "b557fc368a483469e727f7433e214778435e902b0b581c421058539db46a1c52",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            6908,
+            10412,
+            6911
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Waist",
       "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips",
       "spec": "Protection",
@@ -248352,9 +248655,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "e8e4925bdabc59559c7585c9431d1cf2b5c1002ac7af44fc75042a784aec33cd",
+      "candidate_digest": "c531bc47d95ebf543e377875a11e9da71289c1adceb8ddc485081d92d5ece6c8",
       "class": "Warrior",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70888",
         "item_ids": [
@@ -248380,22 +248683,19 @@
       "faction_item_ids": {
         "Alliance": [
           16732,
-          16728,
-          16709
+          16728
         ],
         "Horde": [
           16732,
-          16728,
-          16709
+          16728
         ]
       },
       "item_ids": [
         16732,
-        16728,
-        16709
+        16728
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Retained the previously reviewed recommendations that meet the new body armor requirement for this tank specialization. The candidate digest binds the policy-filtered Pre-Raid pool.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -248868,10 +249168,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips",
           "spec": "Protection",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "e8e4925bdabc59559c7585c9431d1cf2b5c1002ac7af44fc75042a784aec33cd",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            16732,
+            16728,
+            16709
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Legs",
       "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips",
       "spec": "Protection",
@@ -248879,9 +249193,9 @@
     },
     {
       "best_in_slot": false,
-      "candidate_digest": "f15932f3763be63c26b16c4201d51e40d0995ef8372af5bc8e5f2a8354e7cafb",
+      "candidate_digest": "f0894fe09511e6876aed265b08a2aeab2f4620b2f87e1e535bd5f3cdae334315",
       "class": "Warrior",
-      "client_build": "1.60.1.70959",
+      "client_build": "1.60.1.71139",
       "curation_review": {
         "client_build": "1.60.1.70888",
         "item_ids": [
@@ -248914,23 +249228,17 @@
       ],
       "faction_item_ids": {
         "Alliance": [
-          16734,
-          16675,
-          19509
+          16734
         ],
         "Horde": [
-          16734,
-          16675,
-          19509
+          16734
         ]
       },
       "item_ids": [
-        16734,
-        16675,
-        19509
+        16734
       ],
       "profile_version": "forever-pre-raid-reviewed-5",
-      "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+      "reason": "Retained the previously reviewed recommendations that meet the new body armor requirement for this tank specialization. The candidate digest binds the policy-filtered Pre-Raid pool.",
       "review_history": [
         {
           "best_in_slot": false,
@@ -249489,10 +249797,24 @@
           "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips",
           "spec": "Protection",
           "type": "approve_ranking"
+        },
+        {
+          "best_in_slot": false,
+          "candidate_digest": "f15932f3763be63c26b16c4201d51e40d0995ef8372af5bc8e5f2a8354e7cafb",
+          "client_build": "1.60.1.70959",
+          "item_ids": [
+            16734,
+            16675,
+            19509
+          ],
+          "reason": "Ranked the verified Pre-Raid candidates with the shared default Guide scorer, target rating units and the recorded benchmark assumptions. Include the strongest scored candidate and retain the original curated choices and their rationale in curation_review. Conditional item effects and unmeasured rotation tradeoffs remain qualified on target 71037.",
+          "reviewed_at": "2026-11-22",
+          "reviewer": "Codex (published reference and shared scoring replay)",
+          "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips"
         }
       ],
-      "reviewed_at": "2026-11-22",
-      "reviewer": "Codex (published reference and shared scoring replay)",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
       "slot": "Feet",
       "source_url": "https://www.wowhead.com/forever/guide/classes/warrior/protection/tank-leveling-tips",
       "spec": "Protection",
@@ -252355,6 +252677,122 @@
           "source_url": "https://www.wowhead.com/forever/dungeon-journal/dire-maul-west/lord-helnurath",
           "type": "drop",
           "zone": "Dire Maul West"
+        }
+      ],
+      "type": "verify_item"
+    },
+    {
+      "client_build": "1.60.1.71139",
+      "evidence_refs": [
+        {
+          "content_digest": "a39ecfeaada1035fd52f0a8c6ceac498ee82cc97f529abb7c60e5e142ead5c55",
+          "evidence_id": "wowhead:ebf4e79b80d3855c2aff76cf"
+        },
+        {
+          "content_digest": "19410d8b9fa89456de1cfe5fcc82348f866473f985c284d1349492c51d97d609",
+          "evidence_id": "wowhead:c964946e1b53366e476abe26"
+        },
+        {
+          "content_digest": "7e6b84319d07b70961550356b819bbdc46d08f2c707949afe4c7120ef2563b1c",
+          "evidence_id": "wowhead:da97b3dd7770a74ca54d3dc7"
+        }
+      ],
+      "item_id": 13142,
+      "reason": "The committed Forever tooltip identifies the exact bind-on-pickup Plate waist, its level 58 equip requirement, and its dungeon drop. Reviewed for Pre-Raid Protection at level 60.",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
+      "snapshot_digest": "a39ecfeaada1035fd52f0a8c6ceac498ee82cc97f529abb7c60e5e142ead5c55",
+      "snapshot_url": "https://www.wowhead.com/forever/item=13142",
+      "source_url": "https://www.wowhead.com/forever/item=13142",
+      "sources": [
+        {
+          "available_from_phase": "PR",
+          "client_build": "1.60.1.71139",
+          "content_type": "dungeon",
+          "eligibility": {
+            "min_level": 60
+          },
+          "entity_id": 10363,
+          "entity_name": "General Drakkisath",
+          "evidence_refs": [
+            {
+              "content_digest": "a39ecfeaada1035fd52f0a8c6ceac498ee82cc97f529abb7c60e5e142ead5c55",
+              "evidence_id": "wowhead:ebf4e79b80d3855c2aff76cf"
+            },
+            {
+              "content_digest": "19410d8b9fa89456de1cfe5fcc82348f866473f985c284d1349492c51d97d609",
+              "evidence_id": "wowhead:c964946e1b53366e476abe26"
+            },
+            {
+              "content_digest": "7e6b84319d07b70961550356b819bbdc46d08f2c707949afe4c7120ef2563b1c",
+              "evidence_id": "wowhead:da97b3dd7770a74ca54d3dc7"
+            }
+          ],
+          "reason": "The Forever item tooltip identifies this boss as the drop source. The committed dungeon overview identifies the boss in Upper Blackrock Spire. The shared dungeon route is reviewed for characters at level 60.",
+          "reviewed_at": "2026-11-26",
+          "reviewer": "Codex (offline source review)",
+          "side": "Both",
+          "source_url": "https://www.wowhead.com/forever/item=13142",
+          "type": "drop",
+          "zone": "Upper Blackrock Spire"
+        }
+      ],
+      "type": "verify_item"
+    },
+    {
+      "client_build": "1.60.1.71139",
+      "evidence_refs": [
+        {
+          "content_digest": "8d5c3314bb1df7bbcdeb8b0bad76c473c5b9e3841d2da42e78c8f6bc841d91f5",
+          "evidence_id": "wowhead:2eef8f26808357cec711ed08"
+        },
+        {
+          "content_digest": "c3bfc3e739fb0098a7d3fde8bcd6cb186d2ed76aac78be6f514c0263a7bde0c8",
+          "evidence_id": "wowhead:76e0d8b7a5e38d1c9bf2d914"
+        },
+        {
+          "content_digest": "7e6b84319d07b70961550356b819bbdc46d08f2c707949afe4c7120ef2563b1c",
+          "evidence_id": "wowhead:da97b3dd7770a74ca54d3dc7"
+        }
+      ],
+      "item_id": 13502,
+      "reason": "The committed Forever tooltip identifies the exact bind-on-pickup Plate waist, its level 58 equip requirement, and its dungeon drop. Reviewed for Pre-Raid Protection at level 60.",
+      "reviewed_at": "2026-11-26",
+      "reviewer": "Codex (offline source review)",
+      "snapshot_digest": "8d5c3314bb1df7bbcdeb8b0bad76c473c5b9e3841d2da42e78c8f6bc841d91f5",
+      "snapshot_url": "https://www.wowhead.com/forever/item=13502",
+      "source_url": "https://www.wowhead.com/forever/item=13502",
+      "sources": [
+        {
+          "available_from_phase": "PR",
+          "client_build": "1.60.1.71139",
+          "content_type": "dungeon",
+          "eligibility": {
+            "min_level": 60
+          },
+          "entity_id": 10899,
+          "entity_name": "Goraluk Anvilcrack",
+          "evidence_refs": [
+            {
+              "content_digest": "8d5c3314bb1df7bbcdeb8b0bad76c473c5b9e3841d2da42e78c8f6bc841d91f5",
+              "evidence_id": "wowhead:2eef8f26808357cec711ed08"
+            },
+            {
+              "content_digest": "c3bfc3e739fb0098a7d3fde8bcd6cb186d2ed76aac78be6f514c0263a7bde0c8",
+              "evidence_id": "wowhead:76e0d8b7a5e38d1c9bf2d914"
+            },
+            {
+              "content_digest": "7e6b84319d07b70961550356b819bbdc46d08f2c707949afe4c7120ef2563b1c",
+              "evidence_id": "wowhead:da97b3dd7770a74ca54d3dc7"
+            }
+          ],
+          "reason": "The Forever item tooltip identifies this boss as the drop source. The committed dungeon overview identifies the boss in Upper Blackrock Spire. The shared dungeon route is reviewed for characters at level 60.",
+          "reviewed_at": "2026-11-26",
+          "reviewer": "Codex (offline source review)",
+          "side": "Both",
+          "source_url": "https://www.wowhead.com/forever/item=13502",
+          "type": "drop",
+          "zone": "Upper Blackrock Spire"
         }
       ],
       "type": "verify_item"

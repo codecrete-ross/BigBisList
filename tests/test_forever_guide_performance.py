@@ -98,7 +98,8 @@ function ui:PrepareGearAdvice(...) calls = calls + 1; return prepare(self, ...) 
 assert(ui:PrepareRememberedWorkspace())
 assert(calls == 0 and not ui.currentOwned, 'Login did synchronous preparation')
 H.settle()
-assert(calls == 1 and ui.gearPreparation.preparations.gear.ready)
+assert(calls == 2 and ui.workspaceTargets["leveling/Equipped"].request.ready
+    and ui.workspaceTargets["endgame/Equipped"].request.ready)
 ui:Open(); H.settle()
 assert(ui.renderModel.targetQuery.done and #ui.activeRenderFrames > 0)
 ''')
@@ -747,7 +748,7 @@ addon:GetCharacterDB().guideComparisons = {version = 2, sets = {{signature = "ol
 local first, firstReason = inspect(addon)
 assert(first and firstReason)
 local cache = assert(addon:GetCharacterDB().guideComparisons)
-assert(first.delta and cache.version == 6 and next(cache.comparisons))
+assert(first.delta and cache.version == 7 and next(cache.comparisons))
 BigBiSList, BigBiSListData = nil, nil
 ui = H.load("forever", true)
 addon, rating = BigBiSList, BigBiSList.ForeverGearRating
@@ -1488,7 +1489,7 @@ local function setup(a)
 end
 setup(addon)
 local bank = addon:GetCharacterDB().bankCache
-bank.scanned, bank.links, bank.locations = true, {"item:9479"}, {"20:1"}
+bank.scanned, bank.links, bank.locations = true, {"item:18313"}, {"20:1"}
 ui:PrepareRememberedWorkspace(); H.settle()
 local old = assert(ui.gearFrame.slots.Neck.gearData.gearAdvice.today)
 assert(old == "Best owned")
@@ -1520,8 +1521,8 @@ function rating:GetLiveLevelingSwap(...)
     return compute(self, ...)
 end
 ui:PrepareRememberedWorkspace(); H.settle(); ui:Open(); H.settle()
-assert(ui.gearFrame.slots.Neck.gearData.item_id == 10711 and calls == 2,
-    "A different loadout must recompute the owned swap against the new stats")
+assert(ui.gearFrame.slots.Neck.gearData.item_id == 10711 and calls == 4,
+    "A different loadout must refresh My Gear in both modes")
 ''')
 
     def test_open_and_reopen_keep_the_prepared_level_preview(self):
@@ -1684,8 +1685,6 @@ has(visibleDetails(),"Survivability best owned"); lacks(visibleDetails(),"Vice G
     def test_documented_auction_house_targets_follow_the_players_market(self):
         self.lua_run(r'''
 level, worn = 51, 6686
-selection.spec = "Protection"
-addon.DetectPlayerSpec = function() return "Protection" end
 addon:RefreshTooltipPlayerContext()
 addon:SetSelectedLevelingLevel(51, true)
 local region, faction = 3, "Alliance"
@@ -1695,17 +1694,17 @@ UnitFactionGroup = function() return faction end
 ui:GetFilters("Gear Guide").slots = {Head = true}
 local score = rating.GetOwnedOpportunity
 function rating:GetOwnedOpportunity(context, item, ...)
-    if item.id == 287011 or item.id == 10574 or item.id == 1930 then return {delta = 4, roleDelta = 4, roleDisplaced = 10} end
+    if item.id == 10574 then return {delta = 20, roleDelta = 20, roleDisplaced = 10} end
     return score(self, context, item, ...)
 end
 ui:Open(); H.settle()
 local function head() return ui.renderModel.targetQuery.slots.Head end
 local function guise()
     local bucket = head().market
-    return bucket and bucket.rows[bucket.positions["287011"]]
+    return bucket and bucket.rows[bucket.positions["282049"]]
 end
 local row = assert(guise())
-assert(not head().positions["287011"] and row.targetVerdict.gain == 4)
+assert(not head().positions["282049"] and row.targetVerdict.gain > 0)
 local shroud = assert(head().rows[head().positions["10574"]])
 assert(shroud.matched_access_option.source.zone == "Razorfen Downs")
 assert(not head().market.positions["10574"])

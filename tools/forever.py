@@ -12,6 +12,7 @@ from collections import defaultdict
 from copy import deepcopy
 from pathlib import Path
 
+from tools.forever_armor import armor_recommended
 from tools.project import ROOT, FOREVER_CANONICAL_DIR, FOREVER_RAW_DIR, SLOT_NAMES, dataset_json, load_json, write_text
 from tools.recommend_leveling import separate_weapon_dps
 from tools.sources import summarize_sources
@@ -316,6 +317,7 @@ def eligible(item: dict, profile: dict, slot: str, *, require_source: bool = Tru
     )
     return (
         matching_slot
+        and armor_recommended(item, profile['class'], profile['spec'], 60, slot)
         and (slot != "Off Hand" or not profile.get("require_shield") or shield)
         and (not restrictions.get("classes") or profile["class"] in restrictions["classes"])
         and (not armor_type or armor_type in profile["armor_types"] or (shield and profile["class"] in {"Paladin", "Shaman", "Warrior"}))
@@ -574,6 +576,7 @@ def coverage() -> dict:
     profiles = scoring["profiles"]
     items = {row["id"]: row for row in dataset_json("forever", "items")["items"]}
     lists = dataset_json("forever", "bis_lists")["lists"]
+    stats = {row["id"]: row for row in dataset_json("forever", "item_stats")["item_stats"]}
     by_slot = {(row["class"], row["spec"], row["slot"]): row["items"] for row in lists}
     missing = []
     for profile in profiles:
@@ -581,8 +584,10 @@ def coverage() -> dict:
             for faction in FACTIONS:
                 choices = by_slot.get((*profile_key(profile), slot), [])
                 if not any(
-                    source_usable_by(source, faction, profile["class"])
-                    for choice in choices for source in items.get(choice["item_id"], {}).get("sources", [])
+                    eligible(stats[choice["item_id"]], profile, slot)
+                    and source_usable_by(source, faction, profile["class"])
+                    for choice in choices if choice["item_id"] in stats
+                    for source in items.get(choice["item_id"], {}).get("sources", [])
                 ):
                     missing.append({"class": profile["class"], "spec": profile["spec"], "slot": slot, "faction": faction})
     roster_reviewed = scoring.get("status") in {"source_reviewed", "live_reviewed"} and has_review(scoring.get("review", {})) and all(

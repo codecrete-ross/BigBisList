@@ -130,7 +130,9 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
             result = decision, projection = projection, baseline = not action and evaluation.baseline}
         return rows[#rows]
     end
-    if result and result.purposes and #result.purposes > 0 then
+    if result and result.threatAdvice then
+        add({id = "threat_only", label = "Threat only", result = result.threatAdvice})
+    elseif result and result.purposes and #result.purposes > 0 then
         for _, evaluation in ipairs(result.purposes) do
             if expanded or evaluation.id ~= "short_fight" then add(evaluation) end
         end
@@ -142,10 +144,12 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
     for _, projection in ipairs(advisory or {}) do
         local projected = projection.result
         local duplicate = projection.id == "pre_raid" and firstEquip and firstEquip.level == 60
-        if projected.delta ~= nil and not duplicate then
+        if (projected.delta ~= nil or projected.threatAdvice) and not duplicate then
             local priorQualification, priorPriority = qualification, qualificationPriority
             qualification, qualificationPriority = nil, math.huge
-            local row = add(projection, projection.id)
+            local evaluation = projected.threatAdvice and {id = "threat_only",
+                label = projection.label .. " Threat only", result = projected.threatAdvice} or projection
+            local row = add(evaluation, projection.id)
             row.qualification, qualification, qualificationPriority = qualification, priorQualification, priorPriority
             if not expanded and primary and row.verdict == primary.verdict then rows[#rows] = nil end
         end
@@ -889,6 +893,7 @@ function Widgets:EquippedAdvice(data, view, spec, player)
             local state = BigBiSList.UI.statLoadStates and BigBiSList.UI.statLoadStates[data.item_id]
             local loading = placement and placement.status == "loading" and not (state and state.exhausted)
             compact = (not data.gearRated or loading) and "Loading" or "Stats unavailable"
+        elseif swap.threatAdvice then compact = "Threat only"
         elseif #best == #purposes then compact = "Best owned"
         elseif #best == 1 then compact = "Best " .. best[1]
         elseif not available then compact = purposes[1].verdict

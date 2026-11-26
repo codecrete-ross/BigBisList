@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from copy import deepcopy
 
+from tools.forever_armor import armor_recommended
 from tools.project import dataset_json
 from tools.forever import (FACTIONS, SOURCE_CHILDREN, check_evidence_refs, digest, evidence_index,
                            has_review, item_observations, item_conflicts, load_verified_items, numeric, roster,
@@ -286,7 +287,8 @@ def eligible_item(item: dict, profile: dict, persona: dict, level: int, slot: st
         return None
     sources = [source for source in item.get("sources", []) if route_allows(
         source, persona["faction"], persona["name"], profile["class"], level)]
-    if not sources or not rules_allow_equipment(item, profile["class"], profile["spec"], level, slot, rules):
+    if (not sources or not rules_allow_equipment(item, profile["class"], profile["spec"], level, slot, rules)
+            or not armor_recommended(item, profile["class"], profile["spec"], level, slot)):
         return None
     return {**item, "sources": sources, "primary_source": sources[0], "source_summary": summarize_sources(sources)}
 

@@ -794,18 +794,6 @@
           "rank": 1,
           "rank_group": "ranked",
           "rank_label": "Alt"
-        },
-        {
-          "item_id": 16698,
-          "rank": 2,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
-        },
-        {
-          "item_id": 16693,
-          "rank": 3,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
         }
       ],
       "phase": "PR",
@@ -902,18 +890,6 @@
           "rank": 1,
           "rank_group": "ranked",
           "rank_label": "Alt"
-        },
-        {
-          "item_id": 16700,
-          "rank": 2,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
-        },
-        {
-          "item_id": 10762,
-          "rank": 3,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
         }
       ],
       "phase": "PR",
@@ -985,14 +961,8 @@
           "rank_label": "Alt"
         },
         {
-          "item_id": 6908,
-          "rank": 2,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
-        },
-        {
           "item_id": 6911,
-          "rank": 3,
+          "rank": 2,
           "rank_group": "ranked",
           "rank_label": "Alt"
         }
@@ -1016,12 +986,6 @@
           "rank": 2,
           "rank_group": "ranked",
           "rank_label": "Alt"
-        },
-        {
-          "item_id": 16699,
-          "rank": 3,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
         }
       ],
       "phase": "PR",
@@ -1041,12 +1005,6 @@
         {
           "item_id": 9398,
           "rank": 2,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
-        },
-        {
-          "item_id": 16704,
-          "rank": 3,
           "rank_group": "ranked",
           "rank_label": "Alt"
         }
@@ -4529,12 +4487,6 @@
           "rank": 2,
           "rank_group": "ranked",
           "rank_label": "Alt"
-        },
-        {
-          "item_id": 16677,
-          "rank": 3,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
         }
       ],
       "phase": "PR",
@@ -4581,12 +4533,6 @@
         {
           "item_id": 16729,
           "rank": 2,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
-        },
-        {
-          "item_id": 16679,
-          "rank": 3,
           "rank_group": "ranked",
           "rank_label": "Alt"
         }
@@ -4637,12 +4583,6 @@
           "rank": 2,
           "rank_group": "ranked",
           "rank_label": "Alt"
-        },
-        {
-          "item_id": 16666,
-          "rank": 3,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
         }
       ],
       "phase": "PR",
@@ -4656,18 +4596,6 @@
         {
           "item_id": 18754,
           "rank": 1,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
-        },
-        {
-          "item_id": 3228,
-          "rank": 2,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
-        },
-        {
-          "item_id": 3230,
-          "rank": 3,
           "rank_group": "ranked",
           "rank_label": "Alt"
         }
@@ -4685,18 +4613,6 @@
           "rank": 1,
           "rank_group": "ranked",
           "rank_label": "Alt"
-        },
-        {
-          "item_id": 16676,
-          "rank": 2,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
-        },
-        {
-          "item_id": 16712,
-          "rank": 3,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
         }
       ],
       "phase": "PR",
@@ -4708,26 +4624,14 @@
       "class": "Paladin",
       "items": [
         {
-          "item_id": 6911,
+          "item_id": 13142,
           "rank": 1,
           "rank_group": "ranked",
           "rank_label": "Alt"
         },
         {
-          "item_id": 6908,
+          "item_id": 13502,
           "rank": 2,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
-        },
-        {
-          "item_id": 6319,
-          "rank": 3,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
-        },
-        {
-          "item_id": 10412,
-          "rank": 4,
           "rank_group": "ranked",
           "rank_label": "Alt"
         }
@@ -4751,12 +4655,6 @@
           "rank": 2,
           "rank_group": "ranked",
           "rank_label": "Alt"
-        },
-        {
-          "item_id": 16709,
-          "rank": 3,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
         }
       ],
       "phase": "PR",
@@ -4770,18 +4668,6 @@
         {
           "item_id": 16734,
           "rank": 1,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
-        },
-        {
-          "item_id": 16675,
-          "rank": 2,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
-        },
-        {
-          "item_id": 19509,
-          "rank": 3,
           "rank_group": "ranked",
           "rank_label": "Alt"
         }
@@ -11066,12 +10952,6 @@
           "rank": 2,
           "rank_group": "ranked",
           "rank_label": "Alt"
-        },
-        {
-          "item_id": 16677,
-          "rank": 3,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
         }
       ],
       "phase": "PR",
@@ -11118,12 +10998,6 @@
         {
           "item_id": 16729,
           "rank": 2,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
-        },
-        {
-          "item_id": 16679,
-          "rank": 3,
           "rank_group": "ranked",
           "rank_label": "Alt"
         }
@@ -11174,12 +11048,6 @@
           "rank": 2,
           "rank_group": "ranked",
           "rank_label": "Alt"
-        },
-        {
-          "item_id": 16674,
-          "rank": 3,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
         }
       ],
       "phase": "PR",
@@ -11193,18 +11061,6 @@
         {
           "item_id": 18754,
           "rank": 1,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
-        },
-        {
-          "item_id": 3228,
-          "rank": 2,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
-        },
-        {
-          "item_id": 3230,
-          "rank": 3,
           "rank_group": "ranked",
           "rank_label": "Alt"
         }
@@ -11222,18 +11078,6 @@
           "rank": 1,
           "rank_group": "ranked",
           "rank_label": "Alt"
-        },
-        {
-          "item_id": 16676,
-          "rank": 2,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
-        },
-        {
-          "item_id": 16712,
-          "rank": 3,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
         }
       ],
       "phase": "PR",
@@ -11245,20 +11089,14 @@
       "class": "Warrior",
       "items": [
         {
-          "item_id": 6908,
+          "item_id": 13142,
           "rank": 1,
           "rank_group": "ranked",
           "rank_label": "Alt"
         },
         {
-          "item_id": 10412,
+          "item_id": 13502,
           "rank": 2,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
-        },
-        {
-          "item_id": 6911,
-          "rank": 3,
           "rank_group": "ranked",
           "rank_label": "Alt"
         }
@@ -11282,12 +11120,6 @@
           "rank": 2,
           "rank_group": "ranked",
           "rank_label": "Alt"
-        },
-        {
-          "item_id": 16709,
-          "rank": 3,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
         }
       ],
       "phase": "PR",
@@ -11301,18 +11133,6 @@
         {
           "item_id": 16734,
           "rank": 1,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
-        },
-        {
-          "item_id": 16675,
-          "rank": 2,
-          "rank_group": "ranked",
-          "rank_label": "Alt"
-        },
-        {
-          "item_id": 19509,
-          "rank": 3,
           "rank_group": "ranked",
           "rank_label": "Alt"
         }

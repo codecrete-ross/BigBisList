@@ -89,20 +89,24 @@ function UI:GetGuideStorageChanges(previous, owned)
     return {query = query, changed = changed, owned = owned}
 end
 
-function UI:RequestPackedReach(context, filters, prepare)
-    local player, owned = addon:GetTooltipPlayerContext(), self.currentOwned
+function UI:RequestPackedReach(context, filters, query)
+    local target = query and query.workspaceTarget
+    local player, owned = addon:GetTooltipPlayerContext(), target and target.owned or self.currentOwned
     if not player or player.class ~= context.class or player.level ~= context.level or not owned or owned.equippedOnly then return end
-    local current = self.packedReach
+    local current = query and query.reachRequest or not query and self.packedReach
     if current and current.context == context and current.filters == filters and current.owned == owned and current.questRevision == self.questRevision
         and (current.error or current.done or current.job and not current.job.cancelled) then return current.result end
     local questItems = (BigBiSListData.guide_index or {}).quests
     if self.questLogSignature == nil and self.QuestStateChanged then self:QuestStateChanged() end
     local prior = current and current.context == context and current.filters == filters and current.result
     local request = {context = context, filters = filters, owned = owned, questRevision = self.questRevision, result = prior}
-    self.packedReach = request
+    if query then query.reachRequest = request end
+    if not target or self:IsWorkspaceTargetActive(target) then self.packedReach = request end
     local function current()
+        if self.questRevision ~= request.questRevision then return false end
+        if query then return query.reachRequest == request and query.matches() end
         return self.packedReach == request and self:IsPreparationRequested() and self.currentFilterPayload == filters
-            and self:GetViewKey() == "gearGuide" and self.questRevision == request.questRevision
+            and self:GetViewKey() == "gearGuide"
     end
     local function build(checkpoint)
         request.savedInputs = rating:BeginSavedInputCollection()
@@ -141,10 +145,10 @@ function UI:RequestPackedReach(context, filters, prepare)
                 end
             end
         end
-        return self:GetWithinReach(rows) or {}
+        return self:GetWithinReach(rows, target) or {}
     end
-    rating:StartPreparation(request, context.key, build, current, function(result)
-        request.job, request.result, request.done = nil, result, true
+    local job = rating:StartPreparation(request, context.key, build, current, function(result)
+        request.result, request.done = result, true
         local function signature(groups)
             local values = {}
             for index, group in ipairs(groups or {}) do
@@ -157,8 +161,11 @@ function UI:RequestPackedReach(context, filters, prepare)
             return table.concat(values, "/")
         end
         if signature(prior) == signature(result) then request.result = prior end
-        if request.result ~= prior or request.awaitingGuide then self:ScheduleRefresh(nil, "gear within reach") end
+        if (not target or self:IsWorkspaceTargetActive(target)) and (request.result ~= prior or request.awaitingGuide) then
+            self:ScheduleRefresh(nil, "gear within reach")
+        end
     end, 1)
+    job.workspaceTarget = target
     return prior
 end
 
@@ -304,7 +311,8 @@ end
 -- Item facts can change while a bucket is suspended at a work checkpoint.
 -- Invalidate its evidence immediately, then let the same request repair it.
 function UI:MarkGuideFactsChanged(itemId, exactKey, quest)
-    local query = self.activePackedGuide
+    local target = self.workspaceTargets and self.workspaceTargets["leveling/Gear Guide"]
+    local query = target and target.request or self.activePackedGuide
     if not (query and query.matches and query.matches()) then return false end
     local changed, bundle = {}, BigBiSListData.guide_index
     local lookupChange = itemId and query.lookupId == itemId
@@ -364,16 +372,19 @@ function UI:MarkGuideFactsChanged(itemId, exactKey, quest)
                 end
             end
         end
-        local reach = self.packedReach
+        local reach = query.reachRequest or self.packedReach
         if quest or ownedChange or itemId and (query.validatedRestore
             or reach and usesNativeInput(reach.savedInputs, itemId, exactKey and keys)) then
-            self.packedReach, query.reach = nil, nil
+            if self.packedReach == reach then self.packedReach = nil end
+            query.reachRequest, query.reach = nil, nil
         end
         query.repairing, query.validatedRestore = true, nil
         query.factRevision = query.factRevision + 1
         if query.done then
             query.done, query.awaitingPaint = nil, nil
-            if self:IsPreparationRequested() then query.start() end
+            if not target or self:IsWorkspaceTargetActive(target) and self:IsWindowRequested() then
+                if self:IsPreparationRequested() then query.start() end
+            else self:ScheduleWorkspacePreparation() end
         end
         for _, frame in ipairs(self.activeRenderFrames or {}) do
             local row = frame.boundData
@@ -393,7 +404,8 @@ function UI:MarkGuideFactsChanged(itemId, exactKey, quest)
         end
     end
     query.questRevision, query.catalogRevision = self.questRevision, query.context.catalog.observedVersion
-    if marked or quest then
+    if quest and target then target.accessEvaluations = nil end
+    if (marked or quest) and (not target or self:IsWorkspaceTargetActive(target)) then
         local reason = quest and "quest targets" or "item stats ready"
         self:Invalidate({"availability", "details"}, reason)
         self:ScheduleRefresh(nil, reason)
@@ -402,9 +414,14 @@ function UI:MarkGuideFactsChanged(itemId, exactKey, quest)
 end
 
 function UI:RefreshPackedRows(itemId, quest, exactKeys)
-    if self:MarkGuideFactsChanged(itemId, exactKeys, quest) then return true end
+    local guide = self:MarkGuideFactsChanged(itemId, exactKeys, quest)
+    if guide and self:GetViewKey() == "gearGuide" then return true end
+    if quest and self:GetViewKey() == "upgrades" then
+        self:ScheduleRefresh(nil, "quest targets")
+        return true
+    end
     local model = self.pendingGuideModel or self.renderModel
-    if not (model and model.packed and self.frame and self.frame:IsShown()) or model.endgame then return false end
+    if not (model and model.packed and self.frame and self.frame:IsShown()) or model.endgame then return guide end
     local pending = {}
     for _, frame in ipairs(self.activeRenderFrames or {}) do
         local entry = frame.__bigBisBoundRenderEntry
@@ -702,7 +719,7 @@ local function finishActivities(query, player, context, checkpoint)
     return activities
 end
 
-local function targetSort(ui, rows, state, checkpoint)
+local function targetSort(ui, rows, state, checkpoint, target)
     local sort, direction = state.sort, state.sortDirection
     return rating:SortInWork(rows, function(a, b)
         if a.guide_route_level ~= b.guide_route_level then return a.guide_route_level < b.guide_route_level end
@@ -717,7 +734,7 @@ local function targetSort(ui, rows, state, checkpoint)
                 return left > right
             end
         elseif sort and sort ~= "priority" and sort ~= "stat_rank" then
-            local left, right = ui:GetDisplaySortValue(a, sort, "leveling"), ui:GetDisplaySortValue(b, sort, "leveling")
+            local left, right = ui:GetDisplaySortValue(a, sort, "leveling", target), ui:GetDisplaySortValue(b, sort, "leveling", target)
             if left ~= right then
                 if direction == "desc" then return left > right end
                 return left < right
@@ -974,20 +991,30 @@ end
 -- Show routed Pre-Raid reference picks while the unchanged personal queries finish.
 -- A preview never claims a gain before the comparison has actually run.
 function UI:RenderEndgamePage(mode, selection, filters, prepare)
+    local target = prepare or self.currentWorkspaceTarget
+    if target then selection, filters = target.selection, target.filters end
     if selection.phase ~= "PR" or not self:HasIndexedGear() or not (C_Timer and C_Timer.After) then return false end
     local context = rating:GetGuideContext(selection.class, selection.spec, selection.phase, 60,
         filters.race or addon:GetPlayerRaceName(), filters.faction or addon:GetPlayerFactionName())
     local packed = context and rating:GetPackedGuide(context)
     if not packed then return false end
-    local request = self:GetCachedViewQuery("endgame-" .. mode, function() return {} end)
+    local request
+    if target then
+        request = target.request
+        if not request or request.state == "cancelled" then
+            request = {workspaceTarget = target}
+            target.request = request
+        end
+    else request = self:GetCachedViewQuery("endgame-" .. mode, function() return {} end) end
     local presentation = self.domainVersions and self.domainVersions.presentation or 0
     local view = mode == "planner" and "upgrades" or "bisList"
     local function current()
+        if target then return target.current() and target.request == request end
         return self.currentFilterPayload == filters and self:IsPreparationRequested() and not self.settingsSelection
             and self:GetViewKey() == view
             and (self.domainVersions.presentation or 0) == presentation and not self.slotComparison
     end
-    if request.presentation ~= presentation or request.questRevision ~= self.questRevision then
+    if not target and (request.presentation ~= presentation or request.questRevision ~= self.questRevision) then
         if request.job then request.job:Cancel() end
         if request.questRevision ~= self.questRevision then
             request.rows, request.preview, request.previewThread = nil, nil, nil
@@ -999,7 +1026,7 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
         request.updateProgress = self:NewUpdateProgress("steps", 2)
         if request.rows then request.updateProgress.completed = 1 end
     end
-    if not request.preview and not self.pendingNavigation and self.guideDisplay and self.renderModel
+    if not prepare and not request.preview and not self.pendingNavigation and self.guideDisplay and self.renderModel
         and self.renderModel.endgame and self.renderModel.contextKey == self:GetNavigationContextKey()
         and self.guideDisplay.intent == (self.guideRequestSerial or 0) then
         request.preview = self.renderModel
@@ -1010,6 +1037,7 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
             math.max(0, rating:GetFrameBudget() - rating:GetFrameSpent())))
         request.preview = stepPreview(request, deadline, function(checkpoint)
             local model = self:NewListRenderModel()
+            model.workspaceKey = target and target.key
             model.packed, model.endgame, model.guideContext = true, true, context
             local heading = mode == "planner" and "Pre-Raid targets · Comparing your gear" or "Pre-Raid gear"
             self:AddListRenderEntry(model, {kind = "note", text = heading, height = 22})
@@ -1030,7 +1058,7 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
         end)
         if not request.preview then
             self.refreshPending, self.pendingRefreshReason = true, "endgame preview"
-            self:TrackViewUpdate(request, filters)
+            self:TrackViewUpdate(request, self.currentFilterPayload)
             return true
         end
     end
@@ -1039,15 +1067,17 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
     if not request.model and not request.job and not request.error and (prepare or checkSaved or request.preview == self.renderModel) then
         local function build(checkpoint)
             local owned = filters.ownedItems
-            local key = self:PreparedViewKey("endgame-" .. mode, selection, selection.phase, 60, filters, owned)
-            local restored = rating:GetSavedPreparedPage(owned, key, checkpoint)
+            local key = self:PreparedViewKey("endgame-" .. mode, selection, selection.phase, 60, filters, owned, nil, target)
+            local restored, savedInputs = rating:GetSavedPreparedPage(owned, key, checkpoint)
             request.cacheChecked = true
             if restored and type(restored.entries) == "table" and restored.complete and self:CanPublishOwned(owned) then
                 self:RestorePreparedListActions(restored)
+                request.savedInputs = savedInputs
                 request.updateProgress.completed = 2
                 return restored
             end
             local inputs = rating:GetSavedInputs()
+            request.savedInputs = inputs
             local rows = request.rows
             if not rows then
                 if mode == "planner" then rows = addon:GetPlannerRows(selection.class, selection.spec, selection.phase, filters)
@@ -1061,12 +1091,18 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
                 request.rows = rows
             end
             request.updateProgress.completed = 1
+            request.waitingFor = rows.statsPending
+            self:QueueStatLoads(request.waitingFor)
             local model
             if mode == "planner" then
-                local actions = self:GetNextUpgradeActions(rows)
-                model = self:BuildPlannerModel(rows, actions)
+                local actions = self:GetNextUpgradeActions(rows, target)
+                model = self:BuildPlannerModel(rows, actions, target)
                 model.hasActions = #actions > 0
-            else model = self:BuildGroupedModel(rows, "phase", self:GetViewState().groupBy or "slot", "BiS List") end
+            else
+                local state = target and target.state or self:GetViewState()
+                model = self:BuildGroupedModel(rows, "phase", state.groupBy or "slot", "BiS List", nil, target)
+            end
+            model.workspaceKey = target and target.key
             model.packed, model.endgame, model.complete, model.preparedOwned = true, true, true, owned
             request.updateProgress.completed = 2
             if not rows.statsPending or not next(rows.statsPending) then
@@ -1075,17 +1111,17 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
             return model
         end
         rating:StartPreparation(request, context.key .. "/" .. mode, build, current, function(model)
-            request.job, request.model = nil, model
-            self:ScheduleRefresh(nil, "endgame rows ready")
-        end, 1)
+            request.model = model
+            if not target then self:ScheduleRefresh(nil, "endgame rows ready") end
+        end, prepare and 2 or 1)
     end
     if prepare then return true end
-    self:TrackViewUpdate(request, filters)
+    self:PromoteWorkspaceRequest(request)
+    self:TrackViewUpdate(request, self.currentFilterPayload)
     local model = request.model or request.preview
     if request.model then
         if mode == "planner" then
             self:SetUpgradeActionsAvailable(model.hasActions)
-            if request.rows and request.rows.statsPending then self:QueueStatLoads(request.rows.statsPending) end
         end
         if model.rowCount == 0 then
             model.emptyMessage = mode == "planner" and "No upgrade candidates match your gear and filters."
@@ -1126,16 +1162,23 @@ function UI:ResolveGuidePreview(row)
     return row
 end
 
-function UI:RequestPackedGuideRows(context, filters, activity, prepare)
-    local state = self:GetViewState()
+function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
+    local state = target and target.state or self:GetViewState()
     local key = table.concat({"targets", context.key, activity and "activities" or "items", state.sort or "", state.sortDirection or ""}, "/")
-    local query = self:GetCachedViewQuery(key, function() return {slots = {}} end)
-    local cache, player, owned = self.currentViewQueryCache, addon:GetTooltipPlayerContext(), self.currentOwned
-    if query.owned and query.owned ~= owned then
+    local query
+    if target then
+        query = target.request or {slots = {}, workspaceTarget = target}
+        target.request = query
+    else query = self:GetCachedViewQuery(key, function() return {slots = {}} end) end
+    local cache, player, owned = self.currentViewQueryCache, addon:GetTooltipPlayerContext(), filters.ownedItems or self.currentOwned
+    if not target and query.owned and query.owned ~= owned then
         query = {slots = {}}
         cache[key] = query
     end
-    self.activePackedGuide = query
+    local function active() return not target or self:IsWorkspaceTargetActive(target) end
+    local function viewVisible() return active() and self:IsWindowRequested() end
+    if active() then self.activePackedGuide = query end
+    if not prepare and target then self:PromoteWorkspaceRequest(query) end
     if query.done or query.error or query.job and not query.job.cancelled then return query end
     if query.start then query.start(); return query end
     local packed = rating:GetPackedGuide(context)
@@ -1176,6 +1219,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare)
     self.targetRetry = nil
     query.reuse = retry
     local function matches()
+        if target then return target.current() and target.request == query end
         return self.currentViewQueryCache == cache and cache[key] == query and self.activePackedGuide == query
             and self.currentOwned == owned
             and self:GetViewKey() == "gearGuide" and self:IsLevelingActivityView() == activity
@@ -1218,7 +1262,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare)
     local priming = not self.renderModel or not self.renderModel.targetQuery
     local function pageKey()
         return self:PreparedViewKey("guide", context, context.phase, context.level, filters, owned,
-            {activity, self.questLogSignature, self:GetLevelingReferenceSlot()})
+            {activity, self.questLogSignature, target and target.referenceSlot or not target and self:GetLevelingReferenceSlot()}, target)
     end
     local function restore(progress, checkpoint, key)
         local revision = query.factRevision
@@ -1329,12 +1373,12 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare)
             end
         end, progress)
         selectTargets(bucket, focusedRoute(scoped), context, checkpoint, query.search)
-        bucket.rows = targetSort(self, bucket.rows, state, checkpoint)
+        bucket.rows = targetSort(self, bucket.rows, state, checkpoint, target)
         for index, row in ipairs(bucket.rows) do bucket.positions[row.stat_identity] = index end
         if bucket.market then
             local market = bucket.market
             selectTargets(market, focusedRoute(scoped), context, checkpoint, query.search)
-            market.rows = targetSort(self, market.rows, state, checkpoint)
+            market.rows = targetSort(self, market.rows, state, checkpoint, target)
             for index, row in ipairs(market.rows) do market.positions[row.stat_identity] = index end
         end
         self:QueueStatLoads(bucket.pending)
@@ -1382,8 +1426,8 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare)
         if identity then
             local reachInputs
             if not query.search and not query.reference and player.level == context.level then
-                self:RequestPackedReach(context, filters, prepare)
-                local reach = self.packedReach
+                self:RequestPackedReach(context, filters, target and query or nil)
+                local reach = target and query.reachRequest or self.packedReach
                 local work, priority = rating.work, rating.work.priority
                 work.priority = 4
                 while reach and reach.job and not reach.job.cancelled do
@@ -1423,7 +1467,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare)
             query.restoredAttempted = true
             if restore(progress, checkpoint, pageKey()) then return end
         end
-        if query.reference and not query.search and not query.previewSlots and not query.first and self:IsWindowRequested() then
+        if query.reference and not query.search and not query.previewSlots and not query.first and viewVisible() then
             query.previewSlots, query.preview = previewRows(context, packed, scoped, activity, checkpoint)
             query.first = true
             self:ScheduleRefresh(nil, "gear targets ready")
@@ -1459,7 +1503,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare)
             if not query.scored[slot] then
                 local bucket = scoreAndAccept(slot, progress, checkpoint)
                 query.state = "partial"
-                if bucket and self:IsWindowRequested() and not activity and not query.search and not query.reference
+                if bucket and viewVisible() and not activity and not query.search and not query.reference
                     and (#bucket.rows > 0 or bucket.market and #bucket.market.rows > 0 or query.completedCount >= 3)
                     and current() then
                     query.first = true
@@ -1484,17 +1528,18 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare)
         query.done, query.first, query.job, query.previewSlots = true, true, nil, nil
         query.repairing = nil
         query.questRevision, query.catalogRevision = self.questRevision, context.catalog.observedVersion
-        query.awaitingPaint = self:IsWindowRequested() and true or nil
+        query.awaitingPaint = viewVisible() and true or nil
         query.result = query.slots
         if not filtered(filters) and not query.reference and not activity then
             self.lastGuideSelection = query
             if not any(filters.slots) then self.lastUnfilteredGuide = query end
         end
-        if not priming then self:ScheduleRefresh(nil, "gear targets ready") end
+        if not priming and not target then self:ScheduleRefresh(nil, "gear targets ready") end
     end
     query.start = function()
         query.restoring, query.scoringLookup, query.scoringSlot, query.scoringBucket, query.scoringInputs = nil, nil, nil, nil, nil
-        rating:StartPreparation(query, key, build, current, ready, rating:HasSavedViews() and 0 or 1)
+        local priority = target and (viewVisible() and 0 or 2) or rating:HasSavedViews() and 0 or 1
+        rating:StartPreparation(query, key, build, current, ready, priority)
         priming = false
     end
     query.start()
@@ -1663,10 +1708,19 @@ end
 
 local function currentGuidePage(ui, model)
     local query = model.targetQuery
-    if not query then return true end
-    if ui.activePackedGuide == query and query.owned and query.owned ~= ui.currentOwned then
-        return ui:CanPublishOwned(query.owned)
+    if model.workspaceKey then
+        local target = ui.currentWorkspaceTarget
+        local request = target and target.request
+        return target and target.key == model.workspaceKey and ui:IsWorkspaceTargetActive(target) and request
+            and (request.model == model or request.result == model or request.preview == model)
     end
+    if not query then return true end
+    if ui.activePackedGuide == query and query.owned then
+        if query.owned ~= ui.currentOwned then return ui:CanPublishOwned(query.owned) end
+        if ui.ownershipCheck and not ui:OwnedLocationsMatch(query.owned) then return false end
+    end
+    if query.workspaceTarget and (not ui:IsWorkspaceTargetActive(query.workspaceTarget)
+        or ui.currentWorkspaceTarget ~= query.workspaceTarget) then return false end
     return query.matches() and model.guideFactRevision == query.factRevision
 end
 
@@ -1926,17 +1980,18 @@ function UI:PublishGuidePage(page)
     end
 end
 
-function UI:RenderPackedGuide(context, filters, title, prepare)
-    local activity = self:IsLevelingActivityView() == true
-    local query = self:RequestPackedGuideRows(context, filters, activity, prepare)
-    if not prepare then self:TrackViewUpdate(query, filters) end
+function UI:RenderPackedGuide(context, filters, title, prepare, target)
+    local activity = target and target.activity or not target and self:IsLevelingActivityView() == true
+    local query = self:RequestPackedGuideRows(context, filters, activity, prepare, target)
+    if prepare then return end
+    self:TrackViewUpdate(query, self.currentFilterPayload)
     if query.previewThread then return end
     local reach = query.reach
-    if query.cacheChecked and not query.validatedRestore and not query.search and not reach then
-        reach = self:RequestPackedReach(context, filters, prepare)
+    if query.done and query.cacheChecked and not query.validatedRestore and not query.search and not reach then
+        reach = self:RequestPackedReach(context, filters, target and query or nil)
     end
-    if prepare then return end
-    if not query.done and not query.previewSlots and not query.first then return end
+    if not query.done and not query.previewSlots and not query.first
+        and not (self:IsWindowRequested() and (query.completedCount or 0) > 0 and not activity and not query.search) then return end
     if activity and query.activities and not query.done then return end
     local existing = self.renderModel
     if not query.done and query.repairing and existing and existing.targetQuery == query then return end

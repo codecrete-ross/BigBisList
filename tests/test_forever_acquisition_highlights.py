@@ -695,14 +695,13 @@ assert(conditional:find("Survivability best owned", 1, true) and conditional:fin
 
 contents[1], contents[2] = defenseOnly, nil
 refresh()
--- The banked healing chest is still better for survival. Five Defense is
--- valuable, but it must not produce a badge against only the worn baseline.
-assert(not mark(rows[1], defenseOnly))
-bank.links = {}; refresh()
+-- While the Mail chest is banked, use the best legal Plate comparison.
 local winner = assert(mark(rows[1], defenseOnly))
 assert(winner.spec.name == "Protection" and math.abs(winner.result.equipSwap.delta - 6.25) < 0.001)
 local offer = assert(highlights:GetTooltipOffer(rows[1], 901061, defenseOnly))
 assert(offer.assessments[1].spec.name == "Retribution" and not offer.assessments[1].result.equipSwap)
+bank.links[1] = bankUpgrade; refresh()
+assert(not mark(rows[1], defenseOnly), "A better banked Plate chest must suppress the badge")
 ''')
 
     def test_storage_winners_obey_pair_legality_and_copy_ties(self):
@@ -1202,10 +1201,10 @@ function rating:CompareTooltipItem(context, candidate, ...)
     end
     return compare(self, context, candidate, ...)
 end
-highlights:ScheduleRefresh()
+highlights:ScheduleQuestRefresh(true)
 for _ = 1, 10 do
     if paused then break end
-    H.tick()
+    H.now = H.now + 1/60; H.tick()
 end
 assert(paused, "Pause an upgrade comparison before the quest reward changes")
 rating.CompareTooltipItem = compare
@@ -1319,7 +1318,7 @@ assert(mark(first, choices[1]).bestChoice)
 assert(not mark(second, choices[2]))
 
 projectionMode = "split"
-QuestInfo_Display(); H.settle()
+highlights:ScheduleQuestRefresh(true); H.settle()
 assert(mark(first, choices[1]) and not mark(first, choices[1]).bestChoice)
 assert(not mark(second, choices[2]), "An estimated Pre-Raid win acquired a badge")
 local split = showTip(second, link(choices[2]))
@@ -1332,7 +1331,7 @@ assert(showTip(first, link(choices[1])):find("Best for Solo",1,true))
 
 for _, mode in ipairs({"conditional", "unknown", "resolved"}) do
     projectionMode = mode
-    QuestInfo_Display(); H.settle()
+    highlights:ScheduleQuestRefresh(true); H.settle()
     local badge = mark(second, choices[2])
     if mode == "resolved" then assert(badge and badge.sellValue == 40) else assert(not badge) end
 end
@@ -1340,6 +1339,109 @@ count = 3
 QuestInfo_Display(); H.settle()
 assert(not mark(second, choices[2]), "An incomplete choice set allowed a coin")
 ''')
+
+    def test_packed_quest_preempts_background_and_keeps_exact_bindings(self):
+        self.run_lua(r"""
+local panel = CreateFrame("Frame", nil, UIParent)
+local first, second, fixed = row(panel, 1), row(panel, 2), row(panel, 1)
+first.type, second.type, fixed.type = "choice", "choice", "reward"
+first.objectType, second.objectType, fixed.objectType = "item", "item", "item"
+panel.RewardButtons = {first, second}
+panel:Hide()
+QuestInfoFrame = {rewardsFrame = panel}
+QuestInfo_Display = function() end
+local questId, fixedCount = 42, 0
+local offers = {choice = {901004, 901010}, reward = {901006}}
+local missingLink = {[901010] = true}
+cold[901010] = true
+GetQuestID = function() return questId end
+GetNumQuestChoices = function() return #offers.choice end
+GetNumQuestRewards = function() return fixedCount end
+GetQuestItemInfo = function(kind, index) return "Item", 0, 1, 2, true, offers[kind][index] end
+GetQuestItemLink = function(kind, index)
+    local id = offers[kind][index]
+    if not missingLink[id] then return link(id) end
+end
+-- Synthetic item facts, with the same dispatcher that serves packed views.
+BigBiSListData.guide_index = {}
+local warmup = rating:QueueWork(2, function()
+    for _ = 1, 30 do coroutine.yield() end
+end, function() return true end)
+highlights:Initialize()
+local storage = assert(highlights.packedWork)
+local scores, compare = 0, rating.CompareTooltipItem
+function rating:CompareTooltipItem(...)
+    scores = scores + 1
+    return compare(self, ...)
+end
+local fps = tonumber(os.getenv("BBL_QUEST_REPLAY_FPS")) or 60
+local function tick()
+    H.now = H.now + 1/fps
+    H.tick()
+end
+panel:Show()
+QuestInfo_Display()
+local requested = assert(highlights.questRequest)
+local job = assert(requested.job)
+assert(job.priority < warmup.priority and job.priority < storage.priority)
+for _ = 1, 10 do
+    if mark(first, 901004) and coldCallbacks[901010] then break end
+    tick()
+end
+local firstTime = H.now
+assert(not warmup.finished and not ui:IsWindowRequested())
+assert(coldCallbacks[901010] and mark(first, 901004) and not mark(first, 901004).bestChoice)
+assert(not mark(second, 901010), "An unreadable choice acquired a cue")
+while requested.job do tick() end
+local done = H.now
+local calls = scores
+for _ = 1, 5 do H.fireEvent("QUEST_ITEM_UPDATE"); tick() end
+assert(highlights.questRequest == requested and scores == calls and mark(first, 901004))
+for _ = 1, 7 do tick() end
+missingLink[901010], cold[901010] = nil, nil
+local readyTime = H.now
+coldCallbacks[901010]()
+local afterNative = assert(requested ~= highlights.questRequest and highlights.questRequest.job)
+assert(mark(first, 901004), "A late choice cleared an independent badge")
+for _ = 1, 10 do
+    local badge = mark(first, 901004)
+    if badge and badge.bestChoice then break end
+    tick()
+end
+assert(mark(first, 901004) and mark(first, 901004).bestChoice and not mark(second, 901010))
+print(string.format("fps=%d ready_badge_ms=%.2f initial_work_ms=%.3f native_wait_ms=%.2f after_native_ms=%.2f after_native_work_ms=%.3f",
+    fps, firstTime * 1000, job.cpuMs or 0, (readyTime - done)*1000, (H.now-readyTime)*1000, afterNative.cpuMs or 0))
+
+fixedCount, panel.RewardButtons = 1, {first, second, fixed}
+missingLink[901006], cold[901006] = true, true
+QuestInfo_Display()
+for _ = 1, 10 do if coldCallbacks[901006] then break end; tick() end
+assert(coldCallbacks[901006] and not mark(first, 901004))
+missingLink[901006], cold[901006] = nil, nil
+coldCallbacks[901006]()
+for _ = 1, 15 do if mark(first, 901004) then break end; tick() end
+assert(mark(first, 901004), "Resolved guaranteed gear did not release the choice badge")
+
+offers.reward = {901007}
+missingLink[901007], cold[901007] = true, true
+QuestInfo_Display()
+for _ = 1, 15 do if coldCallbacks[901007] then break end; tick() end
+local late = assert(coldCallbacks[901007])
+questId, fixedCount, panel.RewardButtons = 43, 0, {first, second}
+offers.choice = {901010, 901011}
+prices[901011], cold[901011] = nil, true
+QuestInfo_Display()
+missingLink[901007], cold[901007] = nil, nil
+late()
+for _ = 1, 10 do tick() end
+assert(not mark(first, 901004) and not mark(first, 901010) and not mark(second, 901011), "A stale callback published a cue")
+prices[901011], cold[901011] = 50, nil
+H.fireEvent("GET_ITEM_INFO_RECEIVED", 901011, true)
+for _ = 1, 15 do if mark(second, 901011) then break end; tick() end
+assert(mark(second, 901011).sellValue == 50 and not mark(first, 901010))
+H.settle()
+assert(not rating.workScheduled, "The settled quest kept the dispatcher awake")
+""")
 
     def test_direct_loot_and_active_rolls_recycle_exact_bindings(self):
         self.run_lua(r'''

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from tools.forever_armor import TANK_ARMOR
 from tools.forever import item_observations, numeric, scoring_profiles, snapshot_digest, valid_source
 from tools.forever_equipment_sources import publication_key
 from tools.forever_effect_benchmarks import compile_rule, missing_reason, preset
@@ -453,6 +454,7 @@ def compile_comparison_data(item_stats: list[dict], *, data: dict | None = None,
         "effect_sets": definitions,
         "equipment": rules["class_equipment"],
         "common_slots": rules["common_slots"],
+        "recommendation_armor": TANK_ARMOR,
         "feral_uses_weapon_dps": rules["feral_uses_weapon_dps"],
         "item_fields": list(ITEM_FIELDS),
         **({"variant_links": variant_links} if variant_links else {}),

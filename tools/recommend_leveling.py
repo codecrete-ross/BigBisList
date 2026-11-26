@@ -4,6 +4,8 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from typing import Any
 
+from tools.forever_armor import armor_recommended
+
 
 MAX_LEVELING_LEVEL = 69
 
@@ -723,7 +725,8 @@ def candidate_score(
         return None
     if not slot_matches(item.get("slot"), slot):
         return None
-    if rules is not None and not rules_allow_equipment(item, class_name, spec_name, level, slot, rules):
+    if rules is not None and (not rules_allow_equipment(item, class_name, spec_name, level, slot, rules)
+                              or not armor_recommended(item, class_name, spec_name, level, slot)):
         return None
     if rules is None and not class_can_use_equipment_slot(item, class_name):
         return None
