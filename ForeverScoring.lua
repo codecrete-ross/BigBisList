@@ -152,18 +152,38 @@ function Scoring:PersonalScenario(className, specName, preset)
     return scenario
 end
 
-local function addAgility(stats, scenario, level, amount)
+local function recordDerived(evidence, source, target, amount, scoredStat, share)
+    if not evidence or amount == 0 then return end
+    local key = source .. "/" .. target
+    local entry = evidence[key]
+    if not entry then
+        entry = {source = source, target = target, stat = scoredStat or target, amount = 0, priced = 0}
+        evidence[key] = entry
+    end
+    entry.amount = entry.amount + amount
+    entry.priced = entry.priced + amount * (share or 1)
+end
+
+local function addAgility(stats, scenario, level, amount, evidence)
     local conversion = scenario.agility_conversion
     local share = scenario.crit_shares.physical or 0
     local catPower = conversion.cat_level and level >= conversion.cat_level and conversion.cat_attack_power or 0
-    stats.crit_percent = (stats.crit_percent or 0) + amount * conversion.crit[level] / 10000 * share
+    local crit = amount * conversion.crit[level] / 10000
+    stats.crit_percent = (stats.crit_percent or 0) + crit * share
     stats.attack_power = (stats.attack_power or 0) + amount * (conversion.attack_power + catPower)
     stats.ranged_attack_power = (stats.ranged_attack_power or 0) + amount * conversion.ranged_attack_power
     stats.armor = (stats.armor or 0) + amount * conversion.armor
+    if evidence then
+        recordDerived(evidence, "agility", "physical_crit_percent", crit, "crit_percent", share)
+        recordDerived(evidence, "agility", "attack_power", amount * (conversion.attack_power + catPower))
+        recordDerived(evidence, "agility", "ranged_attack_power", amount * conversion.ranged_attack_power)
+        recordDerived(evidence, "agility", "armor", amount * conversion.armor)
+    end
 end
 
 local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level, bonusStats, breakdown, evidence)
     local stats, sets, explanations = {}, {}, {}
+    local derived = evidence and evidence.derived and {}
     local tooltipSets
     local shield = false
     local mainHand, offHand = loadout[16], loadout[17]
@@ -171,6 +191,8 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
     local offhandDps = offHand and offHand.stats.dps or 0
     local offhandFactor = scenario.offhand_dps_factor or 1
     level = level or 60
+    local intellectCritRate = scenario.intellect_crit and scenario.intellect_crit[level] / 10000 or 0
+    local spellShare = intellectCritRate ~= 0 and (scenario.crit_shares.spell or 0) or 0
     for _, item in pairs(loadout) do
         if item.normalizedStats then addStats(stats, item.normalizedStats)
         else addNormalizedStats(stats, item.stats) end
@@ -239,7 +261,9 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
     end
     for _, conversion in ipairs(scenario.conversions or {}) do
         if conversion.condition ~= "shield" or shield then
-            stats[conversion.stat] = (stats[conversion.stat] or 0) + (stats[conversion.from_stat] or 0) * conversion.factor
+            local amount = (stats[conversion.from_stat] or 0) * conversion.factor
+            stats[conversion.stat] = (stats[conversion.stat] or 0) + amount
+            recordDerived(derived, conversion.from_stat, conversion.stat, amount)
         end
     end
     local specificCrit = scenario.crit_domain == "spell" and "spell_crit_percent"
@@ -294,7 +318,7 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
     if convertsAgility then
         if coefficients == weights then coefficients = copy(weights) end
         coefficients.agility = 0
-        if stats.agility then addAgility(stats, scenario, level, stats.agility * agilityScale) end
+        if stats.agility then addAgility(stats, scenario, level, stats.agility * agilityScale, derived) end
     end
     local function value(points)
         local total, caps = 0, points and evidence and evidence.caps and evidence
@@ -302,11 +326,15 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
             local contribution = 0
             if weight ~= 0 and not (scenario.shield_block and stat == "block_percent") then
                 local cap, bonus = (scenario.caps or {})[stat] or math.huge, talents[stat] or 0
-                local amount = math.min((stats[stat] or 0) + bonus, cap) - math.min(bonus, cap)
+                local effective = stats[stat] or 0
+                if stat == "crit_percent" and intellectCritRate ~= 0 then
+                    effective = effective + (stats.intellect or 0) * intellectCritRate * spellShare
+                end
+                local amount = math.min(effective + bonus, cap) - math.min(bonus, cap)
                 if stat == "hit_percent" and scenario.hit_curves then
                     amount = hitPoints(stats, scenario.hit_curves, level, talents, caps, scenario.enemy_level_delta)
                 elseif caps and cap < math.huge then
-                    recordCap(caps, stat, (stats[stat] or 0) + bonus, cap)
+                    recordCap(caps, stat, effective + bonus, cap)
                 end
                 if stat == "expertise" and scenario.expertise_curve then
                     amount = marginalPoints(stats[stat] or 0, bonus, scenario.expertise_curve)
@@ -344,7 +372,9 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
             for _, stat in ipairs(operation.stats) do
                 local amount = stats[stat] or 0
                 if operation.kind == "convert" then
-                    stats[stat] = amount + (stats[operation.from_stat] or 0) * factor
+                    local added = (stats[operation.from_stat] or 0) * factor
+                    stats[stat] = amount + added
+                    recordDerived(derived, operation.from_stat, stat, added)
                 elseif operation.kind == "add" then
                     talents[stat] = (talents[stat] or 0) + factor - reference
                 elseif operation.kind == "efficiency" then
@@ -354,14 +384,31 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
                 else
                     stats[stat] = amount * (1 + factor)
                     if convertsAgility and stat == "agility" then
-                        addAgility(stats, scenario, level, amount * factor * agilityScale)
+                        addAgility(stats, scenario, level, amount * factor * agilityScale, derived)
+                    end
+                end
+                if derived and (operation.kind == "scale" or operation.kind == "efficiency") then
+                    local multiplier = operation.kind == "scale" and 1 + factor or 1 / (1 + factor)
+                    for _, entry in pairs(derived) do
+                        if entry.stat == stat then entry.priced = entry.priced * multiplier end
                     end
                 end
             end
             explanations[operation.entry] = (explanations[operation.entry] or 0) + value() - before
         end
     end
-    return value(breakdown), explanations, sets
+    if derived then
+        if intellectCritRate ~= 0 then
+            recordDerived(derived, "intellect", "spell_crit_percent", (stats.intellect or 0) * intellectCritRate,
+                "crit_percent", spellShare)
+        end
+        for key, entry in pairs(derived) do
+            local weight = coefficients[entry.stat] or 0
+            if weight == 0 or (scenario.caps or {})[entry.stat] then derived[key] = nil
+            else entry.points = entry.priced * weight end
+        end
+    end
+    return value(breakdown), explanations, sets, derived
 end
 
 -- Critical-strike protection requires permanent Defense, not an averaged proc
@@ -415,6 +462,7 @@ local function scoredChannels(loadout, weights, operations, ranks, scenario, lev
             or channels.attack_power and (agility.attack_power > 0 or agility.cat_level and level >= agility.cat_level)
             or channels.ranged_attack_power and agility.ranged_attack_power > 0
     end
+    if scenario.intellect_crit and channels.spell_crit_percent then channels.intellect = true end
     for _, curve in ipairs(scenario.hit_curves or {}) do
         channels[curve.channel .. "_hit_percent"] = channels.hit_percent
         if curve.channel ~= "spell" then channels.physical_hit_percent = channels.hit_percent end
@@ -634,6 +682,18 @@ local function setCoverage(loadout, scenario)
     return applied
 end
 
+local function blendDerived(target, derived, fraction)
+    for key, entry in pairs(derived) do
+        local row = target[key]
+        if not row then
+            row = {source = entry.source, target = entry.target, stat = entry.stat, amount = 0, points = 0}
+            target[key] = row
+        end
+        row.amount = row.amount + entry.amount * fraction
+        row.points = row.points + entry.points * fraction
+    end
+end
+
 function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, raceId, level, includeBreakdown, evidence)
     local rating = BigBiSList.ForeverGearRating
     local checkpoint = rating and rating:GetWorkCheckpoint()
@@ -650,7 +710,9 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
         end
     end
     if not hasRules or not (scenario.effect_expectations or scenario.effect_benchmark) then
-        local points, explanations, sets = baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level, nil, breakdown, evidence)
+        local points, explanations, sets, derived = baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level,
+            nil, breakdown, evidence)
+        if derived then evidence.derived = derived end
         return points, explanations, applied, sets, breakdown
     end
     local flat, timed, timedKeys = {}, {}, {}
@@ -694,7 +756,9 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
             end
         end
     end
-    local total, explanations, sets = baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level, flat, breakdown, evidence)
+    local total, explanations, sets, derived = baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level,
+        flat, breakdown, evidence)
+    if derived then blendDerived(evidence.derived, derived, 1) end
     local states
     if #timedKeys == 1 and allScoped then
         states = { { active = timedKeys, fraction = timed[timedKeys[1]].uptime } }
@@ -711,7 +775,7 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
             local stats = copy(flat)
             for _, key in ipairs(state.active) do addStats(stats, timed[key].stats) end
             local activeBreakdown = breakdown and {}
-            local active, activeExplanations = baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level, stats,
+            local active, activeExplanations, _, activeDerived = baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level, stats,
                 activeBreakdown, evidence)
             total = total + (active - baseline) * state.fraction
             for id, value in pairs(activeExplanations) do
@@ -721,6 +785,10 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
                 for stat, points in pairs(activeBreakdown) do
                     breakdown[stat] = breakdown[stat] + (points - baselineBreakdown[stat]) * state.fraction
                 end
+            end
+            if activeDerived then
+                blendDerived(evidence.derived, derived, -state.fraction)
+                blendDerived(evidence.derived, activeDerived, state.fraction)
             end
         end
         for _, effect in pairs(timed) do

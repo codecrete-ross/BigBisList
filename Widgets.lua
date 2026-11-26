@@ -99,6 +99,7 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
         local missing = relation == "unavailable" or decision.status == "unavailable" or decision.blocker
         local conditional = decision.conditional or owned.conditional or evaluation.confidence == "conditional"
             or decision.defenseWarning or owned.defenseWarning
+        local levelingTradeoff = decision.attackUncertainty == "Leveling stat weights uncertain"
         local verdict, tone
         if pending then verdict, tone = "Loading", "uncertain"
         elseif missing then verdict, tone = "Stats unavailable", "uncertain"
@@ -109,7 +110,8 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
         elseif relation == "tie" then verdict, tone = "Similar", "neutral"
         elseif relation == "upgrade" or (decision.delta or 0) > 0 then
             verdict, tone = conditional and "Possible upgrade" or "Upgrade", conditional and "uncertain" or "gain"
-        elseif relation == "downgrade" or (decision.delta or 0) < 0 then verdict, tone = "Downgrade", "loss"
+        elseif relation == "downgrade" or (decision.delta or 0) < 0 then
+            verdict, tone = levelingTradeoff and "Possible downgrade" or "Downgrade", levelingTradeoff and "uncertain" or "loss"
         elseif decision.delta == 0 then verdict, tone = "Similar", "neutral"
         else verdict, tone = "Stats unavailable", "uncertain" end
         if decision.defenseWarning or owned.defenseWarning then
@@ -118,12 +120,13 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
         elseif decision.procReversal then qualify("Proc conditions matter", 3)
         elseif decision.weightReversal then qualify("Short fights may differ", 3)
         elseif decision.purposeUncertainty then qualify("Block threat unmodeled", 3)
-        elseif decision.attackUncertainty then qualify(decision.attackUncertainty, 3)
+        elseif decision.attackUncertainty and not levelingTradeoff then qualify(decision.attackUncertainty, 3)
         elseif decision.blocker and decision.blocker.stat then qualify("Need " .. decision.blocker.stat, 2)
         elseif decision.buildUnavailable then
             qualify(decision.buildUnavailable == "talents" and "Talents unavailable" or "Client model unverified", 4)
+        elseif levelingTradeoff then qualify(decision.attackUncertainty, 5)
         elseif conditional then
-            qualify(decision.comparisonTrace and decision.comparisonTrace.hasEffects and "Effect unmodeled" or "Estimated", 5)
+            qualify(decision.comparisonTrace and decision.comparisonTrace.hasEffects and "Effect unmodeled" or "Estimated", 6)
         end
         rows[#rows + 1] = {id = evaluation.id, purpose = labels[evaluation.id] or evaluation.label or "Damage",
             verdict = verdict, tone = tone, uncertain = conditional or pending or missing,
@@ -208,7 +211,8 @@ function Widgets:AddPurposeRows(tooltip, result, view, expanded, selected, advis
 end
 
 local SHORT_VERDICT = {
-    ["Possible upgrade"] = "Compare", ["Stats unavailable"] = "No stats", ["Unavailable"] = "No swap",
+    ["Possible upgrade"] = "Compare", ["Possible downgrade"] = "Compare",
+    ["Stats unavailable"] = "No stats", ["Unavailable"] = "No swap",
 }
 
 function Widgets:FitGearVerdict(row, width)
@@ -700,12 +704,18 @@ end
 
 local function scoredChanges(explanation)
     if explanation.statChanges then return explanation.statChanges end
-    local stats, included = {}, {}
+    local stats, included, attributed = {}, {}, {}
+    for _, derived in ipairs(explanation.derived or {}) do
+        attributed[derived.stat] = (attributed[derived.stat] or 0) + derived.points
+        stats[#stats + 1] = {stat = derived.target, amount = derived.amount, points = derived.points,
+            source = derived.source, sourceAmount = explanation.raw[derived.source], scored = true}
+    end
     local function add(stat)
         if included[stat] or stat == "weapon_min_damage" or stat == "weapon_max_damage" or stat == "weapon_speed"
             or (stat == "armor" and explanation.armorComplete == false) then return end
         included[stat] = true
-        local amount, points = explanation.raw[stat] or 0, explanation.points[stat] or 0
+        local amount = explanation.raw[stat] or 0
+        local points = (explanation.points[stat] or 0) - (attributed[stat] or 0)
         if math.abs(amount) >= 0.000001 or math.abs(points) >= 0.000001 then
             stats[#stats + 1] = {stat = stat, amount = amount, points = points, scored = explanation.points[stat] ~= nil}
         end
@@ -714,7 +724,8 @@ local function scoredChanges(explanation)
     for stat in pairs(explanation.points) do add(stat) end
     table.sort(stats, function(a, b)
         if math.abs(a.points) ~= math.abs(b.points) then return math.abs(a.points) > math.abs(b.points) end
-        return a.stat < b.stat
+        if a.stat ~= b.stat then return a.stat < b.stat end
+        return (a.source or "") < (b.source or "")
     end)
     explanation.statChanges = stats
     return stats
@@ -768,13 +779,26 @@ local function statAmount(change, signed)
     return numberText(signed and change.amount or math.abs(change.amount), signed) .. pct .. " " .. swapStatName(change.stat, 1)
 end
 
+local function evidenceAmount(change)
+    if not change.source then
+        return change.amount ~= 0 and statAmount(change, true) or swapStatName(change.stat, 1)
+    end
+    local source = swapStatName(change.source, 1)
+    if change.amount == 0 then return swapStatName(change.stat, 1) .. " from " .. source end
+    if change.sourceAmount and change.sourceAmount ~= 0 then
+        source = statAmount({stat = change.source, amount = change.sourceAmount}, true)
+    end
+    return source .. " → " .. statAmount(change, true)
+end
+
 local function joinBenefits(changes, first, last, itemStats)
     local names = {}
     for index = first, math.min(last, #changes) do
         local change = changes[index]
         if not itemStats and change.amount * change.points <= 0 then return end
-        names[#names + 1] = itemStats and change.stat == "block_percent"
+        local name = itemStats and change.stat == "block_percent"
             and (numberText(math.abs(change.amount)) .. "% chance to Block with a shield") or statAmount(change, false)
+        names[#names + 1] = change.source and name .. " from " .. swapStatName(change.source, 1) or name
     end
     if #names > 1 then
         local lastName = table.remove(names)
@@ -794,7 +818,7 @@ local function armorTradeoff(explanation)
     if explanation.armorComplete == false or not raw.armor or raw.armor == 0 or not raw.block_percent or raw.block_percent == 0 then return end
     local gains, losses = {}, {}
     for _, change in ipairs(scoredChanges(explanation)) do
-        if change.amount ~= 0 then
+        if not change.source and change.amount ~= 0 then
             local side = change.amount > 0 and gains or losses
             side[#side + 1] = change
         end
@@ -1042,12 +1066,17 @@ function Widgets:SwapExplanationLines(swap, selected, detail, baseline, rarityCo
             end
             local evidence = displayEvidence(BigBiSList.ForeverGearRating, decision)
             if evidence then
-                for index, change in ipairs(scoredChanges(evidence)) do
-                    if index > 3 then break end
-                    lines[#lines + 1] = statAmount(change, true)
+                local function addChange(change)
+                    lines[#lines + 1] = evidenceAmount(change)
                         .. (change.scored and (" (" .. numberText(change.points, true) .. " points)") or "")
+                    if change.source then lines.wrap[#lines] = true end
                 end
-                if evidence.cap then lines[#lines + 1] = evidence.cap end
+                for index, change in ipairs(scoredChanges(evidence)) do
+                    if index <= 3 or change.source or change.stat == "hit_percent" or change.stat:find("_hit_percent$", 1) then
+                        addChange(change)
+                    end
+                end
+                for _, cap in ipairs(evidence.caps or {}) do lines[#lines + 1] = cap end
                 for _, change in ipairs(evidence.sets or {}) do
                     lines[#lines + 1] = (change.gained and "Gains " or "Loses ") .. change.name
                 end

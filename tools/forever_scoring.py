@@ -177,6 +177,8 @@ def base_loadout(loadout: dict[int, dict] | list[dict], weights: dict, operation
         stats["crit_percent"] += stats[specific_crit]
     converts_agility = "agility_conversion" in scenario
     agility_scale = 1.0
+    intellect_crit = scenario.get("intellect_crit")
+    intellect_crit_rate = intellect_crit[level - 1] / 10_000 * scenario["crit_shares"].get("spell", 0) if intellect_crit else 0
     if not scenario.get("hit_curves") and scenario.get("crit_domain") == "spell" and "spell_hit_percent" not in weights:
         stats["hit_percent"] += stats["spell_hit_percent"]
 
@@ -210,7 +212,10 @@ def base_loadout(loadout: dict[int, dict] | list[dict], weights: dict, operation
             contribution = 0.0
             if weight:
                 cap = caps.get(stat, float("inf"))
-                amount = min(stats[stat] + talent_stats[stat], cap) - min(talent_stats[stat], cap)
+                effective = stats[stat]
+                if stat == "crit_percent" and intellect_crit_rate:
+                    effective += stats["intellect"] * intellect_crit_rate
+                amount = min(effective + talent_stats[stat], cap) - min(talent_stats[stat], cap)
                 if stat == "hit_percent" and scenario.get("hit_curves"):
                     amount = hit_points(stats, scenario["hit_curves"], level, talent_stats, scenario.get("enemy_level_delta"))
                 if stat == "expertise" and scenario.get("expertise_curve"):

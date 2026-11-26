@@ -392,7 +392,7 @@ local function pickPage(targets, records, items, state, level, fixedOnly, contex
         local form = context.feralPolicy.form_level
         local cacheKey = table.concat({context.spec, context.phase, slot, context.raceId or 0,
             tostring(purpose.weights), purpose.isolatedScenario.isolated_swing_damage or 0,
-            rating:ReferenceAgilityCrit(purpose), form and level >= form and 1 or 0}, "/")
+            rating:ReferenceCritRates(purpose), form and level >= form and 1 or 0}, "/")
         local scores = purposeScoreCache[cacheKey]
         if not scores and purpose.purpose ~= context.damage then
             scores = {}
@@ -478,10 +478,10 @@ local function buildSlot(slot, contexts, routeCache, first, last)
     local low = first
     while low <= last do
         local context = contexts[low]
-        local agilityCrit = rating:ReferenceAgilityCrit(context)
+        local critRates = rating:ReferenceCritRates(context)
         local high = low
         while high < last and contexts[high + 1].weights == context.weights do
-            if rating:ReferenceAgilityCrit(contexts[high + 1]) ~= agilityCrit then break end
+            if rating:ReferenceCritRates(contexts[high + 1]) ~= critRates then break end
             local form = context.feralPolicy.form_level
             if form and high + 1 == form then break end
             if slot == "Trinket" and contexts[high + 1].isolatedScenario.isolated_swing_damage

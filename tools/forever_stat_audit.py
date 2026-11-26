@@ -9,6 +9,8 @@ import subprocess
 from tools.forever_stats import attribute_review, weight_review
 from tools.project import FOREVER_CANONICAL_DIR, ROOT, dataset_json, load_json, lua_value
 
+ATTACK_TERMS = ("strength", "attack_power", "ranged_attack_power", "crit_percent", "hit_percent")
+
 
 def source_digest(value: dict) -> str:
     return sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
@@ -125,6 +127,7 @@ def cap_expectations(values: dict, scenario: dict, mode: str, policy: dict) -> d
     delta = policy.get("enemy_level_delta", 0)
     if coefficient := values.get("hit_percent"):
         samples = []
+        typed = {}
         for amount in (1, 4, 5, 6, 7, 8, 16, 17, 18, 24, 25, 27, 28):
             points = 0
             for curve in scenario["hit_curves"]:
@@ -141,10 +144,20 @@ def cap_expectations(values: dict, scenario: dict, mode: str, policy: dict) -> d
                 start = 0
                 for cap, share in curve["segments"]:
                     end = primary + max(0, cap - reference)
-                    points += max(0, min(amount + bonus, end) - max(bonus, start)) * share * coefficient
+                    credit = max(0, min(amount + bonus, end) - max(bonus, start)) * share * coefficient
+                    points += credit
+                    if amount == 1:
+                        accepted = [channel]
+                        if channel != "spell":
+                            accepted.append("physical")
+                        if channel == "offhand":
+                            accepted.append("melee")
+                        for kind in accepted:
+                            typed[kind] = typed.get(kind, 0) + credit
                     start = end
             samples.append([amount, points])
         result["hit"] = samples
+        result["typed_hit"] = {channel: typed.get(channel, 0) for channel in ("physical", "melee", "ranged", "spell")}
     if coefficient := values.get("expertise"):
         curve = policy.get("expertise_curve", scenario["expertise_curve"])
         bonus = scenario.get("reference_bonuses", {}).get("expertise", 0)
@@ -225,10 +238,25 @@ for _, case in ipairs(cases) do
         number(score({agility=1}), expected.agility, label .. " Agility")
         if expected.equivalent then number(score(expected.equivalent), expected.agility, label .. " direct equivalence") end
         for channel, value in pairs(expected.typed) do number(score({[channel.."_crit_percent"]=1}), value, label .. " " .. channel) end
+        for stat, points in pairs(expected.power) do number(score({[stat]=1}), points, label .. " " .. stat) end
+        number(score({intellect=1}), expected.intellect, label .. " Intellect")
+        if expected.intellect_rate then
+            local direct = score({spell_crit_percent=expected.intellect_rate})
+            number(score({intellect=1}), direct, label .. " Intellect and direct spell crit")
+            number(score({intellect=1, spell_crit_percent=expected.intellect_rate}), 2 * direct, label .. " independent crit inputs")
+        end
+        assert((selected.referenceScenario.unbounded_attack_tradeoffs or false) == expected.uncertain,
+            label .. " leveling confidence scope")
         if expected.hit then
             number(score({hit_percent=1, hit_rating=10}), score({hit_rating=10}), label .. " hit unit")
             for _, sample in ipairs(expected.hit) do
                 number(score({hit_percent=sample[1]}), sample[2], label .. " hit cap at " .. sample[1])
+            end
+            for channel, points in pairs(expected.typed_hit) do
+                number(score({[channel.."_hit_percent"]=1}), points, label .. " " .. channel .. " Hit")
+                if channel ~= "physical" then
+                    number(score({[channel.."_hit_rating"]=10}), points, label .. " " .. channel .. " Hit Rating")
+                end
             end
         end
         if expected.expertise then
@@ -290,6 +318,7 @@ print(ranked, packedBands)
 
 def stat_arithmetic_issues(model: dict, runtime: dict, lua: str | None, *, packaged: bool) -> tuple[list[str], dict]:
     from tools.forever import scoring_profiles
+    from tools.forever_scoring import base_loadout
     from tools.forever_scoring_checks import checked_fixture
 
     audit = dataset_json("forever", "stat_arithmetic_review")
@@ -314,7 +343,7 @@ def stat_arithmetic_issues(model: dict, runtime: dict, lua: str | None, *, packa
     sheet = attributes["character_sheet"]
     rules = dataset_json("forever", "leveling_rules")
     cases, pairs = [], []
-    available_purposes = 0
+    available_purposes, intellect_purposes, uncertain_purposes = 0, 0, 0
     rank_rows = dataset_json("forever", "recommendation_audit")["rows"]
     actors = {row["id"]: row for row in rules["races"]}
     for raid_profile in raid["profiles"]:
@@ -373,6 +402,10 @@ def stat_arithmetic_issues(model: dict, runtime: dict, lua: str | None, *, packa
                 issues.append(f"{name}/{low}-{high}: unsupported purposes differ from the evidence record")
             if source_digest({purpose: values for purpose, (values, _) in inputs.items()}) != case["effective_weights_sha256"]:
                 issues.append(f"{name}/{low}-{high}: effective coefficients differ from the reviewed projections")
+            attack = {purpose: {term: values.get(term, 0) for term in ATTACK_TERMS}
+                      for purpose, (values, _) in inputs.items()}
+            if attack != case["attack_coefficients"]:
+                issues.append(f"{name}/{low}-{high}: AP, Strength, Crit or Hit changed since the review")
             available_purposes += len(inputs)
             expectations = {}
             physical = primary["role"] in {"ranged", "melee"}
@@ -381,6 +414,26 @@ def stat_arithmetic_issues(model: dict, runtime: dict, lua: str | None, *, packa
                                               physical or purpose == "threat", sheet["armor_per_agility"],
                                               sheet["cat_attack_power_per_agility"])
                 expected["coefficients"] = values
+                expected["power"] = {stat: values.get(stat, 0) for stat in ATTACK_TERMS[:3]}
+                expected["intellect"] = values.get("intellect", 0)
+                has_conversion = purpose in case["intellect_crit_purposes"]
+                conversion = policy.get("intellect_crit")
+                if has_conversion != bool(conversion) or has_conversion and (
+                        conversion != facts["spell_crit_per_intellect"] or expected["intellect"] != 0):
+                    issues.append(f"{name}/{low}-{high}/{purpose}: spell crit conversion differs from the reviewed scope")
+                if has_conversion:
+                    rate = facts["spell_crit_per_intellect"][high - 1] / 10_000
+                    expected["intellect_rate"] = rate
+                    expected["intellect"] = rate * expected["typed"]["spell"]
+                    intellect_purposes += 1
+                    python_points, _ = base_loadout({1: {"stats": {"intellect": 1}}}, values, [], {},
+                                                   {**scenario, "intellect_crit": conversion}, None, high, {})
+                    if not isclose(python_points, expected["intellect"], abs_tol=0.000001):
+                        issues.append(f"{name}/{low}-{high}/{purpose}: Python spell crit from Intellect differs")
+                expected["uncertain"] = purpose in case["unbounded_attack_purposes"]
+                if expected["uncertain"] != bool(policy.get("unbounded_attack_tradeoffs")):
+                    issues.append(f"{name}/{low}-{high}/{purpose}: leveling confidence differs from the review")
+                uncertain_purposes += expected["uncertain"]
                 expected.update(cap_expectations(values, scenario, mode, policy))
                 if mode == "pre_raid" and purpose in {"damage", "threat", "throughput"}:
                     expected["crit_sensitivity"] = sensitivity
@@ -409,5 +462,6 @@ def stat_arithmetic_issues(model: dict, runtime: dict, lua: str | None, *, packa
         lua_issues, checked, packed_bands = check_packaged_points(lua, cases, pairs)
         issues.extend(lua_issues)
     return issues, {"classes": len(attributes["classes"]), "specs": len(roster), "level_contexts": len(cases),
-                    "purpose_contexts": available_purposes, "packed_spec_comparisons": checked,
+                    "purpose_contexts": available_purposes, "intellect_crit_contexts": intellect_purposes,
+                    "unbounded_attack_contexts": uncertain_purposes, "packed_spec_comparisons": checked,
                     "packed_leveling_bands": packed_bands}

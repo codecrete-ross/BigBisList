@@ -447,6 +447,7 @@ for _, useTalents in ipairs({false, true}) do
         local projected = rating:GetAdvisoryContexts(context, useTalents, nil, current < 60)
         local solo = assert(projected.solo)
         assert(solo.level == current and solo.referenceScenario.enemy_level_delta == 0)
+        assert(not solo.referenceScenario.intellect_crit and not solo.referenceScenario.unbounded_attack_tradeoffs)
         local primary = rating:GetPurposeContexts(active)[1]
         assert(primary.purpose.label == (current < 60 and "Damage" or "Pre-Raid"))
         local function points(view, candidate)
@@ -460,12 +461,17 @@ for _, useTalents in ipairs({false, true}) do
         if current < 60 then
             assert(primary.referenceScenario.enemy_level_delta == 2)
             close(primary.weights.intellect, 0)
+            local spellCritPerIntellect = current == 58 and .0172 or .0170
+            local intDifference = (magni.facts.stats.intellect or 0) - (signet.facts.stats.intellect or 0)
+            local scaledIntellect = intDifference * (useTalents and 1.1 or 1)
+            local champion = useTalents and scaledIntellect * .6 * .65 or 0
+            local expected = 3.1 + champion + scaledIntellect * spellCritPerIntellect * .3 * 7
+            close(difference, expected)
             if useTalents then
-                assert(difference < 3.1 and difference > 0, "Champion of the Light lost its offensive conversion")
+                assert(difference < 0, "Champion of the Light and derived spell crit should favor the Signet")
             else
-                close(difference, 3.1)
                 close(rating:GetUnfilteredReferenceEntry(context, magni.facts, "Ring").score
-                    - rating:GetUnfilteredReferenceEntry(context, signet.facts, "Ring").score, 3.1)
+                    - rating:GetUnfilteredReferenceEntry(context, signet.facts, "Ring").score, expected)
             end
             assert(advantage(rating:GetPurposeContexts(projected.pr)[1]) > 0)
         else assert(difference > 0) end
@@ -570,9 +576,9 @@ local function check(armor)
     H.modifiers.alt = false
     showNative(tip, templar.variant_link, "GetBagItem", {0,1}); H.settle()
     oneSection(tip)
-    includes(tip, "Protection\n  Survivability upgrade"); includes(tip, "Threat downgrade")
+    includes(tip, "Protection\n  Survivability upgrade"); includes(tip, "Threat possible downgrade")
     excludes(tip, "Vice Grips of the Defender")
-    includes(tip, "Retribution\n  Damage downgrade")
+    includes(tip, "Retribution\n  Damage possible downgrade")
     includes(tip, "Holy\n  Sustain downgrade")
     excludes(tip, "points")
     local _, count = text(tip):gsub("\nProtection\n", ""); assert(count == 1, text(tip))
@@ -581,7 +587,7 @@ local function check(armor)
     addon.tooltipModifierFrame:GetScript("OnEvent")(addon.tooltipModifierFrame, "MODIFIER_STATE_CHANGED", "LALT", 1)
     H.settle(); oneSection(tip)
     includes(tip, "Survivability upgrade\n    vs Equipped\n    Vice Grips of the Defender\n    " .. (armor == "+10 Armor" and "+6.1" or "+5.1") .. " points")
-    includes(tip, "Threat downgrade\n    vs Best owned\n    Vice Grips of Strength (bags)\n    " .. (useTalents and "-11.5" or "-10.1") .. " points")
+    includes(tip, "Threat possible downgrade\n    vs Best owned\n    Vice Grips of Strength (bags)\n    " .. (useTalents and "-11.5" or "-10.1") .. " points")
     includes(tip, "+2 Stamina")
     includes(tip, "-14 Attack Power")
     includes(tip, armor)

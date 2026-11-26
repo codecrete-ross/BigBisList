@@ -66,6 +66,38 @@ including on the first preview and cached restore. Switching from Leveling
 opens it, and an Endgame reload restores the active tab. Cache version 8
 discards old advice. Live client acceptance is pending.
 
+## November 26 derived stats and leveling tradeoffs
+
+The [attribute data](../../data/canonical/forever/attribute_conversions.json)
+also supplies spell crit per Intellect. The spell channel prices that chance
+in 44 leveling Damage contexts and 20 healing Throughput contexts. Those
+projections remove the flat mana coefficient before adding the combat
+conversion. Active Intellect scaling runs once. Solo, sustained healing,
+the combined reference and Pre-Raid retain their reviewed Intellect budgets.
+
+The [stat audit](../../data/canonical/forever/stat_arithmetic_review.json)
+records Strength, melee and ranged AP, Crit, and Hit for each purpose and
+level band. The leveling studies measure equal-level solo cycles. The raid
+studies measure level-60 encounters. Neither supplies a matched bound for
+the +2 Damage or Threat stat tradeoff. Opposing credited stat groups make
+these estimates conditional. Strength and melee AP share one group. Hit
+above a cap contributes zero and cannot oppose another benefit.
+[Leveling method](https://sixtysim.com/guides/paladin/leveling/method/) ·
+[Retribution boss benchmark](https://sixtysim.com/guides/paladin/retribution/stats/)
+
+At 56, the captured +18 Strength Vice Grips roll scores +17.9312 against
+Reiver Claws for a trained two-handed Retribution setup. It gains 11.872 AP
+points and 13.0592 Strength points and loses 7 Crit points. That swap is
+conditional. At 60 its calibrated score is -2.614449. Worgbinder's Treads
+earn +6.8211 from 9.9 Spell Damage via Champion of the Light, and +0.627165
+from 0.29865 percentage points of Intellect-derived spell crit. Losing 10
+Agility costs 2.6656 points. The shared explanation shows each source and
+credits it once. The same trace applies to Enhancement's Intellect
+conversions, and the Hit breakdown identifies the capped attack channels.
+
+Reference score reuse and packed ranks follow both active conversion rates
+by level. Cache version 9 discards stale prepared advice.
+
 ## November 25 Damage and reward comparisons
 
 Leveling Damage uses the existing fully trained +2 target table. Its weights

@@ -9,9 +9,34 @@ from tools.project import ADDON_DIR
 
 
 class ForeverStatArithmeticTests(unittest.TestCase):
-    def test_ursa_and_magnis_will_use_their_applicable_crit_channels(self):
+    def lua_run(self, body=None, fixture="-"):
         lua = find_lua51()
         self.assertIsNotNone(lua, "The Forever comparison replay needs Lua 5.1")
+        result = subprocess.run([lua, fixture], cwd=ADDON_DIR, input=body,
+                                capture_output=True, encoding="utf-8", timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_derived_explanations_and_leveling_attack_tradeoffs(self):
+        self.lua_run(fixture="tests/fixtures/forever_stat_explanations.lua")
+
+    def test_packed_intellect_conversion_follows_character_level(self):
+        body = r'''
+local rates = {[56]=.0181, [58]=.0172, [59]=.0170}
+for _, lv in ipairs({56, 58, 59, 56}) do
+    local context = rating:GetGuideContext("Paladin", "Retribution", "LEVELING", lv, "Human", "Alliance")
+    assert(not rating:GetPackedGuide(context).Feet.core)
+    local packed = assert(rating:GetPackedGuideEntry(context, "Feet", "275003"))
+    local item = rating:GetPublishedFacts("275003")
+    local live = assert(rating:GetReferenceCandidate(context, item, "Feet"))
+    -- The reference scores +10 Strength and +15 Intellect before active talents.
+    local points = 16 + 15 * rates[lv] * .3 * 7
+    assert(math.abs(packed.score - points) < .00011 and packed.score == live.score,
+        "Worgbinder's Treads use the wrong spell crit rate at " .. lv)
+end
+'''
+        self.lua_run(SETUP + body)
+
+    def test_ursa_and_magnis_will_use_their_applicable_crit_channels(self):
         body = r'''
 local slotIds, equipped, spec = {Legs=7, Finger0=11}, {}, "Retribution"
 addon.DetectPlayerSpec = function() return spec end
@@ -142,6 +167,4 @@ assert(threatOnly and combined > threatOnly, "Threat inherited the combined refe
 check(threatOnly, 15 * .8, "purpose-specific reference cache")
 assert(#H.errors == 0, table.concat(H.errors, "\n"))
 '''
-        result = subprocess.run([lua, "-"], cwd=ADDON_DIR, input=SETUP + body, text=True,
-                                encoding="utf-8", capture_output=True, timeout=120)
-        self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+        self.lua_run(SETUP + body)

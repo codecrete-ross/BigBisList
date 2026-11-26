@@ -212,7 +212,9 @@
     "pre_raid_sustained": "Use the GearMatic sustainable healing formula. The published one-minute HPS result is a different purpose.",
     "pre_raid_throughput": "Use the pinned SixtySim one-minute alternate. The modern benchmark has different gear, spell tuning and talents.",
     "pre_raid_short_fight": "Use the previously reviewed numerical alternative for the spec. Other profiles do not support this separate purpose.",
-    "rankings": "Pre-Raid shortlist membership and order are bound to reviewed manual overrides. Reference scores use the normalized scenario. The packed Guide recomputes the same runtime reference ranks. Leveling's curated availability approvals keep their editorial input and order."
+    "rankings": "Pre-Raid shortlist membership and order are bound to reviewed manual overrides. Reference scores use the normalized scenario. The packed Guide recomputes the same runtime reference ranks. Leveling's curated availability approvals keep their editorial input and order.",
+    "attack_tradeoffs": "Leveling Damage and Threat retain the reviewed inherited AP, Strength, Crit and Hit marginal estimates. Published equal-level solo studies and level-60 boss runs measure different setups. The reviewed sources supply no bound on the +2 marginal tradeoff. Opposing priced stat groups qualify the verdict. The confidence check groups Strength and melee Attack Power together and uses actual credited Crit and Hit after conversions and caps.",
+    "intellect_spell_crit": "Leveling Damage and healing Throughput with a priced spell crit channel and zero direct Intellect use the verified build-pinned class and level conversion. Trait scaling runs once before the conversion. The combined, Solo, sustained and Pre-Raid coefficients retain their existing Intellect budgets."
   },
   "profiles": {
     "Druid/Balance": {
@@ -427,7 +429,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "ebfd210178e9f170f248521f35deabcd4315ec403e2c9f17b5ccc98f75a4769d"
+          "effective_weights_sha256": "ebfd210178e9f170f248521f35deabcd4315ec403e2c9f17b5ccc98f75a4769d",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "10-19",
@@ -496,7 +527,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "ebfd210178e9f170f248521f35deabcd4315ec403e2c9f17b5ccc98f75a4769d"
+          "effective_weights_sha256": "ebfd210178e9f170f248521f35deabcd4315ec403e2c9f17b5ccc98f75a4769d",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "20-39",
@@ -573,7 +633,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "0e91fb55643f5af1b41190c26b75356b77cf898ca1b82ae9b5f19dcda01f19ed"
+          "effective_weights_sha256": "0e91fb55643f5af1b41190c26b75356b77cf898ca1b82ae9b5f19dcda01f19ed",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "40-59",
@@ -653,7 +742,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "0e91fb55643f5af1b41190c26b75356b77cf898ca1b82ae9b5f19dcda01f19ed"
+          "effective_weights_sha256": "0e91fb55643f5af1b41190c26b75356b77cf898ca1b82ae9b5f19dcda01f19ed",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "60",
@@ -679,7 +797,25 @@
             "level_60_boss": 63,
             "role": "caster"
           },
-          "effective_weights_sha256": "a37d7f96f98bed5d1f8d6dafa0f756b590a38808d5990cf24e39d2adc07b0617"
+          "effective_weights_sha256": "a37d7f96f98bed5d1f8d6dafa0f756b590a38808d5990cf24e39d2adc07b0617",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 10.369567,
+              "hit_percent": 11.907167
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 10.369567,
+              "hit_percent": 11.907167
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -945,7 +1081,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "2c93e481d2d07dc50efe6014f9b0f8122dbb421648d8039d0c78598819601f56"
+          "effective_weights_sha256": "2c93e481d2d07dc50efe6014f9b0f8122dbb421648d8039d0c78598819601f56",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.0,
+              "attack_power": 0.0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0.0,
+              "attack_power": 0.0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0.0,
+              "attack_power": 0.0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "10-19",
@@ -1017,7 +1180,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "fc5477f7499aaf60bf8b47db2b7d4e01bb50eb3adf5c7ae2aa2a3d6c3200000d"
+          "effective_weights_sha256": "fc5477f7499aaf60bf8b47db2b7d4e01bb50eb3adf5c7ae2aa2a3d6c3200000d",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "20-39",
@@ -1096,7 +1286,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "fc5477f7499aaf60bf8b47db2b7d4e01bb50eb3adf5c7ae2aa2a3d6c3200000d"
+          "effective_weights_sha256": "fc5477f7499aaf60bf8b47db2b7d4e01bb50eb3adf5c7ae2aa2a3d6c3200000d",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "40-59",
@@ -1177,7 +1394,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "fc5477f7499aaf60bf8b47db2b7d4e01bb50eb3adf5c7ae2aa2a3d6c3200000d"
+          "effective_weights_sha256": "fc5477f7499aaf60bf8b47db2b7d4e01bb50eb3adf5c7ae2aa2a3d6c3200000d",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "60",
@@ -1202,7 +1446,25 @@
             "level_60_boss": 63,
             "role": "melee"
           },
-          "effective_weights_sha256": "da4a0297f518001ea233873399261add46a111507142e122df3e5e00c0764779"
+          "effective_weights_sha256": "da4a0297f518001ea233873399261add46a111507142e122df3e5e00c0764779",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.709767,
+              "attack_power": 0.712433,
+              "ranged_attack_power": 0,
+              "crit_percent": 22.165733,
+              "hit_percent": 15.526
+            },
+            "damage": {
+              "strength": 1.709767,
+              "attack_power": 0.712433,
+              "ranged_attack_power": 0,
+              "crit_percent": 22.165733,
+              "hit_percent": 15.526
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -1518,7 +1780,25 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "d2b061449614e1dce61a243fbef9e2158cf5a5ee240933c0c4cd8d62b3ab07fc"
+          "effective_weights_sha256": "d2b061449614e1dce61a243fbef9e2158cf5a5ee240933c0c4cd8d62b3ab07fc",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.0,
+              "attack_power": 0.0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0.0,
+              "attack_power": 0.0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         },
         {
           "band": "10-19",
@@ -1596,7 +1876,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "e9b3709bd9e798147fb03ac61adb86217e4c9c860bc043999c651920da385760"
+          "effective_weights_sha256": "e9b3709bd9e798147fb03ac61adb86217e4c9c860bc043999c651920da385760",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            },
+            "solo": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            },
+            "survival": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 0
+            },
+            "threat": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "threat"
+          ]
         },
         {
           "band": "20-39",
@@ -1681,7 +1995,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "e9b3709bd9e798147fb03ac61adb86217e4c9c860bc043999c651920da385760"
+          "effective_weights_sha256": "e9b3709bd9e798147fb03ac61adb86217e4c9c860bc043999c651920da385760",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            },
+            "solo": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            },
+            "survival": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 0
+            },
+            "threat": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "threat"
+          ]
         },
         {
           "band": "40-59",
@@ -1768,7 +2116,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "e9b3709bd9e798147fb03ac61adb86217e4c9c860bc043999c651920da385760"
+          "effective_weights_sha256": "e9b3709bd9e798147fb03ac61adb86217e4c9c860bc043999c651920da385760",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            },
+            "solo": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            },
+            "survival": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 0
+            },
+            "threat": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "threat"
+          ]
         },
         {
           "band": "60",
@@ -1813,7 +2195,32 @@
             "level_60_boss": 63,
             "role": "tank"
           },
-          "effective_weights_sha256": "a2efccb77ff3370f0f002f2f7efc11f7a610628db6dc4d22b7903ba9d28ab1b0"
+          "effective_weights_sha256": "a2efccb77ff3370f0f002f2f7efc11f7a610628db6dc4d22b7903ba9d28ab1b0",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.23573,
+              "attack_power": 0.107154,
+              "ranged_attack_power": 0,
+              "crit_percent": 3.015478,
+              "hit_percent": 5
+            },
+            "survival": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 0
+            },
+            "threat": {
+              "strength": 1.881,
+              "attack_power": 0.858,
+              "ranged_attack_power": 0,
+              "crit_percent": 21.78,
+              "hit_percent": 16.61
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -2030,7 +2437,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1"
+          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [
+            "throughput"
+          ],
+          "unbounded_attack_purposes": []
         },
         {
           "band": "10-19",
@@ -2094,7 +2535,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1"
+          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [
+            "throughput"
+          ],
+          "unbounded_attack_purposes": []
         },
         {
           "band": "20-39",
@@ -2164,7 +2639,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1"
+          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [
+            "throughput"
+          ],
+          "unbounded_attack_purposes": []
         },
         {
           "band": "40-59",
@@ -2237,7 +2746,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1"
+          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [
+            "throughput"
+          ],
+          "unbounded_attack_purposes": []
         },
         {
           "band": "60",
@@ -2269,7 +2812,32 @@
             "level_60_boss": 63,
             "role": "healer"
           },
-          "effective_weights_sha256": "e9160040bcc180a7f1d4e5a0183c6fac47b334ffb5a1c7cddcba288dc9f1818e"
+          "effective_weights_sha256": "e9160040bcc180a7f1d4e5a0183c6fac47b334ffb5a1c7cddcba288dc9f1818e",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 11.6599,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 11.6599,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 11.5,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -2518,7 +3086,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "920aa7a97abf3bb9017ee67f168e3531799bc0057968765b52a196faf3ca4eed"
+          "effective_weights_sha256": "920aa7a97abf3bb9017ee67f168e3531799bc0057968765b52a196faf3ca4eed",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "10-19",
@@ -2589,7 +3184,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "920aa7a97abf3bb9017ee67f168e3531799bc0057968765b52a196faf3ca4eed"
+          "effective_weights_sha256": "920aa7a97abf3bb9017ee67f168e3531799bc0057968765b52a196faf3ca4eed",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "20-39",
@@ -2670,7 +3292,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "920aa7a97abf3bb9017ee67f168e3531799bc0057968765b52a196faf3ca4eed"
+          "effective_weights_sha256": "920aa7a97abf3bb9017ee67f168e3531799bc0057968765b52a196faf3ca4eed",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "40-59",
@@ -2752,7 +3401,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "920aa7a97abf3bb9017ee67f168e3531799bc0057968765b52a196faf3ca4eed"
+          "effective_weights_sha256": "920aa7a97abf3bb9017ee67f168e3531799bc0057968765b52a196faf3ca4eed",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "60",
@@ -2777,7 +3453,25 @@
             "level_60_boss": 63,
             "role": "ranged"
           },
-          "effective_weights_sha256": "f145d407217d32e439241171e24342f6b5467db090ea8d5142712a8a010644e6"
+          "effective_weights_sha256": "f145d407217d32e439241171e24342f6b5467db090ea8d5142712a8a010644e6",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0.61125,
+              "ranged_attack_power": 0.61125,
+              "crit_percent": 22.24068,
+              "hit_percent": 23.2047
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0.61125,
+              "ranged_attack_power": 0.61125,
+              "crit_percent": 22.24068,
+              "hit_percent": 23.2047
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -3005,7 +3699,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "920aa7a97abf3bb9017ee67f168e3531799bc0057968765b52a196faf3ca4eed"
+          "effective_weights_sha256": "920aa7a97abf3bb9017ee67f168e3531799bc0057968765b52a196faf3ca4eed",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "10-19",
@@ -3076,7 +3797,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "920aa7a97abf3bb9017ee67f168e3531799bc0057968765b52a196faf3ca4eed"
+          "effective_weights_sha256": "920aa7a97abf3bb9017ee67f168e3531799bc0057968765b52a196faf3ca4eed",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "20-39",
@@ -3157,7 +3905,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "920aa7a97abf3bb9017ee67f168e3531799bc0057968765b52a196faf3ca4eed"
+          "effective_weights_sha256": "920aa7a97abf3bb9017ee67f168e3531799bc0057968765b52a196faf3ca4eed",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "40-59",
@@ -3239,7 +4014,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "920aa7a97abf3bb9017ee67f168e3531799bc0057968765b52a196faf3ca4eed"
+          "effective_weights_sha256": "920aa7a97abf3bb9017ee67f168e3531799bc0057968765b52a196faf3ca4eed",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "60",
@@ -3265,7 +4067,25 @@
             "level_60_boss": 63,
             "role": "ranged"
           },
-          "effective_weights_sha256": "2fbe19be291ac90d7f2ef8814317dfb977c11af99100a186b593fbc9330fd100"
+          "effective_weights_sha256": "2fbe19be291ac90d7f2ef8814317dfb977c11af99100a186b593fbc9330fd100",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0.677433,
+              "ranged_attack_power": 0.677433,
+              "crit_percent": 24.453333,
+              "hit_percent": 23.072
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0.677433,
+              "ranged_attack_power": 0.677433,
+              "crit_percent": 24.453333,
+              "hit_percent": 23.072
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -3506,7 +4326,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "d5545f18ff7dc71cec36cced6beb0cc5bb2088e1f344a8aa9684ff53d9f4bac1"
+          "effective_weights_sha256": "d5545f18ff7dc71cec36cced6beb0cc5bb2088e1f344a8aa9684ff53d9f4bac1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "solo": {
+              "strength": 1.0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "damage": {
+              "strength": 1.0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "10-19",
@@ -3579,7 +4426,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "d5545f18ff7dc71cec36cced6beb0cc5bb2088e1f344a8aa9684ff53d9f4bac1"
+          "effective_weights_sha256": "d5545f18ff7dc71cec36cced6beb0cc5bb2088e1f344a8aa9684ff53d9f4bac1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "solo": {
+              "strength": 1.0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "damage": {
+              "strength": 1.0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "20-39",
@@ -3662,7 +4536,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "d5545f18ff7dc71cec36cced6beb0cc5bb2088e1f344a8aa9684ff53d9f4bac1"
+          "effective_weights_sha256": "d5545f18ff7dc71cec36cced6beb0cc5bb2088e1f344a8aa9684ff53d9f4bac1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "solo": {
+              "strength": 1.0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "damage": {
+              "strength": 1.0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "40-59",
@@ -3746,7 +4647,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "d5545f18ff7dc71cec36cced6beb0cc5bb2088e1f344a8aa9684ff53d9f4bac1"
+          "effective_weights_sha256": "d5545f18ff7dc71cec36cced6beb0cc5bb2088e1f344a8aa9684ff53d9f4bac1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "solo": {
+              "strength": 1.0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            },
+            "damage": {
+              "strength": 1.0,
+              "attack_power": 0.7,
+              "ranged_attack_power": 0.7,
+              "crit_percent": 7.0,
+              "hit_percent": 11.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "60",
@@ -3781,7 +4709,32 @@
             "level_60_boss": 63,
             "role": "ranged"
           },
-          "effective_weights_sha256": "6ea26b7b59741afd1125e3e8548e16102e49911ad73e669831a73742eaf18a00"
+          "effective_weights_sha256": "6ea26b7b59741afd1125e3e8548e16102e49911ad73e669831a73742eaf18a00",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.378,
+              "attack_power": 0.989765,
+              "ranged_attack_power": 0.632765,
+              "crit_percent": 22.18034,
+              "hit_percent": 19.88385
+            },
+            "damage": {
+              "strength": 0.378,
+              "attack_power": 0.989765,
+              "ranged_attack_power": 0.632765,
+              "crit_percent": 22.18034,
+              "hit_percent": 19.88385
+            },
+            "short_fight": {
+              "strength": 0.378,
+              "attack_power": 0.798,
+              "ranged_attack_power": 0.441,
+              "crit_percent": 23.94,
+              "hit_percent": 19.88385
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -4011,7 +4964,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "4ff3c0b85350d7fddbffa4ac7f3b434997cc28fbccd8aedce1b8438b575e45ae"
+          "effective_weights_sha256": "4ff3c0b85350d7fddbffa4ac7f3b434997cc28fbccd8aedce1b8438b575e45ae",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "10-19",
@@ -4078,7 +5060,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "4ff3c0b85350d7fddbffa4ac7f3b434997cc28fbccd8aedce1b8438b575e45ae"
+          "effective_weights_sha256": "4ff3c0b85350d7fddbffa4ac7f3b434997cc28fbccd8aedce1b8438b575e45ae",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "20-39",
@@ -4150,7 +5161,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "4ff3c0b85350d7fddbffa4ac7f3b434997cc28fbccd8aedce1b8438b575e45ae"
+          "effective_weights_sha256": "4ff3c0b85350d7fddbffa4ac7f3b434997cc28fbccd8aedce1b8438b575e45ae",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "40-59",
@@ -4226,7 +5266,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "4ff3c0b85350d7fddbffa4ac7f3b434997cc28fbccd8aedce1b8438b575e45ae"
+          "effective_weights_sha256": "4ff3c0b85350d7fddbffa4ac7f3b434997cc28fbccd8aedce1b8438b575e45ae",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "60",
@@ -4252,7 +5321,25 @@
             "level_60_boss": 63,
             "role": "caster"
           },
-          "effective_weights_sha256": "ab86bab7fdf0e19a47a785aa7d77c42de7d7ed0ae0628d75ed1ebe97d3b3940d"
+          "effective_weights_sha256": "ab86bab7fdf0e19a47a785aa7d77c42de7d7ed0ae0628d75ed1ebe97d3b3940d",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 10.5371,
+              "hit_percent": 16.324667
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 10.5371,
+              "hit_percent": 16.324667
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -4477,7 +5564,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "631007f1f93fc22c27e4e62fe8e56f3be8c045ca9ecfc258b170dce6ccf3c229"
+          "effective_weights_sha256": "631007f1f93fc22c27e4e62fe8e56f3be8c045ca9ecfc258b170dce6ccf3c229",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "10-19",
@@ -4543,7 +5659,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "631007f1f93fc22c27e4e62fe8e56f3be8c045ca9ecfc258b170dce6ccf3c229"
+          "effective_weights_sha256": "631007f1f93fc22c27e4e62fe8e56f3be8c045ca9ecfc258b170dce6ccf3c229",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "20-39",
@@ -4616,7 +5761,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "631007f1f93fc22c27e4e62fe8e56f3be8c045ca9ecfc258b170dce6ccf3c229"
+          "effective_weights_sha256": "631007f1f93fc22c27e4e62fe8e56f3be8c045ca9ecfc258b170dce6ccf3c229",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "40-59",
@@ -4692,7 +5866,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "631007f1f93fc22c27e4e62fe8e56f3be8c045ca9ecfc258b170dce6ccf3c229"
+          "effective_weights_sha256": "631007f1f93fc22c27e4e62fe8e56f3be8c045ca9ecfc258b170dce6ccf3c229",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "60",
@@ -4718,7 +5921,25 @@
             "level_60_boss": 63,
             "role": "caster"
           },
-          "effective_weights_sha256": "62f4ccd72260aaac0abea31ca8ebfa635b4bd186cf47d64b2bb31f9cccd7e40d"
+          "effective_weights_sha256": "62f4ccd72260aaac0abea31ca8ebfa635b4bd186cf47d64b2bb31f9cccd7e40d",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 10.857,
+              "hit_percent": 16.437
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 10.857,
+              "hit_percent": 16.437
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -4965,7 +6186,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "d4762eca6d89fef792f7c8fe794387316cc44b5c30e13f94f3dc844c736460bb"
+          "effective_weights_sha256": "d4762eca6d89fef792f7c8fe794387316cc44b5c30e13f94f3dc844c736460bb",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "10-19",
@@ -5032,7 +6282,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "d4762eca6d89fef792f7c8fe794387316cc44b5c30e13f94f3dc844c736460bb"
+          "effective_weights_sha256": "d4762eca6d89fef792f7c8fe794387316cc44b5c30e13f94f3dc844c736460bb",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "20-39",
@@ -5104,7 +6383,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "d4762eca6d89fef792f7c8fe794387316cc44b5c30e13f94f3dc844c736460bb"
+          "effective_weights_sha256": "d4762eca6d89fef792f7c8fe794387316cc44b5c30e13f94f3dc844c736460bb",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "40-59",
@@ -5180,7 +6488,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "d4762eca6d89fef792f7c8fe794387316cc44b5c30e13f94f3dc844c736460bb"
+          "effective_weights_sha256": "d4762eca6d89fef792f7c8fe794387316cc44b5c30e13f94f3dc844c736460bb",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "60",
@@ -5208,7 +6545,25 @@
             "level_60_boss": 63,
             "role": "caster"
           },
-          "effective_weights_sha256": "9904979ece77c820f442b44890038d873d8210c298c92549eb0db43f983cc3bb"
+          "effective_weights_sha256": "9904979ece77c820f442b44890038d873d8210c298c92549eb0db43f983cc3bb",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 8.860133,
+              "hit_percent": 15.967
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 8.860133,
+              "hit_percent": 15.967
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -5431,7 +6786,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1"
+          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [
+            "throughput"
+          ],
+          "unbounded_attack_purposes": []
         },
         {
           "band": "10-19",
@@ -5497,7 +6886,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1"
+          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [
+            "throughput"
+          ],
+          "unbounded_attack_purposes": []
         },
         {
           "band": "20-39",
@@ -5568,7 +6991,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1"
+          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [
+            "throughput"
+          ],
+          "unbounded_attack_purposes": []
         },
         {
           "band": "40-59",
@@ -5642,7 +7099,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1"
+          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [
+            "throughput"
+          ],
+          "unbounded_attack_purposes": []
         },
         {
           "band": "60",
@@ -5673,7 +7164,32 @@
             "level_60_boss": 63,
             "role": "healer"
           },
-          "effective_weights_sha256": "c387ebe9035742b0fa2fddc7da8489c3209d606962410d7677e372990ed36078"
+          "effective_weights_sha256": "c387ebe9035742b0fa2fddc7da8489c3209d606962410d7677e372990ed36078",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 11.06,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 11.06,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 24.7,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -5988,7 +7504,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "14914c7ba2ba831528736e2f9f639c99c8ef2be224e1ade859b678b6d714c4fa"
+          "effective_weights_sha256": "14914c7ba2ba831528736e2f9f639c99c8ef2be224e1ade859b678b6d714c4fa",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            },
+            "solo": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            },
+            "survival": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 0
+            },
+            "threat": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "threat"
+          ]
         },
         {
           "band": "10-19",
@@ -6060,7 +7610,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "14914c7ba2ba831528736e2f9f639c99c8ef2be224e1ade859b678b6d714c4fa"
+          "effective_weights_sha256": "14914c7ba2ba831528736e2f9f639c99c8ef2be224e1ade859b678b6d714c4fa",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            },
+            "solo": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            },
+            "survival": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 0
+            },
+            "threat": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "threat"
+          ]
         },
         {
           "band": "20-39",
@@ -6144,7 +7728,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "14914c7ba2ba831528736e2f9f639c99c8ef2be224e1ade859b678b6d714c4fa"
+          "effective_weights_sha256": "14914c7ba2ba831528736e2f9f639c99c8ef2be224e1ade859b678b6d714c4fa",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            },
+            "solo": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            },
+            "survival": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 0
+            },
+            "threat": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "threat"
+          ]
         },
         {
           "band": "40-59",
@@ -6226,7 +7844,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "14914c7ba2ba831528736e2f9f639c99c8ef2be224e1ade859b678b6d714c4fa"
+          "effective_weights_sha256": "14914c7ba2ba831528736e2f9f639c99c8ef2be224e1ade859b678b6d714c4fa",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            },
+            "solo": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            },
+            "survival": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 0
+            },
+            "threat": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "threat"
+          ]
         },
         {
           "band": "60",
@@ -6275,7 +7927,32 @@
             "level_60_boss": 63,
             "role": "tank"
           },
-          "effective_weights_sha256": "ee67fda6a01ae86ac059267d529912f64ec6bdf35a6a27cea64172944c3056fd"
+          "effective_weights_sha256": "ee67fda6a01ae86ac059267d529912f64ec6bdf35a6a27cea64172944c3056fd",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.524349,
+              "attack_power": 0.178533,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.760902,
+              "hit_percent": 5
+            },
+            "survival": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 0
+            },
+            "threat": {
+              "strength": 0.469043,
+              "attack_power": 0.196998,
+              "ranged_attack_power": 0,
+              "crit_percent": 16.322702,
+              "hit_percent": 5
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -6527,7 +8204,36 @@
             },
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "bfd275eb3340f129cee061edcca6b3417a2307ed2f10d48dcf1a8c97c7a54ffa"
+          "effective_weights_sha256": "bfd275eb3340f129cee061edcca6b3417a2307ed2f10d48dcf1a8c97c7a54ffa",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "10-19",
@@ -6597,7 +8303,36 @@
             },
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "bfd275eb3340f129cee061edcca6b3417a2307ed2f10d48dcf1a8c97c7a54ffa"
+          "effective_weights_sha256": "bfd275eb3340f129cee061edcca6b3417a2307ed2f10d48dcf1a8c97c7a54ffa",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "20-39",
@@ -6677,7 +8412,36 @@
             },
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "bfd275eb3340f129cee061edcca6b3417a2307ed2f10d48dcf1a8c97c7a54ffa"
+          "effective_weights_sha256": "bfd275eb3340f129cee061edcca6b3417a2307ed2f10d48dcf1a8c97c7a54ffa",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "40-59",
@@ -6759,7 +8523,36 @@
             },
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "bfd275eb3340f129cee061edcca6b3417a2307ed2f10d48dcf1a8c97c7a54ffa"
+          "effective_weights_sha256": "bfd275eb3340f129cee061edcca6b3417a2307ed2f10d48dcf1a8c97c7a54ffa",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "60",
@@ -6787,7 +8580,25 @@
             "level_60_boss": 63,
             "role": "melee"
           },
-          "effective_weights_sha256": "437004f3a719ebff94da655580c4387ed7c090bd265ac3ddaa6b18375098a547"
+          "effective_weights_sha256": "437004f3a719ebff94da655580c4387ed7c090bd265ac3ddaa6b18375098a547",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.6,
+              "attack_power": 0.666667,
+              "ranged_attack_power": 0,
+              "crit_percent": 23.147787,
+              "hit_percent": 45.081067
+            },
+            "damage": {
+              "strength": 1.6,
+              "attack_power": 0.666667,
+              "ranged_attack_power": 0,
+              "crit_percent": 23.147787,
+              "hit_percent": 45.081067
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -7012,7 +8823,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1"
+          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [
+            "throughput"
+          ],
+          "unbounded_attack_purposes": []
         },
         {
           "band": "10-19",
@@ -7075,7 +8920,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1"
+          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [
+            "throughput"
+          ],
+          "unbounded_attack_purposes": []
         },
         {
           "band": "20-39",
@@ -7142,7 +9021,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1"
+          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [
+            "throughput"
+          ],
+          "unbounded_attack_purposes": []
         },
         {
           "band": "40-59",
@@ -7209,7 +9122,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1"
+          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [
+            "throughput"
+          ],
+          "unbounded_attack_purposes": []
         },
         {
           "band": "60",
@@ -7238,7 +9185,32 @@
             "level_60_boss": 63,
             "role": "healer"
           },
-          "effective_weights_sha256": "9cc9975638b30986309963a047e38e1ec5ea8a15d7db440f1a274101d33fbbd3"
+          "effective_weights_sha256": "9cc9975638b30986309963a047e38e1ec5ea8a15d7db440f1a274101d33fbbd3",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 11.433333,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 11.433333,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 16.0,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -7463,7 +9435,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1"
+          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [
+            "throughput"
+          ],
+          "unbounded_attack_purposes": []
         },
         {
           "band": "10-19",
@@ -7526,7 +9532,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1"
+          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [
+            "throughput"
+          ],
+          "unbounded_attack_purposes": []
         },
         {
           "band": "20-39",
@@ -7593,7 +9633,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1"
+          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [
+            "throughput"
+          ],
+          "unbounded_attack_purposes": []
         },
         {
           "band": "40-59",
@@ -7660,7 +9734,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1"
+          "effective_weights_sha256": "a394de0f724765e978e4b59e9490c192ddd5ee3958e3e0895daa02de07c1aac1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [
+            "throughput"
+          ],
+          "unbounded_attack_purposes": []
         },
         {
           "band": "60",
@@ -7691,7 +9799,32 @@
             "level_60_boss": 63,
             "role": "healer"
           },
-          "effective_weights_sha256": "82f9423d54b0cf7d504b0464569a1e623bdd993a0676035016527fdfe22e2a16"
+          "effective_weights_sha256": "82f9423d54b0cf7d504b0464569a1e623bdd993a0676035016527fdfe22e2a16",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 11.433333,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 11.433333,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 12.6,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -7935,7 +10068,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "467257bbcca36fb84d6a42e1601b39d3562fa6106b6f62114d5be3142d26ac5d"
+          "effective_weights_sha256": "467257bbcca36fb84d6a42e1601b39d3562fa6106b6f62114d5be3142d26ac5d",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "10-19",
@@ -8003,7 +10165,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "467257bbcca36fb84d6a42e1601b39d3562fa6106b6f62114d5be3142d26ac5d"
+          "effective_weights_sha256": "467257bbcca36fb84d6a42e1601b39d3562fa6106b6f62114d5be3142d26ac5d",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "20-39",
@@ -8077,7 +10268,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "467257bbcca36fb84d6a42e1601b39d3562fa6106b6f62114d5be3142d26ac5d"
+          "effective_weights_sha256": "467257bbcca36fb84d6a42e1601b39d3562fa6106b6f62114d5be3142d26ac5d",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "40-59",
@@ -8154,7 +10374,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "467257bbcca36fb84d6a42e1601b39d3562fa6106b6f62114d5be3142d26ac5d"
+          "effective_weights_sha256": "467257bbcca36fb84d6a42e1601b39d3562fa6106b6f62114d5be3142d26ac5d",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "60",
@@ -8178,7 +10427,25 @@
             "level_60_boss": 63,
             "role": "caster"
           },
-          "effective_weights_sha256": "a3bef48396b7b53ca89122d5a0d6f2bce088e78c37fa311335a896ee8501fefa"
+          "effective_weights_sha256": "a3bef48396b7b53ca89122d5a0d6f2bce088e78c37fa311335a896ee8501fefa",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 12.715267,
+              "hit_percent": 12.047167
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 12.715267,
+              "hit_percent": 12.047167
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -8412,7 +10679,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "24465970cc88ffe26407fa2659b0443d39000b28e1bd9045da27262dd34316e3"
+          "effective_weights_sha256": "24465970cc88ffe26407fa2659b0443d39000b28e1bd9045da27262dd34316e3",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "10-19",
@@ -8481,7 +10775,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "24465970cc88ffe26407fa2659b0443d39000b28e1bd9045da27262dd34316e3"
+          "effective_weights_sha256": "24465970cc88ffe26407fa2659b0443d39000b28e1bd9045da27262dd34316e3",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "20-39",
@@ -8560,7 +10881,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "24465970cc88ffe26407fa2659b0443d39000b28e1bd9045da27262dd34316e3"
+          "effective_weights_sha256": "24465970cc88ffe26407fa2659b0443d39000b28e1bd9045da27262dd34316e3",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "40-59",
@@ -8640,7 +10988,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "24465970cc88ffe26407fa2659b0443d39000b28e1bd9045da27262dd34316e3"
+          "effective_weights_sha256": "24465970cc88ffe26407fa2659b0443d39000b28e1bd9045da27262dd34316e3",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "60",
@@ -8666,7 +11041,25 @@
             "level_60_boss": 63,
             "role": "melee"
           },
-          "effective_weights_sha256": "a140f4dad0b7e2372bf5caf33ed2cf285d61edecf17b6d43078fcba6576801a7"
+          "effective_weights_sha256": "a140f4dad0b7e2372bf5caf33ed2cf285d61edecf17b6d43078fcba6576801a7",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.880025,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0.0,
+              "crit_percent": 23.313631,
+              "hit_percent": 20.943814
+            },
+            "damage": {
+              "strength": 0.880025,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0.0,
+              "crit_percent": 23.313631,
+              "hit_percent": 20.943814
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -8900,7 +11293,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "6022ddb298ef7814a1a9e678c225637231cb428b9c0f095fe9202e9002ea6d3d"
+          "effective_weights_sha256": "6022ddb298ef7814a1a9e678c225637231cb428b9c0f095fe9202e9002ea6d3d",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "10-19",
@@ -8968,7 +11388,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "6022ddb298ef7814a1a9e678c225637231cb428b9c0f095fe9202e9002ea6d3d"
+          "effective_weights_sha256": "6022ddb298ef7814a1a9e678c225637231cb428b9c0f095fe9202e9002ea6d3d",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "20-39",
@@ -9047,7 +11494,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "6022ddb298ef7814a1a9e678c225637231cb428b9c0f095fe9202e9002ea6d3d"
+          "effective_weights_sha256": "6022ddb298ef7814a1a9e678c225637231cb428b9c0f095fe9202e9002ea6d3d",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "40-59",
@@ -9127,7 +11601,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "6022ddb298ef7814a1a9e678c225637231cb428b9c0f095fe9202e9002ea6d3d"
+          "effective_weights_sha256": "6022ddb298ef7814a1a9e678c225637231cb428b9c0f095fe9202e9002ea6d3d",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "60",
@@ -9153,7 +11654,25 @@
             "level_60_boss": 63,
             "role": "melee"
           },
-          "effective_weights_sha256": "57d0f1894cd64c9561eaadf21fb28e31f1d9b9f32dec3f483fd454075b6c6b50"
+          "effective_weights_sha256": "57d0f1894cd64c9561eaadf21fb28e31f1d9b9f32dec3f483fd454075b6c6b50",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.880008,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0.0,
+              "crit_percent": 18.073343,
+              "hit_percent": 17.003255
+            },
+            "damage": {
+              "strength": 0.880008,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0.0,
+              "crit_percent": 18.073343,
+              "hit_percent": 17.003255
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -9387,7 +11906,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "24465970cc88ffe26407fa2659b0443d39000b28e1bd9045da27262dd34316e3"
+          "effective_weights_sha256": "24465970cc88ffe26407fa2659b0443d39000b28e1bd9045da27262dd34316e3",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "10-19",
@@ -9455,7 +12001,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "24465970cc88ffe26407fa2659b0443d39000b28e1bd9045da27262dd34316e3"
+          "effective_weights_sha256": "24465970cc88ffe26407fa2659b0443d39000b28e1bd9045da27262dd34316e3",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "20-39",
@@ -9534,7 +12107,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "24465970cc88ffe26407fa2659b0443d39000b28e1bd9045da27262dd34316e3"
+          "effective_weights_sha256": "24465970cc88ffe26407fa2659b0443d39000b28e1bd9045da27262dd34316e3",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "40-59",
@@ -9614,7 +12214,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "24465970cc88ffe26407fa2659b0443d39000b28e1bd9045da27262dd34316e3"
+          "effective_weights_sha256": "24465970cc88ffe26407fa2659b0443d39000b28e1bd9045da27262dd34316e3",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0.8,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "60",
@@ -9640,7 +12267,25 @@
             "level_60_boss": 63,
             "role": "melee"
           },
-          "effective_weights_sha256": "38cd3b0e89f830d52db5e4c1b62762af16752edfc0c2615b4c8151c627e22ba1"
+          "effective_weights_sha256": "38cd3b0e89f830d52db5e4c1b62762af16752edfc0c2615b4c8151c627e22ba1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.88,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0.0,
+              "crit_percent": 19.333917,
+              "hit_percent": 26.353877
+            },
+            "damage": {
+              "strength": 0.88,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0.0,
+              "crit_percent": 19.333917,
+              "hit_percent": 26.353877
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -9873,7 +12518,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "35ad7ccd57d93b3f331a3e951ee18fb34a0bfbc2568d47e20d02c2634eb2b196"
+          "effective_weights_sha256": "35ad7ccd57d93b3f331a3e951ee18fb34a0bfbc2568d47e20d02c2634eb2b196",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.25,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0.25,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0.25,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "10-19",
@@ -9948,7 +12622,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "35ad7ccd57d93b3f331a3e951ee18fb34a0bfbc2568d47e20d02c2634eb2b196"
+          "effective_weights_sha256": "35ad7ccd57d93b3f331a3e951ee18fb34a0bfbc2568d47e20d02c2634eb2b196",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.25,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0.25,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0.25,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "20-39",
@@ -10029,7 +12732,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "35ad7ccd57d93b3f331a3e951ee18fb34a0bfbc2568d47e20d02c2634eb2b196"
+          "effective_weights_sha256": "35ad7ccd57d93b3f331a3e951ee18fb34a0bfbc2568d47e20d02c2634eb2b196",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.25,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0.25,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0.25,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "40-59",
@@ -10113,7 +12845,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "3f52360cbe78c88ee816da831031f32338757c03ceb8ca5edce4915096620858"
+          "effective_weights_sha256": "3f52360cbe78c88ee816da831031f32338757c03ceb8ca5edce4915096620858",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.25,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0.25,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0.25,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "60",
@@ -10140,7 +12901,25 @@
             "level_60_boss": 63,
             "role": "caster"
           },
-          "effective_weights_sha256": "b82dd7b38b312422b62b324727dbfb9e0f73536ab52209a808a44c5dac7d02fd"
+          "effective_weights_sha256": "b82dd7b38b312422b62b324727dbfb9e0f73536ab52209a808a44c5dac7d02fd",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.9821,
+              "hit_percent": 15.463833
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.9821,
+              "hit_percent": 15.463833
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -10400,7 +13179,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "80d03c50e3c7287818d034870b149bb09aba2c69dff264a790fdb95cbbdcf1dd"
+          "effective_weights_sha256": "80d03c50e3c7287818d034870b149bb09aba2c69dff264a790fdb95cbbdcf1dd",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "10-19",
@@ -10478,7 +13286,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "80d03c50e3c7287818d034870b149bb09aba2c69dff264a790fdb95cbbdcf1dd"
+          "effective_weights_sha256": "80d03c50e3c7287818d034870b149bb09aba2c69dff264a790fdb95cbbdcf1dd",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "20-39",
@@ -10565,7 +13402,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "80d03c50e3c7287818d034870b149bb09aba2c69dff264a790fdb95cbbdcf1dd"
+          "effective_weights_sha256": "80d03c50e3c7287818d034870b149bb09aba2c69dff264a790fdb95cbbdcf1dd",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "40-59",
@@ -10654,7 +13520,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "80d03c50e3c7287818d034870b149bb09aba2c69dff264a790fdb95cbbdcf1dd"
+          "effective_weights_sha256": "80d03c50e3c7287818d034870b149bb09aba2c69dff264a790fdb95cbbdcf1dd",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "60",
@@ -10681,7 +13576,25 @@
             "level_60_boss": 63,
             "role": "melee"
           },
-          "effective_weights_sha256": "7d43e4aa76b3f53e2863f718ab4c5c09a03868d22cff63e8745ef3a8c762bb0b"
+          "effective_weights_sha256": "7d43e4aa76b3f53e2863f718ab4c5c09a03868d22cff63e8745ef3a8c762bb0b",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.6,
+              "attack_power": 0.72728,
+              "ranged_attack_power": 0,
+              "crit_percent": 35.91616,
+              "hit_percent": 61.783467
+            },
+            "damage": {
+              "strength": 1.6,
+              "attack_power": 0.72728,
+              "ranged_attack_power": 0,
+              "crit_percent": 35.91616,
+              "hit_percent": 61.783467
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -10901,7 +13814,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "ff0ddca9f48bc736d226933906fcd6cb52bf48ba9c087f335ff934204f0eeac6"
+          "effective_weights_sha256": "ff0ddca9f48bc736d226933906fcd6cb52bf48ba9c087f335ff934204f0eeac6",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [
+            "throughput"
+          ],
+          "unbounded_attack_purposes": []
         },
         {
           "band": "10-19",
@@ -10969,7 +13916,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "ff0ddca9f48bc736d226933906fcd6cb52bf48ba9c087f335ff934204f0eeac6"
+          "effective_weights_sha256": "ff0ddca9f48bc736d226933906fcd6cb52bf48ba9c087f335ff934204f0eeac6",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [
+            "throughput"
+          ],
+          "unbounded_attack_purposes": []
         },
         {
           "band": "20-39",
@@ -11043,7 +14024,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "ff0ddca9f48bc736d226933906fcd6cb52bf48ba9c087f335ff934204f0eeac6"
+          "effective_weights_sha256": "ff0ddca9f48bc736d226933906fcd6cb52bf48ba9c087f335ff934204f0eeac6",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [
+            "throughput"
+          ],
+          "unbounded_attack_purposes": []
         },
         {
           "band": "40-59",
@@ -11120,7 +14135,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "ff0ddca9f48bc736d226933906fcd6cb52bf48ba9c087f335ff934204f0eeac6"
+          "effective_weights_sha256": "ff0ddca9f48bc736d226933906fcd6cb52bf48ba9c087f335ff934204f0eeac6",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 5.0,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [
+            "throughput"
+          ],
+          "unbounded_attack_purposes": []
         },
         {
           "band": "60",
@@ -11151,7 +14200,32 @@
             "level_60_boss": 63,
             "role": "healer"
           },
-          "effective_weights_sha256": "3656feda5011ee3bc6a40f9a7fbd37592b9d5061be3ab351e79b08f0b60cdf6f"
+          "effective_weights_sha256": "3656feda5011ee3bc6a40f9a7fbd37592b9d5061be3ab351e79b08f0b60cdf6f",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 9.420833,
+              "hit_percent": 0
+            },
+            "sustained": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 9.420833,
+              "hit_percent": 0
+            },
+            "throughput": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 11.1,
+              "hit_percent": 0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -11395,7 +14469,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6"
+          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "10-19",
@@ -11465,7 +14568,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6"
+          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "20-39",
@@ -11540,7 +14672,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6"
+          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "40-59",
@@ -11619,7 +14780,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6"
+          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "60",
@@ -11644,7 +14834,25 @@
             "level_60_boss": 63,
             "role": "caster"
           },
-          "effective_weights_sha256": "8e2e38777a1060397bd2678c0030a94ae490e4fb033f2c0eff900da74011b8c6"
+          "effective_weights_sha256": "8e2e38777a1060397bd2678c0030a94ae490e4fb033f2c0eff900da74011b8c6",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 9.150867,
+              "hit_percent": 6.078833
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 9.150867,
+              "hit_percent": 6.078833
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -11871,7 +15079,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6"
+          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "10-19",
@@ -11941,7 +15178,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6"
+          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "20-39",
@@ -12016,7 +15282,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6"
+          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "40-59",
@@ -12095,7 +15390,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6"
+          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "60",
@@ -12120,7 +15444,25 @@
             "level_60_boss": 63,
             "role": "caster"
           },
-          "effective_weights_sha256": "03c74ee3a29e2fc8f32d935027a0c6613cdd1b82b6bff3065bb4110eea4f0221"
+          "effective_weights_sha256": "03c74ee3a29e2fc8f32d935027a0c6613cdd1b82b6bff3065bb4110eea4f0221",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.2107,
+              "hit_percent": 13.212833
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.2107,
+              "hit_percent": 13.212833
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -12348,7 +15690,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "a53d920ca2c59a459f5fa2fae3c7e472c595ab239106970396469c8cd4f69757"
+          "effective_weights_sha256": "a53d920ca2c59a459f5fa2fae3c7e472c595ab239106970396469c8cd4f69757",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "10-19",
@@ -12418,7 +15789,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "a53d920ca2c59a459f5fa2fae3c7e472c595ab239106970396469c8cd4f69757"
+          "effective_weights_sha256": "a53d920ca2c59a459f5fa2fae3c7e472c595ab239106970396469c8cd4f69757",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "20-39",
@@ -12493,7 +15893,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "a53d920ca2c59a459f5fa2fae3c7e472c595ab239106970396469c8cd4f69757"
+          "effective_weights_sha256": "a53d920ca2c59a459f5fa2fae3c7e472c595ab239106970396469c8cd4f69757",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "40-59",
@@ -12572,7 +16001,36 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "e903fd20dfc12e554cc6e2255e754a5dc4c2d00ed1a4183a1b2e53fe64bdcbfb"
+          "effective_weights_sha256": "e903fd20dfc12e554cc6e2255e754a5dc4c2d00ed1a4183a1b2e53fe64bdcbfb",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [
+            "damage"
+          ],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "60",
@@ -12599,7 +16057,32 @@
             "level_60_boss": 63,
             "role": "caster"
           },
-          "effective_weights_sha256": "eca103c808c8f218baf2508a95802e333b23c1e080337aa7e216919fbe185b64"
+          "effective_weights_sha256": "eca103c808c8f218baf2508a95802e333b23c1e080337aa7e216919fbe185b64",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 8.7262,
+              "hit_percent": 12.117333
+            },
+            "damage": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 8.7262,
+              "hit_percent": 12.117333
+            },
+            "short_fight": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 8.7262,
+              "hit_percent": 12.117333
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -12843,7 +16326,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "913bac585f8436c1c0897029a890c4d759866e0344a02b6642d37dc8f212bb3b"
+          "effective_weights_sha256": "913bac585f8436c1c0897029a890c4d759866e0344a02b6642d37dc8f212bb3b",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "10-19",
@@ -12908,7 +16418,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "004735a843c540e7b1025e5f9fe9c8171618d295cdd72134d4529887556d4a63"
+          "effective_weights_sha256": "004735a843c540e7b1025e5f9fe9c8171618d295cdd72134d4529887556d4a63",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "20-39",
@@ -12983,7 +16520,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "8651d3d109caf4f5d3a3750c0032d2d5aaacbcd0b130cdec10711ea7f3747de5"
+          "effective_weights_sha256": "8651d3d109caf4f5d3a3750c0032d2d5aaacbcd0b130cdec10711ea7f3747de5",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "40-59",
@@ -13061,7 +16625,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "1a7431c4e3e2192321f55461f14a45b77a6e74799455fddb07a4ccd8d86830e5"
+          "effective_weights_sha256": "1a7431c4e3e2192321f55461f14a45b77a6e74799455fddb07a4ccd8d86830e5",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "60",
@@ -13085,7 +16676,25 @@
             "level_60_boss": 63,
             "role": "melee"
           },
-          "effective_weights_sha256": "1901458fed01f95954d39dc294b1e1812e41a8ee6ebddbee069ad93c0f361457"
+          "effective_weights_sha256": "1901458fed01f95954d39dc294b1e1812e41a8ee6ebddbee069ad93c0f361457",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.9,
+              "attack_power": 0.95,
+              "ranged_attack_power": 0,
+              "crit_percent": 29.72284,
+              "hit_percent": 39.964917
+            },
+            "damage": {
+              "strength": 1.9,
+              "attack_power": 0.95,
+              "ranged_attack_power": 0,
+              "crit_percent": 29.72284,
+              "hit_percent": 39.964917
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -13314,7 +16923,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "460256036960bdb8b288548a1b08c5580c1c67c71c97cf40c9c130ce8578ccd1"
+          "effective_weights_sha256": "460256036960bdb8b288548a1b08c5580c1c67c71c97cf40c9c130ce8578ccd1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "10-19",
@@ -13377,7 +17013,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "460256036960bdb8b288548a1b08c5580c1c67c71c97cf40c9c130ce8578ccd1"
+          "effective_weights_sha256": "460256036960bdb8b288548a1b08c5580c1c67c71c97cf40c9c130ce8578ccd1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "20-39",
@@ -13452,7 +17115,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "460256036960bdb8b288548a1b08c5580c1c67c71c97cf40c9c130ce8578ccd1"
+          "effective_weights_sha256": "460256036960bdb8b288548a1b08c5580c1c67c71c97cf40c9c130ce8578ccd1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "40-59",
@@ -13529,7 +17219,34 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "460256036960bdb8b288548a1b08c5580c1c67c71c97cf40c9c130ce8578ccd1"
+          "effective_weights_sha256": "460256036960bdb8b288548a1b08c5580c1c67c71c97cf40c9c130ce8578ccd1",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "solo": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            },
+            "damage": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 7.0,
+              "hit_percent": 10.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "damage"
+          ]
         },
         {
           "band": "60",
@@ -13554,7 +17271,25 @@
             "level_60_boss": 63,
             "role": "melee"
           },
-          "effective_weights_sha256": "703792957cb9a1ec73126db211449ace017aeb60ca66c6cfe18c3710ae8dced6"
+          "effective_weights_sha256": "703792957cb9a1ec73126db211449ace017aeb60ca66c6cfe18c3710ae8dced6",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 28.496533,
+              "hit_percent": 33.303733
+            },
+            "damage": {
+              "strength": 1.6,
+              "attack_power": 0.8,
+              "ranged_attack_power": 0,
+              "crit_percent": 28.496533,
+              "hit_percent": 33.303733
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {
@@ -13843,7 +17578,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "6a2fce2ea07cb7a1faaf33a2168812f19e7d14f086d58711c140a967e10fa396"
+          "effective_weights_sha256": "6a2fce2ea07cb7a1faaf33a2168812f19e7d14f086d58711c140a967e10fa396",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            },
+            "solo": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            },
+            "survival": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 0
+            },
+            "threat": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "threat"
+          ]
         },
         {
           "band": "10-19",
@@ -13909,7 +17678,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "6a2fce2ea07cb7a1faaf33a2168812f19e7d14f086d58711c140a967e10fa396"
+          "effective_weights_sha256": "6a2fce2ea07cb7a1faaf33a2168812f19e7d14f086d58711c140a967e10fa396",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            },
+            "solo": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            },
+            "survival": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 0
+            },
+            "threat": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "threat"
+          ]
         },
         {
           "band": "20-39",
@@ -13987,7 +17790,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "6a2fce2ea07cb7a1faaf33a2168812f19e7d14f086d58711c140a967e10fa396"
+          "effective_weights_sha256": "6a2fce2ea07cb7a1faaf33a2168812f19e7d14f086d58711c140a967e10fa396",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            },
+            "solo": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            },
+            "survival": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 0
+            },
+            "threat": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "threat"
+          ]
         },
         {
           "band": "40-59",
@@ -14065,7 +17902,41 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "6a2fce2ea07cb7a1faaf33a2168812f19e7d14f086d58711c140a967e10fa396"
+          "effective_weights_sha256": "6a2fce2ea07cb7a1faaf33a2168812f19e7d14f086d58711c140a967e10fa396",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            },
+            "solo": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            },
+            "survival": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 0
+            },
+            "threat": {
+              "strength": 0.8,
+              "attack_power": 0.3,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 5.0
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": [
+            "threat"
+          ]
         },
         {
           "band": "60",
@@ -14110,7 +17981,32 @@
             "level_60_boss": 63,
             "role": "tank"
           },
-          "effective_weights_sha256": "fecfadcc4e8d0b4405dbc91200c7df16cd4b6a373005b7d24fc0f2a11fc53e08"
+          "effective_weights_sha256": "fecfadcc4e8d0b4405dbc91200c7df16cd4b6a373005b7d24fc0f2a11fc53e08",
+          "attack_coefficients": {
+            "reference": {
+              "strength": 0.539556,
+              "attack_power": 0.199672,
+              "ranged_attack_power": 0,
+              "crit_percent": 6.962021,
+              "hit_percent": 5
+            },
+            "survival": {
+              "strength": 0,
+              "attack_power": 0,
+              "ranged_attack_power": 0,
+              "crit_percent": 0,
+              "hit_percent": 0
+            },
+            "threat": {
+              "strength": 0.972763,
+              "attack_power": 0.428016,
+              "ranged_attack_power": 0,
+              "crit_percent": 9.922179,
+              "hit_percent": 5
+            }
+          },
+          "intellect_crit_purposes": [],
+          "unbounded_attack_purposes": []
         }
       ],
       "comparison": {

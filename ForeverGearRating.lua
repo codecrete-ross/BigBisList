@@ -1013,6 +1013,8 @@ local function purposeScenario(scenario, purpose)
     projected.unpriced_crit = purpose.unpriced_crit
     projected.spell_crit_from_intellect = purpose.spell_crit_from_intellect
     projected.crit_sensitivity = purpose.crit_sensitivity
+    projected.intellect_crit = purpose.intellect_crit
+    projected.unbounded_attack_tradeoffs = purpose.unbounded_attack_tradeoffs
     if purpose.agility_conversion then projected.agility_conversion = purpose.agility_conversion end
     return projected
 end
@@ -1325,18 +1327,64 @@ local function traceComparison(context, result, before, after, item, reference)
     result.comparisonTrace = {context = context, before = before, after = after, reference = reference, hasEffects = involved}
 end
 
+local comparisonScore, comparisonLoadouts
+local attackGroups = {
+    strength = "melee_power", attack_power = "melee_power", ranged_attack_power = "ranged_power",
+    crit_percent = "crit", physical_crit_percent = "crit", melee_crit_percent = "crit",
+    ranged_crit_percent = "crit", spell_crit_percent = "crit",
+    hit_percent = "hit", physical_hit_percent = "hit", melee_hit_percent = "hit",
+    ranged_hit_percent = "hit", spell_hit_percent = "hit",
+}
+
+local function unboundedAttackTradeoff(result, changes, weights, scenario)
+    if result.conditional or not result.delta or result.delta == 0 then return end
+    local trace = result.comparisonTrace
+    local active = trace.active or trace.context.activeBuild
+    local positive, negative, attack = false, false, false
+    for stat, amount in pairs(changes) do
+        local relevant = attackGroups[stat] or stat == "agility" and scenario.agility_conversion
+            or stat == "intellect" and scenario.intellect_crit
+        if relevant or (weights[stat] or 0) ~= 0 or active and (stat == "intellect" or stat == "spirit") then
+            positive, negative = positive or amount > 0, negative or amount < 0
+            attack = attack or relevant and amount ~= 0
+        end
+    end
+    if not attack or not (positive and negative or trace.hasEffects or result.estimatedEffects) then return end
+
+    local points = result.contributions
+    if not points then
+        local before, after = comparisonLoadouts(trace)
+        local score = comparisonScore(trace)
+        local _, _, _, _, oldPoints = score(before, true)
+        local _, _, _, _, newPoints = score(after, true)
+        points = addon.ForeverScoring:StatDifferences(oldPoints, newPoints)
+    end
+    local groupPoints = {}
+    for stat, pointsForStat in pairs(points) do
+        local group = attackGroups[stat]
+        if group then groupPoints[group] = (groupPoints[group] or 0) + pointsForStat end
+    end
+    for _, pointsForGroup in pairs(groupPoints) do
+        local remaining = result.delta - pointsForGroup
+        if math.abs(remaining) > 0.000001 and math.abs(pointsForGroup) > 0.000001 and remaining * pointsForGroup < 0 then
+            return true
+        end
+    end
+end
+
 local function qualifyAttackStats(result)
     local trace = result and result.comparisonTrace
     if not trace then return end
-    local scenario = trace.context.referenceScenario
+    local scenario = trace.active and trace.active.scenario or trace.context.referenceScenario
     local crit = scenario.unpriced_crit and scenario.crit_shares
-    local weights, level = trace.context.weights, trace.context.level
+    local weights, level = trace.active and trace.active.weights or trace.context.weights, trace.context.level
     local ranged = scenario.unpriced_ranged_hit and (weights.hit_percent or 0) > 0
     local agility, shares = scenario.agility_conversion, scenario.crit_shares
     local hybrid = agility and shares.physical and shares.spell
     local calibratedAgility = agility and level == 60 and scenario.reference_ranks and weights.agility
     local sensitivity = scenario.crit_sensitivity
-    if not crit and not ranged and not hybrid and not calibratedAgility and not sensitivity then return end
+    local unbounded = scenario.unbounded_attack_tradeoffs
+    if not crit and not ranged and not hybrid and not calibratedAgility and not sensitivity and not unbounded then return end
     local changes = {}
     local function accumulate(gear, other, sign)
         for slot, instance in pairs(gear) do
@@ -1390,6 +1438,9 @@ local function qualifyAttackStats(result)
         if couldReverse(agilityChange * (calibratedAgility - converted)) then
             result.attackUncertainty = "Agility weighting varies"
         end
+    end
+    if not result.attackUncertainty and unbounded and unboundedAttackTradeoff(result, changes, weights, scenario) then
+        result.attackUncertainty = "Leveling stat weights uncertain"
     end
     if result.attackUncertainty then result.conditional = true end
 end
@@ -1507,7 +1558,7 @@ local function setRoleChange(context, result, previous, retained, proposed)
     result.roleDisplaced = math.max(0, before - roleScore(context, retained))
 end
 
-local function comparisonScore(trace, scenario)
+comparisonScore = function(trace, scenario)
     local context, active, scorer = trace.context, trace.active or trace.context.activeBuild, addon.ForeverScoring
     local weights = trace.active and trace.active.weights or rating:ReferenceWeights(context)
     return function(gear, breakdown, evidence)
@@ -1517,7 +1568,7 @@ local function comparisonScore(trace, scenario)
     end
 end
 
-local function comparisonLoadouts(trace)
+comparisonLoadouts = function(trace)
     local scorer = addon.ForeverScoring
     local before = trace.scoredBefore or scoringLoadout(scorer, trace.before)
     local after = trace.scoredAfter or scoringLoadout(scorer, trace.after)
@@ -1624,29 +1675,60 @@ local HIT_CAPS = {
     spell_hit_percent = "spell Hit", offhand_hit_percent = "dual-wield Hit", expertise = "Expertise",
 }
 
-local function cappedStat(raw, points, before, after, delta)
-    local partial
+local function hitCapNotes(raw, before, after)
+    local notes = {}
     for _, channel in ipairs({"ranged_hit_percent", "melee_hit_percent", "spell_hit_percent", "offhand_hit_percent",
-        "hit_percent", "expertise"}) do
+        "hit_percent"}) do
         local old, new = before[channel], after[channel]
-        local change = (raw[channel] or 0) + (channel ~= "expertise" and channel ~= "hit_percent" and (raw.hit_percent or 0) or 0)
+        local change = (raw[channel] or 0) + (channel ~= "hit_percent" and (raw.hit_percent or 0) or 0)
         if channel == "ranged_hit_percent" or channel == "melee_hit_percent" or channel == "offhand_hit_percent" then
             change = change + (raw.physical_hit_percent or 0)
         end
         if channel == "offhand_hit_percent" then change = change + (raw.melee_hit_percent or 0) end
-        local scored = channel == "expertise" and "expertise" or "hit_percent"
-        if old and new and change * delta < -0.000001 then
-            if math.abs(points[scored] or 0) < 0.000001 and old.minimum >= old.cap - 0.000001
-                and new.minimum >= new.cap - 0.000001 then
-                return "Both reach the " .. HIT_CAPS[channel] .. " cap"
-            end
-            local losing = delta > 0 and old or new
-            if not partial and losing.maximum > losing.cap + 0.000001 then
-                partial = "Some " .. HIT_CAPS[channel] .. " is above the cap"
+        if old and new and (math.abs(change) > 0.000001 or math.abs(old.minimum - new.minimum) > 0.000001
+            or math.abs(old.maximum - new.maximum) > 0.000001) then
+            local label = HIT_CAPS[channel] .. " cap"
+            local oldCapped = old.minimum >= old.cap - 0.000001
+            local newCapped = new.minimum >= new.cap - 0.000001
+            if oldCapped and newCapped then
+                notes[#notes + 1] = "Both reach the " .. label
+            elseif oldCapped then
+                notes[#notes + 1] = "The baseline reaches the " .. label
+            elseif newCapped then
+                notes[#notes + 1] = "This swap reaches the " .. label
+            elseif old.maximum > old.cap + 0.000001 or new.maximum > new.cap + 0.000001 then
+                notes[#notes + 1] = "Some " .. HIT_CAPS[channel] .. " is above the cap"
             end
         end
     end
-    return partial
+    return notes
+end
+
+local function expertiseCap(raw, points, before, after, delta)
+    local old, new = before.expertise, after.expertise
+    if not (old and new and (raw.expertise or 0) * delta < -0.000001) then return end
+    if math.abs(points.expertise or 0) < 0.000001 and old.minimum >= old.cap - 0.000001
+        and new.minimum >= new.cap - 0.000001 then return "Both reach the Expertise cap" end
+    local losing = delta > 0 and old or new
+    if losing.maximum > losing.cap + 0.000001 then return "Some Expertise is above the cap" end
+end
+
+local function derivedChanges(before, after)
+    local changes, seen = {}, {}
+    local function add(key, entry)
+        if seen[key] then return end
+        seen[key] = true
+        local old, new = before[key], after[key]
+        local amount = (new and new.amount or 0) - (old and old.amount or 0)
+        local points = (new and new.points or 0) - (old and old.points or 0)
+        if math.abs(amount) > 0.000001 or math.abs(points) > 0.000001 then
+            changes[#changes + 1] = {source = entry.source, target = entry.target, stat = entry.stat,
+                amount = amount, points = points}
+        end
+    end
+    for key, entry in pairs(before) do add(key, entry) end
+    for key, entry in pairs(after) do add(key, entry) end
+    return changes
 end
 
 local function changedSets(before, after)
@@ -1750,7 +1832,7 @@ function rating:GetSwapExplanation(swap, readyOnly)
     if trace.explanation ~= nil or readyOnly then return trace.explanation or nil end
     local before, after = comparisonLoadouts(trace)
     local scoreGear = comparisonScore(trace)
-    local oldEvidence, newEvidence = {sets = {}, caps = {}}, {sets = {}, caps = {}}
+    local oldEvidence, newEvidence = {sets = {}, caps = {}, derived = {}}, {sets = {}, caps = {}, derived = {}}
     local oldScore, _, oldApplied, _, oldPoints = scoreGear(before, true, oldEvidence)
     local newScore, _, newApplied, _, newPoints = scoreGear(after, true, newEvidence)
     if math.abs(newScore - oldScore - result.delta) > 0.000001 then
@@ -1787,9 +1869,11 @@ function rating:GetSwapExplanation(swap, readyOnly)
         and decides(scoreGear(afterWithout or after) - scoreGear(beforeWithout or before)) then
         mechanic = {kind = "effect", changes = effects}
     end
+    local caps = hitCapNotes(raw, oldEvidence.caps, newEvidence.caps)
+    local expertise = expertiseCap(raw, points, oldEvidence.caps, newEvidence.caps, result.delta)
+    if expertise then caps[#caps + 1] = expertise end
     trace.explanation = {raw = raw, before = oldStats, after = newStats, points = points, mechanic = mechanic,
-        sets = sets, unknown = unknown,
-        cap = cappedStat(raw, points, oldEvidence.caps, newEvidence.caps, result.delta)}
+        sets = sets, unknown = unknown, caps = caps, cap = caps[1], derived = derivedChanges(oldEvidence.derived, newEvidence.derived)}
     return trace.explanation
 end
 
@@ -1981,13 +2065,13 @@ function rating:GetReviewedGuideEffect(context, item)
     end
 end
 
-function rating:ReferenceAgilityCrit(context)
+function rating:ReferenceCritRates(context)
     local scenario = context.isolatedScenario or context.referenceScenario
     local conversion = scenario and scenario.agility_conversion
-    if conversion and (context.weights.crit_percent or 0) ~= 0 and (scenario.crit_shares.physical or 0) ~= 0 then
-        return conversion.crit[context.level]
-    end
-    return 0
+    if not scenario or (context.weights.crit_percent or 0) == 0 then return "" end
+    local agility = conversion and (scenario.crit_shares.physical or 0) ~= 0 and conversion.crit[context.level] or 0
+    local intellect = scenario.intellect_crit and scenario.intellect_crit[context.level] or 0
+    return agility .. "/" .. intellect
 end
 
 local function resultFor(context, item, status, slot)
@@ -1999,7 +2083,7 @@ local function resultFor(context, item, status, slot)
         catalog.scoreBands = catalog.scoreBands or {}
         local form = context.feralPolicy.form_level
         local key = table.concat({context.class, context.spec, context.phase, context.race or "", tostring(context.weights),
-            tostring(form and context.level >= form), rating:ReferenceAgilityCrit(context)}, "/")
+            tostring(form and context.level >= form), rating:ReferenceCritRates(context)}, "/")
         cache = catalog.scoreBands[key]
         if not cache then
             catalog.scoreBandOrder = catalog.scoreBandOrder or {}

@@ -86,6 +86,13 @@ def purpose_models(name: str, mode: str, bands: list, review: dict) -> list[dict
         if dungeon:
             result[-1]["enemy_level_delta"] = 2
             result[-1]["expertise_curve"] = [[6, 1]]
+        if mode == "leveling" and kind in {"damage", "threat"}:
+            result[-1]["unbounded_attack_tradeoffs"] = True
+        if mode == "leveling" and kind in {"damage", "throughput"} and review["crit_shares"].get("spell", 0) > 0:
+            # These projections remove the mana slope. The class table now
+            # supplies the separate combat benefit without double counting.
+            if all(values.get("intellect", 0) == 0 and values.get("crit_percent", 0) > 0 for _, _, values in weights):
+                result[-1]["intellect_crit"] = attribute_review()["classes"][name.split("/")[0]]["spell_crit_per_intellect"]
         if kind == "threat":
             result[-1]["shield_block"] = False
             result[-1]["agility_conversion"] = agility_conversion(name)
