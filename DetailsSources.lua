@@ -370,6 +370,15 @@ function UI:QuestStateChanged()
     self.questLogSignature = table.concat(entries, "/")
     local changed = before ~= nil and before ~= self.questLogSignature
     self.changedGuideQuests = {}
+    if changed then
+        local prior = {}
+        for id in before:gmatch("%d+") do prior[tonumber(id)] = true end
+        for _, id in ipairs(entries) do
+            if not prior[id] then self.changedGuideQuests[id] = true end
+            prior[id] = nil
+        end
+        for id in pairs(prior) do self.changedGuideQuests[id] = true end
+    end
     for questId, previous in pairs(self.watchedQuests or {}) do
         local state, turnIn = readQuestState(questId)
         local current = state .. "/" .. tostring(turnIn)

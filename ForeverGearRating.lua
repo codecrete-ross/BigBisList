@@ -808,6 +808,27 @@ function rating:InvalidateItem(id, keepNative)
     if addon.ForeverScoring then addon.ForeverScoring:Invalidate() end
 end
 
+function rating:SetCatalogObservation(catalog, key, item)
+    local previous = catalog.observed[key]
+    catalog.observed[key] = item
+    if not BigBiSListData.guide_index then
+        self.guideData, self.levelingSummaryData = nil, nil
+        return
+    end
+    local revision = (catalog.observedVersion or 0) + 1
+    catalog.observedVersion = revision
+    catalog.changedSlots = catalog.changedSlots or {}
+    local function mark(facts)
+        if not facts or not facts.slot then return end
+        catalog.changedSlots[facts.slot] = revision
+        if facts.slot == "One Hand" then
+            catalog.changedSlots["Main Hand"], catalog.changedSlots["Off Hand"] = revision, revision
+        end
+    end
+    mark(previous)
+    mark(item)
+end
+
 local function resolveLink(self, context, entry)
     if not entry or not entry.item_id then return nil end
     local id, link = entry.item_id, entry.item_link
@@ -855,26 +876,26 @@ local function resolveLink(self, context, entry)
                     and sameValues(facts.classes, observed.classes) and sameValues(facts.races, observed.races) then
                     return facts
                 end
-                context.catalog.observed[key] = observed
-                if BigBiSListData.guide_index then
-                    context.catalog.observedVersion = (context.catalog.observedVersion or 0) + 1
-                    context.catalog.changedSlots = context.catalog.changedSlots or {}
-                    context.catalog.changedSlots[observed.slot] = true
-                    if observed.slot == "One Hand" then
-                        context.catalog.changedSlots["Main Hand"], context.catalog.changedSlots["Off Hand"] = true, true
-                    end
-                else
-                    self.guideData, self.levelingSummaryData = nil, nil
-                end
+                self:SetCatalogObservation(context.catalog, key, observed)
                 self.contexts, self.inventory = nil, nil
-                if not self.observedRefresh and addon.UI and addon.UI.IsWindowRequested and addon.UI:IsWindowRequested()
-                    and C_Timer and C_Timer.After then
-                    self.observedRefresh = true
-                    C_Timer.After(0, function()
-                        self.observedRefresh = nil
-                        addon:RefreshUI("query", "item stats available")
-                        if addon.ScheduleItemTooltipRefresh then addon:ScheduleItemTooltipRefresh() end
-                    end)
+                local ui = addon.UI
+                local handled = ui and ui.MarkGuideFactsChanged and ui:MarkGuideFactsChanged(id, key)
+                if ui and ui.IsWindowRequested and ui:IsWindowRequested() and C_Timer and C_Timer.After then
+                    if not handled then self.observedViewDirty = true end
+                    if not self.observedRefresh then
+                        self.observedRefresh = true
+                        C_Timer.After(0, function()
+                            self.observedRefresh = nil
+                            if self.observedViewDirty then
+                                self.observedViewDirty = nil
+                                local guide = ui.activePackedGuide
+                                if not (guide and guide.matches and guide.matches()) then
+                                    addon:RefreshUI("query", "item stats available")
+                                end
+                            end
+                            if addon.ScheduleItemTooltipRefresh then addon:ScheduleItemTooltipRefresh() end
+                        end)
+                    end
                 end
             end
             facts = context.catalog.observed[key]

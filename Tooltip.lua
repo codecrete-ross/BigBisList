@@ -610,14 +610,14 @@ end
 
 prepareItemTooltip = function(self, tooltip, itemId, itemLink, owner, info, settings, tooltipData, deadline)
     local showExpanded = self.isForever and settings.compact == false or (settings.showAllOnAlt and IsAltKeyDown and IsAltKeyDown())
-    if self.UI and self.UI.ownershipUpdating then
+    local row = owner and (owner.detailData or owner.gearData)
+    if self.UI and self.UI.ownershipUpdating or row and row.item_id == itemId and row.guideFreshness and row.guideFreshness.stale then
         return {updating = true, matches = {}, selection = {}, rawCount = 0, maxRows = 0, expanded = not not showExpanded}
     end
     local offer, mark
     if self.AcquisitionHighlights then offer, mark = self.AcquisitionHighlights:GetTooltipOffer(owner, itemId, itemLink) end
     local live, statBlock
     local comparisonContext = comparisonTooltipContext(tooltip)
-    local row = owner and (owner.detailData or owner.gearData)
     local rowVerdict = row and row.item_id == itemId and (row.targetVerdict or row.stat_swap or row.gearSwap)
     if self.ForeverGearRating and itemLink and self.UI and self.UI.GetOwnedSnapshot and not comparisonContext and not rowVerdict then
         live = self:GetTooltipPlayerContext()

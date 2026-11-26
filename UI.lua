@@ -1767,12 +1767,13 @@ function UI:BuildAccessState()
     }
 end
 
-function UI:ValidatePreparedPageDependencies(page, checkpoint)
+function UI:ValidatePreparedPageDependencies(page, checkpoint, options)
     if page.progression ~= self:GetProgressionCacheKey() then return false end
     if type(page.quests) ~= "table" or type(page.recipes) ~= "table" or type(page.standings) ~= "table" then return false end
     for id, previous in pairs(page.quests or {}) do
         if type(id) ~= "number" or type(previous) ~= "string" then return false end
         if checkpoint then checkpoint() end
+        if options and not options.current() then return false end
         local state, ready = self:GetAcquisitionQuestState(id)
         if state .. "/" .. tostring(ready) ~= previous then return false end
     end
@@ -1791,7 +1792,7 @@ function UI:ValidatePreparedPageDependencies(page, checkpoint)
         if checkpoint then checkpoint() end
         if (getFactionStandingRank(name, access) or false) ~= standing then return false end
     end
-    return BigBiSList.ForeverGearRating:ValidateSavedNative(page, checkpoint)
+    return BigBiSList.ForeverGearRating:ValidateSavedNative(page, checkpoint, options)
 end
 
 function UI:GuideAccessChanged(event)
@@ -4496,21 +4497,25 @@ function UI:CompleteItemPresentation(itemId, pending, sequence, itemObject, reco
     local rating, owned = BigBiSList.ForeverGearRating, UI.currentOwned
     local unrelatedToGear = rating and owned and UI:GetViewKey() == "myGear"
         and (not owned[itemId] or not rating:IsPotentialGear(itemId, loadedLink))
-    local statsChanged = completed and completed.statRating and UI:CheckItemStats(itemId, loadedLink)
-    if statsChanged and rating and not unrelatedToGear then
-        rating:InvalidateItem(itemId, true)
-    end
+    local statsChanged, observed
+    if completed.statRating then statsChanged, observed = self:CheckItemStats(itemId, loadedLink) end
+    if statsChanged and not unrelatedToGear then self:PublishItemStatChanges(itemId, statsChanged, "gear-stats", observed) end
     if completed and completed.ownedMetadata then
         UI.ownedItemMetadataResolved = UI.ownedItemMetadataResolved or {}
         UI.ownedItemMetadataResolved[itemId] = true
         if not unrelatedToGear then
-            UI:Invalidate("ownership", "owned-item-info")
-            UI:ScheduleRefresh(nil, "owned-item-info")
-        end
-    elseif statsChanged and not unrelatedToGear then
-        if not (UI.RefreshPackedRows and UI:RefreshPackedRows(itemId)) then
-            UI:Invalidate("query", "gear-stats")
-            UI:ScheduleRefresh(nil, "gear-stats")
+            local query = self.activePackedGuide
+            if query and query.matches and query.matches() then
+                local entry = owned and owned.inventoryItems and owned.inventoryItems[itemId]
+                if entry then
+                    entry.name, entry.item_link = entry.name or loadedName, entry.item_link or loadedLink
+                    entry.equip_location = entry.equip_location or getItemEquipLocation(itemId)
+                end
+                self:QueueOwnershipCheck("owned-item-info")
+            else
+                UI:Invalidate("ownership", "owned-item-info")
+                UI:ScheduleRefresh(nil, "owned-item-info")
+            end
         end
     end
     if completed and (statsChanged or metadataChanged or completed.ownedMetadata) and BigBiSList.isForever
@@ -4519,6 +4524,46 @@ function UI:CompleteItemPresentation(itemId, pending, sequence, itemObject, reco
     end
     if (statsChanged or metadataChanged or completed.ownedMetadata) and BigBiSList.AcquisitionHighlights then
         BigBiSList.AcquisitionHighlights:InvalidateStorage()
+    end
+end
+
+local function itemFactsKey(value)
+    if type(value) ~= "table" then return tostring(value) end
+    local keys, parts = {}, {}
+    for key in pairs(value) do keys[#keys + 1] = key end
+    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+    for _, key in ipairs(keys) do parts[#parts + 1] = tostring(key) .. "=" .. itemFactsKey(value[key]) end
+    return "{" .. table.concat(parts, "\031") .. "}"
+end
+
+function UI:RememberItemStatFacts(itemId, observations)
+    self.statFactSignatures = self.statFactSignatures or {}
+    local previous, changed = self.statFactSignatures[itemId] or {}, {}
+    self.statFactSignatures[itemId] = previous
+    for key, value in pairs(observations) do
+        local signature = itemFactsKey(value)
+        if previous[key] ~= signature then previous[key], changed[key] = signature, true end
+    end
+    return next(changed) and changed or nil
+end
+
+function UI:PublishItemStatChanges(itemId, exactKeys, reason, observed)
+    local rating = BigBiSList.ForeverGearRating
+    if rating then
+        local catalog = rating.catalog
+        if catalog and observed then
+            for key in pairs(exactKeys) do
+                local prior, fresh = catalog.observed[key], observed[key]
+                if prior and type(fresh) == "table" and itemFactsKey(prior.nativeFacts) ~= itemFactsKey(fresh) then
+                    rating:SetCatalogObservation(catalog, key, nil)
+                end
+            end
+        end
+        rating:InvalidateItem(itemId, true)
+    end
+    if not (self.RefreshPackedRows and self:RefreshPackedRows(itemId, nil, exactKeys)) then
+        self:Invalidate("query", reason)
+        self:ScheduleRefresh(nil, reason)
     end
 end
 
@@ -4533,13 +4578,14 @@ function UI:FailItemPresentation(itemId, pending, failure)
         local state = self.statLoadStates[itemId] or {attempts = 0}
         self.statLoadStates[itemId] = state
         state.ready, state.scheduled, state.exhausted = nil, nil, true
-        self.statFactSignatures = self.statFactSignatures or {}
-        if self.statFactSignatures[itemId] ~= "unavailable" then
-            self.statFactSignatures[itemId] = "unavailable"
-            local rating = BigBiSList.ForeverGearRating
-            if rating then rating:InvalidateItem(itemId, true) end
-            self:Invalidate("query", "item-stats-unavailable")
-            self:ScheduleRefresh(nil, "item-stats-unavailable")
+        local rating = BigBiSList.ForeverGearRating
+        local links = rating and rating.pendingStatLinks and rating.pendingStatLinks[itemId] or {}
+        local unavailable = {}
+        for key in pairs(links) do unavailable[key] = "unavailable" end
+        if not next(unavailable) then unavailable[tostring(itemId)] = "unavailable" end
+        local changed = self:RememberItemStatFacts(itemId, unavailable)
+        if changed then
+            self:PublishItemStatChanges(itemId, changed, "item-stats-unavailable")
             if BigBiSList.ScheduleItemTooltipRefresh then BigBiSList:ScheduleItemTooltipRefresh(itemId) end
         end
     end
@@ -4548,14 +4594,7 @@ end
 -- Item:ContinueOnItemLoad only promises metadata. Tooltip stats can still be
 -- unavailable, including when that callback runs synchronously on every call.
 local statRetryDelays = { 0.1, 0.5, 2 }
-local function itemFactsKey(value)
-    if type(value) ~= "table" then return tostring(value) end
-    local keys, parts = {}, {}
-    for key in pairs(value) do keys[#keys + 1] = key end
-    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
-    for _, key in ipairs(keys) do parts[#parts + 1] = tostring(key) .. "=" .. itemFactsKey(value[key]) end
-    return "{" .. table.concat(parts, "\031") .. "}"
-end
+
 function UI:CheckItemStats(itemId, link, observeOnly)
     local state = self.statLoadStates and self.statLoadStates[itemId]
     local rating = BigBiSList.ForeverGearRating
@@ -4565,32 +4604,31 @@ function UI:CheckItemStats(itemId, link, observeOnly)
         local key, exact = rating:NormalizeLink(itemId, link or ("item:" .. itemId))
         if key then links[key] = exact end
     end
-    local ready, observed = next(links) ~= nil, {}
+    local ready, observed, unavailable = next(links) ~= nil, {}, {}
+    local base = rating.catalog and rating.catalog.items[tostring(itemId)]
     for key, exact in pairs(links) do
-        local facts, status = rating:ReadNative(itemId, key, exact)
-        if not facts or status or not next(facts.stats or {}) then ready = false end
-        observed[key] = facts or status or "unavailable"
+        local facts, status = rating:ReadNative(itemId, key, exact, base)
+        if not facts or status or not next(facts.stats or {}) then
+            ready, unavailable[key] = false, "unavailable"
+        else observed[key] = facts end
     end
-    local function changed(signature)
-        self.statFactSignatures = self.statFactSignatures or {}
-        local previous = self.statFactSignatures[itemId]
-        self.statFactSignatures[itemId] = signature
-        return previous ~= signature
+    if ready then state.ready, state.exhausted = true, nil
+    elseif not observeOnly then
+        state.ready = nil
+        local delay = statRetryDelays[state.attempts]
+        if delay and C_Timer and C_Timer.After then
+            state.scheduled = true
+            C_Timer.After(delay, function()
+                if self.statLoadStates[itemId] ~= state then return end
+                state.scheduled = nil
+                self:QueueStatLoads({[itemId] = true})
+            end)
+        else
+            state.exhausted = true
+            for key, signature in pairs(unavailable) do observed[key] = signature end
+        end
     end
-    if ready then state.ready, state.exhausted = true, nil; return changed(itemFactsKey(observed)) end
-    if observeOnly then return false end
-    local delay = statRetryDelays[state.attempts]
-    if delay and C_Timer and C_Timer.After then
-        state.scheduled = true
-        C_Timer.After(delay, function()
-            if self.statLoadStates[itemId] ~= state then return end
-            state.scheduled = nil
-            self:QueueStatLoads({[itemId] = true})
-        end)
-        return false
-    end
-    state.exhausted = true
-    return changed("unavailable") -- Publish the stable unavailable state once, then stop.
+    return self:RememberItemStatFacts(itemId, observed), observed
 end
 
 function UI:ObserveItemStats(itemId)
@@ -4608,12 +4646,9 @@ function UI:ObserveItemStats(itemId)
     if rating.native then rating.native[itemId] = nil end
     -- ContinueOnItemLoad itself fires ITEM_DATA_LOAD_RESULT, including for
     -- cached items. Consume that evidence without requesting the item again.
-    if not self:CheckItemStats(itemId, nil, true) then return end
-    rating:InvalidateItem(itemId, true)
-    if not (self.RefreshPackedRows and self:RefreshPackedRows(itemId)) then
-        self:Invalidate("query", "gear-stats")
-        self:ScheduleRefresh(nil, "gear-stats")
-    end
+    local changed, observed = self:CheckItemStats(itemId, nil, true)
+    if not changed then return end
+    self:PublishItemStatChanges(itemId, changed, "gear-stats", observed)
     if BigBiSList.ScheduleItemTooltipRefresh then BigBiSList:ScheduleItemTooltipRefresh(itemId) end
     if BigBiSList.AcquisitionHighlights then BigBiSList.AcquisitionHighlights:InvalidateStorage() end
 end
@@ -5356,7 +5391,7 @@ function UI:GetLevelingGearView(data, mode, nativeRequirement, referenceOnly, in
     evaluated = evaluated and (evaluated.forecast or evaluated)
     local trace = evaluated and evaluated.comparisonTrace
     local snapshot = data.preparedOwned or trace and trace.context and trace.context.owned
-    if self.ownershipUpdating or snapshot and self.currentOwned
+    if self.ownershipUpdating or data.guideFreshness and data.guideFreshness.stale or snapshot and self.currentOwned
         and service:GetGearSnapshotKey(snapshot) ~= service:GetGearSnapshotKey(self.currentOwned) then
         return {today = "Updating", tileAction = "Updating", updating = true}
     end
@@ -7146,7 +7181,7 @@ function UI:SetLevelingActivity(name)
     self:ScheduleRefresh(nil, "leveling-activity")
 end
 
-function UI:RenderLevelingActivities(groups, selection, level, filters, emptyText, title, journeyReady, packedActivities, reach, query)
+function UI:RenderLevelingActivities(groups, selection, level, filters, emptyText, title, journeyReady, packedActivities, reach, query, factRevision)
     local activities = packedActivities or self:GetLevelingActivities(groups, selection, level, filters, journeyReady)
     local activity = activities.byName[self.levelingActivity]
     if self.levelingActivity and not activity then
@@ -7158,6 +7193,10 @@ function UI:RenderLevelingActivities(groups, selection, level, filters, emptyTex
     local model = self:NewListRenderModel()
     if packedActivities and packedActivities.context then
         model.packed, model.guideContext, model.guideFilters, model.targetQuery = true, packedActivities.context, filters, query
+        if query then
+            model.guideFactRevision, model.guideComplete = factRevision, query.done
+            model.guideSlots = query.slots
+        end
     end
     if title then self:AddListRenderEntry(model, { kind = "note", text = title, height = 22,
         tooltip = activities.targets and "Compares equipped gear, bags, and your last readable bank scan." or nil }) end
@@ -11317,9 +11356,15 @@ function UI:GetUpdateProgress()
     if self.settingsSelection or self.slotComparison then return end
     local request = self.statusRequest
     if request then
-        if self.currentFilterPayload == self.statusFilters and self:GetViewKey() == self.statusView
-            and (request.job and not request.job.finished or request.previewThread) then
-            return request.updateProgress
+        local matches = not request.matches and self.currentFilterPayload == self.statusFilters
+            or request.matches and request.matches()
+        if matches and self:GetViewKey() == self.statusView then
+            local repairing = not request.error and next(request.dirtySlots or {})
+            if request.awaitingPaint then return request.updateProgress, "Showing results" end
+            if request.job and not request.job.finished or request.previewThread or repairing then
+                return request.updateProgress, repairing and request.updateProgress.completed == request.updateProgress.total
+                    and "Rechecking slots" or nil
+            end
         end
         self.statusRequest, self.statusFilters, self.statusView = nil, nil, nil
     end
@@ -11336,7 +11381,7 @@ local function updatingDuration(seconds)
     return ("%dm %02ds"):format(math.floor(seconds / 60), seconds % 60)
 end
 
-local function updatingText(progress)
+local function updatingText(progress, tail)
     local now = GetTime and GetTime() or progress.startedAt
     local done, total = progress.completed, progress.total
     local title = progress.title or "Updating"
@@ -11352,6 +11397,7 @@ local function updatingText(progress)
         local remaining = sample * (total - done) / done - math.max(0, now - progress.completedAt)
         if sample >= 1 and remaining > 0 then text = text .. " · ~" .. updatingDuration(math.ceil(remaining)) .. " left" end
     end
+    if tail then text = text .. " · " .. tail end
     return text
 end
 
@@ -11366,8 +11412,9 @@ function UI:UpdateStatusBar()
     local label, bar = self.statusText, self.statusBar
     if not label then return end
     local message = self.transientStatusMessage or (self.gearWorkError and "Gear could not be refreshed.")
-    local progress = not message and BigBiSList.isForever and self:GetUpdateProgress()
-    local text = message or (progress and updatingText(progress)) or self:GetBankStatusText()
+    local progress, tail
+    if not message and BigBiSList.isForever then progress, tail = self:GetUpdateProgress() end
+    local text = message or (progress and updatingText(progress, tail)) or self:GetBankStatusText()
     if label:GetText() ~= text then label:SetText(text) end
     if not bar then return end
     local tick = progress and GetTime and bar:IsVisible() and tickStatusBar or nil

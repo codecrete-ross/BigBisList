@@ -3,6 +3,7 @@
 -- Args: FPS, view, input cache, output cache, frame ledger, seconds, client build.
 -- Optional replay controls (arguments 9 and 10) select a variant and entry
 -- mode. Argument 8 is reserved for the late-fact replay.
+-- Arguments 11 and 12 can select a deployed runtime and the baseline control.
 -- Use '-' to omit optional paths. Build defaults to the installed Forever build.
 local H=dofile('tests/lua_ui_harness.lua')
 local fixture=dofile('tests/fixtures/forever_level56_gear.lua')
@@ -11,7 +12,12 @@ local replaySeconds=tonumber(arg[6]) or 45
 local clientBuild=arg[7] and arg[7]~='-' and arg[7] or '71139'
 assert(clientBuild:match('^%d+$'),'Expected the numeric Forever build as argument 7')
 local endgame=view=='Upgrades' or view=='By Slot'
+local lateTotal=tonumber(arg[8])
+assert(not lateTotal or view=='Gear Guide' and (lateTotal==14 or lateTotal==15),'Late-fact replay requires a 14- or 15-slot Guide')
 local variant, mode = arg[9] or 'default', arg[10] or 'seed'
+local runtime = arg[11] and arg[11]~='-' and arg[11]..'/' or ''
+local baselineControl = arg[12]=='baseline'
+assert(not baselineControl or lateTotal, 'Baseline control requires a late-fact slot count')
 local expectsHit = mode == 'reload' or mode == 'relog'
 local expectsMiss = mode == 'gear' or mode == 'bank' or mode == 'native' or mode == 'character' or mode == 'damaged'
 local savedPath,savePath=arg[3]~='-' and arg[3],arg[4]~='-' and arg[4]
@@ -38,11 +44,11 @@ print('client_build='..clientBuild..' clock='..clockSource..' render_clock=simul
 SlashCmdList={};strmatch=string.match;H.installMinimap()
 local started=os.clock()
 local parseMs,executeMs,private=0,0,{}
-for line in io.lines('BigBiSList_Camelot.toc') do
+for line in io.lines(runtime..'BigBiSList_Camelot.toc') do
  local file=line:match('^%s*(.-%.lua)%s*$')
  if file then
   local before=os.clock()
-  local chunk=assert(loadfile(file))
+  local chunk=assert(loadfile(runtime..file))
   local parsed=os.clock()
   chunk('BigBiSList',private)
   parseMs=parseMs+(parsed-before)*1000
@@ -137,6 +143,15 @@ for _,event in ipairs({'ADDON_LOADED','PLAYER_LOGIN','PLAYER_ENTERING_WORLD'}) d
   if variant=='reference' then class,spec='Warrior','Arms' end
   addon:SetSelection(class,spec,endgame and 'PR' or 'LEVELING',view)
   addon:SetSelectedLevelingLevel(56,true)
+  if lateTotal==14 then
+   local context=rating:GetGuideContext('Paladin','Protection','LEVELING',56,'Human','Alliance')
+   local picked={}
+   for _,slot in ipairs(addon.slotOrder) do
+    if slot~='Libram' and rating:GetPackedGuide(context)[slot] then picked[slot]=true end
+   end
+   ui:GetFilters().slots=picked
+   ui:Invalidate('query','late-fact replay selection')
+  end
   if variant=='activity' then ui:GetViewState().groupBy='activity' end
   if variant=='search' then ui:GetFilters().search='item:12021' end
   if variant=='empty' then ui:GetFilters().search='unmatchable replay filter' end
@@ -167,6 +182,7 @@ function rating:GetSavedPreparedPage(...)
  return result
 end
 local scans, scores=0,0
+local slotScans={}
 local function countCalls(owner, names, onCall)
  for _, name in ipairs(names) do
   local original=owner[name]
@@ -177,6 +193,11 @@ local function countCalls(owner, names, onCall)
  end
 end
 countCalls(rating,{'GetGuideTargetPage','GetGuideTargetVerdict','GetGearScore'},function() scans=scans+1 end)
+local compare=rating.GetGuideTargetVerdict
+function rating:GetGuideTargetVerdict(row,...)
+ if row.slot and self:GetWorkCheckpoint() then slotScans[row.slot]=(slotScans[row.slot] or 0)+1 end
+ return compare(self,row,...)
+end
 countCalls(addon,{'GetPlannerRows','GetPhaseRows','GetWishlistRows'},function() scans=scans+1 end)
 countCalls(addon.ForeverScoring,{'ScoreLoadout'},function() scores=scores+1 end)
 local firstGear,allGear,visibleGearFirst,visibleGearAll
@@ -212,8 +233,73 @@ local function literal(v)
  for _,k in ipairs(keys) do parts[#parts+1]='['..literal(k)..']='..literal(v[k]) end
  return '{'..table.concat(parts,',')..'}'
 end
+local late,lateStarted,lateBuckets,lateFeet,lateScans
+local baselineRestarts,baselinePrior,baselineHead=0,nil,nil
+local function unrelatedObservation(id)
+ nativeSaved[tostring(id)]={name='Unrelated observation',slot='Back',armor_type='Cloth',level=56,stats={armor=19,stamina=4}}
+ return ui:RunTimed('late item observation',rating.GetExactBaseFacts,rating,id,'item:'..id)
+end
+
+local function replayBaselineRestart()
+ local query=ui.statusRequest or ui.renderModel and ui.renderModel.targetQuery
+ if not query or query.updateProgress.total~=lateTotal then return end
+ local count=query.completedCount
+ local headScans=slotScans.Head or 0
+ if baselinePrior then
+  if query~=baselinePrior and (count or 0)>0 then
+   assert(count==1 and headScans>baselineHead and query.updateProgress.startedAt>baselinePrior.updateProgress.startedAt,
+    'Expected a fresh timer and Head comparisons on the first group after the restart')
+   baselineRestarts,baselinePrior=baselineRestarts+1,nil
+   print('baseline_restart='..(lateTotal-3)..'->'..count..' head_compares='..baselineHead..'->'..headScans)
+  end
+ elseif baselineRestarts<2 and count==lateTotal-3 then
+  baselinePrior,baselineHead=query,headScans
+  assert(unrelatedObservation(999909+baselineRestarts))
+ end
+end
+
+local function replayLateFacts()
+ local query=ui.activePackedGuide
+ if late then
+  assert(query==late and query.updateProgress.startedAt==lateStarted and query.completedCount>=lateTotal-3,
+   'Late facts restarted the Guide or its progress')
+  for slot,bucket in pairs(lateBuckets) do
+   assert(query.completedSlots[slot]==bucket,'Late facts discarded the '..slot..' bucket')
+   assert(slotScans[slot]==lateScans[slot],'Late facts rescored the '..slot..' bucket')
+  end
+ elseif query and query.updateProgress.total==lateTotal and query.completedCount==lateTotal-3 then
+  late,lateStarted,lateBuckets,lateFeet,lateScans=query,query.updateProgress.startedAt,{},query.completedSlots.Feet,{}
+  assert(query.completedSlots.Head,'Expected Head to finish before the late-fact milestone')
+  for slot,bucket in pairs(query.completedSlots) do
+   if slot~='Feet' then lateBuckets[slot],lateScans[slot]=bucket,slotScans[slot] end
+  end
+  local selected
+  for _,bucket in ipairs({lateFeet,lateFeet.market}) do
+   for _,row in ipairs(bucket.rows) do if not query.owned[row.item_id] then selected=row;break end end
+   if selected then break end
+  end
+  assert(selected,'Late-fact replay needs an unowned Feet candidate')
+  local id=selected.item_id
+  local key,link=rating:NormalizeLink(id,selected.item_link or 'item:'..id)
+  lateFeet.pending={[id]=true}
+  rating.pendingStatLinks=rating.pendingStatLinks or {}
+  rating.pendingStatLinks[id]={[key]=link}
+  ui.statLoadStates=ui.statLoadStates or {}
+  ui.statLoadStates[id]={attempts=1}
+  local revision=query.factRevision
+  assert(unrelatedObservation(999909) and unrelatedObservation(999910))
+  assert(query.factRevision==revision,'Unrelated native evidence dirtied the Guide')
+  H.fireEvent('ITEM_DATA_LOAD_RESULT',id,true)
+  H.fireEvent('ITEM_DATA_LOAD_RESULT',id,true)
+  assert(query.factRevision==revision+1,'The exact callback did not mark one change')
+  assert(ui:GetLevelingGearView(selected,'leveling').updating,'The old Feet advice remained actionable')
+  print('late_facts_at='..query.completedCount..'/'..lateTotal..' simulated_ms='..math.floor(H.now*1000))
+ end
+end
 for frame=1,fps*replaySeconds do
  H.now=H.now+1/fps;local step=os.clock();H.tick()
+ if baselineControl then replayBaselineRestart()
+ elseif lateTotal and not expectsHit then replayLateFacts() end
  frames[#frames+1]=(os.clock()-step)*1000
  local stats=ui:GetPerformanceStats()
  local measured=stats.timingFrame==H.now
@@ -293,6 +379,16 @@ assert(shell,'The window shell did not become visible')
 if view=='Equipped' then assert(visibleGearFirst and visibleGearAll,'My Gear did not display advice')
 elseif variant~='empty' then assert(firstViewport,'The requested view did not publish visible content') end
 if view=='Gear Guide' then assert(complete,'The Guide did not finish') end
+if baselineControl then
+ assert(baselineRestarts==2,'Two unrelated observations should reproduce both baseline resets')
+elseif lateTotal and not expectsHit then
+ assert(late and late.done and late.completedCount==lateTotal and late.completedSlots.Feet~=lateFeet
+  and not late.completedSlots.Feet.guideFreshness.stale,'The affected slot did not settle')
+ assert(not ui.statusBar:GetScript('OnUpdate'),'The settled Guide footer is still ticking')
+ local retained=0
+ for _ in pairs(lateBuckets) do retained=retained+1 end
+ print('late_facts_recheck=settled retained_completed_slots='..retained..' head_compares='..slotScans.Head)
+end
 assert(#(rating.workQueue or {})==0 and not rating.workScheduled,'Background work did not settle')
 local before=nativeReads+infoReads+callbacks
 for i=1,fps*5 do H.now=H.now+1/fps;H.tick() end

@@ -21,6 +21,15 @@ end
 io.write(literal(addon:GetCharacterDB().guideComparisons))
 '''
 
+QUEST_GUIDE = r'''
+level = 51; addon:SetSelectedLevelingLevel(level, true); addon:RefreshTooltipPlayerContext()
+local questId, bootsId, completed = 628, 4109, false
+C_QuestLog = {IsQuestFlaggedCompleted=function(id) return id==questId and completed end,
+    IsOnQuest=function() return false end}
+addon:InitUIEvents()
+ui:GetFilters().slots = {Head=true, Feet=true}
+'''
+
 
 class ForeverPreparationTests(unittest.TestCase):
     @classmethod
@@ -36,6 +45,7 @@ class ForeverPreparationTests(unittest.TestCase):
             capture_output=True, encoding="utf-8", timeout=120,
         )
         self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+        return result.stdout
 
     def test_single_line_advice_fits_actual_font_height(self):
         self.lua_run(r'''
@@ -295,6 +305,95 @@ for _,entry in ipairs({{'By Slot','GetPhaseRows'},{'Wishlist','GetWishlistRows'}
 end
 ''')
 
+    def test_late_facts_recheck_completed_guide_slots_in_place(self):
+        for total, trigger in ((14, 11), (15, 12)):
+            with self.subTest(total=total):
+                self.lua_run(f"local total, trigger = {total}, {trigger}\n" + r'''
+level = 56
+selection.spec = 'Protection'
+addon.DetectPlayerSpec = function() return 'Protection' end
+H.usePaladinReferenceTalents('Protection')
+addon:SetSelectedLevelingLevel(level, true)
+addon:RefreshTooltipPlayerContext()
+local context = rating:GetGuideContext('Paladin', 'Protection', 'LEVELING', level, 'Human', 'Alliance')
+if total == 14 then
+    local picked, count = {}, 0
+    for _, slot in ipairs(addon.slotOrder) do
+        if slot ~= 'Libram' and rating:GetPackedGuide(context)[slot] then
+            picked[slot], count = true, count + 1
+        end
+    end
+    assert(count == total, count)
+    ui:GetFilters().slots = picked
+end
+local compare, native = rating.GetGuideTargetVerdict, rating.ReadNative
+local counts, changedItem, changedRow, observed, lastSlot = {}
+function rating:GetGuideTargetVerdict(row, ...)
+    if row.slot ~= lastSlot and self:GetWorkCheckpoint() then
+        lastSlot = row.slot
+        for _ = 1, 6 do coroutine.yield() end
+    end
+    counts[row.slot] = (counts[row.slot] or 0) + 1
+    local verdict = compare(self, row, ...)
+    if row.item_id == changedItem and observed then changedRow = row end
+    return verdict
+end
+function rating:ReadNative(id, ...)
+    if id == 999909 then
+        return {id=id, name='Unrelated observation', slot='Back', level=49, stats={stamina=4}}
+    end
+    if id == changedItem and observed then return observed end
+    return native(self, id, ...)
+end
+addon:InitUIEvents(); ui:Open()
+local active, started, unaffected, unaffectedCount, affected, firstSeen, recheckSeen
+for _ = 1, 2400 do
+    H.now = H.now + 1/60; H.tick()
+    local query = ui.statusRequest or ui.renderModel and ui.renderModel.targetQuery
+    if query and not active and query.completedCount == trigger then
+        assert(query.updateProgress.total == total, query.updateProgress.total)
+        active, started = query, query.updateProgress.startedAt
+        unaffected, unaffectedCount = query.completedSlots.Head, counts.Head
+        local feet = assert(query.completedSlots.Feet)
+        affected = feet
+        local row = feet.rows[1] or assert(feet.market and feet.market.rows[1], 'Expected a scored boot candidate')
+        changedItem = row.item_id
+        assert(not query.owned[changedItem], 'Expected a candidate-only update')
+        feet.pending = {[changedItem]=true}
+        ui.statLoadStates = ui.statLoadStates or {}
+        ui.statLoadStates[changedItem] = {attempts=1}
+        local key, link = rating:NormalizeLink(changedItem, row.item_link or ('item:'..changedItem))
+        rating.pendingStatLinks = rating.pendingStatLinks or {}
+        rating.pendingStatLinks[changedItem] = {[key]=link}
+        observed = {id=changedItem, name=row.name, slot='Feet', level=49, stats={strength=11,stamina=12}}
+        ui:UpdateStatusBar()
+        firstSeen = ui.statusText:GetText():find(trigger..'/'..total..' slots',1,true)
+        local revision = query.factRevision
+        rating:GetExactBaseFacts(999909, 'item:999909')
+        assert(query.factRevision == revision, 'An unrelated native observation dirtied the Guide')
+        H.fireEvent('ITEM_DATA_LOAD_RESULT', changedItem, true)
+        H.fireEvent('ITEM_DATA_LOAD_RESULT', changedItem, true)
+        assert(query.factRevision == revision+1, 'Duplicate callbacks dirtied the same evidence twice')
+        assert(ui:GetLevelingGearView(row, 'leveling').updating, 'The previous slot retained stale advice')
+    elseif active then
+        assert(query == active, 'Late item evidence replaced the active Guide request')
+        assert(active.updateProgress.startedAt == started and active.completedCount >= trigger,
+            'Late item evidence reset Guide progress')
+        assert(active.completedSlots.Head == unaffected and counts.Head == unaffectedCount,
+            'Unrelated item evidence discarded Head results')
+        local text = ui.statusText:GetText()
+        recheckSeen = recheckSeen or text:find('Rechecking',1,true)
+        if active.done and not rating.workScheduled then break end
+    end
+end
+assert(active and active.done and changedRow, 'Guide did not correct the affected slot and settle')
+assert(active.completedSlots.Feet ~= affected and not active.completedSlots.Feet.guideFreshness.stale,
+    'Guide published obsolete evidence for the affected slot')
+assert(firstSeen and recheckSeen, 'Footer omitted first-pass or recheck progress')
+assert(active.completedCount == total and ui.renderModel.targetQuery == active)
+assert(not rating.workScheduled and not ui.statusBar:GetScript('OnUpdate'))
+''')
+
     def test_guide_footer_reports_completed_work_and_time(self):
         self.lua_run(r'''
 local compared, lastSlot = rating.GetGuideTargetVerdict, nil
@@ -323,6 +422,242 @@ end
 assert(progress > 1 and elapsed > 0 and estimate, 'Footer did not report progress, elapsed time and ETA')
 assert(ui.renderModel.targetQuery.done and ui.statusText:GetText() == ui:GetBankStatusText())
 assert(not ui.statusBar:GetScript('OnUpdate'), 'The settled footer still ticks')
+''')
+
+    def test_late_guide_quest_event_discards_inflight_slot_results(self):
+        saved = self.lua_run(QUEST_GUIDE + r'''
+local compare, paused, obsolete = rating.GetGuideTargetVerdict
+local bootsScored, headScored = 0, 0
+function rating:GetGuideTargetVerdict(row, ...)
+    local verdict = compare(self, row, ...)
+    if row.slot=='Head' then headScored = headScored + 1 end
+    if row.item_id==bootsId then
+        bootsScored = bootsScored + 1
+        if not paused then
+            paused, obsolete = true, row
+            while not completed do coroutine.yield() end
+        end
+    end
+    return verdict
+end
+ui:Open()
+for _=1,600 do if paused then break end; H.now=H.now+1/60; H.tick() end
+local query = assert(ui.activePackedGuide)
+assert(paused and query.scoringSlot=='Feet' and query.completedCount==1)
+local head, headCount = query.completedSlots.Head, headScored
+completed = true
+H.fireEvent('QUEST_LOG_UPDATE')
+assert(query.dirtySlots.Feet and not query.dirtySlots.Head)
+H.settle()
+assert(ui.activePackedGuide==query and query.done and query.completedCount==2 and not next(query.dirtySlots))
+assert(query.completedSlots.Head==head and headScored==headCount, 'Quest update reran Head comparisons')
+assert(bootsScored==1 and not query.slots.Feet.positions[tostring(bootsId)], 'Obsolete quest advice reached the final slot')
+assert(obsolete.guideFreshness.stale and not ui.statusBar:GetScript('OnUpdate'))
+assert(next(addon:GetCharacterDB().guideComparisons.views), 'The repaired Guide did not save')
+''' + SERIALIZE)
+        self.lua_run(QUEST_GUIDE + '\naddon:GetCharacterDB().guideComparisons = ' + saved + r'''
+completed = true
+local function unexpected() error('A matching repaired Guide recalculated candidates') end
+rating.GetGuideTargetPage, rating.GetGuideTargetVerdict, addon.ForeverScoring.ScoreLoadout = unexpected, unexpected, unexpected
+ui:Open(); H.settle()
+local query = ui.renderModel.targetQuery
+assert(query.done and query.validatedRestore and query.completedCount==2)
+assert(not query.slots.Feet.positions[tostring(bootsId)] and not rating.workScheduled)
+''')
+
+    def test_saved_guide_replaces_obsolete_results_during_validation_and_first_paint(self):
+        saved = self.lua_run(QUEST_GUIDE + r'''
+ui:Open(); H.settle()
+assert(ui.activePackedGuide.done and next(addon:GetCharacterDB().guideComparisons.views))
+''' + SERIALIZE)
+        for pause in ("validation", "paint"):
+            with self.subTest(pause=pause):
+                self.lua_run(QUEST_GUIDE + "\naddon:GetCharacterDB().guideComparisons = " + saved
+                             + f"\nlocal point = '{pause}'\n" + r'''
+local cache = addon:GetCharacterDB().guideComparisons
+local key, previous = next(cache.views)
+assert(previous)
+local paused, staged, presentations = false, nil, 0
+local read, publish = ui.GetAcquisitionQuestState, ui.PublishGuidePage
+function ui:GetAcquisitionQuestState(id)
+    local state, ready = read(self, id)
+    if point=='validation' and id==questId and self.activePackedGuide.restoring and not paused then
+        paused = true
+        coroutine.yield()
+    end
+    return state, ready
+end
+function ui:PublishGuidePage(page)
+    local query = page.model.targetQuery
+    if point=='paint' and query and query.validatedRestore and not paused then
+        paused, staged = true, page
+        return
+    end
+    if query and page.model.guideComplete then
+        assert(not query.validatedRestore, 'The obsolete saved page reached the viewport')
+        presentations = presentations + 1
+    end
+    return publish(self, page)
+end
+ui:Open()
+for _=1,600 do if paused then break end; H.now=H.now+1/60; H.tick() end
+local query = assert(ui.activePackedGuide)
+assert(paused and (query.restoring or query.awaitingPaint), 'The replay missed the saved-view boundary')
+local started, head = query.updateProgress.startedAt, query.completedSlots.Head
+completed = true
+H.fireEvent('QUEST_LOG_UPDATE')
+local revision = query.factRevision
+H.fireEvent('QUEST_LOG_UPDATE')
+assert(query.factRevision==revision, 'A duplicate quest event invalidated the same view')
+assert(cache.views[key]==previous, 'Unfinished repair removed the previous complete record')
+if staged then
+    publish(ui, staged)
+    assert(ui.renderModel~=staged.model, 'An obsolete staged page was published')
+end
+H.settle()
+assert(ui.activePackedGuide==query and query.done and query.updateProgress.startedAt==started)
+assert(query.completedCount==2 and presentations==1 and not query.validatedRestore)
+assert(not head or query.completedSlots.Head==head, 'First-paint repair discarded a valid slot')
+assert(cache.views[key] and cache.views[key]~=previous, 'The finished replacement was not saved')
+assert(not rating.workScheduled and not ui.statusBar:GetScript('OnUpdate'))
+''')
+
+    def test_deferred_exact_item_mismatch_repairs_a_restored_slot(self):
+        native = QUEST_GUIDE + r'''
+local base = rating:GetPublishedFacts(tostring(bootsId))
+base.stats_unavailable = true
+local exactLink, nativeState, callback = 'item:'..bootsId, 'fresh', nil
+local read = rating.ReadNative
+function rating:ReadNative(id, key, link, ...)
+    if id~=bootsId then return read(self,id,key,link,...) end
+    local cached = self.native[id] and self.native[id][link]
+    if cached then return cached end
+    if nativeState=='loading' then return nil, 'loading' end
+    local facts = {id=id, key=key, statLink=link, name=base.name, slot=base.slot, level=base.level,
+        armor_type=base.armor_type, stats={armor=120, strength=nativeState=='changed' and 30 or 15}, effects={}, native=true}
+    self.native[id] = self.native[id] or {}
+    self.native[id][link] = facts
+    return facts
+end
+Item = Item or {}
+local create = Item.CreateFromItemID
+function Item:CreateFromItemID(id)
+    if id~=bootsId then return create and create(self,id) end
+    return {ContinueOnItemLoad=function(_, cb) callback=cb end}
+end
+'''
+        saved = self.lua_run(native + r'''
+assert(rating:GetExactBaseFacts(bootsId, exactLink))
+ui:Open(); H.settle()
+assert(next(addon:GetCharacterDB().guideComparisons.views))
+''' + SERIALIZE)
+        repaired = self.lua_run(native + "\naddon:GetCharacterDB().guideComparisons = " + saved + r'''
+nativeState = 'loading'
+local compare, headScans, feetScans = rating.GetGuideTargetVerdict, 0, 0
+function rating:GetGuideTargetVerdict(row, ...)
+    if row.slot=='Head' then headScans=headScans+1 end
+    if row.slot=='Feet' then feetScans=feetScans+1 end
+    return compare(self, row, ...)
+end
+ui:Open(); H.settle()
+local query = ui.renderModel.targetQuery
+assert(query.validatedRestore and query.done and callback and headScans==0 and feetScans==0)
+local head, feet, started = query.slots.Head, query.slots.Feet, query.updateProgress.startedAt
+local model = ui.renderModel
+local hovered
+for _, frame in ipairs(ui.activeRenderFrames) do
+    if frame.boundData and frame.boundData.slot=='Head' then hovered=frame; break end
+end
+assert(hovered, 'The first viewport needs a Head row to hover')
+local top = hovered:GetTop()
+hovered.hovered = true
+GameTooltip:SetOwner(hovered.iconButton, 'ANCHOR_RIGHT')
+nativeState = 'changed'
+callback()
+local revision = query.factRevision
+H.fireEvent('ITEM_DATA_LOAD_RESULT', bootsId, true)
+assert(query.factRevision==revision and query.dirtySlots.Feet and not query.dirtySlots.Head)
+assert(ui.renderModel==model and feet.guideFreshness.stale)
+assert(hovered:GetTop()==top and GameTooltip:GetOwner()==hovered.iconButton)
+H.settle()
+assert(ui.activePackedGuide==query and query.done and query.updateProgress.startedAt==started)
+assert(query.slots.Head==head and headScans==0, 'Native disagreement recalculated Head')
+assert(query.slots.Feet~=feet and feetScans>0 and not query.slots.Feet.guideFreshness.stale)
+assert(rating.catalog.observed[tostring(bootsId)].stats.strength==30 and not rating.workScheduled)
+assert(hovered:GetTop()==top and GameTooltip:GetOwner()==hovered.iconButton)
+''' + SERIALIZE)
+        self.lua_run(native + "\naddon:GetCharacterDB().guideComparisons = " + repaired + r'''
+nativeState = 'changed'
+local function unexpected() error('The corrected item facts were omitted from the saved Guide') end
+rating.GetGuideTargetPage, rating.GetGuideTargetVerdict, addon.ForeverScoring.ScoreLoadout = unexpected, unexpected, unexpected
+ui:Open(); H.settle()
+assert(ui.renderModel.targetQuery.validatedRestore and not callback and not rating.workScheduled)
+''')
+
+    def test_exact_weapon_fact_rechecks_linked_slots_only(self):
+        self.lua_run(QUEST_GUIDE + r'''
+selection.spec = 'Protection'
+addon.DetectPlayerSpec = function() return 'Protection' end
+addon:RefreshTooltipPlayerContext()
+ui:GetFilters().slots = {Head=true, ["Main Hand"]=true, ["Off Hand"]=true}
+ui:Open(); H.settle()
+local query = ui.activePackedGuide
+local id, key
+for identity in pairs(query.scopeSlots["Main Hand"].lookup) do
+    local itemId = tonumber(identity)
+    if itemId and not query.owned[itemId] and not query.scopeSlots["Off Hand"].lookup[identity]
+        and not query.scopeSlots.Head.lookup[identity] then
+        id, key = itemId, identity
+        break
+    end
+end
+assert(id, 'Expected an unowned main hand weapon candidate')
+local head = query.slots.Head
+ui:PublishItemStatChanges(id, {[key]=true}, 'gear-stats')
+assert(query.dirtySlots["Main Hand"] and query.dirtySlots["Off Hand"])
+assert(not query.dirtySlots.Head)
+H.settle()
+assert(query.done and query.slots.Head==head and not rating.workScheduled)
+''')
+
+    def test_equipment_events_replace_the_guide_for_the_latest_confirmed_setup(self):
+        self.lua_run(QUEST_GUIDE + r'''
+ui:Open(); H.settle()
+local first, page = ui.activePackedGuide, ui.renderModel
+local build, request = ui.BuildOwnedItems, ui.RequestPackedGuideRows
+local held, release, replacement, count = false, false, nil, 0
+function ui:BuildOwnedItems(equippedOnly, progress)
+    if progress and not held then
+        held = true
+        while not release do coroutine.yield() end
+    end
+    return build(self, equippedOnly, progress)
+end
+function ui:RequestPackedGuideRows(...)
+    local query = request(self, ...)
+    if query~=first and query~=replacement then
+        count, replacement = count+1, query
+    end
+    return query
+end
+worn = 7719
+H.fireEvent('PLAYER_EQUIPMENT_CHANGED',1)
+for _=1,120 do if held then break end; H.now=H.now+1/60; H.tick() end
+assert(held and ui.renderModel==page and not replacement)
+worn = 9479
+H.fireEvent('PLAYER_EQUIPMENT_CHANGED',1)
+H.fireEvent('PLAYER_EQUIPMENT_CHANGED',1)
+release = true
+H.settle()
+assert(count==1 and replacement.done)
+if ui.renderModel.targetQuery~=replacement then
+    assert(ui.pendingGuideModel.targetQuery==replacement)
+    applyListUpdate()
+end
+assert(ui.renderModel.targetQuery==replacement)
+assert(replacement.owned.equippedSlots.Head.item_id==9479)
+assert(replacement.slots.Head~=first.slots.Head and replacement.slots.Feet~=first.slots.Feet)
+assert(not rating.workScheduled and not ui.ownershipCheck and not ui.statusBar:GetScript('OnUpdate'))
 ''')
 
     def test_filtered_footer_shows_item_progress_and_releases_stale_status(self):
@@ -354,6 +689,30 @@ assert(ui.statusText:GetText() == 'Selection saved' and not ui.statusBar:GetScri
 H.now = H.now + 3.25; H.tick()
 assert(ui.statusText:GetText() == ui:GetBankStatusText(), ui.statusText:GetText())
 assert(not ui.statusBar:GetScript('OnUpdate'), 'Old Guide progress outlived the tab change')
+''')
+
+    def test_guide_keeps_activities_visible_during_a_slot_recheck(self):
+        self.lua_run(QUEST_GUIDE + r'''
+ui:GetViewState().groupBy = 'activity'
+ui:Open(); H.settle()
+local page, query = ui.renderModel, ui.activePackedGuide
+assert(query.done and query.activities and #query.activities.ordered>0)
+local score, hold, scoring = rating.GetGuideTargetVerdict, true, false
+function rating:GetGuideTargetVerdict(row, ...)
+    if row.slot=='Feet' and self:GetWorkCheckpoint() then
+        scoring = true
+        while hold do coroutine.yield() end
+    end
+    return score(self, row, ...)
+end
+completed = true
+H.fireEvent('QUEST_LOG_UPDATE')
+for _=1,15 do H.now=H.now+1/60; H.tick() end
+assert(scoring and query.dirtySlots.Feet and ui.renderModel==page, 'The recheck replaced the usable activity page')
+hold = false
+H.settle()
+assert(query.done and ui.renderModel.targetQuery==query and not next(query.dirtySlots))
+assert(not query.slots.Feet.positions[tostring(bootsId)] and not ui.statusBar:GetScript('OnUpdate'))
 ''')
 
     def test_stale_completion_and_failed_publication_clean_up_once(self):

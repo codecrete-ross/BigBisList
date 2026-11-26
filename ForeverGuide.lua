@@ -1138,17 +1138,37 @@ function rating:RecordSavedInput(kind, key, value)
     end
 end
 
+function rating:BeginSavedInputCollection()
+    local job = self.work
+    if not job then return end
+    job.savedInputs = {quests = {}, recipes = {}, standings = {}, native = {}, exactFacts = {}, observed = {},
+        progression = addon.UI:GetProgressionCacheKey()}
+    job.savedInventory = nil
+    return job.savedInputs
+end
+
 function rating:GetSavedInputs()
     local job = self.work
     if not job then return end
     if not job.savedInputs then
-        job.savedInputs = {quests = {}, recipes = {}, standings = {}, native = {}, exactFacts = {}, observed = {},
-            progression = addon.UI:GetProgressionCacheKey()}
+        self:BeginSavedInputCollection()
         for _, item in pairs(self.catalog and self.catalog.observed or {}) do
             if item.statLink and item.nativeFacts then self:TrackSavedNative({}, item.statLink, item.nativeFacts) end
         end
     end
     return job.savedInputs
+end
+
+function rating:MergeSavedInputs(inputs, other, checkpoint)
+    if not other then return end
+    inputs.changed = inputs.changed or other.changed or inputs.progression ~= other.progression
+    for _, kind in ipairs({"quests", "recipes", "standings", "native"}) do
+        for key, value in pairs(other[kind]) do
+            checkpoint()
+            self:RecordSavedInput(kind, key, value)
+            if kind == "native" then inputs.exactFacts[key] = other.exactFacts and other.exactFacts[key] end
+        end
+    end
 end
 
 function rating:SavedGearKey(owned)
@@ -1196,16 +1216,18 @@ function rating:TrackSavedInventory(inventory)
     self.work.savedInventory = inventory
 end
 
-function rating:ValidateSavedNative(dependencies, checkpoint)
+function rating:ValidateSavedNative(dependencies, checkpoint, options)
     local native = dependencies.native
-    if type(native) ~= "table" then return false end
+    if type(native) ~= "table" or dependencies.exactFacts ~= nil and type(dependencies.exactFacts) ~= "table" then return false end
     for link, previous in pairs(native) do
         if checkpoint then checkpoint() end
+        if options and not options.current() then return false end
         if type(link) ~= "string" or type(previous) ~= "string" then return false end
         local id = tonumber(link:match("item:(%d+)"))
         local key = id and self:NormalizeLink(id, link)
         if not key then return false end
-        local facts, status = self:ReadNative(id, key, link, self:GetPublishedFacts(tostring(id)))
+        local base = self.catalog and self.catalog.items[tostring(id)]
+        local facts, status = self:ReadNative(id, key, link, base)
         if nativeValue(facts, status) ~= previous then
             local prior = dependencies.exactFacts and dependencies.exactFacts[link]
             if status ~= "loading" or type(prior) ~= "table" or prior.id ~= id or prior.key ~= key
@@ -1214,8 +1236,8 @@ function rating:ValidateSavedNative(dependencies, checkpoint)
             dependencies.borrowed[link] = prior
         end
     end
-    for _, observed in pairs(self.catalog and self.catalog.observed or {}) do
-        if not native[observed.statLink] then return false end
+    for key, observed in pairs(self.catalog and self.catalog.observed or {}) do
+        if not native[observed.statLink] and (not options or options.usesObservation(key, observed)) then return false end
     end
     return true
 end
@@ -1223,9 +1245,11 @@ end
 function rating:RecheckSavedNative(id)
     local pending = self.borrowedNative and self.borrowedNative[id]
     if not pending then return end
+    local changed, signatures = {}, {}
+    local base = self.catalog and self.catalog.items[tostring(id)]
     for link, prior in pairs(pending) do
         if self.native[id] then self.native[id][link] = nil end
-        local fresh, status = self:ReadNative(id, prior.key, link, self:GetPublishedFacts(tostring(id)))
+        local fresh, status = self:ReadNative(id, prior.key, link, base)
         if status == "loading" then
             self.native[id] = self.native[id] or {}
             self.native[id][link] = prior
@@ -1235,18 +1259,22 @@ function rating:RecheckSavedNative(id)
                 if self.catalog then
                     local observed = self.catalog.observed[prior.key]
                     if observed and observed.statLink == link then
-                        self.catalog.observed[prior.key] = nil
-                        self.catalog.observedVersion = (self.catalog.observedVersion or 0) + 1
+                        self:SetCatalogObservation(self.catalog, prior.key, nil)
                     end
                 end
-                self:InvalidateItem(id, true)
-                addon:RefreshUI("query", "item stats changed")
-                if addon.ScheduleItemTooltipRefresh then addon:ScheduleItemTooltipRefresh(id) end
-                if addon.AcquisitionHighlights then addon.AcquisitionHighlights:InvalidateStorage() end
+                changed[prior.key] = true
+                signatures[prior.key] = fresh and not status and fresh or "unavailable"
             end
         end
     end
     if not next(pending) then self.borrowedNative[id] = nil end
+    if next(changed) then
+        local ui = addon.UI
+        ui:RememberItemStatFacts(id, signatures)
+        ui:PublishItemStatChanges(id, changed, "item stats changed")
+        if addon.ScheduleItemTooltipRefresh then addon:ScheduleItemTooltipRefresh(id) end
+        if addon.AcquisitionHighlights then addon.AcquisitionHighlights:InvalidateStorage() end
+    end
 end
 
 local function borrowNative(dependencies)
@@ -1273,13 +1301,7 @@ local function restoreObservations(dependencies)
     if not catalog then return end
     for key, item in pairs(dependencies.observed) do
         if not catalog.observed[key] then
-            local version = (catalog.observedVersion or 0) + 1
-            catalog.observed[key], catalog.observedVersion = item, version
-            catalog.changedSlots = catalog.changedSlots or {}
-            catalog.changedSlots[item.slot] = version
-            if item.slot == "One Hand" then
-                catalog.changedSlots["Main Hand"], catalog.changedSlots["Off Hand"] = version, version
-            end
+            rating:SetCatalogObservation(catalog, key, item)
         end
     end
 end
@@ -1289,7 +1311,7 @@ function rating:HasSavedViews()
     return type(saved) == "table" and saved.version == CACHE_VERSION and type(saved.views) == "table" and next(saved.views) ~= nil
 end
 
-function rating:GetSavedPreparedPage(owned, key, checkpoint)
+function rating:GetSavedPreparedPage(owned, key, checkpoint, options)
     local cache = key and savedCache()
     local entry = cache and cache.views[key]
     if not entry then return end
@@ -1302,13 +1324,21 @@ function rating:GetSavedPreparedPage(owned, key, checkpoint)
     end
     local decode, valid = decodeRecord(entry.record, owned, damagedRow)
     local dependencies = decode and decode(entry.record.dependencies)
-    if type(dependencies) == "table" and type(dependencies.observed) == "table" and valid()
-        and addon.UI:ValidatePreparedPageDependencies(dependencies, checkpoint) then
+    local function leave(damaged)
+        if job then job.restoringView = nil end
+        if damaged or not options then
+            if cache.views[key] == entry then removeEntry(cache, entry) end
+        end
+    end
+    if type(dependencies) ~= "table" or type(dependencies.observed) ~= "table" or not valid() then
+        leave(true)
+        return
+    end
+    if addon.UI:ValidatePreparedPageDependencies(dependencies, checkpoint, options) and (not options or options.current()) then
         for key, item in pairs(dependencies.observed) do
             if type(item) ~= "table" or item.key ~= key or type(item.slot) ~= "string"
                 or type(item.statLink) ~= "string" or dependencies.native[item.statLink] ~= nativeValue(item.nativeFacts) then
-                if job then job.restoringView = nil end
-                if cache.views[key] == entry then removeEntry(cache, entry) end
+                leave(true)
                 return
             end
         end
@@ -1318,12 +1348,14 @@ function rating:GetSavedPreparedPage(owned, key, checkpoint)
         local result = decode(entry.record.root)
         if type(result) == "table" and valid() then
             if job then job.restoringView = nil end
+            if options and not options.current() then return end
             if cache.views[key] == entry then touch(cache, entry) end
-            return result
+            return result, dependencies
         end
+        leave(true)
+        return
     end
-    if job then job.restoringView = nil end
-    if cache.views[key] == entry then removeEntry(cache, entry) end
+    leave(false)
 end
 
 function rating:SavePreparedPage(owned, key, value, inputs, current, checkpoint)
