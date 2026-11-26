@@ -352,11 +352,28 @@ assert(s.ScoreLoadout(gear,{dps=1},{},{},withEffects,nil,60)==22)
         with self.assertRaisesRegex(ValueError, "compatibility"):
             supported_builds(snapshot=changed)
         catalog = dataset_json("forever", "guide_equipment")
-        self.assertEqual(supported_builds(catalog=catalog), [71037])
+        self.assertEqual(supported_builds(catalog=catalog), [71037, 71139])
+        self.assertEqual(supported_builds(snapshot=snapshot, catalog=catalog), [71037])
         family = next(row for row in catalog["items"] if len(row) > 10 and row[10])
         family[10] += 1
         with self.assertRaisesRegex(ValueError, "compatibility"):
             supported_builds(catalog=catalog)
+
+    def test_71139_carries_reviewed_profiles_and_rejects_changed_inputs(self):
+        from tools.forever_compatibility import supported_profile_builds
+        from tools.forever_scoring import read_model
+        model, snapshot = read_model()
+        profiles = supported_profile_builds(snapshot, model)[71139]
+        self.assertEqual(set(profiles), set(model["profiles"]) - {"Druid/Balance"})
+        self.assertTrue(profiles["Paladin/Protection"])
+        changed = copy.deepcopy(snapshot)
+        changed["traits"]["130354"]["effects"][0]["ranks"][0]["value"] += 1
+        with self.assertRaisesRegex(ValueError, "Protection"):
+            supported_profile_builds(changed, model)
+        changed = copy.deepcopy(snapshot)
+        changed["enchants"]["1891"]["stats"]["intellect"] += 1
+        with self.assertRaisesRegex(ValueError, "shared mechanics"):
+            supported_profile_builds(changed, model)
 
     def test_packaged_reference_prices_hotfixed_and_previously_zero_items(self):
         lua = find_lua51()

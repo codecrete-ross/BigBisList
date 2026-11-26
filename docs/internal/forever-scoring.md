@@ -137,6 +137,11 @@ restrictions on other item IDs come directly from target ItemSparse metadata.
 `runtime_compatibility.json` binds the normalized target snapshot and both
 comparison digests. Changing either scope requires a new comparison.
 
+Build 71139 carries the shared equipment proof and the verified talent scope
+for 27 profiles. Balance Druid uses qualified reference comparisons pending
+review of its new talents. The [71139 compatibility review](forever-71139-scoring-compatibility-2026-11-25.md)
+records the exact client and hotfix sources behind this scoped approval.
+
 The refreshed Whiteout Staff and Crackling Staff tooltips both show 25 Stamina,
 25 Intellect and 74 Spell Power. The plan's 92.75-point fixture used the prior
 Frost coefficients. Their revised scores must be equal under the calibrated

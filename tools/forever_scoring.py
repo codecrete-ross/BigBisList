@@ -15,7 +15,7 @@ from tools.forever_sources import check_evidence_refs, evidence_index, evidence_
 from tools.project import FOREVER_CANONICAL_DIR, dataset_json, load_json
 from tools.recommend_leveling import materialized_items, slot_matches
 from tools.forever_stats import hit_points, marginal_points, normalized_stats, profile_scenario, weight_review
-from tools.forever_compatibility import supported_builds
+from tools.forever_compatibility import supported_builds, supported_profile_builds
 
 
 VERSION = "forever-character-scoring-1"
@@ -692,7 +692,8 @@ def compile_model(model: dict, snapshot: dict, documents: dict | None = None) ->
                           "unresolved": settings["unresolved"], "uncertainty": uncertainty, "ability": ability,
                           "weapon_speed_proc": speed_proc}
     return {"version": VERSION, "build": int(model["client_build"].rsplit(".", 1)[-1]),
-            "supported_builds": supported_builds(snapshot=snapshot), "profiles": profiles,
+            "supported_builds": supported_builds(snapshot=snapshot),
+            "supported_profiles": supported_profile_builds(snapshot, model), "profiles": profiles,
             "traits": traits, "items": items, "enchants": enchants, "triggers": snapshot["ability_triggers"],
             **({"item_sets": item_sets} if item_sets else {}), **({"set_names": set_names} if set_names else {})}, bindings
 

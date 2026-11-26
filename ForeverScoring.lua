@@ -50,11 +50,14 @@ function Scoring.NormalizeStats(stats)
     return result
 end
 
-function Scoring:IsBuildSupported(model, build)
+function Scoring:IsBuildSupported(model, build, profile)
     if not model or not readable(build) then return false end
     build = tonumber(build)
     if not build then return false end
-    return build == model.build or contains(model.supported_builds, build)
+    if build == model.build or contains(model.supported_builds, build) then return true end
+    local profiles = model.supported_profiles and model.supported_profiles[tostring(build)]
+    -- Modifier stat lookups only need the shared, build-verified equipment data.
+    return profiles ~= nil and (profile == nil or profiles[profile] == true)
 end
 
 local function marginalPoints(amount, bonus, curve)
@@ -912,9 +915,10 @@ function Scoring:PlayerTalentsChanged()
     local model = BigBiSListData and BigBiSListData.character_scoring
     local _, build
     if GetBuildInfo then _, build = GetBuildInfo() end
-    local key = tostring(class) .. "/" .. tostring(spec) .. "/" .. tostring(level)
-    local profile = model and model.profiles and model.profiles[tostring(class) .. "/" .. tostring(spec)]
-    if profile and self:IsBuildSupported(model, build) and level then
+    local profileKey = tostring(class) .. "/" .. tostring(spec)
+    local key = profileKey .. "/" .. tostring(level)
+    local profile = model and model.profiles and model.profiles[profileKey]
+    if profile and self:IsBuildSupported(model, build, profileKey) and level then
         local ok, ranks = pcall(readRanks, model, profile, level)
         if ok and ranks then
             local values = {}
@@ -944,11 +948,11 @@ function Scoring:GetContext(className, specName, mode, level, filters)
         local _, _, race = UnitRace("player")
         if not readable(race) or not readable(playerLevel)
             or playerLevel ~= level or BigBiSList:DetectPlayerClass() ~= className then return nil end
-        if not self:IsBuildSupported(model, build) then return nil, "build" end
+        if not self:IsBuildSupported(model, build, key) then return nil, "build" end
         local actor = byId(scenario.personas, race)
         if not actor or actor[2] ~= BigBiSList:GetPlayerFactionName()
             or (filters and ((filters.race and filters.race ~= actor[1]) or (filters.faction and filters.faction ~= actor[2]))) then return nil end
-        local stateKey = table.concat({key, mode, level, race}, ":")
+        local stateKey = table.concat({build, key, mode, level, race}, ":")
         if BigBiSList:DetectPlayerSpec(className) ~= specName then
             return nil
         end

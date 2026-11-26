@@ -62,7 +62,7 @@ for _,expanded in ipairs({false,true}) do
         assert(GameTooltip.lines[1]=="Native name")
     end
 end
-GetBuildInfo=function() return "1.60.1","71139" end
+GetBuildInfo=function() return "1.60.1","71140" end
 addon.ForeverScoring:Invalidate()
 addon:RefreshTooltipPlayerContext()
 H.modifiers.alt=false
@@ -73,6 +73,79 @@ assert(c[1]==.65 and c[2]==.68 and c[3]==.72,"Unverified builds must stay gray")
 includes(GameTooltip,"Survival possible upgrade")
 includes(GameTooltip,"Client model unverified")
 ''')
+
+    def test_71139_matches_a_real_protection_hover_and_bag_badge(self):
+        self.lua_run(r'''
+GetBuildInfo = function() return "1.60.1", "71139" end
+UnitRace = function() return "Human", "Human", 1 end
+UnitLevel = function() return 56 end
+addon.DetectPlayerSpec = function()
+    return "Protection", {{displayName = "Protection", icon = 10101}}
+end
+H.usePaladinReferenceTalents("Protection")
+addon:GetAccountDB().profile.tooltips.compact = true
+local defender = "item:10131::::::::56:1486::1:1:12754:1:28:5238:::::"
+local sabatons = "item:12021"
+GetInventoryItemID = function(_, slot) return slot == 8 and 10131 or nil end
+GetInventoryItemLink = function(_, slot) return slot == 8 and defender or nil end
+C_Container = {
+    GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end,
+    GetContainerItemID = function(bag, slot) return bag == 0 and slot == 1 and 12021 or nil end,
+    GetContainerItemLink = function(bag, slot) return bag == 0 and slot == 1 and sabatons or nil end,
+}
+owner:SetSize(36, 36)
+owner.GetBagID = function() return 0 end
+owner.GetID = function() return 1 end
+local panel = CreateFrame("Frame", nil, UIParent)
+owner:SetParent(panel)
+panel.EnumerateValidItems = function() return ipairs({owner}) end
+ContainerFrameUtil_EnumerateContainerFrames = function() return ipairs({panel}) end
+hooksecurefunc = function() end
+local updateWidget, createWidget
+Baganator = {API = {
+    RegisterCornerWidget = function(_, _, update, create) updateWidget, createWidget = update, create end,
+    IsCornerWidgetActive = function() return true end,
+}}
+local scoring = addon.ForeverScoring
+local model = BigBiSListData.character_scoring
+assert(scoring:IsBuildSupported(model, 71139, "Paladin/Protection"))
+assert(not scoring:IsBuildSupported(model, 71139, "Druid/Balance"))
+local state, reason = scoring:GetContext("Paladin", "Protection", "leveling", 56, {live=true})
+assert(state, tostring(reason))
+addon:RefreshTooltipPlayerContext()
+addon.AcquisitionHighlights:Initialize()
+showNative(GameTooltip, sabatons, "GetBagItem", {0, 1})
+H.settle()
+includes(GameTooltip, "Survival upgrade")
+includes(GameTooltip, "Beats Revenant Boots of the Defender")
+excludes(GameTooltip, "Client model unverified")
+local badge = assert(owner:GetChildren(), "Real bag slot lost its recommendation badge")
+assert(badge:IsVisible() and badge.background.colorTexture[4] == 1)
+local accent = GameTooltip.__bigBisSection.groups[1].accent.colorTexture
+assert(accent[1] == 0 and math.abs(accent[2] - 112/255) < .001
+    and math.abs(accent[3] - 221/255) < .001 and accent[4] == 1, "Expected a blue Survival upgrade")
+for channel = 1, 3 do
+    assert(math.abs(accent[channel] - badge.background.colorTexture[channel]) < .001,
+        "71139 bag badge and matching purpose have different tiers")
+end
+local rebuilds = GameTooltip.rebuilds or 0
+for _ = 1, 10 do addon:ScheduleItemTooltipRefresh(12021); H.settle() end
+assert((GameTooltip.rebuilds or 0) == rebuilds, "Warm stationary hover rebuilt")
+panel:Hide()
+local button = CreateFrame("Button", nil, UIParent)
+button.BGR = {itemLink=sabatons, itemLocation={bagID=0, slotIndex=1}}
+local widget = assert(createWidget)(button)
+updateWidget(widget, button.BGR)
+H.settle()
+assert(updateWidget(widget, button.BGR), "Baganator lost the 71139 upgrade")
+for channel = 1, 4 do
+    assert(math.abs(accent[channel] - widget.background.colorTexture[channel]) < .001,
+        "Baganator showed a different tier for the same exact comparison")
+end
+UnitLevel = function() return 60 end
+local preRaid, missing = scoring:GetContext("Paladin", "Protection", "pre_raid", 60, {live=true})
+assert(preRaid, tostring(missing))
+''', full_catalog=True)
 
     def test_missing_native_line_anchor_uses_colored_verdict_without_duplicate_lines(self):
         self.lua_run(r'''

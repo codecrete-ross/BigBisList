@@ -170,6 +170,9 @@
   "reviewer": "Codex (exact source and target client table comparison)",
   "roll_digest": "2f7ffa77698c444eeaebde59dbb24ea26e84c379ddc6b448af4a19fd776a1de8",
   "roll_source_build": "1.60.1.70959",
+  "scoped_targets": {
+    "1.60.1.71139": "data/raw/client/forever/runtime-compatibility-71139.json"
+  },
   "target_catalog_digest": "493b63847469c5326815da6c9187cdd43b4fa49877eab7106d71d041f7cab44a",
   "target_client": "1.60.1.71037",
   "target_mechanics_url": "https://storage.googleapis.com/raidbots-static/wow%2F71037%2FenUS%2FDBCache-kxqY1vqWsTck8oJfxJojxH.bin",

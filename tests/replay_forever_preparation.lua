@@ -48,7 +48,8 @@ print('toc_parse_ms='..parseMs..' toc_execute_ms='..executeMs)
 
 local addon=BigBiSList;local ui=addon.UI
 local rating=addon.ForeverGearRating
-print('scoring_build_verified='..tostring(addon.ForeverScoring:IsBuildSupported(BigBiSListData.character_scoring,clientBuild)))
+local verified=addon.ForeverScoring:IsBuildSupported(BigBiSListData.character_scoring,clientBuild,'Paladin/Protection')
+print('scoring_build_verified='..tostring(verified))
 local nativeReads, infoReads, callbacks, redraws=0,0,0,0
 local cold={} -- Required native facts are available for this acceptance replay.
 local locations={Head='INVTYPE_HEAD',Neck='INVTYPE_NECK',Shoulder='INVTYPE_SHOULDER',Back='INVTYPE_CLOAK',Chest='INVTYPE_CHEST',Waist='INVTYPE_WAIST',Legs='INVTYPE_LEGS',Feet='INVTYPE_FEET',Wrist='INVTYPE_WRIST',Hands='INVTYPE_HAND',Ring='INVTYPE_FINGER',Trinket='INVTYPE_TRINKET',['One Hand']='INVTYPE_WEAPON',['Main Hand']='INVTYPE_WEAPONMAINHAND',['Off Hand']='INVTYPE_SHIELD',['Two Hand']='INVTYPE_2HWEAPON',Ranged='INVTYPE_RANGED'}
@@ -91,6 +92,7 @@ C_TooltipInfo={GetHyperlink=function(link)
 end}
 Item={CreateFromItemID=function(_,id) return {ContinueOnItemLoad=function(_,cb) callbacks=callbacks+1;C_Timer.After(0,function() cold[id]=nil;cb();H.fireEvent('ITEM_DATA_LOAD_RESULT',id,true) end) end} end}
 addon.DetectPlayerSpec=function() return 'Protection' end
+if verified then H.usePaladinReferenceTalents('Protection') end
 local saved=savedPath and dofile(savedPath)
 local persistedPages={}
 for _,entry in ipairs(saved and saved.sets or {}) do

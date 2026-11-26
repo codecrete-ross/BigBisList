@@ -12,7 +12,7 @@ from tools.project import FOREVER_CANONICAL_DIR, SLOT_NAMES, dataset_json, load_
 from tools.recommend_leveling import materialized_items, merged_stats, normalized_slot, profile_weights, separate_weapon_dps
 from tools.sources import summarize_sources
 from tools.forever_stats import normalized_stats, weight_review
-from tools.forever_compatibility import supported_builds, target_class_restrictions
+from tools.forever_compatibility import supported_builds, target_class_restrictions, target_item_updates
 
 
 VERSION = "forever-stat-ranks-1"
@@ -418,6 +418,9 @@ def compile_comparison_data(item_stats: list[dict], *, data: dict | None = None,
             item.update(roll_group=base["group"], roll_budget=base.get("budget"),
                         roll_armor=base.get("armor"), roll_complete=base.get("roll_complete"))
     variant_links = {key: item["variant_link"] for key, item in items.items() if item.get("variant_link")}
+    for key, facts in target_item_updates().items():
+        if key in items:
+            items[key].update(facts)
     guide_reviews = dataset_json("forever", "guide_item_reviews")
     excluded = {identifier for review in guide_reviews.get("exclusions", []) for identifier in review["item_ids"]}
     packed = {}
