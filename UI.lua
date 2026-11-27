@@ -12649,6 +12649,24 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
     end
     self.ownershipDirty = self.ownershipDirty or {}
     if reason == "PLAYER_EQUIPMENT_CHANGED" then
+        -- A host may redraw before the ownership worker has published. Mark
+        -- actual worn changes once at the event, including removal and enchants.
+        local prior = self.currentOwned
+        if prior and prior.locationKeys and type(slot) == "number" then
+            for _, def in ipairs(BigBiSList:GetEquipmentSlotDefinitions()) do
+                if getInventorySlotInfo(def) == slot then
+                    local link = getInventoryItemLinkSafe(slot)
+                    local old = prior.equippedSlots and prior.equippedSlots[def.key]
+                    if (old and old.item_link) ~= link then
+                        local groups = self.ownershipDirty.badgeGroups or {}
+                        local group = (def.key == "MainHand" or def.key == "OffHand") and "Weapons" or def.slots[1]
+                        groups[group] = true
+                        self.ownershipDirty.badgeGroups = groups
+                    end
+                    break
+                end
+            end
+        end
         local equipment = self.ownershipDirty.equipment
         if equipment ~= true and type(slot) == "number" then
             equipment = equipment or {}
@@ -12745,6 +12763,9 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
             end
         end
         if result.gearChanged then BigBiSList.ForeverScoring:Invalidate() end
+        if result.gearChanged and BigBiSList.AcquisitionHighlights then
+            BigBiSList.AcquisitionHighlights.reconcilingOwned = self.currentOwned
+        end
         self:Invalidate(result.gearChanged and "ownership" or "inventory", self.ownershipCheckReason)
         self.currentOwned = owned
         self.targetRetry = result.retry

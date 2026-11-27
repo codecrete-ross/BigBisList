@@ -28,6 +28,8 @@ DetailsSources.lua
 ComparisonUI.lua
 Tooltip.lua
 BadgeDiagnostics.lua
+BadgeDependencies.lua
+BaganatorBank.lua
 AcquisitionHighlights.lua
 Minimap.lua
 Core.lua

@@ -827,6 +827,10 @@ local function generation()
     local _, build
     if GetBuildInfo then _, build = GetBuildInfo() end
     local guid = UnitGUID and UnitGUID("player")
+    -- A temporarily unavailable player identity during login cannot replace
+    -- the previous character's validated SavedVariables generation.
+    if UnitGUID and (not addon.IsReadableValue(guid) or type(guid) ~= "string" or guid == "") then return end
+    if GetBuildInfo and (not addon.IsReadableValue(build) or not tonumber(build)) then return end
     return rating:SavedInputKey(source.guide_signature, bundle and bundle.generation, scoring.version, scoring.build,
         addon.IsReadableValue(build) and build or false, addon.IsReadableValue(guid) and guid or false)
 end
@@ -842,7 +846,27 @@ local function appendEntry(cache, entry)
     cache.last = entry
 end
 
+-- An exact singleton can be bound before WoW supplies its copy GUID.
+-- Retain the saved GUID as a witness. Ambiguous historical GUIDs never match.
+local function indexBadgeCopy(cache, entry, remove)
+    if not entry.scope or entry.scope:sub(1,6) ~= "badge/" then return end
+    local guid = entry.key:match(";number:3=%d+:(Item%-[%w%-]+);")
+    if not guid then return end
+    local alias = entry.key:gsub(";number:3=%d+:Item%-[%w%-]+;", ";number:3=boolean:false;", 1)
+    cache.badgeCopies = cache.badgeCopies or {}
+    local group = cache.badgeCopies[entry.scope] or {}
+    local copies = group[alias] or {}
+    if remove then
+        copies[guid] = nil
+        if not next(copies) then group[alias] = nil end
+        if not next(group) then cache.badgeCopies[entry.scope] = nil end
+    else
+        cache.badgeCopies[entry.scope], group[alias], copies[guid] = group, copies, entry
+    end
+end
+
 local function removeEntry(cache, entry)
+    indexBadgeCopy(cache, entry, true)
     unlink(cache, entry)
     entry.index[entry.key] = nil
     entry.store[entry.key] = nil
@@ -857,23 +881,21 @@ local function removeEntry(cache, entry)
 end
 
 local function trim(cache, kind)
-    while cache.counts[kind] > limits[kind] do
-        local entry = cache.first
-        while entry.kind ~= kind do entry = entry.next end
-        removeEntry(cache, entry)
-    end
-    while cache.viewBytes > VIEW_CACHE_BYTES or cache.root.bytes - cache.viewBytes > COMPARISON_CACHE_BYTES do
-        local wanted = cache.viewBytes > VIEW_CACHE_BYTES and "views" or "comparisons"
-        local oldest, entry = nil, cache.first
+    while cache.counts[kind] > limits[kind] or cache.viewBytes > VIEW_CACHE_BYTES
+        or cache.root.bytes - cache.viewBytes > COMPARISON_CACHE_BYTES do
+        local wanted = cache.counts[kind] > limits[kind] and kind or cache.viewBytes > VIEW_CACHE_BYTES and "views" or "comparisons"
+        local oldest, advice, entry = nil, nil, cache.first
         while entry do
             if entry.kind == wanted then
                 oldest = oldest or entry
-                if wanted == "views" or entry.scope:sub(1, 7) ~= "advice/" and entry.scope:sub(1, 6) ~= "badge/" then break end
+                if wanted == "views" then break end
+                if entry.scope:sub(1, 7) == "advice/" then advice = advice or entry
+                elseif entry.scope:sub(1, 6) ~= "badge/" then break end
             end
             entry = entry.next
         end
         if not (entry or oldest) then break end
-        removeEntry(cache, entry or oldest)
+        removeEntry(cache, entry or advice or oldest)
         addon.UI:CountPerformance("savedEvictions")
     end
 end
@@ -881,6 +903,7 @@ end
 local function savedCache()
     if not (source and source.guide_signature) then return end
     local db, current = addon:GetCharacterDB(), generation()
+    if not current then return nil, "identityPending" end
     local saved = db.guideComparisons
     local cache = rating.savedResults
     if cache and cache.root == saved and saved.generation == current then return cache end
@@ -918,6 +941,7 @@ local function savedCache()
     end
     table.sort(ordered, function(a, b) return a.record.used < b.record.used end)
     for _, entry in ipairs(ordered) do
+        indexBadgeCopy(cache, entry)
         cache.counts[entry.kind] = cache.counts[entry.kind] + 1
         appendEntry(cache, entry)
     end
@@ -950,6 +974,7 @@ local function storeRecord(cache, kind, key, record, scope)
     root.clock = root.clock + 1
     record.used = root.clock
     store[key], index[key] = record, entry
+    indexBadgeCopy(cache, entry)
     root.bytes = root.bytes + record.bytes
     if kind == "views" then cache.viewBytes = cache.viewBytes + record.bytes end
     cache.counts[kind] = cache.counts[kind] + 1
@@ -1264,7 +1289,7 @@ function rating:BuildBadgeInputs(owned, player)
     local inventory = self:ResolveOwnedInventory(owned)
     if not inventory then return end
     local global, wornGroups, groups, waiting, positions = {}, {}, {}, {}, {}
-    local ordinals = {}
+    local ordinals, copyCounts = {}, {}
     local sets = (BigBiSListData.character_scoring or {}).item_sets or {}
     local function append(group, value)
         groups[group] = groups[group] or {}
@@ -1284,6 +1309,8 @@ function rating:BuildBadgeInputs(owned, player)
     if next(owned.unreadableEquipmentSlots or {}) or owned.equippedOnly then waiting.all = true end
     for _, instance in ipairs(inventory.copies) do
         local group = self:GetComparisonGroup(instance.facts)
+        local copyKey = self:GetOwnedCopyKey(instance.entry.item_id, instance.entry.item_link)
+        if copyKey then copyCounts[copyKey] = (copyCounts[copyKey] or 0) + 1 end
         if group and instance.state ~= "equipped" then
             local value, exact = identity(instance)
             local entry, facts = instance.entry, instance.facts
@@ -1293,7 +1320,8 @@ function rating:BuildBadgeInputs(owned, player)
                 append("*", value)
             end
             local ordinal = ordinals[value]
-            local key = self:SavedInputKey(instance.state == "bank" and "bank" or "bags", exact, entry.guid or false, ordinal, 1)
+            local kind = instance.state == "bank" and "bank" or "bags"
+            local key = self:SavedInputKey(kind, exact, entry.guid or false, ordinal, 1)
             positions[entry.sourceId or instance] = {group = group, exact = exact, link = entry.item_link,
                 guid = entry.guid, ordinal = ordinal, key = key}
             if instance.status then waiting[group] = true end
@@ -1314,19 +1342,27 @@ function rating:BuildBadgeInputs(owned, player)
         groups[group] = table.concat(values, "\030")
     end
     local scorer = addon.ForeverScoring
+    local characterKey = self:SavedInputKey(groups["*"], waiting.all, player.class, player.spec, player.phase, player.level,
+        player.specs, scorer.talentSignature, addon.UI:GetDefenseSignature(), addon:GetPlayerRaceName(),
+        addon:GetPlayerFactionName(), addon:GetAvailabilityPhaseIndex(player.phase), owned.equippedTwoHand)
+    -- Keep the exact persisted namespace readable across upgrades. Runtime
+    -- reconciliation can also transfer decisions proved invariant in a group.
     local common = self:SavedInputKey(global, groups["*"], waiting.all, player.class, player.spec, player.phase, player.level,
         player.specs, scorer.talentSignature, addon.UI:GetDefenseSignature(), addon:GetPlayerRaceName(),
         addon:GetPlayerFactionName(), addon:GetAvailabilityPhaseIndex(player.phase), owned.equippedTwoHand)
-    return {owned = owned, player = player, common = common, groups = groups, waiting = waiting, positions = positions,
-        worn = global, wornGroups = wornGroups, changedGroups = {},
+    local inputs = {owned = owned, player = player, legacyCommon = common, characterKey = characterKey, groups = groups, waiting = waiting, positions = positions,
+        worn = global, wornGroups = wornGroups, changedGroups = {}, copyCounts = copyCounts,
         scopes = {}, inventory = inventory, observed = inventory.catalog.observedVersion, talents = scorer.talentSignature,
         defense = addon.UI.defenseSignature, data = BigBiSListData.stat_rank}
+    addon.BadgeDependencies:WornProjection(inputs)
+    return inputs
 end
 
 function rating:GetBadgeScope(inputs, group)
     if not inputs or not group then return end
     if not inputs.scopes[group] then
-        inputs.scopes[group] = "badge/1/" .. self:SavedInputKey(inputs.common, group, inputs.groups[group], inputs.waiting[group])
+        inputs.scopes[group] = "badge/2/" .. self:SavedInputKey(inputs.characterKey, group, inputs.groups[group],
+            inputs.localWorn[group], inputs.outside, inputs.waiting[group])
     end
     return inputs.scopes[group]
 end
@@ -1378,19 +1414,45 @@ function rating:PrepareBadgeCache()
     local cache = self.savedResults
     if not cache or cache.root ~= addon:GetCharacterDB().guideComparisons or cache.badgeGeneration ~= bundle.generation
         or cache.badgeSignature ~= source.guide_signature then
-        cache = savedCache()
-        if cache then cache.badgeGeneration, cache.badgeSignature = bundle.generation, source.guide_signature end
+        local status
+        cache, status = savedCache()
+        if status then return nil, status end
+        if cache then
+            cache.badgeGeneration, cache.badgeSignature = bundle.generation, source.guide_signature
+            for scope in pairs(cache.comparisons) do
+                if scope:sub(1, 8) == "badge/1/" then cache.oldBadgeScopes = true; break end
+            end
+        end
     end
     return cache
 end
 
-function rating:ReadBadge(scope, key)
+function rating:ReadBadge(scope, key, singleton)
     local cache = self:PrepareBadgeCache()
     local entry = cache and cache.comparisons[scope] and cache.comparisons[scope][key]
+    local witness
+    if not entry and singleton and cache and cache.badgeCopies then
+        local group = cache.badgeCopies[scope]
+        local copies = group and group[key]
+        if copies then
+            local guid, saved = next(copies)
+            if guid and not next(copies, guid) then entry, witness = saved, guid end
+        end
+    end
     if entry then
         local mark = badgeMark(entry.record)
-        if mark ~= nil then addon.UI:CountPerformance("badgeRestored"); return mark end
+        if mark ~= nil then touch(cache, entry); addon.UI:CountPerformance("badgeRestored"); return mark, witness end
     end
+end
+
+function rating:ReadPreviousBadge(inputs, group, key, singleton)
+    local cache = self:PrepareBadgeCache()
+    if not cache or not cache.oldBadgeScopes then return end
+    inputs.oldScopes = inputs.oldScopes or {}
+    if not inputs.oldScopes[group] then
+        inputs.oldScopes[group] = "badge/1/" .. self:SavedInputKey(inputs.legacyCommon, group, inputs.groups[group], inputs.waiting[group])
+    end
+    return self:ReadBadge(inputs.oldScopes[group], key, singleton)
 end
 
 function rating:SaveBadge(scope, key, mark)

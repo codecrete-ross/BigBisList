@@ -422,11 +422,31 @@ return function(H, addon, fixture, mode)
             addon.ForeverScoring.ScoreLoadout, rating.work = score, nil
         elseif mode == "chest-change" or mode == "chest-after" then
             local at, startScores = H.now, scores
+            local retained, capChecks, repeated = {}, {}, 0
+            for i, button in ipairs(managed) do
+                -- Removing this chest also removes 1% hit. With the fixture's
+                -- Precision talent the Neck and Trinket setups straddle the
+                -- dungeon hit cap. The other four prior winners remain valid.
+                if ready[button.source] and button.source ~= "0:5" and button.source ~= "1:4" then retained[i] = button.source end
+            end
+            local compare = rating.GetStorageComparison
+            function rating:GetStorageComparison(context, candidate, source, ...)
+                for _, held in pairs(retained) do if source == held then repeated = repeated + 1 end end
+                if source == "0:5" or source == "1:4" then capChecks[source] = true end
+                return compare(self, context, candidate, source, ...)
+            end
+            local function stillDrawn(frame)
+                for index, source in pairs(retained) do
+                    assert(heldBadge(native[index], false) and heldBadge(managed[index], true),
+                        "previously earned badge disappeared at " .. source .. " on frame " .. frame)
+                end
+            end
             timing:start()
             local elapsed, resultFrame, totalCost, peakCost = 0, nil, 0, 0
             fixture.equipment[5] = nil
             H.fireEvent("PLAYER_EQUIPMENT_CHANGED", 5, false)
             panel:UpdateItems()
+            stillDrawn(0)
             for frame = 1, fps * 90 do
                 advance(frame)
                 local repaint = queued
@@ -439,6 +459,7 @@ return function(H, addon, fixture, mode)
                     for _, button in ipairs(managed) do draw(button) end
                 end
                 local stats = ui:GetPerformanceStats()
+                stillDrawn(frame)
                 local cost = stats.timingFrame == H.now and stats.frameTime or 0
                 totalCost, peakCost = totalCost + cost, math.max(peakCost, cost)
                 local earned = 0
@@ -455,6 +476,28 @@ return function(H, addon, fixture, mode)
                 mode, fps, tostring(resultFrame), elapsed, totalCost, peakCost, scores - startScores))
             timing:report("swap", fps)
             assert(resultFrame, "readable equipment change failed to publish")
+            -- The timing interval ends at the new awards. Let remaining
+            -- cap-sensitive choices settle and check every presented slot.
+            for frame = 1, 180 do
+                advance(frame)
+                H.tick()
+                if queued then
+                    queued = false
+                    for _, button in ipairs(managed) do draw(button) end
+                end
+            end
+            for index, button in ipairs(managed) do
+                draw(button)
+                local expectedMark = ready[button.source] or button.source == "0:10" or button.source == "0:21"
+                assert(not not heldBadge(native[index], false) == not not expectedMark
+                    and not not heldBadge(button, true) == not not expectedMark, "final chest verdict on " .. button.source)
+            end
+            assert(capChecks["0:5"] and capChecks["1:4"], "hit-cap-sensitive choices bypassed comparison")
+            assert(repeated == 0, "unchanged badge comparisons repeated: " .. repeated)
+            local kept = 0
+            for _ in pairs(retained) do kept = kept + 1 end
+            assert(kept == 4)
+            print("continuous prior winners", kept, "repeated held comparisons", repeated)
             if not arg[16] or tonumber(arg[16]) == 1.5 then
                 assert(resultFrame <= 24, "visible equipment comparisons stalled")
             end

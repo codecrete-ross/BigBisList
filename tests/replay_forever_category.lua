@@ -1,6 +1,6 @@
 -- Exercise the installed category assignment and widget arbitration. The WoW
 -- frame/XML primitives are supplied by the harness; the host Lua is original.
-return function(H, highlights, ui, root)
+return function(H, highlights, ui, root, variant)
     GetTimePreciseSec = function() return H.now end
     local function file(path) return assert(io.open(root .. "/" .. path, "r")) end
     local function source(path, name, private)
@@ -49,6 +49,9 @@ return function(H, highlights, ui, root)
     for _, path in ipairs({"API/Main.lua", "ItemViewCommon/ItemButton.lua", "ItemViewCommon/Layouts.lua",
             "CategoryViews/BagLayout.lua", "CategoryViews/Packing.lua", "ItemViewCommon/BackpackView.lua"}) do
         source("Baganator/" .. path, "Baganator", host)
+    end
+    if variant == "bank" then
+        return dofile("tests/replay_forever_remote_bank.lua")(H, highlights, ui, host, registry, settings, root)
     end
     local function pool(create) return {Acquire = create, ReleaseAll = noop, Release = function(_, v) v:Hide() end} end
     local function id(frame)
@@ -140,9 +143,12 @@ return function(H, highlights, ui, root)
     local function initCorner(b) return CreateFrame("Frame",nil,b) end
     Baganator.API.RegisterCornerWidget("Higher","first",function() return high end, initCorner, nil, true)
     Baganator.API.RegisterCornerWidget("Lower","last",function() return true end, initCorner, nil, true)
+    local scene = {panel=panel, manager=manager, cache=cache, contents=contents, registry=registry, host=host}
+    if variant and variant.before then variant.before(scene) end
     highlights:Initialize()
     host.ItemButtonUtil.UpdateSettings()
     assert(host.API.IconCornerPlugins.big_bis_list.isFast, "Big BiS List must participate when the host is over budget")
+    if variant then return variant.run(scene) end
     local history = {}
     local ourPlugin = host.API.IconCornerPlugins.big_bis_list
     local update = ourPlugin.onUpdate

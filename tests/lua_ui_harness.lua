@@ -464,7 +464,7 @@ function H.load(flavor, fullGuide)
     end
     for _, file in ipairs({ "DataIndex.lua", "Widgets.lua", "UI.lua", "DetailsSources.lua", "ComparisonUI.lua", "Tooltip.lua" }) do assert(loadfile(file))("BigBiSList") end
     if forever then
-        for _, file in ipairs({"ForeverGuide.lua", "ForeverBrowse.lua", "BadgeDiagnostics.lua", "AcquisitionHighlights.lua"}) do
+        for _, file in ipairs({"ForeverGuide.lua", "ForeverBrowse.lua", "BadgeDiagnostics.lua", "BadgeDependencies.lua", "BaganatorBank.lua", "AcquisitionHighlights.lua"}) do
             assert(loadfile(file))("BigBiSList")
         end
     end

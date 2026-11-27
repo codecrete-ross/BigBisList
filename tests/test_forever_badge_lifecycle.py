@@ -83,7 +83,7 @@ assert(oneFrame("quest", 0) == 0.5)
 
             replay(60, "seed", "-", cache)
             for fps, mode in ((60, "login"), (60, "reload"), (20, "relog"), (144, "variable"),
-                              (20, "chest-change"), (60, "chest-change"), (60, "chest-after"), (60, "vendor-change"),
+                              (60, "chest-control"), (20, "chest-change"), (60, "chest-change"), (60, "chest-after"), (60, "vendor-change"),
                               (60, "mixed"), (60, "partial"), (60, "damaged-badges"), (144, "chest-change"),
                               (144, "mixed"), (144, "vendor-change")):
                 with self.subTest(fps=fps, mode=mode):
@@ -94,6 +94,28 @@ assert(oneFrame("quest", 0) == 0.5)
         if not (root / "Baganator/CategoryViews/BagLayout.lua").is_file():
             self.skipTest("Set BBL_HOST_ADDONS to the Baganator 870 / Syndicator 293 AddOns directory")
         self.run_lua("dofile('tests/replay_forever_category.lua')(H, highlights, ui, [=[" + root.as_posix() + "]=])")
+
+    def test_away_bank_cached_category_and_owner_reconciliation(self):
+        root = Path(os.environ.get("BBL_HOST_ADDONS", "G:/Battle.net Games/World of Warcraft/_forever_/Interface/AddOns"))
+        if not (root / "Baganator/CategoryViews/BankViewCharacterTabsAsBagsView.lua").is_file():
+            self.skipTest("Set BBL_HOST_ADDONS to the installed Baganator and Syndicator directory")
+        self.run_lua("dofile('tests/replay_forever_category.lua')(H, highlights, ui, [=[" + root.as_posix() + "]=], 'bank')")
+
+    def test_fresh_session_category_first_draw_and_reopen(self):
+        root = Path(os.environ.get("BBL_HOST_ADDONS", "G:/Battle.net Games/World of Warcraft/_forever_/Interface/AddOns"))
+        if not (root / "Baganator/ItemViewCommon/Layouts.lua").is_file():
+            self.skipTest("Set BBL_HOST_ADDONS to the installed Baganator and Syndicator directory")
+        with TemporaryDirectory() as directory:
+            path = Path(directory, "character.lua").as_posix()
+            for mode in ("seed", "visible", "after"):
+                fixture = acquisition.FIXTURE.replace('H.load("forever")', 'H.load("forever",true)')
+                if mode != "seed":
+                    fixture = fixture.replace("local ui = H.load", "BigBiSListCharDB = dofile([=[" + path + "]=])\nlocal ui = H.load")
+                call = ("dofile('tests/replay_forever_category_restore.lua')(H,addon,[=[" + root.as_posix() +
+                        "]=],'" + mode + "',[=[" + path + "]=])")
+                result = subprocess.run([self.lua, "-"], input=fixture + call, cwd=acquisition.ADDON_DIR,
+                                        encoding="utf-8", capture_output=True, timeout=120)
+                self.assertEqual(result.returncode, 0, mode + " " + result.stderr + result.stdout)
 
     def test_logout_keeps_three_sessions_and_counts_unobserved_rows(self):
         self.run_lua(r'''

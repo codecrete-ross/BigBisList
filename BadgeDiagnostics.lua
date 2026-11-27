@@ -203,7 +203,12 @@ function observer:Stage(button, stage, value)
     if not row then return end
     local d, panel = row.data, row.panel
     local elapsed = now() - panel.start
-    if stage == "facts" then
+    if stage == "origin" then
+        if value and not d.origin then
+            d.origin = value
+            count(panel, value == "saved" and "restoredRows" or value == "retained" and "retainedRows" or "comparedRows")
+        end
+    elseif stage == "facts" then
         if not d.factsMs then d.factsMs = elapsed end
         if d.waitStart then d.clientWaitMs = (d.clientWaitMs or 0) + elapsed - d.waitStart; d.waitStart = nil end
     elseif stage == "client" then d.waitStart = d.waitStart or elapsed
