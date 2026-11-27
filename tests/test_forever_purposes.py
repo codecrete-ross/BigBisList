@@ -88,8 +88,9 @@ assert(neither.purposes[1].delta == -15 and neither.purposes[2].delta == -15 and
 local held = rating:GetHeldComparison(context, context.ownedFacts["901001"])
 assert(held.purposes[1].relation == "best_owned" and held.purposes[2].relation == "downgrade")
 assert(rating:PurposeAdvice(held):find("Best you own for survival",1,true))
-local saved=assert(rating:SaveGearAction(held))
-local restored=assert(rating:RestoreSavedGearAction(context,saved))
+local exact = context.ownedFacts["901001"].facts
+rating:SaveOpportunity(context,exact,"exact-purpose-action",held)
+local restored=assert(rating:ReadSavedOpportunity(context,exact,"exact-purpose-action"))
 assert(#restored.purposes==2 and restored.purposes[1].baseline[1].facts.id==901001)
 assert(restored.purposes[2].baseline[1].facts.id==901002 and restored.purposes[2].delta==held.purposes[2].delta)
 -- An explicitly selected equipped comparison must retain that exact item in
@@ -370,6 +371,19 @@ local constrained=rating:GetHeldComparison(threshold,threshold.ownedFacts["12021
 assert(constrained.purposes[1].baseline[1].facts.id==10131,"the legal reference lost critical-strike protection")
 assert(constrained.defenseWarning and constrained.conditional and not rating:ReliableGain(constrained))
 assert(not constrained.equipNow,"raw survival points overrode the defensive requirement")
+local selected = assert(rating:ForPurpose(threshold, "survival"))
+local wornSwap = assert(rating:GetGuideSwap(selected, threshold.ownedFacts["12021"].facts, "Feet", "Feet", "item:12021"))
+assert(wornSwap.conditional and wornSwap.defenseWarning, "selected-purpose comparison lost the equipped Defense threshold")
+assert(wornSwap.purpose.id == "survival")
+local exact = threshold.ownedFacts["12021"].facts
+local threat = assert(rating:ForPurpose(selected, "threat"))
+rating:SaveOpportunity(selected,exact,"view-swap",wornSwap)
+assert(not rating:ReadSavedOpportunity(threat,exact,"view-swap"),"saved Survival result leaked into Threat")
+local other = assert(rating:GetGuideSwap(threat,exact,"Feet","Feet","item:12021"))
+rating:SaveOpportunity(threat,exact,"view-swap",other)
+local back = assert(rating:ReadSavedOpportunity(selected,exact,"view-swap"))
+assert(back.purpose.id == "survival" and back.comparisonTrace.context.endgameBase)
+assert(rating:ReadSavedOpportunity(threat,exact,"view-swap").purpose.id == "threat")
 '''
         result = subprocess.run([self.lua, "-"], cwd=ADDON_DIR,
                                 input="local fullCatalog=true\n"+FIXTURE+"\nlocal models="+lua_value(models)+code,

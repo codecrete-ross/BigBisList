@@ -153,26 +153,121 @@ addon:GetAccountDB().profile.tooltips.compact=true
 H.equipped[11],H.equipped[12]=900001,900002
 local tip=GameTooltip
 tip.GetName=function() return nil end
-local addLine=tip.AddLine
-local firstVerdictColor
-tip.AddLine=function(self, line, r, g, b, ...)
-    if line=="  Damage upgrade" and not firstVerdictColor then firstVerdictColor={r,g,b} end
-    return addLine(self, line, r, g, b, ...)
-end
 addon:RefreshTooltipPlayerContext()
 showNative(tip,"item:900003");H.settle()
 assert(tip.lines[1]=="Native name" and tip.lines[2]=="Native enchant")
 local function check()
     includes(tip,"Damage upgrade")
-    local c=firstVerdictColor
-    assert(c and c[1]==0 and math.abs(c[2]-112/255)<.001 and math.abs(c[3]-221/255)<.001,
-        "Native text fallback lost the upgrade tier")
+    assert(tip.lines[4]:find("|cff0070dd  Damage upgrade|r", 1, true), "Plain text lost the verdict tier")
     oneSection(tip)
 end
 check()
 for n=1,3 do addon:ScheduleItemTooltipRefresh(900003);H.settle();check() end
-firstVerdictColor=nil
 showNative(tip,"item:900003",nil,nil,true);H.settle();check()
+''')
+
+    def test_restricted_native_hover_updates_the_same_block_and_recovers_its_style(self):
+        self.lua_run(r'''
+level = 58
+UnitOnTaxi = function() return true end
+addon:GetAccountDB().profile.tooltips.compact = true
+H.equipped[11], H.equipped[12] = 900001, 900002
+addon:RefreshTooltipPlayerContext()
+local tip, widgets, secret = GameTooltip, addon.Widgets, {}
+issecretvalue = function(value) return value == secret end
+local original = rating.GetAdvisoryComparisons
+function rating:GetAdvisoryComparisons(context, candidate, scope)
+    if candidate.entry.item_id ~= 900003 then return original(self, context, candidate, scope) end
+    coroutine.yield()
+    return {{id="pre_raid", label="Pre-Raid at 60 (est.)", result={delta=-4,
+        replacements={{name="Banked ring",state="bank"}}}}}
+end
+tip:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 346, -129)
+showNative(tip, "item:900013"); H.settle()
+local section = assert(tip.__bigBisSection)
+assert(section:IsShown(), "Readable in-flight inputs lost their style")
+local left, top = tip:GetLeft(), tip:GetTop()
+local row, oldSpacer = section.rows[1], section.slot
+local width = row.GetStringWidth
+row.GetStringWidth = function(self)
+    if select(2, section:GetPoint()) == oldSpacer then return secret end
+    return width(self)
+end
+oldSpacer.IsAnchoringSecret = function() return true end
+widgets:PositionTooltipSection(tip)
+assert(not section:IsShown() and not section:GetPoint() and tip.__bigBisTextSection)
+tip:Hide()
+assert(not section:GetPoint() and not tip.__bigBisTextSection)
+tip.IsAnchoringRestricted = function() return true end
+showNative(tip, "item:900003")
+local block = assert(tip.__bigBisTextSection)
+local index = tip:NumLines()
+tip:AddLine("Auction footer"); tip:Show()
+includes(tip, "Damage upgrade"); excludes(tip, "Pre-Raid at 60")
+H.settle()
+includes(tip, "Pre-Raid at 60 (est.) downgrade")
+local function alt(down)
+    H.modifiers.alt = down
+    H.fireEvent("MODIFIER_STATE_CHANGED", "LALT", down and 1 or 0)
+    H.settle()
+end
+alt(true)
+includes(tip, "Banked ring"); includes(tip, "-4 points"); oneSection(tip)
+assert(tip.__bigBisTextSection == block and tip:NumLines() == index + 1)
+local native = _G["GameTooltipTextLeft" .. index]
+local getText, before = native.GetText, native:GetText()
+native.GetText = function() return secret end
+alt(false)
+assert(tip.lines[index] == before and tip.lines[index+1] == "Auction footer")
+native.GetText = getText
+local setText, previousSignature = native.SetText, block.signature
+native.SetText = function() end
+addon:ScheduleItemTooltipRefresh(900003); H.settle()
+assert(block.signature == previousSignature and native:GetText() == before, "Silent write accepted")
+native.SetText = setText
+addon:ScheduleItemTooltipRefresh(900003); H.settle()
+excludes(tip, "Banked ring"); includes(tip, "Damage upgrade"); oneSection(tip)
+assert(tip:GetLeft() == left and tip:GetTop() == top and not tip.rebuilds)
+oldSpacer.IsAnchoringSecret, tip.IsAnchoringRestricted = nil, nil
+showNative(tip, "item:900003", nil, nil, true); H.settle()
+assert(section:IsShown() and not tip.__bigBisTextSection, "Next readable hover stayed plain")
+oneSection(tip)
+''')
+
+    def test_restricted_anchor_and_shown_reads_cannot_publish_stale_work(self):
+        self.lua_run(r'''
+local tip, widgets, secret = GameTooltip, addon.Widgets, {}
+issecretvalue = function(value) return value == secret end
+local function lines(message)
+    local out=widgets:TooltipPresentation(); out:AddLine(message); return out.lines
+end
+tip:SetOwner(owner); tip:AddLine("Native"); tip:Show()
+widgets:SetTooltipSection(tip, lines("Before"), "before", false, "a")
+local section = tip.__bigBisSection
+tip:AddLine("Foreign"); tip:Show()
+local oldPoint = section.slot.GetPoint
+section.slot.GetPoint = function() return "TOPLEFT", UIParent, "TOPLEFT", secret, 0 end
+widgets:PositionTooltipSection(tip)
+assert(not section:IsShown() and not section:GetPoint() and tip.__bigBisTextSection)
+assert(tip.lines[1] == "Native" and tip.lines[3] == "Foreign")
+local before = text(tip)
+widgets:QueueTooltipSection(tip, lines("Late"), "late", false, "a", function() return true end)
+local shown = tip.IsShown
+tip.IsShown = function() return secret end
+H.settle()
+assert(text(tip) == before and not tip.__bigBisSectionRefresh)
+tip.IsShown = function() error("inaccessible shown state") end
+widgets:SetTooltipSection(tip, lines("Hidden"), "hidden", false, "a")
+assert(text(tip) == before)
+tip.IsShown = shown
+widgets:QueueTooltipSection(tip, lines("Old owner"), "old", false, "a", function() return true end)
+tip:SetOwner(CreateFrame("Button", nil, UIParent))
+tip:AddLine("New native"); tip:Show()
+GameTooltipTextLeft2.GetPoint = oldPoint
+widgets:SetTooltipSection(tip, lines("Current"), "current", false, "b")
+H.settle()
+includes(tip, "Current"); excludes(tip, "Old owner")
+assert(section:IsShown() and not tip.__bigBisTextSection)
 ''')
 
     def test_advice_is_inside_native_border_and_uses_its_body_font(self):
@@ -266,6 +361,53 @@ assert(tip:NumLines() == count, "Deferred refresh duplicated the fallback")
 row[method] = measure
 nativeSlot.GetText = nativeText
 open(); checkNative(); assert(section:IsShown() and not tip.__bigBisTextSection)
+''')
+
+    def test_summary_watch_requires_the_same_readable_hover(self):
+        self.lua_run(r'''
+local tip, secret = GameTooltip, {}
+issecretvalue = function(value) return value == secret end
+addon:GetAccountDB().profile.tooltips.compact = false
+H.equipped[11], H.equipped[12] = 900001, 900002
+addon:RefreshTooltipPlayerContext()
+local watch
+rating.RequestLevelingSummary = function(_, summary, slots, watcher) watch = watcher end
+showNative(tip, "item:900003"); H.settle()
+assert(watch and watch.isCurrent(), "Missing live leveling-summary watch")
+local shown = tip.IsShown
+tip.IsShown = function() return secret end
+assert(not watch.isCurrent())
+tip.IsShown = function() error("shown state unavailable") end
+assert(not watch.isCurrent())
+tip.IsShown = shown
+local old = watch
+showNative(tip, "item:900013"); H.settle()
+assert(not old.isCurrent())
+local before = text(tip)
+old.onReady(); H.settle()
+assert(text(tip) == before, "Old summary changed the next item's hover")
+''')
+
+    def test_native_refills_do_not_discard_a_current_deferred_publication(self):
+        self.lua_run(r'''
+local tip, widgets = GameTooltip, addon.Widgets
+addon:GetAccountDB().profile.tooltips.compact = true
+H.equipped[11], H.equipped[12] = 900001, 900002
+addon:RefreshTooltipPlayerContext()
+showNative(tip, "item:900003"); H.settle()
+local state = tip.__bigBisListState
+local forecast = widgets:TooltipPresentation()
+forecast:AddLine("Prepared forecast")
+widgets:QueueTooltipSection(tip, forecast.lines, forecast:Signature(), false, state.sectionKey,
+    function() return tip.__bigBisListState == state end)
+for i=1,20 do
+    H.now = H.now + .1
+    showNative(tip, "item:900003", nil, nil, true)
+    H.tick()
+end
+H.settle()
+includes(tip, "Prepared forecast")
+assert(tip.lines[1] == "Native name" and not tip.rebuilds)
 ''')
 
     def test_each_purpose_gets_its_own_tint_and_uncertainty_is_neutral(self):

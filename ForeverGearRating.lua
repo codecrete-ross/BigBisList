@@ -1143,6 +1143,7 @@ function rating:GetContext(className, spec, phase, level, owned)
     local inventory = self:ResolveOwnedInventory(owned)
     if self.contexts[key] then return self.contexts[key] end
     local context = scoringContext(data, profile, className, spec, phase, level, livePhase, race, faction)
+    context.key = key
     context.owned, context.catalog, context.pending = owned, inventory.catalog, inventory.pending
     context.equipmentFacts, context.ownedFacts = inventory.equipment, inventory.byVariant
     context.storageCopies = inventory.bySource
@@ -2119,7 +2120,8 @@ local function resultFor(context, item, status, slot)
         local catalog = context.catalog
         catalog.scoreBands = catalog.scoreBands or {}
         local form = context.feralPolicy.form_level
-        local key = table.concat({context.class, context.spec, context.phase, context.race or "", tostring(context.weights),
+        local key = table.concat({context.class, context.spec, context.phase, context.purpose and context.purpose.id or "",
+            context.race or "", tostring(context.weights),
             tostring(form and context.level >= form), rating:ReferenceCritRates(context)}, "/")
         cache = catalog.scoreBands[key]
         if not cache then
@@ -2449,7 +2451,54 @@ function rating:GetEquippedPlacement(context, physical, slots)
     return placement
 end
 
-function rating:GetGuideComparisonPool(context, guide, physical, slots)
+function rating:GetGuideComparisonPool(context, guide, physical, slots, scope, slotName)
+    if scope then
+        local slot = slotName or currentComparisonSlot(context, physical, slots)
+        if scope == "all" then
+            local pool = slotPool(context, physical, slot, nil, context.equipmentFacts, physical .. "/" .. slot)
+            if not pool.comparisonRows then
+                local copies, rows = {}, {}
+                for _, copy in ipairs(context.ownedCopies) do
+                    local key = copy.facts.key
+                    copies[key] = copies[key] or {}
+                    copies[key][#copies[key]+1] = copy
+                end
+                local checkpoint = self:GetWorkCheckpoint()
+                for _, entry in ipairs(pool.rows) do
+                    if checkpoint then checkpoint() end
+                    local instances = copies[entry.item.key]
+                    if instances then
+                        for _, instance in ipairs(instances) do
+                            local row = copy(entry)
+                            row.ownership = instance
+                            rows[#rows+1] = row
+                        end
+                    else rows[#rows+1] = entry end
+                end
+                pool.comparisonRows = rows
+            end
+            return pool
+        end
+        local rows, byKey = {}, {}
+        local function add(facts, owned)
+            local checkpoint = self:GetWorkCheckpoint()
+            if checkpoint then checkpoint() end
+            if not (facts and recommended(context, facts, slot) and legalSwap(context, facts, physical, slot, context.equipmentFacts)) then return end
+            local placement = self:GetPackedGuideEntry(guide, slot, facts.key) or resultFor(guide, facts, nil, slot)
+            local row = copy(placement)
+            row.ownership = owned
+            rows[#rows+1], byKey[facts.key] = row, row
+        end
+        if scope == "owned" then
+            for _, owned in ipairs(context.ownedCopies) do add(owned.facts, owned) end
+        else
+            for _, key in ipairs(scope) do
+                local owned = context.ownedFacts[key]
+                add(owned and owned.facts or context.catalog.items[key], owned)
+            end
+        end
+        return {slot = slot, rows = rows, byVariant = byKey, comparisonRows = rows}
+    end
     if not (self.GetBrowsePlacements and self:GetPackedGuide(guide)) then return self:GetPlacement(context, physical, slots) end
     local slot, hand = currentComparisonSlot(context, physical, slots)
     local rows, byKey = {}, {}
@@ -3182,8 +3231,8 @@ end
 local function wornSwap(context, group, item, link, wornSlot, scope)
     local build, missing = rating:WithCharacterBuild(context, scope.live)
     local contexts = rating:GetPurposeContexts(build)
-    if #contexts == 0 or context.purpose then return singleWornSwap(context, group, item, link, wornSlot, scope) end
-    local result = evaluatePurposes(contexts, function(purposeContext)
+    if #contexts == 0 then return singleWornSwap(context, group, item, link, wornSlot, scope) end
+    local function evaluate(purposeContext)
         local swap = singleWornSwap(purposeContext, group, item, link, wornSlot, scope)
         if swap and swap.comparisonTrace then
             local trace = swap.comparisonTrace
@@ -3195,7 +3244,13 @@ local function wornSwap(context, group, item, link, wornSlot, scope)
             end
         end
         return swap, swap and swap.replacements or {}
-    end)
+    end
+    if context.purpose then
+        local result = evaluate(context)
+        if result then result.purpose = context.purpose end
+        return result
+    end
+    local result = evaluatePurposes(contexts, evaluate)
     applyMissingBuild(result, missing)
     return result
 end
@@ -3226,6 +3281,39 @@ function rating:GetGuideSwap(context, item, physical, slot, link, includeBreakdo
     local result = wornSwap(context, groupFor(item), item, link, nil, { physical = physical, slot = slot, breakdown = includeBreakdown })
     explainBlockEffect(context, result, item)
     return result
+end
+
+-- Re-evaluate against the legal loadout produced by the selected exact copy.
+-- Rebuild its proposal from the current worn snapshot on every pool refresh.
+function rating:GetComparisonBaseline(context, selected, physical)
+    if not selected then return context end
+    local facts = selected.stat_rank and selected.stat_rank.item
+    local instance
+    if selected.copyIdentity then
+        for _, held in ipairs(context.ownedCopies) do
+            local entry = held.entry or {}
+            local identity = table.concat({held.item_link or "", entry.guid or "", entry.sourceId or ""}, "\031")
+            if identity == selected.copyIdentity then instance, facts = held, held.facts; break end
+        end
+        if not instance or instance.state == "equipped" and instance ~= context.equipmentFacts[physical] then return end
+    end
+    if not facts or not recommended(context, facts, selected.slot)
+        or not legalSwap(context, facts, physical, selected.slot, context.equipmentFacts) then return end
+    -- Placement is independent of whether the previous item's stats could be
+    -- read. An exact legal choice may be used even when its delta was unknown.
+    local gear = copy(context.equipmentFacts)
+    gear[physical] = instance or {facts = facts, key = facts.key, item_link = selected.item_link or ("item:" .. facts.id)}
+    local ownership = copy(context.owned)
+    ownership.unreadableEquipmentSlots = copy(ownership.unreadableEquipmentSlots or {})
+    ownership.unreadableEquipmentSlots[physical] = nil
+    if physical == "MainHand" then
+        ownership.equippedTwoHand = selected.slot == "Two Hand"
+        if ownership.equippedTwoHand then gear.OffHand, ownership.unreadableEquipmentSlots.OffHand = nil, nil end
+    end
+    local baseline = copy(context)
+    baseline.owned, baseline.equipmentFacts, baseline.pools, baseline.ownedLoadouts = ownership, gear, {}, {}
+    baseline.wornReference, baseline.loadoutMemo, baseline.unblockedBaselines = nil, nil, nil
+    return baseline
 end
 
 function rating:ProjectPlacement(item, placement, pool)
@@ -3764,6 +3852,10 @@ function rating:GetPurposeContexts(context)
             local derived = copy(context)
             derived.loadoutMemo, derived.unblockedBaselines, derived.referenceScores = nil, nil, nil
             derived.purpose, derived.weights = purpose, weights
+            derived.key = context.key and (context.key .. "\031" .. purpose.id)
+            derived.packedGuide, derived.coreGuide, derived.guideChoices = nil, nil, nil
+            derived.phaseGuideIndex, derived.phaseGuideCandidates, derived.shortlist = nil, nil, nil
+            derived.gearScore, derived.advisoryResults = nil, nil
             derived.ownedLoadouts, derived.opportunities, derived.pools = {}, {}, {}
             derived.heldComparisons, derived.liveLevelingSwaps, derived.tooltipLookahead = nil, nil, nil
             derived.wornReference = nil
@@ -3787,6 +3879,41 @@ function rating:GetPurposeContexts(context)
     end
     context.purposeContexts, context.purposeRevision = contexts, revision
     return contexts
+end
+
+local endgamePurposes = {
+    damage = "Damage", survival = "Survivability", threat = "Threat", sustained = "Sustain", throughput = "Throughput",
+}
+
+function rating:GetEndgamePurpose(class, spec, requested)
+    local data = model()
+    local profile = data and data.profiles[class .. "/" .. spec]
+    local role = profile and profile.role
+    local id = role == "healer" and (requested == "throughput" and "throughput" or "sustained")
+        or role == "tank" and (requested == "threat" and "threat" or "survival") or "damage"
+    return id, endgamePurposes[id]
+end
+
+function rating:ForPurpose(context, requested)
+    if not context or context.phase ~= "PR" then return context end
+    local id, label = self:GetEndgamePurpose(context.class, context.spec, requested)
+    context = context.endgameBase or context
+    for _, derived in ipairs(self:GetPurposeContexts(context)) do
+        if derived.purpose.id == id then
+            if not derived.endgameContext then
+                -- Badge and tooltip projections retain their original presentation
+                -- and combined reference pages. The list owns its selected page.
+                local selected = copy(derived)
+                selected.purpose = copy(derived.purpose)
+                selected.purpose.label = label
+                selected.endgameBase = context
+                selected.packedGuide, selected.coreGuide, selected.guideChoices = nil, nil, nil
+                selected.referenceScores, selected.pools = nil, {}
+                derived.endgameContext = selected
+            end
+            return derived.endgameContext
+        end
+    end
 end
 
 local function ownedSwap(context, group, candidate, quantity, held)

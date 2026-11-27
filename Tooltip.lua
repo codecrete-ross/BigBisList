@@ -135,9 +135,12 @@ end
 
 local function clearTooltipRenderGuard(tooltip)
     tooltip.__bigBisPreviousState = tooltip.__bigBisListState
+    if tooltip.__bigBisPreviousState then
+        tooltip.__bigBisPreviousState.interruptedSection = tooltip.__bigBisSectionRefresh
+    end
     tooltip.__bigBisListState = nil
     tooltip.__bigBisGearAdvice = nil
-    if tooltip.__bigBisSection then tooltip.__bigBisSection:Hide() end
+    tooltip.__bigBisSectionRefresh = nil
 end
 
 local function shouldAnnotateTooltip(tooltip)
@@ -528,10 +531,9 @@ local function rebuildTooltip(tooltip, state, immediate)
             debugprofilestop and debugprofilestop() + 1)
     if prepared then
         local lines, signature = tooltipPresentation(addon, prepared, settings)
-        local section = tooltip.__bigBisSection
         if tooltip.__bigBisTextSection then state.textLines = lines end
-        if state.signature == signature and (not addon.isForever or tooltip.__bigBisTextSection
-            or section and section:IsShown() and section.signature == signature) then
+        if state.signature == signature and (not addon.isForever
+            or addon.Widgets:IsTooltipSectionCurrent(tooltip, state.sectionKey, signature)) then
             tooltip.__bigBisSectionRefresh = nil
             state.prepared = prepared
             state.pending = prepared.statBlock and prepared.statBlock.pending or {}
@@ -830,6 +832,16 @@ continueItemTooltip = function(self, tooltip, prepared)
         local state = tooltip.__bigBisListState
         local rating = self.ForeverGearRating
         local finish = statBlock.finishSpecs
+        local revision = self.ForeverScoring.revision
+        local ownership = self.UI.domainVersions and self.UI.domainVersions.ownership
+        local binding = state.owner and state.owner.__bigBisTooltipGeneration
+        local function current()
+            return not self.UI.ownershipUpdating and tooltipStillMatches(tooltip, state) and self:GetTooltipPlayerContext() == live
+                and (not state.owner or binding == state.owner.__bigBisTooltipGeneration)
+                and revision == self.ForeverScoring.revision
+                and ownership == (self.UI.domainVersions and self.UI.domainVersions.ownership)
+                and state.prepared == prepared
+        end
         local pending = #explanations > 0
         for _, row in ipairs(statBlock.rows) do pending = pending or row.projectionScope ~= nil end
         local function waitingForRanges()
@@ -839,16 +851,6 @@ continueItemTooltip = function(self, tooltip, prepared)
             return false
         end
         if finish or pending then
-            local revision = self.ForeverScoring.revision
-            local ownership = self.UI.domainVersions and self.UI.domainVersions.ownership
-            local binding = state.owner and state.owner.__bigBisTooltipGeneration
-            local function current()
-                return not self.UI.ownershipUpdating and tooltipStillMatches(tooltip, state) and self:GetTooltipPlayerContext() == live
-                    and (not state.owner or binding == state.owner.__bigBisTooltipGeneration)
-                    and revision == self.ForeverScoring.revision
-                    and ownership == (self.UI.domainVersions and self.UI.domainVersions.ownership)
-                    and state.prepared == prepared
-            end
             rating:QueueWork(0, function(checkpoint)
                 if finish then
                     finish(checkpoint)
@@ -878,17 +880,14 @@ continueItemTooltip = function(self, tooltip, prepared)
             end)
         end
         local function rangesReady()
-            if waitingForRanges() then return end
+            if not current() or waitingForRanges() then return end
             rebuildTooltip(tooltip, state)
         end
         for _, row in ipairs(statBlock.rows) do
             if showExpanded and row.summary then
                 self.ForeverGearRating:RequestLevelingSummary(row.summary, { row.summarySlot }, {
                     owner = tooltip,
-                    isCurrent = function()
-                        return tooltip.__bigBisListState == state and (not tooltip.IsShown or tooltip:IsShown())
-                            and self:GetTooltipPlayerContext() == live
-                    end,
+                    isCurrent = current,
                     onReady = rangesReady,
                 })
             end
@@ -934,8 +933,18 @@ local function showItemTooltip(self, tooltip, itemId, itemLink, owner, settings,
 end
 
 function BigBiSList:AddTooltipInfo(tooltip, tooltipData)
-    if not shouldAnnotateTooltip(tooltip) or tooltip.__bigBisListState then return end
-    local owner = readable(call(tooltip.GetOwner, tooltip))
+    if not shouldAnnotateTooltip(tooltip) then return end
+    local owner
+    if tooltip.GetOwner then
+        local ok, value = pcall(tooltip.GetOwner, tooltip)
+        if not ok or issecretvalue and issecretvalue(value) then return end
+        owner = value
+    end
+    if tooltip.__bigBisListState then
+        if not self.isForever or tooltip.__bigBisListState.owner == owner then return end
+        self.Widgets:ClearTooltipSection(tooltip)
+        clearTooltipRenderGuard(tooltip)
+    end
     local row = owner and (owner.detailData or owner.gearData)
     -- Addon rows use their own exact swap instead of rebuilding a bag-style comparison.
     if self.ForeverGearRating and row and (row.stat_rank or row.targetVerdict or row.usesGearRating or row.stat_swap
@@ -963,10 +972,20 @@ function BigBiSList:AddTooltipInfo(tooltip, tooltipData)
         and previous.sectionKey == tostring(owner) .. "/" .. tostring(itemLink) .. "/" .. tostring(owner and owner.__bigBisTooltipGeneration) then
         tooltip.__bigBisListState = previous
         if tooltipStillMatches(tooltip, previous) then
-            if previous.textLines then
-                self.Widgets:SetTooltipSection(tooltip, previous.textLines, previous.signature, previous.expanded, previous.sectionKey)
-            else
+            if tooltip.__bigBisSection and tooltip.__bigBisSection.signature then
                 self.Widgets:RestoreTooltipSection(tooltip)
+            else
+                local lines = previous.textLines or tooltipPresentation(self, previous.prepared, settings)
+                self.Widgets:SetTooltipSection(tooltip, lines, previous.signature, previous.expanded, previous.sectionKey)
+            end
+            -- A native owner may clear and refill the same item faster than
+            -- deferred advice's reading interval. Continue only this hover.
+            local pending = previous.interruptedSection
+            previous.interruptedSection = nil
+            if pending and pending.identity == previous.sectionKey then
+                tooltip.__bigBisSectionRefresh = {first = pending.first, identity = pending.identity}
+                self.Widgets:QueueTooltipSection(tooltip, pending.lines, pending.signature,
+                    pending.expanded, pending.identity, pending.current)
             end
             return
         end
@@ -1029,6 +1048,7 @@ local function hookTooltip(tooltip)
     end
     tooltip:HookScript("OnHide", function()
         tooltip.__bigBisListState, tooltip.__bigBisPreviousState, tooltip.__bigBisGearAdvice = nil, nil, nil
+        tooltip.__bigBisSectionRefresh = nil
     end)
 end
 

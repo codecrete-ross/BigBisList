@@ -338,9 +338,9 @@ assert(ui:OpenSlotComparison(ui.selectedItemData, "gear")); H.settle()
 assert(ui.slotComparison.reference.slotKey == "Finger1")
 local compareAction, addMenuButton = nil, UIDropDownMenu_AddButton
 UIDropDownMenu_AddButton = function(info)
-    if info.text == "Compare to this" then compareAction = info.func end
+    if type(info.value) == "table" and info.value.slotKey == "Finger0" then compareAction = info.func end
 end
-ui:ShowItemActionMenu(ui.slotComparison.pinned[1], "comparison", ui.comparisonPinnedRows[1])
+ui.comparisonReference.clickCover:Click()
 UIDropDownMenu_AddButton = addMenuButton
 assert(compareAction, "The other equipped ring should offer Compare to this")
 compareAction(); H.settle()
@@ -527,12 +527,12 @@ assert(head.selected and goldVisible(head))
 assert(head.bisHighlight[2].colorTexture[2] == BigBiSList.Widgets.Theme.bisGold[2])
 for _, region in ipairs(head.bisHighlight) do H.expectBounded(region, head, "BiS inset") end
 ui.gearFrame.summary.statCompare:Click(); H.settle()
-local pinned = ui.comparisonPinnedRows[1]
-assert(pinned.selected and pinned.selectionAccent:IsShown() and goldVisible(pinned))
-assert(pinned.metaText:GetText():find("BiS", 1, true))
+local comparison = ui.slotComparison
+assert(comparison.compact and #comparison.pinned == 0 and comparison.reference.equipped_bis)
+assert(ui.comparisonReference.dropdownText:find(comparison.reference.name, 1, true))
 H.equipped[1] = 16727
 ui:Invalidate("ownership", "equipment-swap"); ui:Refresh(); H.settle()
-assert(pinned.comparisonData.item_id == 16727 and not goldVisible(pinned))
+assert(comparison.reference.item_id == 16727 and not comparison.reference.equipped_bis)
 ui:CloseSlotComparison(); H.settle()
 assert(head.selected and not goldVisible(head))
 H.equipped[1] = 16731
@@ -762,6 +762,8 @@ end
 ui:SetContentMode("endgame"); H.settle(); ui:SetTab("Equipped"); H.settle()
 slots.OffHand:Click(); ui.gearFrame.summary.statCompare:Click(); H.settle()
 assert(ui.slotComparison.statRank and ui.slotComparison.level == 60 and ui.slotComparison.reference.slotKey == "OffHand")
+assert(ui.slotComparison.compact and ui.slotComparison.ownership == "recommended")
+ui:SetComparisonOwnership("all"); H.settle()
 assert(#ui.slotComparison.rows > 1)
 for _, item in ipairs(ui.slotComparison.rows) do assert(item.stat_rank.item.armor_type == "Shield") end
 ''', full_guide=True)

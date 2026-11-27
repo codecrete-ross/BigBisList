@@ -4,10 +4,16 @@
 -- Optional replay controls (arguments 9 and 10) select a variant and entry
 -- mode. Argument 8 is reserved for the late-fact replay.
 -- Arguments 11 and 12 can select a deployed runtime and the baseline control.
--- Use '-' to omit optional paths. Build defaults to the installed Forever build.
+-- Argument 13 selects a targeted replay, with the Ret level in argument 14
+-- for compare-slot. Use '-' to omit paths. Build defaults to the installed Forever build.
 if hostClock then os.clock = hostClock end
 local H=dofile('tests/lua_ui_harness.lua')
-local fixture=dofile('tests/fixtures/forever_level56_gear.lua')
+local bagReplay = arg[13] == 'bags'
+local compareReplay = arg[13] == 'compare-slot'
+local recordedRet = bagReplay or compareReplay
+local compareLevel = compareReplay and assert(tonumber(arg[14]), 'Ret level required')
+local fixture=dofile(recordedRet and 'tests/fixtures/forever_ret59_gear.lua' or 'tests/fixtures/forever_level56_gear.lua')
+local playerSpec = recordedRet and 'Retribution' or 'Protection'
 local fps,view=tonumber(arg[1]) or 60,arg[2] or 'Gear Guide'
 local replaySeconds=tonumber(arg[6]) or 45
 local clientBuild=arg[7] and arg[7]~='-' and arg[7] or '71139'
@@ -34,7 +40,7 @@ UnitClassBase=function() return 'PALADIN' end
 UnitRace=function() return 'Human','Human',1 end
 UnitFactionGroup=function() return 'Alliance' end
 UnitGUID=function(unit) if unit=='player' then return mode=='character' and 'Player-Offline-2' or 'Player-Offline-1' end end
-UnitLevel=function() return endgame and 60 or 56 end
+UnitLevel=function() return compareLevel or bagReplay and 59 or endgame and 60 or 56 end
 GetInventorySlotInfo=function(name) return slots[name:gsub('Slot$','')] end
 GetInventoryItemID=function(_,slot) return equipment[slot] and equipment[slot].id end
 GetInventoryItemLink=function(_,slot) return equipment[slot] and equipment[slot].link end
@@ -63,7 +69,7 @@ print('toc_parse_ms='..parseMs..' toc_execute_ms='..executeMs)
 
 local addon=BigBiSList;local ui=addon.UI
 local rating=addon.ForeverGearRating
-local verified=addon.ForeverScoring:IsBuildSupported(BigBiSListData.character_scoring,clientBuild,'Paladin/Protection')
+local verified=addon.ForeverScoring:IsBuildSupported(BigBiSListData.character_scoring,clientBuild,'Paladin/'..playerSpec)
 print('scoring_build_verified='..tostring(verified))
 local nativeReads, infoReads, callbacks, redraws=0,0,0,0
 local cold={} -- Required native facts are available for this acceptance replay.
@@ -88,7 +94,7 @@ C_Item.GetItemInfo=function(link)
 end
 C_Item.GetItemInfoInstant=function(link)
  local f,id=facts(link)
- return id,'Armor','Plate',f and locations[f.slot] or 'INVTYPE_HEAD','icon',f and f.weapon_subtype and 2 or 4,f and (weapons[f.weapon_subtype] or armor[f.armor_type]) or 0
+ return id,'Armor','Plate',f and locations[f.slot] or (recordedRet and '' or 'INVTYPE_HEAD'),'icon',f and f.weapon_subtype and 2 or 4,f and (weapons[f.weapon_subtype] or armor[f.armor_type]) or 0
 end
 C_Item.GetItemStats=function(link)
  nativeReads=nativeReads+1
@@ -107,8 +113,8 @@ C_TooltipInfo={GetHyperlink=function(link)
  return {lines=lines}
 end}
 Item={CreateFromItemID=function(_,id) return {ContinueOnItemLoad=function(_,cb) callbacks=callbacks+1;C_Timer.After(0,function() cold[id]=nil;cb();H.fireEvent('ITEM_DATA_LOAD_RESULT',id,true) end) end} end}
-addon.DetectPlayerSpec=function() return 'Protection' end
-if verified then H.usePaladinReferenceTalents('Protection') end
+addon.DetectPlayerSpec=function() return playerSpec end
+if verified then H.usePaladinReferenceTalents(playerSpec) end
 local saved=savedPath and dofile(savedPath)
 local original = saved and saved.character
 if mode=='gear' then equipment[1]=nil end
@@ -137,15 +143,17 @@ elseif mode=='damaged' then
 end
 -- SavedVariables are present before ADDON_LOADED on both entry paths.
 BigBiSListCharDB={forever=character}
+local replayBags = bagReplay and dofile('tests/replay_forever_bags.lua')(H, addon, fixture, mode)
 for _,event in ipairs({'ADDON_LOADED','PLAYER_LOGIN','PLAYER_ENTERING_WORLD'}) do
  local before=os.clock()
  H.fireEvent(event,event=='ADDON_LOADED' and 'BigBiSList' or mode~='reload',mode=='reload')
  if event=='ADDON_LOADED' and not original then
   addon:SetContentMode(endgame and 'endgame' or 'leveling')
-  local class, spec = 'Paladin', 'Protection'
+  local class, spec = 'Paladin', playerSpec
   if variant=='reference' then class,spec='Warrior','Arms' end
   addon:SetSelection(class,spec,endgame and 'PR' or 'LEVELING',view)
-  addon:SetSelectedLevelingLevel(56,true)
+  addon:SetSelectedLevelingLevel(compareReplay and math.min(compareLevel,59) or bagReplay and 59 or 56,true)
+  if compareReplay then ui:GetFilters('By Slot').slots={Head=true} end
   if lateTotal==14 then
    local context=rating:GetGuideContext('Paladin','Protection','LEVELING',56,'Human','Alliance')
    local picked={}
@@ -163,6 +171,13 @@ for _,event in ipairs({'ADDON_LOADED','PLAYER_LOGIN','PLAYER_ENTERING_WORLD'}) d
  print(event..'_ms='..((os.clock()-before)*1000))
 end
 local char=addon:GetCharacterDB()
+if replayBags then
+ replayBags(fps, replaySeconds, char, savedPath, savePath, arg[12] == 'old')
+ return
+end
+if compareReplay then
+ return dofile('tests/replay_forever_compare_timing.lua')(H, addon, fps, replaySeconds, compareLevel, mode)
+end
 local costs={}
 for _,name in ipairs({'RefreshControls','RenderLevelingTab','BuildPackedGuideModel','ApplyBodyLayout','RefreshDetails','CreateBody','CreateGearWorkspace','CreateDataRow','PublishGuidePage','BuildFilterPayload'}) do
  local fn=ui[name]

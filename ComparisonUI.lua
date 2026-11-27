@@ -91,6 +91,16 @@ function UI:IsSlotComparisonOpen()
     return self.slotComparison ~= nil
 end
 
+function UI:GetPurposeMenuItems(selection, requested)
+    local rating, items = addon.ForeverGearRating, {}
+    local current = rating:GetEndgamePurpose(selection.class, selection.spec, requested)
+    for _, id in ipairs({"damage", "survival", "threat", "sustained", "throughput"}) do
+        local resolved, name = rating:GetEndgamePurpose(selection.class, selection.spec, id)
+        if resolved == id then items[#items+1] = {value = id, text = name, checked = id == current} end
+    end
+    return items
+end
+
 function UI:GetComparisonReferenceLabel(reference)
     if type(reference) == "table" then
         local position = reference.slot or reference.slot_label or "Equipped"
@@ -113,7 +123,21 @@ end
 
 function UI:OpenSlotComparison(data, mode, statRank, returnTo)
     local physical = type(data) == "table" and data.slotKey
-    if addon.ForeverGearRating and not physical and type(data) == "table" and (statRank or self:IsLevelingMode() or mode == "wishlist") then
+    local compact = addon.ForeverGearRating and not self:IsLevelingMode() and self:GetEffectivePhaseKey() == "PR"
+    local slot = data and comparisonSlot(data)
+    local candidateSlot = slot
+    if compact and slot then
+        for _, context in ipairs(addon:GetEquipmentComparisonContexts(self:GetSelection().class, self:GetSelection().spec,
+            "PR", self.currentOwned, slot)) do
+            if not physical or context.slotKey == physical then
+                physical = context.slotKey
+                candidateSlot = context.dataSlots[1]
+                for _, key in ipairs(context.dataSlots) do if key == slot then candidateSlot = key end end
+                break
+            end
+        end
+        statRank = physical ~= nil
+    elseif addon.ForeverGearRating and not physical and type(data) == "table" and (statRank or self:IsLevelingMode() or mode == "wishlist") then
         local item = addon.ForeverGearRating:GetRowItem(data)
         if item then
             local view = self:GetLevelingGearView(data, mode)
@@ -131,7 +155,6 @@ function UI:OpenSlotComparison(data, mode, statRank, returnTo)
     end
     statRank = statRank and addon.ForeverGearRating and physical ~= nil
     if (self:IsLevelingMode() and not statRank) or not data then return false end
-    local slot = comparisonSlot(data)
     if not slot then return false end
     if self.slotComparison then self:CloseSlotComparison() end
     self:SetSlotPickerOpen(false)
@@ -145,6 +168,28 @@ function UI:OpenSlotComparison(data, mode, statRank, returnTo)
         level = statRank and (self:IsLevelingMode() and addon:GetSelectedLevelingLevel() or 60) or nil,
         origin = origin, rows = {}, entries = {}, contexts = {}, pinned = {}, contentHeight = 1,
         page = 1, scroll = 0, generation = 0, ownership = "all", sort = statRank and "stat_rank" or "recommendation", sortDirection = "asc" }
+    if compact and statRank then
+        local state = self.slotComparison
+        local filters = {}
+        for key, value in pairs(self.currentFilterPayload or self:GetFilters()) do filters[key] = value end
+        state.compact, state.candidateSlot = true, candidateSlot
+        state.ownership, state.sort = "recommended", "comparison"
+        state.purpose, state.purposeLabel = self:GetBisPurpose(selection)
+        filters.slots, filters.search, filters.ownedState = {[candidateSlot] = true}, "", "all"
+        filters.shortlist, filters.purpose = true, state.purpose
+        local labels = {}
+        for _, chip in ipairs(self:GetActiveFilterChips()) do
+            local facet = chip.label and chip.label:match("^([^:]+):")
+            if facet == "Source" or facet == "Cost" or facet == "Vendor" or facet == "Zone"
+                or facet == "Reputation" or facet == "Binding" or facet == "BoE" then labels[#labels+1] = chip.label end
+        end
+        state.filterLabel = table.concat(labels, " · ")
+        state.filters = filters
+        if type(data) == "table" and data.item_id then
+            state.focusKey = data.stat_identity or data.variant_id or tostring(data.item_id)
+            if (self:GetFilters().search or "") ~= "" and not data.slotRank then state.ownership = "all" end
+        end
+    end
     local ok, openError = xpcall(function()
         self:CreateSlotComparisonFrame()
         widgets:CloseDropdownMenus()
@@ -225,6 +270,13 @@ function UI:SetComparisonReference(reference)
     local state = self.slotComparison
     if not state then return end
     local matched
+    if state.compact and type(reference) == "table" and reference.stat_identity and not reference.slotKey then
+        if not reference.baselineEligible then return false end
+        state.selectedBaseline = reference
+        self:RefreshComparisonPool(true)
+        self:LayoutSlotComparison()
+        return true
+    end
     if type(reference) == "table" then
         for _, context in ipairs(state.contexts) do if context.slotKey == reference.slotKey then matched = context; break end end
     elseif not state.statRank then
@@ -234,7 +286,16 @@ function UI:SetComparisonReference(reference)
     end
     if matched == nil then return false end
     reference = matched
+    state.selectedBaseline = nil
     state.reference = reference
+    if state.compact then
+        if state.candidateSlot then
+            local allowed = false
+            for _, slot in ipairs(matched.dataSlots or {}) do if slot == state.candidateSlot then allowed = true end end
+            if not allowed then state.candidateSlot = matched.dataSlots[1] end
+            state.filters.slots = {[state.candidateSlot] = true}
+        end
+    end
     if state.statRank then self:RefreshComparisonPool(true)
     else self:RebuildComparisonEntries() end
     self:LayoutSlotComparison()
@@ -255,6 +316,7 @@ end
 
 function UI:GetComparisonSortLabel()
     local state = self.slotComparison or {}
+    if state.compact then return state.sort == "stat_rank" and "Guide order" or state.sort == "comparison" and "Change" or SORT_LABELS[state.sort] end
     local phase = state.sort and string.match(state.sort, "^phase:(.+)$")
     if state.statRank and state.sort == "comparison" then return swapSortLabel(state) end
     return phase and (addon:GetPhaseDisplayName(phase) .. " rating") or SORT_LABELS[state.sort] or SORT_LABELS.recommendation
@@ -269,6 +331,10 @@ function UI:SetComparisonSpec(spec)
     end
     if not allowed then return false end
     state.spec, state.detailsOpen, state.selectedItemId, state.scroll = spec, false, nil, 0
+    if state.compact then
+        state.purpose, state.purposeLabel = self:GetBisPurpose(state)
+        state.filters.purpose, state.selectedBaseline = state.purpose, nil
+    end
     state.selectedKey = nil
     self:ClearSelectedRow()
     self.comparisonScroll:SetVerticalScroll(0)
@@ -279,9 +345,9 @@ end
 
 function UI:SetComparisonOwnership(scope)
     local state = self.slotComparison
-    if not state or (scope ~= "all" and scope ~= "owned") or state.ownership == scope then return false end
+    if not state or (scope ~= "all" and scope ~= "owned" and not (state.compact and scope == "recommended")) or state.ownership == scope then return false end
     state.ownership = scope
-    self:RebuildComparisonEntries()
+    if state.compact then self:RefreshComparisonPool(true) else self:RebuildComparisonEntries() end
     state.scroll = 0
     self.comparisonScroll:SetVerticalScroll(0)
     self:LayoutSlotComparison()
@@ -307,17 +373,25 @@ function UI:RefreshComparisonPool(force)
     local signature = table.concat({ state.class, state.spec, state.phase, state.slot,
         tostring(addon:GetDataIndex(state.phase)), tostring(BigBiSListData), tostring(self.currentOwned),
         tostring(addon.ForeverScoring and addon.ForeverScoring.revision),
-        tostring(state.statRank and self.domainVersions and self.domainVersions.query), tostring(state.level), tostring(physical) }, "\031")
+        tostring(state.statRank and self.domainVersions and self.domainVersions.query), tostring(state.level), tostring(physical),
+        tostring(state.purpose), tostring(state.compact and state.ownership), tostring(state.selectedBaseline),
+        tostring(state.candidateSlot), state.filterLabel or "", tostring(self.questRevision),
+        tostring(addon.ForeverGearRating and addon.ForeverGearRating.catalog and addon.ForeverGearRating.catalog.observedVersion) }, "\031")
     if not force and state.poolSignature == signature then return end
     local rows
     if state.statRank then
         local function build()
-            return addon:GetStatRankComparisonRows(state.class, state.spec, state.phase, state.level, self.currentOwned, physical)
+            return addon:GetStatRankComparisonRows(state.class, state.spec, state.phase, state.level, self.currentOwned, physical,
+                state.compact and state or nil)
         end
-        if BigBiSListData.stat_rank and BigBiSListData.stat_rank.roll_groups and C_Timer and C_Timer.After then
+        local reusable = state.compact and state.ownership == "recommended" and not state.selectedBaseline
+        local cached = reusable and self.lastRecommendedComparison
+        if cached and cached.signature == signature then
+            rows, state.poolJob = cached.rows, nil
+        elseif BigBiSListData.stat_rank and BigBiSListData.stat_rank.roll_groups and C_Timer and C_Timer.After then
             local job = state.poolJob
             if not job or job.signature ~= signature then
-                if state.poolSignature then state.originNeedsRefresh = true end
+                if state.poolSignature and (not state.compact or state.ownedSnapshot ~= self.currentOwned) then state.originNeedsRefresh = true end
                 job = { signature = signature }
                 state.poolJob, state.poolSignature = job, nil
                 state.rows, state.pinned, state.contexts = {}, {}, {}
@@ -325,6 +399,7 @@ function UI:RefreshComparisonPool(force)
                 self:BuildGearRowsInSlices(job, build, function()
                     return self.slotComparison == state and state.poolJob == job
                 end, function() self:RenderSlotComparison() end)
+                if state.compact and job.worker then job.worker.priority = 0 end
                 return
             end
             if not job.rows then return end
@@ -332,11 +407,19 @@ function UI:RefreshComparisonPool(force)
         else
             rows = build()
         end
+        if state.compact and rows.baselineExpired then
+            state.selectedBaseline = nil
+            return self:RefreshComparisonPool(true)
+        end
+        if reusable and not next(rows.statsPending or {}) then
+            self.lastRecommendedComparison = {signature = signature, rows = rows}
+        end
         self:QueueStatLoads(rows.statsPending)
     else
         rows = addon:GetSlotComparisonRows(state.class, state.spec, state.phase, state.slot, self.currentOwned, state.reference)
     end
-    if state.poolSignature then state.originNeedsRefresh = true end
+    if state.poolSignature and (not state.compact or state.ownedSnapshot ~= self.currentOwned) then state.originNeedsRefresh = true end
+    state.ownedSnapshot = self.currentOwned
     state.rows, state.contexts, state.poolSignature = rows, rows.contexts or {}, signature
     state.swapBasis = rows.swapBasis
     if state.statRank then state.reference = rows.reference or state.reference
@@ -355,7 +438,7 @@ function UI:RefreshComparisonPool(force)
         elseif context.item_id then
             pinned.history = addon:GetRecommendationHistory(context.item_id, state.class, state.spec, state.phase, state.slot)
         end
-        state.pinned[#state.pinned + 1] = pinned
+        if not state.compact then state.pinned[#state.pinned + 1] = pinned end
     end
     if state.selectedItemId then
         local selected
@@ -449,7 +532,8 @@ function UI:RebuildComparisonEntries()
         state.class, state.spec, state.phase, tostring(addon.CompareRecommendationItems),
         tostring(addon.ForeverScoring and addon.ForeverScoring.revision) }, ":")
     for _, row in ipairs(state.rows) do
-        if not ignored[tostring(row.item_id)] and (state.ownership ~= "owned" or row.owned or row.owned_state and row.owned_state ~= "missing") then
+        if not (state.compact and row.is_reference) and not ignored[tostring(row.item_id)]
+            and (state.ownership ~= "owned" or row.owned or row.owned_state and row.owned_state ~= "missing") then
         if not state.statRank and row.comparisonReferenceKey ~= referenceKey then
             row.comparison = addon:CompareRecommendationItems(row.item_id, referenceId(state.reference), state.class, state.spec, state.phase, state.slot, referenceContext)
             row.comparisonReferenceKey = referenceKey
@@ -479,7 +563,10 @@ function UI:RebuildComparisonEntries()
         table.sort(group.rows, function(a, b)
             local av, bv
             if state.sort == "stat_rank" or (state.statRank and state.sort == "comparison") then
-                if state.sort == "stat_rank" then av,bv = a.stat_rank.rank, b.stat_rank.rank
+                if state.sort == "stat_rank" and state.compact then
+                    if (a.slotRank ~= nil) ~= (b.slotRank ~= nil) then return a.slotRank ~= nil end
+                    av, bv = a.slotRank or (a.stat_rank and a.stat_rank.rank), b.slotRank or (b.stat_rank and b.stat_rank.rank)
+                elseif state.sort == "stat_rank" then av,bv = a.stat_rank.rank, b.stat_rank.rank
                 else
                     local aDelta, bDelta = comparableDelta(state, a), comparableDelta(state, b)
                     av, bv = aDelta and -aDelta, bDelta and -bDelta
@@ -499,6 +586,7 @@ function UI:RebuildComparisonEntries()
             end
             if string.lower(itemName(a)) ~= string.lower(itemName(b)) then return string.lower(itemName(a)) < string.lower(itemName(b)) end
             if a.item_id ~= b.item_id then return a.item_id < b.item_id end
+            if a.stat_identity == b.stat_identity then return (a.copyIdentity or "") < (b.copyIdentity or "") end
             return (a.stat_identity or "") < (b.stat_identity or "")
         end)
         if not textSort then
@@ -531,7 +619,21 @@ function UI:GetComparisonColumns(width)
     local itemWidth, evidenceWidth, sourceWidth = narrow and 150 or 200, narrow and 125 or 150, narrow and 110 or 155
     local ownedWidth, actionWidth, gap = 58, 28, 6
     if width < 650 then itemWidth, evidenceWidth, sourceWidth, ownedWidth = 130, 100, 75, 50 end
-    if state.statRank then
+    if state.compact then
+        local stacked = width < 660
+        local ratingWidth, changeWidth = stacked and 68 or 100, stacked and 78 or 106
+        local sourceWidth = stacked and 0 or math.floor(width * 0.20)
+        local ownedWidth, actionWidth = stacked and 43 or 58, 28
+        local itemWidth = width - ratingWidth - changeWidth - sourceWidth - ownedWidth - actionWidth - gap * 5
+        local changeX = itemWidth + gap
+        local rankX = changeX + changeWidth + gap
+        local sourceX = rankX + ratingWidth + gap
+        return {width = width, pages = 1, phases = {}, item = {x = 0, width = itemWidth},
+            evidence = {x = changeX, width = changeWidth}, rank = {x = rankX, width = ratingWidth},
+            source = {x = sourceX, width = sourceWidth, stacked = stacked},
+            owned = {x = width - actionWidth - gap - ownedWidth, width = ownedWidth},
+            action = {x = width - actionWidth, width = actionWidth}}
+    elseif state.statRank then
         local stacked = width < 900
         local rankWidth = stacked and 100 or 148
         itemWidth = math.floor(width * 0.34)
@@ -600,10 +702,12 @@ end
 function UI:BindComparisonRow(row, entry, pinned)
     local state, columns = self.slotComparison, self.comparisonColumns
     if row.comparisonData ~= entry.data or row.comparisonKind ~= entry.kind then
-        local owner = GameTooltip and GameTooltip.GetOwner and GameTooltip:GetOwner()
-        while owner do
+        local readable, owner
+        if GameTooltip and GameTooltip.GetOwner then readable, owner = pcall(GameTooltip.GetOwner, GameTooltip) end
+        while readable and addon.IsReadableValue(owner) and owner do
             if owner == row then GameTooltip:Hide(); break end
-            owner = owner.GetParent and owner:GetParent()
+            if not owner.GetParent then break end
+            readable, owner = pcall(owner.GetParent, owner)
         end
         row:SetHovered(false); row.iconButton:SetHovered(false)
         row.star:SetHovered(false); row.star:SetFocused(false)
@@ -623,6 +727,7 @@ function UI:BindComparisonRow(row, entry, pinned)
     if state.statRank and entry.data then
         selected = pinned and entry.data.context.slotKey == state.reference.slotKey or entry.data.is_reference
     end
+    if state.compact and entry.data and state.focusKey == entry.data.stat_identity then selected = true end
     row:SetSelected(selected)
     local data = entry.data
     local equippedBiS = pinned and data and data.equipped_bis
@@ -639,7 +744,10 @@ function UI:BindComparisonRow(row, entry, pinned)
     local _, iconSize, lines = self:GetDensityMetrics()
     row.iconButton:SetSize(iconSize, iconSize); row.iconButton:ClearAllPoints()
     row.iconButton:SetPoint("LEFT", row, "LEFT", 4, 0); row.iconButton:Show()
+    local display = data.acquisition_display or {}
+    local sourceText = display.location_label or display.source_summary or display.source_label or "Source unknown"
     local caption = pinned and (data.context.slot or data.context.slot_label or "Equipped") or data.stat_guide_badge
+    if state.compact then caption = columns.source.stacked and sourceText or nil end
     row.nameText:ClearAllPoints(); row.nameText:SetPoint("LEFT", row, "LEFT", iconSize + 12, caption and 7 or 0)
     widgets:SetCellText(row.nameText, itemName(data), caption and 1 or lines, 12, columns.item.width - iconSize - 16)
     row.nameText:Show()
@@ -649,7 +757,7 @@ function UI:BindComparisonRow(row, entry, pinned)
         if equippedBiS then caption = "BiS · " .. caption end
         if pinned and data.stat_guide_badge and not equippedBiS then caption = caption .. " · " .. data.stat_guide_badge end
         setCell(row.metaText, caption, iconSize + 12, columns.item.width - iconSize - 16, entry.height, 1)
-        if data.guide_note and row.metaText.isTruncated then
+        if not state.compact and data.guide_note and row.metaText.isTruncated then
             local note = pinned and (data.context.slot .. " · Guide note") or "Guide note"
             setCell(row.metaText, note, iconSize + 12, columns.item.width - iconSize - 16, entry.height, 1)
         end
@@ -660,7 +768,29 @@ function UI:BindComparisonRow(row, entry, pinned)
             row.metaText:SetTextColor(.72, .79, .88)
         end
     end
-    if state.statRank then
+    if state.compact then
+        local swap = data.stat_swap
+        local change = data.is_reference and "Baseline" or swap and swap.status == "loading" and "Pending"
+            or swap and swap.conditional and "Conditional"
+            or swap and swap.delta == 0 and "Sidegrade"
+            or swap and swap.delta and (addon.ForeverGearRating:EstimateSwapPoints(swap.delta)
+                .. "\n" .. (swap.delta > 0 and "Upgrade" or "Downgrade")) or "Unavailable"
+        local quality = tier and tier.quality
+        setCell(row.rankText, (data.guide_bis and "BiS · " or "") .. (tier and tier.label or "Unrated"),
+            columns.rank.x, columns.rank.width, entry.height, 2)
+        if quality then row.rankText:SetTextColor(widgets:GetRankColor(quality))
+        else row.rankText:SetTextColor(.7, .72, .75) end
+        setCell(row.evidenceText, change, columns.evidence.x, columns.evidence.width, entry.height, 2)
+        row.evidenceText:SetJustifyH("RIGHT")
+        row.evidenceText:SetTextColor(widgets:RecommendationColor(nil, swap))
+        widgets:BindTooltip(row, function(_, tooltip)
+            tooltip:AddLine(itemName(data), .95, .95, .95)
+            tooltip:AddLine(change, .86, .87, .90)
+            for _, line in ipairs(widgets:SwapExplanationLines(swap, state.selectedBaseline ~= nil, true) or {}) do
+                tooltip:AddLine(line, .78, .80, .84, true)
+            end
+        end)
+    elseif state.statRank then
         local service = addon.ForeverGearRating
         local rankColumn = columns.rank
         local view, _, _, rated = self:GetLevelingGearView(data, "comparison")
@@ -770,7 +900,8 @@ function UI:BindComparisonRow(row, entry, pinned)
     row.sourceTarget:SetSize(columns.source.width, entry.height)
     local sourceTooltip = pinned and self:GetComparisonReferenceLabel(data.context) or ((display.source_label or "Source") .. "\n" .. sourceText)
     if display.option and display.option.cost_summary and display.option.cost_summary ~= "" then sourceTooltip = sourceTooltip .. "\n" .. display.option.cost_summary end
-    widgets:BindTooltip(row.sourceTarget, sourceTooltip); row.sourceTarget:Show()
+    widgets:BindTooltip(row.sourceTarget, sourceTooltip); row.sourceTarget:SetShown(not columns.source.stacked)
+    row.sourceText:SetShown(not columns.source.stacked)
     local owned = data.owned_state
     setCell(row.ownedText, owned == "equipped" and "Equipped" or owned == "bank" and "Bank" or owned == "bag" and "Bags" or "Not owned", columns.owned.x, columns.owned.width, entry.height, lines)
     if data.item_id then
@@ -794,14 +925,44 @@ function UI:CreateSlotComparisonFrame()
     self.comparisonScope = label(frame); self.comparisonScope:SetPoint("TOPLEFT", self.comparisonBackButton, "BOTTOMLEFT", 0, -6)
     self.comparisonReference = widgets:CreateDropdown("BigBiSListComparisonReference", frame, 240,
         function()
+            local state = self.slotComparison
+            if state and state.compact then
+                local names = {}
+                if state.selectedBaseline then names[1] = itemName(state.selectedBaseline) end
+                for _, context in ipairs(state.contexts) do
+                    if (not state.selectedBaseline or context.slotKey ~= state.reference.slotKey)
+                        and not (state.selectedBaseline and state.selectedBaseline.slot == "Two Hand" and context.slotKey == "OffHand") then
+                        if context.item_id then names[#names+1] = itemName(context)
+                        elseif context.occupancy == "unknown" or context.occupancy == "empty" then
+                            names[#names+1] = self:GetComparisonReferenceLabel(context)
+                        end
+                    end
+                end
+                return "Baseline · " .. (#names > 0 and table.concat(names, " + ") or "Empty slot")
+            end
             local prefix = addon.isForever and "Compare with " or "Reference: "
             return prefix .. self:GetComparisonReferenceLabel(self.slotComparison and self.slotComparison.reference)
         end,
         function()
             local state, items = self.slotComparison, {}
             if not state then return items end
-            for _, context in ipairs(state.contexts or {}) do items[#items + 1] = { value = context, text = self:GetComparisonReferenceLabel(context), checked = state.reference == context } end
-            if not state.statRank then
+            for _, context in ipairs(state.contexts or {}) do
+                items[#items + 1] = {value = context, text = self:GetComparisonReferenceLabel(context),
+                    checked = not state.selectedBaseline and state.reference == context}
+            end
+            if state.compact then
+                if state.selectedBaseline then
+                    items[#items+1] = {value = state.selectedBaseline, text = itemName(state.selectedBaseline), checked = true}
+                end
+                -- A full legal slot can contain thousands of exact variants. Each
+                -- row also offers this action directly from its item menu.
+                for _, frame in ipairs(self.comparisonActiveRows or {}) do
+                    local row = frame.comparisonData
+                    if frame:IsVisible() and row and row.baselineEligible and not row.is_reference then
+                        items[#items+1] = {value = row, text = itemName(row)}
+                    end
+                end
+            elseif not state.statRank then
                 for _, row in ipairs(state.rows or {}) do
                     if not addon:GetCharacterDB().ignoredItems[tostring(row.item_id)] then
                         items[#items + 1] = { value = row.item_id, text = itemName(row), checked = state.reference == row.item_id }
@@ -824,17 +985,36 @@ function UI:CreateSlotComparisonFrame()
             return items
         end, function(value) self:SetComparisonSpec(value) end)
     self.comparisonOwnership = widgets:CreateDropdown("BigBiSListComparisonOwnership", frame, 124,
-        function() return self.slotComparison and self.slotComparison.ownership == "owned" and "Owned gear" or "All candidates" end,
-        function() return {
+        function()
+            local state = self.slotComparison
+            return state and state.ownership == "recommended" and "Recommended" or state and state.ownership == "owned" and "Owned gear" or "All candidates"
+        end,
+        function()
+            local options = {
             { value = "all", text = "All candidates", checked = self.slotComparison and self.slotComparison.ownership == "all" },
             { value = "owned", text = "Owned gear", checked = self.slotComparison and self.slotComparison.ownership == "owned" },
-        } end, function(value) self:SetComparisonOwnership(value) end)
+            }
+            if self.slotComparison and self.slotComparison.compact then
+                table.insert(options, 1, {value = "recommended", text = "Recommended", checked = self.slotComparison.ownership == "recommended"})
+            end
+            return options
+        end, function(value) self:SetComparisonOwnership(value) end)
+    if addon.ForeverGearRating then
+        self.comparisonPurpose = widgets:CreateDropdown("BigBiSListComparisonPurpose", frame, 125,
+            function() return self.slotComparison and self.slotComparison.purposeLabel or "" end,
+            function()
+                local state = self.slotComparison
+                return state and self:GetPurposeMenuItems(state, state.purpose) or {}
+            end, function(id) self:SetBisPurpose(id) end)
+    end
     self.comparisonSort = widgets:CreateDropdown("BigBiSListComparisonSort", frame, 176,
         function() return "Sort: " .. self:GetComparisonSortLabel() end,
         function()
             local items, state = {}, self.slotComparison or {}
             for _, key in ipairs({ state.statRank and "stat_rank" or "recommendation", "item", "comparison", "source", "owned" }) do
                 local text = state.statRank and key == "comparison" and swapSortLabel(state) or SORT_LABELS[key]
+                if state.compact and key == "comparison" then text = "Change"
+                elseif state.compact and key == "stat_rank" then text = "Guide order" end
                 items[#items + 1] = { value = key, text = text, checked = state.sort == key }
             end
             if not state.statRank then
@@ -882,6 +1062,10 @@ function UI:LayoutSlotComparison()
     if state.rowHeight ~= self:GetDensityMetrics() then self:RebuildComparisonEntries() end
     local width = math.max(320, self.comparisonFrame:GetWidth() - 36)
     local controls = { self.comparisonReference, self.comparisonSpec, self.comparisonOwnership, self.comparisonSort }
+    if self.comparisonPurpose then
+        self.comparisonPurpose:SetShown(state.compact == true)
+        if state.compact then table.insert(controls, 3, self.comparisonPurpose) end
+    end
     local x, toolbarY = 8, 58
     for _, control in ipairs(controls) do
         if x > 8 and x + control:GetWidth() > width + 8 then x, toolbarY = 8, toolbarY + 36 end
@@ -898,13 +1082,13 @@ function UI:LayoutSlotComparison()
     local columns, header = self.comparisonColumns, self.comparisonHeader
     local headings = { { text = "Item", column = columns.item, key = "item" } }
     if state.statRank then
-        headings[#headings + 1] = { text = state.phase == "LEVELING" and "Gear for this level" or "Setup rank",
+        headings[#headings + 1] = { text = state.compact and "Rating" or state.phase == "LEVELING" and "Gear for this level" or "Setup rank",
             column = columns.rank, key = "stat_rank" }
     end
-    headings[#headings + 1] = { text = state.statRank and "Est. stat change" or SORT_LABELS.comparison, column = columns.evidence, key = "comparison" }
+    headings[#headings + 1] = { text = state.compact and "Change" or state.statRank and "Est. stat change" or SORT_LABELS.comparison, column = columns.evidence, key = "comparison" }
     local live = addon:GetCurrentPhaseKey()
     for _, column in ipairs(columns.phases) do headings[#headings + 1] = { text = (PHASE_LABELS[column.phase] or column.phase) .. (column.phase == live and "\nLive" or ""), column = column, phase = column.phase, key = "phase:" .. column.phase } end
-    headings[#headings + 1] = { text = "Source", column = columns.source, key = "source" }
+    if not columns.source.stacked then headings[#headings + 1] = { text = "Source", column = columns.source, key = "source" } end
     headings[#headings + 1] = { text = "Owned", column = columns.owned, key = "owned" }
     for _, text in ipairs(header.cells) do text:Hide() end
     for _, button in pairs(header.buttons) do button:Hide() end
@@ -939,7 +1123,11 @@ function UI:LayoutSlotComparison()
     self.comparisonTitle:SetWidth(math.max(60,width - 132 - (state.statRank and 24 or (columns.pages > 1 and 116 or 290))))
     local ownership = state.ownership == "owned" and "Owned gear" or "All candidates"
     local scope
-    if state.statRank then
+    if state.compact then
+        local actual = addon:GetDetectedPlayerLevel()
+        scope = actual and actual >= 58 and actual < 60 and ("Level 60 estimate · Currently level " .. actual) or "Level 60"
+        if state.filterLabel ~= "" then scope = scope .. " · " .. state.filterLabel end
+    elseif state.statRank then
         scope = "Default spec weights · " .. addon.ForeverGearRating:ContextLabel(state) .. " · " .. ownership
     else
         scope = "All sources · " .. self:GetComparisonSpecLabel(state.spec) .. " · " .. state.slot .. " · Available through "
@@ -1055,6 +1243,15 @@ function UI:RenderSlotComparison(force)
         self:RebuildComparisonEntries()
     end
     self:ApplySlotComparisonLayout()
+    if state.compact and state.focusKey and not state.focusApplied then
+        for _, entry in ipairs(state.entries) do
+            if entry.data and entry.data.stat_identity == state.focusKey then
+                self.comparisonScroll:SetVerticalScroll(math.min(entry.top, self.comparisonScroll:GetVerticalScrollRange()))
+                state.focusApplied = true
+                break
+            end
+        end
+    end
     if state.detailsOpen and state.selectedItemId then
         self:RefreshDetails(state.selectedItemId, self.selectedItemData, "comparison")
     end

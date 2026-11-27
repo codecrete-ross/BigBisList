@@ -125,7 +125,9 @@ local function profile(context, phase)
     end
     local key = context.spec .. "/" .. context.race .. "/" .. context.faction .. "/" .. (addon.phaseOrder[context.phaseIndex] or "")
     local spec = archive.profiles[key]
-    local page = spec and spec[phase or context.phase]
+    local pageKey = phase or context.phase
+    if pageKey == "PR" and context.endgameBase then pageKey = "PR/" .. context.purpose.id end
+    local page = spec and spec[pageKey]
     if page then return bundle, archive, page end
 end
 
@@ -657,12 +659,12 @@ function rating:GetPackedGuideEntry(context, slot, key, level)
     return updatedEntry(data, context, key, level or context.level), true
 end
 
-function rating:GetBrowsePlacements(context, slot, owned)
+function rating:GetBrowsePlacements(context, slot, owned, checkpoint)
     local slots = self:GetPackedGuide(context)
     if not slots then return end
     local data, rows, seen = slots[slot], {}, {}
     if not data then return rows end
-    local checkpoint = self:GetWorkCheckpoint()
+    checkpoint = checkpoint or self:GetWorkCheckpoint()
     local function add(key)
         if checkpoint then checkpoint() end
         if not seen[key] then
@@ -798,7 +800,7 @@ end
 
 -- Store a request with one assignment, after it has finished and been checked.
 -- References are plain records. Runtime contexts and rows are rebuilt on demand.
-local CACHE_VERSION = 9
+local CACHE_VERSION = 10
 local VIEW_CACHE_BYTES, COMPARISON_CACHE_BYTES = 12 * 1024 * 1024, 4 * 1024 * 1024
 local limits = {views = 32, comparisons = 1024}
 
@@ -1028,7 +1030,7 @@ local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice
         if value.catalog == catalog and catalog and value.referenceScenario and value.equipment then
             return external(value, "context", value.class, value.spec, value.phase, value.level,
                 value.guide or false, value.race or false, value.faction or false,
-                value.activeBuild ~= nil, value.purpose and value.purpose.id or false)
+                value.activeBuild ~= nil, value.purpose and value.purpose.id or false, value.endgameBase ~= nil)
         end
         if type(value.context) == "table" and value.context.packedSummary == value then
             return external(value, "summary", encode(value.context))
@@ -1151,7 +1153,9 @@ local function decodeRecord(record, owned, onDamagedRow)
                 out = rating:WithCharacterBuild(out, true)
                 if not out.activeBuild then out = nil end
             end
-            if out and node[10] then
+            if out and node[11] then
+                out = rating:ForPurpose(out, node[10])
+            elseif out and node[10] then
                 local match
                 for _, purpose in ipairs(rating:GetPurposeContexts(out)) do
                     if purpose.purpose.id == node[10] then match = purpose; break end
@@ -1500,7 +1504,8 @@ local function comparisonScope(context, missing)
     local defense = addon.UI and addon.UI.GetDefenseSignature and addon.UI:GetDefenseSignature() or ""
     local catalog = context.catalog
     local memo = context.savedComparisonScope
-    if memo and memo.defense == defense and memo.missing == missing and memo.observed == catalog.observedVersion then
+    local purpose = context.purpose and context.purpose.id or ""
+    if memo and memo.purpose == purpose and memo.defense == defense and memo.missing == missing and memo.observed == catalog.observedVersion then
         return memo.key
     end
     local liveFacts = {}
@@ -1510,8 +1515,8 @@ local function comparisonScope(context, missing)
     end
     local key = rating:SavedInputKey(context.class, context.spec, context.phase, context.level,
         context.phaseIndex, context.race, context.faction, missing or "", defense, rating:SavedGearKey(owned),
-        context.activeBuild and context.activeBuild.ranks or false, liveFacts)
-    context.savedComparisonScope = {key = key, defense = defense, missing = missing, observed = catalog.observedVersion}
+        context.activeBuild and context.activeBuild.ranks or false, liveFacts, purpose)
+    context.savedComparisonScope = {key = key, defense = defense, missing = missing, observed = catalog.observedVersion, purpose = purpose}
     return key
 end
 

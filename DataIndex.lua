@@ -6481,7 +6481,7 @@ function BigBiSList:GetLevelingActivityRows(row, filters, level)
     return result
 end
 
-function BigBiSList:GetStatRankComparisonRows(className, specName, phase, level, owned, physical)
+function BigBiSList:GetStatRankComparisonRows(className, specName, phase, level, owned, physical, options)
     local service = self.ForeverGearRating
     local scoring = service and service:GetContext(className, specName, phase, clampLevelingLevel(level), owned)
     if not scoring then return {} end
@@ -6490,9 +6490,52 @@ function BigBiSList:GetStatRankComparisonRows(className, specName, phase, level,
         if slot.key == physical then definition = slot; break end
     end
     if not definition then return {} end
+    if options and not options.groupMember and physical == "MainHand" then
+        local combined, seen = {}, {}
+        for _, slot in ipairs({"Main Hand", "Two Hand"}) do
+            local part = {}
+            for key, value in pairs(options) do part[key] = value end
+            local filters = {}
+            for key, value in pairs(options.filters) do filters[key] = value end
+            part.filters, part.candidateSlot, part.groupMember = filters, slot, true
+            filters.slots = {[slot] = true}
+            local rows = self:GetStatRankComparisonRows(className, specName, phase, level, owned, physical, part)
+            for key, value in pairs(rows) do if type(key) ~= "number" then combined[key] = value end end
+            for _, row in ipairs(rows) do
+                local key = row.copyIdentity or row.stat_identity
+                if not seen[key] then combined[#combined+1], seen[key] = row, true end
+            end
+        end
+        return combined
+    end
     local contexts = self:GetEquipmentComparisonContexts(className, specName, phase, owned, definition.slots[1])
+    if options and (physical == "MainHand" or physical == "OffHand") then
+        local other = physical == "MainHand" and "OffHand" or "MainHand"
+        for _, partner in ipairs(self:GetEquipmentComparisonContexts(className, specName, phase, owned, other)) do
+            contexts[#contexts+1] = partner
+        end
+    end
     local guide = service:GetGuideContext(className, specName, phase, scoring.level, scoring.race, scoring.faction)
-    local pool = service:GetGuideComparisonPool(scoring, guide, physical, definition.slots)
+    local candidateScope, shortlist, slotName
+    local equippedTarget = scoring.equipmentFacts[physical]
+    if options then
+        scoring, guide = service:ForPurpose(scoring, options.purpose), service:ForPurpose(guide, options.purpose)
+        scoring = service:GetComparisonBaseline(scoring, options.selectedBaseline, physical)
+        if not scoring then return {contexts = contexts, baselineExpired = true} end
+        candidateScope, slotName = options.ownership, options.candidateSlot
+        shortlist = {}
+        local ranked = {}
+        for _, group in ipairs(self:GetPhaseRows(className, specName, phase, options.filters)) do
+            if group.slot == slotName then
+                for _, row in ipairs(group.items) do
+                    local key = row.stat_identity or row.variant_id or tostring(row.item_id)
+                    ranked[#ranked+1], shortlist[key] = key, row
+                end
+            end
+        end
+        if candidateScope == "recommended" then candidateScope = ranked end
+    end
+    local pool = service:GetGuideComparisonPool(scoring, guide, physical, definition.slots, candidateScope, slotName)
     local rows = { contexts = contexts, statsPending = scoring.pending, slot = pool.slot, swapBasis = "reference" }
     local leveling = phase == LEVELING_PHASE_KEY
     local indexed = service.GetPackedGuide and service:GetPackedGuide(guide)
@@ -6522,7 +6565,7 @@ function BigBiSList:GetStatRankComparisonRows(className, specName, phase, level,
         end
         if context.slotKey == physical then rows.reference = context end
     end
-    local filters = {
+    local filters = options and options.filters or {
         class = className, level = scoring.level, _leveling = leveling, race = scoring.race,
         faction = self:GetPlayerFactionName(),
     }
@@ -6552,6 +6595,7 @@ function BigBiSList:GetStatRankComparisonRows(className, specName, phase, level,
             end
         end
         if use and use.scoring_basis == "active_build" then activeUse = use end
+        local ranked = shortlist and shortlist[facts.key]
         local data = {
             item_id = facts.id, item_link = link, name = link and link:match("|h%[(.-)%]|h") or facts.name, item = item,
             variant_id = facts.variant_id, stat_identity = facts.key, stat_rank = referencePool.byVariant[facts.key] or entry,
@@ -6563,17 +6607,35 @@ function BigBiSList:GetStatRankComparisonRows(className, specName, phase, level,
             owned = ownership ~= nil, owned_state = ownership and ownership.state or "missing",
             is_reference = pool.reference and entry == pool.reference or false,
         }
+        if options then
+            data.slotRank = ranked and ranked.slotRank
+            data.guide_bis = ranked and ranked.guide_bis
+            data.stat_rank = service:GetPackedGuideEntry(guide, pool.slot, facts.key) or data.stat_rank
+            data.purposeLabel = options.purposeLabel
+            data.baselineEligible = not ownership or ownership.state ~= "equipped" or equippedTarget == ownership
+            local record = ownership and ownership.entry
+            data.copyIdentity = record and table.concat({link or "", record.guid or "", record.sourceId or ""}, "\031")
+            data.is_reference = options.selectedBaseline and options.selectedBaseline.stat_identity == facts.key
+                and options.selectedBaseline.copyIdentity == data.copyIdentity or not options.selectedBaseline and ownership
+                and ownership.state == "equipped" and scoring.equipmentFacts[physical] == ownership or false
+        end
         local display = item and self:GetRowAcquisitionDisplay(use or data, filters, phase)
         if not display or not display.option or display.option.source_type == "unknown" or display.status == "unknown" then
             display = { source_label = "Source unknown", location_label = "Source unknown" }
             data.source_summary = "Source unknown"
         end
         data.acquisition_display, data.matched_access_option = display, display.option
-        if not data.is_reference then
+        local routeFilter = options and hasActiveSourceContextFilter(filters)
+        local bindingFilter = options and (filters.binding and filters.binding ~= "all" or filters.boe and filters.boe ~= "all")
+        local allowed = not (routeFilter or bindingFilter) or ((not routeFilter or display.option)
+            and includeByFilter(use or data, filters, scoring.phaseIndex))
+        -- The other worn ring or weapon is already part of this baseline.
+        -- Its physical copy cannot also occupy the target slot.
+        if allowed and not data.is_reference and (not options or data.baselineEligible) then
             data.stat_swap = service:GetGuideSwap(scoring, facts, physical, pool.slot, link)
             if data.stat_swap and data.stat_swap.basis == "active" then rows.swapBasis = "active" end
         end
-        rows[#rows + 1] = data
+        if allowed then rows[#rows + 1] = data end
     end
     return rows
 end
@@ -6733,10 +6795,10 @@ function LEVELING_HELPERS.statGuideContext(addon, className, specName, phase, le
         filters.race or addon:GetPlayerRaceName(), filters.faction or addon:GetPlayerFactionName())
 end
 
-function LEVELING_HELPERS.attachPhasePlacements(addon, grouped, context)
+function LEVELING_HELPERS.attachPhasePlacements(addon, grouped, context, checkpoint)
     if not context then return end
     local rating = addon.ForeverGearRating
-    local checkpoint = LEVELING_HELPERS.workCheckpoint(addon)
+    checkpoint = checkpoint or LEVELING_HELPERS.workCheckpoint(addon)
     for slot, group in pairs(grouped) do
         for _, row in ipairs(group.items) do
             if checkpoint then checkpoint() end
@@ -6799,11 +6861,11 @@ function LEVELING_HELPERS.guideCandidate(index, entry, context, preferred, choic
     return row
 end
 
-function LEVELING_HELPERS.buildGuideCandidates(addon, index, grouped, context, slots)
+function LEVELING_HELPERS.buildGuideCandidates(addon, index, grouped, context, slots, previewCheckpoint)
     local rating, groups = addon.ForeverGearRating, {}
-    local checkpoint = rating:GetWorkCheckpoint()
+    local checkpoint = previewCheckpoint or rating:GetWorkCheckpoint()
     for _, slot in ipairs(slots or SLOT_ORDER) do
-        local picks = rating.GetBrowsePlacements and rating:GetBrowsePlacements(context, slot)
+        local picks = rating.GetBrowsePlacements and rating:GetBrowsePlacements(context, slot, nil, checkpoint)
         local pool = picks and {slot = slot, rows = picks, upcoming = {}} or rating:GetGuidePlacement(context, slot)
         local preferred, rows = {}, {}
         local choices = addon:GetStatRankGuideChoices(context, pool, checkpoint)
@@ -7070,13 +7132,18 @@ function BigBiSList:GetLevelingSourceGate(access)
     return level, option.source_type
 end
 
-function LEVELING_HELPERS.addPhaseGuideAlternatives(addon, index, grouped, context, filters)
-    local checkpoint = addon.ForeverGearRating:GetWorkCheckpoint()
+function LEVELING_HELPERS.addPhaseGuideAlternatives(addon, index, grouped, context, filters, slots, previewCheckpoint)
+    local checkpoint = previewCheckpoint or addon.ForeverGearRating:GetWorkCheckpoint()
     if context.phaseGuideIndex ~= index then
-        context.phaseGuideCandidates = LEVELING_HELPERS.buildGuideCandidates(addon, index, {}, context)
+        context.phaseGuideCandidates = {}
         context.phaseGuideIndex = index
     end
-    for _, group in ipairs(context.phaseGuideCandidates) do
+    for _, slot in ipairs(slots or SLOT_ORDER) do
+        local group = context.phaseGuideCandidates[slot]
+        if not group then
+            group = LEVELING_HELPERS.buildGuideCandidates(addon, index, {}, context, {slot}, checkpoint)[1] or {slot = slot, items = {}}
+            context.phaseGuideCandidates[slot] = group
+        end
         local target = grouped[group.slot] or { slot = group.slot, items = {} }
         local seen = {}
         for _, row in ipairs(target.items) do seen[row.variant_id or tostring(row.item_id)] = true end
@@ -7106,7 +7173,7 @@ function LEVELING_HELPERS.addPhaseGuideAlternatives(addon, index, grouped, conte
     end
 end
 
-function LEVELING_HELPERS.phaseRows(self, className, specName, phaseKey, filters, previewCheckpoint)
+function LEVELING_HELPERS.phaseRows(self, className, specName, phaseKey, filters, previewCheckpoint, purposeContext, shortlistSlots)
     local checkpoint = previewCheckpoint or LEVELING_HELPERS.workCheckpoint(self)
     filters = FILTER_FACETS.progressionFilters(filters, phaseKey, className) or {}
     local index = self:GetDataIndex(phaseKey)
@@ -7117,10 +7184,19 @@ function LEVELING_HELPERS.phaseRows(self, className, specName, phaseKey, filters
     local seenBySlot = {}
     local selectedItems = {}
     local selectedIndex = self:GetAvailabilityPhaseIndex(phaseKey)
-    local statGuide = not previewCheckpoint and self.isForever
+    local statGuide = purposeContext or not previewCheckpoint and self.isForever
         and LEVELING_HELPERS.statGuideContext(self, className, specName, phaseKey, 60, filters)
     local preRaid = self.isForever and phaseKey == "PR"
 
+    if shortlistSlots then
+        local visible = {}
+        for _, ref in ipairs(useRefs or {}) do
+            if rowMatchesSelectedSlots(compactField(index, "use", ref, "slot"), filters.slots) then
+                visible[#visible + 1] = ref
+            end
+        end
+        useRefs = visible
+    end
     for _, ref in ipairs(useRefs or {}) do
         if checkpoint then checkpoint() end
         local use = buildUse(index, ref)
@@ -7170,9 +7246,9 @@ function LEVELING_HELPERS.phaseRows(self, className, specName, phaseKey, filters
         end
     end
 
-    LEVELING_HELPERS.attachPhasePlacements(self, grouped, statGuide)
-    if statGuide and phaseKey == "PR" then
-        LEVELING_HELPERS.addPhaseGuideAlternatives(self, index, grouped, statGuide, filters)
+    LEVELING_HELPERS.attachPhasePlacements(self, grouped, statGuide, checkpoint)
+    if statGuide and phaseKey == "PR" and (purposeContext or not previewCheckpoint) then
+        LEVELING_HELPERS.addPhaseGuideAlternatives(self, index, grouped, statGuide, filters, shortlistSlots, checkpoint)
     end
 
     local function sortPhaseRows(a, b)
@@ -7212,11 +7288,115 @@ function LEVELING_HELPERS.phaseRows(self, className, specName, phaseKey, filters
     return rows
 end
 
+-- A shortlist position belongs to the slot and purpose. Resolve its exact
+-- members and ties before applying the player's search, access or ownership filters.
+function LEVELING_HELPERS.rankShortlist(items, purpose, checkpoint)
+    local groups, byGroup, seen = {}, {}, {}
+    for _, row in ipairs(items) do
+        if checkpoint then checkpoint() end
+        local entry = row.stat_rank
+        if entry and entry.tier and entry.tier.quality >= 1 and not seen[row.stat_identity] then
+            seen[row.stat_identity] = true
+            local estimated = row.phase_reference_only == true
+            local key = estimated and ("estimate/" .. entry.rank) or table.concat({
+                row.source_url or "", row.context or "", row.rank_group or "", row.rank or row.stat_identity}, "\031")
+            local group = byGroup[key]
+            if not group then
+                group = {items = {}, estimated = estimated, best = entry.rank, first = #groups + 1, bis = row.guide_bis}
+                groups[#groups + 1], byGroup[key] = group, group
+            end
+            group.best = math.min(group.best, entry.rank)
+            group.items[#group.items + 1] = row
+        end
+    end
+    table.sort(groups, function(a, b)
+        if a.estimated ~= b.estimated then return not a.estimated end
+        if (a.bis == true) ~= (b.bis == true) then return a.bis == true end
+        if a.best ~= b.best then return a.best < b.best end
+        return a.first < b.first
+    end)
+    local result = {}
+    for _, group in ipairs(groups) do
+        local rank = #result + 1
+        local tie = #group.items > 1 and (group.estimated and "Est. tie " or "Tied ") or nil
+        for _, row in ipairs(group.items) do
+            row.slotRank, row.slotRankTie, row.purposeLabel = rank, tie, purpose
+            result[#result + 1] = row
+        end
+    end
+    return result
+end
+
+function LEVELING_HELPERS.shortlistRows(addon, class, spec, filters, preview, limit)
+    local rating = addon.ForeverGearRating
+    local base = LEVELING_HELPERS.statGuideContext(addon, class, spec, "PR", 60, filters)
+    local context = rating and rating:ForPurpose(base, filters.purpose)
+    if not context then return {} end
+    local index = addon:GetDataIndex("PR")
+    local generation = context.catalog.observedVersion or 0
+    local cache = context.shortlist
+    if not cache or cache.index ~= index or cache.generation ~= generation then
+        cache = {index = index, generation = generation, slots = {}}
+        context.shortlist = cache
+        context.phaseGuideIndex, context.guideChoices = nil, nil
+    end
+    local checkpoint = preview or rating:GetWorkCheckpoint()
+    local requested, missing = {}, {}
+    for _, slot in ipairs(SLOT_ORDER) do
+        if rowMatchesSelectedSlots(slot, filters.slots) then
+            requested[#requested + 1] = slot
+            if not cache.slots[slot] then
+                missing[#missing + 1] = slot
+            end
+        end
+    end
+    local function prepare(slots)
+        local mask = {}
+        for _, slot in ipairs(slots) do mask[slot] = true end
+        local legal = {class = class, race = context.race, faction = context.faction, slots = mask}
+        local ranked = LEVELING_HELPERS.phaseRows(addon, class, spec, "PR", legal, preview, context, slots)
+        local built = {}
+        for _, group in ipairs(ranked) do
+            built[group.slot] = LEVELING_HELPERS.rankShortlist(group.items, context.purpose.label, checkpoint)
+        end
+        for _, slot in ipairs(slots) do cache.slots[slot] = built[slot] or {} end
+    end
+    if #missing > 0 and not limit then prepare(missing) end
+    local scoped = FILTER_FACETS.progressionFilters(filters, "PR", class)
+    local result, visited, count = {}, {}, 0
+    for _, slot in ipairs(requested) do
+        if not cache.slots[slot] then prepare({slot}) end
+        visited[slot] = true
+        local items = {}
+        for _, original in ipairs(cache.slots[slot]) do
+            if checkpoint then checkpoint() end
+            if includeByFilter(original, scoped, context.phaseIndex) then
+                local row = {}
+                for key, value in pairs(original) do row[key] = value end
+                local display = addon:GetRowAcquisitionDisplay(row, scoped, "PR", false, row.phase_reference_only)
+                row.acquisition_display, row.matched_access_option = display, display.option
+                items[#items + 1] = row
+            end
+        end
+        if #items > 0 then result[#result + 1] = {slot = slot, items = items} end
+        count = count + #items
+        if limit and count >= limit then break end
+    end
+    if preview then return result, visited end
+    return result
+end
+
 function BigBiSList:GetPhaseRows(className, specName, phaseKey, filters)
+    if self.isForever and phaseKey == "PR" and filters and filters.shortlist then
+        return LEVELING_HELPERS.shortlistRows(self, className, specName, filters)
+    end
     return LEVELING_HELPERS.phaseRows(self, className, specName, phaseKey, filters)
 end
 
-function BigBiSList:GetPhasePreviewRows(className, specName, phaseKey, filters, checkpoint)
+function BigBiSList:GetPhasePreviewRows(className, specName, phaseKey, filters, checkpoint, limit)
+    if self.isForever and phaseKey == "PR" and filters and filters.shortlist then
+        return LEVELING_HELPERS.shortlistRows(self, className, specName, filters, checkpoint, limit)
+    end
     return LEVELING_HELPERS.phaseRows(self, className, specName, phaseKey, filters, checkpoint)
 end
 

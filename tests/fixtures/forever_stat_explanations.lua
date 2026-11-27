@@ -163,7 +163,7 @@ for _, lv in ipairs({56, 59, 60}) do
             if setup == "verified" then
                 check(derived.spell_damage.amount, 9.9, "Champion of the Light")
                 check(derived.spell_damage.points, 6.8211, "Two-handed spell damage valuation")
-                contains(lines, "+15 Intellect → +9.9 Spell Damage (+6.8 points)")
+                contains(lines, "+15 Intellect gives +9.9 Spell Damage (+6.8 points)")
                 assert(boots.conditional and not rating:ReliableGain(boots))
             end
         end
@@ -216,7 +216,7 @@ local _, shaman, lines = compare(4796, "item:4796", 2868, "Patterned Bronze Brac
 check(shaman.points.attack_power, 4.4, "Mental Dexterity")
 check(shaman.points.spell_damage, .7425, "Mental Quickness")
 assert(shaman.points.crit_percent > 0, "Mental Dexterity retains separate Intellect spell crit")
-contains(lines, "+5 Intellect → +5.5 Attack Power (+4.4 points)")
+contains(lines, "+5 Intellect gives +5.5 Attack Power (+4.4 points)")
 contains(lines, "Spell Damage (+0.7 points)")
 local _, defaultShaman = compare(4796, "item:4796", 2868, "Patterned Bronze Bracers", "Wrist", 9, "default")
 assert(defaultShaman.points.crit_percent > 0, "Default Enhancement still prices spell crit from Intellect")

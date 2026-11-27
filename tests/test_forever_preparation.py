@@ -876,7 +876,7 @@ local item = context.catalog.items['9479']
 local result = rating:GetOwnedOpportunity(context,item,'item:9479',true)
 assert(result and result.conditional and result.buildUnavailable)
 local cache = addon:GetCharacterDB().guideComparisons
-assert(cache and cache.version == 9 and next(cache.comparisons))
+assert(cache and cache.version == 10 and next(cache.comparisons))
 '''
         first = subprocess.run([self.lua, '-'], cwd=ADDON_DIR, input=setup + common + SERIALIZE,
                                capture_output=True, encoding='utf-8', timeout=120)
@@ -904,7 +904,7 @@ end
         for name, (mutation, body) in variants.items():
             with self.subTest(changed=name):
                 body = body.replace('assert(result and result.conditional and result.buildUnavailable)', 'assert(result and result.conditional)')
-                body = body.replace('assert(cache and cache.version == 9 and next(cache.comparisons))', 'assert(cache and cache.version == 9)')
+                body = body.replace('assert(cache and cache.version == 10 and next(cache.comparisons))', 'assert(cache and cache.version == 10)')
                 changed = subprocess.run([self.lua, '-'], cwd=ADDON_DIR,
                     input=setup + restore + mutation + body + "\nassert(calls == 0, 'Stale comparison reused')\n",
                     capture_output=True, encoding='utf-8', timeout=120)
@@ -1174,7 +1174,8 @@ end
             with self.subTest(level=level), TemporaryDirectory() as directory:
                 saved = Path(directory) / "selection.lua"
                 spec = "Protection" if level == 58 else "Retribution"
-                head, legs = (16731, 16728) if level == 58 else (16667, 12963)
+                # Default Survivability and Damage leaders above the reviewed rating floor.
+                head, legs = (16731, 16732) if level == 58 else (22267, 12963)
                 verified = f'''
 local spec = "{spec}"
 level = {level}
@@ -1192,7 +1193,8 @@ local function checkSlots(model, leaders, onlySlot)
         elseif row.kind == "row" then
             assert(heading == row.data.slot, row.data.name .. " is outside its slot")
             if leaders and not seen[heading] and leaders[heading] then
-                assert(row.data.item_id == leaders[heading], "Reviewed pick lost its lead in " .. heading)
+                assert(row.data.item_id == leaders[heading] and row.data.slotRank == 1,
+                    "Default-purpose pick lost its slot rank in " .. heading)
             end
             assert(row.data.rank_group ~= "bis" and not row.data.guide_bis, "Unapproved BiS badge")
             seen[heading] = true

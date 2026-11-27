@@ -39,6 +39,70 @@ class BadgeLifecycleTests(unittest.TestCase):
     setUpClass = classmethod(acquisition.AcquisitionHighlightTests.setUpClass.__func__)
     run_lua = acquisition.AcquisitionHighlightTests.run_lua
 
+    def test_live_category_rebind_and_pending_location_recover_without_hover(self):
+        self.run_lua(r'''
+local contents = {link(901002), link(901006)}
+local nativePanel, native = bagView(contents)
+local readable = false
+GetContainerItemID = function(_, slot) return idOf(contents[slot]) end
+GetContainerItemLink = function(_, slot) if slot ~= 1 or readable then return contents[slot] end end
+local location, old = {bagID=0,slotIndex=1}, nil
+local button = row(UIParent,1)
+button.SetID = function(self, index) self.slotIndex=index end
+local plugin, widget, refreshes, repair
+local function draw()
+    widget:Hide()
+    local answer = plugin.update(widget, button.BGR)
+    if answer then widget:Show() end
+    return answer
+end
+Baganator={API={
+    RegisterCornerWidget=function(_,_,update,init) plugin={update=update,init=init} end,
+    IsCornerWidgetActive=function() return true end,
+    RequestItemButtonsRefresh=function()
+        refreshes=(refreshes or 0)+1
+        if widget then C_Timer.After(0,function()
+            if repair then button.BGR.itemLink=contents[1];repair=false end
+            draw()
+        end) end
+    end,
+}}
+addon:InitUIEvents()
+highlights:Initialize(); H.settle()
+widget=plugin.init(button)
+button.BGR={itemID=901002}
+assert(draw()==nil,"an unresolved live location should schedule another widget pass")
+button.BGR.itemLocation=location
+assert(draw()==nil,"an occupied slot without an exact link should remain pending")
+local owned=ui:GetOwnedSnapshot()
+assert(owned.bagsIncomplete and not owned.locationReadability["0:1"],"partial ownership was marked complete")
+button:Hide();button:Show()
+button.BGR.itemLink=contents[1]
+readable=true
+for i=1,150 do H.now=H.now+1/60;H.tick() end
+assert(not ui.currentOwned.bagsIncomplete and ui.currentOwned.carriedSlots[0][1].item_link==contents[1])
+assert(mark(native[1],901002) and widget:IsVisible() and mark(button,901002),"stationary publication did not recover")
+old=button.BGR
+button.BGR={itemID=901006,itemLink=contents[2],itemLocation={bagID=0,slotIndex=2}}
+button:SetID(2)
+assert(not mark(button,901002),"old category binding survived a silent SetID reuse")
+H.settle()
+assert(not widget:IsVisible() and draw()==false,"completed negative must settle")
+assert(plugin.update(widget,old)==nil and not mark(button,901002),"stale callback republished old slot")
+button.BGR={itemID=901002,itemLink=contents[1],itemLocation={bagID=0,slotIndex=1}}
+button:SetID(1);H.settle()
+assert(widget:IsVisible() and mark(button,901002),"silently restored slot should paint")
+button.BGR={itemLocation={bagID=0,slotIndex=3}}
+assert(draw()==false,"readable empty slots should settle")
+button.GetBagID=function() return 0 end
+button.BGR={itemID=901002}
+readable=false
+assert(draw()==nil)
+readable,repair=true,true
+for i=1,50 do H.now=H.now+1/60;H.tick() end
+assert(widget:IsVisible() and mark(button,901002),"erased BGR location and link did not rehydrate")
+''')
+
     def test_baganator_badge_uses_actual_gain_tier_and_leaves_the_fill_visible(self):
         self.run_lua(r'''
 local deltas={1,3,7,15}

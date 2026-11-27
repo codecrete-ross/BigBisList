@@ -94,16 +94,22 @@ function UI:RequestPackedReach(context, filters, query)
     local player, owned = addon:GetTooltipPlayerContext(), target and target.owned or self.currentOwned
     if not player or player.class ~= context.class or player.level ~= context.level or not owned or owned.equippedOnly then return end
     local current = query and query.reachRequest or not query and self.packedReach
-    if current and current.context == context and current.filters == filters and current.owned == owned and current.questRevision == self.questRevision
+    local revision = addon.ForeverScoring.revision
+    local purpose = filters.purpose
+    if current and current.context == context and current.filters == filters and current.owned == owned
+        and current.scoringRevision == revision and current.purpose == purpose and current.questRevision == self.questRevision
         and (current.error or current.done or current.job and not current.job.cancelled) then return current.result end
     local questItems = (BigBiSListData.guide_index or {}).quests
     if self.questLogSignature == nil and self.QuestStateChanged then self:QuestStateChanged() end
-    local prior = current and current.context == context and current.filters == filters and current.result
-    local request = {context = context, filters = filters, owned = owned, questRevision = self.questRevision, result = prior}
+    local prior = current and current.context == context and current.filters == filters and current.owned == owned
+        and current.scoringRevision == revision and current.purpose == purpose and current.result
+    local request = {context = context, filters = filters, owned = owned, questRevision = self.questRevision,
+        scoringRevision = revision, purpose = purpose, result = prior}
     if query then query.reachRequest = request end
     if not target or self:IsWorkspaceTargetActive(target) then self.packedReach = request end
     local function current()
-        if self.questRevision ~= request.questRevision then return false end
+        if self.questRevision ~= request.questRevision or addon.ForeverScoring.revision ~= revision or filters.purpose ~= purpose then return false end
+        if (target and target.owned or self.currentOwned) ~= owned then return false end
         if query then return query.reachRequest == request and query.matches() end
         return self.packedReach == request and self:IsPreparationRequested() and self.currentFilterPayload == filters
             and self:GetViewKey() == "gearGuide"
@@ -145,22 +151,16 @@ function UI:RequestPackedReach(context, filters, query)
                 end
             end
         end
-        return self:GetWithinReach(rows, target) or {}
+        return self:GetWithinReach(rows, target, purpose) or {}
     end
     local job = rating:StartPreparation(request, context.key, build, current, function(result)
         request.result, request.done = result, true
-        local function signature(groups)
-            local values = {}
-            for index, group in ipairs(groups or {}) do
-                for _, action in ipairs(group) do
-                    values[#values + 1] = table.concat({index, action.row.stat_identity, action.swap.delta,
-                        action.quest and self:GetQuestStepText(action.quest) or ""}, "/")
-                end
-            end
-            table.sort(values)
-            return table.concat(values, "/")
+        -- A new request has a new inventory, quest or scoring context. An
+        -- equal point gain can involve a different copy, partner or worn item.
+        if not next(result[1] or {}) and not next(result[2] or {}) and not next(result[3] or {})
+            and prior and not next(prior[1] or {}) and not next(prior[2] or {}) and not next(prior[3] or {}) then
+            request.result = prior
         end
-        if signature(prior) == signature(result) then request.result = prior end
         if (not target or self:IsWorkspaceTargetActive(target)) and (request.result ~= prior or request.awaitingGuide) then
             self:ScheduleRefresh(nil, "gear within reach")
         end
@@ -1033,13 +1033,22 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
     end
     local checkSaved = not request.cacheChecked and rating:HasSavedViews()
     if not request.preview and not request.model and not prepare and not checkSaved then
-        local deadline = debugprofilestop and (debugprofilestop() + math.min(0.5,
+        local allowance = mode == "phase" and not self.hasRenderedContent and self:IsWindowRequested() and 4 or 0.5
+        local deadline = debugprofilestop and (debugprofilestop() + math.min(allowance,
             math.max(0, rating:GetFrameBudget() - rating:GetFrameSpent())))
         request.preview = stepPreview(request, deadline, function(checkpoint)
             local state = target and target.state or self:GetViewState()
             local referenceOnly = mode == "planner"
+            local grouping = self:GetListGrouping(selection.tab, state, referenceOnly)
+            local limit
+            if not referenceOnly and grouping == "slot" and (not state.sort or state.sort == "rank" or state.sort == "stat_rank")
+                and state.sortDirection ~= "desc" then
+                local height = self.contentScroll and self.contentScroll:GetHeight() or 400
+                limit = math.ceil(math.max(1, height) / self:GetDensityMetrics()) + 3
+            end
             local rows = {}
-            for _, group in ipairs(addon:GetPhasePreviewRows(selection.class, selection.spec, selection.phase, filters, checkpoint)) do
+            local groups, visited = addon:GetPhasePreviewRows(selection.class, selection.spec, selection.phase, filters, checkpoint, limit)
+            for _, group in ipairs(groups) do
                 for _, row in ipairs(group.items) do
                     if referenceOnly then
                         local reference = {planner_reference_only = true}
@@ -1049,8 +1058,7 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
                     rows[#rows + 1] = row
                 end
             end
-            local grouping = self:GetListGrouping(selection.tab, state, referenceOnly)
-            local model = self:BuildGroupedModel(rows, mode, grouping, referenceOnly and "Upgrades" or "BiS List", nil, target, checkpoint)
+            local model = self:BuildGroupedModel(rows, mode, grouping, referenceOnly and "Upgrades" or "BiS List", nil, target, checkpoint, visited)
             model.workspaceKey = target and target.key
             model.packed, model.endgame, model.guideContext = true, true, context
             model.referenceOnly = referenceOnly
@@ -1123,7 +1131,7 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
         if mode == "planner" then
             self:SetUpgradeActionsAvailable(model.hasActions)
         end
-        if model.rowCount == 0 then
+        if model.rowCount == 0 and (mode == "planner" or #model.entries == 0) then
             model.emptyMessage = mode == "planner" and "No upgrade candidates match your gear and filters."
                 or "No recommendations match this phase and filters."
         end

@@ -307,7 +307,7 @@ end
 local scoreOrders = {}
 local function scoreOrder(slot, contexts, items, low, high)
     local context = contexts[low]
-    local signature = { slot, context.spec, context.phase, low }
+    local signature = { slot, context.spec, context.phase, low, context.purpose and context.purpose.id or "" }
     for _, scaling in ipairs(context.referenceScenario.racial_scaling or {}) do
         if scaling.race_id == context.raceId then
             signature[#signature + 1] = scaling.stat .. "=" .. scaling.multiplier
@@ -684,15 +684,26 @@ for _, phase in ipairs(data.phases) do
                     for level = first, last do
                         contexts[level] = assert(rating:GetGuideContext(className, spec, mode, level, persona.name, persona.faction))
                     end
-                    local encoded = {}
-                    for _, slot in ipairs(slotKeys) do
-                        local info = buildSlot(slot, contexts, previous[mode], first, last)
-                        if info then encoded[#encoded + 1] = "[" .. quote(slot) .. "]={" .. table.concat(info, ",") .. "}" end
+                    local function emit(name, projection)
+                        local encoded = {}
+                        for _, slot in ipairs(slotKeys) do
+                            local info = buildSlot(slot, projection, previous[mode], first, last)
+                            if info then encoded[#encoded + 1] = "[" .. quote(slot) .. "]={" .. table.concat(info, ",") .. "}" end
+                        end
+                        values[#values + 1] = "[" .. quote(name) .. "]={" .. table.concat(encoded, ",") .. "}"
                     end
-                    values[mode] = "{" .. table.concat(encoded, ",") .. "}"
+                    emit(mode, contexts)
+                    if mode == "PR" then
+                        for _, purpose in ipairs(rating:GetPurposeContexts(contexts[60])) do
+                            local id = purpose.purpose.id
+                            if rating:GetEndgamePurpose(className, spec, id) == id then
+                                emit("PR/" .. id, {[60] = purpose})
+                            end
+                        end
+                    end
                 end
                 flush()
-                write("archive.profiles[", quote(spec .. "/" .. side), "]={LEVELING=", values.LEVELING, ",PR=", values.PR, "}\n")
+                write("archive.profiles[", quote(spec .. "/" .. side), "]={", table.concat(values, ","), "}\n")
                 io.stderr:write(className, "/", spec, "/", persona.name, "/", persona.faction, "  ", stringCount, " strings\n")
                 io.stderr:flush()
             end

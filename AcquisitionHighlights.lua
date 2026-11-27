@@ -18,6 +18,8 @@ local watchedScrollBoxes = setmetatable({}, { __mode = "k" })
 local rollCards = setmetatable({}, { __mode = "k" })
 local storagePanels = setmetatable({}, { __mode = "k" })
 local baganatorItems = setmetatable({}, { __mode = "k" })
+local nativeItems = setmetatable({}, { __mode = "k" })
+local visibleSources, pendingButtons = {}, {}
 local storageCache = {}
 local storageContext
 local tooltipJobs = {}
@@ -63,12 +65,34 @@ local function getInfoLink(data)
     return link, read(data.id, "number")
 end
 
+-- Baganator owns the corner's visibility. Its refresh API schedules a widget
+-- pass, so issue the first request immediately and coalesce the rest this frame.
+local function redrawCorners()
+    if not hooked.baganator then return end
+    local now = GetTime()
+    if highlights.redrawFrame == now then return end
+    local api = Baganator and Baganator.API
+    if not api or not api.RequestItemButtonsRefresh then return end
+    highlights.redrawFrame = now
+    local reasons = Baganator.Constants and Baganator.Constants.RefreshReason
+    if not pcall(api.RequestItemButtonsRefresh, reasons and {reasons.ItemWidgets} or nil) then
+        ui:CountPerformance("baganatorRefreshFailures")
+    end
+    local progress = highlights.adviceProgress
+    if progress then
+        progress.redrawRequests = (progress.redrawRequests or 0) + 1
+        progress.lastRedrawMs = (now - progress.queued) * 1000
+        progress.firstRedrawMs = progress.firstRedrawMs or progress.lastRedrawMs
+    end
+end
+
 local function clearMark(row, forget, quiet)
     local overlay = overlays[row]
-    if overlay and overlay.managed and marks[row] and not quiet then highlights.baganatorDirty = true end
+    local redraw = overlay and overlay.managed and marks[row] and not quiet
     if offers[row] or marks[row] then highlights.tooltipDirty = true end
     offers[row] = nil
     marks[row] = nil
+    if redraw then redrawCorners() end
     if not overlay then return end
     if forget then overlay.visualKey = nil end
     if overlay.managed then return end
@@ -289,7 +313,10 @@ local function collectCrafting(items)
 end
 
 local function storageLink(bag, slot)
-    return read(call(C_Container and C_Container.GetContainerItemLink or GetContainerItemLink, bag, slot), "string")
+    local api = C_Container and C_Container.GetContainerItemLink or GetContainerItemLink
+    local ok, value = pcall(api, bag, slot)
+    if ok and addon.IsReadableValue(value) then return read(value, "string"), true end
+    return nil, false
 end
 
 local function storagePosition(row, kind)
@@ -297,6 +324,27 @@ local function storagePosition(row, kind)
         return read(call(row.GetBankTabID, row), "number"), read(call(row.GetContainerSlotID, row), "number")
     end
     return read(call(row.GetBagID, row), "number"), read(call(row.GetID, row), "number")
+end
+
+local function managedPosition(row, state, details)
+    local location = details and read(details.itemLocation, "table")
+    local bag = location and read(location.bagID, "number")
+    local slot = location and read(location.slotIndex, "number")
+    -- Baganator drops itemLocation when the client temporarily rejects the
+    -- GUID. The live category button is still parented to its bag index frame.
+    if not state.ineligible then
+        local physicalBag, physicalSlot
+        if type(row.GetBagID) == "function" then physicalBag, physicalSlot = storagePosition(row, "bags")
+        elseif state.live then
+            local parent = call(row.GetParent, row)
+            physicalBag, physicalSlot = parent and read(call(parent.GetID, parent), "number"), read(call(row.GetID, row), "number")
+        end
+        if physicalBag and physicalSlot and physicalSlot > 0 then
+            if bag and slot and (bag ~= physicalBag or slot ~= physicalSlot) then return end
+            return physicalBag, physicalSlot
+        end
+    end
+    return bag, slot
 end
 
 local function samePlayerContext(first, second)
@@ -330,11 +378,26 @@ local function storageGUIDMatches(first, second)
     return not first or not second or first == second
 end
 
+local function liveGUIDMatches(expected, actual)
+    if expected and ItemLocation and ItemLocation.CreateFromBagAndSlot and C_Item and C_Item.GetItemGUID then
+        return expected == actual
+    end
+    return storageGUIDMatches(expected, actual)
+end
+
 local function storageBindingMatches(entry, bag, slot)
     if not bag or not slot or entry.sourceId ~= bag .. ":" .. slot then return false end
     if entry.kind == "bank" and (not ui.personalBankOpen or ui.pendingPersonalBankScan) then return false end
+    if ui.ownershipUpdating then return false end
+    local owned = ui.currentOwned
+    if entry.kind == "bags" and owned and owned.carriedSlots then
+        local copy = owned.carriedSlots[bag] and owned.carriedSlots[bag][slot]
+        if not copy or copy.item_id ~= entry.itemId or not owned.locationReadability[entry.sourceId]
+            or not rating:SameExactItemLink(entry.itemId, entry.link, copy.item_link)
+            or not storageGUIDMatches(entry.guid, copy.guid) then return false end
+    end
     return rating:SameExactItemLink(entry.itemId, entry.link, storageLink(bag, slot))
-        and storageGUIDMatches(entry.guid, entry.guid and ui:GetStorageItemGUID(bag, slot))
+        and liveGUIDMatches(entry.guid, entry.guid and ui:GetStorageItemGUID(bag, slot))
 end
 
 local function watchStoragePanel(panel, kind)
@@ -351,8 +414,11 @@ local function watchStoragePanel(panel, kind)
                 end
             end
         end
-        if validPanel and highlights.BindWarmStorage then highlights:BindWarmStorage(panel, kind) end
-        highlights:ScheduleRefresh()
+        if validPanel and highlights.BindWarmStorage then
+            highlights:BindWarmStorage(panel, kind)
+            if kind ~= "bank" or not ui.pendingPersonalBankScan then return end
+        end
+        highlights:ScheduleRefresh(nil, true)
     end
     panel:HookScript("OnShow", refreshBindings)
     for _, method in ipairs({ "UpdateItems", "GenerateItemSlotsForSelectedTab", "RefreshAllItemsForSelectedTab" }) do
@@ -360,6 +426,7 @@ local function watchStoragePanel(panel, kind)
             hooksecurefunc(panel, method, refreshBindings)
         end
     end
+    return true
 end
 
 local function collectStorage(items, settings, checkpoint)
@@ -388,7 +455,7 @@ local function collectStorage(items, settings, checkpoint)
     end
     if type(ContainerFrameUtil_EnumerateContainerFrames) == "function" then
         for _, panel in ContainerFrameUtil_EnumerateContainerFrames() do
-            watchStoragePanel(panel, "bags")
+            if watchStoragePanel(panel, "bags") and shown(panel) then highlights:BindWarmStorage(panel, "bags") end
             if settings.bags ~= false and shown(panel) and panel.EnumerateValidItems then
                 for _, row in panel:EnumerateValidItems() do
                     local bag, slot = storagePosition(row, "bags")
@@ -410,12 +477,12 @@ local function collectStorage(items, settings, checkpoint)
     local active = api and call(api.IsCornerWidgetActive, BAGANATOR_WIDGET_ID) ~= false
     for row, entry in pairs(baganatorItems) do
         entry.active = active
-        if active then
-            local location = read(entry.details.itemLocation, "table")
-            if location and row.BGR == entry.details then
-                local bag, slot = read(location.bagID, "number"), read(location.slotIndex, "number")
+        if active and not entry.ineligible then
+            local details = read(row.BGR, "table")
+            local bag, slot = managedPosition(row, entry, details)
+            if bag and slot and details and read(details.itemLink, "string") then
                 bindings[#bindings + 1] = { row = row, bag = bag, slot = slot, widget = entry.widget,
-                    link = read(entry.details.itemLink, "string"), guid = read(entry.details.guid, "string") }
+                    link = read(details.itemLink, "string"), guid = read(details.guid, "string") }
             end
         end
     end
@@ -741,7 +808,7 @@ local function recordMark(mark, visualKey, immediate)
     local entry, result = mark.entry, mark.result
     local row = entry.row
     local previous = marks[row]
-    if entry.widget and not immediate and (not previous or previous.visualKey ~= visualKey) then highlights.baganatorDirty = true end
+    local redraw = entry.widget and not immediate and (not previous or previous.visualKey ~= visualKey)
     local placement = result and result.placement or {}
     local textKey = table.concat({ visualKey, tostring(mark.sellValue), tostring(mark.bestChoice),
         tostring(result and result.delta), tostring(result and result.bank), tostring(placement.rank), tostring(placement.total),
@@ -750,11 +817,26 @@ local function recordMark(mark, visualKey, immediate)
     if not previous or previous.textKey ~= textKey then highlights.tooltipDirty = true end
     mark.visualKey, mark.textKey = visualKey, textKey
     marks[row] = mark
-    local progress = entry.kind == "quest" and highlights.questProgress or entry.owned and highlights.adviceProgress
+    if redraw then redrawCorners() end
+    local progress = entry.kind == "quest" and highlights.questProgress
     if progress and (not previous or previous.entry.sourceId ~= entry.sourceId or previous.entry.link ~= entry.link
         or previous.visualKey ~= visualKey) then
         progress.badgesDrawn = (progress.badgesDrawn or 0) + 1
     end
+end
+
+local function recordVisible(row, badge)
+    local mark, progress = marks[row], highlights.adviceProgress
+    if not mark or not progress or not shown(badge) then return end
+    local entry = mark.entry
+    if badge.publishedSource == entry.sourceId and badge.publishedLink == entry.link and badge.publishedGUID == entry.guid
+        and badge.publishedVisual == mark.visualKey and badge.publishedContext == entry.context then return end
+    badge.publishedSource, badge.publishedLink, badge.publishedGUID = entry.sourceId, entry.link, entry.guid
+    badge.publishedVisual, badge.publishedContext = mark.visualKey, entry.context
+    progress.badgesDrawn = (progress.badgesDrawn or 0) + 1
+    progress.visiblePublications = progress.badgesDrawn
+    progress.firstVisibleMs = progress.firstVisibleMs or (GetTime() - progress.queued) * 1000
+    progress.lastVisibleMs = (GetTime() - progress.queued) * 1000
 end
 
 local function newStorageBadge(row)
@@ -808,6 +890,7 @@ local function displayStorage(mark, r, g, b, immediate, futureLevel)
     if badge.visualKey == visualKey then
         if not badge.managed then badge:Show() end
         recordMark(mark, visualKey, immediate)
+        if not badge.managed then recordVisible(entry.row, badge) end
         return
     end
     badge.visualKey = visualKey
@@ -828,6 +911,7 @@ local function displayStorage(mark, r, g, b, immediate, futureLevel)
     for _, edge in ipairs(badge.border) do edge:SetColorTexture(r, g, b, 1) end
     if not badge.managed then badge:Show() end
     recordMark(mark, visualKey, immediate)
+    if not badge.managed then recordVisible(entry.row, badge) end
 end
 
 local function newOverlay(row)
@@ -1006,8 +1090,10 @@ local function liveStorageEntry(entry, settings)
     local bag, slot
     if entry.widget then
         local state = baganatorItems[row]
-        if not state or not state.active or state.details ~= row.BGR then return false end
-        bag, slot = state.bag, state.slot
+        local details = read(row.BGR, "table")
+        if not state or not state.active or not details or not rating:SameExactItemLink(entry.itemId, entry.link, read(details.itemLink, "string"))
+            or not storageGUIDMatches(entry.guid, read(details.guid, "string")) then return false end
+        bag, slot = managedPosition(row, state, details)
         local api = Baganator and Baganator.API
         if not api or call(api.IsCornerWidgetActive, BAGANATOR_WIDGET_ID) == false then return false end
     else
@@ -1058,6 +1144,164 @@ local function adviceCurrent(warm)
         and warm.quest == ui.questRevision and warm.access == ui.currentAccess
 end
 
+local function bindSource(row, state, source)
+    local old = state.source
+    if old == source then return end
+    if old and visibleSources[old] then
+        visibleSources[old][row] = nil
+        if not next(visibleSources[old]) then visibleSources[old] = nil end
+    end
+    state.source = source
+    if source then
+        visibleSources[source] = visibleSources[source] or {}
+        visibleSources[source][row] = state
+    end
+end
+
+local function bindResult(row, state, cached, immediate)
+    if not storageContextMatches(cached) then return end
+    local entry = exactMark(cached, nil)
+    entry.row, entry.panel, entry.widget = row, state.panel, state.widget
+    local settings = addon:GetAccountDB().profile.gearHighlights
+    if not liveStorageEntry(entry, settings) then return end
+    if cached.mark then
+        offers[row] = entry
+        display(exactMark(cached.mark, entry), false, immediate)
+    else
+        clearMark(row, true, immediate)
+        offers[row] = entry
+    end
+    return cached.mark ~= nil
+end
+
+local function verdictReady(entry, mark, context)
+    local prior = storageCache[entry.sourceId]
+    entry.context, entry.mark, entry.ready = context, mark, true
+    storageCache[entry.sourceId] = entry
+    local progress = highlights.adviceProgress
+    if progress and prior ~= entry then
+        progress.verdictsReady = (progress.verdictsReady or 0) + 1
+        progress.lastVerdictMs = (GetTime() - progress.queued) * 1000
+        if mark then progress.firstBadgeVerdictMs = progress.firstBadgeVerdictMs or progress.lastVerdictMs end
+    end
+    for row, state in pairs(visibleSources[entry.sourceId] or {}) do
+        bindResult(row, state, entry, false)
+    end
+end
+
+local retryVisible
+local function retryButton(row, state)
+    pendingButtons[row] = state
+    if not highlights.retryScheduled then
+        highlights.retryScheduled = true
+        C_Timer.After(0.20, function()
+            local pending = pendingButtons
+            pendingButtons, highlights.retryScheduled = {}, nil
+            local function recover(step)
+                for button, binding in pairs(pending) do
+                    if step then step() end
+                    if shown(button) then retryVisible(button, binding) else bindSource(button, binding, nil) end
+                end
+            end
+            if BigBiSListData.guide_index then
+                rating:QueueWork(0, recover, function() return true end)
+            else
+                recover()
+            end
+        end)
+    end
+end
+
+-- The callback can run before either Syndicator or the client has a location.
+-- Read current physical facts again after every suspension, including recovery.
+local function bindButton(row, state, details, immediate)
+    local managed = state.widget ~= nil
+    local bag, slot, expected, expectedGUID
+    if managed then
+        if details ~= row.BGR then return end
+        details = read(details, "table")
+        state.details = details
+        bag, slot = managedPosition(row, state, details)
+        expected = details and read(details.itemLink, "string")
+        expectedGUID = details and read(details.guid, "string")
+    else bag, slot = storagePosition(row, state.kind) end
+    local source = bag and slot and slot > 0 and bag .. ":" .. slot
+    -- A pending corner pass can repeat every frame. Its physical identity
+    -- will be checked again when a verdict exists, before any paint.
+    if immediate and managed and source and state.awaiting == source and not storageCache[source]
+        and expected and state.expected == expected and state.expectedGUID == expectedGUID and ui.currentOwned == state.owned then
+        return nil
+    end
+    state.awaiting, state.owned = nil, nil
+    local link, linkReadable
+    if source then link, linkReadable = storageLink(bag, slot) end
+    local id = itemIdFromLink(link)
+    local guid = id and ui:GetStorageItemGUID(bag, slot)
+    local kind = state.kind or (bag and bag >= 0 and bag <= ui:GetLastCarriedBagID() and "bags" or "bank")
+    local enabled = addon:GetAccountDB().profile.gearHighlights[kind] ~= false
+    local changed = source ~= state.source or link ~= state.link or guid ~= state.guid
+    state.bag, state.slot, state.guid, state.link = bag, slot, guid, link
+    bindSource(row, state, source)
+    if state.ineligible or (state.kind or source) and not enabled or source and kind == "bank" and not ui.personalBankOpen
+        or id and not rating:IsPotentialGear(id, link) then
+        clearMark(row, true, immediate)
+        pendingButtons[row] = nil
+        return false
+    end
+    if not source or not id or managed and (not rating:SameExactItemLink(id, link, expected)
+        or not liveGUIDMatches(expectedGUID, guid)) then
+        clearMark(row, true, immediate)
+        -- When only BGR's link is missing, a fresh widget pass lets its
+        -- owner fetch the exact link after native data becomes readable.
+        if managed and id and not expected and details and read(details.itemID, "number") == id
+            and (state.recoverySource ~= source or state.recoveryLink ~= link) then
+            state.recoverySource, state.recoveryLink = source, link
+            redrawCorners()
+        end
+        if source and linkReadable and not id and not expected and not (details and read(details.itemID, "number")) then
+            local getter = C_Container and C_Container.GetContainerItemID or GetContainerItemID
+            local ok, value = pcall(getter, bag, slot)
+            if ok and addon.IsReadableValue(value) and value == nil then pendingButtons[row] = nil; return false end
+        end
+        retryButton(row, state)
+        return
+    end
+    local owned = ui.currentOwned
+    local copies = kind == "bags" and owned and owned.carriedSlots
+    if copies then
+        local copy = copies[bag] and copies[bag][slot]
+        if not copy or copy.item_id ~= id or not owned.locationReadability[source]
+            or not rating:SameExactItemLink(id, copy.item_link, link) or not storageGUIDMatches(copy.guid, guid)
+            or guid and not copy.guid and C_Item and C_Item.GetItemGUID then
+            clearMark(row, true, immediate)
+            ui:QueueOwnershipCheck("visible bag slot", slot, bag)
+            retryButton(row, state)
+            return
+        end
+    end
+    pendingButtons[row], state.recoverySource, state.recoveryLink = nil, nil, nil
+    local cached = storageCache[source]
+    if cached and cached.kind == kind and rating:SameExactItemLink(id, cached.link, link) and storageGUIDMatches(cached.guid, guid or expectedGUID) then
+        if cached.waiting and not cached.mark then return nil end
+        local painted = bindResult(row, state, cached, immediate)
+        if painted ~= nil then return painted end
+    end
+    local warm = highlights.warm
+    if adviceCurrent(warm) and warm.positions and warm.positions[source] and warm.job then
+        warm.job.priority = -1
+    end
+    if changed or marks[row] then
+        clearMark(row, true, immediate)
+        highlights:ScheduleRefresh(nil, true)
+    end
+    state.awaiting, state.expected, state.expectedGUID, state.owned = source, expected, expectedGUID, owned
+    return nil
+end
+
+retryVisible = function(row, state)
+    return bindButton(row, state, state.widget and row.BGR, false)
+end
+
 function highlights:GetWarmTooltip(id, link, owner, info, offer)
     if not link or ui.ownershipUpdating then return end
     local warm = self.warm
@@ -1085,10 +1329,10 @@ function highlights:GetWarmTooltip(id, link, owner, info, offer)
         sourceId = args[1] .. ":" .. args[2]
     elseif owner and baganatorItems[owner] then
         local state = baganatorItems[owner]
-        if state.active and state.details == owner.BGR then sourceId = state.bag .. ":" .. state.slot end
+        if state.active and state.bag and state.slot and state.details == owner.BGR then sourceId = state.source end
     end
     local entry = sourceId and warm.entries[sourceId]
-    if not entry then
+    if not entry or not entry.tooltip then
         if sourceId and warm.positions and warm.positions[sourceId] then
             warm.nextSource = sourceId
             if warm.job then warm.job.priority = 0 end
@@ -1108,7 +1352,7 @@ function highlights:GetWarmTooltip(id, link, owner, info, offer)
 end
 
 function highlights:BindWarmStorage(panel, kind)
-    if not panel.EnumerateValidItems or not adviceCurrent(self.warm) or not shown(panel)
+    if not panel.EnumerateValidItems or not shown(panel)
         or kind == "bank" and (ui.pendingPersonalBankScan or not ui.personalBankOpen) then return end
     local settings = addon:GetAccountDB().profile.gearHighlights
     if settings[kind] == false then return end
@@ -1117,12 +1361,16 @@ function highlights:BindWarmStorage(panel, kind)
         if not personal or read(call(panel.GetActiveBankType, panel), "number") ~= personal then return end
     end
     local function bind(row)
-        local bag, slot = storagePosition(row, kind)
-        local entry = bag and slot and self.warm.entries[bag .. ":" .. slot]
-        if entry and entry.kind == kind and storageBindingMatches(entry, bag, slot) then
-            local bound = exactMark(entry, nil)
-            bound.row, bound.panel = row, panel
-            publishStorage(bound, entry.mark and exactMark(entry.mark, bound), settings.animate ~= false)
+        if shown(row) then
+            local state = nativeItems[row]
+            if not state then
+                state = {kind = kind, panel = panel}
+                nativeItems[row] = state
+                row:HookScript("OnHide", function() bindSource(row, state, nil); pendingButtons[row] = nil end)
+                row:HookScript("OnShow", function() retryVisible(row, state) end)
+            end
+            state.panel = panel
+            bindButton(row, state, nil, true)
         end
     end
     if kind == "bank" then
@@ -1217,7 +1465,8 @@ function highlights:WarmOwnedAdvice(owned)
     if adviceCurrent(self.warm) and self.warm.settings == settings then return end
     local warm = {owned = owned, player = player, revision = addon.ForeverScoring.revision,
         quest = ui.questRevision, access = ui.currentAccess, entries = {}, settings = settings}
-    warm.progress = {queued = GetTime(), verified = 0, completed = 0, unavailable = 0, firstHovers = 0}
+    warm.progress = {queued = GetTime(), verified = 0, completed = 0, unavailable = 0, firstHovers = 0,
+        verdictsReady = 0, redrawRequests = 0, visiblePublications = 0}
     self.warm, self.adviceProgress = warm, warm.progress
     local function current() return adviceCurrent(warm) end
     local function firstReady()
@@ -1239,13 +1488,13 @@ function highlights:WarmOwnedAdvice(owned)
             if next(warm.waiting) then
                 warm.progress.waitingSince = GetTime()
                 ui:QueueStatLoads(warm.waiting)
+                if next(visibleSources) then highlights:ScheduleRefresh(nil, true) end
                 return
             end
             warm.waiting = nil
         end
         local context = selectStorageContext(owned, player)
         local batch = newBatch(player, owned)
-        prepareQuestHints(warm, checkpoint, batch)
         local roster = {}
         for _, definition in ipairs(addon:GetEquipmentSlotDefinitions()) do
             local copy = owned.equippedSlots[definition.key]
@@ -1268,16 +1517,7 @@ function highlights:WarmOwnedAdvice(owned)
         ui:CountPerformance("adviceExpected", #roster)
         warm.positions = {}
         for index, entry in ipairs(roster) do warm.positions[entry.sourceId] = index end
-        for index = 1, #roster do
-            checkpoint()
-            local promoted = warm.nextSource and warm.positions[warm.nextSource]
-            if promoted and promoted ~= index then
-                roster[index], roster[promoted] = roster[promoted], roster[index]
-                warm.positions[roster[promoted].sourceId] = promoted
-            end
-            local entry = roster[index]
-            warm.positions[entry.sourceId], warm.nextSource = nil, nil
-            warm.job.priority = 2
+        local function resolve(entry)
             local key = rating:SavedInputKey(entry.kind, entry.sourceId, entry.link, entry.guid)
             local saved = rating:ReadAdvice(owned, scope, key, current, checkpoint)
             local mark, ready, inputs
@@ -1285,18 +1525,61 @@ function highlights:WarmOwnedAdvice(owned)
             if saved and type(saved.tooltip) == "table" then
                 entry.tooltip, entry.assessmentKey, mark, ready = saved.tooltip, saved.assessmentKey, saved.mark, true
                 entry.unavailable = saved.unavailable
+                if current() then
+                    warm.entries[entry.sourceId] = entry
+                    if entry.kind ~= "equipment" then verdictReady(entry, mark, context) end
+                end
             else
                 inputs = rating:BeginSavedInputCollection()
                 trackAdviceSlot(inputs, rating:GetTooltipItem(entry.itemId, entry.link))
                 if rating.inventory then rating:TrackSavedInventory(rating.inventory) end
                 if entry.kind ~= "equipment" then
-                    mark, ready = rankStorage(batch, entry, checkpoint)
+                    local cached = cachedStorage(entry)
+                    if cached and cached.context == context and cached.ready then
+                        entry.assessmentKey, entry.assessments = cached.assessmentKey, cached.assessments
+                        mark, ready = cached.mark and exactMark(cached.mark, entry), true
+                    else mark, ready = rankStorage(batch, entry, checkpoint) end
                     if ready and current() then
-                        entry.mark, entry.context = mark, context
-                        warm.entries[entry.sourceId], storageCache[entry.sourceId] = entry, entry
+                        warm.entries[entry.sourceId] = entry
+                        verdictReady(entry, mark, context)
                         if mark then firstReady() end
                     end
                 else ready = true end
+            end
+            return {key = key, inputs = inputs, mark = mark, ready = ready, pending = batch.pending}
+        end
+        -- Visible verdicts go first. Defer their richer hover models so one
+        -- tooltip forecast cannot hold the remaining visible badges behind it.
+        local prepared = {}
+        for _, entry in ipairs(roster) do
+            if visibleSources[entry.sourceId] then
+                warm.job.priority = -1
+                checkpoint()
+                prepared[entry] = resolve(entry)
+            end
+        end
+        warm.job.priority = 2
+        prepareQuestHints(warm, checkpoint, batch)
+        for index = 1, #roster do
+            checkpoint()
+            local promoted = warm.nextSource and warm.positions[warm.nextSource]
+            if not promoted then
+                for candidate = index, #roster do
+                    if visibleSources[roster[candidate].sourceId] and not prepared[roster[candidate]] then promoted = candidate; break end
+                end
+            end
+            if promoted and promoted ~= index then
+                roster[index], roster[promoted] = roster[promoted], roster[index]
+                warm.positions[roster[promoted].sourceId] = promoted
+            end
+            local entry = roster[index]
+            warm.positions[entry.sourceId], warm.nextSource = nil, nil
+            warm.job.priority = promoted and -1 or 2
+            local result = prepared[entry] or resolve(entry)
+            local key, inputs, mark, ready = result.key, result.inputs, result.mark, result.ready
+            batch.pending = result.pending
+            if inputs then
+                warm.job.savedInputs, warm.job.savedInventory = inputs, nil
                 entry.tooltip = addon:PrepareAdviceTooltip(entry, mark, nil, checkpoint, function(model)
                     if current() then
                         entry.tooltip, entry.context = model, context
@@ -1717,16 +2000,16 @@ local function refresh()
                 if cached then
                     entry.assessments, entry.assessmentKey = cached.assessments, cached.assessmentKey
                     if cached.mark then mark = exactMark(cached.mark, entry) end
-                else
+                elseif not adviceCurrent(highlights.warm) or highlights.warm.settled or highlights.warm.waiting then
                     batch = batch or newBatch(player, owned)
                     mark, ready = rankStorage(batch, entry, checkpoint)
                 end
-                checkpoint()
-                if storageContextMatches(entry) and liveStorageEntry(entry, settings) then
+                if (cached or ready ~= nil) and storageContextMatches(entry) and liveStorageEntry(entry, settings) then
                     if not cached then
                         if mark then prepareAppearance(mark) end
-                        storageCache[entry.sourceId] = { kind = entry.kind, link = entry.link, guid = entry.guid,
-                            mark = mark, assessments = entry.assessments, assessmentKey = entry.assessmentKey, context = context }
+                        entry.mark, entry.ready = mark, ready
+                        entry.waiting = not ready and next(batch.pending) ~= nil
+                        storageCache[entry.sourceId] = entry
                         if not ready then context.unavailable = true end
                     end
                     currentOffers[entry.row] = entry
@@ -1761,6 +2044,8 @@ local function refresh()
             and settings.bags ~= false and storageContextMatches(entry) then
             -- The parent hides its badge. Keep the binding for a synchronous reopen.
             currentOffers[row] = entry
+        elseif entry.owned and not currentOffers[row] and storageContextMatches(entry) and liveStorageEntry(entry, settings) then
+            currentOffers[row] = entry
         elseif entry.kind ~= "quest" and (not currentOffers[row] or (not entry.owned and marks[row] and not results[row])) then
             clearMark(row, true)
         end
@@ -1779,16 +2064,6 @@ local function refresh()
     if highlights.tooltipDirty then
         highlights.tooltipDirty = nil
         addon:ScheduleItemTooltipRefresh()
-    end
-    if highlights.baganatorDirty then
-        highlights.baganatorDirty = nil
-        local api = Baganator and Baganator.API
-        if hooked.baganator and api and api.RequestItemButtonsRefresh then
-            local reasons = Baganator.Constants and Baganator.Constants.RefreshReason
-            if not pcall(api.RequestItemButtonsRefresh, reasons and { reasons.ItemWidgets } or nil) then
-                ui:CountPerformance("baganatorRefreshFailures")
-            end
-        end
     end
 end
 
@@ -1879,8 +2154,10 @@ function highlights:IsStorageTooltipCurrent(owner, itemId, link, getter, args)
     local bag, slot
     local state = owner and baganatorItems[owner]
     if state then
-        if not shown(owner) or state.details ~= owner.BGR then return false end
-        bag, slot = state.bag, state.slot
+        local details = shown(owner) and read(owner.BGR, "table")
+        if not details or not rating:SameExactItemLink(itemId, link, read(details.itemLink, "string")) then return false end
+        bag, slot = managedPosition(owner, state, details)
+        if not bag or not slot or not liveGUIDMatches(read(details.guid, "string"), ui:GetStorageItemGUID(bag, slot)) then return false end
     elseif owner and type(owner.GetBagID) == "function" then
         if not shown(owner) then return false end
         bag, slot = storagePosition(owner, "bags")
@@ -1964,60 +2241,52 @@ local function hookBaganator()
     highlights.baganatorRegistrationAttempts = attempts + 1
     local function update(widget, details)
         local row = widget.itemButton
-        if not read(details, "table") then clearMark(row, true); baganatorItems[row] = nil; return false end
-        local previous = baganatorItems[row]
-        local link = read(details.itemLink, "string")
-        local location = read(details.itemLocation, "table")
-        local bag = location and read(location.bagID, "number")
-        local slot = location and read(location.slotIndex, "number")
-        local live = bag and slot and storageLink(bag, slot)
-        local itemId = itemIdFromLink(live)
-        local shownGUID = read(details.guid, "string")
-        local guid = itemId and ui:GetStorageItemGUID(bag, slot)
-        if not rating:SameExactItemLink(itemId, live, link) or not storageGUIDMatches(guid, shownGUID) then
-            clearMark(row, true, true)
-            baganatorItems[row] = nil
-            return false
-        end
-        guid = guid or shownGUID
-        -- A redraw creates new metadata tables for the same physical item.
-        local changed = not previous or previous.bag ~= bag or previous.slot ~= slot or previous.active == false
-            or not rating:SameExactItemLink(itemId, previous.link, live) or not storageGUIDMatches(previous.guid, guid)
-        baganatorItems[row] = { details = details, link = live, bag = bag, slot = slot, guid = guid, widget = widget, active = true }
-        local sourceId = bag .. ":" .. slot
-        local cached = storageCache[sourceId]
-        local settings = addon:GetAccountDB().profile.gearHighlights
-        if cached and rating:SameExactItemLink(itemId, cached.link, live) and settings[cached.kind] ~= false
-            and storageGUIDMatches(guid, cached.guid)
-            and storageContextMatches(cached)
-            and not ui.ownershipUpdating and (cached.kind ~= "bank" or ui.personalBankOpen and not ui.pendingPersonalBankScan) then
-            local entries = {}
-            addItem(entries, {kind = cached.kind, row = row, sourceId = sourceId, guid = guid, owned = true, widget = widget,
-                assessments = cached.assessments, assessmentKey = cached.assessmentKey,
-                context = cached.context }, live)
-            local entry = entries[1]
-            if entry then
-                offers[row] = entry
-                if cached.mark then display(exactMark(cached.mark, entry), false, true)
-                else clearMark(row, true, true); offers[row] = entry end
-                return cached.mark ~= nil
-            end
-        end
-        if changed or marks[row] then
-            clearMark(row, true, true)
-            highlights:ScheduleRefresh()
-        end
-        return marks[row] ~= nil
+        local state = baganatorItems[row]
+        if not state or state.widget ~= widget then return false end
+        state.active = true
+        return bindButton(row, state, details, true)
     end
     local function initialize(row)
         local widget = newStorageBadge(row)
         widget.itemButton = row
         widget.managed = true
         overlays[row] = widget
+        local state = {widget = widget, active = true}
+        for _, name in ipairs({"BaganatorClassicLiveContainerItemButtonMixin", "BaganatorRetailLiveContainerItemButtonMixin"}) do
+            if _G[name] and row.SetItemDetails == _G[name].SetItemDetails then state.live = true end
+        end
+        for _, name in ipairs({"BaganatorClassicCachedItemButtonMixin", "BaganatorRetailCachedItemButtonMixin",
+                "BaganatorClassicLiveGuildItemButtonMixin", "BaganatorRetailLiveGuildItemButtonMixin"}) do
+            if _G[name] and row.SetItemDetails == _G[name].SetItemDetails then state.ineligible = true end
+        end
+        baganatorItems[row] = state
+        widget:HookScript("OnShow", function() recordVisible(row, widget) end)
         row:HookScript("OnHide", function()
             clearMark(row, false, true)
-            baganatorItems[row] = nil
+            state.awaiting, state.owned, state.details = nil, nil, nil
+            pendingButtons[row] = nil
+            bindSource(row, state, nil)
         end)
+        row:HookScript("OnShow", function()
+            C_Timer.After(0, function()
+                if shown(row) and not marks[row] then retryVisible(row, state) end
+            end)
+        end)
+        -- Live category layouts call SetID after rebinding a pooled location,
+        -- including their fast path that skips all corner callbacks.
+        if type(row.SetID) == "function" then
+            pcall(hooksecurefunc, row, "SetID", function()
+                if not shown(row) then return end
+                local details = read(row.BGR, "table")
+                local location = details and read(details.itemLocation, "table")
+                if not location or state.bag ~= read(location.bagID, "number")
+                    or state.slot ~= read(location.slotIndex, "number")
+                    or not storageGUIDMatches(state.guid, read(details.guid, "string")) then
+                    retryVisible(row, state)
+                    redrawCorners()
+                end
+            end)
+        end
         return widget
     end
     local function timedUpdate(...)
@@ -2036,8 +2305,18 @@ local function hookBaganator()
     end
 end
 
-local function hookPanels(integrationReady)
+local function bindNativeBags()
+    if type(ContainerFrameUtil_EnumerateContainerFrames) ~= "function" then return end
+    for _, panel in ContainerFrameUtil_EnumerateContainerFrames() do
+        watchStoragePanel(panel, "bags")
+        if shown(panel) then highlights:BindWarmStorage(panel, "bags") end
+    end
+end
+
+local function hookPanels(integrationReady, containersReady)
     if integrationReady then hookBaganator() end
+    if integrationReady or containersReady then bindNativeBags() end
+    for _, name in ipairs({"OpenAllBags", "OpenBackpack", "OpenBag", "ToggleAllBags"}) do hookGlobal(name, bindNativeBags) end
     local function questUpdated() highlights:ScheduleQuestRefresh() end
     hookGlobal("QuestInfo_Display", questUpdated)
     hookGlobal("QuestInfo_ShowRewards", questUpdated)
@@ -2077,7 +2356,8 @@ function highlights:Initialize()
     local function onEvent(_, event, id, success)
         if event == "ADDON_LOADED" or event == "PLAYER_ENTERING_WORLD" then
             local baganatorLoaded = event == "ADDON_LOADED" and read(id, "string") == "Baganator"
-            hookPanels(event == "PLAYER_ENTERING_WORLD" or baganatorLoaded)
+            hookPanels(event == "PLAYER_ENTERING_WORLD" or baganatorLoaded,
+                event == "ADDON_LOADED" and read(id, "string") == "Blizzard_ContainerUI")
         elseif event == "QUEST_DATA_LOAD_RESULT" then
             local warm, questId = self.warm, read(id, "number")
             if read(success, "boolean") == true and questId and adviceCurrent(warm) and warm.questLoads
