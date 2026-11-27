@@ -3,21 +3,42 @@
 return function(H, addon, fixture, mode)
     local rating, ui = addon.ForeverGearRating, addon.UI
     local highlights = addon.AcquisitionHighlights
+    -- The after-dispatch host pass also covers readable inventory in flight.
+    if mode == "chest-after" then UnitOnTaxi = function(unit) return unit == "player" end end
+    local timing = dofile("tests/forever_badge_timing.lua")(H, addon)
+    if tonumber(arg[16]) then highlights.visibleBudgetMs = tonumber(arg[16]) end
     local panel = CreateFrame("Frame", nil, UIParent)
     panel:Hide()
     local plugin, visible, native, managed = nil, false, {}, {}
     local now, redraws, queued = 0, 0, false
+    local vendor, merchantOffer
+    if mode == "vendor-change" then
+        merchantOffer = fixture.bags[1][2]
+        fixture.bags[1][2] = nil
+        MerchantFrame = CreateFrame("Frame", nil, UIParent)
+        MerchantFrame.selectedTab = 1
+        MerchantFrame:Hide()
+        vendor = CreateFrame("Button", nil, MerchantFrame)
+        vendor.GetID = function() return 1 end
+        vendor.hasItem, MERCHANT_ITEMS_PER_PAGE, MerchantItem1ItemButton = true, 1, vendor
+        GetMerchantItemLink = function() return merchantOffer.link end
+        MerchantFrame_Update = function() end
+        C_MerchantFrame = {GetItemInfo = function()
+            return {itemID=merchantOffer.id, stackCount=1, numAvailable=-1, isPurchasable=true, isUsable=true}
+        end}
+    end
     local function draw(button)
         local widget = button.widget
         widget:Hide()
         local result = plugin.update(widget, button.BGR)
         if result then widget:Show() end
+        timing:draw(button.source, widget:IsVisible())
         button.pending = result == nil
     end
     Baganator = {Constants = {RefreshReason = {ItemWidgets = "widgets"}}, API = {
         RegisterCornerWidget = function(_, _, update, init) plugin = {update = update, init = init} end,
         IsCornerWidgetActive = function() return true end,
-        RequestItemButtonsRefresh = function() queued = true; redraws = redraws + 1 end,
+        RequestItemButtonsRefresh = function() timing:requested(); queued = true; redraws = redraws + 1 end,
     }}
     -- Baganator category ShowGroup assigns BGR.itemLocation and calls SetID
     -- when reusing an already visible frame without invoking the widget.
@@ -46,7 +67,7 @@ return function(H, addon, fixture, mode)
     BigBiSListCharDB.forever.tooltipTalentSpecs = {[1] = "Retribution", [2] = "Protection"}
     if mode == "mixed" then
         local saved = assert(BigBiSListCharDB.forever.guideComparisons)
-        local removed = 0
+        local removed, positives = 0, {}
         for scope, records in pairs(saved.comparisons) do
             if scope:match("^advice/") then
                 local bagKeys = {}
@@ -55,9 +76,35 @@ return function(H, addon, fixture, mode)
                 end
                 table.sort(bagKeys)
                 for index=1,#bagKeys,2 do records[bagKeys[index]]=nil; removed=removed+1 end
+            elseif scope:sub(1,6) == "badge/" then
+                for key, record in pairs(records) do
+                    if record.mark then positives[#positives+1] = {scope, key} end
+                end
             end
         end
         assert(removed > 0, "mixed replay requires a seeded bag cache")
+        table.sort(positives, function(a,b) return a[1] < b[1] or a[1] == b[1] and a[2] < b[2] end)
+        assert(#positives >= 2, "mixed replay requires positive compact decisions")
+        for index = 1, #positives, 2 do
+            local location = positives[index]
+            saved.comparisons[location[1]][location[2]] = nil
+        end
+    end
+    if mode == "damaged-badges" then
+        local broken
+        for scope, records in pairs(BigBiSListCharDB.forever.guideComparisons.comparisons) do
+            if scope:sub(1, 6) == "badge/" then
+                for _, record in pairs(records) do
+                    if record.mark and record.mark.result then
+                        record.mark.result.delta = {}
+                        broken = true
+                        break
+                    end
+                end
+            end
+            if broken then break end
+        end
+        assert(broken, "the damaged-record replay needs a confirmed positive")
     end
     local control = {id = 276739, link = "item:276739::::::::59:1486"}
     fixture.bags[0][21] = control -- Explicit probe in addition to the recorded inventory.
@@ -65,7 +112,7 @@ return function(H, addon, fixture, mode)
     local readLink = C_Container.GetContainerItemLink
     local partial = mode == "partial"
     C_Container.GetContainerItemLink = function(bag, slot)
-        if partial and bag == 0 and slot == 21 then return nil end
+        if partial and bag == 1 and slot == 2 then return nil end
         return readLink(bag, slot)
     end
     local started = H.now
@@ -107,6 +154,18 @@ return function(H, addon, fixture, mode)
         local badge = button:GetChildren()
         return badge and badge:IsVisible() and badge.visualKey ~= nil
     end
+    local function heldBadge(button, managedButton)
+        if not shownBadge(button, managedButton) then return false end
+        local badge = managedButton and button.widget or button:GetChildren()
+        local id = button.item.id
+        local expectedIcon = id == 276739 and 135873 or 135893
+        local color = badge.background.colorTexture
+        local expectedColor = (id == 276739 or id == 10203) and "30/255/0" or id == 11669 and "0/112/221" or "255/128/0"
+        assert(badge.icon:GetTexture() == expectedIcon and
+            string.format("%d/%d/%d", color[1]*255+0.5, color[2]*255+0.5, color[3]*255+0.5) == expectedColor,
+            "incorrect art at first exposure of " .. button.source)
+        return true
+    end
     local function serialize(value)
         if type(value) == "string" then return string.format("%q", value) end
         if type(value) ~= "table" then return tostring(value) end
@@ -116,18 +175,75 @@ return function(H, addon, fixture, mode)
     end
     return function(fps, seconds, char, _, savePath, old)
         local first, ready, paints, maxLag, costs = {}, {}, {}, {native=0,managed=0}, {}
-        local loadWait, firstVerdict, firstDraw
+        local loadWait, readableFrame, firstVerdict, firstDraw
         local initial = os.clock()
+        local expected = {["0:3"]=276737, ["0:5"]=11755, ["0:6"]=274642, ["1:2"]=11669, ["1:4"]=17774, ["2:10"]=11927}
+        if vendor then expected["1:2"] = nil end
+        if mode == "chest-control" then expected["0:10"], expected["0:21"] = 10203, 276739 end
+        local exposure = {native = {}, managed = {}}
+        local intervals = {1/144, 1/20, 1/60, 1/240, 1/30}
+        local function advance(frame)
+            timing:nextFrame((mode == "variable" or arg[15] == "variable") and intervals[(frame-1) % #intervals+1] or 1/fps)
+        end
+        local countExpected = 0
+        for _ in pairs(expected) do countExpected = countExpected + 1 end
+        local function observe(frame)
+            for kind, buttons in pairs({native = native, managed = managed}) do
+                for index, button in ipairs(buttons) do
+                    if expected[button.source] and not exposure[kind][index] and heldBadge(button, kind == "managed") then
+                        exposure[kind][index] = frame
+                    end
+                end
+            end
+            for index, button in ipairs(native) do
+                if expected[button.source] then
+                    timing:seen(button.source, exposure.native[index] ~= nil, exposure.managed[index] ~= nil)
+                end
+            end
+            if timing:complete(countExpected) then
+                local measured = timing:report(mode, fps, (loadWait or 0)*1000)
+                if not arg[16] or tonumber(arg[16]) == 1.5 then
+                    if mode == "mixed" then
+                        assert(measured.firstFrame == 0 and measured.lastFrame <= 48, "partial cache draw stalled")
+                    elseif mode == "partial" then
+                        assert(readableFrame and measured.lastFrame - readableFrame <= 30, "late exact link recovery stalled")
+                    elseif mode == "seed" then
+                        assert(measured.lastFrame <= 180, "uncached inventory comparisons stalled")
+                    end
+                end
+            end
+        end
+        local function addonSpent()
+            local perf = ui:GetPerformanceStats()
+            return perf.timingFrame == H.now and perf.frameTime or 0
+        end
+        local beforeDraw = addonSpent()
+        local observer = addon.BadgeDiagnostics
+        local beforeTrace = observer and observer.traceMs or 0
+        timing:start()
         open()
-        print(string.format("open_cpu_ms=%.3f", (os.clock()-initial)*1000))
+        print(string.format("open_cpu_ms=%.3f traced_addon_ms=%.3f observer_ms=%.3f", (os.clock()-initial)*1000,
+            addonSpent() - beforeDraw, (observer and observer.traceMs or 0) - beforeTrace))
+        observe(0)
+        print("initial draw", "native", #native, "held comparisons", comparisons, "candidate scans", scans, "scores", scores)
+        local restored = mode == "reload" or mode == "relog" or mode == "login" or mode == "variable"
+        if restored then
+            assert(comparisons == 0 and scans == 0 and scores == 0, "first host draw repeated a comparison or score")
+        end
         for frame = 1, fps * seconds do
-            H.now = H.now + 1/fps
+            advance(frame)
             now = H.now - started
-            if partial and now >= 0.75 then partial = false; loadWait = now end
+            if partial and now >= 0.75 then
+                partial, readableFrame, loadWait = false, frame, now
+                H.fireEvent("GET_ITEM_INFO_RECEIVED", 11669, true)
+                H.fireEvent("BAG_UPDATE_DELAYED")
+            end
             local repaint = queued
             queued = false
+            if repaint then timing:hostPass() end
             for _, button in ipairs(managed) do if repaint or button.pending then draw(button) end end
             H.tick()
+            observe(frame)
             local stats = ui:GetPerformanceStats()
             costs[#costs+1] = stats.timingFrame == H.now and stats.frameTime or 0
             local warm = highlights.warm
@@ -163,8 +279,31 @@ return function(H, addon, fixture, mode)
         assert(not (ui.frame and ui.frame:IsVisible()), "addon window opened during bag replay")
         -- Golden physical decisions from 2896ad90 using this exact inventory.
         -- Each winner uses its Protection icon; Naglering has the blue gain tier.
-        local expected = {["0:3"]=276737, ["0:5"]=11755, ["0:6"]=274642, ["1:2"]=11669, ["1:4"]=17774, ["2:10"]=11927}
-        if mode == "chest-control" then expected["0:10"], expected["0:21"] = 10203, 276739 end
+        for kind, buttons in pairs({native = native, managed = managed}) do
+            local first, last, missing = nil, nil, 0
+            for index, button in ipairs(buttons) do
+                if expected[button.source] then
+                    local frame = exposure[kind][index]
+                    if frame then first, last = math.min(first or frame, frame), math.max(last or frame, frame)
+                    else missing = missing + 1 end
+                end
+            end
+            print("host exposure", kind, "first frame", first, "last frame", last, "unshown", missing,
+                "badge saves", ui:GetPerformanceStats().badgeSaved, "badge hits", ui:GetPerformanceStats().badgeRestored)
+            if restored then
+                assert(last == 0 and missing == 0, "unchanged held gear missed first " .. kind .. " draw")
+            elseif mode == "mixed" then
+                assert(last and missing == 0, "missing badge with mixed inventory")
+            elseif mode == "partial" then
+                for index, button in ipairs(buttons) do
+                    if button.source == "1:2" then
+                        local at = exposure[kind][index]
+                        print("late exact link", kind, "readable", readableFrame, "shown", at)
+                        assert(at and at >= readableFrame, "badge failed exact-link recovery")
+                    end
+                end
+            end
+        end
         local count, ids = 0, {}
         for _, button in ipairs(managed) do
             if ready[button.source] then
@@ -193,8 +332,15 @@ return function(H, addon, fixture, mode)
                 "eligible Cutthroat Chestguard missing from a visible slot")
         end
         local before, beforeScans, beforeScores = comparisons, scans, scores
+        panel:Hide()
+        panel:Show()
         for _, button in ipairs(managed) do draw(button) end
         panel:UpdateItems()
+        for index, button in ipairs(managed) do
+            if ready[button.source] then
+                assert(shownBadge(button, true) and shownBadge(native[index], false), "reopen missed first draw: " .. button.source)
+            end
+        end
         assert(comparisons == before and scans == beforeScans and scores == beforeScores, "validated bag draw repeated scoring or candidate scan")
         local diagnostics = highlights.adviceProgress
         if not old then
@@ -218,6 +364,101 @@ return function(H, addon, fixture, mode)
             maxLag.native, maxLag.managed, redraws, costs[math.ceil(#costs*0.95)], costs[#costs], overBg, overInteraction))
         assert(count > 0 and first.settled, "bag advice did not finish")
         if not old then assert(maxLag.native <= 1 and maxLag.managed <= 1, "publication missed next widget pass") end
+        if vendor then
+            local at, scoreCount = H.now, scores
+            timing:start()
+            MerchantFrame:Show()
+            H.fireEvent("MERCHANT_SHOW")
+            MerchantFrame_Update()
+            local firstDraw
+            for frame = 0, 90 * fps do
+                if shownBadge(vendor, false) then firstDraw = frame; timing:seen("vendor", true, true); break end
+                advance(frame+1)
+                H.tick()
+            end
+            local entry, mark = highlights:GetTooltipOffer(vendor, merchantOffer.id, merchantOffer.link)
+            print(string.format("unseen vendor item=%d fps=%d first_earned_frame=%s elapsed_ms=%.2f scores=%d spec=%s",
+                merchantOffer.id, fps, tostring(firstDraw), (H.now-at)*1000, scores-scoreCount, tostring(mark and mark.spec.name)))
+            assert(entry and mark and mark.spec.name == "Protection" and vendor:GetChildren().corner.symbol:GetTexture() == 135893,
+                "the offered Naglering never displayed its Protection badge")
+            timing:report("offer", fps)
+            if not arg[16] or tonumber(arg[16]) == 1.5 then
+                assert(firstDraw and firstDraw <= 10, "new merchant comparison stalled")
+            end
+        elseif mode == "chest-profile" then
+            fixture.equipment[5] = nil
+            local previous = assert(ui.currentOwned)
+            local started = debugprofilestop()
+            local inventory = ui:BuildOwnedItems(false, nil, previous, {equipment = {[5] = true}})
+            local snapshotMs = debugprofilestop() - started
+            local player = addon:GetTooltipPlayerContext()
+            ui.currentOwned = inventory
+            addon.ForeverScoring:Invalidate()
+            local profileJob = {visibleBadge = true}
+            rating.work = profileJob
+            local scoreMs, calls = 0, 0
+            local score = addon.ForeverScoring.ScoreLoadout
+            addon.ForeverScoring.ScoreLoadout = function(...)
+                local before = debugprofilestop()
+                local points, explanations, applied, sets, breakdown = score(...)
+                scoreMs, calls = scoreMs + debugprofilestop() - before, calls + 1
+                return points, explanations, applied, sets, breakdown
+            end
+            for _, spec in ipairs(player.specs) do
+                local before = debugprofilestop()
+                local context = assert(rating:GetContext(player.class, spec.name, player.phase, player.level, inventory))
+                local contextMs = debugprofilestop() - before
+                for _, slot in ipairs({10, 21}) do
+                    local copy = assert(fixture.bags[0][slot])
+                    local candidate = assert(rating:GetTooltipItem(copy.id, copy.link))
+                    local priorMs, priorCalls = scoreMs, calls
+                    before = debugprofilestop()
+                    local result = assert(rating:GetStorageComparison(context, candidate, "0:" .. slot))
+                    print(string.format("direct held comparison spec=%s item=%d snapshot_ms=%.3f context_ms=%.3f verdict_ms=%.3f ScoreLoadout_ms=%.3f score_calls=%d gain=%s",
+                        spec.name, copy.id, snapshotMs, contextMs, debugprofilestop() - before, scoreMs - priorMs, calls - priorCalls,
+                        tostring(result.equipSwap and result.equipSwap.delta or result.delta)))
+                end
+            end
+            addon.ForeverScoring.ScoreLoadout, rating.work = score, nil
+        elseif mode == "chest-change" or mode == "chest-after" then
+            local at, startScores = H.now, scores
+            timing:start()
+            local elapsed, resultFrame, totalCost, peakCost = 0, nil, 0, 0
+            fixture.equipment[5] = nil
+            H.fireEvent("PLAYER_EQUIPMENT_CHANGED", 5, false)
+            panel:UpdateItems()
+            for frame = 1, fps * 90 do
+                advance(frame)
+                local repaint = queued
+                queued = false
+                if repaint and mode ~= "chest-after" then timing:hostPass(); for _, button in ipairs(managed) do draw(button) end end
+                H.tick()
+                if mode == "chest-after" and (repaint or queued) then
+                    queued = false
+                    timing:hostPass()
+                    for _, button in ipairs(managed) do draw(button) end
+                end
+                local stats = ui:GetPerformanceStats()
+                local cost = stats.timingFrame == H.now and stats.frameTime or 0
+                totalCost, peakCost = totalCost + cost, math.max(peakCost, cost)
+                local earned = 0
+                for index, button in ipairs(managed) do
+                    if button.source == "0:10" or button.source == "0:21" then
+                        local nativeShown, managedShown = heldBadge(native[index], false), heldBadge(button, true)
+                        timing:seen(button.source, nativeShown, managedShown)
+                        if nativeShown and managedShown then earned = earned + 1 end
+                    end
+                end
+                if earned == 2 then resultFrame, elapsed = frame, (H.now - at) * 1000; break end
+            end
+            print(string.format("%s fps=%d first-complete-frame=%s elapsed_ms=%.2f addon_ms=%.2f peak_frame_ms=%.2f scores=%d",
+                mode, fps, tostring(resultFrame), elapsed, totalCost, peakCost, scores - startScores))
+            timing:report("swap", fps)
+            assert(resultFrame, "readable equipment change failed to publish")
+            if not arg[16] or tonumber(arg[16]) == 1.5 then
+                assert(resultFrame <= 24, "visible equipment comparisons stalled")
+            end
+        end
         if savePath then
             local file = assert(io.open(savePath, "w"))
             file:write("return ", serialize({character=char})); file:close()

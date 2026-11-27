@@ -296,12 +296,13 @@ assert(comparisons == 0 and not addon.dataIndex, "hidden bags do no cold indexin
 
 panel:Show()
 assert(not showTip(rows[1], contents[1]):find("Big BiS List", 1, true), "a cold hover returns the native tooltip")
-assert(H.tick() and highlights.queued, "cold bag comparisons yield before publishing")
+assert(H.tick() and (highlights.queued or rating.workScheduled), "cold bag comparisons yield before publishing")
 assert(comparisons <= 2, "item lookup can finish on the first frame within the scoring budget")
 local syncIndex = addon:GetDataIndex()
 local scoringFrames = 0
-while highlights.queued do
+while highlights.queued or rating.workScheduled do
     local before = comparisons
+    H.now = H.now + 1/60
     assert(H.tick())
     if comparisons > before then
         scoringFrames = scoringFrames + 1
@@ -395,6 +396,15 @@ assert(offered.entry.owned and offered.result.status == "best_owned" and offered
 local badge
 for _, child in ipairs(bankItem.children) do if child.border then badge = child end end
 assert(badge and not badge.animation and not badge.glow and badge.icon:IsShown())
+local compare = rating.GetStorageComparison
+rating.GetStorageComparison = function() error("unchanged bank reopen rescored a held copy") end
+BankFrame:Hide()
+BankFrame:Show()
+panel:RefreshAllItemsForSelectedTab()
+assert(badge:IsVisible() and badge.visualKey, "the bank missed its first post-update draw on reopen: " ..
+    tostring(badge:IsVisible()) .. "/" .. tostring(badge.visualKey) .. " open=" .. tostring(ui.personalBankOpen)
+    .. " pending=" .. tostring(ui.pendingPersonalBankScan) .. " mark=" .. tostring(mark(bankItem,901004)))
+rating.GetStorageComparison = compare
 H.expectBounded(badge, bankItem, "bank badge")
 for _, edge in ipairs(badge.border) do H.expectBounded(edge, badge, "bag badge border") end
 assert(mark(second, 901005).spec.name == "Holy", "The best Holy helm is a different physical item")
@@ -421,6 +431,8 @@ assert(ui:ScanBankItems())
 ui:Invalidate("ownership", "withdraw-winner"); event("BAG_UPDATE_DELAYED")
 assert(bestSwap(first, 901004) and not mark(bankItem, 901002))
 contents[0][1], contents[20][1] = contents[20][1], contents[0][1]
+panel:RefreshAllItemsForSelectedTab()
+assert(not badge:IsVisible() and not mark(bankItem, 901002), "bank row showed its previous occupant's badge before the scan")
 assert(ui:ScanBankItems())
 
 H.equipped[1] = 901002
@@ -1324,6 +1336,19 @@ assert(not mark(second, choices[2]), "An estimated Pre-Raid win acquired a badge
 local split = showTip(second, link(choices[2]))
 assert(split:find("Best for Pre-Raid at 60 (est.)",1,true) and not split:find("Best reward",1,true),split)
 
+-- The other choice changes while the first button and its exact item remain.
+-- Inspect before the dispatcher gets a turn to settle the new contest.
+local previous = assert(mark(first, choices[1]))
+assert(previous.assessments[1].bestPurposes)
+choices[2] = choices[1]
+QuestInfo_Display()
+local retained = mark(first, choices[1])
+for _, a in ipairs(retained and retained.assessments or {}) do
+    assert(not a.bestPurposes and not a.bestChoice, "reused row retained a full-choice winner")
+end
+H.settle()
+choices[2] = 901006
+
 choices[1], projectionMode = 901003, "solo"
 QuestInfo_Display(); H.settle()
 assert(not mark(first, choices[1]) and not mark(second, choices[2]), "A Solo-only gain allowed an acquisition badge or coin")
@@ -1559,6 +1584,19 @@ for _, tile in ipairs({vendor, auction, incoming, attachment, form.OutputIcon}) 
     assert(recommendation.result.delta == 2)
 end
 assert(not mark(service, 901004))
+
+local oldOverlay = assert(vendor:GetChildren())
+vendor.slotIndex = 2
+assert(not mark(vendor, 901004), "silent vendor reassignment returned a stale tooltip")
+MerchantFrame_Update()
+assert(not oldOverlay:IsShown(), "old vendor art survived the host update")
+for _ = 1, 3 do
+    H.now = H.now + 1/60; H.tick()
+    assert(not oldOverlay:IsShown(), "suspended work repainted a recycled vendor row")
+end
+vendor.slotIndex = 1
+MerchantFrame_Update()
+H.settle()
 
 addon:GetAccountDB().profile.gearHighlights.vendor = false
 highlights:ScheduleRefresh(); H.settle()

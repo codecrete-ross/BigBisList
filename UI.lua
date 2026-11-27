@@ -2802,6 +2802,8 @@ function UI:RecordAddonTime(kind, duration)
     -- The dispatcher records the enclosing duration once, including callbacks.
     if not self.addonTimingStarted and not (BigBiSList.ForeverGearRating and BigBiSList.ForeverGearRating.dispatching) then
         stats.frameTime = (stats.frameTime or 0) + duration
+        local observer = BigBiSList.BadgeDiagnostics
+        if observer and next(observer.panels) then observer:RecordFrameCost(frame, duration) end
     end
     if not stats.worstFrame or stats.frameTime > stats.worstFrame then
         stats.worstFrame, stats.worstFrameWork = stats.frameTime, kind
@@ -2859,6 +2861,7 @@ end
 -- Save a bounded diagnostic snapshot on logout/reload, including silent stalls.
 -- No periodic sampling, item links, names, or growing event log is retained.
 function UI:SavePerformanceDiagnostics()
+    if BigBiSList.BadgeDiagnostics then BigBiSList.BadgeDiagnostics:Save(BigBiSList:GetCharacterDB()) end
     local function bounded(value, depth)
         if type(value) == "number" or type(value) == "boolean" then return value end
         if type(value) == "string" then return value:sub(1, 160) end
@@ -12669,11 +12672,20 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
     else self.ownershipDirty.equipment, self.ownershipDirty.bags = true, true end
     self.ownershipCheckRevision = (self.ownershipCheckRevision or 0) + 1
     self.ownershipCheckReason = reason
-    if self.ownershipCheck then return end
+    local highlights = BigBiSList.AcquisitionHighlights
+    local presentedChange = reason == "visible bag slot" or reason == "PLAYER_EQUIPMENT_CHANGED"
+        or self.pendingPersonalBankScan and self.personalBankOpen
+    local priority = presentedChange and highlights and highlights.HasVisibleBindings and highlights:HasVisibleBindings() and -5
+        or self:IsWindowRequested() and 0 or 1
+    if self.ownershipCheck then
+        self.ownershipCheck.priority = math.min(self.ownershipCheck.priority, priority)
+        if priority == -5 then self.ownershipCheck.badgePhase = "ownership" end
+        return
+    end
     self.ownershipError = nil
     local progress = self:NewUpdateProgress("inventory areas", nil, "Checking inventory")
     local started
-    self.ownershipCheck = rating:QueueWork(self:IsWindowRequested() and 0 or 1, function()
+    self.ownershipCheck = rating:QueueWork(priority, function()
         started = self.ownershipCheckRevision
         if self.pendingPersonalBankScan and self.personalBankOpen then
             self.pendingPersonalBankScan = nil
@@ -12760,6 +12772,9 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
         self:UpdateStatusBar()
     end)
     self.ownershipCheck.updateProgress = progress
+    if highlights and highlights.ConfigureBadgeJob then
+        highlights:ConfigureBadgeJob(self.ownershipCheck, priority == -5 and "ownership")
+    end
     if not self.currentOwned then self:UpdateStatusBar() end
 end
 

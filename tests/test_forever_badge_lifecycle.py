@@ -1,4 +1,8 @@
 """Corner widget redraws, semantic snapshots, and pooled texture state."""
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
 import unittest
 
 from tests import test_forever_acquisition_highlights as acquisition
@@ -39,6 +43,90 @@ class BadgeLifecycleTests(unittest.TestCase):
     setUpClass = classmethod(acquisition.AcquisitionHighlightTests.setUpClass.__func__)
     run_lua = acquisition.AcquisitionHighlightTests.run_lua
 
+    def test_longer_slice_is_reserved_for_visible_badges(self):
+        self.run_lua(r'''
+local elapsed, visible, combat = 0, true, false
+debugprofilestop = function() return elapsed end
+InCombatLockdown = function() return combat end
+highlights.HasVisibleBindings = function() return visible end
+local function oneFrame(phase, alreadySpent)
+    H.now = H.now + 1/60
+    ui:RecordAddonTime("host callback", alreadySpent)
+    local job = rating:QueueWork(-3, function(step)
+        for _ = 1, 100 do step(); elapsed = elapsed + 0.125 end
+    end, function() return true end)
+    if phase then highlights:ConfigureBadgeJob(job, phase) end
+    local before = elapsed
+    rating:DispatchWork()
+    job:Cancel()
+    return elapsed - before
+end
+assert(oneFrame("comparison", 0.25) == highlights.visibleBudgetMs - 0.25)
+assert(oneFrame(nil, 0) == 0.5)
+visible = false
+assert(oneFrame("ownership", 0) == 0.5)
+visible, combat = true, true
+assert(oneFrame("quest", 0) == 0.5)
+''')
+
+    def test_recorded_inventory_draw_deadlines(self):
+        with TemporaryDirectory() as directory:
+            cache = str(Path(directory) / "character.lua")
+
+            def replay(fps, mode, source, target, cadence="fixed"):
+                run = subprocess.run(
+                    [self.lua, "tests/replay_forever_preparation.lua", str(fps), "Gear Guide", source, target,
+                     "-", "300", "71139", "-", "default", mode, "-", "-", "bags", "-", cadence],
+                    cwd=acquisition.ADDON_DIR, capture_output=True, encoding="utf-8", timeout=150,
+                )
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+            replay(60, "seed", "-", cache)
+            for fps, mode in ((60, "login"), (60, "reload"), (20, "relog"), (144, "variable"),
+                              (20, "chest-change"), (60, "chest-change"), (60, "chest-after"), (60, "vendor-change"),
+                              (60, "mixed"), (60, "partial"), (60, "damaged-badges"), (144, "chest-change"),
+                              (144, "mixed"), (144, "vendor-change")):
+                with self.subTest(fps=fps, mode=mode):
+                    replay(fps, mode, cache, "-", "variable" if fps == 144 else "fixed")
+
+    def test_installed_category_layout_assigns_and_arbitrates_grouped_slots(self):
+        root = Path(os.environ.get("BBL_HOST_ADDONS", "G:/Battle.net Games/World of Warcraft/_forever_/Interface/AddOns"))
+        if not (root / "Baganator/CategoryViews/BagLayout.lua").is_file():
+            self.skipTest("Set BBL_HOST_ADDONS to the Baganator 870 / Syndicator 293 AddOns directory")
+        self.run_lua("dofile('tests/replay_forever_category.lua')(H, highlights, ui, [=[" + root.as_posix() + "]=])")
+
+    def test_logout_keeps_three_sessions_and_counts_unobserved_rows(self):
+        self.run_lua(r'''
+GetTimePreciseSec = function() return H.now end
+local character = {badgeDiagnostics = {version=1, sessions=false}}
+for session = 1, 4 do
+    dofile("BadgeDiagnostics.lua")
+    local observer = addon.BadgeDiagnostics
+    local panel = CreateFrame("Frame", nil, UIParent)
+    for id = 1, session + 35 do
+        local button = row(panel, id)
+        observer:Present(panel, "vendor", button, id, link(901004))
+        if id % 2 == 0 then observer:Stage(button, "verdict", true) end
+    end
+    observer:RecordFrameCost(H.now, 0.4)
+    observer:RecordFrameCost(H.now, 0.8)
+    H.now = H.now + 1/60
+    observer:RecordFrameCost(H.now, 0)
+    observer:Save(character)
+end
+local sessions = character.badgeDiagnostics.sessions
+assert(#sessions == 3)
+for index, snapshot in ipairs(sessions) do
+    local count = index + 36
+    assert(snapshot.totals.rows == count and snapshot.totals.earnedUnshown == math.floor(count / 2))
+    assert(snapshot.totals.unresolved == count - math.floor(count / 2))
+    assert(#snapshot.openings[1].details == 30)
+    local cost = snapshot.openings[1].summary.frameCpu
+    assert(cost.frames == 2 and math.abs(cost.peakMs - 1.2) < 0.001)
+    assert(cost.histogram[1] == 1 and cost.histogram[4] == 1)
+end
+''')
+
     def test_live_category_rebind_and_pending_location_recover_without_hover(self):
         self.run_lua(r'''
 local contents = {link(901002), link(901006)}
@@ -71,9 +159,9 @@ addon:InitUIEvents()
 highlights:Initialize(); H.settle()
 widget=plugin.init(button)
 button.BGR={itemID=901002}
-assert(draw()==nil,"an unresolved live location should schedule another widget pass")
+assert(draw()==false,"a subscribed location must yield the corner to another provider")
 button.BGR.itemLocation=location
-assert(draw()==nil,"an occupied slot without an exact link should remain pending")
+assert(draw()==false,"an occupied slot must yield the corner while waiting for its link")
 local owned=ui:GetOwnedSnapshot()
 assert(owned.bagsIncomplete and not owned.locationReadability["0:1"],"partial ownership was marked complete")
 button:Hide();button:Show()
@@ -88,7 +176,7 @@ button:SetID(2)
 assert(not mark(button,901002),"old category binding survived a silent SetID reuse")
 H.settle()
 assert(not widget:IsVisible() and draw()==false,"completed negative must settle")
-assert(plugin.update(widget,old)==nil and not mark(button,901002),"stale callback republished old slot")
+assert(plugin.update(widget,old)==false and not mark(button,901002),"stale callback republished old slot")
 button.BGR={itemID=901002,itemLink=contents[1],itemLocation={bagID=0,slotIndex=1}}
 button:SetID(1);H.settle()
 assert(widget:IsVisible() and mark(button,901002),"silently restored slot should paint")
@@ -97,7 +185,7 @@ assert(draw()==false,"readable empty slots should settle")
 button.GetBagID=function() return 0 end
 button.BGR={itemID=901002}
 readable=false
-assert(draw()==nil)
+assert(draw()==false)
 readable,repair=true,true
 for i=1,50 do H.now=H.now+1/60;H.tick() end
 assert(widget:IsVisible() and mark(button,901002),"erased BGR location and link did not rehydrate")
@@ -203,9 +291,11 @@ H.settle();assert(widget:IsVisible())
         self.run_lua(BAGANATOR + r'''
 local cue=rating.GetLevelingCue
 rating.GetLevelingCue=function() return nil,49 end
+level=48;addon:RefreshTooltipPlayerContext()
 highlights:InvalidateStorage();H.settle()
 assert(widget.icon.iconKey=="clock")
 rating.GetLevelingCue=cue
+level=47;addon:RefreshTooltipPlayerContext()
 highlights:InvalidateStorage();H.settle()
 assert(widget.icon:GetTexture()==10101)
 local uv=widget.icon.texCoord

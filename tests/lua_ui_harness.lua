@@ -80,6 +80,9 @@ function methods:GetTop() return self:GetBottom() + self:GetHeight() end
 function methods:GetCenter() return self:GetLeft() + self:GetWidth() / 2, self:GetBottom() + self:GetHeight() / 2 end
 function methods:ClearAllPoints() self.points = {}; changed() end
 function methods:SetPoint(point, relative, relativePoint, x, y)
+    if type(relative) == "table" and type(relativePoint) == "number" then
+        x, y, relativePoint = relativePoint, x, point
+    end
     if type(relative) == "number" then x, y, relative, relativePoint = relative, relativePoint, self.parent, point end
     relative = type(relative) == "string" and _G[relative] or relative or self.parent
     relativePoint = relativePoint or point
@@ -132,6 +135,8 @@ function methods:SetWordWrap(wrap) self.wordWrap = wrap end
 function methods:SetScale(scale) self.scale = scale end
 function methods:GetScale() return self.scale or 1 end
 function methods:GetEffectiveScale() return self:GetScale() * (self.parent and self.parent:GetEffectiveScale() or 1) end
+function methods:GetAlpha() return self.alpha or 1 end
+function methods:GetEffectiveAlpha() return self:GetAlpha() * (self.parent and self.parent:GetEffectiveAlpha() or 1) end
 function methods:SetFrameLevel(level) self.frameLevel = level end
 function methods:GetFrameLevel() return self.frameLevel or (self.parent and self.parent:GetFrameLevel() + 1) or 0 end
 function methods:SetFrameStrata(strata) self.strata = strata end
@@ -385,7 +390,8 @@ function H.tick()
             local elapsed = H.now - (node.lastUpdate or H.now - 1/60)
             node.lastUpdate = H.now
             node.scripts.OnUpdate(node, elapsed)
-            activity = true
+            local observer = BigBiSList and BigBiSList.BadgeDiagnostics
+            if not observer or node ~= observer.intervalFrame then activity = true end
         end
     end
     return activity
@@ -400,7 +406,10 @@ function H.settle()
                 if timer.at <= H.now + 1/60 then nextFrameTimer = true; break end
             end
             for _, frame in ipairs(H.frames) do
-                if frame:IsVisible() and frame.scripts.OnUpdate then nextFrameTimer = true; break end
+                local observer = BigBiSList and BigBiSList.BadgeDiagnostics
+                if (not observer or frame ~= observer.intervalFrame) and frame:IsVisible() and frame.scripts.OnUpdate then
+                    nextFrameTimer = true; break
+                end
             end
             for _, tooltip in ipairs({GameTooltip, ItemRefTooltip}) do
                 if tooltip.__bigBisSectionRefresh then nextFrameTimer = true end
@@ -455,7 +464,7 @@ function H.load(flavor, fullGuide)
     end
     for _, file in ipairs({ "DataIndex.lua", "Widgets.lua", "UI.lua", "DetailsSources.lua", "ComparisonUI.lua", "Tooltip.lua" }) do assert(loadfile(file))("BigBiSList") end
     if forever then
-        for _, file in ipairs({"ForeverGuide.lua", "ForeverBrowse.lua", "AcquisitionHighlights.lua"}) do
+        for _, file in ipairs({"ForeverGuide.lua", "ForeverBrowse.lua", "BadgeDiagnostics.lua", "AcquisitionHighlights.lua"}) do
             assert(loadfile(file))("BigBiSList")
         end
     end

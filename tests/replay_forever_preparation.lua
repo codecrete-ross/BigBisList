@@ -6,8 +6,10 @@
 -- Arguments 11 and 12 can select a deployed runtime and the baseline control.
 -- Argument 13 selects a targeted replay, with the Ret level in argument 14
 -- for compare-slot. Use '-' to omit paths. Build defaults to the installed Forever build.
+-- Bag timing replays take fixed/variable cadence in argument 15 and an optional badge slice (ms) in 16.
 if hostClock then os.clock = hostClock end
 local H=dofile('tests/lua_ui_harness.lua')
+GetTimePreciseSec = function() return H.now end
 local bagReplay = arg[13] == 'bags'
 local compareReplay = arg[13] == 'compare-slot'
 local recordedRet = bagReplay or compareReplay
@@ -73,7 +75,7 @@ local verified=addon.ForeverScoring:IsBuildSupported(BigBiSListData.character_sc
 print('scoring_build_verified='..tostring(verified))
 local nativeReads, infoReads, callbacks, redraws=0,0,0,0
 local cold={} -- Required native facts are available for this acceptance replay.
-if mode=='relog' and variant=='default' and not endgame then cold[9640]=true end
+if mode=='relog' and variant=='default' and not endgame and not recordedRet then cold[9640]=true end
 local locations={Head='INVTYPE_HEAD',Neck='INVTYPE_NECK',Shoulder='INVTYPE_SHOULDER',Back='INVTYPE_CLOAK',Chest='INVTYPE_CHEST',Waist='INVTYPE_WAIST',Legs='INVTYPE_LEGS',Feet='INVTYPE_FEET',Wrist='INVTYPE_WRIST',Hands='INVTYPE_HAND',Ring='INVTYPE_FINGER',Trinket='INVTYPE_TRINKET',['One Hand']='INVTYPE_WEAPON',['Main Hand']='INVTYPE_WEAPONMAINHAND',['Off Hand']='INVTYPE_SHIELD',['Two Hand']='INVTYPE_2HWEAPON',Ranged='INVTYPE_RANGED'}
 local armor={Cloth=1,Leather=2,Mail=3,Plate=4,Shield=6}
 local weapons={Axe=0,Bow=2,Gun=3,Mace=4,Polearm=6,Sword=7,Staff=10,['Fist Weapon']=13,Dagger=15,Thrown=16,Crossbow=18,Wand=19}

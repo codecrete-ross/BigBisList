@@ -868,7 +868,7 @@ local function trim(cache, kind)
         while entry do
             if entry.kind == wanted then
                 oldest = oldest or entry
-                if wanted == "views" or entry.scope:sub(1, 7) ~= "advice/" then break end
+                if wanted == "views" or entry.scope:sub(1, 7) ~= "advice/" and entry.scope:sub(1, 6) ~= "badge/" then break end
             end
             entry = entry.next
         end
@@ -1242,6 +1242,168 @@ local function nativeValue(facts, status)
     return status or "unavailable"
 end
 
+-- A held-copy verdict depends on the worn loadout and the multiset of
+-- competing copies. Bag coordinates identify a presentation, not a loadout.
+-- Group signatures are shared by all held and offered items in that group.
+local comparisonSlots
+function rating:GetComparisonGroup(item)
+    if not item or not item.slot then return end
+    if not comparisonSlots then
+        comparisonSlots = {["One Hand"] = "Weapons"}
+        for _, def in ipairs(addon:GetEquipmentSlotDefinitions()) do
+            local group = (def.key == "MainHand" or def.key == "OffHand") and "Weapons"
+                or def.key == "Ranged" and "Ranged"
+            for _, slot in ipairs(def.slots) do comparisonSlots[slot] = group or slot end
+        end
+    end
+    return comparisonSlots[item.slot] or item.slot
+end
+
+function rating:BuildBadgeInputs(owned, player)
+    if not owned or not player or not player.spec or owned.equippedOnly then return end
+    local inventory = self:ResolveOwnedInventory(owned)
+    if not inventory then return end
+    local global, wornGroups, groups, waiting, positions = {}, {}, {}, {}, {}
+    local ordinals = {}
+    local sets = (BigBiSListData.character_scoring or {}).item_sets or {}
+    local function append(group, value)
+        groups[group] = groups[group] or {}
+        groups[group][#groups[group] + 1] = value
+    end
+    local function identity(instance)
+        local entry, facts = instance.entry, instance.facts
+        local exact = self:GetOwnedCopyKey(entry.item_id, entry.item_link) or tostring(entry.item_id)
+        local native = inventory.nativeInputs and inventory.nativeInputs[entry.item_link]
+        return self:SavedInputKey(exact, instance.state, native, instance.status), exact
+    end
+    for slot, instance in pairs(inventory.equipment) do
+        global[slot] = identity(instance)
+        wornGroups[slot] = self:GetComparisonGroup(instance.facts)
+        if instance.status or not instance.facts then waiting.all = true end
+    end
+    if next(owned.unreadableEquipmentSlots or {}) or owned.equippedOnly then waiting.all = true end
+    for _, instance in ipairs(inventory.copies) do
+        local group = self:GetComparisonGroup(instance.facts)
+        if group and instance.state ~= "equipped" then
+            local value, exact = identity(instance)
+            local entry, facts = instance.entry, instance.facts
+            append(group, value)
+            ordinals[value] = (ordinals[value] or 0) + 1
+            if facts.set_key or facts.unique_group or facts.unique_group_id or sets[entry.item_id] or sets[tostring(entry.item_id)] then
+                append("*", value)
+            end
+            local ordinal = ordinals[value]
+            local key = self:SavedInputKey(instance.state == "bank" and "bank" or "bags", exact, entry.guid or false, ordinal, 1)
+            positions[entry.sourceId or instance] = {group = group, exact = exact, link = entry.item_link,
+                guid = entry.guid, ordinal = ordinal, key = key}
+            if instance.status then waiting[group] = true end
+        end
+    end
+    for _, unresolved in ipairs(inventory.unresolvedCopies) do
+        local group = self:GetComparisonGroup(unresolved.item)
+        waiting[group or "all"] = true
+        append(group or "*", self:SavedInputKey("pending", unresolved.entry.item_id, unresolved.entry.item_link, unresolved.state))
+    end
+    if owned.bagsIncomplete and #inventory.unresolvedCopies == 0 then waiting.all = true end
+    for key, item in pairs(inventory.catalog.observed) do
+        local group = self:GetComparisonGroup(item)
+        if group then append(group, self:SavedInputKey(key, nativeValue(item.nativeFacts or item))) end
+    end
+    for group, values in pairs(groups) do
+        table.sort(values)
+        groups[group] = table.concat(values, "\030")
+    end
+    local scorer = addon.ForeverScoring
+    local common = self:SavedInputKey(global, groups["*"], waiting.all, player.class, player.spec, player.phase, player.level,
+        player.specs, scorer.talentSignature, addon.UI:GetDefenseSignature(), addon:GetPlayerRaceName(),
+        addon:GetPlayerFactionName(), addon:GetAvailabilityPhaseIndex(player.phase), owned.equippedTwoHand)
+    return {owned = owned, player = player, common = common, groups = groups, waiting = waiting, positions = positions,
+        worn = global, wornGroups = wornGroups, changedGroups = {},
+        scopes = {}, inventory = inventory, observed = inventory.catalog.observedVersion, talents = scorer.talentSignature,
+        defense = addon.UI.defenseSignature, data = BigBiSListData.stat_rank}
+end
+
+function rating:GetBadgeScope(inputs, group)
+    if not inputs or not group then return end
+    if not inputs.scopes[group] then
+        inputs.scopes[group] = "badge/1/" .. self:SavedInputKey(inputs.common, group, inputs.groups[group], inputs.waiting[group])
+    end
+    return inputs.scopes[group]
+end
+
+-- The badge record has a fixed shape and fits in the comparison LRU. It can
+-- be read directly without decoding the tooltip object graph during a draw.
+local markFields = {appearance="table", sellValue="number", result="table", spec="table", bestChoice="boolean",
+    outline="boolean", labels="table"}
+local resultFields = {bis="boolean", delta="number", status="string", bank="boolean", equipSwap="table",
+    conditional="boolean", defenseWarning="string", placement="table"}
+local placementFields = {status="string", rank="number", total="number"}
+local swapFields = {status="string", delta="number"}
+local specFields = {role="string", name="string", icon="number"}
+local appearanceFields = {r="number", g="number", b="number", futureLevel="number"}
+local function badgeFields(value, fields)
+    if type(value) ~= "table" then return false end
+    for key, v in pairs(value) do
+        local kind = type(v)
+        if kind ~= fields[key] or kind == "number" and not (v > -math.huge and v < math.huge)
+            or kind == "string" and #v > 256 then return false end
+    end
+    return true
+end
+local function badgeMark(record)
+    if not record or record.badgeVersion ~= 1 then return end
+    local m = record.mark
+    if m == false then return false end
+    if not badgeFields(m, markFields) or not badgeFields(m.appearance, appearanceFields) then return end
+    if m.sellValue then
+        if type(m.sellValue) ~= "number" or not (m.sellValue > 0 and m.sellValue < math.huge) then return end
+    elseif not badgeFields(m.result, resultFields) or not badgeFields(m.result.placement, placementFields)
+        or not badgeFields(m.spec, specFields) or not m.spec.name
+        or m.result.equipSwap and not badgeFields(m.result.equipSwap, swapFields) then return end
+    local entries = 0
+    for spec, label in pairs(m.labels or {}) do
+        entries = entries + 1
+        if entries > 4 or type(spec) ~= "string" or #spec > 64 or type(label) ~= "string" or #label > 256 then return end
+    end
+    local a = m.appearance
+    for _, channel in ipairs({"r", "g", "b"}) do
+        if type(a[channel]) ~= "number" or not (a[channel] >= 0 and a[channel] <= 1) then return end
+    end
+    if a.futureLevel ~= nil and (type(a.futureLevel) ~= "number" or not (a.futureLevel >= 1 and a.futureLevel <= 60)) then return end
+    return m
+end
+
+function rating:PrepareBadgeCache()
+    if not bundle or bundle.data ~= BigBiSListData.stat_rank then return end
+    local cache = self.savedResults
+    if not cache or cache.root ~= addon:GetCharacterDB().guideComparisons or cache.badgeGeneration ~= bundle.generation
+        or cache.badgeSignature ~= source.guide_signature then
+        cache = savedCache()
+        if cache then cache.badgeGeneration, cache.badgeSignature = bundle.generation, source.guide_signature end
+    end
+    return cache
+end
+
+function rating:ReadBadge(scope, key)
+    local cache = self:PrepareBadgeCache()
+    local entry = cache and cache.comparisons[scope] and cache.comparisons[scope][key]
+    if entry then
+        local mark = badgeMark(entry.record)
+        if mark ~= nil then addon.UI:CountPerformance("badgeRestored"); return mark end
+    end
+end
+
+function rating:SaveBadge(scope, key, mark)
+    if not bundle or bundle.data ~= BigBiSListData.stat_rank then return end
+    local cache = savedCache()
+    if not cache then return end
+    local record = {badgeVersion = 1, nodes = {}, mark = mark, bytes = 256 + 4 * (#key + #self:SavedInputKey(mark))}
+    if badgeMark(record) ~= nil then
+        storeRecord(cache, "comparisons", key, record, scope)
+        addon.UI:CountPerformance("badgeSaved")
+    end
+end
+
 function rating:TrackSavedNative(context, link, facts, status)
     local inputs = self.work and self.work.savedInputs
     if not inputs and not context.equipment then return end
@@ -1332,6 +1494,9 @@ local function borrowNative(dependencies)
         local id = facts.id
         rating.native[id] = rating.native[id] or {}
         rating.native[id][link] = facts
+        if rating.inventory and rating.inventory.pending[id] then
+            rating.inventory, rating.contexts = nil, nil
+        end
         rating.borrowedNative = rating.borrowedNative or {}
         local pending = rating.borrowedNative[id]
         if not pending then pending = {}; rating.borrowedNative[id] = pending end
@@ -1527,6 +1692,7 @@ local function comparisonIdentity(item, key)
 end
 
 function rating:ReadSavedOpportunity(context, item, key, missing)
+    if self.work and self.work.visibleBadge then return end
     local scope, identity = comparisonScope(context, missing), comparisonIdentity(item, key)
     local cache = identity and scope and savedCache()
     local index = cache and cache.comparisons[scope]
@@ -1551,6 +1717,7 @@ local function resolvedComparison(result)
 end
 
 function rating:SaveOpportunity(context, item, key, result, missing)
+    if self.work and self.work.visibleBadge then return end
     if not result or not resolvedComparison(result) then return end
     local scope, identity = comparisonScope(context, missing), comparisonIdentity(item, key)
     local cache = identity and scope and savedCache()

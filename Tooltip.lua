@@ -442,9 +442,13 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
             widgets:AddPurposeRows(tooltip, row.result, row.view, expanded, nil, advisory)
             if row.view and row.view.requirement then tooltip:AddLine(row.view.requirement, 0.76, 0.8, 0.86, false) end
             local choice = row.assessment or row
-            if choice.bestChoice then tooltip:AddLine("Best reward", 0.86, 0.88, 0.91, false)
+            local offer = statBlock and statBlock.offer
+            local savedLabel = not row.assessment and offer and offer.badgeLabels and offer.badgeLabels[row.spec]
+            if choice.bestChoice or savedLabel == "" then tooltip:AddLine("Best reward", 0.86, 0.88, 0.91, false)
             elseif choice.bestPurposes then
                 tooltip:AddLine("Best for " .. table.concat(choice.bestPurposes, ", "), 0.86, 0.88, 0.91, true)
+            elseif savedLabel then
+                tooltip:AddLine("Best for " .. savedLabel, 0.86, 0.88, 0.91, true)
             end
             if row.result.forecast and row.result.forecast.level then
                 tooltip:AddLine("At level " .. row.result.forecast.level, 0.76, 0.8, 0.86, false)
@@ -495,6 +499,10 @@ local function tooltipStillMatches(tooltip, state)
             or readable(args[2]) ~= state.bagSlot then return end
     end
     local highlights = BigBiSList.AcquisitionHighlights
+    if highlights and state.offerBinding then
+        local entry, mark = highlights:GetTooltipOffer(owner, itemId, state.link)
+        if entry ~= state.offerBinding or mark ~= state.offerMark then return end
+    end
     if highlights and (state.bag ~= nil or state.storageOffer)
         and not highlights:IsStorageTooltipCurrent(owner, itemId, state.link, info and readable(info.getterName),
             info and readable(info.getterArgs)) then return end
@@ -903,6 +911,7 @@ local function showItemTooltip(self, tooltip, itemId, itemLink, owner, settings,
         expanded = not not showExpanded, stats = prepared.presentation ~= nil or statBlock ~= nil or prepared.updating, storageOffer = offer and offer.owned,
         pending = statBlock and statBlock.pending or {} }
     local state = tooltip.__bigBisListState
+    if offer and not offer.owned then state.offerBinding, state.offerMark = offer, mark end
     state.player, state.revision = self:GetTooltipPlayerContext(), self.ForeverScoring and self.ForeverScoring.revision
     state.ownership = self.UI and self.UI.domainVersions and self.UI.domainVersions.ownership
     state.awaitingFirst = needsFirstResult(prepared)
@@ -958,6 +967,12 @@ function BigBiSList:AddTooltipInfo(tooltip, tooltipData)
     local info = primaryInfo(tooltip)
     if info and readable(info.append) then return end
     local itemLink = itemLinkFromTooltip(tooltip, tooltipData, itemId, info)
+    local observer = self.BadgeDiagnostics
+    if observer then
+        local button = owner
+        while button and not observer.rows[button] and button.GetParent do button = button:GetParent() end
+        if button then observer:Stage(button, "tooltip") end
+    end
     -- Some native owners repopulate their tooltip on a timer. Reuse the complete
     -- hover presentation instead of oscillating between a budget-truncated first
     -- spec and a later full result on every native refresh.
