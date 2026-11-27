@@ -319,7 +319,9 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
     local getter = info and readable(info.getterName)
     local args = info and readable(info.getterArgs)
     local storageId, equippedKey
-    if offer and offer.owned then
+    if offer and offer.equippedKey then
+        equippedKey = offer.equippedKey
+    elseif offer and offer.owned then
         storageId = offer.sourceId
     elseif getter == "GetBagItem" and type(args) == "table" then
         local bag, index = readable(args[1]), readable(args[2])
@@ -498,6 +500,18 @@ end
 
 local prepareItemTooltip, tooltipPresentation, continueItemTooltip
 
+local function needsFirstResult(prepared)
+    if prepared.updating then return true end
+    local block = prepared.statBlock
+    if block then
+        if block.finishSpecs or next(block.pending or {}) then return true end
+        for _, row in ipairs(block.rows) do
+            if row.projectionScope or row.result.status == "loading" then return true end
+        end
+    end
+    return false
+end
+
 local function rebuildTooltip(tooltip, state, immediate)
     local matches, owner, info = tooltipStillMatches(tooltip, state)
     if not matches then return end
@@ -530,10 +544,11 @@ local function rebuildTooltip(tooltip, state, immediate)
         if addon.isForever then
             state.signature, state.prepared, state.expanded = signature, prepared, not not prepared.expanded
             state.pending = prepared.statBlock and prepared.statBlock.pending or {}
-            state.stats = prepared.statBlock ~= nil or prepared.updating
+            state.stats = prepared.presentation ~= nil or prepared.statBlock ~= nil or prepared.updating
             local revision, ownership = addon.ForeverScoring.revision, addon.UI.domainVersions and addon.UI.domainVersions.ownership
             state.revision, state.ownership, state.player = revision, ownership, addon:GetTooltipPlayerContext()
-            if immediate then
+            if immediate or state.awaitingFirst and not needsFirstResult(prepared) then
+                state.awaitingFirst = nil
                 addon.Widgets:SetTooltipSection(tooltip, lines, signature, prepared.expanded, state.sectionKey)
             else
                 addon.Widgets:QueueTooltipSection(tooltip, lines, signature, prepared.expanded, state.sectionKey,
@@ -608,7 +623,7 @@ function BigBiSList:ScheduleItemTooltipRefresh(itemId)
     if C_Timer and C_Timer.After then C_Timer.After(0, refresh) else refresh() end
 end
 
-prepareItemTooltip = function(self, tooltip, itemId, itemLink, owner, info, settings, tooltipData, deadline)
+prepareItemTooltip = function(self, tooltip, itemId, itemLink, owner, info, settings, tooltipData, deadline, source)
     local showExpanded = self.isForever and settings.compact == false or (settings.showAllOnAlt and IsAltKeyDown and IsAltKeyDown())
     local row = owner and (owner.detailData or owner.gearData)
     if self.UI and self.UI.ownershipUpdating or row and row.item_id == itemId and row.guideFreshness and row.guideFreshness.stale then
@@ -617,6 +632,19 @@ prepareItemTooltip = function(self, tooltip, itemId, itemLink, owner, info, sett
     local offer, mark
     if self.AcquisitionHighlights then offer, mark = self.AcquisitionHighlights:GetTooltipOffer(owner, itemId, itemLink) end
     local live, statBlock
+    if source then
+        offer, mark, showExpanded = source.offer, source.mark, source.expanded
+    elseif self.AcquisitionHighlights and self.AcquisitionHighlights.GetWarmTooltip and not comparisonTooltipContext(tooltip) then
+        local model = self.AcquisitionHighlights:GetWarmTooltip(itemId, itemLink, owner, info, offer)
+        local presentation = model and (showExpanded and model.expanded or not showExpanded and model.normal)
+        if presentation then
+            if presentation.native and self:TooltipHasLevelRequirement(tooltip, model.level, tooltipData) then
+                presentation = presentation.native
+            end
+            return {presentation = presentation, expanded = not not showExpanded, offer = offer, mark = mark,
+                live = self:GetTooltipPlayerContext(), matches = {}, selection = {}, rawCount = 0, maxRows = 0}
+        end
+    end
     local comparisonContext = comparisonTooltipContext(tooltip)
     local rowVerdict = row and row.item_id == itemId and (row.targetVerdict or row.stat_swap or row.gearSwap)
     if self.ForeverGearRating and itemLink and self.UI and self.UI.GetOwnedSnapshot and not comparisonContext and not rowVerdict then
@@ -624,7 +652,7 @@ prepareItemTooltip = function(self, tooltip, itemId, itemLink, owner, info, sett
         if live and addonTooltip(tooltip) and self.UI:GetSelection().class ~= live.class then live = nil end
         local exactLink = offer and offer.owned and offer.link or itemLink
         local candidate = live and self.ForeverGearRating:GetTooltipItem(itemId, exactLink)
-        if candidate then statBlock = tooltipStatBlock(self, candidate, live, info, offer, tooltip, tooltipData, deadline) else live = nil end
+        if candidate then statBlock = source and source.statBlock or tooltipStatBlock(self, candidate, live, info, offer, tooltip, tooltipData, deadline) else live = nil end
     end
     local selection = comparisonContext or live or self:GetCharacterDB().selection or {}
     local effectivePhaseKey = comparisonContext and comparisonContext.phase
@@ -665,6 +693,17 @@ prepareItemTooltip = function(self, tooltip, itemId, itemLink, owner, info, sett
 end
 
 tooltipPresentation = function(self, prepared, settings)
+    if prepared.presentation then
+        local presentation = prepared.presentation
+        if prepared.mark and prepared.mark.sellValue then
+            local money = readable(call(GetMoneyString, prepared.mark.sellValue))
+            local price = money and ("Highest sell value · " .. money) or "Highest sell value"
+            local lines = {presentation.lines[1], {method = "AddLine", values = {price, 0.86, 0.88, 0.91, true}}}
+            for index = 2, #presentation.lines do lines[#lines + 1] = presentation.lines[index] end
+            return lines, presentation.signature .. "\031" .. price, {}
+        end
+        return presentation.lines, presentation.signature, {}
+    end
     local offer, statBlock, mark = prepared.offer, prepared.statBlock, prepared.mark
     local live, selection, matches = prepared.live, prepared.selection, prepared.matches
     local showExpanded, maxRows = prepared.expanded, prepared.maxRows
@@ -716,7 +755,71 @@ tooltipPresentation = function(self, prepared, settings)
     return lines, tooltip:Signature(), explanations
 end
 
+-- Build frame-independent lines while the exact item and its ownership are known.
+function BigBiSList:PrepareAdviceTooltip(entry, mark, info, checkpoint, onNormal)
+    local settings = self:GetAccountDB().profile.tooltips
+    if settings.enabled == false then return {} end
+    local source = {offer = entry, mark = mark, expanded = settings.compact == false}
+    local prepared = prepareItemTooltip(self, {}, entry.itemId, entry.link, nil, info, settings, nil, nil, source)
+    if not prepared or prepared.updating then return end
+    local block = prepared.statBlock
+    if block and next(block.pending) then self.UI:QueueStatLoads(block.pending); return end
+    local level, requirements = nil, {}
+    for _, row in ipairs(block and block.rows or {}) do
+        checkpoint()
+        if row.projectionScope then
+            row.advisory = self.ForeverGearRating:GetAdvisoryComparisons(row.context, block.candidate, row.projectionScope) or {}
+            row.projectionScope = nil
+        end
+        local waiting = false
+        local function observe(result)
+            if not result then return end
+            if result.status == "unavailable" or result.blocker then entry.unavailable = true end
+            if result.status == "loading" then waiting = true end
+            for id in pairs(result.pending or {}) do block.pending[id], waiting = true, true end
+        end
+        local function observeSwap(swap)
+            if not swap then return end
+            observe(swap)
+            observe(swap.placement)
+            observe(swap.forecast)
+        end
+        observeSwap(row.result)
+        for _, projection in ipairs(row.advisory or {}) do observeSwap(projection.result) end
+        if waiting then self.UI:QueueStatLoads(block.pending); return end
+        if row.view and row.view.requirement then requirements[row] = row.view.requirement end
+        level = row.item and row.item.level
+    end
+    local function capture(value)
+        local lines, signature = tooltipPresentation(self, value, settings)
+        local result = {lines = lines, signature = signature}
+        if next(requirements) then
+            for row in pairs(requirements) do row.view.requirement = nil end
+            local native, key = tooltipPresentation(self, value, settings)
+            for row, text in pairs(requirements) do row.view.requirement = text end
+            result.native = {lines = native, signature = key}
+        end
+        return result
+    end
+    local model = {normal = capture(prepared), level = level}
+    if onNormal and not source.expanded then onNormal(model) end
+    if settings.showAllOnAlt or source.expanded then
+        for _, row in ipairs(block and block.rows or {}) do
+            checkpoint()
+            self.ForeverGearRating:GetSwapExplanation(row.result)
+            for _, projection in ipairs(row.advisory or {}) do self.ForeverGearRating:GetSwapExplanation(projection.result) end
+        end
+        source.expanded, source.statBlock = true, block
+        local expanded = prepareItemTooltip(self, {}, entry.itemId, entry.link, nil, info, settings, nil, nil, source)
+        if not expanded or expanded.updating then return end
+        model.expanded = capture(expanded)
+        if settings.compact == false then model.normal = model.expanded end
+    end
+    return model
+end
+
 continueItemTooltip = function(self, tooltip, prepared)
+    if prepared.presentation then return end
     local offer, statBlock, mark = prepared.offer, prepared.statBlock, prepared.mark
     local live, selection, matches = prepared.live, prepared.selection, prepared.matches
     local showExpanded, maxRows = prepared.expanded, prepared.maxRows
@@ -798,11 +901,12 @@ local function showItemTooltip(self, tooltip, itemId, itemLink, owner, settings,
     local live, selection, matches = prepared.live, prepared.selection, prepared.matches
     local showExpanded, maxRows = prepared.expanded, prepared.maxRows
     tooltip.__bigBisListState = { itemId = itemId, link = itemLink, owner = owner, acquisition = offer ~= nil,
-        expanded = not not showExpanded, stats = statBlock ~= nil or prepared.updating, storageOffer = offer and offer.owned,
+        expanded = not not showExpanded, stats = prepared.presentation ~= nil or statBlock ~= nil or prepared.updating, storageOffer = offer and offer.owned,
         pending = statBlock and statBlock.pending or {} }
     local state = tooltip.__bigBisListState
     state.player, state.revision = self:GetTooltipPlayerContext(), self.ForeverScoring and self.ForeverScoring.revision
     state.ownership = self.UI and self.UI.domainVersions and self.UI.domainVersions.ownership
+    state.awaitingFirst = needsFirstResult(prepared)
     state.sectionKey = tostring(owner) .. "/" .. tostring(itemLink) .. "/" .. tostring(owner and owner.__bigBisTooltipGeneration)
     local info = primaryInfo(tooltip)
     local args = info and readable(info.getterArgs)
@@ -834,7 +938,8 @@ function BigBiSList:AddTooltipInfo(tooltip, tooltipData)
     local owner = readable(call(tooltip.GetOwner, tooltip))
     local row = owner and (owner.detailData or owner.gearData)
     -- Addon rows use their own exact swap instead of rebuilding a bag-style comparison.
-    if self.ForeverGearRating and row and (row.stat_rank or row.targetVerdict or row.usesGearRating or row.stat_swap) then return end
+    if self.ForeverGearRating and row and (row.stat_rank or row.targetVerdict or row.usesGearRating or row.stat_swap
+        or row.preparedGearView or row.planner_swap) then return end
     local start = debugprofilestop and debugprofilestop()
     local database = self:EnsureDatabase() or (not self.isForever and BigBiSListDB)
     local settings = database and database.profile and database.profile.tooltips

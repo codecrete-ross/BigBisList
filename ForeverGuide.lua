@@ -846,6 +846,7 @@ local function removeEntry(cache, entry)
     entry.store[entry.key] = nil
     cache.counts[entry.kind] = cache.counts[entry.kind] - 1
     cache.root.bytes = cache.root.bytes - entry.record.bytes
+    if entry.kind == "views" then cache.viewBytes = cache.viewBytes - entry.record.bytes end
     if entry.scope and not next(entry.store) then
         cache.root.comparisons[entry.scope] = nil
         cache.comparisons[entry.scope] = nil
@@ -859,11 +860,19 @@ local function trim(cache, kind)
         while entry.kind ~= kind do entry = entry.next end
         removeEntry(cache, entry)
     end
-    while cache.first and cache.root.bytes > (cache.counts.views > 0 and VIEW_CACHE_BYTES or COMPARISON_CACHE_BYTES) do
-        -- A completed page has more reuse value than an individual comparison.
-        local entry = cache.first
-        while entry and entry.kind ~= "comparisons" do entry = entry.next end
-        removeEntry(cache, entry or cache.first)
+    while cache.viewBytes > VIEW_CACHE_BYTES or cache.root.bytes - cache.viewBytes > COMPARISON_CACHE_BYTES do
+        local wanted = cache.viewBytes > VIEW_CACHE_BYTES and "views" or "comparisons"
+        local oldest, entry = nil, cache.first
+        while entry do
+            if entry.kind == wanted then
+                oldest = oldest or entry
+                if wanted == "views" or entry.scope:sub(1, 7) ~= "advice/" then break end
+            end
+            entry = entry.next
+        end
+        if not (entry or oldest) then break end
+        removeEntry(cache, entry or oldest)
+        addon.UI:CountPerformance("savedEvictions")
     end
 end
 
@@ -878,7 +887,7 @@ local function savedCache()
         saved = {version = CACHE_VERSION, generation = current, views = {}, comparisons = {}}
         db.guideComparisons = saved
     end
-    cache = {root = saved, views = {}, comparisons = {}, counts = {views = 0, comparisons = 0}}
+    cache = {root = saved, viewBytes = 0, views = {}, comparisons = {}, counts = {views = 0, comparisons = 0}}
     local ordered = {}
     saved.bytes, saved.clock = 256 + 4 * #current, 0
     local function load(kind, store, index, scope)
@@ -889,6 +898,7 @@ local function savedCache()
                 local entry = {kind = kind, key = key, store = store, index = index, record = record, scope = scope}
                 ordered[#ordered + 1], index[key] = entry, entry
                 saved.bytes = saved.bytes + record.bytes
+                if kind == "views" then cache.viewBytes = cache.viewBytes + record.bytes end
                 saved.clock = math.max(saved.clock, record.used)
             else store[key] = nil end
         end
@@ -939,6 +949,7 @@ local function storeRecord(cache, kind, key, record, scope)
     record.used = root.clock
     store[key], index[key] = record, entry
     root.bytes = root.bytes + record.bytes
+    if kind == "views" then cache.viewBytes = cache.viewBytes + record.bytes end
     cache.counts[kind] = cache.counts[kind] + 1
     appendEntry(cache, entry)
     trim(cache, kind)
@@ -954,7 +965,7 @@ local function fieldBytes(value)
     return type(value) == "number" and 25 or 5
 end
 
-local function encodeRecord(value, owned, key, inputs, checkpoint)
+local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice)
     local nodes, indexes = {}, {}
     local bytes, invalid, hasCopies = fieldBytes(key) + 180, false, false
     local encode
@@ -992,6 +1003,22 @@ local function encodeRecord(value, owned, key, inputs, checkpoint)
         if indexes[value] then return indexes[value] end
         if checkpoint then checkpoint() end
         if bytes > VIEW_CACHE_BYTES then invalid = true; return end
+        if compactAdvice and (value.method == "AddLine" or value.method == "AddDoubleLine") and type(value.values) == "table" then
+            -- A tooltip line is immutable presentation data. Keep its arguments in the node itself.
+            local args = {}
+            for index, argument in pairs(value.values) do
+                if type(index) ~= "number" or index < 1 or index > 16 or index ~= math.floor(index) then invalid = true; return end
+                args[index] = encode(argument)
+            end
+            local style = value.style and encode(value.style) or false
+            local code = external(value, "line", value.method, style)
+            local node = nodes[#nodes]
+            for index, argument in pairs(args) do
+                node[index + 3] = argument
+                bytes = bytes + 24 + fieldBytes(argument)
+            end
+            return code
+        end
         if value == owned then return external(value, "owned") end
         if instances and instances[value] then
             hasCopies = true
@@ -1016,7 +1043,9 @@ local function encodeRecord(value, owned, key, inputs, checkpoint)
         for field, data in pairs(value) do
             local encodedKey = encode(field)
             local encoded
-            if field == "nextStepRequest" and value.slotKey then
+            if (field == "gearAdvisory" or field == "referenceTooltip") and value.item_id then
+                -- Row bindings refer to the live player, ownership and revision.
+            elseif field == "nextStepRequest" and value.slotKey then
                 -- A navigation worker belongs to the session that launched it.
             elseif field == "activate" and value.equippedComparison == true then
                 -- The equipped row's action is attached by the list renderer.
@@ -1099,7 +1128,15 @@ local function decodeRecord(record, owned, onDamagedRow)
         end
         decoded[index] = false
         local out
-        if tag == "owned" then out = owned
+        if tag == "line" and (node[2] == "AddLine" or node[2] == "AddDoubleLine") then
+            out = {method = node[2], values = {}}
+            if node[3] then out.style = decode(node[3], checkpoint) end
+            for position, argument in pairs(node) do
+                if type(position) ~= "number" or position < 1 or position > 19 or position ~= math.floor(position) then
+                    bad = true; return
+                elseif position > 3 then out.values[position - 3] = decode(argument, checkpoint) end
+            end
+        elseif tag == "owned" then out = owned
         elseif tag == "copy" then
             local inventory = rating.snapshot == owned and rating.inventory
             if inventory then
@@ -1286,6 +1323,7 @@ function rating:RecheckSavedNative(id)
 end
 
 local function borrowNative(dependencies)
+    local requests = {}
     for link, facts in pairs(dependencies.borrowed or {}) do
         local id = facts.id
         rating.native[id] = rating.native[id] or {}
@@ -1295,10 +1333,16 @@ local function borrowNative(dependencies)
         if not pending then pending = {}; rating.borrowedNative[id] = pending end
         local scheduled = next(pending) ~= nil
         pending[link] = facts
-        if not scheduled and Item and Item.CreateFromItemID then
+        addon.UI:RememberItemStatFacts(id, {[facts.key] = facts}, true)
+        if not scheduled then requests[id] = true end
+    end
+    for id in pairs(requests) do
+        local loading = addon.UI.pendingItemLoads and addon.UI.pendingItemLoads[id]
+        if not (loading and loading.requested) and Item and Item.CreateFromItemID then
             local item = Item:CreateFromItemID(id)
             if item and item.ContinueOnItemLoad then
-                item:ContinueOnItemLoad(function() rating:RecheckSavedNative(id) end)
+                local itemId = id
+                item:ContinueOnItemLoad(function() rating:RecheckSavedNative(itemId) end)
             end
         end
     end
@@ -1384,6 +1428,68 @@ function rating:QueuePreparedPage(owned, key, value, inputs, current)
     self:QueueWork(5, function(checkpoint)
         self:SavePreparedPage(owned, key, value, inputs, current, checkpoint)
     end, current)
+end
+
+-- Settled display records use the same bounded graph format as personal comparisons.
+function rating:AdviceScope(owned, player)
+    if not (owned and player and source and source.guide_signature) or owned.equippedOnly or owned.inventoryIncomplete
+        or owned.bagsIncomplete then return end
+    local inventory = self:ResolveOwnedInventory(owned)
+    if not inventory or next(inventory.pending or {}) or next(inventory.unresolvedCopies or {}) then return end
+    if not inventory.adviceSignature then inventory.adviceSignature = self:SavedInputKey(inventory.nativeInputs or {}) end
+    return "advice/" .. self:SavedInputKey(2, inventory.adviceSignature, self:SavedGearKey(owned), player.class, player.level,
+        player.specs, player.phase, addon:GetPlayerRaceName(), addon:GetPlayerFactionName(),
+        addon:GetAvailabilityPhaseIndex(player.phase), addon.ForeverScoring.talentSignature,
+        addon.UI:GetDefenseSignature(), addon:GetAccountDB().profile.tooltips, GetLocale and GetLocale())
+end
+
+function rating:HasSavedRewardSet(scope, id)
+    local cache = scope and savedCache()
+    for _, entry in pairs(cache and cache.comparisons[scope] or {}) do
+        if entry.record.questId == id then return true end
+    end
+end
+
+function rating:ReadAdvice(owned, scope, key, current, checkpoint)
+    local cache = scope and savedCache()
+    local entry = cache and cache.comparisons[scope] and cache.comparisons[scope][key]
+    if entry then
+        local decode, valid = decodeRecord(entry.record, owned)
+        local inputs = decode and decode(entry.record.dependencies, checkpoint)
+        local options = {current = current, usesObservation = function(_, item)
+            local ownedInputs = self.snapshot == owned and self.inventory and self.inventory.nativeInputs
+            return not (ownedInputs and ownedInputs[item.statLink]) and inputs.slots and inputs.slots[item.slot]
+        end}
+        if type(inputs) == "table" and (inputs.slots == nil or type(inputs.slots) == "table") and valid()
+            and addon.UI:ValidatePreparedPageDependencies(inputs, checkpoint, options)
+            and not next(inputs.borrowed or {}) and current() then
+            local result = decode(entry.record.root, checkpoint)
+            if type(result) == "table" and valid() and current() then
+                if cache.comparisons[scope] and cache.comparisons[scope][key] == entry then touch(cache, entry) end
+                addon.UI:CountPerformance("adviceRestored")
+                return result
+            end
+        end
+    end
+    addon.UI:CountPerformance("adviceMisses")
+end
+
+function rating:SaveAdvice(owned, scope, key, value, inputs, current, checkpoint)
+    if not scope or not inputs or inputs.changed or not current() then return end
+    local cache = savedCache()
+    -- Owned native facts have already been verified as part of the shared scope.
+    local native, ownedInputs = {}, self.snapshot == owned and self.inventory and self.inventory.nativeInputs or {}
+    for link, fact in pairs(inputs.native) do
+        if ownedInputs[link] ~= fact then native[link] = fact end
+    end
+    local dependencies = {native = native, slots = inputs.slots, progression = inputs.progression,
+        quests = inputs.quests, recipes = inputs.recipes, standings = inputs.standings}
+    local record = cache and encodeRecord(value, owned, key, dependencies, checkpoint, true)
+    if record and current() and record.bytes + #scope * 4 + #cache.root.generation * 4 + 288 <= COMPARISON_CACHE_BYTES then
+        record.questId = value.questId
+        storeRecord(cache, "comparisons", key, record, scope)
+        addon.UI:CountPerformance("adviceSaved")
+    end
 end
 
 local function comparisonScope(context, missing)

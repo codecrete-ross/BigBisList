@@ -821,6 +821,27 @@ local function getContainerItemLinkSafe(bag, slot)
     return nil, false
 end
 
+local function containerSlotReader(bag, previous)
+    local getter = BigBiSList.isForever and C_Container and C_Container.GetContainerItemInfo
+    return function(slot)
+        if getter and (not previous or previous[slot]) then
+            local ok, info = pcall(getter, bag, slot)
+            if ok and BigBiSList.IsReadableValue(info) and type(info) == "table" then
+                local id, link = info.itemID, info.hyperlink
+                if BigBiSList.IsReadableValue(id) and type(id) == "number"
+                    and BigBiSList.IsReadableValue(link) and type(link) == "string"
+                    and tonumber(link:match("item:(%d+)")) == id then return id, true, link, true end
+            end
+            -- Use the split readers for the rest of an empty or partially readable batch.
+            if (C_Container.GetContainerItemID or GetContainerItemID)
+                and (C_Container.GetContainerItemLink or GetContainerItemLink) then getter = nil end
+        end
+        local id, readable = getContainerItemIDSafe(bag, slot)
+        local link, linkReadable = getContainerItemLinkSafe(bag, slot)
+        return id, readable, link, linkReadable
+    end
+end
+
 local function ownedItemGUID(bag, slot)
     local api = C_Item and C_Item.GetItemGUID
     if not api or not ItemLocation then return nil end
@@ -1606,13 +1627,20 @@ local function bankRecordsKey(bank)
     return table.concat(fields, "\031")
 end
 
-function UI:BuildOwnedItems(equippedOnly, progress)
+function UI:BuildOwnedItems(equippedOnly, progress, previous, dirty)
     self:CountPerformance("ownershipBuilds")
     local checkpoint = BigBiSList.ForeverGearRating and BigBiSList.ForeverGearRating:GetWorkCheckpoint()
     local char = BigBiSList:GetCharacterDB()
     local bankCache = not BigBiSList.isForever and char.bankCache
     local statBank = not equippedOnly and BigBiSList.isForever and char.bankCache.scanned and char.bankCache
     local snapshot = statBank or bankCache
+    if not dirty or dirty.equipment == true or dirty.bags == true or equippedOnly or not previous
+        or not previous.carriedSlots or previous.inventoryIncomplete then
+        previous = nil
+    else
+        -- A batched event can widen either scope while this worker is suspended.
+        dirty = copyStateValues(dirty)
+    end
     local lastBag = equippedOnly and -1 or (BigBiSList.isForever and self:GetLastCarriedBagID() or 4)
     if progress then progress.completed, progress.total = 0, lastBag + 2 + (statBank and 1 or 0) end
 
@@ -1620,6 +1648,7 @@ function UI:BuildOwnedItems(equippedOnly, progress)
         equippedSlots = {},
         locationKeys = {},
         locationReadability = {},
+        carriedSlots = BigBiSList.isForever and {} or nil,
         bankRecordsKey = bankRecordsKey(char.bankCache),
         unreadableEquipmentSlots = {},
         enhancementItems = {},
@@ -1656,16 +1685,22 @@ function UI:BuildOwnedItems(equippedOnly, progress)
     for _, slotDefinition in ipairs(BigBiSList:GetEquipmentSlotDefinitions()) do
         if checkpoint then checkpoint() end
         local slotId = getInventorySlotInfo(slotDefinition)
-        local readable, itemId
-        if GetInventoryItemID and slotId then
-            local ok, value = pcall(GetInventoryItemID, "player", slotId)
-            readable = ok and BigBiSList.IsReadableValue(value)
-            if readable and type(value) == "number" and value > 0 then itemId = value end
-        end
-        local itemLink
-        if itemId or not readable then itemLink = getInventoryItemLinkSafe(slotId) end
-        if not readable and itemLink then itemId = tonumber(itemLink:match("item:(%d+)")) end
         local location = "equipment:" .. (slotId or slotDefinition.key)
+        local readable, itemId, itemLink, guid
+        if previous and not (dirty.equipment and dirty.equipment[slotId]) then
+            local prior = previous.equippedSlots[slotDefinition.key]
+            readable = previous.locationReadability[location]
+            if prior then itemId, itemLink, guid = prior.item_id, prior.item_link, prior.guid end
+        else
+            if GetInventoryItemID and slotId then
+                local ok, value = pcall(GetInventoryItemID, "player", slotId)
+                readable = ok and BigBiSList.IsReadableValue(value)
+                if readable and type(value) == "number" and value > 0 then itemId = value end
+            end
+            if itemId or not readable then itemLink = getInventoryItemLinkSafe(slotId) end
+            if not readable and itemLink then itemId = tonumber(itemLink:match("item:(%d+)")) end
+            if itemId and owned.gearCopies then guid = ownedItemGUID(nil, slotId) end
+        end
         owned.locationKeys[location] = tostring(itemId or "") .. "/" .. tostring(itemLink or "")
         owned.locationReadability[location] = not not (readable or itemId)
         if itemId then
@@ -1675,7 +1710,7 @@ function UI:BuildOwnedItems(equippedOnly, progress)
                 item_link = itemLink,
                 slotId = slotId,
                 slot = slotDefinition.label,
-                guid = owned.gearCopies and ownedItemGUID(nil, slotId),
+                guid = guid,
             }
             self:AddOwnedInventoryItem(owned, itemId, itemLink, "equipped", slotDefinition)
             addEnhancedItem(itemLink, "equipped", "Equipped", slotDefinition)
@@ -1696,10 +1731,24 @@ function UI:BuildOwnedItems(equippedOnly, progress)
         owned.locationReadability["bag:" .. bag] = not not bagReadable
         if BigBiSList.isForever and not bagReadable then owned.bagsIncomplete = true end
 
+        local priorBag = previous and previous.carriedSlots[bag]
+        local reuse = priorBag and not (dirty.bags and dirty.bags[bag]) and bagReadable
+            and previous.locationKeys["bag:" .. bag] == numSlots
+        local readSlot = not reuse and containerSlotReader(bag, priorBag)
+        local contents = owned.carriedSlots and (reuse and priorBag or {})
+        if contents then owned.carriedSlots[bag] = contents end
         for slot = 1, numSlots do
             if checkpoint then checkpoint() end
-            local itemId, slotReadable = getContainerItemIDSafe(bag, slot)
-            local itemLink = getContainerItemLinkSafe(bag, slot)
+            local location = bag .. ":" .. slot
+            local itemId, slotReadable, itemLink, guid
+            if reuse then
+                local prior = priorBag[slot]
+                slotReadable = previous.locationReadability[location]
+                if prior then itemId, itemLink, guid = prior.item_id, prior.item_link, prior.guid end
+            else
+                itemId, slotReadable, itemLink = readSlot(slot)
+                if owned.gearCopies and itemLink then guid = ownedItemGUID(bag, slot) end
+            end
             if BigBiSList.isForever and not itemId and itemLink then
                 itemId = tonumber(itemLink:match("item:(%d+)"))
             end
@@ -1709,8 +1758,10 @@ function UI:BuildOwnedItems(equippedOnly, progress)
             if itemId and not owned[itemId] then
                 owned[itemId] = "bag"
             end
-            local guid = owned.gearCopies and itemLink and ownedItemGUID(bag, slot)
-            self:AddOwnedInventoryItem(owned, itemId, itemLink, "bags", nil, guid, bag .. ":" .. slot)
+            if contents and not reuse and (itemId or itemLink) then
+                contents[slot] = {item_id = itemId, item_link = itemLink, guid = guid}
+            end
+            self:AddOwnedInventoryItem(owned, itemId, itemLink, "bags", nil, guid, location)
             addEnhancedItem(itemLink, "bag", "Bags")
         end
         if progress then self:AdvanceUpdateProgress(progress) end
@@ -2633,10 +2684,10 @@ function UI:ScanBankItems()
         if strict and (not BigBiSList.IsReadableValue(bag) or type(bag) ~= "number") then return false end
         local numSlots, slotsReadable = getContainerNumSlotsSafe(bag)
         if strict and not slotsReadable then return false end
+        local readSlot = containerSlotReader(bag)
         for slot = 1, numSlots do
             if checkpoint then checkpoint() end
-            local itemId, idReadable = getContainerItemIDSafe(bag, slot)
-            local itemLink, linkReadable = getContainerItemLinkSafe(bag, slot)
+            local itemId, idReadable, itemLink, linkReadable = readSlot(slot)
             if strict then
                 local linkId = type(itemLink) == "string" and tonumber(itemLink:match("item:(%d+)"))
                 if not idReadable or not linkReadable or (itemLink and not linkId) or (itemId and itemId ~= linkId) then
@@ -2844,6 +2895,8 @@ function UI:SavePerformanceDiagnostics()
         rendered = self.hasRenderedContent == true, queryDone = query and query.done or false,
         paintIndex = stage and stage.index, paintEntries = stage and #stage.entries,
         queuedJobs = #queue, jobs = jobs, itemStates = itemStates,
+        advice = bounded(BigBiSList.AcquisitionHighlights and BigBiSList.AcquisitionHighlights.adviceProgress, 2),
+        rewards = bounded(BigBiSList.AcquisitionHighlights and BigBiSList.AcquisitionHighlights.questProgress, 2),
         lastInvalidation = self.lastInvalidationReason, observedVersion = rating.catalog and rating.catalog.observedVersion,
     }
 end
@@ -3236,6 +3289,24 @@ function UI:PromoteWorkspaceRequest(request)
 end
 
 function UI:WorkspaceRequestFinished(target, reason)
+    local request = target.request
+    if request and request.state == "ready" and target.current() then
+        local function current() return target.current() and target.request == request end
+        if target.tab == "Equipped" then
+            for _, row in ipairs(request.rows or {}) do self:PrepareRowTooltip(row, "gear", current, true, target) end
+        elseif target.tab ~= "Gear Guide" then
+            local model = request.model or request.result
+            if model and model.entries then
+                local state = self:GetViewState(target.tab)
+                local offset = self.contentScroll and self:GetNavigationOffset(model, state) or state.scroll or 0
+                local height = self.contentScroll and self.contentScroll:GetHeight() or 0
+                self:VisitListEntries(model, math.max(0, offset - LIST_OVERSCAN_PIXELS),
+                    offset + height + LIST_OVERSCAN_PIXELS, function(entry)
+                    self:PrepareRowTooltip(entry.data, entry.mode, current, true, target)
+                end)
+            end
+        end
+    end
     if self:IsWorkspaceTargetActive(target) then self:ScheduleRefresh(nil, reason) end
     self:ScheduleWorkspacePreparation()
 end
@@ -4531,6 +4602,7 @@ function UI:RequestItemPresentation(itemId)
     if not (Item and Item.CreateFromItemID) then self:FailItemPresentation(itemId, pending); return end
 
     pending.requested = true
+    pending.requestedAt = GetTime and GetTime()
     pending.sequence = (pending.sequence or 0) + 1
     local sequence = pending.sequence
     if pending.statRating then
@@ -4582,6 +4654,9 @@ function UI:CompleteItemPresentation(itemId, pending, sequence, itemObject, reco
     if not currentItemRequest(self, itemId, pending, sequence)
         or not (pending.requested or recovered and pending.failed) then return end
     UI:CountPerformance("itemLoadCallbacks")
+    if pending.requestedAt and GetTime then
+        UI:CountPerformance("itemRequestWaitMs", (GetTime() - pending.requestedAt) * 1000)
+    end
     local name, link, loadedQuality, _, _, _, _, _, _, icon, price = UI:GetItemInfo(itemId)
     local function itemValue(method, fallback)
         if not method then return fallback end
@@ -4622,6 +4697,7 @@ function UI:CompleteItemPresentation(itemId, pending, sequence, itemObject, reco
     local unrelatedToGear = rating and owned and UI:GetViewKey() == "myGear"
         and (not owned[itemId] or not rating:IsPotentialGear(itemId, loadedLink))
     local statsChanged, observed
+    if rating and rating.RecheckSavedNative then rating:RecheckSavedNative(itemId) end
     if completed.statRating then statsChanged, observed = self:CheckItemStats(itemId, loadedLink) end
     if statsChanged and (not unrelatedToGear or self.HasIndexedGear and self:HasIndexedGear()) then
         self:PublishItemStatChanges(itemId, statsChanged, "gear-stats", observed)
@@ -4651,7 +4727,10 @@ function UI:CompleteItemPresentation(itemId, pending, sequence, itemObject, reco
     local highlights = BigBiSList.AcquisitionHighlights
     if highlights then
         if statsChanged or metadataChanged or completed.ownedMetadata then highlights:InvalidateStorage(itemId, statsChanged)
-        else highlights:QuestItemReady(itemId) end
+        else
+            if highlights.ResumeOwnedAdvice then highlights:ResumeOwnedAdvice(itemId) end
+            highlights:QuestItemReady(itemId)
+        end
     end
 end
 
@@ -4664,13 +4743,15 @@ local function itemFactsKey(value)
     return "{" .. table.concat(parts, "\031") .. "}"
 end
 
-function UI:RememberItemStatFacts(itemId, observations)
+function UI:RememberItemStatFacts(itemId, observations, seedOnly)
     self.statFactSignatures = self.statFactSignatures or {}
     local previous, changed = self.statFactSignatures[itemId] or {}, {}
     self.statFactSignatures[itemId] = previous
     for key, value in pairs(observations) do
         local signature = itemFactsKey(value)
-        if previous[key] ~= signature then previous[key], changed[key] = signature, true end
+        if previous[key] ~= signature and (not seedOnly or previous[key] == nil) then
+            previous[key], changed[key] = signature, true
+        end
     end
     return next(changed) and changed or nil
 end
@@ -4718,6 +4799,8 @@ function UI:FailItemPresentation(itemId, pending, failure)
             if BigBiSList.ScheduleItemTooltipRefresh then BigBiSList:ScheduleItemTooltipRefresh(itemId) end
         end
     end
+    local highlights = BigBiSList.AcquisitionHighlights
+    if highlights and highlights.ResumeOwnedAdvice then highlights:ResumeOwnedAdvice(itemId) end
 end
 
 -- Item:ContinueOnItemLoad only promises metadata. Tooltip stats can still be
@@ -4741,14 +4824,14 @@ function UI:CheckItemStats(itemId, link, observeOnly)
             ready, unavailable[key] = false, "unavailable"
         else observed[key] = facts end
     end
-    if ready then state.ready, state.exhausted = true, nil
+    if ready then state.ready, state.exhausted, state.scheduled = true, nil, nil
     elseif not observeOnly then
         state.ready = nil
         local delay = statRetryDelays[state.attempts]
         if delay and C_Timer and C_Timer.After then
             state.scheduled = true
             C_Timer.After(delay, function()
-                if self.statLoadStates[itemId] ~= state then return end
+                if self.statLoadStates[itemId] ~= state or state.ready then return end
                 state.scheduled = nil
                 self:QueueStatLoads({[itemId] = true})
             end)
@@ -4771,12 +4854,16 @@ function UI:ObserveItemStats(itemId)
         return
     end
     local state = self.statLoadStates and self.statLoadStates[itemId]
-    if not state or state.scheduled or not rating then return end
+    if not state or not rating then return end
     if rating.native then rating.native[itemId] = nil end
     -- ContinueOnItemLoad itself fires ITEM_DATA_LOAD_RESULT, including for
     -- cached items. Consume that evidence without requesting the item again.
     local changed, observed = self:CheckItemStats(itemId, nil, true)
-    if not changed then return end
+    if not changed then
+        local highlights = BigBiSList.AcquisitionHighlights
+        if highlights and highlights.ResumeOwnedAdvice then highlights:ResumeOwnedAdvice(itemId) end
+        return
+    end
     self:PublishItemStatChanges(itemId, changed, "gear-stats", observed)
     if BigBiSList.ScheduleItemTooltipRefresh then BigBiSList:ScheduleItemTooltipRefresh(itemId) end
     if BigBiSList.AcquisitionHighlights then BigBiSList.AcquisitionHighlights:InvalidateStorage(itemId, true) end
@@ -5639,7 +5726,23 @@ function UI:GetLevelingGearView(data, mode, nativeRequirement, referenceOnly, in
     return view, summary, record, placement
 end
 
-function UI:QueueGearAdvisory(data, mode, swap, expanded, isCurrent, onReady)
+-- Store text and style only. Group offsets are relative to the purpose section.
+local function appendPurposeLines(tooltip, lines)
+    local offset = #tooltip.lines
+    for _, line in ipairs(lines) do
+        tooltip:AddLine(unpack(line.values))
+        if line.style then
+            local style = line.style
+            if style.group then
+                style = {kind = style.kind, indent = style.indent, group = offset + style.group,
+                    color = style.color, purpose = style.purpose}
+            end
+            tooltip:StyleLast(style)
+        end
+    end
+end
+
+function UI:QueueGearAdvisory(data, mode, swap, expanded, isCurrent, onReady, tooltipView, background, preparedKey)
     local rating = BigBiSList.ForeverGearRating
     local compared = swap and (swap.forecast or swap)
     local trace = compared and compared.comparisonTrace
@@ -5648,11 +5751,14 @@ function UI:QueueGearAdvisory(data, mode, swap, expanded, isCurrent, onReady)
     if not rating:CanCompareAdvisory(trace.context) and not (player.level == 60 and trace.context.purpose) then return end
     local revision = BigBiSList.ForeverScoring.revision
     local inventory = self.domainVersions and self.domainVersions.ownership
+    local matchesPlayer = BigBiSList.AcquisitionHighlights and BigBiSList.AcquisitionHighlights.SamePlayerContext
+    local function samePlayer(other) return player == other or matchesPlayer and matchesPlayer(player, other) end
     local cached = data.gearAdvisory
-    if not cached or cached.swap ~= swap or cached.mode ~= mode or cached.player ~= player
+    if not cached or cached.swap ~= swap or cached.mode ~= mode or not samePlayer(cached.player)
         or cached.revision ~= revision or cached.inventory ~= inventory then cached = nil end
+    if cached and tooltipView and cached.display then return cached.advisory, cached.display end
     local prior = cached and cached.advisory
-    local pending = not cached
+    local pending = not prior
     if expanded then
         for _, projection in ipairs(prior or {}) do pending = pending or rating:SwapExplanationPending(projection.result) end
     end
@@ -5661,23 +5767,62 @@ function UI:QueueGearAdvisory(data, mode, swap, expanded, isCurrent, onReady)
     if not owned or owned.equippedOnly then return end
     local function current()
         return isCurrent() and revision == BigBiSList.ForeverScoring.revision and not self.ownershipUpdating
-            and inventory == (self.domainVersions and self.domainVersions.ownership) and player == BigBiSList:GetTooltipPlayerContext()
+            and inventory == (self.domainVersions and self.domainVersions.ownership) and samePlayer(BigBiSList:GetTooltipPlayerContext())
     end
-    rating:QueueWork(0, function()
+    if tooltipView and cached and cached.pending and not cached.pending.finished then
+        if not background then cached.pending.priority = 0 end
+        if onReady then cached.notify = function() if isCurrent() then onReady() end end end
+        return prior
+    end
+    local request = cached or {swap = swap, mode = mode, player = player, revision = revision, inventory = inventory}
+    data.gearAdvisory = request
+    local function work(checkpoint)
+        local scope, key, inputs
+        if tooltipView and self.workspacePlan then
+            scope = rating:AdviceScope(owned, player)
+            if scope then
+                local baseline = {}
+                for slot, piece in pairs(trace.before or {}) do
+                    baseline[slot] = piece.item_link or piece.facts and piece.facts.key or piece.key
+                end
+                key = preparedKey or rating:SavedInputKey("row", mode, data.item_id, data.item_link,
+                    data.stat_rank and data.stat_rank.item and data.stat_rank.item.key,
+                    data.slotKey, trace.context.spec, trace.context.phase, trace.context.level, compared.delta,
+                    compared.roleDelta, compared.status, compared.ownership, compared.slot, trace.reference, baseline)
+                local saved = not preparedKey and rating:ReadAdvice(owned, scope, key, current, checkpoint)
+                if saved and type(saved.normal) == "table" and type(saved.expanded) == "table" then
+                    return {display = saved}
+                end
+                inputs = rating:BeginSavedInputCollection()
+                inputs.slots = {}
+                for _, piece in pairs(trace.after or {}) do
+                    local item = piece.facts
+                    if item and item.slot then inputs.slots[item.slot] = true end
+                    if item and item.nativeFacts and item.statLink then rating:TrackSavedNative({}, item.statLink, item.nativeFacts) end
+                end
+                for _, item in pairs(rating.catalog.observed or {}) do
+                    if inputs.slots[item.slot] and item.statLink and item.nativeFacts then
+                        rating:TrackSavedNative({}, item.statLink, item.nativeFacts)
+                    end
+                end
+            end
+        end
         local advisory = prior
         if not advisory then
             local context = rating:GetContext(player.class, trace.context.spec, player.phase, player.level, owned)
             if context and rating:CanCompareAdvisory(context) then
                 local piece = compared.definition and trace.after and trace.after[compared.definition.key]
                 local facts = piece and piece.facts
-                local item = facts and facts.id == data.item_id and facts or data.stat_rank and data.stat_rank.item
-                local link = data.item_link or item and (item.variant_link or not item.roll_group and "item:" .. item.id)
+                local action = mode == "gear" and data.gearAction == swap and piece
+                local item = facts and (action or facts.id == data.item_id) and facts or data.stat_rank and data.stat_rank.item
+                local link = action and piece.item_link or data.item_link
+                    or item and (item.variant_link or not item.roll_group and "item:" .. item.id)
                 local candidate = item and link and {facts = item, item_link = link, key = item.key, entry = {item_id = item.id}}
-                local held = mode == "gear" and context.equipmentFacts[data.slotKey]
-                if held and not rating:SameExactItemLink(data.item_id, link, held.item_link) then held = nil end
+                local held = action or mode == "gear" and context.equipmentFacts[data.slotKey]
+                if held and not rating:SameExactItemLink(item and item.id, link, held.item_link) then held = nil end
                 local worn = mode == "comparison" and trace.reference == "equipped"
                 advisory = rating:GetAdvisoryComparisons(context, candidate, {
-                    live = true, ownedCopy = held, extraCopy = not compared.ownership,
+                    live = true, ownedCopy = held, extraCopy = not action and not compared.ownership,
                     worn = worn, wornGear = worn and trace.before, slot = compared.slot,
                     physical = worn and compared.definition and compared.definition.key,
                 })
@@ -5686,12 +5831,29 @@ function UI:QueueGearAdvisory(data, mode, swap, expanded, isCurrent, onReady)
         if expanded then
             for _, projection in ipairs(advisory or {}) do rating:GetSwapExplanation(projection.result) end
         end
-        return advisory or {}
-    end, current, function(advisory)
+        local result = {advisory = advisory or {}}
+        if inputs then
+            rating:GetSwapExplanation(swap)
+            local widgets = BigBiSList.Widgets
+            local normal, details = widgets:TooltipPresentation(), widgets:TooltipPresentation()
+            widgets:AddPurposeRows(normal, swap, tooltipView, false, mode == "comparison", advisory)
+            widgets:AddPurposeRows(details, swap, tooltipView, true, mode == "comparison", advisory)
+            result.display = {normal = normal.lines, expanded = details.lines}
+            if not next(trace.context.pending or {}) then
+                rating:SaveAdvice(owned, scope, key, result.display, inputs, current, checkpoint)
+            end
+        end
+        return result
+    end
+    request.pending = rating:QueueWork(background and 2 or 0, work, current, function(result)
         if not current() then return end
-        data.gearAdvisory = {swap = swap, mode = mode, player = player, revision = revision, inventory = inventory, advisory = advisory}
-        if #advisory > 0 then onReady() end
+        request.advisory, request.display, request.pending = result.advisory, result.display or request.display, nil
+        if result.display or #(result.advisory or {}) > 0 then
+            if onReady then onReady() end
+            if request.notify then request.notify(); request.notify = nil end
+        end
     end)
+    if background then request.pending.adviceBackground = true end
     return prior
 end
 
@@ -5700,7 +5862,9 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, backg
     if nativeRequirement and nativeState and nativeState.stats and data and nativeState.itemId == data.item_id then return true end
     local item = BigBiSList.ForeverGearRating and BigBiSList.ForeverGearRating:GetRowItem(data)
     local native = nativeRequirement and item and BigBiSList:TooltipHasLevelRequirement(tooltip, item.level)
-    local view = self:GetLevelingGearView(data, mode, native)
+    local reference = mode == "phase" and data and data.referenceTooltip
+    if reference and not reference.current() then reference = nil end
+    local view = reference and (reference.view or {}) or self:GetLevelingGearView(data, mode, native)
     if not view then return end
     local widgets, rating = BigBiSList.Widgets, BigBiSList.ForeverGearRating
     local settings = BigBiSList:GetAccountDB().profile.tooltips
@@ -5729,13 +5893,19 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, backg
     tooltip:AddLine("Big BiS List", 1, .82, .28, false)
     widgets:AddTooltipSpec(tooltip, self:GetSelection().class, self:GetSelection().spec)
     if view.updating then tooltip:AddLine("Updating", 0.83, 0.85, 0.88, false); publish(); return true end
-    if mode == "comparison" and view.swap and view.swap.status == "equipped" then
+    if reference and reference.display then
+        appendPurposeLines(tooltip, expanded and reference.display.expanded or reference.display.normal)
+    elseif reference and not reference.view then
+        if reference.job then reference.job.priority = 0 end
+        reference.notify = function() if current() then widgets:RefreshTooltipSection(nativeTooltip, true) end end
+    elseif mode == "comparison" and view.swap and view.swap.status == "equipped" then
         tooltip:AddLine("Selected comparison", 0.83, 0.85, 0.88, false)
     else
-        local advisory = self:QueueGearAdvisory(data, mode, view.swap, expanded, current, function()
-            widgets:RefreshTooltipSection(nativeTooltip)
-        end)
-        widgets:AddPurposeRows(tooltip, view.swap, view, expanded, mode == "comparison", advisory)
+        local advisory, display = self:QueueGearAdvisory(data, mode, view.swap, expanded, current, function()
+            widgets:RefreshTooltipSection(nativeTooltip, true)
+        end, view)
+        if display then appendPurposeLines(tooltip, expanded and display.expanded or display.normal)
+        else widgets:AddPurposeRows(tooltip, view.swap, view, expanded, mode == "comparison", advisory) end
     end
     if expanded then
         if rating:SwapExplanationPending(view.swap) then
@@ -5867,6 +6037,15 @@ function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainI
         gearView = self:GetLevelingGearView(data, mode, nil, deferPersonal)
     end
     row.gearAdvice = gearView and gearView.today and gearView or nil
+    if self.workspacePlan and mode == "phase" then
+        local generation = row.bindToken
+        self:PrepareRowTooltip(data, mode, function() return row.bindToken == generation and row.boundData == data end, nil, self.currentWorkspaceTarget)
+    elseif self.workspacePlan and gearView and gearView.swap then
+        local generation = row.bindToken
+        self:QueueGearAdvisory(data, mode, gearView.swap, true, function()
+            return row.bindToken == generation and row.boundData == data
+        end, nil, gearView)
+    end
     local slot = (mode == "phase" and (self:GetViewState().groupBy or "slot") == "slot") and "" or self:GetRowSlotDisplay(data)
     if mode == "leveling" and data.guide_note then slot = slot .. " · " .. data.guide_note end
     if gearView and gearView.today then
@@ -5988,7 +6167,11 @@ function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainI
                 and self.frame and self.frame:IsShown() and row:IsShown()
         end
         rating:QueueWork(0, function() return self:GetLevelingGearView(data, mode) end, current, function(view)
-            if not view or not view.today or not current() then return end
+            if not view or not current() then return end
+            if self.workspacePlan and self:IsWindowRequested() and view.swap then
+                self:QueueGearAdvisory(data, mode, view.swap, true, current, nil, view)
+            end
+            if not view.today then return end
             row.gearAdvice = view
             local text = self:GearRowText(view, data, nameWidth)
             row.subText:SetTextColor(widgets:RecommendationColor(view, view.swap))
@@ -7656,6 +7839,73 @@ function UI:GetNextUpgradeActions(rows, target)
     return actions
 end
 
+function UI:PrepareRowTooltip(data, mode, current, background, target)
+    if not self.workspacePlan or not data or not data.item_id then return end
+    if mode ~= "phase" then
+        local swap = mode == "gear" and (data.gearAction or data.gearSwap) or data.planner_swap
+        if swap then self:QueueGearAdvisory(data, mode, swap, true, current, nil, {swap = swap}, background) end
+        return
+    end
+    -- By Slot rows carry a reference rank. Only prepare personal advice for the visible viewport.
+    local rating = BigBiSList.ForeverGearRating
+    local player = BigBiSList:GetTooltipPlayerContext()
+    local owned = target and target.owned or self.currentOwned
+    local selection = target and target.selection or self:GetSelection()
+    if not owned or not player or player.class ~= selection.class then return end
+    local prior = data.referenceTooltip
+    if prior and prior.spec == selection.spec and prior.current() then
+        if prior.job and not background then prior.job.priority = 0 end
+        return prior
+    end
+    local revision = BigBiSList.ForeverScoring.revision
+    local state = {spec = selection.spec}
+    local rowCurrent = target and target.current or current
+    data.referenceTooltip = state
+    state.current = function()
+        return rowCurrent() and self.currentOwned == owned and not self.ownershipUpdating and data.referenceTooltip == state
+            and revision == BigBiSList.ForeverScoring.revision
+    end
+    state.job = rating:QueueWork(background and 2 or 0, function(step)
+        local scope = rating:AdviceScope(owned, player)
+        local key = rating:SavedInputKey("reference row", selection.class, selection.spec, selection.phase,
+            data.item_id, data.item_link, data.variant_id or data.stat_rank and data.stat_rank.item and data.stat_rank.item.key
+                or tostring(data.item_id))
+        local saved = rating:ReadAdvice(owned, scope, key, state.current, step)
+        if saved and saved.normal and saved.expanded then state.display = saved; return end
+        local inputs = rating:BeginSavedInputCollection()
+        local pending = {}
+        state.view = self:GetLevelingGearView(data, mode, nil, nil, nil, target, pending)
+        if not state.current() then return end
+        local swap = state.view and state.view.swap
+        local compared = swap and (swap.forecast or swap)
+        local trace = compared and compared.comparisonTrace
+        if trace and (rating:CanCompareAdvisory(trace.context) or player.level == 60 and trace.context.purpose) then
+            self:QueueGearAdvisory(data, mode, swap, true, state.current, function()
+                state.display = data.gearAdvisory and data.gearAdvisory.display
+                if state.notify then state.notify() end
+            end, state.view, background, key)
+        elseif state.view and not state.view.updating and not next(pending) and not (compared and compared.status == "loading") then
+            local widgets = BigBiSList.Widgets
+            local normal, details = widgets:TooltipPresentation(), widgets:TooltipPresentation()
+            if swap then rating:GetSwapExplanation(swap) end
+            widgets:AddPurposeRows(normal, swap, state.view, false)
+            widgets:AddPurposeRows(details, swap, state.view, true)
+            state.display = {normal = normal.lines, expanded = details.lines}
+            inputs.slots = data.slot and {[data.slot] = true} or {}
+            for _, item in pairs(rating.catalog.observed or {}) do
+                if inputs.slots[item.slot] and item.nativeFacts and item.statLink then
+                    rating:TrackSavedNative({}, item.statLink, item.nativeFacts)
+                end
+            end
+            rating:SaveAdvice(owned, scope, key, state.display, inputs, state.current, step)
+        end
+    end, state.current, function()
+        if state.notify then state.notify() end
+    end, false, function() state.job = nil end)
+    if background then state.job.adviceBackground = true end
+    return state
+end
+
 function UI:CreateNextUpgradeCard(parent, yOffset, action, row, height)
     local widgets = BigBiSList.Widgets
     if not row then
@@ -7687,6 +7937,9 @@ function UI:CreateNextUpgradeCard(parent, yOffset, action, row, height)
     local textWidth = math.max(1, width - 64)
     row.nameText:SetWidth(textWidth)
     self:SetItemButton(row.iconButton, data.item_id, row.nameText, data.name, data.item and data.item.quality, data, "planner")
+    self:PrepareRowTooltip(data, "planner", function()
+        return row.boundData == data and row.iconButton.detailData == data and row:IsShown()
+    end)
     widgets:SetCellText(row.nameText, row.nameText.fullText or data.name, 1, 14, textWidth)
     local reason = action.reason and (data.slot .. " · " .. action.reason) or data.slot
     widgets:SetCellText(row.reasonText, reason, 1, 13, textWidth)
@@ -8651,6 +8904,7 @@ function UI:RenderGearTab()
                 BigBiSList.Widgets:SetEquippedBiS(button, data.equipped_bis)
                 if data.item_id then
                     self:SetItemButton(button.iconButton, data.item_id, button.itemName, data.name, data.item and data.item.quality, data, "gear")
+                    self:PrepareRowTooltip(data, "gear", function() return button.gearData == data end)
                     appearance[#appearance + 1] = data.slotKey .. "/" .. (data.item_link or data.item_id)
                 else
                     self:ResetEntityButton(button.iconButton, button.itemName, data.slot)
@@ -11786,6 +12040,7 @@ end
 function UI:PrepareRememberedWorkspace()
     self.workspaceRequested = true
     if self.workspacePlan then return true end
+    self.workspaceStartedAt = self.workspaceStartedAt or GetTime()
     self:ValidateSelection()
     local selection = self:GetSelection()
     local mode = self:IsLevelingMode() and "leveling" or "endgame"
@@ -11816,6 +12071,8 @@ function UI:ScheduleWorkspacePreparation()
         local owned = self:GetOwnedSnapshot()
         if not self:CanPublishOwned(owned) then return end
         if self.questLogSignature == nil and self.QuestStateChanged then self:QuestStateChanged() end
+        -- Resolve exact owned facts before a saved page starts validating the same snapshot.
+        service:ResolveOwnedInventory(owned)
         for _, location in ipairs(self.workspacePlan) do
             checkpoint()
             local target = self:GetWorkspaceTarget(location[1], location[2])
@@ -11828,6 +12085,8 @@ function UI:ScheduleWorkspacePreparation()
                 break
             end
         end
+        local highlights = BigBiSList.AcquisitionHighlights
+        if highlights and highlights.WarmOwnedAdvice then highlights:WarmOwnedAdvice(owned) end
         if not self.frame then self:CreateMainFrame(true, true) end
     end, function() return self.workspacePlan ~= nil end, nil, false, function(job)
         self.workspacePreparation = nil
@@ -12101,17 +12360,21 @@ function UI:OwnedLocationsMatch(owned, all)
     if all or dirty.equipment then
         for _, definition in ipairs(BigBiSList:GetEquipmentSlotDefinitions()) do
             local slot = getInventorySlotInfo(definition)
-            local readable, id
-            if GetInventoryItemID and slot then
-                local ok, value = pcall(GetInventoryItemID, "player", slot)
-                readable = ok and BigBiSList.IsReadableValue(value)
-                if readable and type(value) == "number" and value > 0 then id = value end
+            if all or dirty.equipment == true or dirty.equipment[slot] then
+                local readable, id
+                if GetInventoryItemID and slot then
+                    local ok, value = pcall(GetInventoryItemID, "player", slot)
+                    readable = ok and BigBiSList.IsReadableValue(value)
+                    if readable and type(value) == "number" and value > 0 then id = value end
+                end
+                local link = (id or not readable) and slot and getInventoryItemLinkSafe(slot) or nil
+                if not readable and link then id = tonumber(link:match("item:(%d+)")) end
+                local location = "equipment:" .. (slot or definition.key)
+                local prior = owned.equippedSlots and owned.equippedSlots[definition.key]
+                if prior and prior.guid and ownedItemGUID(nil, slot) ~= prior.guid then return false end
+                if owned.locationKeys[location] ~= tostring(id or "") .. "/" .. tostring(link or "")
+                    or owned.locationReadability and owned.locationReadability[location] ~= not not (readable or id) then return false end
             end
-            local link = (id or not readable) and slot and getInventoryItemLinkSafe(slot) or nil
-            if not readable and link then id = tonumber(link:match("item:(%d+)")) end
-            local location = "equipment:" .. (slot or definition.key)
-            if owned.locationKeys[location] ~= tostring(id or "") .. "/" .. tostring(link or "")
-                or owned.locationReadability and owned.locationReadability[location] ~= not not (readable or id) then return false end
         end
     end
     if all or dirty.bags then
@@ -12120,9 +12383,12 @@ function UI:OwnedLocationsMatch(owned, all)
             if owned.locationKeys["bag:" .. bag] ~= count or owned.locationReadability
                 and owned.locationReadability["bag:" .. bag] ~= not not readable then return false end
             if all or dirty.bags == true or dirty.bags[bag] then
+                local contents = owned.carriedSlots and owned.carriedSlots[bag]
+                local readSlot = containerSlotReader(bag, contents)
                 for slot = 1, count do
-                    local id, slotReadable = getContainerItemIDSafe(bag, slot)
-                    local link = getContainerItemLinkSafe(bag, slot)
+                    local prior = contents and contents[slot]
+                    local id, slotReadable, link = readSlot(slot)
+                    if prior and prior.guid and ownedItemGUID(bag, slot) ~= prior.guid then return false end
                     id = id or link and tonumber(link:match("item:(%d+)"))
                     if owned.locationKeys[bag .. ":" .. slot] ~= tostring(id or "") .. "/" .. tostring(link or "")
                         or owned.locationReadability and owned.locationReadability[bag .. ":" .. slot] ~= not not (slotReadable or id) then return false end
@@ -12135,7 +12401,20 @@ end
 
 function UI:CanPublishOwned(owned)
     if not owned then return true end
-    if owned == self.currentOwned and self:OwnedLocationsMatch(owned, true) then return true end
+    local service = BigBiSList.ForeverGearRating
+    local job = service and service.work
+    local frame = job and GetTime and GetTime()
+    local revision, bank = self.ownershipCheckRevision, BigBiSList:GetCharacterDB().bankCache
+    if owned == self.currentOwned then
+        if frame and job.verifiedOwned == owned and job.verifiedFrame == frame
+            and job.verifiedRevision == revision and job.verifiedBank == bank then return true end
+        if self:OwnedLocationsMatch(owned, true) then
+            if frame then
+                job.verifiedOwned, job.verifiedFrame, job.verifiedRevision, job.verifiedBank = owned, frame, revision, bank
+            end
+            return true
+        end
+    end
     if owned ~= self.currentOwned then
         -- The new snapshot may already match every live location. A scan can
         -- then finish without invalidating this completed but obsolete query.
@@ -12179,14 +12458,20 @@ function UI:RestoreOwnershipAdvice()
     if BigBiSList.ScheduleItemTooltipRefresh then BigBiSList:ScheduleItemTooltipRefresh() end
 end
 
-function UI:QueueOwnershipCheck(reason)
+function UI:QueueOwnershipCheck(reason, slot)
     local rating = BigBiSList.ForeverGearRating
     if not rating or not (C_Timer and C_Timer.After) then
         BigBiSList:RefreshUI("ownership", reason)
         return
     end
     self.ownershipDirty = self.ownershipDirty or {}
-    if reason == "PLAYER_EQUIPMENT_CHANGED" then self.ownershipDirty.equipment = true
+    if reason == "PLAYER_EQUIPMENT_CHANGED" then
+        local equipment = self.ownershipDirty.equipment
+        if equipment ~= true and type(slot) == "number" then
+            equipment = equipment or {}
+            equipment[slot] = true
+            self.ownershipDirty.equipment = equipment
+        else self.ownershipDirty.equipment = true end
     elseif reason == "BAG_UPDATE_DELAYED" then self.ownershipDirty.bags = self.ownershipDirty.bags or true
     else self.ownershipDirty.equipment, self.ownershipDirty.bags = true, true end
     self.ownershipCheckRevision = (self.ownershipCheckRevision or 0) + 1
@@ -12197,37 +12482,45 @@ function UI:QueueOwnershipCheck(reason)
     local started
     self.ownershipCheck = rating:QueueWork(self:IsWindowRequested() and 0 or 1, function()
         started = self.ownershipCheckRevision
-        if not self.pendingPersonalBankScan and self.currentOwned and self:OwnedLocationsMatch(self.currentOwned) then return end
         if self.pendingPersonalBankScan and self.personalBankOpen then
             self.pendingPersonalBankScan = nil
             self:ScanBankItems()
         end
         if self.currentOwned and self:OwnedLocationsMatch(self.currentOwned) then return end
         if self.currentOwned then self:MarkOwnershipUpdating() end
-        local owned, previous = self:BuildOwnedItems(false, progress), self.currentOwned
+        local previous = self.currentOwned
+        local owned = self:BuildOwnedItems(false, progress, previous, self.ownershipDirty)
         -- Confirm facts, not silence. Continuous identical events must not
         -- discard a complete snapshot or prevent publication.
         while started ~= self.ownershipCheckRevision do
             started = self.ownershipCheckRevision
-            local confirmed = self:BuildOwnedItems(false, progress)
+            local confirmed = self:BuildOwnedItems(false, progress, owned, self.ownershipDirty)
             local unchanged = ownershipKey(rating, owned) == ownershipKey(rating, confirmed)
             owned = confirmed
             if unchanged then break end
         end
-        if previous and ownershipKey(rating, previous) == ownershipKey(rating, owned) then return end
+        if previous and ownershipKey(rating, previous) == ownershipKey(rating, owned) then
+            return {owned = owned, sameFacts = true, previous = previous}
+        end
         local retry = previous and self.GetGuideStorageChanges and self:GetGuideStorageChanges(previous, owned)
         local gearChanged = not previous or rating:GetGearSnapshotKey(previous) ~= rating:GetGearSnapshotKey(owned)
             or previous.inventoryIncomplete ~= owned.inventoryIncomplete
         return {owned = owned, retry = retry, gearChanged = gearChanged}
     end, function() return true end, function(result)
         self.ownershipCheck = nil
-        if result and not self:OwnedLocationsMatch(result.owned, true) then
+        if result and (result.sameFacts and self.currentOwned ~= result.previous or not self:OwnedLocationsMatch(result.owned, true)) then
             self:QueueOwnershipCheck("publication")
             return
         end
         local updating = self.ownershipUpdating
         self.ownershipUpdating = nil
         self.ownershipDirty = nil
+        if result and result.sameFacts then
+            self.currentOwned.locationKeys = result.owned.locationKeys
+            self.currentOwned.locationReadability = result.owned.locationReadability
+            self.currentOwned.carriedSlots = result.owned.carriedSlots
+            result = nil
+        end
         if updating and (not result or not result.gearChanged) then self:RestoreOwnershipAdvice() end
         if not result then
             if updating then self:ScheduleRefresh(nil, "inventory confirmed") end
@@ -12312,6 +12605,7 @@ function BigBiSList:InitUIEvents()
     self.UI.defenseSignature = self.UI:GetDefenseSignature()
     local function onEvent(_, event, interaction, success)
         if event == "BAG_UPDATE" then
+            self.UI.ownershipCheckRevision = (self.UI.ownershipCheckRevision or 0) + 1
             self.UI.ownershipDirty = self.UI.ownershipDirty or {}
             local dirty = self.UI.ownershipDirty
             if dirty.bags ~= true then
@@ -12387,7 +12681,7 @@ function BigBiSList:InitUIEvents()
             if self.isForever and self.UI:HasIndexedGear() and not self.UI:GuideAccessChanged(event) then return end
             self:RefreshUI("access", event)
         elseif self.isForever and self.UI.HasIndexedGear and self.UI:HasIndexedGear() then
-            self.UI:QueueOwnershipCheck(event)
+            self.UI:QueueOwnershipCheck(event, interaction)
             return
         else
             self:RefreshUI("ownership", event)

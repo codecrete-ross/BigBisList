@@ -49,6 +49,24 @@ class ForeverPreparationTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
         return result.stdout
 
+    def test_personal_solo_at_sixty_preserves_guide_and_tank_limits(self):
+        self.lua_run(r'''
+level = 60
+H.usePaladinReferenceTalents("Protection")
+local owned = ui:GetOwnedSnapshot()
+local context = assert(rating:GetContext("Paladin", "Protection", "PR", 60, owned))
+local item = assert(rating:GetTooltipItem(12021, "item:12021"))
+local projections = assert(rating:GetAdvisoryComparisons(context, item, {live=true, extraCopy=true}))
+local solo = assert(projections[1])
+assert(solo.id == "solo" and solo.result.delta and solo.result.delta > 0,
+    "Level-60 Solo advice rejected eligible Plate boots")
+local guide = assert(rating:GetGuideContext("Paladin", "Protection", "LEVELING", 60, "Human", "Alliance"))
+assert(not rating:GetReferenceCandidate(guide, item.facts, "Feet"), "Leveling Guide extended beyond 59")
+local personal = assert(rating:GetAdvisoryContexts(context, true, nil, false).solo)
+local mail = {id=1, key="1", slot="Feet", level=1, armor_type="Mail", stats={armor=200}, effects={}}
+assert(not rating:GetReferenceCandidate(personal, mail, "Feet"), "Solo bypassed tank armor policy")
+''')
+
     def test_single_line_advice_fits_actual_font_height(self):
         self.lua_run(r'''
 local label = CreateFrame('Frame', nil, UIParent):CreateFontString(nil, 'OVERLAY', 'GameFontNormalSmall')
@@ -597,6 +615,20 @@ rating.GetGuideTargetPage, rating.GetGuideTargetVerdict, addon.ForeverScoring.Sc
 ui:Open(); H.settle()
 assert(ui.renderModel.targetQuery.validatedRestore and not callback and not rating.workScheduled)
 ''')
+        self.lua_run(native + "\naddon:GetCharacterDB().guideComparisons = " + repaired + r'''
+nativeState='loading'
+ui:Open(); H.settle()
+local query=assert(ui.renderModel.targetQuery)
+assert(query.validatedRestore and callback)
+local head,feet=query.slots.Head,query.slots.Feet
+local revision=addon.ForeverScoring.revision
+nativeState='changed'
+callback()
+H.fireEvent('ITEM_DATA_LOAD_RESULT',bootsId,true)
+H.settle()
+assert(query.slots.Head==head and query.slots.Feet==feet and addon.ForeverScoring.revision==revision,
+    'A callback confirming the borrowed exact facts repeated slot repair')
+''')
 
     def test_exact_weapon_fact_rechecks_linked_slots_only(self):
         self.lua_run(QUEST_GUIDE + r'''
@@ -1013,6 +1045,81 @@ assert(not char.guideComparisons.views['view-1'])
 assert(char.wishlist['9479'] and char.bankCache==bank)
 ''')
 
+    def test_targeted_rebuild_reuses_unchanged_physical_locations(self):
+        self.lua_run(r'''
+local bagIds = {[0]=7719, [1]=9479}
+local reads = {}
+C_Container = {
+    GetContainerNumSlots=function(bag) return bagIds[bag] and 1 or 0 end,
+    GetContainerItemInfo=function(bag, slot)
+        reads[bag]=(reads[bag] or 0)+1
+        return {itemID=bagIds[bag],hyperlink='item:'..bagIds[bag]}
+    end,
+}
+local previous = ui:BuildOwnedItems()
+reads = {}
+bagIds[0]=12021
+local changed = ui:BuildOwnedItems(false, nil, previous, {bags={[0]=true}})
+assert(reads[0]==1 and not reads[1], 'A targeted rebuild reread the unrelated bag')
+assert(changed.carriedSlots[0][1].item_id==12021 and changed.carriedSlots[1][1].item_id==9479)
+assert(previous.carriedSlots[0][1].item_id==7719, 'Partial rebuild overwrote its verified base')
+assert(ui:OwnedLocationsMatch(changed,true))
+bagIds[1]=18313
+assert(not ui:OwnedLocationsMatch(changed,true), 'Full publication check accepted a concurrent unrelated change')
+reads = {}
+ui:BuildOwnedItems(false, nil, previous, {bags=true})
+assert(reads[0]==1 and reads[1]==1, 'Ambiguous events require complete observations')
+local combined, split = 0, 0
+C_Container.GetContainerNumSlots=function(bag) return bag==0 and 8 or 0 end
+C_Container.GetContainerItemInfo=function() combined=combined+1 end
+C_Container.GetContainerItemID=function() split=split+1 end
+C_Container.GetContainerItemLink=function() split=split+1 end
+ui:BuildOwnedItems()
+assert(combined==1 and split==16, 'A sparse bag kept probing the same ambiguous combined API')
+''')
+
+    def test_saved_tooltip_lines_preserve_method_arguments_and_style(self):
+        self.lua_run(r'''
+local owned, scope = ui:GetOwnedSnapshot(), 'advice/lines'
+local inputs = {progression=ui:GetProgressionCacheKey(), quests={}, recipes={}, standings={}, native={}, observed={}}
+local function current() return true end
+local line = {method='AddDoubleLine', values={'Left', 'Right', 1, .75, .5, 0, .25, 1, false},
+    style={kind='purpose', indent=12, group=1, purpose='Solo', color={.1,.2,.3}}}
+rating:SaveAdvice(owned, scope, 'roundtrip', {normal={line}}, inputs, current)
+line.values[1], line.style.purpose = 'changed', 'changed'
+local first = assert(rating:ReadAdvice(owned, scope, 'roundtrip', current)).normal[1]
+assert(first.method=='AddDoubleLine' and #first.values==9 and first.values[1]=='Left' and first.values[2]=='Right')
+assert(first.values[8]==1 and first.values[9]==false and first.style.purpose=='Solo' and first.style.color[2]==.2)
+first.values[1]='later draw'
+assert(rating:ReadAdvice(owned, scope, 'roundtrip', current).normal[1].values[1]=='Left')
+''')
+
+    def test_saved_advice_is_atomic_and_cannot_evict_workspace_pages(self):
+        self.lua_run(r'''
+local owned, scope = ui:GetOwnedSnapshot(), 'advice/test'
+local inputs = {progression=ui:GetProgressionCacheKey(), quests={}, recipes={}, standings={}, native={}, observed={}}
+local function current() return true end
+rating:SavePreparedPage(owned,'workspace',{rows={{item_id=10,name='row',gearAdvisory={player={invalid=function() end}}}}},inputs,current)
+local page=assert(rating:GetSavedPreparedPage(owned,'workspace'))
+assert(page.rows[1].gearAdvisory==nil)
+rating:SaveAdvice(owned,scope,'same',{mark=false},inputs,current)
+local active=true
+local job=coroutine.create(function()
+    rating:SaveAdvice(owned,scope,'same',{mark=true},inputs,function() return active end,coroutine.yield)
+end)
+assert(coroutine.resume(job) and coroutine.status(job)=='suspended')
+active=false
+while coroutine.status(job)~='dead' do assert(coroutine.resume(job)) end
+assert(rating:ReadAdvice(owned,scope,'same',current).mark==false)
+local payload=string.rep('a',600000)
+for i=1,9 do rating:SaveAdvice(owned,scope,'entry'..i,{tooltip=payload},inputs,current) end
+assert(not rating:ReadAdvice(owned,scope,'entry1',current))
+assert(rating:ReadAdvice(owned,scope,'entry9',current).tooltip==payload)
+assert(rating:GetSavedPreparedPage(owned,'workspace').rows[1].name=='row')
+local cache=rating.savedResults
+assert(cache.root.bytes-cache.viewBytes <= 4*1024*1024 and cache.viewBytes <= 12*1024*1024)
+''')
+
     def test_fresh_process_restores_each_remembered_view(self):
         build = ADDON_DIR / "build"
         build.mkdir(exist_ok=True)
@@ -1020,7 +1127,7 @@ assert(char.wishlist['9479'] and char.bankCache==bank)
             def replay(view, source, target, variant="default", mode="seed", fps=60):
                 result = subprocess.run(
                     [self.lua, "tests/replay_forever_preparation.lua", str(fps), view,
-                     str(source), str(target), "-", "100", "71139", "-", variant, mode],
+                     str(source), str(target), "-", "300", "71139", "-", variant, mode],
                     cwd=ADDON_DIR, capture_output=True, encoding="utf-8", timeout=150,
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

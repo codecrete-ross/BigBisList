@@ -475,7 +475,11 @@ for i=1,900 do
 end
 assert(first and first <= 3)
 local key, token = picked.boundData.stat_identity, picked.bindToken
-function rating:GetOwnedOpportunity() return {delta=-2, replacements={}} end
+local opportunity = rating.GetOwnedOpportunity
+function rating:GetOwnedOpportunity(context, item, ...)
+    if item.slot == "Head" then return {slot="Head", delta=-2, replacements={}} end
+    return opportunity(self, context, item, ...)
+end
 local bank = addon:GetCharacterDB().bankCache
 bank.scanned, bank.links, bank.locations = true, {"item:9479"}, {"20:1"}
 H.fireEvent("BAG_UPDATE_DELAYED"); H.settle()
@@ -1505,7 +1509,7 @@ end
 reload()
 local compute, calls = rating.GetLiveLevelingSwap, 0
 function rating:GetLiveLevelingSwap(...)
-    calls = calls + 1
+    if select(6, ...) then calls = calls + 1 end
     return compute(self, ...)
 end
 ui:PrepareRememberedWorkspace(); H.settle(); ui:Open(); H.settle()
@@ -1517,7 +1521,7 @@ reload()
 worn = 10711
 compute = rating.GetLiveLevelingSwap
 function rating:GetLiveLevelingSwap(...)
-    calls = calls + 1
+    if select(6, ...) then calls = calls + 1 end
     return compute(self, ...)
 end
 ui:PrepareRememberedWorkspace(); H.settle(); ui:Open(); H.settle()

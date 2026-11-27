@@ -311,6 +311,8 @@ local function samePlayerContext(first, second)
     return true
 end
 
+highlights.SamePlayerContext = samePlayerContext
+
 local function storageContextMatches(entry)
     local context = entry.context
     local owned = ui.currentOwned
@@ -330,7 +332,7 @@ end
 
 local function storageBindingMatches(entry, bag, slot)
     if not bag or not slot or entry.sourceId ~= bag .. ":" .. slot then return false end
-    if entry.kind == "bank" and not ui.personalBankOpen then return false end
+    if entry.kind == "bank" and (not ui.personalBankOpen or ui.pendingPersonalBankScan) then return false end
     return rating:SameExactItemLink(entry.itemId, entry.link, storageLink(bag, slot))
         and storageGUIDMatches(entry.guid, entry.guid and ui:GetStorageItemGUID(bag, slot))
 end
@@ -349,6 +351,7 @@ local function watchStoragePanel(panel, kind)
                 end
             end
         end
+        if validPanel and highlights.BindWarmStorage then highlights:BindWarmStorage(panel, kind) end
         highlights:ScheduleRefresh()
     end
     panel:HookScript("OnShow", refreshBindings)
@@ -520,6 +523,12 @@ local function awaitComparison(batch, comparison)
     for itemId in pairs(comparison and comparison.pending or {}) do batch.pending[itemId] = true end
 end
 
+-- Inventory reconciliation may rebuild equivalent context tables within one verified scope.
+local function questHintContext(context)
+    return table.concat({context.class, context.spec, context.phase, tostring(context.level),
+        context.activeBuild and "build" or "reference"}, "/")
+end
+
 local function assess(batch, entry, evaluation)
     local candidate, exact = rewardItem(batch, entry)
     if not candidate then return nil, exact end
@@ -530,6 +539,12 @@ local function assess(batch, entry, evaluation)
     local key = not quest and (spec.name .. "\031" .. entry.link)
     local cached = key and batch.swaps[key]
     if cached then return cached.assessment, cached.ready end
+    local hints = quest and batch.questHints and batch.questHints[questHintContext(context)]
+    local hintKey = entry.link .. "/" .. tostring(entry.quantity)
+    local hint = hints and hints[hintKey]
+    if hint and hint.facts == candidate.facts and not evaluation.guaranteed then
+        return {spec = spec, result = hint.result, badgeAction = hint.badgeAction, futureBiS = hint.futureBiS}, true
+    end
 
     local result = rating:CompareTooltipItem(context, candidate, false, nil, true,
         { live = true, lookahead = true, quantity = entry.quantity, quest = quest })
@@ -707,19 +722,19 @@ local function rankRewards(batch, rewards, evaluation, rows, baselineReady, deci
 end
 
 local function highestSellValue(batch, entries)
-    local best
+    local best, complete = nil, true
     for _, entry in ipairs(entries) do
         local getter = C_Item and C_Item.GetItemInfo or GetItemInfo
         local price = read(select(11, call(getter, entry.link)), "number")
-        if not price or not entry.quantity or entry.quantity < 1 then
-            local id = entry.itemId
-            if not price and id then batch.pending[id] = true end
-            return nil
+        if not price or not entry.quantity or entry.quantity < 1 or entry.quantity % 1 ~= 0 then
+            if not price and entry.itemId then batch.pending[entry.itemId] = true end
+            complete = false
+        else
+            local value = price * entry.quantity
+            if value > 0 and (not best or value > best.sellValue) then best = {entry = entry, sellValue = value} end
         end
-        local value = price * entry.quantity
-        if value > 0 and (not best or value > best.sellValue) then best = { entry = entry, sellValue = value } end
     end
-    return best
+    if complete then return best end
 end
 
 local function recordMark(mark, visualKey, immediate)
@@ -735,6 +750,11 @@ local function recordMark(mark, visualKey, immediate)
     if not previous or previous.textKey ~= textKey then highlights.tooltipDirty = true end
     mark.visualKey, mark.textKey = visualKey, textKey
     marks[row] = mark
+    local progress = entry.kind == "quest" and highlights.questProgress or entry.owned and highlights.adviceProgress
+    if progress and (not previous or previous.entry.sourceId ~= entry.sourceId or previous.entry.link ~= entry.link
+        or previous.visualKey ~= visualKey) then
+        progress.badgesDrawn = (progress.badgesDrawn or 0) + 1
+    end
 end
 
 local function newStorageBadge(row)
@@ -1016,6 +1036,310 @@ local function publishStorage(entry, mark, animate)
     if mark then display(mark, animate) end
 end
 
+local readQuest, sameQuest
+local function portableMark(mark)
+    if not mark or mark.sellValue then return end
+    local result = mark.result or {}
+    return {spec = mark.spec, appearance = prepareAppearance(mark), bestChoice = mark.bestChoice,
+        result = {bis = result.bis, delta = result.delta, status = result.status, bank = result.bank,
+            conditional = result.conditional, defenseWarning = result.defenseWarning, placement = {
+                status = result.placement and result.placement.status, rank = result.placement and result.placement.rank,
+                total = result.placement and result.placement.total}}}
+end
+
+local function warmSettings()
+    local profile = addon:GetAccountDB().profile
+    return rating:SavedInputKey(profile.tooltips, profile.gearHighlights.bags, profile.gearHighlights.bank)
+end
+
+local function adviceCurrent(warm)
+    return warm and highlights.warm == warm and ui.currentOwned == warm.owned and not ui.ownershipUpdating
+        and samePlayerContext(warm.player, addon:GetTooltipPlayerContext()) and warm.revision == addon.ForeverScoring.revision
+        and warm.quest == ui.questRevision and warm.access == ui.currentAccess
+end
+
+function highlights:GetWarmTooltip(id, link, owner, info, offer)
+    if not link or ui.ownershipUpdating then return end
+    local warm = self.warm
+    if offer and offer.kind == "quest" then
+        local request = self.questRequest
+        if request and request.owned == ui.currentOwned and samePlayerContext(request.player, addon:GetTooltipPlayerContext())
+            and request.revision == addon.ForeverScoring.revision and request.settings == warmSettings()
+            and offer.tooltip and request.bindings[offer.row] == offer and sameQuest(request, readQuest()) then
+            return offer.tooltip
+        end
+        return
+    end
+    if not adviceCurrent(warm) or warm.settings ~= warmSettings() then return end
+    local getter, args = info and read(info.getterName, "string"), info and read(info.getterArgs, "table")
+    local sourceId
+    if offer and offer.owned and getter == "GetBagItem" and args then
+        local bag, slot = read(args[1], "number"), read(args[2], "number")
+        if not bag or not slot or offer.sourceId ~= bag .. ":" .. slot then return end
+    end
+    if getter == "GetInventoryItem" and args and read(args[1], "string") == "player" then
+        local slot = read(args[2], "number")
+        if slot then sourceId = "equipment:" .. slot end
+    elseif offer and offer.owned then sourceId = offer.sourceId
+    elseif getter == "GetBagItem" and args and read(args[1], "number") and read(args[2], "number") then
+        sourceId = args[1] .. ":" .. args[2]
+    elseif owner and baganatorItems[owner] then
+        local state = baganatorItems[owner]
+        if state.active and state.details == owner.BGR then sourceId = state.bag .. ":" .. state.slot end
+    end
+    local entry = sourceId and warm.entries[sourceId]
+    if not entry then
+        if sourceId and warm.positions and warm.positions[sourceId] then
+            warm.nextSource = sourceId
+            if warm.job then warm.job.priority = 0 end
+        end
+        return
+    end
+    if not rating:SameExactItemLink(id, link, entry.link) then return end
+    if entry.kind == "bank" and (not ui.personalBankOpen or ui.pendingPersonalBankScan) then return end
+    if entry.kind == "equipment" then
+        if not rating:SameExactItemLink(id, link, call(GetInventoryItemLink, "player", entry.slot)) then return end
+    elseif not storageBindingMatches(entry, entry.bag, entry.slot) then return end
+    if entry.tooltip and not entry.firstHover and warm.progress then
+        entry.firstHover = true
+        warm.progress.firstHovers = warm.progress.firstHovers + 1
+    end
+    return entry.tooltip
+end
+
+function highlights:BindWarmStorage(panel, kind)
+    if not panel.EnumerateValidItems or not adviceCurrent(self.warm) or not shown(panel)
+        or kind == "bank" and (ui.pendingPersonalBankScan or not ui.personalBankOpen) then return end
+    local settings = addon:GetAccountDB().profile.gearHighlights
+    if settings[kind] == false then return end
+    if kind == "bank" and panel.GetActiveBankType then
+        local personal = Enum and Enum.BankType and Enum.BankType.Character
+        if not personal or read(call(panel.GetActiveBankType, panel), "number") ~= personal then return end
+    end
+    local function bind(row)
+        local bag, slot = storagePosition(row, kind)
+        local entry = bag and slot and self.warm.entries[bag .. ":" .. slot]
+        if entry and entry.kind == kind and storageBindingMatches(entry, bag, slot) then
+            local bound = exactMark(entry, nil)
+            bound.row, bound.panel = row, panel
+            publishStorage(bound, entry.mark and exactMark(entry.mark, bound), settings.animate ~= false)
+        end
+    end
+    if kind == "bank" then
+        for row in panel:EnumerateValidItems() do bind(row) end
+    else
+        for _, row in panel:EnumerateValidItems() do bind(row) end
+    end
+end
+
+local function prepareQuestHints(warm, checkpoint, batch, requestedId)
+    local guide = BigBiSListData.guide_index
+    local hints = guide and guide.quests
+    if not hints then return end
+    local pending = {}
+    warm.questHints = warm.questHints or {}
+    warm.questLoads = warm.questLoads or {}
+    local function prepare(id)
+        checkpoint()
+        for _, key in ipairs(hints[id] or {}) do
+            local itemId = tonumber(key:match("^%d+"))
+            if itemId and not rating:GetPublishedFacts(key) then pending[itemId] = true end
+        end
+        local getItem = C_TooltipInfo and C_TooltipInfo.GetQuestLogItem
+        if not getItem then return end
+        local missing = false
+        local saved = rating:HasSavedRewardSet(warm.scope, id)
+        for _, group in ipairs({"choice", "reward"}) do
+            local countFn = group == "choice" and GetNumQuestLogChoices or GetNumQuestLogRewards
+            local count = read(call(countFn, id), "number")
+            if not count then missing = true end
+            for index = 1, count or 0 do
+                checkpoint()
+                local data = read(call(getItem, group, index, id), "table")
+                local link = data and read(data.hyperlink, "string")
+                local itemId = itemIdFromLink(link)
+                if itemId and saved then
+                    local candidate, status = rating:GetTooltipItem(itemId, link)
+                    if status == "loading" or candidate and candidate.status == "loading" then pending[itemId] = true end
+                elseif itemId then
+                    -- Quantities read later from the panel must match this hint before reuse.
+                    local entry = {kind = "quest", itemId = itemId, link = link, quantity = 1}
+                    for _, evaluation in ipairs(batch.contexts) do
+                        local context = group == "choice" and rating:WithCharacterBuild(evaluation.context, true)
+                            or evaluation.context
+                        local contextKey = questHintContext(context)
+                        local choices = warm.questHints[contextKey] or {}
+                        warm.questHints[contextKey] = choices
+                        local hintKey = link .. "/1"
+                        if not choices[hintKey] then
+                            local assessment, ready = assess(batch, entry, {context = context, spec = evaluation.spec})
+                            if ready and assessment then
+                                local candidate = batch.items[link].candidate
+                                choices[hintKey] = {facts = candidate.facts, result = assessment.result,
+                                    badgeAction = assessment.badgeAction, futureBiS = assessment.futureBiS}
+                            end
+                        end
+                    end
+                else missing = true end
+            end
+        end
+        if missing and not warm.questLoads[id] and C_QuestLog and C_QuestLog.RequestLoadQuestByID then
+            warm.questLoads[id] = true
+            call(C_QuestLog.RequestLoadQuestByID, id)
+        end
+    end
+    for _, id in ipairs(ui.activeQuestIds or {}) do
+        if not requestedId or id == requestedId then prepare(id) end
+    end
+    for id in pairs(batch.pending) do pending[id] = true end
+    ui:QueueStatLoads(pending)
+end
+
+local function trackAdviceSlot(inputs, candidate)
+    if not inputs or not candidate or not candidate.facts then return end
+    local slot = candidate.facts.slot
+    if not slot then return end
+    inputs.slots = inputs.slots or {}
+    inputs.slots[slot] = true
+    if slot == "Main Hand" or slot == "Off Hand" or slot == "One Hand" or slot == "Two Hand" then
+        for _, weapon in ipairs({"Main Hand", "Off Hand", "One Hand", "Two Hand"}) do inputs.slots[weapon] = true end
+    end
+    for _, item in pairs(rating.catalog and rating.catalog.observed or {}) do
+        if inputs.slots[item.slot] and item.statLink and item.nativeFacts then rating:TrackSavedNative({}, item.statLink, item.nativeFacts) end
+    end
+end
+
+function highlights:WarmOwnedAdvice(owned)
+    if not BigBiSListData.guide_index or not ui.workspacePlan or not owned or ui.ownershipUpdating then return end
+    local player = addon:GetTooltipPlayerContext()
+    if not player or not player.spec then return end
+    local settings = warmSettings()
+    if adviceCurrent(self.warm) and self.warm.settings == settings then return end
+    local warm = {owned = owned, player = player, revision = addon.ForeverScoring.revision,
+        quest = ui.questRevision, access = ui.currentAccess, entries = {}, settings = settings}
+    warm.progress = {queued = GetTime(), verified = 0, completed = 0, unavailable = 0, firstHovers = 0}
+    self.warm, self.adviceProgress = warm, warm.progress
+    local function current() return adviceCurrent(warm) end
+    local function firstReady()
+        self.firstAdviceReadyMs = self.firstAdviceReadyMs or (GetTime() - (ui.workspaceStartedAt or warm.progress.queued)) * 1000
+        warm.progress.firstReadyMs = self.firstAdviceReadyMs
+    end
+    local function build(checkpoint)
+        warm.progress.dispatchWaitMs = (GetTime() - warm.progress.queued) * 1000
+        warm.progress.clientWaitMs, self.adviceWaitMs = self.adviceWaitMs or 0, nil
+        local scope = rating:AdviceScope(owned, player)
+        warm.scope = scope
+        local inventory = rating.snapshot == owned and rating.inventory
+        if not scope and inventory and next(inventory.pending or {}) then
+            warm.waiting = {}
+            for id in pairs(inventory.pending) do
+                local state = ui.statLoadStates and ui.statLoadStates[id]
+                if not (state and state.exhausted) then warm.waiting[id] = true end
+            end
+            if next(warm.waiting) then
+                warm.progress.waitingSince = GetTime()
+                ui:QueueStatLoads(warm.waiting)
+                return
+            end
+            warm.waiting = nil
+        end
+        local context = selectStorageContext(owned, player)
+        local batch = newBatch(player, owned)
+        prepareQuestHints(warm, checkpoint, batch)
+        local roster = {}
+        for _, definition in ipairs(addon:GetEquipmentSlotDefinitions()) do
+            local copy = owned.equippedSlots[definition.key]
+            if copy and copy.slotId and copy.item_link then
+                roster[#roster + 1] = {kind = "equipment", owned = true, equippedKey = definition.key, slot = copy.slotId,
+                    sourceId = "equipment:" .. copy.slotId, itemId = copy.item_id, link = copy.item_link, guid = copy.guid}
+            end
+        end
+        for _, copy in ipairs(owned.gearCopies or {}) do
+            checkpoint()
+            local bag, slot
+            if copy.sourceId then bag, slot = copy.sourceId:match("^(-?%d+):(%d+)$") end
+            if bag and copy.item_link and rating:IsPotentialGear(copy.item_id, copy.item_link) then
+                roster[#roster + 1] = {kind = copy.state == "bank" and "bank" or "bags", owned = true,
+                    sourceId = copy.sourceId, bag = tonumber(bag), slot = tonumber(slot), itemId = copy.item_id,
+                    link = copy.item_link, guid = copy.guid}
+            end
+        end
+        warm.progress.expected = #roster
+        ui:CountPerformance("adviceExpected", #roster)
+        warm.positions = {}
+        for index, entry in ipairs(roster) do warm.positions[entry.sourceId] = index end
+        for index = 1, #roster do
+            checkpoint()
+            local promoted = warm.nextSource and warm.positions[warm.nextSource]
+            if promoted and promoted ~= index then
+                roster[index], roster[promoted] = roster[promoted], roster[index]
+                warm.positions[roster[promoted].sourceId] = promoted
+            end
+            local entry = roster[index]
+            warm.positions[entry.sourceId], warm.nextSource = nil, nil
+            warm.job.priority = 2
+            local key = rating:SavedInputKey(entry.kind, entry.sourceId, entry.link, entry.guid)
+            local saved = rating:ReadAdvice(owned, scope, key, current, checkpoint)
+            local mark, ready, inputs
+            batch.pending = {}
+            if saved and type(saved.tooltip) == "table" then
+                entry.tooltip, entry.assessmentKey, mark, ready = saved.tooltip, saved.assessmentKey, saved.mark, true
+                entry.unavailable = saved.unavailable
+            else
+                inputs = rating:BeginSavedInputCollection()
+                trackAdviceSlot(inputs, rating:GetTooltipItem(entry.itemId, entry.link))
+                if rating.inventory then rating:TrackSavedInventory(rating.inventory) end
+                if entry.kind ~= "equipment" then
+                    mark, ready = rankStorage(batch, entry, checkpoint)
+                    if ready and current() then
+                        entry.mark, entry.context = mark, context
+                        warm.entries[entry.sourceId], storageCache[entry.sourceId] = entry, entry
+                        if mark then firstReady() end
+                    end
+                else ready = true end
+                entry.tooltip = addon:PrepareAdviceTooltip(entry, mark, nil, checkpoint, function(model)
+                    if current() then
+                        entry.tooltip, entry.context = model, context
+                        if not entry.unavailable then firstReady() end
+                        warm.entries[entry.sourceId] = entry
+                        addon:ScheduleItemTooltipRefresh(entry.itemId)
+                    end
+                end)
+            end
+            if not current() then return end
+            if ready then warm.progress.verified = warm.progress.verified + 1 end
+            entry.context = context
+            warm.entries[entry.sourceId] = entry
+            if entry.kind ~= "equipment" and ready then
+                entry.mark = mark
+                storageCache[entry.sourceId] = entry
+            end
+            if entry.tooltip and (ready or entry.unavailable) and not next(batch.pending) then
+                if entry.unavailable then warm.progress.unavailable = warm.progress.unavailable + 1
+                else warm.progress.completed = warm.progress.completed + 1 end
+                if not entry.unavailable then firstReady() end
+                ui:CountPerformance("adviceReady")
+                if inputs then
+                    rating:SaveAdvice(owned, scope, key, {tooltip = entry.tooltip, assessmentKey = entry.assessmentKey,
+                        mark = ready and portableMark(mark) or nil, unavailable = entry.unavailable}, inputs, current, checkpoint)
+                end
+            else
+                warm.progress.unavailable = warm.progress.unavailable + 1
+                ui:CountPerformance("adviceUnavailable")
+            end
+            if entry.tooltip then addon:ScheduleItemTooltipRefresh(entry.itemId) end
+            ui:QueueStatLoads(batch.pending)
+        end
+        warm.positions, warm.settled = nil, true
+    end
+    warm.job = rating:QueueWork(2, build, current, nil, false, function(job)
+        warm.progress.cpuMs = job.cpuMs
+        warm.progress.state = warm.waiting and "waiting for client" or job.state == "completed" and
+            (warm.progress.unavailable > 0 and "settled with unavailable inputs" or "complete") or job.state
+    end)
+    warm.job.adviceBackground = true
+end
+
 local function evaluateQuest(request, batch, publish, checkpoint)
     local questCounts, results = request.counts, {}
     local rewards = {choice = {}, reward = {}}
@@ -1081,7 +1405,17 @@ local function evaluateQuest(request, batch, publish, checkpoint)
                 end
             end
         end
-        if decision.ready and not decision.plausible and #rewards.choice > 1 then
+        local rosterReady = fixedReady and not batch.missingContext and #batch.contexts > 0
+            and questCounts.completeChoices and questCounts.choice == #rewards.choice
+            and questCounts.reward == #rewards.reward
+        for _, entry in ipairs(request.entries) do
+            rosterReady = rosterReady and entry.link and entry.quantity and entry.quantity >= 1
+                and entry.quantity % 1 == 0
+        end
+        -- A qualified verdict can settle without a universal Best reward or a vendor coin.
+        request.gearSettled = rosterReady and not next(batch.pending)
+        request.saleEligible = decision.ready and not decision.plausible and #rewards.choice > 1
+        if request.saleEligible then
             local sale = highestSellValue(batch, rewards.choice)
             if sale then sale.outline = not selected; results[sale.entry.row] = sale end
         end
@@ -1090,7 +1424,7 @@ local function evaluateQuest(request, batch, publish, checkpoint)
 end
 
 -- The native panel can recycle the same button objects for a different quest.
-local function readQuest(withPrices)
+readQuest = function(withPrices)
     local entries = {}
     local counts = collectQuest(entries)
     if not counts or #entries == 0 then return end
@@ -1114,7 +1448,7 @@ local function sameReward(entry, match)
         and match.link == entry.link and match.quantity == entry.quantity and match.turnIn == entry.turnIn
 end
 
-local function sameQuest(first, second)
+sameQuest = function(first, second)
     if not sameQuestPanel(first, second) then return false end
     local a, b = first.counts, second.counts
     if a.choice ~= b.choice or a.reward ~= b.reward or a.completeChoices ~= b.completeChoices
@@ -1189,11 +1523,22 @@ function highlights:ScheduleQuestRefresh(ownershipChanged, itemId)
     self.questRequest = snapshot
     if sameContext and previous.job then previous.job:Cancel() end
     snapshot.pending = {}
+    local now = GetTime()
+    local earlier = sameContext and previous.progress
+    local clientWaitMs = earlier and earlier.clientWaitMs or 0
+    if earlier and earlier.waitingSince then clientWaitMs = clientWaitMs + 1000 * (now - earlier.waitingSince) end
+    local progress = {queued = now, verified = 0, completed = 0, published = 0, clientWaitMs = clientWaitMs}
+    snapshot.progress = progress
+    if snapshot.counts.completeChoices and snapshot.counts.completeRewards and snapshot.counts.choice and snapshot.counts.reward then
+        progress.expected = snapshot.counts.choice + snapshot.counts.reward
+    end
+    self.questProgress = progress
     local function current()
         return self.questRequest == snapshot and samePlayerContext(snapshot.player, addon:GetTooltipPlayerContext())
             and snapshot.talents == (scorer and scorer.talentSignature) and snapshot.defense == ui.defenseSignature
             and addon:GetAccountDB().profile.gearHighlights.quest ~= false
     end
+    local verifiedFrame, verifiedRevision
     local function publishable(complete)
         if not current() then return false end
         local live = readQuest(complete)
@@ -1201,23 +1546,73 @@ function highlights:ScheduleQuestRefresh(ownershipChanged, itemId)
             self:ScheduleQuestRefresh()
             return false
         end
-        return snapshot.owned == ui.currentOwned and not ui.ownershipUpdating and ui:CanPublishOwned(snapshot.owned)
+        if snapshot.owned ~= ui.currentOwned or ui.ownershipUpdating then return false end
+        local frame = GetTime and GetTime()
+        if frame and verifiedFrame == frame and verifiedRevision == ui.ownershipCheckRevision then return true end
+        if not ui:CanPublishOwned(snapshot.owned) then return false end
+        verifiedFrame, verifiedRevision = frame, ui.ownershipCheckRevision
+        return true
     end
     local function build(checkpoint)
+        progress.dispatchWaitMs = (GetTime() - progress.queued) * 1000
         local batch = {contexts = {}, items = {}, swaps = {}, pending = snapshot.pending}
         for _, entry in ipairs(snapshot.entries) do
             checkpoint()
-            rewardItem(batch, entry)
+            local _, ready = rewardItem(batch, entry)
+            if ready then progress.verified = progress.verified + 1 end
         end
         ui:QueueStatLoads(batch.pending)
         local owned = snapshot.player and snapshot.player.spec and ui:GetOwnedSnapshot()
         snapshot.owned = owned
+        local tracked = rating.ReadAdvice and BigBiSListData.guide_index and snapshot.counts.questId
+        local scope, key, inputs
+        if tracked then
+            scope = rating:AdviceScope(owned, snapshot.player)
+            snapshot.revision, snapshot.settings = scorer.revision, warmSettings()
+            local roster = {}
+            for _, entry in ipairs(snapshot.entries) do
+                if not entry.link or not entry.quantity then scope = nil; break end
+                roster[entry.sourceId] = {entry.group, entry.order, entry.link, entry.quantity, entry.turnIn}
+            end
+            key = rating:SavedInputKey("quest", snapshot.counts.questId, snapshot.counts.choice, snapshot.counts.reward, roster)
+            local saved = rating:ReadAdvice(owned, scope, key, current, checkpoint)
+            local complete = saved and type(saved.rows) == "table"
+            for _, entry in ipairs(snapshot.entries) do
+                local row = complete and saved.rows[entry.sourceId]
+                if type(row) ~= "table" or row.mark and type(row.mark.appearance) ~= "table"
+                    or row.tooltip ~= false and type(row.tooltip) ~= "table" then complete = false; break end
+            end
+            if complete then
+                snapshot.gearSettled, snapshot.saleEligible = true, saved.saleEligible
+                local results, choices, selected = {}, {}, false
+                for _, entry in ipairs(snapshot.entries) do
+                    local row = saved.rows[entry.sourceId]
+                    entry.tooltip, entry.assessmentKey = row.tooltip, row.assessmentKey
+                    if row.mark then results[entry.row] = exactMark(row.mark, entry) end
+                    if entry.group == "choice" then choices[#choices + 1] = entry end
+                    selected = selected or entry.selected
+                end
+                for _, mark in pairs(results) do mark.outline = not selected and mark.bestChoice end
+                if saved.saleEligible then
+                    table.sort(choices, function(a, b) return a.order < b.order end)
+                    local sale = highestSellValue(batch, choices)
+                    if sale then sale.outline = not selected; results[sale.entry.row] = sale end
+                end
+                ui:QueueStatLoads(batch.pending)
+                return results
+            end
+            inputs = rating:BeginSavedInputCollection()
+            for _, item in pairs(batch.items) do trackAdviceSlot(inputs, item.candidate) end
+        end
         newBatch(snapshot.player, owned, batch)
+        if scope and adviceCurrent(self.warm) and self.warm.scope == scope then batch.questHints = self.warm.questHints end
         local published = {}
         local function publish(entry, assessment)
             local prior = published[entry.row]
             if prior and (prior.badgeAction or not assessment.badgeAction) then return end
             if not publishable() then return end
+            if not prior then progress.published = progress.published + 1 end
+            progress.firstPublicationMs = progress.firstPublicationMs or (GetTime() - progress.queued) * 1000
             published[entry.row] = assessment
             local mark = exactMark(assessment, entry)
             mark.assessments = {assessment}
@@ -1225,16 +1620,52 @@ function highlights:ScheduleQuestRefresh(ownershipChanged, itemId)
             display(mark, settings.animate ~= false)
         end
         local results = evaluateQuest(snapshot, batch, publish, checkpoint)
+        if inputs and snapshot.gearSettled then
+            snapshot.finishAdvice = function(step)
+                local rows = {}
+                -- Continue tracking the dependencies of the same reward set in this worker.
+                rating.work.savedInputs = inputs
+                for _, entry in ipairs(snapshot.entries) do
+                    step()
+                    local mark = results[entry.row]
+                    entry.tooltip = addon:PrepareAdviceTooltip(entry, mark and not mark.sellValue and mark, nil, step)
+                    if not entry.tooltip and batch.items[entry.link] and batch.items[entry.link].candidate then return end
+                    rows[entry.sourceId] = {tooltip = entry.tooltip or false, mark = portableMark(mark),
+                        assessmentKey = entry.assessmentKey}
+                end
+                if current() and publishable(true) then
+                    rating:SaveAdvice(owned, scope, key, {rows = rows, saleEligible = snapshot.saleEligible, questId = snapshot.counts.questId},
+                        inputs, function() return current() and snapshot.owned == ui.currentOwned and not ui.ownershipUpdating
+                            and snapshot.revision == scorer.revision and snapshot.settings == warmSettings()
+                            and sameQuest(snapshot, readQuest()) end, step)
+                    addon:ScheduleItemTooltipRefresh()
+                end
+            end
+        end
         ui:QueueStatLoads(batch.pending)
         return results
     end
-    snapshot.job = rating:QueueWork(-1, build, current, function(results)
+    snapshot.job = rating:QueueWork(-1, function(step)
+        local results = build(step)
+        progress.readyAt = GetTime()
+        return results
+    end, current, function(results)
         if not publishable(true) then return end
+        progress.publicationDelayMs = (GetTime() - progress.readyAt) * 1000
+        progress.published = 0
         for _, entry in ipairs(snapshot.entries) do
             local row = entry.row
+            if entry.link then progress.published = progress.published + 1 end
+            if snapshot.gearSettled or entry.assessments and #entry.assessments > 0 and not snapshot.pending[entry.itemId] then
+                progress.completed = progress.completed + 1
+            end
             if not results[row] and marks[row] then clearMark(row, true) end
             if entry.link then offers[row] = entry end
             if results[row] then display(results[row], settings.animate ~= false) end
+        end
+        if snapshot.finishAdvice then
+            rating:QueueWork(0, snapshot.finishAdvice, current)
+            snapshot.finishAdvice = nil
         end
         if self.tooltipDirty then
             self.tooltipDirty = nil
@@ -1242,6 +1673,11 @@ function highlights:ScheduleQuestRefresh(ownershipChanged, itemId)
         end
     end, false, function(job)
         if self.questRequest ~= snapshot then return end
+        progress.cpuMs = job.cpuMs
+        if job.state ~= "completed" then progress.state = job.state
+        elseif next(snapshot.pending) or not progress.expected or progress.expected ~= #snapshot.entries then
+            progress.state, progress.waitingSince = "waiting for client", GetTime()
+        else progress.state = snapshot.gearSettled and "complete" or "settled with unavailable inputs" end
         snapshot.job = nil
         if job.state == "cancelled" then self:ScheduleQuestRefresh()
         elseif snapshot.refreshAfter then self:ScheduleQuestRefresh(false, true) end
@@ -1406,7 +1842,24 @@ function highlights:OwnershipChanged()
     self:ScheduleRefresh(true, true)
 end
 
+function highlights:ResumeOwnedAdvice(itemId)
+    local warm = self.warm
+    if not (warm and warm.waiting and warm.waiting[itemId]) then return end
+    local state = ui.statLoadStates and ui.statLoadStates[itemId]
+    if not state or not (state.ready or state.exhausted) then return end
+    warm.waiting[itemId] = nil
+    if next(warm.waiting) then return end
+    self.adviceWaitMs = (GetTime() - warm.progress.waitingSince) * 1000
+    if rating.snapshot == warm.owned then rating.inventory, rating.contexts = nil, nil end
+    self.warm = nil
+    self:WarmOwnedAdvice(ui.currentOwned)
+    return true
+end
+
 function highlights:InvalidateStorage(itemId, statsChanged)
+    local resumed = itemId and self:ResumeOwnedAdvice(itemId)
+    if not resumed then self.warm = nil end
+    self:WarmOwnedAdvice(ui.currentOwned)
     storageCache = {}
     storageContext = nil
     if itemId then
@@ -1537,7 +1990,7 @@ local function hookBaganator()
         if cached and rating:SameExactItemLink(itemId, cached.link, live) and settings[cached.kind] ~= false
             and storageGUIDMatches(guid, cached.guid)
             and storageContextMatches(cached)
-            and (cached.kind ~= "bank" or ui.personalBankOpen) then
+            and not ui.ownershipUpdating and (cached.kind ~= "bank" or ui.personalBankOpen and not ui.pendingPersonalBankScan) then
             local entries = {}
             addItem(entries, {kind = cached.kind, row = row, sourceId = sourceId, guid = guid, owned = true, widget = widget,
                 assessments = cached.assessments, assessmentKey = cached.assessmentKey,
@@ -1612,7 +2065,7 @@ function highlights:Initialize()
     if self.eventFrame or not (hooksecurefunc and C_Timer and C_Timer.After) then return end
     local frame = CreateFrame("Frame")
     self.eventFrame = frame
-    for _, event in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "QUEST_ITEM_UPDATE", "QUEST_FINISHED",
+    for _, event in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "QUEST_ITEM_UPDATE", "QUEST_FINISHED", "QUEST_DATA_LOAD_RESULT",
         "MERCHANT_SHOW", "MERCHANT_UPDATE", "MERCHANT_CLOSED", "LOOT_OPENED", "LOOT_CLOSED",
         "LOOT_SLOT_CHANGED", "LOOT_SLOT_CLEARED", "START_LOOT_ROLL", "CANCEL_LOOT_ROLL", "CANCEL_ALL_LOOT_ROLLS",
         "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "ITEM_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_ADDED", "BIDS_UPDATED",
@@ -1625,6 +2078,17 @@ function highlights:Initialize()
         if event == "ADDON_LOADED" or event == "PLAYER_ENTERING_WORLD" then
             local baganatorLoaded = event == "ADDON_LOADED" and read(id, "string") == "Baganator"
             hookPanels(event == "PLAYER_ENTERING_WORLD" or baganatorLoaded)
+        elseif event == "QUEST_DATA_LOAD_RESULT" then
+            local warm, questId = self.warm, read(id, "number")
+            if read(success, "boolean") == true and questId and adviceCurrent(warm) and warm.questLoads
+                and warm.questLoads[questId] == true then
+                warm.questLoads[questId] = "loaded"
+                local work = rating:QueueWork(2, function(step)
+                    prepareQuestHints(warm, step, newBatch(warm.player, warm.owned), questId)
+                end, function() return adviceCurrent(warm) end)
+                work.adviceBackground = true
+            end
+            return
         elseif event == "QUEST_ITEM_UPDATE" then
             self:ScheduleQuestRefresh()
             return

@@ -174,15 +174,24 @@ for _,name in ipairs({'RefreshControls','RenderLevelingTab','BuildPackedGuideMod
  end
 end
 local cacheHits,cacheReads,pageHits,pageReads=0,0,0,0
+local inherited, inheritedHits = {}, 0
+for _, record in pairs(original and original.guideComparisons and original.guideComparisons.views or {}) do
+ inherited[record] = true
+end
 local read,page=rating.ReadSavedOpportunity,rating.GetSavedPreparedPage
 function rating:ReadSavedOpportunity(...)
  local result=read(self,...);cacheReads=cacheReads+1;if result then cacheHits=cacheHits+1 end;return result
 end
-function rating:GetSavedPreparedPage(...)
- local result=page(self,...)
+function rating:GetSavedPreparedPage(owned,key,...)
+ local root=char.guideComparisons
+ local record=root and root.views and root.views[key]
+ local result,dependencies=page(self,owned,key,...)
  pageReads=pageReads+1
- if result then pageHits=pageHits+1 end
- return result
+ if result then
+  pageHits=pageHits+1
+  if inherited[record] then inheritedHits=inheritedHits+1 end
+ end
+ return result,dependencies
 end
 local scans, scores=0,0
 local slotScans={}
@@ -203,6 +212,8 @@ function rating:GetGuideTargetVerdict(row,...)
 end
 countCalls(addon,{'GetPlannerRows','GetPhaseRows','GetWishlistRows'},function() scans=scans+1 end)
 countCalls(addon.ForeverScoring,{'ScoreLoadout'},function() scores=scores+1 end)
+local projections = 0
+countCalls(rating, {'GetAdvisoryComparisons'}, function() projections = projections + 1 end)
 local firstGear,allGear,visibleGearFirst,visibleGearAll
 local shell,firstViewport,firstGroup,validatedCachedViewport,complete
 local frames,addonTimes,activeTimes,activeFrames={},{},{},{}
@@ -236,6 +247,18 @@ local function literal(v)
  table.sort(keys,function(a,b)return tostring(a)<tostring(b)end)
  for _,k in ipairs(keys) do parts[#parts+1]='['..literal(k)..']='..literal(v[k]) end
  return '{'..table.concat(parts,',')..'}'
+end
+
+local function pendingVerification()
+ if next(rating.borrowedNative or {}) or ui.workspacePreparation then return true end
+ for _, request in pairs(ui.pendingItemLoads or {}) do
+  if request.requested and (request.statRating or request.ownedMetadata) then return true end
+ end
+ for _, state in pairs(ui.statLoadStates or {}) do
+  if state.scheduled then return true end
+ end
+ local progress=addon.AcquisitionHighlights and addon.AcquisitionHighlights.adviceProgress
+ return progress and progress.state~='complete' and progress.state~='settled with unavailable inputs'
 end
 
 -- Whole-workspace login and reload use the real Core events and dispatcher.
@@ -277,13 +300,14 @@ if workspace then
   local cost = stats.timingFrame == H.now and stats.frameTime or 0
   local costs = clicked and active or hidden
   costs[#costs+1] = cost
-  local jobs = 0
+  local jobs, currentlyReady = 0, 0
   for modeName, tabs in pairs(expected) do
    for _, tab in ipairs(tabs) do
     local key = modeName..'/'..tab
     local target = ui.workspaceTargets and ui.workspaceTargets[key]
     local request = target and target.request
     if request and request.job then jobs = jobs + 1 end
+    if request and request.state == 'ready' and not request.repairing then currentlyReady=currentlyReady+1 end
     if request and request.state == 'ready' and not ready[key] then
      ready[key], readyCount = frame, readyCount+1
      print('ready '..key..' ms='..elapsed(frame))
@@ -311,7 +335,8 @@ if workspace then
    end
    assert(order[1] == (endgame and 'endgame/' or 'leveling/')..view, 'Remembered view did not start first')
   end
-  if allReady and not rating.workScheduled and not ui.workspacePreparation and not settled then
+  local waiting = pendingVerification()
+  if allReady and currentlyReady==7 and not waiting and not rating.workScheduled and not settled then
    settled = frame
    if not clicked then
     assert(not ui:IsWindowRequested(), 'Startup unexpectedly opened the window')
@@ -331,7 +356,7 @@ if workspace then
      and (model.guideComplete or model.complete) and not ui.guideStage then content = frame end
    end
   end
-  if settled and content and not rating.workScheduled then break end
+  if settled and content and currentlyReady==7 and not waiting and not rating.workScheduled then break end
  end
  assert(#H.errors==0, table.concat(H.errors, '\n'))
  if not (allReady and settled and content) then
@@ -364,10 +389,17 @@ if workspace then
  print('saved_views='..savedViews..' saved_bytes='..tostring(char.guideComparisons and char.guideComparisons.bytes))
  print('workspace_ready_ms='..elapsedAtReadiness..' dispatcher_idle_ms='..elapsed(settled)
   ..' click_to_content_ms='..elapsed(content-clicked)..' open_handler_ms='..string.format('%.3f',openCpuMs))
- print('candidate_scans='..scans..' score_calls='..scores..' view_hits='..pageHits..' zone_event_view_requests='..(#order-started))
+ print('candidate_scans='..scans..' score_calls='..scores..' view_hits='..pageHits..' zone_event_view_requests='..(#order-started)..' projection_calls='..projections)
+ local advice=addon.AcquisitionHighlights and addon.AcquisitionHighlights.adviceProgress
+ if advice then
+  assert(advice.completed+advice.unavailable==advice.expected, 'Unaccounted advice inputs')
+  print('advice_first_ready_ms='..tostring(advice.firstReadyMs)..' advice_ready='..advice.completed
+   ..' advice_unavailable='..advice.unavailable..' advice_expected='..advice.expected
+   ..' advice_cpu_ms='..tostring(advice.cpuMs)..' advice_client_wait_ms='..tostring(advice.clientWaitMs))
+ end
  frameCost('hidden_addon', hidden)
  frameCost('visible_addon', active)
- if expectsHit then assert(pageHits == 7 and scans == 0 and scores == 0, 'Matching saved views did scoring work') end
+ if expectsHit then assert(pageHits == 7 and scans == 0 and scores == 0 and projections == 0, 'Matching saved views or advice repeated work') end
  if savePath then
   local out=assert(io.open(savePath,'w'))
   out:write('return ',literal({character=char}),'\n')
@@ -491,7 +523,7 @@ for frame=1,fps*replaySeconds do
   if not complete and settledView and not ui.guideStage and (viewportVisible or variant=='empty') then complete=frame end
  end
  if (complete or visibleGearAll or variant=='empty' and ui.emptyLabel and ui.emptyLabel:IsVisible() and pageReads>0)
-  and not rating.workScheduled and not ui.refreshScheduled then break end
+  and not pendingVerification() and not rating.workScheduled and not ui.refreshScheduled then break end
 end
 if ledgerPath then
  local ledger=assert(io.open(ledgerPath,'w'))
@@ -537,7 +569,7 @@ for i=1,fps*5 do H.now=H.now+1/fps;H.tick() end
 assert(before==nativeReads+infoReads+callbacks,'Idle polling')
 for name,ms in pairs(costs) do print('atomic '..name,ms) end
 print('cache hits/reads',cacheHits,cacheReads,'page hits/reads',pageHits,pageReads)
-print('candidate_scans='..scans..' score_calls='..scores..' view_hits='..pageHits)
+print('candidate_scans='..scans..' score_calls='..scores..' view_hits='..pageHits..' projection_calls='..projections)
 print('idle=settled native_reads='..nativeReads..' metadata_reads='..infoReads..' callbacks='..callbacks)
 local function swap(value)
  if not value then return end
@@ -592,7 +624,7 @@ local result = literal({entries=entries,score=score})
 print('completed_rows='..rowCount)
 if variant=='large' then assert(rowCount>100,'The large Guide fixture must exceed 100 rows') end
 if expectsHit then
- assert(pageHits>0 and scans==0 and scores==0,'A validated result repeated preparation work')
+ assert(pageHits>0 and scans==0 and scores==0 and projections==0,'A validated result repeated preparation work')
  assert(saved.result==result,'Saved ordering or advice changed')
  if view=='Gear Guide' and variant=='default' and fps==60 then
   assert(validatedCachedViewport, 'The saved viewport was never published')
@@ -601,7 +633,7 @@ if expectsHit then
   if os.getenv('BBL_REQUIRE_GUIDE_TARGET') then assert(withinTarget, 'Cached Guide missed the 100 ms viewport target') end
  end
 elseif expectsMiss then
- assert(pageHits==0 and scans>0,'Changed inputs reused saved advice')
+ assert(inheritedHits==0 and scans>0,'Changed inputs reused an inherited page: '..inheritedHits)
 end
 if savePath then
  local out=assert(io.open(savePath,'w'))

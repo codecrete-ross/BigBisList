@@ -220,6 +220,7 @@ function rating:GetWorkCheckpoint()
     -- UI commits run inside protected callbacks on Lua 5.1. All yielding data
     -- preparation must finish outside that C boundary.
     if addon.UI and (addon.UI.refreshInProgress or addon.UI.guidePainting) then return end
+    if self.sharedLoadoutThread and coroutine.running() == self.sharedLoadoutThread then return coroutine.yield end
     if self.work and coroutine.running() == self.work.thread then return self.work.checkpoint end
     if self.guideWorker and coroutine.running() == self.guideWorker then return self.guideCheckpoint end
     if self.opportunityWorker and coroutine.running() == self.opportunityWorker then return self.opportunityCheckpoint end
@@ -315,21 +316,35 @@ function rating:DispatchWork()
     local queue, resumes, backgroundSpent = self.workQueue, 0, 0
     local ui = addon.UI
     local function background(job)
-        return job.workspaceBackground or job.workspaceTarget
+        return job.adviceBackground or job.workspaceBackground or job.workspaceTarget
             and not (ui:IsWindowRequested() and ui:IsWorkspaceTargetActive(job.workspaceTarget))
     end
     -- Even an expensive native currentness check or coarse clock must permit
     -- one bounded step on an otherwise unused frame. Its overrun is recorded.
     while #queue > 0 and resumes < 8 and (resumes == 0 and mayStart or self:HasFrameBudget()) do
-        local first, best
+        local first, best, hiddenFirst, hiddenOrder, preferred, preferredOrder
         for index = #queue, 1, -1 do
             if not workCurrent(queue[index]) then table.remove(queue, index) end
         end
         for index, job in ipairs(queue) do
             local age = frame and (frame - (job.lastRun or job.queuedAt or frame)) or 0
             local order = job.priority < 0 and job.priority or math.max(0, job.priority - age * 2)
-            if job.notBeforeFrame ~= frame and (not background(job) or backgroundSpent < 0.5)
-                and (not best or order < best) then first, best = index, order end
+            local hidden = background(job)
+            local lane = hidden and (job.adviceBackground and "advice" or "workspace")
+            if job.notBeforeFrame ~= frame then
+                if not hidden then
+                    if not best or order < best then first, best = index, order end
+                elseif backgroundSpent < 0.5 then
+                    if not hiddenOrder or order < hiddenOrder then hiddenFirst, hiddenOrder = index, order end
+                    if lane == (self.backgroundTurn or "workspace") and (not preferredOrder or order < preferredOrder) then
+                        preferred, preferredOrder = index, order
+                    end
+                end
+            end
+        end
+        hiddenFirst, hiddenOrder = preferred or hiddenFirst, preferredOrder or hiddenOrder
+        if hiddenFirst and (not best or hiddenOrder < best or hiddenOrder == best and hiddenFirst < first) then
+            first = hiddenFirst
         end
         if not first then break end
         local job = table.remove(queue, first)
@@ -337,6 +352,10 @@ function rating:DispatchWork()
         job.lastRun = frame
         local hidden = background(job)
         local pending = runWorkSlice(self, job, start, hidden and 0.5 - backgroundSpent or nil)
+        if hidden and (job.adviceBackground or job.workspaceTarget) and self.lastBackgroundFrame ~= frame then
+            self.lastBackgroundFrame = frame
+            self.backgroundTurn = job.adviceBackground and "workspace" or "advice"
+        end
         if hidden and start then backgroundSpent = backgroundSpent + debugprofilestop() - start end
         if pending then queue[#queue + 1] = job end
         resumes = resumes + 1
@@ -814,7 +833,7 @@ function rating:InvalidateItem(id, keepNative)
             end
         end
     end
-    self.contexts, self.inventory = nil, nil
+    self.contexts, self.inventory, self.inventoryRequests = nil, nil, nil
     if self.tooltipItem and self.tooltipItem.entry.item_id == id then self.tooltipItem = nil end
     if addon.ForeverScoring then addon.ForeverScoring:Invalidate() end
 end
@@ -953,8 +972,7 @@ local function unresolvedCopy(catalog, entry, status)
     return { status = status or "unavailable" }
 end
 
-local function resolveInventory(self, catalog, owned)
-    local checkpoint = rating:GetWorkCheckpoint()
+local function resolveInventory(self, catalog, owned, checkpoint)
     local inventory = { catalog = catalog, pending = {}, equipment = {}, byVariant = {}, bySource = {}, copies = {}, unresolvedCopies = {} }
     local function read(entry, state)
         if checkpoint then checkpoint() end
@@ -1080,7 +1098,26 @@ function rating:ResolveOwnedInventory(owned)
     local data = model()
     if not data or not owned then return nil end
     if self.snapshot == owned and self.contextData == data and self.inventory then return self.inventory end
-    local inventory = resolveInventory(self, self:GetCatalog(data), owned)
+    local checkpoint = self:GetWorkCheckpoint()
+    local catalog = self:GetCatalog(data)
+    local inventory
+    repeat
+        if self.snapshot == owned and self.contextData == data and self.inventory then return self.inventory end
+        self.inventoryRequests = self.inventoryRequests or setmetatable({}, {__mode = "k"})
+        local request = self.inventoryRequests[owned]
+        if not request then
+            request = coroutine.create(function()
+                return resolveInventory(self, catalog, owned, coroutine.yield)
+            end)
+            self.inventoryRequests[owned] = request
+        end
+        local ok, result = coroutine.resume(request)
+        if not ok then self.inventoryRequests[owned] = nil; error(result) end
+        if coroutine.status(request) == "dead" then
+            self.inventoryRequests[owned] = nil
+            inventory = result
+        elseif checkpoint then checkpoint() end
+    until inventory
     if self.snapshot ~= owned or self.contextData ~= data or not self.inventory then
         self.snapshot, self.contextData, self.inventory, self.contexts = owned, data, inventory, {}
     end
@@ -1160,7 +1197,7 @@ local function fitsEquipment(context, item, slot, anyRace)
     end
     if not (contains(context.commonSlots, slot) or contains(policy.slots, slot)) then return false end
     if context.level < ((policy.slot_min_levels or {})[slot] or 1)
-        or context.level > ((policy.slot_max_levels or {})[slot] or 59) then return false end
+        or context.level > ((policy.slot_max_levels or {})[slot] or (context.soloAtCap and 60 or 59)) then return false end
     local equipment = context.equipment
     if armor then
         local allowed
@@ -3386,11 +3423,7 @@ local function bestLoadout(firstChoices, secondChoices, value)
     return best
 end
 
-local function ownedLoadout(context, group)
-    local revision = addon.ForeverScoring and addon.ForeverScoring.revision
-    local cached = context.ownedLoadouts[group.key]
-    if cached and cached.revision == revision then return cached end
-    local checkpoint = rating:GetWorkCheckpoint()
+local function buildOwnedLoadout(context, group, revision, checkpoint)
     local outside = copy(context.equipmentFacts)
     local options = {}
     local unresolved = context.owned.equippedOnly and "loading" or context.owned.bagsIncomplete and "unavailable" or nil
@@ -3469,8 +3502,38 @@ local function ownedLoadout(context, group)
     local state = { outside = outside, options = options, unresolved = unresolved, value = value, revision = revision,
         blocker = blocker, pending = pending,
         baseline = bestLoadout(options[1], options[2], value) }
-    context.ownedLoadouts[group.key] = state
     return state
+end
+
+local function ownedLoadout(context, group)
+    local revision = addon.ForeverScoring and addon.ForeverScoring.revision
+    local checkpoint = rating:GetWorkCheckpoint()
+    while true do
+        local request = context.ownedLoadouts[group.key]
+        if not request or request.revision ~= revision then
+            if not checkpoint then
+                local state = buildOwnedLoadout(context, group, revision)
+                context.ownedLoadouts[group.key] = state
+                return state
+            end
+            request = {revision = revision, thread = coroutine.create(function()
+                return buildOwnedLoadout(context, group, revision, coroutine.yield)
+            end)}
+            context.ownedLoadouts[group.key] = request
+        elseif not request.thread then return request end
+        -- The active consumer advances the same physical loadout, even if the first view was closed.
+        local previous = rating.sharedLoadoutThread
+        rating.sharedLoadoutThread = request.thread
+        local ok, result = coroutine.resume(request.thread)
+        rating.sharedLoadoutThread = previous
+        if not ok then context.ownedLoadouts[group.key] = nil; error(result) end
+        if coroutine.status(request.thread) == "dead" then
+            context.ownedLoadouts[group.key] = result
+            return result
+        end
+        if checkpoint then checkpoint() end
+        revision = addon.ForeverScoring and addon.ForeverScoring.revision
+    end
 end
 
 local function ownedProposal(context, group, state, instance, quantity)
@@ -4071,6 +4134,8 @@ function rating:GetAdvisoryContexts(context, live, rewards, preRaid)
         local leveling = contextAtLevel(context, "LEVELING", context.level)
         if leveling.soloWeights then
             local source = context.leveling and build.referenceScenario or leveling.referenceScenario
+            -- Personal Solo advice at cap uses the leveling weights with the actual worn equipment.
+            leveling.soloAtCap = context.level == 60
             leveling.weights, leveling.purpose = leveling.soloWeights, SOLO
             leveling.referenceScenario = purposeScenario(source, SOLO)
             leveling.referenceScenario.purpose_models, leveling.referenceScenario.weight_alternatives = nil, nil
@@ -4088,6 +4153,22 @@ function rating:GetAdvisoryComparisons(context, candidate, scope)
     if not item or not item.level then return end
     local preRaid = context.leveling and (scope.quest or context.level >= 58)
     if not context.soloWeights and context.level ~= 60 and not preRaid then return end
+    -- Identical owned/offered copies can share a projection only with the same baseline.
+    local cache = context.advisoryResults
+    local revision = addon.ForeverScoring.revision
+    local reusable = not scope.rewards and not scope.wornGear and not next(context.pending or {})
+    local key
+    if reusable then
+        key = table.concat({candidate.item_link or candidate.key or "", tostring(scope.live), tostring(scope.quest),
+            tostring(scope.extraCopy), tostring(scope.quantity), tostring(scope.worn), tostring(scope.wornSlot),
+            tostring(scope.slot), tostring(scope.physical), tostring(scope.ownedCopy)}, "\031")
+        if not cache or cache.revision ~= revision then
+            cache = {revision = revision, values = {}, order = {}, cursor = 1}
+            context.advisoryResults = cache
+        end
+        local prior = cache.values[key]
+        if prior and prior.facts == item then return prior.rows end
+    end
     local contexts = self:GetAdvisoryContexts(context, scope.live, scope.rewards, not not preRaid)
     local held = scope.ownedCopy or (not scope.worn and not scope.extraCopy and findOwnedCopy(context, candidate))
     local group = groupFor(item)
@@ -4120,12 +4201,25 @@ function rating:GetAdvisoryComparisons(context, candidate, scope)
     end
     compare(contexts.solo, "solo", SOLO.label, scope.worn)
     compare(contexts.pr, "pre_raid", PRE_RAID_ESTIMATE)
+    if key and not next(context.pending or {}) then
+        for _, row in ipairs(advisory) do
+            if row.result.status == "loading" or row.result.status == "unavailable"
+                or next(row.result.pending or {}) then return advisory end
+        end
+        local old = cache.order[cache.cursor]
+        if old then cache.values[old] = nil end
+        cache.order[cache.cursor], cache.values[key] = key, {facts = item, rows = advisory}
+        cache.cursor = cache.cursor % 128 + 1
+    end
     return advisory
 end
 
 function rating:CanCompareAdvisory(context)
-    return context.soloWeights or context.leveling and context.level >= 58
-        or context.level == 60 and #(context.referenceScenario.purpose_models or {}) > 0
+    if context.soloWeights or context.leveling and context.level >= 58 then return true end
+    if context.level == 60 and addon.ForeverScoring and addon.ForeverScoring.GetPreset then
+        local preset = addon.ForeverScoring:GetPreset(context.class, context.spec, "leveling")
+        return preset and #(preset.purpose_models or {}) > 0
+    end
 end
 
 function rating:RoundedGain(delta)
