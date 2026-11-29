@@ -2,6 +2,12 @@
 
 At handoff, record the implementation chat and the repository path, branch and starting commit. Update this record when the implementation chat sends its report or the player supplies live results. Keep the [approved texts and chat links](index.md) intact. Include local and live verification separately, outstanding work and reasons, and relevant commits, PRs and evidence.
 
+## Continuous scrolling and selection
+
+[Plan 12](12-continuous-scrolling-and-selection.md) was handed to the [implementation chat](thread://01a229aa-e039-7793-939e-9686379bdfe7?hostId=local) on November 29, 2026 with GPT‑6.2 Sol and Max reasoning. The handoff starts from `2622dfad0a15932de10b330f2b9b69cd17875ac6` on `codex/wow-forever` in `D:\codecrete-dev\BigBisList\build\forever-readiness`. [Scrolling and selection decision](../adr/2026-11-29-continuous-scrolling.md)
+
+Implementation, offline verification and local prerelease deployment are pending the owning chat’s report. The player will verify wheel and thumb-drag behavior in the Forever client.
+
 ## Reconciliation on November 29, 2026
 
 The audit covered eight plan versions approved in the planning chat, two follow-ups approved in their implementation chats, and the overlapping November 25 Guide/footer plan. **Nine have their principal changes committed. One was superseded before implementation. One is only partially committed.** Several acceptance criteria remain open even where the feature commits landed.
