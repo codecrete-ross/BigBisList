@@ -1,0 +1,28 @@
+# Approved-plan index
+
+[Big BiS List Planning](thread://01a21513-ef71-7f83-b0ea-8528a6656dc2?hostId=local) is the planning chat for this project.
+
+## From approval to completion
+
+1. On approval, archive the complete approved plan verbatim in this directory and add its entry below. Preserve the original text when a revision is approved. Give the revision its own archive entry and carry it to the same implementation chat.
+2. For each new plan, create exactly one new BigBiSList project chat. Select GPT‑6.2 Sol (`gpt-6.2-sol`) and Max reasoning (`max`) at creation.
+3. Send the full approved text, its constraints and acceptance criteria, the repository path, branch and starting commit SHA, and a link back to this planning chat. Include the user's instruction to send the completion report directly to that link. For Forever work, carry forward the standing delivery instruction to commit verified changes to `codex/wow-forever` and deploy that exact commit to the local Forever client.
+4. All implementation phases, follow-up fixes, tests, verification and CI follow-through belong to that same implementation chat. The planning chat does not monitor it.
+5. When execution ends, the implementation chat sends its report directly to the originating chat using `send_message_to_thread`. Include what landed, what was verified locally and live, anything incomplete, deferred or blocked and the reasons, plus relevant commits, PRs and evidence. Record pending player acceptance explicitly when applicable. The planning chat carries the report into the [implementation status record](status.md) and subsequent plans.
+
+Record material decisions or reversals in an ADR with the date, affected plans, decision and rationale. Link the ADR from the status record so future readers can trace changes from the original approval. [Governance decision](../adr/2026-11-29-implementation-chats.md)
+
+## Archived approvals
+
+Approval dates use Pacific time. The two gear-advice versions share a chat at the user's request.
+
+| Approved | Verbatim plan | Implementation |
+| --- | --- | --- |
+| 2026-11-25 | [Restore Forever results across sessions and fix the tooltip crash](01-cache-and-tooltips.md) | [Implementation chat](thread://01a215ca-35ec-7051-8e9f-99a87bf0f48c?hostId=local) |
+| 2026-11-25 | [Put group gear advice first in the existing UI](02-group-gear-advice.md) | [Implementation chat](thread://01a21619-83bf-71a1-b189-f42fc5ea0127?hostId=local) |
+| 2026-11-25 | [Refine Forever gear advice in the existing UI](03-role-advice-revision.md) | [Same role-advice chat](thread://01a21619-83bf-71a1-b189-f42fc5ea0127?hostId=local) |
+| 2026-11-25 | [Stop the Forever Gear Guide from restarting during preparation](04-guide-slot-repair.md) | [Implementation chat](thread://01a21663-fe2c-7f50-8765-9eb626c4cbe2?hostId=local) |
+| 2026-11-26 | [Warm Forever at login, speed up quest badges, and tighten tank gear](05-login-quest-and-tank-gear.md) | [Implementation chat](thread://01a21700-b8e5-7751-84aa-599645568d17?hostId=local) |
+| 2026-11-26 | [Audit every Forever spec and restore slot-first Endgame](06-roster-audit-and-endgame.md) | [Implementation chat](thread://01a21758-36f1-7dc1-af3f-6f6f9249a3d0?hostId=local) |
+| 2026-11-26 | [Fix bag badges and restricted tooltips, then rebuild Forever’s gear views](07-bag-badges-tooltips-and-gear-views.md) | [Implementation chat](thread://01a21b91-aba6-7cc1-933e-f7b11dcce2d4?hostId=local) |
+| 2026-11-27 | [Make Forever’s item badges ready when the items appear](08-item-badges.md) | [Implementation chat](thread://01a21c64-ab18-7462-a6be-691caa117033?hostId=local) |

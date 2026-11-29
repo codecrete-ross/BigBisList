@@ -4,6 +4,26 @@ This is the canonical guidance for AI agents and automation working in this
 repository. The files here are internal development material and are excluded
 from CurseForge packaging.
 
+## Approved plans and implementation chats
+
+- When the user approves a new plan for implementation, the planning chat
+  archives the complete approved text verbatim and creates exactly one new
+  BigBiSList project chat. At creation, explicitly select GPT‑6.2 Sol
+  (`gpt-6.2-sol`) with Max reasoning (`max`).
+- Give that chat the full approved plan, all constraints and acceptance
+  criteria, the repository working directory, branch and starting commit, and
+  a link back to the originating planning chat. The same implementation chat
+  owns every phase, follow-up fix, test, verification and CI run for that plan.
+- The planning chat does not monitor implementation chats. When work finishes,
+  the implementation chat sends its completion report directly to the linked
+  planning chat. Report what was implemented, what was verified locally or
+  live, what is incomplete, deferred or blocked and why, and the relevant
+  commits, PRs and evidence.
+- Register approvals in the [approved-plan index](docs/internal/approved-plans/index.md).
+  Keep [implementation status](docs/internal/approved-plans/status.md) separate
+  from the archived text. Record material decisions and reversals, their
+  reasons and the plans they affect in [ADRs](docs/internal/adr/).
+
 ## Project Invariants
 
 - Forever is the default for development, data review, and release preparation.
