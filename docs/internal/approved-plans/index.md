@@ -26,3 +26,13 @@ Approval dates use Pacific time. The two gear-advice versions share a chat at th
 | 2026-11-26 | [Audit every Forever spec and restore slot-first Endgame](06-roster-audit-and-endgame.md) | [Implementation chat](thread://01a21758-36f1-7dc1-af3f-6f6f9249a3d0?hostId=local) |
 | 2026-11-26 | [Fix bag badges and restricted tooltips, then rebuild Forever’s gear views](07-bag-badges-tooltips-and-gear-views.md) | [Implementation chat](thread://01a21b91-aba6-7cc1-933e-f7b11dcce2d4?hostId=local) |
 | 2026-11-27 | [Make Forever’s item badges ready when the items appear](08-item-badges.md) | [Implementation chat](thread://01a21c64-ab18-7462-a6be-691caa117033?hostId=local) |
+
+### Approvals found during the November 29 reconciliation
+
+These approvals were given directly in the listed project chats. The footer plan overlapped the start of the planning chat. The other two extended work already assigned to the startup and scoring chats.
+
+| Approved | Verbatim plan | Implementation |
+| --- | --- | --- |
+| 2026-11-25 | [Fix the Forever Guide restarts and stabilize the footer](11-guide-restarts-and-footer.md) | [Guide and footer work](thread://01a20fa7-dd6d-7a63-b5d9-ed30ce1fcba6?hostId=local) |
+| 2026-11-26 | [Forever gear scoring and explanations](09-gear-scoring-explanations.md) | [Follow-up to the stat audit](thread://01a21758-36f1-7dc1-af3f-6f6f9249a3d0?hostId=local) |
+| 2026-11-26 | [Make Forever advice ready before first hover](10-first-hover-advice.md) | [Follow-up to startup warmup](thread://01a21700-b8e5-7751-84aa-599645568d17?hostId=local) |
