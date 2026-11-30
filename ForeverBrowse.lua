@@ -1984,7 +1984,7 @@ function UI:PaintGuidePage()
         else error(message, 0) end
     end
     local display = self.guideDisplay
-    if self.guideStage or display and display.fill then self:ScheduleGuidePaint() end
+    if display and display.fill then self:ScheduleGuidePaint() end
 end
 
 function UI:PaintGuideSlice()
