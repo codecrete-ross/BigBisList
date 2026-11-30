@@ -33,6 +33,7 @@ Approval dates use Pacific time. The two gear-advice versions share a chat at th
 | 2026-11-30 | [Restore the badge background and border](16-restore-badge-background-and-border.md) | [Same artwork implementation chat](thread://01a229f4-ea87-7600-a1e0-013d3c317221?hostId=local) |
 | 2026-11-30 | [Rebuild Forever’s BiS List around published guides and show when each pick is useful](17-guide-backed-bis-and-situational-advice.md) | [Implementation chat](thread://01a22e39-fa43-7463-9ed4-d4ef65b89ef0?hostId=local) |
 | 2026-11-30 | [Use Wowhead as Forever’s guide baseline and test the scorer against real item choices](18-wowhead-build-scoring-and-weekly-winners.md) | [Implementation chat](thread://01a22ebc-5dba-7450-bf11-4e7253161598?hostId=local) |
+| 2026-11-30 | [Give each Endgame pick one guide rank and show only the situations that apply to it](19-guide-ranks-and-item-situations.md) | [Same guide implementation chat](thread://01a22e39-fa43-7463-9ed4-d4ef65b89ef0?hostId=local) |
 
 ### Approvals found during the November 29 reconciliation
 
