@@ -30,6 +30,7 @@ Approval dates use Pacific time. The two gear-advice versions share a chat at th
 | 2026-11-29 | [Require reputable sources for Forever stat weights and priorities](13-stat-weight-sources-and-advice.md) | [Implementation chat](thread://01a229f4-ea87-7600-a1e0-013d3c317221?hostId=local) |
 | 2026-11-29 | [Fix bag badges that stay blank after reload](14-bag-badge-reload.md) | [Implementation chat](thread://01a22ab1-5174-76d3-bd11-b890295a2885?hostId=local) |
 | 2026-11-30 | [Compare personal gear advice against the best item owned for each spec](15-best-owned-personal-advice.md) | [Implementation chat](thread://01a22bb1-1717-7682-a8a1-1ad85d64e1eb?hostId=local) |
+| 2026-11-30 | [Restore the badge background and border](16-restore-badge-background-and-border.md) | [Same artwork implementation chat](thread://01a229f4-ea87-7600-a1e0-013d3c317221?hostId=local) |
 
 ### Approvals found during the November 29 reconciliation
 

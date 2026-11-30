@@ -2,6 +2,10 @@
 
 At handoff, record the implementation chat and the repository path, branch and starting commit. Update this record when the implementation chat sends its report or the player supplies live results. Keep the [approved texts and chat links](index.md) intact. Include local and live verification separately, outstanding work and reasons, and relevant commits, PRs and evidence.
 
+## Badge background and border
+
+The player approved the [Plan 13 artwork revision](16-restore-badge-background-and-border.md) on November 30, 2026. The [original implementation chat](thread://01a229f4-ea87-7600-a1e0-013d3c317221?hostId=local) owns the update on `codex/wow-forever` in `D:\codecrete-dev\BigBisList\build\forever-readiness`, starting from `cd70182212c787041856d62178b2eb4eb13b80d4`. It will verify the two-unit colored border, widget reuse, and first-draw cache behavior and deploy the verified commit to the local Forever client. Its delivery report and the player’s review of the border are pending. [Artwork decision](../adr/2026-11-30-restore-badge-background-and-border.md)
+
 ## Best-owned comparisons for personal gear advice
 
 [Plan 15](15-best-owned-personal-advice.md) was handed to the [implementation chat](thread://01a22bb1-1717-7682-a8a1-1ad85d64e1eb?hostId=local) on November 30, 2026 with GPT‑6.2 Sol and Max reasoning. The starting commit at approval was `9138b4a397edb437a6bc6ceed293b2c3db826233` on `codex/wow-forever` in `D:\codecrete-dev\BigBisList\build\forever-readiness`. [Personal comparison decision](../adr/2026-11-30-best-owned-personal-advice.md)
