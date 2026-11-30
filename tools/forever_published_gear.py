@@ -396,8 +396,13 @@ def method_profile(html: bytes, profile: str, url: str, item_slots: dict[int, st
                                "positions": slot_positions(slot, label, counts if not ranked else None),
                                "kind": "ranked" if ranked else "outfit", "grade": grade, "section": section,
                                "outfit": number if not ranked else None, "tabs": [tab_label] if tab_label else []})
+    # Method assigns new tokens to tab panels between responses. Keep the
+    # actual panel destination and retain all authored text and external links.
+    panels = {"#" + panel["id"]: ["tab", index] for index, panel in enumerate(article.select(".tab-pane[id]"), 1)
+              if re.fullmatch(r"tabs-[A-Za-z0-9]{8}-\d+", panel["id"])}
+    links = [panels.get(node["href"], node["href"]) for node in article.select("a[href]")]
     return {"author": author, "revision": revision.removeprefix("Last Updated:").strip(), "claims": claims,
-            "article_digest": digest([text(article), [node["href"] for node in article.select("a[href]")]]),
+            "article_digest": digest([text(article), links]),
             "sections": {}, "outfits": [],
             "gap": "No completed Pre-Raid gear list" if not claims else None}
 
