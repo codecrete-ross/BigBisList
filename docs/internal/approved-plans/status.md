@@ -2,6 +2,12 @@
 
 At handoff, record the implementation chat and the repository path, branch and starting commit. Update this record when the implementation chat sends its report or the player supplies live results. Keep the [approved texts and chat links](index.md) intact. Include local and live verification separately, outstanding work and reasons, and relevant commits, PRs and evidence.
 
+## Published BiS picks and situational advice
+
+[Plan 17](17-guide-backed-bis-and-situational-advice.md) was handed to the [implementation chat](thread://01a22e39-fa43-7463-9ed4-d4ef65b89ef0?hostId=local) on November 30, 2026 with GPT‑6.2 Sol and Max reasoning. The starting commit at approval was `bba14c9071058f70d4a5a699f3a3348694418c58` on `codex/wow-forever` in `D:\codecrete-dev\BigBisList\build\forever-readiness`. [Guide coverage decision](../adr/2026-11-30-guide-backed-bis-coverage.md)
+
+The chat received the full plan and the [28-spec comparison](D:/codecrete-dev/BigBisList/build/endgame-guide-crosscheck/endgame-audit.md). It owns the publisher refresh, coverage of rendered BiS List rows, situational advice in tooltips and badges, local verification, and deployment of the verified commit. The implementation report and the player’s in-client review are pending.
+
 ## Badge background and border
 
 The player approved the [Plan 13 artwork revision](16-restore-badge-background-and-border.md) on November 30, 2026. The [original implementation chat](thread://01a229f4-ea87-7600-a1e0-013d3c317221?hostId=local) started from `cd70182212c787041856d62178b2eb4eb13b80d4` on `codex/wow-forever` in `D:\codecrete-dev\BigBisList\build\forever-readiness`. [Artwork decision](../adr/2026-11-30-restore-badge-background-and-border.md)
