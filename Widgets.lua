@@ -1234,6 +1234,16 @@ local function hideOwnedTooltip(frame)
     end
 end
 
+function Widgets:HideTooltipFor(frame)
+    if not GameTooltip or not GameTooltip.GetOwner or GameTooltip.IsVisible and not GameTooltip:IsVisible() then return end
+    local readable, owner = pcall(GameTooltip.GetOwner, GameTooltip)
+    while readable and (not BigBiSList.IsReadableValue or BigBiSList.IsReadableValue(owner)) and owner do
+        if owner == frame then GameTooltip:Hide(); return end
+        if not owner.GetParent then return end
+        readable, owner = pcall(owner.GetParent, owner)
+    end
+end
+
 function Widgets:BindTooltip(frame, callback)
     frame.__bigBisTooltip = callback
     if frame.__bigBisTooltipBound then return end
@@ -1505,8 +1515,8 @@ function Widgets:SetCellText(label, text, maxLines, lineHeight, width)
         local _, fontHeight = label:GetFont()
         lineHeight = math.max(lineHeight, tonumber(fontHeight) or 0)
     end
-    -- Guide picks have fixed-height columns and full text on hover. Let the
-    -- font string clip to its bounds without measuring and reflowing each word.
+    -- Guide picks and first-draw names have fixed bounds. Clip the font string
+    -- without measuring every word before the row can appear.
     if label.guideBounds then
         label:SetHeight(maxLines * lineHeight)
         label:SetText(text)
@@ -1647,28 +1657,48 @@ end
 local function paintButton(button)
     local theme = Widgets.Theme
     local disabled = button.disabled
+    local selected = button.selected and not button.selectionUnderline
     local background = disabled and theme.surface or (button.pressed and theme.pressed
-        or (button.selected and theme.selected or (button.hovered and theme.hover or theme.control)))
-    local border = (button.selected or button.focused) and theme.accent or theme.border
-    if button.hovered and not button.selected and not button.focused then border = theme.muted end
+        or (selected and theme.selected or (button.hovered and theme.hover or theme.control)))
+    local border = (selected or button.focused) and theme.accent or theme.border
+    if button.hovered and not selected and not button.focused then border = theme.muted end
     if disabled then border = theme.border end
     if button.segmentEdges then
         setBackdrop(button, background, { 0, 0, 0, 0 })
         for side, edge in pairs(button.segmentEdges) do
             edge:SetColorTexture(border[1], border[2], border[3], border[4])
-            edge:SetShown(button.selected or button.focused or side == "top" or side == "bottom"
+            edge:SetShown(selected or button.focused or side == "top" or side == "bottom"
                 or (side == "left" and button.segmentFirst) or (side == "right" and button.segmentLast))
         end
-        if button.segmentDivider then button.segmentDivider:SetShown(not button.selected and not button.focused) end
+        if button.segmentDivider then button.segmentDivider:SetShown(not selected and not button.focused) end
     else
         setBackdrop(button, background, border)
     end
-    local foreground = disabled and theme.disabled or (button.selected and theme.accent or theme.text)
-    if button.label then button.label:SetTextColor(foreground[1], foreground[2], foreground[3], foreground[4]) end
+    local foreground = disabled and theme.disabled or (selected and theme.accent or theme.text)
+    if button.label and not button.ownsLabelColor then button.label:SetTextColor(unpack(foreground)) end
     if button.icon then button.icon:SetVertexColor(foreground[1], foreground[2], foreground[3], foreground[4]) end
     if button.focusRing then
         if button.focused and not disabled then button.focusRing:Show() else button.focusRing:Hide() end
     end
+    if button.selectionUnderline then button.selectionUnderline:SetShown(button.selected == true) end
+end
+
+function Widgets:CreateSelectionUnderline(button)
+    local underline = button:CreateTexture(nil, "OVERLAY")
+    underline:SetColorTexture(0.88, 0.72, 0.24, 1)
+    underline:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 8, 0)
+    underline:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -8, 0)
+    underline:SetHeight(2)
+    underline:Hide()
+    return underline
+end
+
+function Widgets:UseSelectionUnderline(button)
+    button.selectionUnderline = self:CreateSelectionUnderline(button)
+    if button.nativePanel and GameFontHighlight and button.SetNormalFontObject then
+        button:SetNormalFontObject(GameFontHighlight)
+    end
+    paintButton(button)
 end
 
 function Widgets:CreateTextButton(parent, text, width, height, onClick)
@@ -1717,35 +1747,36 @@ function Widgets:CreateTextButton(parent, text, width, height, onClick)
         self.focused = focused and true or false
         paintButton(self)
     end
-    button:SetScript("OnEnter", function(self)
+    appendScript(button, "OnEnter", function(self)
         self:SetHovered(true)
     end)
-    button:SetScript("OnLeave", function(self)
+    appendScript(button, "OnLeave", function(self)
         self:SetHovered(false)
     end)
-    button:SetScript("OnMouseDown", function(self, buttonName)
+    appendScript(button, "OnMouseDown", function(self, buttonName)
         self.pressed = buttonName == "LeftButton" and not self.disabled
         paintButton(self)
     end)
-    button:SetScript("OnMouseUp", function(self)
+    appendScript(button, "OnMouseUp", function(self)
         self.pressed = false
         paintButton(self)
     end)
     button:SetScript("OnClick", function(self, buttonName)
         if not self.disabled and buttonName == "LeftButton" and onClick then onClick(self, buttonName) end
     end)
-    button:SetScript("OnDisable", function(self)
+    appendScript(button, "OnDisable", function(self)
         self.disabled, self.pressed = true, false
         paintButton(self)
     end)
-    button:SetScript("OnEnable", function(self)
+    appendScript(button, "OnEnable", function(self)
         self.disabled = false
         paintButton(self)
     end)
-    button:SetScript("OnHide", function(self)
+    function button:ResetFeedback()
         self.hovered, self.pressed, self.focused = false, false, false
         paintButton(self)
-    end)
+    end
+    appendScript(button, "OnHide", button.ResetFeedback)
     paintButton(button)
     return button
 end
@@ -1763,6 +1794,7 @@ function Widgets:CreateSegmentedControl(parent, options, onSelect)
             if onSelect then onSelect(value) end
         end)
         button.value, button.minimumWidth = value, option.width or 28
+        if BigBiSList.isForever then self:UseSelectionUnderline(button) end
         button.segmentFirst, button.segmentLast = index == 1, index == #options
         button.label:ClearAllPoints()
         button.label:SetPoint("TOPLEFT", button, "TOPLEFT", 8, 0)

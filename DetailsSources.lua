@@ -288,7 +288,7 @@ function UI:BindDetailsSourceCard(card, sourceItem, stateKey, width)
     return y
 end
 
-function UI:CreateDetailsSourceItems(parent, anchor, option, stateKey, context)
+function UI:CreateDetailsSourceItems(parent, anchor, option, stateKey, context, paneWidth)
     local items = self:GetDetailsSourceItems(option, context)
     if #items == 0 then return nil end
     local block = self:AcquireDetailsWidget("source-items", parent, function(widgetParent)
@@ -304,7 +304,7 @@ function UI:CreateDetailsSourceItems(parent, anchor, option, stateKey, context)
         return created
     end)
     block:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -GAP)
-    local width = math.max(120, anchor:GetWidth() or ((parent:GetWidth() or 284) - 16))
+    local width = math.max(120, paneWidth or (parent:GetWidth() or 284) - 16)
     block:SetWidth(width)
     for _, card in ipairs(block.cards) do resetCard(card) end
     local y = 0
@@ -592,7 +592,9 @@ function UI:CreateDetailsSourceRoutes(parent, anchor, sectionKey, title, entries
             local textHeight = math.max(1, routeText:GetStringHeight() or 12)
             routeText:SetHeight(textHeight)
             y = y + textHeight
-            local sourceBlock = self:CreateDetailsSourceItems(block, routeText, entry.option, sectionKey .. ":" .. text(entry.key or (entry.option and (entry.option.source_identity or entry.option.key)) or index), context)
+            local sourceBlock = self:CreateDetailsSourceItems(block, routeText, entry.option,
+                sectionKey .. ":" .. text(entry.key or (entry.option and (entry.option.source_identity or entry.option.key)) or index),
+                context, width)
             if sourceBlock then y = y + sourceBlock.contentHeight end
             local _, acquisitionHeight = self:CreateAcquisitionSteps(block, sourceBlock or routeText, entry.option)
             y = y + acquisitionHeight

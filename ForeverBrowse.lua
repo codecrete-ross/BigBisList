@@ -1599,14 +1599,15 @@ end
 -- Keep the position and mouse owner. Only the item's evidence changes while
 -- a newer list waits for the player in the footer.
 function UI:UpdateGuideRowAdvice(frame, data)
+    frame.boundData, frame.detailData, frame.iconButton.detailData = data, data, data
+    frame.__bigBisBoundRenderEntry.data = data
+    if frame.guideIdentityOnly then return end
     local view = self:GetLevelingGearView(data, "leveling")
     if not view then return end
     local text = view.today and self:GearRowText(view, data, frame.subText:GetWidth()) or ""
     local settings = addon:GetAccountDB().profile.tooltips
     local expanded = settings.compact == false or settings.showAllOnAlt and IsAltKeyDown and IsAltKeyDown()
     local changed = addon.Widgets:GearAdviceSignature(frame.gearAdvice, expanded) ~= addon.Widgets:GearAdviceSignature(view, expanded)
-    frame.boundData, frame.detailData, frame.iconButton.detailData = data, data, data
-    frame.__bigBisBoundRenderEntry.data = data
     frame.gearAdvice = view.today and view or nil
     frame.subText:SetTextColor(addon.Widgets:RecommendationColor(view))
     addon.Widgets:SetCellText(frame.subText, text, 1, 12, frame.subText:GetWidth())
@@ -1681,9 +1682,12 @@ local function holdGuidePage(ui, model)
 end
 
 local function hoveredGuideEntry(ui)
+    local display = ui.guideDisplay
+    if not display then return end
     for _, frame in ipairs(ui.activeRenderFrames or {}) do
         local entry = frame.__bigBisBoundRenderEntry
         if entry and (entry.data or entry.activityName or entry.nextAction) and frame:IsVisible()
+            and entry.bottom > display.offset and entry.top < display.offset + display.height
             and (frame.hovered or frame.IsMouseOver and frame:IsMouseOver()) then return frame, entry end
     end
 end
@@ -1698,20 +1702,178 @@ local function wouldMovePointer(ui, page)
     return true
 end
 
-local function anchorListLayer(ui, offset)
-    if offset == (ui.guideLayerOffset or 0) then return end
-    ui.guideLayerOffset = offset
-    local layer = ui.contentListLayer
-    layer:ClearAllPoints()
-    layer:SetPoint("TOPLEFT", ui.contentChild, "TOPLEFT", 0, offset)
-    layer:SetPoint("TOPRIGHT", ui.contentChild, "TOPRIGHT", 0, offset)
-end
-
 local function viewportHeight(ui, model)
     local height = ui.contentScroll:GetHeight()
     if model.columnMode and not ui.stickyHeaderMode then return height - ui.contentHeaderHost:GetHeight() - 4 end
     if not model.columnMode and ui.stickyHeaderMode then return height + ui.contentHeaderHost:GetHeight() + 4 end
     return height
+end
+
+local function moved(a, b) return math.abs(a - b) > 0.5 end
+
+local function withGuideRowUpdate(model, entry)
+    local updated = model.rowUpdates and model.rowUpdates[entry.data]
+    if not updated then return entry end
+    local copy = {}
+    for key, value in pairs(entry) do copy[key] = value end
+    copy.data = updated
+    return copy
+end
+
+local function guideEntries(ui, model, top, bottom)
+    local entries = {}
+    ui:VisitListEntries(model, top, bottom, function(entry)
+        if entry.bottom > top and entry.top < bottom then
+            entries[#entries + 1] = withGuideRowUpdate(model, entry)
+        end
+    end)
+    return entries
+end
+
+local function entryLayout(ui, display, entry)
+    if entry.mode and entry.mode ~= display.model.columnMode then
+        return ui:GetTableColumnLayout(display.width, entry.mode)
+    end
+    return display.layout
+end
+
+local function bindGuideFrame(ui, host, entry, layout, identityOnly)
+    local kind = entry.nextAction and "planner-action" or entry.kind
+    if kind == "row" then kind = kind .. ":" .. entry.mode .. (layout.compact and ":compact" or ":wide") end
+    local reuse = ui:AcquireRenderFrame(kind)
+    local ok, frame = pcall(ui.BindListEntry, ui, host, entry, reuse, layout, identityOnly)
+    if (not ok or not frame) and reuse then
+        reuse:Hide()
+        reuse:ClearAllPoints()
+        ui:PoolRenderFrame(kind, reuse)
+    end
+    if not ok then
+        if host == ui.contentListLayer then
+            for _, child in ipairs({host:GetChildren()}) do
+                if child:GetParent() == host and child.__bigBisManaged and not ui.renderActiveMembership[child]
+                    and not (ui.renderPoolMembership and ui.renderPoolMembership[child]) then
+                    child:Hide()
+                    child:ClearAllPoints()
+                    ui:PoolRenderFrame(kind, child)
+                end
+            end
+        end
+        error(frame, 0)
+    end
+    if frame then frame.__bigBisListRenderKind = kind end
+    return frame
+end
+
+local function trackGuideFrame(ui, display, frame, entry)
+    frame.__bigBisBoundRenderModel, frame.__bigBisBoundRenderEntry = display.model, entry
+    frame.__bigBisBoundRenderSerial = ui.renderModelSerial
+    ui.renderActiveMembership[frame] = true
+    display.byTop[entry.top] = frame
+end
+
+local function releaseGuideFrame(ui, frame)
+    ui.renderActiveMembership[frame] = nil
+    frame:Hide()
+    frame:ClearAllPoints()
+    ui:PoolRenderFrame(frame.__bigBisListRenderKind, frame)
+end
+
+local function selectGuideFrame(ui, frame)
+    if frame.SetSelected and frame.boundData then
+        frame:SetSelected(ui.selectedRowKey ~= nil and ui:GetRowKey(frame.boundData, frame.boundMode) == ui.selectedRowKey)
+    end
+end
+
+local function collectGuideFrames(ui, display)
+    local frames = {}
+    for _, entry in ipairs(display.entries) do
+        local frame = display.byTop[entry.top]
+        if frame then frames[#frames + 1] = frame end
+    end
+    ui.activeRenderFrames = frames
+end
+
+-- Native movement applies to every retained frame. Bind the new visible
+-- identities on this draw, then fill cells and the offscreen buffer in slices.
+function UI:UpdateGuideViewport()
+    if self.slotComparison or self.settingsSelection then return end
+    local display, model = self.guideDisplay, self.renderModel
+    if display and display.model == model then
+        local scroll = self.contentScroll
+        local offset, height = scroll:GetVerticalScroll(), scroll:GetHeight()
+        local width = self:GetTableViewportWidth(self.contentListLayer)
+        local resize = moved(display.width, width) or moved(display.height, height)
+        if not display.buffered or resize or display.offset ~= offset then
+            self:RunRenderTransaction(function()
+                local layout = resize and self:GetTableColumnLayout(width, model.columnMode or "phase") or display.layout
+                local bottom = offset + height
+                local buffer = 120
+                local entries = guideEntries(self, model, math.max(0, offset - buffer), bottom + buffer)
+                local keep, released = {}, display.byTop
+                for _, entry in ipairs(entries) do
+                    local frame = released[entry.top]
+                    if frame and layout.signature == display.layout.signature
+                        and frame.__bigBisBoundRenderEntry.data == entry.data then
+                        keep[entry.top], released[entry.top] = frame, nil
+                    end
+                end
+                for _, frame in pairs(released) do releaseGuideFrame(self, frame) end
+                display.byTop, display.entries, display.layout = keep, entries, layout
+                display.offset, display.height, display.width = offset, height, width
+                display.buffered, display.fill = nil, nil
+                display.viewportRevision = (display.viewportRevision or 0) + 1
+                local visible, buffered = {}, {}
+                local ok, message = pcall(function()
+                    for _, entry in ipairs(entries) do
+                        local frame = keep[entry.top]
+                        if entry.bottom > offset and entry.top < bottom then
+                            if not frame then
+                                frame = bindGuideFrame(self, self.contentListLayer, entry, entryLayout(self, display, entry), true)
+                                if frame then trackGuideFrame(self, display, frame, entry) end
+                            end
+                            if frame and frame.guideIdentityOnly then visible[#visible + 1] = entry end
+                        elseif not frame or frame.guideIdentityOnly then buffered[#buffered + 1] = entry end
+                    end
+                end)
+                collectGuideFrames(self, display)
+                if not ok then error(message, 0) end
+                for _, entry in ipairs(buffered) do visible[#visible + 1] = entry end
+                display.buffered, display.fill, display.fillIndex = true, #visible > 0 and visible or nil, 1
+            end)
+        end
+        if display.selected ~= self.selectedRowKey then
+            display.selected = self.selectedRowKey
+            for _, frame in ipairs(self.activeRenderFrames) do selectGuideFrame(self, frame) end
+        end
+    end
+    if self.guideStage or display and display.fill then self:ScheduleGuidePaint() end
+end
+
+function UI:FillGuideViewport()
+    local display = self.guideDisplay
+    if not display or not display.fill then return end
+    local start, spent, budget = debugprofilestop(), rating:GetFrameSpent(), rating:GetFrameBudget()
+    local realized = 0
+    while display.fillIndex <= #display.fill do
+        if C_Timer and C_Timer.After and spent + debugprofilestop() - start >= budget then break end
+        local entry = display.fill[display.fillIndex]
+        local frame = display.byTop[entry.top]
+        if not frame then
+            entry = withGuideRowUpdate(display.model, entry)
+            frame = bindGuideFrame(self, self.contentListLayer, entry, entryLayout(self, display, entry), true)
+            if frame then
+                trackGuideFrame(self, display, frame, entry)
+                realized = realized + 1
+            end
+        end
+        if frame and frame.guideIdentityOnly then self:FillDataRow(frame, true) end
+        display.fillIndex = display.fillIndex + 1
+    end
+    if realized > 0 then
+        collectGuideFrames(self, display)
+        self:CountPerformance("realizedEntries", realized)
+    end
+    if display.fillIndex > #display.fill then display.fill = nil end
 end
 
 local function currentGuidePage(ui, model)
@@ -1732,18 +1894,18 @@ local function currentGuidePage(ui, model)
     return query.matches() and model.guideFactRevision == query.factRevision
 end
 
-function UI:QueueGuidePage(model, apply, scrollOnly)
+function UI:QueueGuidePage(model, apply)
     local query = model.targetQuery
     if query and model.guideFactRevision == nil then
         model.guideFactRevision, model.guideComplete = query.factRevision, query.done
     end
-    if not scrollOnly and not currentGuidePage(self, model) then return end
+    if not currentGuidePage(self, model) then return end
     local old, display = self.renderModel, self.guideDisplay
     local contextKey = self:GetNavigationContextKey()
-    local intent = scrollOnly and display and display.intent or self.guideRequestSerial or 0
+    local intent = self.guideRequestSerial or 0
     local committed = not self.pendingNavigation and display and old and display.intent == intent and old.contextKey == contextKey
     local personal = model.guideComplete == true and self:GetViewKey() == "gearGuide"
-    local updateFacts = not scrollOnly and not apply and committed and self.guidePersonalized and personal
+    local updateFacts = not apply and committed and self.guidePersonalized and personal
     if updateFacts then
         if not sameGuideOrder(old, model) then
             self:CancelGuideStage()
@@ -1753,35 +1915,26 @@ function UI:QueueGuidePage(model, apply, scrollOnly)
     end
     local nativeOffset = self.contentScroll:GetVerticalScroll() or 0
     local nav = {scroll = nativeOffset}
-    if not scrollOnly then
-        local pending = self.pendingNavigation
-        if pending then nav = pending.restore and self.navigationStates and self.navigationStates[contextKey] or {scroll = 0}
-        elseif display and old.contextKey == contextKey then nav = self:CaptureNavigationState()
-        else nav.scroll = 0 end
-    end
+    local pending = self.pendingNavigation
+    if pending then nav = pending.restore and self.navigationStates and self.navigationStates[contextKey] or {scroll = 0}
+    elseif display and old.contextKey == contextKey then nav = self:CaptureNavigationState()
+    else nav.scroll = 0 end
     if not display then self:SetStickyHeaderMode(model.columnMode) end
-    local offset = self:GetNavigationOffset(model, nav)
     local height, width = viewportHeight(self, model), self:GetTableViewportWidth(self.contentListLayer)
+    local offset = self:GetNavigationOffset(model, nav, height)
     local layout = self:GetTableColumnLayout(width, model.columnMode or "phase")
     local page = {model = model, navigation = nav, offset = offset, nativeOffset = nativeOffset, height = height,
-        width = width, layout = layout, intent = intent, entries = {}, prepared = {}, frames = {}, claimed = {}, index = 1,
+        width = width, layout = layout, intent = intent, entries = guideEntries(self, model, offset, offset + height),
+        prepared = {}, frames = {}, claimed = {}, index = 1, viewportRevision = display and display.viewportRevision,
         automatic = committed and (personal or model.targetQuery and model.targetQuery == old.targetQuery
-            or model.endgame and model.complete) and old ~= model and not apply and not scrollOnly,
-        personal = personal, scrollOnly = scrollOnly, updateFacts = updateFacts}
-    self:VisitListEntries(model, offset, offset + height, function(entry)
-        if entry.bottom > offset and entry.top < offset + height then
-            if entry.data and model.rowUpdates then entry.data = model.rowUpdates[entry.data] or entry.data end
-            page.entries[#page.entries + 1] = entry
-        end
-    end)
+            or model.endgame and model.complete) and old ~= model and not apply,
+        personal = personal, apply = apply, updateFacts = updateFacts}
     self:CancelGuideStage()
     if page.automatic and wouldMovePointer(self, page) then holdGuidePage(self, model); return end
-    if not scrollOnly then
-        self.pendingGuideModel = nil
-        if self.updateGuideButton then self.updateGuideButton:Hide() end
-    end
+    self.pendingGuideModel = nil
+    if self.updateGuideButton then self.updateGuideButton:Hide() end
     self.guideStage = page
-    if not scrollOnly and not query then
+    if not query then
         page.updateProgress = self:NewUpdateProgress("rows", #page.entries)
         page.updateProgress.title = "Showing results"
     end
@@ -1794,7 +1947,7 @@ function UI:ScheduleGuidePaint()
     self.packedPaintPending = true
     rating:QueueWork(0, function()
         self.packedPaintPending = nil
-        if self.guideStage then self:PaintGuidePage() end
+        self:PaintGuidePage()
     end, function() return self:IsPreparationRequested() end, nil, false, function(job)
         if job.state ~= "completed" then
             self.packedPaintPending = nil
@@ -1804,13 +1957,21 @@ function UI:ScheduleGuidePaint()
 end
 
 function UI:PaintGuidePage()
-    if self.guidePainting or self.publishingGuide then return end
+    if self.guidePainting or self.publishingGuide or self.slotComparison or self.settingsSelection then return end
     self.guidePainting = true
-    local ok, message = pcall(self.PaintGuideSlice, self)
+    local ok, message = pcall(function()
+        if self.guideStage then self:PaintGuideSlice() end
+        self:FillGuideViewport()
+    end)
     self.guidePainting = nil
     if not ok then
         self.publishingGuide = nil
         self:CancelGuideStage()
+        local display = self.guideDisplay
+        if display then
+            display.buffered, display.fill = nil, nil
+            collectGuideFrames(self, display)
+        end
         if self.guideStagingLayer then
             for _, child in ipairs({self.guideStagingLayer:GetChildren()}) do
                 if child:GetParent() == self.guideStagingLayer then
@@ -1822,43 +1983,27 @@ function UI:PaintGuidePage()
         if self.openingGuide and not self.refreshInProgress then self:GuideOpenFailed(message)
         else error(message, 0) end
     end
-    if self.packedPaintPending and not (C_Timer and C_Timer.After) then
-        self.packedPaintPending = nil
-        if self.guideStage then self:PaintGuidePage() end
-    end
+    local display = self.guideDisplay
+    if self.guideStage or display and display.fill then self:ScheduleGuidePaint() end
 end
 
 function UI:PaintGuideSlice()
     if self.publishingGuide or not (self:IsPreparationRequested() or self.preparingLoginPage) then return end
     local page, display = self.guideStage, self.guideDisplay
-    if page and not page.scrollOnly and not currentGuidePage(self, page.model) then
+    if not currentGuidePage(self, page.model) then
         self:CancelGuideStage()
         self:UpdateStatusBar()
         return
     end
     self:CountPerformance("guidePaintSlices")
-    if display and display.selected ~= self.selectedRowKey then
-        display.selected = self.selectedRowKey
-        for _, frame in ipairs(self.activeRenderFrames or {}) do
-            if frame.boundData and frame.SetSelected then
-                frame:SetSelected(self.selectedRowKey ~= nil and self:GetRowKey(frame.boundData, frame.boundMode) == self.selectedRowKey)
-            end
-        end
-    end
     local scroll = self.contentScroll
     local offset = scroll:GetVerticalScroll() or 0
-    local height = page and viewportHeight(self, page.model) or scroll:GetHeight()
+    local height = viewportHeight(self, page.model)
     local width = self:GetTableViewportWidth(self.contentListLayer)
-    if display then anchorListLayer(self, display.offset - offset) end
-    local function moved(a, b) return math.abs(a - b) > 0.5 end
-    if page and (moved(page.nativeOffset, offset) or moved(page.width, width) or moved(page.height, height)) then
+    if page.viewportRevision ~= (display and display.viewportRevision)
+        or moved(page.nativeOffset, offset) or moved(page.width, width) or moved(page.height, height) then
         self:CountPerformance("guidePaintRestarts")
-        return self:QueueGuidePage(page.model, false, page.scrollOnly)
-    elseif not page then
-        if display and (moved(display.offset, offset) or moved(display.width, width) or moved(display.height, height)) then
-            return self:QueueGuidePage(self.renderModel, false, true)
-        end
-        return
+        return self:QueueGuidePage(page.model, page.apply)
     end
     if not self.guideStagingLayer then
         self.guideStagingLayer = CreateFrame("Frame", nil, self.contentChild)
@@ -1876,35 +2021,32 @@ function UI:PaintGuideSlice()
     while page.index <= #page.entries do
         if C_Timer and C_Timer.After and start and spent + debugprofilestop() - start >= paintBudget then break end
         local entry = page.entries[page.index]
-        local key = pageEntryKey(entry)
-        local prior = display and display.byKey[key]
+        local prior = display and display.byTop[entry.top]
         local reused = prior and prior.__bigBisBoundRenderEntry
         if reused then
-            local same = reused == entry or entry.data and (reused.data == entry.data or page.updateFacts)
+            local same = reused == entry or entry.data and (reused.data == entry.data
+                or page.updateFacts and pageEntryKey(reused) == pageEntryKey(entry))
                 or entry.kind == "note" and entry.text == reused.text and entry.tooltip == reused.tooltip
-                or entry.kind == "section" and reused.collapsed == entry.collapsed and reused.count == entry.count
-                or entry.activityName and entry.detail == reused.detail
+                or entry.kind == "section" and entry.sectionKey == reused.sectionKey
+                    and reused.collapsed == entry.collapsed and reused.count == entry.count
+                    and reused.compareSlot == entry.compareSlot and reused.openComparison == entry.openComparison
+                or entry.activityName and entry.activityName == reused.activityName and entry.detail == reused.detail
             if page.claimed[prior] or not same or display.layout.signature ~= page.layout.signature
-                or reused.height ~= entry.height or reused.top ~= entry.top then prior = nil end
+                or reused.height ~= entry.height or prior.guideIdentityOnly then prior = nil end
         end
         local frame = prior
         if prior then
             page.claimed[prior] = true
         else
-            local kind = entry.nextAction and "planner-action" or entry.kind
-            if kind == "row" then kind = "row:" .. entry.mode .. (page.layout.compact and ":compact" or ":wide") end
-            local data = entry.data
-            frame = self:AcquireRenderFrame(kind)
-            frame = self:BindListEntry(host, entry, frame, entry.mode == page.model.columnMode and page.layout)
+            frame = bindGuideFrame(self, host, entry, entryLayout(self, page, entry))
             if not frame then self:CancelGuideStage(); return end
-            frame.__bigBisListRenderKind = kind
             page.prepared[#page.prepared + 1] = frame
         end
         page.frames[page.index], page.index = frame, page.index + 1
     end
     if self.guideStage ~= page then return end
     if moved(scroll:GetVerticalScroll(), page.nativeOffset) then
-        self:QueueGuidePage(page.model, false, page.scrollOnly)
+        self:QueueGuidePage(page.model, page.apply)
     elseif page.index > #page.entries then
         if (display or page.model.endgame) and start and C_Timer and C_Timer.After
             and spent + debugprofilestop() - start >= paintBudget and not page.commitDeferred then
@@ -1921,26 +2063,24 @@ end
 function UI:PublishGuidePage(page)
     local query = page.model.targetQuery
     local owned = query and query.owned or page.model.preparedOwned
-    if not page.scrollOnly and not currentGuidePage(self, page.model)
-        or owned and not self:CanPublishOwned(owned) then
+    if not currentGuidePage(self, page.model) or owned and not self:CanPublishOwned(owned) then
         self:CancelGuideStage()
         self:UpdateStatusBar()
         return
     end
     if page.model.emptyMessage then
         self:CancelGuideStage()
-        if query and page.model.guideComplete and not page.scrollOnly then query.awaitingPaint = nil end
+        if query and page.model.guideComplete then query.awaitingPaint = nil end
         self:RenderEmpty(page.model.emptyMessage)
         self:UpdateStatusBar()
         return
     end
     self.publishingGuide = page
     self.guideStage = nil
-    local model, old = page.model, self.activeRenderFrames or {}
-    if not page.scrollOnly then self:RenderListModel(model) end
-    anchorListLayer(self, 0)
-    local members, byKey = {}, {}
     local pointed, oldEntry = hoveredGuideEntry(self)
+    local model, old = page.model, self.activeRenderFrames or {}
+    self:RenderListModel(model)
+    self.renderActiveMembership, page.byTop = {}, {}
     for index, frame in ipairs(page.frames) do
         local entry = page.entries[index]
         if page.updateFacts and entry.data and page.claimed[frame] and frame.boundData ~= entry.data then
@@ -1954,26 +2094,18 @@ function UI:PublishGuidePage(page)
             frame = self:CreateDataRow(self.contentListLayer, -entry.top, entry.data, entry.mode, pointed, entry.rowHeight, true, page.layout)
             page.frames[index] = frame
         elseif frame:GetParent() ~= self.contentListLayer then frame:SetParent(self.contentListLayer) end
-        frame.__bigBisBoundRenderModel, frame.__bigBisBoundRenderEntry = model, entry
-        frame.__bigBisBoundRenderSerial = self.renderModelSerial
-        if frame.boundData and frame.SetSelected then
-            frame:SetSelected(self.selectedRowKey ~= nil and self:GetRowKey(frame.boundData, frame.boundMode) == self.selectedRowKey)
-        end
-        members[frame], byKey[pageEntryKey(entry)] = true, frame
+        trackGuideFrame(self, page, frame, entry)
+        selectGuideFrame(self, frame)
     end
     for _, frame in ipairs(old) do
-        if not members[frame] then
-            frame:Hide()
-            frame:ClearAllPoints()
-            self:PoolRenderFrame(frame.__bigBisListRenderKind, frame)
-        end
+        if not self.renderActiveMembership[frame] then releaseGuideFrame(self, frame) end
     end
-    self.activeRenderFrames, self.renderActiveMembership = page.frames, members
+    self.activeRenderFrames = page.frames
     page.selected = self.selectedRowKey
-    page.byKey, page.prepared, page.claimed, page.navigation = byKey, nil, nil, nil
+    page.frames, page.prepared, page.claimed, page.navigation = nil, nil, nil, nil
     self.guideDisplay, self.publishingGuide = page, nil
-    if query and model.guideComplete and not page.scrollOnly then query.awaitingPaint = nil end
-    if page.personal and not page.scrollOnly then self.guidePersonalized = true end
+    if query and model.guideComplete then query.awaitingPaint = nil end
+    if page.personal then self.guidePersonalized = true end
     if self.openingGuide then self:FinishGuideOpen() end
     self:UpdateStatusBar()
     if self.viewportStarted then
@@ -1982,8 +2114,9 @@ function UI:PublishGuidePage(page)
         stats.firstRowsMs = stats.firstViewportMs
         self.viewportStarted, self.firstRowsStarted = nil, nil
     end
-    self:CountPerformance("realizedEntries", #page.frames)
-    if model.endgame and not model.complete and not page.scrollOnly then
+    self:CountPerformance("realizedEntries", #self.activeRenderFrames)
+    self:UpdateGuideViewport()
+    if model.endgame and not model.complete then
         self:ScheduleRefresh(nil, "endgame preview")
     end
 end

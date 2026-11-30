@@ -159,7 +159,7 @@ function UI:OpenSlotComparison(data, mode, statRank, returnTo)
     if self.slotComparison then self:CloseSlotComparison() end
     self:SetSlotPickerOpen(false)
     local selection = self:GetSelection()
-    local origin = { scroll = self.contentScroll:GetVerticalScroll(), detailsScroll = self.detailsScroll:GetVerticalScroll(),
+    local origin = { navigation = self:CaptureNavigationState(), model = self.renderModel,
         inspectorVisible = self:IsInspectorVisible(), label = returnTo or self:GetWorkspaceLabel() }
     for _, key in ipairs(SELECTION_FIELDS) do origin[key] = self[key] end
     local reference = (mode == "gear" or statRank) and physical and {slotKey = physical} or nil
@@ -210,20 +210,24 @@ function UI:OpenSlotComparison(data, mode, statRank, returnTo)
     return true
 end
 
+local function releaseComparisonRow(ui, row)
+    widgets:HideTooltipFor(row)
+    row.comparisonData, row.comparisonGeneration, row.referenceButton.reference = nil, nil, nil
+    ui:ResetEntityButton(row.iconButton, nil, "")
+    row:Hide()
+end
+
 function UI:CloseSlotComparison()
     local state = self.slotComparison
     if not state then return false end
     self.slotComparison = nil
+    self.comparisonRenderActive, self.comparisonRenderPending, self.comparisonLayoutNeedsRetry = nil, nil, nil
     if self.comparisonFrame then self.comparisonFrame:Hide() end
     for _, row in ipairs(self.comparisonActiveRows or {}) do
-        row.comparisonData, row.comparisonGeneration = nil, nil
-        self:ResetEntityButton(row.iconButton, row.nameText, "")
-        row:Hide()
+        releaseComparisonRow(self, row)
     end
     for _, row in ipairs(self.comparisonPinnedRows or {}) do
-        row.comparisonData, row.comparisonGeneration, row.referenceButton.reference = nil, nil, nil
-        self:ResetEntityButton(row.iconButton, nil, "")
-        row:Hide()
+        releaseComparisonRow(self, row)
     end
     local origin = state.origin
     for _, key in ipairs(SELECTION_FIELDS) do self[key] = origin[key] end
@@ -231,11 +235,12 @@ function UI:CloseSlotComparison()
     self.detailsBackButton.label:SetText("Back to list")
     self.detailsBackButton:SetWidth(110)
     self:ApplyBodyLayout()
-    self.contentScroll:SetVerticalScroll(origin.scroll or 0)
+    local navigation = origin.navigation
+    self:ApplyNavigationState(self.renderModel, self.renderModel == origin.model and {scroll = navigation.scroll} or navigation)
     self:UpdateVirtualList(true)
     if origin.inspectorVisible and self.selectedItemId then
         self:RefreshDetails(self.selectedItemId, self.selectedItemData, self.selectedItemMode)
-        self.detailsScroll:SetVerticalScroll(math.min(origin.detailsScroll or 0, self.detailsScroll:GetVerticalScrollRange()))
+        self.detailsScroll:SetVerticalScroll(math.min(navigation.detailsScroll, self.detailsScroll:GetVerticalScrollRange()))
     end
     if state.originNeedsRefresh then self:ScheduleRefresh(nil, "comparison-return") end
     return true
@@ -259,9 +264,10 @@ end
 function UI:BackToSlotComparison()
     local state = self.slotComparison
     if not state or not state.detailsOpen then return false end
+    local offset = state.scroll or 0
     state.detailsOpen = false
     self:ApplySlotComparisonLayout()
-    self.comparisonScroll:SetVerticalScroll(state.scroll or 0)
+    self.comparisonScroll:SetVerticalScroll(math.min(offset, self.comparisonScroll:GetVerticalScrollRange()))
     self:UpdateComparisonVirtualList()
     return true
 end
@@ -702,16 +708,10 @@ end
 function UI:BindComparisonRow(row, entry, pinned)
     local state, columns = self.slotComparison, self.comparisonColumns
     if row.comparisonData ~= entry.data or row.comparisonKind ~= entry.kind then
-        local readable, owner
-        if GameTooltip and GameTooltip.GetOwner then readable, owner = pcall(GameTooltip.GetOwner, GameTooltip) end
-        while readable and addon.IsReadableValue(owner) and owner do
-            if owner == row then GameTooltip:Hide(); break end
-            if not owner.GetParent then break end
-            readable, owner = pcall(owner.GetParent, owner)
-        end
+        widgets:HideTooltipFor(row)
         row:SetHovered(false); row.iconButton:SetHovered(false)
-        row.star:SetHovered(false); row.star:SetFocused(false)
-        row.referenceButton:SetHovered(false); row.referenceButton:SetFocused(false)
+        row.star:ResetFeedback()
+        row.referenceButton:ResetFeedback()
     end
     row:Show()
     row:SetHeight(entry.height)
@@ -1055,10 +1055,7 @@ function UI:ChangeComparisonPhasePage(delta)
     self:LayoutSlotComparison()
 end
 
-function UI:LayoutSlotComparison()
-    local state = self.slotComparison
-    if not state or not self.comparisonFrameReady or self.comparisonLayoutActive then return end
-    self.comparisonLayoutActive = true
+local function layoutSlotComparison(self, state)
     if state.rowHeight ~= self:GetDensityMetrics() then self:RebuildComparisonEntries() end
     local width = math.max(320, self.comparisonFrame:GetWidth() - 36)
     local controls = { self.comparisonReference, self.comparisonSpec, self.comparisonOwnership, self.comparisonSort }
@@ -1148,10 +1145,7 @@ function UI:LayoutSlotComparison()
     widgets:BindTooltip(self.comparisonSort, self:GetComparisonSortLabel() .. (state.sortDirection == "desc" and " · Descending" or " · Ascending"))
     local rowHeight = self:GetDensityMetrics()
     self.comparisonPinned:SetHeight(#state.pinned * rowHeight)
-    for _, row in ipairs(self.comparisonPinnedRows) do
-        row.comparisonData, row.comparisonGeneration, row.referenceButton.reference = nil, nil, nil
-        row:Hide()
-    end
+    for _, row in ipairs(self.comparisonPinnedRows) do releaseComparisonRow(self, row) end
     for index, data in ipairs(state.pinned) do
         local row = self.comparisonPinnedRows[index] or self:CreateComparisonRow(self.comparisonPinned)
         self.comparisonPinnedRows[index] = row
@@ -1160,15 +1154,24 @@ function UI:LayoutSlotComparison()
     end
     self.comparisonChild:SetWidth(width); self.comparisonChild:SetHeight(state.contentHeight)
     widgets:UpdateScrollOverflow(self.comparisonScroll)
-    self.comparisonLayoutActive = false
+end
+
+function UI:LayoutSlotComparison()
+    local state = self.slotComparison
+    if not state or not self.comparisonFrameReady or self.comparisonLayoutActive then return end
+    self.comparisonLayoutActive, self.comparisonLayoutNeedsRetry = true, nil
+    local ok, message = pcall(layoutSlotComparison, self, state)
+    self.comparisonLayoutActive = nil
+    if not ok then
+        self.comparisonLayoutNeedsRetry = true
+        for _, row in ipairs(self.comparisonPinnedRows) do releaseComparisonRow(self, row) end
+        for _, row in ipairs(self.comparisonActiveRows) do releaseComparisonRow(self, row) end
+        error(message, 0)
+    end
     self:UpdateComparisonVirtualList()
 end
 
-function UI:UpdateComparisonVirtualList()
-    local state = self.slotComparison
-    if not state or not self.comparisonFrameReady or not self.comparisonScroll or not self.comparisonColumns then return end
-    if self.comparisonRenderActive then self.comparisonRenderPending = true; return end
-    self.comparisonRenderActive = true
+local function renderComparisonRows(self, state)
     repeat
         self.comparisonRenderPending = false
         local offset, height = self.comparisonScroll:GetVerticalScroll(), self.comparisonScroll:GetHeight()
@@ -1184,12 +1187,24 @@ function UI:UpdateComparisonVirtualList()
             end
         end
         for index = active + 1, #self.comparisonActiveRows do
-            local row = self.comparisonActiveRows[index]
-            row.comparisonData, row.comparisonGeneration = nil, nil
-            self:ResetEntityButton(row.iconButton, nil, ""); row:Hide()
+            releaseComparisonRow(self, self.comparisonActiveRows[index])
         end
     until not self.comparisonRenderPending
-    self.comparisonRenderActive = false
+end
+
+function UI:UpdateComparisonVirtualList()
+    local state = self.slotComparison
+    if not state or not self.comparisonFrameReady or not self.comparisonScroll or self.comparisonLayoutActive then return end
+    if self.comparisonLayoutNeedsRetry then return self:LayoutSlotComparison() end
+    if not self.comparisonColumns then return end
+    if self.comparisonRenderActive then self.comparisonRenderPending = true; return end
+    self.comparisonRenderActive = true
+    local ok, message = pcall(renderComparisonRows, self, state)
+    self.comparisonRenderActive, self.comparisonRenderPending = nil, nil
+    if not ok then
+        for _, row in ipairs(self.comparisonActiveRows) do releaseComparisonRow(self, row) end
+        error(message, 0)
+    end
 end
 
 function UI:ApplySlotComparisonLayout()

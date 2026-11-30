@@ -164,11 +164,12 @@ end
 local function completePage()
     if not ui.frame:IsVisible() then assert(visibleRows() == 0); return end
     local display = assert(ui.guideDisplay, "Window became visible before its Guide page")
-    local count = 0
+    local seen = {}
     ui:VisitListEntries(ui.renderModel, display.offset, display.offset + display.height, function(entry)
         if entry.bottom > display.offset and entry.top < display.offset + display.height then
-            count = count + 1
-            local frame = assert(ui.activeRenderFrames[count], "Partial viewport")
+            local frame = assert(display.byTop[entry.top], "Partial viewport")
+            assert(not seen[frame], "Two entries share a frame")
+            seen[frame] = true
             local bound = frame.__bigBisBoundRenderEntry
             assert(frame:IsVisible() and ui:IsCurrentRenderFrame(frame) and bound.top == entry.top and bound.kind == entry.kind)
             if entry.data then
@@ -177,7 +178,12 @@ local function completePage()
             end
         end
     end)
-    assert(count == #ui.activeRenderFrames, "Two frames own the same part of the page")
+    for _, frame in ipairs(ui.activeRenderFrames) do
+        local entry = frame.__bigBisBoundRenderEntry
+        if entry.bottom > display.offset and entry.top < display.offset + display.height then
+            assert(seen[frame], "Untracked frame overlaps the viewport")
+        end
+    end
 end
 
 if endgame then

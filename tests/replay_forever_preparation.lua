@@ -245,7 +245,7 @@ if not workspace then print('shell_ready_on_open='..tostring(shellVisible()==tru
 local function visibleListEntries(visit)
  local scroll=ui.contentScroll
  if not scroll or not scroll:IsVisible() or scroll:GetHeight()<=0 then return end
- local offset=(scroll:GetVerticalScroll() or 0)+(ui.guideLayerOffset or 0)
+ local offset=scroll:GetVerticalScroll() or 0
  local bottom=offset+scroll:GetHeight()
  for _,frame in ipairs(ui.activeRenderFrames or {}) do
   local entry=frame.__bigBisBoundRenderEntry

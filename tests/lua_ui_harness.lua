@@ -201,6 +201,14 @@ function H.fireEvent(event, ...)
 end
 CreateFrame = function(kind, name, parent, template)
     local node = make(kind, name, parent)
+    if template == "UIPanelButtonTemplate" then
+        node.Text = node:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        function node:GetFontString() return self.Text end
+        function node:SetNormalFontObject(font) self.normalFontObject = font end
+        node:SetScript("OnMouseDown", function(self) self.nativePressed = self:IsEnabled() end)
+        node:SetScript("OnMouseUp", function(self) self.nativePressed = false end)
+        node:SetScript("OnShow", function(self) self.nativePressed = false end)
+    end
     if template == "PortraitFrameTemplate" then
         if H.noPortraitTemplate then error("PortraitFrameTemplate unavailable") end
         local title = make("Frame", nil, node)
@@ -238,6 +246,7 @@ CreateFrame = function(kind, name, parent, template)
 end
 UIParent = make("Frame", "UIParent")
 UIParent:SetSize(1920, 1080)
+GameFontHighlight = {}
 UISpecialFrames = {}
 UIDROPDOWNMENU_MAXLEVELS = 2
 UIDropDownMenu_SetWidth = function(frame, width) frame:SetWidth(width + 40) end

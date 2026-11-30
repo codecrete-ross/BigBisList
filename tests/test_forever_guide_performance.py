@@ -1069,46 +1069,296 @@ local helm = head().rows[1]
 assert(helm.exactLookup and helm.targetVerdict.gain == 0.002 and helm.lookupReason:find("too small", 1, true))
 ''')
 
-    def test_long_scroll_commits_one_clickable_page_and_keeps_the_last_requested_offset(self):
+    def test_full_catalog_scroll_moves_visible_rows_with_a_spent_frame_budget(self):
+        for fps in (20, 60):
+            for mode, density in (("leveling", "comfortable"), ("endgame", "compact")):
+                with self.subTest(fps=fps, mode=mode):
+                    result = subprocess.run(
+                        [self.lua, "tests/replay_forever_scrolling.lua", str(fps), mode, density, "controlled"],
+                        cwd=ADDON_DIR, timeout=120, capture_output=True, encoding="utf-8",
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+
+    def test_forever_activity_actions_follow_scroll_and_restore_overview(self):
         self.lua_run(r'''
-local window = addon:GetAccountDB().profile.window
-window.width, window.height, window.density = 1020, 790, "comfortable"
+level = 51
+addon:RefreshTooltipPlayerContext()
+addon:SetSelectedLevelingLevel(51, true)
+ui:GetViewState("Gear Guide").groupBy = "activity"
+addon:GetAccountDB().profile.window.height = 560
 ui:Open(); H.settle()
-local previous = ui.guideDisplay
-local first = ui.activeRenderFrames[1]
-local screenTop = first:GetTop()
-local spent, bind = 0, ui.BindListEntry
-debugprofilestop = function() return H.now * 1000 + spent end
-function ui:BindListEntry(...)
-    spent = spent + 1.2
-    return bind(self, ...)
+local scroll = ui.contentScroll
+local offset = scroll:GetVerticalScrollRange()
+assert(offset > 0, "Activity fixture needs overflow")
+scroll:SetVerticalScroll(offset)
+local action
+ui:VisitListEntries(ui.renderModel, offset, offset + scroll:GetHeight(), function(entry)
+    if entry.activityName then action = entry end
+end)
+local button = assert(action and ui.guideDisplay.byTop[action.top])
+assert(button.label.fullText == action.title and ui:IsCurrentRenderFrame(button))
+assert(math.abs(button:GetTop() - (scroll:GetTop() + offset - action.top)) < .01)
+button:Click(); H.settle()
+assert(ui.levelingActivity == action.activityName)
+ui.levelingActivityBar.back:Click(); H.settle()
+assert(not ui.levelingActivity and scroll:GetVerticalScroll() == offset)
+''')
+
+    def test_forever_wishlist_and_upgrade_ranges_follow_content(self):
+        self.lua_run(r'''
+level = 60
+addon:RefreshTooltipPlayerContext()
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin", "Retribution", "PR", "Wishlist")
+local wishlist = addon:GetCharacterDB().wishlist
+wishlist["9479"] = true
+local window = addon:GetAccountDB().profile.window
+window.width, window.height, window.inspectorVisible = 1100, 660, false
+ui:Open(); H.settle()
+local scroll = ui.contentScroll
+local function checkRange()
+    local extent = ui.renderModel and ui.renderModel.cursor + 62 or 80
+    assert(ui.contentChild:GetHeight() == extent)
+    assert(scroll:GetVerticalScrollRange() == math.max(0, extent - scroll:GetHeight()))
+    assert(scroll:GetVerticalScroll() <= scroll:GetVerticalScrollRange())
 end
-ui.contentScroll:SetVerticalScroll(920)
-ui.contentScroll:SetVerticalScroll(1650)
-local function check()
-    local page = ui.guideDisplay
-    local index = 0
-    ui:VisitListEntries(ui.renderModel, page.offset, page.offset+page.height, function(e)
-        if e.bottom > page.offset and e.top < page.offset+page.height then
-            index = index + 1
-            local f = assert(ui.activeRenderFrames[index])
-            assert(f:IsVisible() and ui:IsCurrentRenderFrame(f) and f.__bigBisBoundRenderEntry.top == e.top)
-            if e.data then assert(f.iconButton.itemId == e.data.item_id and f.boundData.stat_identity == e.data.stat_identity) end
+assert(ui.renderModel.rowCount == 1)
+checkRange()
+ui.frame:SetHeight(560); H.settle()
+checkRange()
+assert(scroll:GetVerticalScrollRange() == 0, "Fitting Wishlist retained its old scroll range")
+local only
+for _, row in ipairs(ui.activeRenderFrames) do if row.boundData then only = row; break end end
+assert(only and only.actionButton:IsVisible())
+only.actionButton:Click(); H.settle()
+assert(not ui.renderModel and ui.emptyLabel:IsVisible())
+checkRange()
+
+ui:SetTab("By Slot"); H.settle()
+local section
+for _, entry in ipairs(ui.renderModel.entries) do
+    if entry.kind == "section" and entry.count > 1 then section = entry; break end
+end
+assert(section)
+scroll:SetVerticalScroll(math.min(section.top, scroll:GetVerticalScrollRange()))
+local beforeCollapse = scroll:GetVerticalScrollRange()
+ui.guideDisplay.byTop[section.top].toggle:Click(); H.settle()
+checkRange()
+assert(scroll:GetVerticalScrollRange() < beforeCollapse)
+ui.guideDisplay.byTop[section.top].toggle:Click(); H.settle()
+checkRange()
+assert(scroll:GetVerticalScrollRange() == beforeCollapse)
+ui:VisitListEntries(ui.renderModel, 0, math.huge, function(entry)
+    if entry.data then wishlist[tostring(entry.data.item_id)] = true end
+end)
+ui:SetTab("Wishlist"); H.settle()
+assert(ui.renderModel.rowCount > 20)
+scroll:SetVerticalScroll(scroll:GetVerticalScrollRange())
+ui.frame:SetHeight(660); H.settle()
+checkRange()
+assert(scroll:GetVerticalScroll() == scroll:GetVerticalScrollRange())
+ui:SetInspectorVisible(true); H.settle()
+assert(ui.inspectorDocked)
+checkRange()
+ui:OpenSettings("appearance"); H.settle()
+for _, setting in ipairs(ui.settingsWidgetPools.action) do
+    if setting.button.label:GetText() == "Comfortable" then setting.button:Click(); break end
+end
+H.settle()
+assert(window.density == "compact")
+ui:ReturnFromSettings(); H.settle()
+checkRange()
+for _, frame in ipairs(ui.activeRenderFrames) do
+    if frame.boundData then assert(frame:GetHeight() == 40) end
+end
+
+ui:SetInspectorVisible(false); H.settle()
+ui:SetTab("Upgrades"); H.settle()
+assert(ui.renderModel and ui.renderModel.endgame)
+checkRange()
+local maximum = scroll:GetVerticalScrollRange()
+assert(maximum > 0)
+scroll:SetVerticalScroll(maximum)
+assert(ui.guideDisplay.offset == maximum)
+local tail
+ui:VisitListEntries(ui.renderModel, maximum, maximum + scroll:GetHeight(), function(entry)
+    if entry.data then tail = entry end
+end)
+assert(tail and ui.guideDisplay.byTop[tail.top].iconButton.itemId == tail.data.item_id)
+''')
+
+    def test_forever_comparison_recovers_and_returns_to_the_drawn_position(self):
+        self.lua_run(r'''
+level = 60
+addon:RefreshTooltipPlayerContext()
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin", "Retribution", "PR", "By Slot")
+UIParent:SetSize(900, 650)
+ui:Open(); H.settle()
+local stats, list = ui:GetPerformanceStats(), ui.contentScroll
+stats.timingFrame, stats.frameTime = H.now, rating:GetFrameBudget()
+ui:QueueGuidePage(ui.renderModel, true)
+assert(ui.guideStage)
+list:SetVerticalScroll(530)
+local item
+for _, frame in ipairs(ui.activeRenderFrames) do
+    local entry = frame.__bigBisBoundRenderEntry
+    if entry.data and entry.top >= 530 then item = frame; break end
+end
+local data = assert(item).boundData
+item.iconButton:Click()
+assert(ui.inspectorExclusive and ui.selectedItemId == data.item_id)
+ui.detailsBackButton:Click()
+assert(list:GetVerticalScroll() == 530 and ui.selectedItemId == data.item_id)
+assert(ui:OpenSlotComparison({slot = "Head"}, "phase"))
+H.settle()
+ui:SetComparisonOwnership("all"); H.settle()
+local comparison = ui.comparisonScroll
+local range = comparison:GetVerticalScrollRange()
+assert(range > 0)
+local original, fail = ui.BindComparisonRow, true
+function ui:BindComparisonRow(row, entry, pinned)
+    original(self, row, entry, pinned)
+    if fail and not pinned then fail = false; error("injected comparison row failure") end
+end
+local function inject(offset)
+    local ok, message = pcall(comparison.SetVerticalScroll, comparison, offset)
+    assert(not ok and message:find("injected comparison row failure", 1, true))
+    assert(not ui.comparisonRenderActive and not ui.comparisonRenderPending)
+    for _, row in ipairs(ui.comparisonActiveRows) do
+        assert(not row:IsShown() and not row.comparisonData and not row.iconButton.itemId)
+    end
+end
+inject(range)
+comparison:SetVerticalScroll(range / 2)
+local function checkRows()
+    local active = 0
+    for _, row in ipairs(ui.comparisonActiveRows) do
+        if row:IsVisible() then
+            active = active + 1
+            assert(row.comparisonGeneration == ui.slotComparison.generation)
+            if row.comparisonData then assert(row.iconButton.itemId == row.comparisonData.item_id) end
         end
-    end)
-    assert(index == #ui.activeRenderFrames)
-    if page == previous then assert(math.abs(first:GetTop() - screenTop) < 0.5, "The previous page moved before its replacement was ready") end
+    end
+    assert(active > 0)
 end
-for i=1,60 do
-    check()
-    if not ui.guideStage and ui.guideDisplay.offset == 1650 then break end
-    spent = 0; H.now = H.now+1/60; H.tick()
+checkRows()
+fail = true
+inject(0)
+ui.comparisonBackButton:Click(); H.settle()
+assert(list:GetVerticalScroll() == 530 and ui.selectedItemId == data.item_id)
+assert(ui:OpenSlotComparison({slot = "Head"}, "phase"))
+checkRows()
+''')
+
+    def test_forever_native_selection_and_settings_wrap(self):
+        self.lua_run(r'''
+level = 60
+addon:RefreshTooltipPlayerContext()
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin", "Retribution", "PR", "By Slot")
+ui:Open(); H.settle()
+local gold = {.88, .72, .24, 1}
+local function underline(button, selected)
+    local line = button.selectionUnderline
+    assert(button.nativePanel and line and line:IsShown() == selected and line:GetHeight() == 2)
+    assert(button.normalFontObject == GameFontHighlight)
+    for i, component in ipairs(gold) do assert(line.colorTexture[i] == component) end
 end
-check(); assert(ui.guideDisplay.offset == 1650)
-local target
-for _, frame in ipairs(ui.activeRenderFrames) do if frame.boundData then target = frame; break end end
-assert(target); target.iconButton:Click()
-assert(ui.selectedItemData.stat_identity == target.boundData.stat_identity and ui:GetSourceNextStep(ui.selectedItemData))
+local function feedback(button)
+    button:GetScript("OnEnter")(button)
+    button:GetScript("OnMouseDown")(button, "LeftButton")
+    assert(button.hovered and button.pressed and button.nativePressed)
+    underline(button, true)
+    button:GetScript("OnMouseUp")(button, "LeftButton")
+    button:GetScript("OnLeave")(button)
+    assert(not button.hovered and not button.pressed and not button.nativePressed)
+end
+underline(ui.endgameModeButton, true)
+underline(ui.levelingModeButton, false)
+underline(ui.tabButtons["By Slot"], true)
+underline(ui.phaseButtons.PR, true)
+assert(ui.phaseButtons.PR.label == ui.phaseButtons.PR:GetFontString())
+feedback(ui.phaseButtons.PR)
+local live = ui.phaseButtons[addon:GetCurrentPhaseKey()].liveCaption
+assert(live:GetText() == "Live" and live.textColor[3] > live.textColor[1])
+local addMenuItem, checkedSort = UIDropDownMenu_AddButton
+UIDropDownMenu_AddButton = function(info)
+    if info.checked and not info.notCheckable then checkedSort = info.value end
+end
+ui.sortDropdown.clickCover:Click()
+UIDropDownMenu_AddButton = addMenuItem
+assert(checkedSort == ui:GetViewState().sort, "Native dropdown lost its selected checkmark")
+ui:SetSlotPickerOpen(true); H.settle()
+local popup = ui.slotPickerOverlay.popup
+underline(popup.allButton, true)
+popup.slots.Head:Click(); H.settle()
+ui:SetSlotPickerOpen(false)
+ui:SetSlotPickerOpen(true); H.settle()
+underline(popup.slots.Head, true)
+underline(popup.allButton, false)
+ui:SetSlotPickerOpen(false)
+ui.filterToggleButton:Click(); H.settle()
+assert(ui.filterDrawer:IsVisible() and ui.filterToggleButton.selected)
+ui.filterToggleButton:Click(); H.settle()
+assert(not ui.filterDrawer:IsShown() and ui.filterToggleButton.selected)
+
+ui:SetTab("Equipped"); H.settle()
+local slot = ui.gearFrame.slots.Neck
+slot:Click()
+local emptyColor = table.concat(slot.label.textColor, ",")
+assert(slot.label ~= slot:GetFontString() and slot.label:GetText() == "Empty")
+feedback(slot)
+assert(table.concat(slot.label.textColor, ",") == emptyColor)
+for _, size in ipairs({{1160, 660}, {1020, 560}, {800, 450}}) do
+    UIParent:SetSize(size[1] + 24, size[2] + 24)
+    ui.frame:SetSize(size[1], size[2]); H.settle()
+    underline(slot, true)
+    assert(table.concat(slot.label.textColor, ",") == emptyColor)
+    H.expectBounded(slot, ui.gearFrame, "My Gear slot")
+end
+slot:GetScript("OnEnter")(slot)
+local inventoryId, inventoryLink = GetInventoryItemID, GetInventoryItemLink
+function GetInventoryItemID(unit, index) return index == 2 and 7673 or inventoryId(unit, index) end
+function GetInventoryItemLink(unit, index) return index == 2 and "item:7673" or inventoryLink(unit, index) end
+ui:QueueOwnershipCheck("PLAYER_EQUIPMENT_CHANGED", 2); H.settle()
+assert(slot.gearData.item_id == 7673 and not slot.hovered, "Recycled slot retained its hover")
+
+ui:OpenSettings("gearhighlights"); H.settle()
+local nav = ui.settingsWidgetPools.navigation[1]
+local highlights = nav.buttons.gearhighlights
+underline(highlights, true)
+local wideTop = highlights:GetTop() - nav:GetTop()
+UIParent:SetSize(550, 680)
+ui.frame:SetSize(526, 630); H.settle()
+assert(highlights:GetTop() - nav:GetTop() < wideTop - 20, "Settings buttons did not wrap")
+for _, button in ipairs(nav.orderedButtons) do H.expectBounded(button, nav, "Wrapped Settings section") end
+assert(nav.section:GetTop() < highlights:GetBottom())
+feedback(highlights)
+ui:ReturnFromSettings(); H.settle()
+underline(slot, true)
+''')
+
+    def test_forever_prerequisite_card_after_waypoint_uses_pane_width(self):
+        self.lua_run(r'''
+ui:Open(); H.settle()
+local pane = CreateFrame("Frame", nil, UIParent)
+pane:SetSize(284, 400)
+local title = CreateFrame("Frame", nil, pane)
+title:SetPoint("TOPLEFT", pane, "TOPLEFT", 8, -8)
+title:SetSize(268, 20)
+C_Map = {CanSetUserWaypointOnMap = function() return true end, SetUserWaypoint = function() end}
+UiMapPoint = {CreateFromCoordinates = function() end}
+local option = {source = {destination = {map_id = 1, x = .4, y = .5}}}
+function ui:GetDetailsSourceItems()
+    return {{key = "token:9479", kind = "token", name = "Prerequisite item", item_id = 9479, count = 1, routes = {}}}
+end
+ui:BeginDetailsRender()
+local waypoint = ui:CreateAcquisitionSteps(pane, title, option, "ready")
+assert(waypoint:GetWidth() == 124)
+local block = ui:CreateDetailsSourceItems(pane, waypoint, option, "item:example", {})
+assert(block:GetWidth() == 268 and block.cards[1]:GetWidth() == 268)
+H.expectBounded(block.cards[1], pane, "Prerequisite card")
 ''')
 
     def test_stoneslayer_proc_contributes_to_the_packed_rank_and_owned_upgrade(self):

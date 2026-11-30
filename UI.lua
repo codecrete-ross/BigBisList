@@ -3990,7 +3990,6 @@ function UI:CaptureNavigationState()
         selectedRowKey = self.selectedRowKey,
         detailsScroll = self.detailsScroll and self.detailsScroll.GetVerticalScroll and self.detailsScroll:GetVerticalScroll() or 0,
     }
-    if self.guideDisplay and (self.guideLayerOffset or 0) ~= 0 then state.scroll = self.guideDisplay.offset end
     local function anchor(entry)
         state.anchorKey = self:GetRowKey(entry.data, entry.mode)
         if not state.anchorKey and entry.activityName then state.anchorKey = "activity/" .. entry.activityName end
@@ -4033,7 +4032,7 @@ function UI:BeginNavigationChange(reason)
     if reason ~= "filter" then self:ClearSelectedRow() end
 end
 
-function UI:GetNavigationOffset(model, state)
+function UI:GetNavigationOffset(model, state, viewport)
     local offset = state and state.scroll or 0
     if model and model.packed and offset == 0 then return 0 end
     local anchor = model and model.locate and state and model.locate(state)
@@ -4048,7 +4047,7 @@ function UI:GetNavigationOffset(model, state)
             end
         end
     end
-    local viewport = self.contentScroll:GetHeight() or 0
+    viewport = viewport or self.contentScroll:GetHeight() or 0
     local height = model and (model.cursor or 0) + 62 or self.contentChild and self.contentChild:GetHeight() or 62
     return clamp(offset, 0, math.max(0, height - viewport))
 end
@@ -6016,6 +6015,18 @@ function UI:GearRowText(view, data, width)
     return widgets:FitGearVerdict(primary, width)
 end
 
+local function bindWishlistAction(ui, row, data)
+    local action = row.columnLayout.action
+    if not data.item_id or not action then return end
+    row.actionButton:ClearAllPoints()
+    row.actionButton:SetPoint("LEFT", row, "LEFT", action.x, 0)
+    local saved = ui:IsWishlisted(data)
+    row.boundWishlistSaved = saved
+    row.actionButton:SetIcon(saved and "starFilled" or "starOutline")
+    row.actionButton:SetSelected(saved)
+    row.actionButton:Show()
+end
+
 function UI:UpdateRowOwnership(row, data, state)
     local layout, widgets = row.columnLayout, BigBiSList.Widgets
     state = state or self:GetRowOwnershipState(data)
@@ -6029,16 +6040,20 @@ function UI:UpdateRowOwnership(row, data, state)
         if state == "missing" then label:SetTextColor(0.58,0.60,0.64) else label:SetTextColor(0.66,0.79,0.70) end
         widgets:SetCellText(label, data.ownership_label or ownershipStateLabel(state), label.maxLines or 1, 13, layout.owned.width-17)
     end
-    if data.item_id and layout.action then
-        row.actionButton:ClearAllPoints(); row.actionButton:SetPoint("LEFT", row, "LEFT", layout.action.x, 0)
-        local saved = self:IsWishlisted(data)
-        row.boundWishlistSaved = saved
-        row.actionButton:SetIcon(saved and "starFilled" or "starOutline")
-        row.actionButton:SetSelected(saved); row.actionButton:Show()
-    end
+    bindWishlistAction(self, row, data)
 end
 
-function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainIdentity, preparedLayout)
+local function layoutDataRowName(row, iconSize, maxLines, hasSubText)
+    local name = row.nameText
+    local nameLines = hasSubText and 1 or maxLines
+    local identityHeight = nameLines * 14 + (hasSubText and 14 or 0)
+    name:ClearAllPoints()
+    name:SetPoint("TOPLEFT", row, "LEFT", row.columnLayout.item.x + iconSize + 8, identityHeight / 2)
+    name.maxLines, name.lineHeight = nameLines, 14
+    BigBiSList.Widgets:SetCellText(name, name.fullText or "", nameLines, 14, name.cellWidth)
+end
+
+function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainIdentity, preparedLayout, identityOnly)
     local widgets = BigBiSList.Widgets
     local densityHeight, iconSize, maxLines = self:GetDensityMetrics()
     local rowHeight = fixedHeight or densityHeight
@@ -6083,7 +6098,11 @@ function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainI
     row.boundData = data; row.boundMode = mode; row.boundEntityId = entityId
     row.itemId = data.item_id; row.entityType = entityType; row.entityId = entityId
     row.detailData = data; row.detailMode = mode; row.columnLayout = layout
-    if not retainIdentity then row:SetHovered(false) end
+    if not retainIdentity then
+        row:SetHovered(false)
+        row.iconButton:SetHovered(false)
+        row.actionButton:ResetFeedback()
+    end
     row:SetSelected(self.selectedRowKey ~= nil and self.selectedRowKey == self:GetRowKey(data, mode))
     if not keepCells then
         for _, cell in pairs(row.cells) do cell:Hide() end
@@ -6095,25 +6114,55 @@ function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainI
     icon:SetSize(iconSize, iconSize); icon:ClearAllPoints()
     icon:SetPoint("LEFT", row, "LEFT", layout.item.x, 0)
     local name = row.nameText
-    name:ClearAllPoints()
     local nameWidth = math.max(60, layout.item.width - iconSize - 8)
     name.cellWidth = nameWidth
-    name.guideBounds, row.subText.guideBounds = data.guidePreview, data.guidePreview
+    name:SetWidth(nameWidth)
+    name.guideBounds, row.subText.guideBounds = identityOnly or data.guidePreview, data.guidePreview
     row.subText:ClearAllPoints()
     row.subText:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -2)
     row.subText:SetWidth(nameWidth)
+    name.maxLines, name.lineHeight = maxLines, 14
+    if not entityId then
+        self:ResetEntityButton(icon, name, data.disabledReason or data.name or "Empty")
+    elseif entityType == "spell" then
+        self:SetSpellButton(icon, data.spell_id or entityId, name, data.name, data, mode)
+    elseif retainIdentity and icon.itemId == data.item_id and icon.itemLink == data.item_link then
+        icon.detailData, icon.detailMode = data, mode
+    else
+        self:SetItemButton(icon, data.item_id, name, data.name, data.quality or (data.item and data.item.quality), data, mode)
+    end
+    row.guideIdentityOnly = identityOnly or nil
+    if identityOnly then
+        row.gearAdvice = nil
+        row.subText:Hide()
+        layoutDataRowName(row, iconSize, maxLines, false)
+        bindWishlistAction(self, row, data)
+    else self:FillDataRow(row) end
+    return row, rowHeight
+end
+
+function UI:FillDataRow(row, preparedOnly)
+    local widgets = BigBiSList.Widgets
+    local _, iconSize, maxLines = self:GetDensityMetrics()
+    local data, mode, layout = row.boundData, row.boundMode, row.columnLayout
+    local rowHeight, nameWidth = row:GetHeight(), row.nameText.cellWidth
     local deferPersonal = not data.targetVerdict and data.guide_record ~= nil and self.renderModel and self.renderModel.packed
+    local referenceOnly = deferPersonal
+    if preparedOnly then
+        local prepared = data.preparedGearView
+        referenceOnly = not (prepared and prepared.mode == mode or data.targetVerdict or data.planner_swap or data.bagEquipSwap)
+    end
     -- BiS List ranks a reference outfit. Its rows can use their published
     -- ranking without calculating a personal swap during frame binding.
     local gearView
     if mode ~= "phase" and not data.planner_reference_only then
-        gearView = self:GetLevelingGearView(data, mode, nil, deferPersonal)
+        gearView = self:GetLevelingGearView(data, mode, nil, referenceOnly)
     end
     row.gearAdvice = gearView and gearView.today and gearView or nil
-    if self.workspacePlan and mode == "phase" then
+    if not preparedOnly and self.workspacePlan and mode == "phase" then
         local generation = row.bindToken
         self:PrepareRowTooltip(data, mode, function() return row.bindToken == generation and row.boundData == data end, nil, self.currentWorkspaceTarget)
-    elseif self.workspacePlan and gearView and gearView.swap then
+    elseif not preparedOnly and self.workspacePlan and gearView and gearView.swap then
         local generation = row.bindToken
         self:QueueGearAdvisory(data, mode, gearView.swap, true, function()
             return row.bindToken == generation and row.boundData == data
@@ -6129,20 +6178,8 @@ function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainI
     end
     if data.wishlist_any then slot = slot ~= "" and (slot .. " · Any version") or "Any version" end
     -- The secondary slot line has a reserved budget; item names never overlap it.
-    local nameLines = slot ~= "" and 1 or maxLines
-    local identityHeight = nameLines * 14 + (slot ~= "" and 14 or 0)
-    name:SetPoint("TOPLEFT", row, "LEFT", layout.item.x + iconSize + 8, identityHeight / 2)
-    name:SetWidth(nameWidth); name.maxLines = nameLines; name.lineHeight = 14
-    if not entityId then
-        self:ResetEntityButton(icon, name, data.disabledReason or data.name or "Empty")
-    elseif entityType == "spell" then
-        self:SetSpellButton(icon, data.spell_id or entityId, name, data.name, data, mode)
-    elseif retainIdentity and icon.itemId == data.item_id and icon.itemLink == data.item_link then
-        icon.detailData, icon.detailMode = data, mode
-    else
-        self:SetItemButton(icon, data.item_id, name, data.name, data.quality or (data.item and data.item.quality), data, mode)
-    end
-    widgets:SetCellText(name, name.fullText or data.name or "", nameLines, 14, nameWidth)
+    row.nameText.guideBounds = data.guidePreview
+    layoutDataRowName(row, iconSize, maxLines, slot ~= "")
     row.subText:SetTextColor(widgets:RecommendationColor(gearView, gearView and gearView.swap))
     widgets:SetCellText(row.subText, slot, 1, 12, nameWidth)
     row.subText:SetShown(slot ~= "")
@@ -6240,7 +6277,7 @@ function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainI
     local statusLabel = data.ownership_label or ownershipStateLabel(state)
     bindCell("owned", statusLabel, state == "missing" and {0.58,0.60,0.64} or {0.66,0.79,0.70})
     self:UpdateRowOwnership(row, data, state)
-    if mode ~= "phase" and deferPersonal then
+    if not preparedOnly and mode ~= "phase" and deferPersonal then
         local token, model = row.bindToken, self.renderModel
         local rating = BigBiSList.ForeverGearRating
         local function current()
@@ -6260,7 +6297,7 @@ function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainI
             row.subText:Show()
         end)
     end
-    return row, rowHeight
+    row.guideIdentityOnly = nil
 end
 
 function UI:CreateVirtualSectionHeader(parent, yOffset, text, header, entry)
@@ -6346,6 +6383,7 @@ end
 function UI:PoolRenderFrame(kind, frame)
     self.renderPoolMembership = self.renderPoolMembership or {}
     if self.renderPoolMembership[frame] then return end
+    BigBiSList.Widgets:HideTooltipFor(frame)
     if frame.iconButton then detachItemPresentation(frame.iconButton) end
     frame.__bigBisBoundRenderModel = nil
     frame.__bigBisBoundRenderEntry = nil
@@ -6391,12 +6429,6 @@ end
 function UI:ReleaseRenderFrames()
     if self.CancelGuideStage then self:CancelGuideStage() end
     self.guideDisplay = nil
-    if self.guideLayerOffset and self.guideLayerOffset ~= 0 then
-        self.guideLayerOffset = nil
-        self.contentListLayer:ClearAllPoints()
-        self.contentListLayer:SetPoint("TOPLEFT", self.contentChild, "TOPLEFT")
-        self.contentListLayer:SetPoint("TOPRIGHT", self.contentChild, "TOPRIGHT")
-    end
     self:RunRenderTransaction(function()
         local releasing = self.activeRenderFrames or {}
         self.activeRenderFrames = {}
@@ -6921,6 +6953,10 @@ function UI:RenderListModel(model)
         local navigation
         if prepared then
             navigation = prepared.navigation
+            if pending and pending.restore then
+                self:ClearSelectedRow()
+                self.selectedRowKey = navigation and navigation.selectedRowKey
+            end
         elseif pending then
             navigation = pending.restore and self.navigationStates and self.navigationStates[contextKey] or { scroll = 0 }
             if pending.restore then
@@ -6950,8 +6986,8 @@ function UI:RenderListModel(model)
             self.resultCountText:SetText(model.resultText or (tostring(count) .. (count == 1 and " result" or " results")))
         end
         self:CountPerformance("modelRows", model.rowCount or 0)
-        self:SetContentHeight(-(model.cursor + 30))
         self:SetStickyHeaderMode(model.columnMode)
+        self:SetContentHeight(-(model.cursor + 30))
         if prepared then
             if self.contentScroll:GetVerticalScroll() ~= prepared.offset then self.contentScroll:SetVerticalScroll(prepared.offset) end
         else self:ApplyNavigationState(model, navigation) end
@@ -6962,12 +6998,12 @@ function UI:RenderListModel(model)
     end)
 end
 
-function UI:BindListEntry(parent, entry, frame, layout)
+function UI:BindListEntry(parent, entry, frame, layout, identityOnly)
     local rating = BigBiSList.ForeverGearRating
     if rating and rating.HydrateSavedRow and (entry.data or entry.item)
         and not rating:HydrateSavedRow(entry.data or entry.item) then return end
-    if entry.nextAction then return self:CreateNextUpgradeCard(parent, -entry.top, entry.nextAction, frame, entry.rowHeight)
-    elseif entry.kind == "row" then return self:CreateDataRow(parent, -entry.top, entry.data, entry.mode, frame, entry.rowHeight, false, layout)
+    if entry.nextAction then return self:CreateNextUpgradeCard(parent, -entry.top, entry.nextAction, frame, entry.rowHeight, identityOnly)
+    elseif entry.kind == "row" then return self:CreateDataRow(parent, -entry.top, entry.data, entry.mode, frame, entry.rowHeight, false, layout, identityOnly)
     elseif entry.kind == "section" then return self:CreateVirtualSectionHeader(parent, -entry.top, entry.title, frame, entry)
     elseif entry.kind == "note" then return self:CreateVirtualNote(parent, -entry.top, entry.text, frame, entry.height, entry.tooltip)
     elseif entry.kind == "action" or entry.kind == "item-action" then return self:CreateVirtualListAction(parent, -entry.top, entry, frame) end
@@ -6984,8 +7020,8 @@ function UI:UpdateVirtualList(force)
     self.virtualListUpdatePending = nil
     self.virtualListForcePending = nil
     local model = self.renderModel
-    if self.PaintGuidePage and (self.guideStage or model and model.packed) then
-        self:PaintGuidePage()
+    if self.UpdateGuideViewport and (self.guideStage or model and model.packed) then
+        self:UpdateGuideViewport()
         return
     end
     local scroll = self.contentScroll
@@ -7166,11 +7202,24 @@ function UI:SetStickyHeaderMode(mode)
 end
 
 function UI:SetContentHeight(yOffset)
-    local minimum = self.contentScroll and self.contentScroll:GetHeight() or 1
-    local height = math.max(math.abs(yOffset) + 32, minimum + 1)
+    local height = math.abs(yOffset) + 32
+    if not BigBiSList.isForever then
+        local minimum = self.contentScroll and self.contentScroll:GetHeight() or 1
+        height = math.max(height, minimum + 1)
+    end
     self.contentChild:SetHeight(height)
     if self.contentListLayer then self.contentListLayer:SetHeight(height) end
     if self.contentStaticLayer then self.contentStaticLayer:SetHeight(height) end
+    if BigBiSList.isForever then self:UpdateContentScrollRange() end
+end
+
+function UI:UpdateContentScrollRange()
+    local scroll = self.contentScroll
+    if scroll.UpdateScrollChildRect then scroll:UpdateScrollChildRect() end
+    local offset = scroll:GetVerticalScroll() or 0
+    local range = math.max(0, self.contentChild:GetHeight() - scroll:GetHeight())
+    local clamped = clamp(offset, 0, range)
+    if offset ~= clamped then scroll:SetVerticalScroll(clamped) end
 end
 
 function UI:GetDisplaySortValue(row, sortKey, mode, target)
@@ -8056,7 +8105,7 @@ function UI:PrepareRowTooltip(data, mode, current, background, target)
     return state
 end
 
-function UI:CreateNextUpgradeCard(parent, yOffset, action, row, height)
+function UI:CreateNextUpgradeCard(parent, yOffset, action, row, height, skipTooltipPreparation)
     local widgets = BigBiSList.Widgets
     if not row then
         row = widgets:CreateItemRow(parent, height)
@@ -8087,9 +8136,11 @@ function UI:CreateNextUpgradeCard(parent, yOffset, action, row, height)
     local textWidth = math.max(1, width - 64)
     row.nameText:SetWidth(textWidth)
     self:SetItemButton(row.iconButton, data.item_id, row.nameText, data.name, data.item and data.item.quality, data, "planner")
-    self:PrepareRowTooltip(data, "planner", function()
-        return row.boundData == data and row.iconButton.detailData == data and row:IsShown()
-    end)
+    if not skipTooltipPreparation then
+        self:PrepareRowTooltip(data, "planner", function()
+            return row.boundData == data and row.iconButton.detailData == data and row:IsShown()
+        end)
+    end
     widgets:SetCellText(row.nameText, row.nameText.fullText or data.name, 1, 14, textWidth)
     local reason = action.reason and (data.slot .. " · " .. action.reason) or data.slot
     widgets:SetCellText(row.reasonText, reason, 1, 13, textWidth)
@@ -8158,6 +8209,7 @@ local PAPER_DOLL = {
 local function createPaperDollButton(parent, definition, label)
     local widgets = BigBiSList.Widgets
     local button = widgets:CreateTextButton(parent, label, 124, 30)
+    if BigBiSList.isForever then widgets:UseSelectionUnderline(button) end
     local _, texture = getInventorySlotInfo(definition)
     button.slotTexture = texture
     button.slotKey = definition.key
@@ -8226,6 +8278,7 @@ function UI:CreateSlotPicker()
     popup.allButton = widgets:CreateTextButton(popup, "All slots", 94, 26, function()
         self:SetFilter("slots", {})
     end)
+    if BigBiSList.isForever then widgets:UseSelectionUnderline(popup.allButton) end
     popup.allButton:SetPoint("TOPLEFT", popup, "TOPLEFT", 10, -8)
     local labels, added = self:GetSlotFilterLabels(), {}
     for _, definition in ipairs(BigBiSList:GetEquipmentSlotDefinitions()) do
@@ -8573,7 +8626,13 @@ function UI:CreateGearWorkspace(parent)
     for _, definition in ipairs(BigBiSList:GetEquipmentSlotDefinitions()) do
         checkpoint()
         local button = createPaperDollButton(gear, definition, definition.label)
-        button.label:ClearAllPoints()
+        if BigBiSList.isForever then
+            -- The native font string belongs to the template's hover/press states.
+            button.label:SetText("")
+            button.label:Hide()
+            button.label = widgets:CreateLabel(button, "", "GameFontHighlightSmall")
+            button.ownsLabelColor = true
+        else button.label:ClearAllPoints() end
         button.itemName = widgets:CreateWrappedLabel(button, "", "GameFontHighlight")
         button.rating = widgets:CreateLabel(button, "", "GameFontHighlightSmall")
         if BigBiSList.ForeverGearRating then
@@ -9051,6 +9110,11 @@ function UI:RenderGearTab()
             local appearance = {}
             for _, data in ipairs(rows) do
                 local button = gear.slots[data.slotKey]
+                local previous = button.gearData
+                if not previous or previous.item_id ~= data.item_id or previous.item_link ~= data.item_link then
+                    BigBiSList.Widgets:HideTooltipFor(button)
+                    button:ResetFeedback()
+                end
                 button.gearData = data
                 BigBiSList.Widgets:SetEquippedBiS(button, data.equipped_bis)
                 if data.item_id then
@@ -9564,6 +9628,28 @@ function UI:CreateTooltipSpecsHeader(parent, yOffset)
     end)
 end
 
+function UI:LayoutSettingsSections(nav)
+    local width = math.max(1, nav:GetWidth())
+    local buttonWidth = math.min(128, width)
+    local x, y = 0, 0
+    for _, button in ipairs(nav.orderedButtons) do
+        if x > 0 and x + buttonWidth > width then x, y = 0, y - 34 end
+        button:ClearAllPoints()
+        button:SetPoint("TOPLEFT", nav, "TOPLEFT", x, y)
+        button:SetWidth(buttonWidth)
+        x = x + buttonWidth + 6
+    end
+    local navHeight = 32 - y
+    nav:SetHeight(navHeight)
+    local contentHeight = 48 + navHeight - 32 + nav.section:GetHeight()
+    if self.settingsSelection then
+        self.settingsContent:SetHeight(contentHeight + 8)
+        BigBiSList.Widgets:UpdateScrollOverflow(self.settingsScroll)
+    else
+        self:SetContentHeight(-contentHeight)
+    end
+end
+
 function UI:RenderSettingsTab()
     local parent = self.contentStaticLayer or self.contentChild
     if self.settingsSelection then
@@ -9573,7 +9659,12 @@ function UI:RenderSettingsTab()
             self.settingsScroll, self.settingsContent = BigBiSList.Widgets:CreateScrollFrame("BigBiSListSettingsScroll", self.settingsPanel)
             self.settingsScroll:SetPoint("TOPLEFT", self.settingsPanel, "TOPLEFT", 8, -8)
             self.settingsScroll:SetPoint("BOTTOMRIGHT", self.settingsPanel, "BOTTOMRIGHT", -28, 8)
-            self.settingsScroll:SetScript("OnSizeChanged", function(_, width) self.settingsContent:SetWidth(width) end)
+            self.settingsScroll:SetScript("OnSizeChanged", function(_, width)
+                self.settingsContent:SetWidth(width)
+                local nav = self.settingsWidgetPools and self.settingsWidgetPools.navigation
+                    and self.settingsWidgetPools.navigation[1]
+                if self.settingsSelection and nav then self:LayoutSettingsSections(nav) end
+            end)
         end
         self.settingsPanel:Show()
         parent = self.settingsContent
@@ -9588,7 +9679,11 @@ function UI:RenderSettingsTab()
     parent:Show(); self:BeginSettingsRender()
     self.settingsSection = self.settingsSection or "appearance"
     local nav = self:AcquireSettingsWidget("navigation", parent, function(host)
-        local frame = CreateFrame("Frame", nil, host); frame.buttons = {}
+        local frame = CreateFrame("Frame", nil, host)
+        frame.buttons, frame.orderedButtons = {}, {}
+        frame.section = CreateFrame("Frame", nil, frame)
+        frame.section:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", -8, -12)
+        frame.section:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 8, -12)
         local sections = {{"appearance","Appearance"},{"tooltips","Tooltips"},{"hidden","Hidden Items"}}
         if BigBiSList.AcquisitionHighlights then sections[#sections + 1] = {"gearhighlights", "Gear Highlights"} end
         for index, option in ipairs(sections) do
@@ -9599,14 +9694,17 @@ function UI:RenderSettingsTab()
                 scroll:SetVerticalScroll(0)
                 self:Invalidate("presentation", "settings-section"); self:ScheduleRefresh(nil, "settings-section")
             end)
-            button:SetPoint("LEFT", frame, "LEFT", (index-1)*134, 0)
+            if BigBiSList.isForever then BigBiSList.Widgets:UseSelectionUnderline(button) end
             frame.buttons[key] = button
+            frame.orderedButtons[index] = button
         end
         return frame
     end)
-    nav:SetPoint("TOPLEFT", parent, "TOPLEFT", 8, -4); nav:SetPoint("RIGHT", parent, "RIGHT", -8, 0); nav:SetHeight(32)
+    nav:SetPoint("TOPLEFT", parent, "TOPLEFT", 8, -4)
+    nav:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -8, -4)
     for key, button in pairs(nav.buttons) do button:SetSelected(key == self.settingsSection) end
-    local y = -48
+    parent = nav.section
+    local y = 0
     local profile = accountDB().profile
     local function toggle(label, getter, setter, inset)
         local _, height = self:CreateSettingToggle(parent, y, label, getter, setter, inset)
@@ -9684,13 +9782,9 @@ function UI:RenderSettingsTab()
             end
         end
     end
-    if self.settingsSelection then
-        parent:SetHeight(-y + 8)
-        BigBiSList.Widgets:UpdateScrollOverflow(self.settingsScroll)
-    else
-        self:SetContentHeight(y)
-        self:ApplySettingsNavigation()
-    end
+    parent:SetHeight(-y)
+    self:LayoutSettingsSections(nav)
+    if not self.settingsSelection then self:ApplySettingsNavigation() end
 end
 
 function UI:FindPlannerContext(itemId, detailData)
@@ -10750,7 +10844,7 @@ function UI:RefreshControls()
             button:Show(); button:ClearAllPoints()
             button:SetPoint("LEFT", previous or self.tabBar, previous and "RIGHT" or "LEFT", previous and 6 or 0, 0)
             button:SetSelected(name == selection.tab)
-            button.tabUnderline:SetShown(name == selection.tab)
+            if button.tabUnderline then button.tabUnderline:SetShown(name == selection.tab) end
             previous = button
         end
     end
@@ -11153,6 +11247,10 @@ function UI:CreateContextBar(frame)
     self.endgameModeButton = widgets:CreateTextButton(bar, "Endgame", 78, 28, function() self:SetContentMode("endgame") end)
     self.endgameModeButton:SetPoint("LEFT", self.specDropdown, "RIGHT", 0, 2)
     self.levelingModeButton = widgets:CreateTextButton(bar, "Leveling", 78, 28, function() self:SetContentMode("leveling") end)
+    if BigBiSList.isForever then
+        widgets:UseSelectionUnderline(self.endgameModeButton)
+        widgets:UseSelectionUnderline(self.levelingModeButton)
+    end
     self.levelingModeButton:SetPoint("LEFT", self.endgameModeButton, "RIGHT", 0, 0)
     self.useCharacterButton = widgets:CreateTextButton(bar, "Current Spec", 108, 28, function() self:UseMyCharacter() end)
     widgets:BindTooltip(self.useCharacterButton, "Return to your character's current class, specialization, and level.")
@@ -11293,11 +11391,8 @@ function UI:CreateTabBar(frame)
             local name = tabName
             local button = widgets:CreateTextButton(bar, TAB_DISPLAY_LABELS[name] or name, name == "Enhance" and 124 or 104, 28,
                 function() self:SetTab(name) end)
-            button.tabUnderline = button:CreateTexture(nil, "OVERLAY")
-            button.tabUnderline:SetColorTexture(0.88, 0.72, 0.24, 1)
-            button.tabUnderline:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 8, 0)
-            button.tabUnderline:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -8, 0)
-            button.tabUnderline:SetHeight(2)
+            if BigBiSList.isForever then widgets:UseSelectionUnderline(button)
+            else button.tabUnderline = widgets:CreateSelectionUnderline(button) end
             self.tabButtons[name] = button
         end
     end
@@ -11803,6 +11898,7 @@ function UI:CreateBody(frame)
         local previousHeight = self.lastContentHeight
         self.lastContentWidth = width
         self.lastContentHeight = height
+        if BigBiSList.isForever then self:UpdateContentScrollRange() end
         local widthChanged = not previousWidth or math.abs(width - previousWidth) > LAYOUT_WIDTH_EPSILON
         local heightChanged = height and previousHeight and math.abs(height - previousHeight) > LAYOUT_WIDTH_EPSILON
         if self.frame and self.frame:IsShown() and widthChanged then

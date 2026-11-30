@@ -57,7 +57,7 @@ return function(H, addon, fps, seconds, level, mode)
     local function shortlist()
         local scroll, model = ui.contentScroll, ui.renderModel
         if not scroll or not scroll:IsVisible() or not model or not model.entries then return end
-        local offset = (scroll:GetVerticalScroll() or 0) + (ui.guideLayerOffset or 0)
+        local offset = scroll:GetVerticalScroll() or 0
         local bottom, bound, count = offset + scroll:GetHeight(), {}, 0
         for _, frame in ipairs(ui.activeRenderFrames or {}) do
             if frame:IsVisible() and ui:IsCurrentRenderFrame(frame) and frame.__bigBisBoundRenderEntry then
