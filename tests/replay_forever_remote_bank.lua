@@ -147,6 +147,8 @@ return function(H, highlights, ui, host, registry, settings, root)
         return row and row.data.outcome
     end
     assert(shown(901004) and not shown(901006))
+    local badge = current(901004).cornerPlugins.big_bis_list
+    H.expectBadgeArt(badge, badge.icon, 10101)
     assert(current(901006).BGR.itemCount==2 and outcome(901006)=="negative", tostring(outcome(901006)))
     assert(outcome(901007)=="bankHistoryMismatch", tostring(outcome(901007)))
     local offer = highlights:GetTooltipOffer(current(901004),901004,"item:901004")
@@ -193,6 +195,8 @@ return function(H, highlights, ui, host, registry, settings, root)
     assert(shown(901004))
     bank:Hide();H.settle();bank:Show();bank:UpdateView()
     assert(shown(901004),"cached bank upgrade missed reopen draw")
+    badge = current(901004).cornerPlugins.big_bis_list
+    H.expectBadgeArt(badge, badge.icon, 10101)
     physical={cached(901006),cached(901003)}
     ui.personalBankOpen=true;assert(ui:ScanBankItems());ui.personalBankOpen=false
     ownData.bankTabs[1].slots=physical

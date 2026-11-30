@@ -120,12 +120,12 @@ includes(GameTooltip, "Survivability best owned")
 excludes(GameTooltip, "Revenant Boots of the Defender")
 excludes(GameTooltip, "Client model unverified")
 local badge = assert(owner:GetChildren(), "Real bag slot lost its recommendation badge")
-assert(badge:IsVisible() and badge.tint.alpha == .35 and not badge.background:IsShown())
 local accent = GameTooltip.__bigBisSection.groups[1].accent.colorTexture
 local gray = {addon.Widgets:GearAdviceColor("uncertain")}
+H.expectBadgeArt(badge, badge.icon, 10101, gray)
 for channel = 1, 3 do
     assert(math.abs(accent[channel] - gray[channel]) < .001 and
-        math.abs(accent[channel] - badge.tint.vertexColor[channel]) < .001,
+        math.abs(accent[channel] - badge.background.colorTexture[channel]) < .001,
         "71139 bag badge and matching purpose have different tiers")
 end
 local rebuilds = GameTooltip.rebuilds or 0
@@ -138,9 +138,10 @@ local widget = assert(createWidget)(button)
 updateWidget(widget, button.BGR)
 H.settle()
 assert(updateWidget(widget, button.BGR), "Baganator lost the 71139 upgrade")
-assert(widget.tint.alpha == .35 and not widget.background:IsShown())
+widget:Show()
+H.expectBadgeArt(widget, widget.icon, 10101, gray)
 for channel = 1, 3 do
-    assert(math.abs(accent[channel] - widget.tint.vertexColor[channel]) < .001,
+    assert(math.abs(accent[channel] - widget.background.colorTexture[channel]) < .001,
         "Baganator showed a different tier for the same exact comparison")
 end
 UnitLevel = function() return 60 end

@@ -295,7 +295,7 @@ for i=1,50 do H.now=H.now+1/60;H.tick() end
 assert(widget:IsVisible() and mark(button,901002),"erased BGR location and link did not rehydrate")
 ''')
 
-    def test_baganator_badge_uses_actual_gain_tier_on_the_glyph(self):
+    def test_baganator_badge_uses_actual_gain_tier_around_the_glyph(self):
         self.run_lua(r'''
 local deltas={1,3,7,15}
 for i,delta in ipairs(deltas) do item(901001+i,"Head",6+delta,0) end
@@ -306,12 +306,7 @@ for i,c in ipairs(colors) do
     ui.currentOwned=ui:BuildOwnedItems()
     rating:GetGearSnapshotKey(ui.currentOwned)
     highlights:InvalidateStorage();redraw();H.settle()
-    local badge=widget.tint.vertexColor
-    for n=1,3 do assert(math.abs(badge[n]*255-c[n])<1,"Bag badge lost tier "..i) end
-    assert(widget.tint.alpha==.35 and not widget.background:IsShown() and not widget.border)
-    assert(widget:IsVisible() and widget.tint:IsVisible() and widget.icon:IsVisible() and widget.icon:GetTexture()==10101)
-    assert(widget.icon:GetAlpha()==1)
-    assert(widget.tint:GetTexture()==widget.icon:GetTexture())
+    H.expectBadgeArt(widget, widget.icon, 10101, {c[1]/255, c[2]/255, c[3]/255})
 end
 ''')
 
@@ -350,8 +345,7 @@ local compared=assert(mark(button,901002))
 local rows=addon.Widgets:PurposeRows(compared.result)
 assert(#rows==2 and rows[1].verdict=="Best owned" and rows[2].verdict=="Best owned")
 assert(compared.storageAction==rows[2].result.equipSwap,"Bag badge chose the first purpose instead of the strongest")
-local c=widget.tint.vertexColor
-assert(c[1]==1 and math.abs(c[2]-128/255)<.001 and c[3]==0 and widget.tint.alpha==.35,"The larger Threat upgrade should be orange")
+H.expectBadgeArt(widget, widget.icon, 10101, {1, 128/255, 0})
 ''')
 
     def test_same_gear_snapshot_does_not_hide_or_rescore_a_warm_badge(self):
@@ -391,28 +385,31 @@ assert(not redraw(), "Changed level must revalidate the badge")
 H.settle();assert(widget:IsVisible())
 ''')
 
-    def test_badge_recycling_resets_icon_crop_and_tightens_padding(self):
+    def test_badge_recycling_restores_geometry_and_crop_for_clock_spec_and_empty(self):
         self.run_lua(BAGANATOR + r'''
+H.expectBadgeArt(widget, widget.icon, 10101, {0, 112/255, 221/255})
 local cue=rating.GetLevelingCue
 rating.GetLevelingCue=function() return nil,49 end
 level=48;addon:RefreshTooltipPlayerContext()
 highlights:InvalidateStorage();H.settle()
-assert(widget.icon.iconKey=="clock" and not widget.tint:IsShown())
+H.expectBadgeArt(widget, widget.icon, "clock", {.72, .77, .84})
 rating.GetLevelingCue=cue
 level=47;addon:RefreshTooltipPlayerContext()
 highlights:InvalidateStorage();H.settle()
-assert(widget.icon:GetTexture()==10101)
-local uv=widget.icon.texCoord
-assert(uv and uv[1]==0 and uv[2]==1 and uv[3]==0 and uv[4]==1,
-    "A reused spec icon retained the clock atlas crop")
-assert(widget:GetWidth()==16 and widget:GetHeight()==16)
-assert(widget.icon:GetWidth()==14 and widget.icon:GetHeight()==14)
-H.expectBounded(widget.icon,widget,"larger icon inside smaller badge")
-assert(widget.tint:IsShown() and widget.tint:GetTexture()==10101 and not widget.background:IsShown())
-H.expectBounded(widget.tint,widget.icon,"tint across the spec art")
+H.expectBadgeArt(widget, widget.icon, 10101, {0, 112/255, 221/255})
+contents[1]=nil
+GetContainerNumSlots=function(bag) return bag == 0 and 1 or 0 end
+assert(not redraw())
+assert(not widget:IsVisible() and not widget.background:IsVisible() and not mark(button,901002))
+contents[1]=link(901002)
+addon.DetectPlayerSpec=function() return "Protection",{} end
+addon:RefreshTooltipPlayerContext()
+ui.currentOwned=ui:BuildOwnedItems();rating:GetGearSnapshotKey(ui.currentOwned)
+highlights:InvalidateStorage();redraw();H.settle()
+H.expectBadgeArt(widget, widget.icon, "upgradeArrow", {0, 112/255, 221/255})
 ''')
 
-    def test_only_the_sell_coin_has_a_dark_neutral_background(self):
+    def test_reward_recycling_restores_sell_coin_and_upgrade_paint(self):
         self.run_lua(r'''
 local panel=CreateFrame("Frame",nil,UIParent)
 local a,b=row(panel,1),row(panel,2)
@@ -426,18 +423,15 @@ GetQuestItemInfo=function(_,i) return "Reward",0,1,2,true,ids[i] end
 QuestInfo_Display=function() end
 highlights:Initialize();H.settle()
 local overlay=b:GetChildren()
-assert(mark(b,901011).sellValue==50 and overlay.corner.symbol:IsVisible())
-assert(not overlay.corner.tint:IsShown() and overlay.corner.background:IsShown())
-local color=overlay.corner.background.colorTexture
-assert(color[1]<.1 and color[2]<.1 and color[3]<.1, "Coin background must be dark, not white")
-assert(overlay:GetWidth()==16 and overlay:GetHeight()==16)
-H.expectBounded(overlay.corner.symbol,overlay,"coin icon")
-assert(overlay.corner.symbol:GetWidth()==14)
+local coin="Interface\\MoneyFrame\\UI-GoldIcon"
+assert(mark(b,901011).sellValue==50)
+H.expectBadgeArt(overlay.corner, overlay.corner.symbol, coin, {.05, .05, .06})
 ids[2]=901004;QuestInfo_Display();H.settle()
-assert(mark(b,901004).spec and overlay.corner.symbol:GetTexture()==10101)
-assert(overlay.corner.tint:IsShown() and overlay.corner.tint.alpha==.35 and not overlay.corner.background:IsShown())
+local upgrade=assert(mark(b,901004))
+H.expectBadgeArt(overlay.corner, overlay.corner.symbol, 10101, {upgrade.appearance.r, upgrade.appearance.g, upgrade.appearance.b})
 ids[2]=901011;QuestInfo_Display();H.settle()
-assert(mark(b,901011).sellValue==50 and not overlay.corner.tint:IsShown() and overlay.corner.background:IsShown())
+assert(mark(b,901011).sellValue==50)
+H.expectBadgeArt(overlay.corner, overlay.corner.symbol, coin, {.05, .05, .06})
 ''')
 
 

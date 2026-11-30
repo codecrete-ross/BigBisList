@@ -36,8 +36,7 @@ local offerBindings = setmetatable({}, {__mode = "k"})
 local bindOffers, checkOffer
 local NEUTRAL = { 0.72, 0.77, 0.84 }
 local GOLD_COIN = "Interface\\MoneyFrame\\UI-GoldIcon"
-local BADGE_SIZE, BADGE_ICON_SIZE = 16, 14
-local SPEC_TINT_ALPHA = 0.35
+local BADGE_SIZE, BADGE_ICON_SIZE, UPGRADE_ICON_SIZE = 16, 14, 12
 
 local function runTimed(kind, callback, ...)
     if ui.RunTimed then return ui:RunTimed(kind, callback, ...) end
@@ -1007,16 +1006,12 @@ local function recordVisible(row, badge)
     progress.lastVisibleMs = (GetTime() - progress.queued) * 1000
 end
 
-local function newBadgeTint(parent, art)
-    local tint = parent:CreateTexture(nil, "ARTWORK", nil, 1)
-    tint:SetAllPoints(art)
-    tint:SetDesaturated(true)
-    tint:SetAlpha(SPEC_TINT_ALPHA)
-    tint:Hide()
-    return tint
-end
-
-local function drawBadgeArt(art, tint, texture, glyph, r, g, b)
+local function drawBadgeArt(frame, art, texture, glyph, r, g, b, upgrade)
+    local size = upgrade and UPGRADE_ICON_SIZE or BADGE_ICON_SIZE
+    local point = upgrade and "CENTER" or "BOTTOMLEFT"
+    art:ClearAllPoints()
+    art:SetSize(size, size)
+    art:SetPoint(point, frame, point)
     if glyph then
         widgets:SetIcon(art, glyph)
     else
@@ -1027,19 +1022,9 @@ local function drawBadgeArt(art, tint, texture, glyph, r, g, b)
     art:SetAlpha(1)
     art:SetVertexColor(1, 1, 1, 1)
     art:Show()
-    if r then
-        if glyph then
-            widgets:SetIcon(tint, glyph)
-        else
-            tint:SetTexture(texture)
-            tint:SetTexCoord(0, 1, 0, 1)
-            tint.iconKey = nil
-        end
-        tint:SetVertexColor(r, g, b)
-        tint:Show()
-    else
-        tint:Hide()
-    end
+    -- The full backing supplies the two-unit border around the centered glyph.
+    frame.background:SetColorTexture(r, g, b, 1)
+    frame.background:Show()
 end
 
 local function newStorageBadge(row)
@@ -1051,7 +1036,6 @@ local function newStorageBadge(row)
     badge.icon = badge:CreateTexture(nil, "ARTWORK")
     badge.icon:SetSize(BADGE_ICON_SIZE, BADGE_ICON_SIZE)
     badge.icon:SetPoint("BOTTOMLEFT")
-    badge.tint = newBadgeTint(badge, badge.icon)
     badge:Hide()
     return badge
 end
@@ -1076,16 +1060,8 @@ local function displayStorage(mark, r, g, b, immediate, futureLevel)
     end
     badge.visualKey = visualKey
     badge:SetSize(BADGE_SIZE, BADGE_SIZE)
-    badge.icon:ClearAllPoints()
-    badge.icon:SetPoint("BOTTOMLEFT", badge, "BOTTOMLEFT")
-    if futureLevel then
-        drawBadgeArt(badge.icon, badge.tint, nil, "clock")
-        badge.background:SetColorTexture(r, g, b, 1)
-        badge.background:Show()
-    else
-        drawBadgeArt(badge.icon, badge.tint, icon, not icon and "upgradeArrow", r, g, b)
-        badge.background:Hide()
-    end
+    local glyph = futureLevel and "clock" or not icon and "upgradeArrow"
+    drawBadgeArt(badge, badge.icon, icon, glyph, r, g, b, not futureLevel)
     if not badge.managed then badge:Show() end
     recordMark(mark, visualKey, immediate)
     if not badge.managed then recordVisible(entry.row, badge) end
@@ -1108,7 +1084,6 @@ local function newOverlay(row)
     corner.symbol = corner:CreateTexture(nil, "ARTWORK")
     corner.symbol:SetSize(BADGE_ICON_SIZE, BADGE_ICON_SIZE)
     corner.symbol:SetPoint("BOTTOMLEFT")
-    corner.tint = newBadgeTint(corner, corner.symbol)
     corner.arrow = corner:CreateTexture(nil, "OVERLAY")
     corner.arrow:SetAllPoints(corner.symbol)
     widgets:SetIcon(corner.arrow, "upgradeArrow")
@@ -1177,12 +1152,6 @@ local function display(mark, animate, immediate)
     local corner = overlay.corner
     overlay:ClearAllPoints()
     overlay:SetPoint("TOPRIGHT", entry.icon or row, "TOPRIGHT", -1, -1)
-    if futureLevel or mark.sellValue then
-        corner.background:SetColorTexture(r, g, b, 1)
-        corner.background:Show()
-    else
-        corner.background:Hide()
-    end
     corner.accent:Hide()
     overlay.glow:Hide()
     overlay.bis:Hide()
@@ -1199,11 +1168,8 @@ local function display(mark, animate, immediate)
         corner.level:Hide()
         corner.cue:Hide()
         corner.arrow:Hide()
-        if futureLevel then drawBadgeArt(corner.symbol, corner.tint, nil, "clock")
-        elseif mark.sellValue then drawBadgeArt(corner.symbol, corner.tint, icon)
-        elseif icon then
-            drawBadgeArt(corner.symbol, corner.tint, icon, nil, r, g, b)
-        else drawBadgeArt(corner.symbol, corner.tint, nil, "upgradeArrow", r, g, b) end
+        local glyph = futureLevel and "clock" or not icon and "upgradeArrow"
+        drawBadgeArt(corner, corner.symbol, icon, glyph, r, g, b, not futureLevel and not mark.sellValue)
     end
     recordMark(mark, visualKey)
 end

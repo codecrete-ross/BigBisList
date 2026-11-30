@@ -113,7 +113,11 @@ function methods:CreateFontString(name, layer, template)
     node.fontSize = H.fontSizes and H.fontSizes[template] or 12
     return node
 end
-function methods:CreateTexture(name) return make("Texture", name, self) end
+function methods:CreateTexture(name, layer)
+    local texture = make("Texture", name, self)
+    texture.drawLayer = layer or "ARTWORK"
+    return texture
+end
 function methods:GetChildren() return unpack(self.children) end
 function methods:GetRegions() return unpack(self.regions) end
 function methods:SetText(text)
@@ -179,6 +183,7 @@ function methods:SetVertexColor(r, g, b, a) self.vertexColor = { r, g, b, a } en
 function methods:SetAlpha(value) self.alpha = value end
 function methods:SetDesaturated(value) self.desaturated = value end
 function methods:SetTexCoord(...) self.texCoord = {...} end
+function methods:SetDrawLayer(layer) self.drawLayer = layer end
 function methods:SetTextColor(r, g, b, a) self.textColor = { r, g, b, a } end
 function methods:RegisterEvent(event)
     self.events = self.events or {}
@@ -485,6 +490,31 @@ function H.load(flavor, fullGuide)
     return BigBiSList.UI
 end
 function H.rect(frame) return rect(frame) end
+function H.expectBadgeArt(frame, art, expected, color)
+    local clock = expected == "clock"
+    local coin = expected == "Interface\\MoneyFrame\\UI-GoldIcon"
+    local oldGeometry = clock or coin
+    local size = oldGeometry and 14 or 12
+    local anchor = oldGeometry and "BOTTOMLEFT" or "CENTER"
+    local background = frame.background
+    assert(background:IsVisible() and art:IsVisible(), "Badge backing or glyph is hidden")
+    assert(background.drawLayer == "BACKGROUND" and art.drawLayer == "ARTWORK", "Badge layers changed")
+    assert(not frame.tint and not art.desaturated and art:GetAlpha() == 1 and
+        table.concat(art.vertexColor, ",") == "1,1,1,1", "Badge glyph lost its original colors")
+    local x, y, w, h = H.rect(frame)
+    local bx, by, bw, bh = H.rect(background)
+    assert(w == 16 and h == 16 and x == bx and y == by and w == bw and h == bh, "Backing must fill the 16-unit badge")
+    local point, relative, relativePoint, dx, dy = art:GetPoint()
+    assert(point == anchor and relative == frame and relativePoint == anchor and dx == 0 and dy == 0 and not art:GetPoint(2),
+        "Badge artwork kept a pooled anchor")
+    assert(art:GetWidth() == size and art:GetHeight() == size, "Badge glyph has wrong dimensions")
+    local rgba = background.colorTexture
+    assert(rgba[4] == 1, "Badge backing is translucent")
+    for channel, value in ipairs(color or {}) do assert(math.abs(rgba[channel] - value) < .001, "Badge backing lost its tier color") end
+    assert((art.iconKey or art:GetTexture()) == expected, "Badge has the wrong artwork")
+    local crop = clock and {.125,.25,.25,.375} or expected == "upgradeArrow" and {.125,.25,.375,.5} or {0,1,0,1}
+    assert(table.concat(art.texCoord, ",") == table.concat(crop, ","), "Badge artwork kept a pooled crop")
+end
 function H.expectBounded(frame, parent, label)
     local x, y, width, height = rect(frame)
     local px, py, pw, ph = rect(parent)

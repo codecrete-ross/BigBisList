@@ -166,12 +166,11 @@ return function(H, addon, fixture, mode)
         if not shownBadge(button, managedButton) then return false end
         local badge = managedButton and button.widget or button:GetChildren()
         local expectedIcon, expectedColor = expectedArt(button.item.id)
-        local color = badge.tint.vertexColor
+        H.expectBadgeArt(badge, badge.icon, expectedIcon)
+        local color = badge.background.colorTexture
         local paintedColor = string.format("%d/%d/%d", color[1]*255+0.5, color[2]*255+0.5, color[3]*255+0.5)
-        assert(badge.icon:GetTexture() == expectedIcon and badge.tint:GetTexture() == expectedIcon and
-            badge.tint.alpha == .35 and not badge.background:IsShown() and
-            paintedColor == expectedColor, string.format("incorrect art at first exposure of %s, got %s %s, expected %s %s",
-                button.source, tostring(badge.icon:GetTexture()), paintedColor, expectedIcon, expectedColor))
+        assert(paintedColor == expectedColor, string.format("incorrect tier at first exposure of %s: got %s, expected %s",
+            button.source, paintedColor, expectedColor))
         return true
     end
     local function serialize(value)
@@ -322,7 +321,7 @@ return function(H, addon, fixture, mode)
                 ids[#ids+1] = button.item.id
                 local _, mark = highlights:GetTooltipOffer(button, button.item.id, button.item.link)
                 assert(mark and mark.spec and mark.result, "missing published verdict at " .. button.source)
-                local rgba = button.widget.tint.vertexColor
+                local rgba = button.widget.background.colorTexture
                 local id = button.item.id
                 local icon, color = expectedArt(id)
                 local paintedColor = string.format("%d/%d/%d", math.floor(rgba[1]*255+.5), math.floor(rgba[2]*255+.5), math.floor(rgba[3]*255+.5))

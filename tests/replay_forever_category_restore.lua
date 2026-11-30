@@ -60,12 +60,16 @@ return function(H, addon, root, mode, path)
                 local art=badge:IsVisible() and badge.visualKey and badge.icon:GetTexture()
                 if button.BGR.itemID==901002 then
                     assert(art,"saved winner missed host draw")
+                    H.expectBadgeArt(badge, badge.icon, 10101)
                     if mode ~= "seed" then
                         local observed=assert(addon.BadgeDiagnostics.rows[button]).data
                         assert(observed.expectedGlyph == 10101 and observed.expectedGlyph == observed.actualGlyph)
                         assert(observed.presentedFrame == observed.shownFrame, "diagnostics missed draw one")
                     end
-                else assert(not art and button.cornerPlugins.last:IsVisible(),"saved negative claimed empty corner") end
+                else
+                    assert(not art and not badge.background:IsVisible() and button.cornerPlugins.last:IsVisible(),
+                        "saved negative claimed empty corner")
+                end
             end
         end
         draw()
@@ -95,6 +99,7 @@ return function(H, addon, root, mode, path)
             scene.panel:Hide();H.tick();scene.panel:Show();draw();verify();H.tick();verify()
         end
         assert(comparisons==0 and scores==0 and scans==0, "unchanged presentation repeated comparison work")
+        assert(not ui:IsWindowRequested() and not select(2, GameTooltip:GetItem()), "restoration required opening or hovering")
         local alias = rating:SavedInputKey("bags", "probe", false, 1, 1)
         local scope = "badge/2/fixture-ambiguous"
         rating:SaveBadge(scope,rating:SavedInputKey("bags","probe","Item-history-a",1,1),false)
