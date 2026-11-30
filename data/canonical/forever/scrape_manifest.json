@@ -1,5 +1,6 @@
 {
   "flavor": "forever",
+  "stat_advice_sources": "stat_advice_review.json",
   "item_seeds": [
     "https://www.wowhead.com/forever/item=10003",
     "https://www.wowhead.com/forever/item=10008",

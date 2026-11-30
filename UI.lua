@@ -4774,7 +4774,7 @@ function UI:CompleteItemPresentation(itemId, pending, sequence, itemObject, reco
     end
     local highlights = BigBiSList.AcquisitionHighlights
     if highlights then
-        if statsChanged or metadataChanged or completed.ownedMetadata then highlights:InvalidateStorage(itemId, statsChanged)
+        if statsChanged or metadataChanged or completed.ownedMetadata then highlights:InvalidateStorage(itemId, statsChanged, observed)
         else
             if highlights.ResumeOwnedAdvice then highlights:ResumeOwnedAdvice(itemId) end
             highlights:QuestItemReady(itemId)
@@ -4914,7 +4914,7 @@ function UI:ObserveItemStats(itemId)
     end
     self:PublishItemStatChanges(itemId, changed, "gear-stats", observed)
     if BigBiSList.ScheduleItemTooltipRefresh then BigBiSList:ScheduleItemTooltipRefresh(itemId) end
-    if BigBiSList.AcquisitionHighlights then BigBiSList.AcquisitionHighlights:InvalidateStorage(itemId, true) end
+    if BigBiSList.AcquisitionHighlights then BigBiSList.AcquisitionHighlights:InvalidateStorage(itemId, true, observed) end
 end
 
 function UI:RetryItemStats(itemId)

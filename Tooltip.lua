@@ -348,7 +348,7 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
             inventoryPending = context.pending
             local assessment
             for _, existing in ipairs(offerAssessments) do
-                if existing.spec.name == spec.name then
+                if existing.spec.name == spec.name and not existing.badgeOnly then
                     assessment = existing
                     break
                 end

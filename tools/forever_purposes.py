@@ -49,6 +49,8 @@ def purpose_models(name: str, mode: str, bands: list, review: dict) -> list[dict
                 for stat in ("block_percent", "block_value"):
                     if alternatives:
                         values[stat] = max(0, alternatives[0].get(stat, 0))
+                if mode == "leveling" and (conversion := record.get("leveling_threat_ap_per_strength")):
+                    values["strength"] = conversion * values["attack_power"]
             elif kind == "throughput":
                 if alternatives:
                     values.update(alternatives[0])

@@ -51,6 +51,7 @@ local bindOffers, checkOffer
 local NEUTRAL = { 0.72, 0.77, 0.84 }
 local GOLD_COIN = "Interface\\MoneyFrame\\UI-GoldIcon"
 local BADGE_SIZE, BADGE_ICON_SIZE = 16, 14
+local SPEC_TINT_ALPHA = 0.35
 
 local function runTimed(kind, callback, ...)
     if ui.RunTimed then return ui:RunTimed(kind, callback, ...) end
@@ -611,8 +612,10 @@ local function strongestGain(result, storage)
     if not result or result.blocker or result.defenseWarning or (not storage and result.conditional) then return end
     local best, strength
     local function consider(swap)
+        if storage and swap.status ~= "best_owned" then return end
         local action = swap.equipSwap or swap.equippedComparison or (not storage and swap)
-        if not action or action.blocker or action.defenseWarning or (action.delta or 0) <= 0
+        if not action or action.blocker or action.defenseWarning
+            or (action.delta or 0) <= 0 and not (storage and action.alternativeGain)
             or (not storage and not rating:ReliableGain(action)) then return end
         -- Compare tiers, not points across purposes. Purpose order breaks ties.
         local grade = upgradeStrength(action) or 0
@@ -646,8 +649,14 @@ local function appendComparisonSignature(signature, assessment)
     for _, purpose in ipairs(comparison.purposes or {}) do
         local decision = purpose.result.equipSwap or purpose.result.equippedComparison or purpose.result
         signature[#signature + 1] = table.concat({purpose.id, tostring(purpose.delta), purpose.relation, purpose.confidence,
+            tostring(decision.delta), tostring(decision.conditional), decision.attackUncertainty or "",
             tostring(upgradeStrength(decision))}, "/")
         for _, item in ipairs(purpose.baseline) do signature[#signature + 1] = item.key .. "/" .. tostring(item.state) end
+        if decision ~= purpose.result then
+            for _, item in ipairs(decision.replacements or {}) do
+                signature[#signature + 1] = item.key .. "/" .. tostring(item.slot)
+            end
+        end
     end
     for _, projection in ipairs(assessment.advisory or {}) do
         local projected = projection.result
@@ -702,14 +711,15 @@ local function questHintContext(context)
         context.activeBuild and "build" or "reference"}, "/")
 end
 
-local function assess(batch, entry, evaluation)
+local function assess(batch, entry, evaluation, verdictOnly)
     local candidate, exact = rewardItem(batch, entry)
     if not candidate then return nil, exact end
     local id, spec, context = entry.itemId, evaluation.spec, evaluation.context
     if entry.kind == "crafting" and rating:IsUnresolvedVariant(id, candidate.key) then return nil, false end
     if context.owned.variantUnknownItems and context.owned.variantUnknownItems[id] then return nil, false end
     local quest = entry.kind == "quest"
-    local key = not quest and (spec.name .. "\031" .. entry.link .. "/" .. tostring(entry.quantity or 1))
+    local key = not quest and (spec.name .. "\031" .. entry.link .. "/" .. tostring(entry.quantity or 1)
+        .. (verdictOnly and "/badge" or ""))
     local cached = key and batch.swaps[key]
     if cached then return cached.assessment, cached.ready end
     local hints = quest and batch.questHints and batch.questHints[questHintContext(context)]
@@ -720,11 +730,11 @@ local function assess(batch, entry, evaluation)
     end
 
     local result = rating:CompareTooltipItem(context, candidate, false, nil, true,
-        { live = true, lookahead = true, quantity = entry.quantity, quest = quest })
+        { live = true, lookahead = true, quantity = entry.quantity, quest = quest, skipPlacement = verdictOnly })
     local ready = assessmentReady(result)
     awaitComparison(batch, result)
     awaitComparison(batch, result.forecast)
-    local assessment = { spec = spec, result = result, guaranteed = evaluation.guaranteed,
+    local assessment = { spec = spec, result = result, guaranteed = evaluation.guaranteed, badgeOnly = verdictOnly,
         badgeAction = strongestGain(result) }
     if quest then
         local slot = result.slot or result.placement.item and result.placement.item.slot
@@ -751,7 +761,7 @@ local function rankOffers(batch, entry, verdictOnly)
     local primary, assessments = nil, {}
     local ready = #batch.contexts > 0 and not batch.missingContext
     for _, evaluation in ipairs(batch.contexts) do
-        local assessment, settled = assess(batch, entry, evaluation)
+        local assessment, settled = assess(batch, entry, evaluation, verdictOnly)
         if assessment then
             assessments[#assessments + 1] = assessment
             if not primary and ready and settled and assessment.badgeAction then primary = assessment end
@@ -777,14 +787,14 @@ local function rankStorage(batch, entry, checkpoint, verdictOnly)
     for _, evaluation in ipairs(batch.contexts) do
         checkpoint()
         local context, spec = evaluation.context, evaluation.spec
-        local result = rating:GetStorageComparison(context, candidate, entry.sourceId, entry.guid)
+        local result = rating:GetStorageComparison(context, candidate, entry.sourceId, entry.guid, verdictOnly)
         local resolved = assessmentReady(result)
         local priorReady = ready
         ready = ready and resolved
         awaitComparison(batch, result)
         awaitComparison(batch, result and result.forecast)
         if result then
-            local assessment = { spec = spec, result = result }
+            local assessment = { spec = spec, result = result, badgeOnly = verdictOnly }
             assessments[#assessments + 1] = assessment
             local _, futureLevel = rating:GetLevelingCue(result)
             local gain = strongestGain(result, true)
@@ -795,11 +805,12 @@ local function rankStorage(batch, entry, checkpoint, verdictOnly)
                     finalCurrent = priorReady and gain ~= nil
                 end
             end
-            appendComparisonSignature(signature, assessment)
+            if not verdictOnly then appendComparisonSignature(signature, assessment) end
             if finalCurrent and verdictOnly then break end
         end
     end
-    entry.assessments, entry.assessmentKey = assessments, table.concat(signature, "\030")
+    entry.assessments = assessments
+    if not verdictOnly then entry.assessmentKey = table.concat(signature, "\030") end
     return primary and exactMark(primary, entry), ready or finalCurrent
 end
 
@@ -814,6 +825,22 @@ local function rewardEvidence(result)
     return true, (result.delta or 0) > 0
 end
 
+local function rewardDominates(candidate, alternative)
+    local trace = candidate.comparisonTrace
+    if not (trace and trace.context.referenceScenario.provisional_weights) then return true end
+    local first, second = rating:GetSwapExplanation(candidate), rating:GetSwapExplanation(alternative)
+    if not first or not second then return false end
+    -- Each option can improve on owned gear while improving different stats.
+    -- A best-reward cue needs a winner across those still-provisional terms.
+    for stat, points in pairs(second.points) do
+        if (first.points[stat] or 0) + 0.000001 < points then return false end
+    end
+    for stat, points in pairs(first.points) do
+        if second.points[stat] == nil and points < -0.000001 then return false end
+    end
+    return true
+end
+
 local function rankRewards(batch, rewards, evaluation, rows, baselineReady, decision, checkpoint, publish)
     local contests, contestOrder, projections = {}, {}, {}
     local ready, plausible = baselineReady, false
@@ -821,14 +848,16 @@ local function rankRewards(batch, rewards, evaluation, rows, baselineReady, deci
         local resolved, possible = rewardEvidence(result)
         ready, plausible = ready and resolved, plausible or possible
         if not resolved or not rating:ReliableGain(result) then return end
-        local meaningful = projection and rating:RoundedGain(result.delta) >= .1 or rating:IsMeaningfulOwnedUpgrade(result)
-        if not meaningful then return end
         local key = (projection or "current") .. "/" .. id
         local contest = contests[key]
         if not contest then
-            contest = { label = label, current = projection == nil, gain = 0, winners = {} }
-            contests[key], contestOrder[#contestOrder + 1] = contest, contest
+            contest = { label = label, current = projection == nil, gain = 0, winners = {}, options = {} }
+            contests[key] = contest
         end
+        contest.options[assessment] = result
+        local meaningful = projection and rating:RoundedGain(result.delta) >= .1 or rating:IsMeaningfulOwnedUpgrade(result)
+        if not meaningful then return end
+        if #contest.winners == 0 then contestOrder[#contestOrder + 1] = contest end
         if result.delta - contest.gain > 0.000001 then contest.gain, contest.winners = result.delta, {} end
         if math.abs(result.delta - contest.gain) <= 0.000001 then contest.winners[#contest.winners + 1] = assessment end
     end
@@ -889,6 +918,11 @@ local function rankRewards(batch, rewards, evaluation, rows, baselineReady, deci
     if not ready then return end
     for _, contest in ipairs(contestOrder) do
         local winner = #contest.winners == 1 and contest.winners[1]
+        if winner then
+            for assessment, alternative in pairs(contest.options) do
+                if assessment ~= winner and not rewardDominates(contest.options[winner], alternative) then winner = nil; break end
+            end
+        end
         if winner then
             if decision.winner and decision.winner.entry ~= winner.entry then decision.conflict = true end
             decision.winner = decision.winner or winner
@@ -962,6 +996,39 @@ local function recordVisible(row, badge)
     progress.lastVisibleMs = (GetTime() - progress.queued) * 1000
 end
 
+local function newBadgeTint(parent, art)
+    local tint = parent:CreateTexture(nil, "ARTWORK", nil, 1)
+    tint:SetAllPoints(art)
+    tint:SetDesaturated(true)
+    tint:SetAlpha(SPEC_TINT_ALPHA)
+    tint:Hide()
+    return tint
+end
+
+local function drawBadgeArt(art, tint, texture, glyph, r, g, b)
+    if glyph then
+        widgets:SetIcon(art, glyph)
+    else
+        art:SetTexture(texture)
+        art:SetTexCoord(0, 1, 0, 1)
+        art.iconKey = nil
+    end
+    art:Show()
+    if r then
+        if glyph then
+            widgets:SetIcon(tint, glyph)
+        else
+            tint:SetTexture(texture)
+            tint:SetTexCoord(0, 1, 0, 1)
+            tint.iconKey = nil
+        end
+        tint:SetVertexColor(r, g, b)
+        tint:Show()
+    else
+        tint:Hide()
+    end
+end
+
 local function newStorageBadge(row)
     local badge = CreateFrame("Frame", nil, row)
     badge:EnableMouse(false)
@@ -971,29 +1038,7 @@ local function newStorageBadge(row)
     badge.icon = badge:CreateTexture(nil, "ARTWORK")
     badge.icon:SetSize(BADGE_ICON_SIZE, BADGE_ICON_SIZE)
     badge.icon:SetPoint("BOTTOMLEFT")
-    badge.cue = badge:CreateTexture(nil, "OVERLAY")
-    badge.cue:SetSize(11, 11)
-    badge.cue:SetPoint("LEFT", badge, "LEFT", 1, 0)
-    badge.bis = badge:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    badge.bis:SetAllPoints()
-    badge.bis:SetJustifyH("CENTER")
-    badge.bis:SetJustifyV("MIDDLE")
-    badge.bis:SetText("BiS")
-    badge.bis:SetTextColor(unpack(widgets.Theme.bisGold))
-    badge.border = {}
-    for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
-        local edge = badge:CreateTexture(nil, "OVERLAY")
-        if side == "TOP" or side == "BOTTOM" then
-            edge:SetPoint(side .. "LEFT")
-            edge:SetPoint(side .. "RIGHT")
-            edge:SetHeight(1)
-        else
-            edge:SetPoint("TOP" .. side)
-            edge:SetPoint("BOTTOM" .. side)
-            edge:SetWidth(1)
-        end
-        badge.border[#badge.border + 1] = edge
-    end
+    badge.tint = newBadgeTint(badge, badge.icon)
     badge:Hide()
     return badge
 end
@@ -1020,18 +1065,14 @@ local function displayStorage(mark, r, g, b, immediate, futureLevel)
     badge:SetSize(BADGE_SIZE, BADGE_SIZE)
     badge.icon:ClearAllPoints()
     badge.icon:SetPoint("BOTTOMLEFT", badge, "BOTTOMLEFT")
-    badge.icon:SetVertexColor(1, 1, 1)
-    if futureLevel then widgets:SetIcon(badge.icon, "clock")
-    elseif icon then
-        badge.icon:SetTexture(icon)
-        badge.icon:SetTexCoord(0, 1, 0, 1)
-        badge.icon.iconKey = nil
-    else widgets:SetIcon(badge.icon, "upgradeArrow") end
-    badge.icon:Show()
-    badge.cue:Hide()
-    badge.bis:Hide()
-    badge.background:SetColorTexture(r, g, b, 1)
-    for _, edge in ipairs(badge.border) do edge:SetColorTexture(r, g, b, 1) end
+    if futureLevel then
+        drawBadgeArt(badge.icon, badge.tint, nil, "clock")
+        badge.background:SetColorTexture(r, g, b, 1)
+        badge.background:Show()
+    else
+        drawBadgeArt(badge.icon, badge.tint, icon, not icon and "upgradeArrow", r, g, b)
+        badge.background:Hide()
+    end
     if not badge.managed then badge:Show() end
     recordMark(mark, visualKey, immediate)
     if not badge.managed then recordVisible(entry.row, badge) end
@@ -1054,6 +1095,7 @@ local function newOverlay(row)
     corner.symbol = corner:CreateTexture(nil, "ARTWORK")
     corner.symbol:SetSize(BADGE_ICON_SIZE, BADGE_ICON_SIZE)
     corner.symbol:SetPoint("BOTTOMLEFT")
+    corner.tint = newBadgeTint(corner, corner.symbol)
     corner.arrow = corner:CreateTexture(nil, "OVERLAY")
     corner.arrow:SetAllPoints(corner.symbol)
     widgets:SetIcon(corner.arrow, "upgradeArrow")
@@ -1122,7 +1164,12 @@ local function display(mark, animate, immediate)
     local corner = overlay.corner
     overlay:ClearAllPoints()
     overlay:SetPoint("TOPRIGHT", entry.icon or row, "TOPRIGHT", -1, -1)
-    corner.background:SetColorTexture(r, g, b, 1)
+    if futureLevel or mark.sellValue then
+        corner.background:SetColorTexture(r, g, b, 1)
+        corner.background:Show()
+    else
+        corner.background:Hide()
+    end
     corner.accent:Hide()
     overlay.glow:Hide()
     overlay.bis:Hide()
@@ -1139,14 +1186,11 @@ local function display(mark, animate, immediate)
         corner.level:Hide()
         corner.cue:Hide()
         corner.arrow:Hide()
-        corner.symbol:SetVertexColor(1, 1, 1)
-        if futureLevel then widgets:SetIcon(corner.symbol, "clock")
+        if futureLevel then drawBadgeArt(corner.symbol, corner.tint, nil, "clock")
+        elseif mark.sellValue then drawBadgeArt(corner.symbol, corner.tint, icon)
         elseif icon then
-            corner.symbol:SetTexture(icon)
-            corner.symbol:SetTexCoord(0, 1, 0, 1)
-            corner.symbol.iconKey = nil
-        else widgets:SetIcon(corner.symbol, "upgradeArrow") end
-        corner.symbol:Show()
+            drawBadgeArt(corner.symbol, corner.tint, icon, nil, r, g, b)
+        else drawBadgeArt(corner.symbol, corner.tint, nil, "upgradeArrow", r, g, b) end
     end
     recordMark(mark, visualKey)
 end
@@ -1273,10 +1317,16 @@ local function warmSettings()
     return rating:SavedInputKey(profile.tooltips, profile.gearHighlights.bags, profile.gearHighlights.bank)
 end
 
-local function adviceCurrent(warm)
-    return warm and highlights.warm == warm and ui.currentOwned == warm.owned and not ui.ownershipUpdating
-        and samePlayerContext(warm.player, addon:GetTooltipPlayerContext()) and warm.revision == addon.ForeverScoring.revision
+local function adviceContextMatches(warm)
+    return warm and ui.currentOwned == warm.owned and not ui.ownershipUpdating
+        and samePlayerContext(warm.player, addon:GetTooltipPlayerContext())
+        and warm.modelRevision == addon.ForeverScoring.adviceModelRevision
+        and warm.talents == addon.ForeverScoring.talentSignature and warm.defense == ui.defenseSignature
         and warm.quest == ui.questRevision and warm.access == ui.currentAccess
+end
+
+local function adviceCurrent(warm)
+    return highlights.warm == warm and adviceContextMatches(warm) and warm.revision == addon.ForeverScoring.revision
 end
 
 local function bindSource(row, state, source)
@@ -1334,6 +1384,7 @@ local function inputsCurrent(inputs)
             and owned.bankRecordsKey == inputs.owned.bankRecordsKey and owned.inventoryIncomplete == inputs.owned.inventoryIncomplete)
         and inputs.data == BigBiSListData.stat_rank
         and (not next(inputs.waiting) or rating.inventory == inputs.inventory)
+        and inputs.modelRevision == addon.ForeverScoring.adviceModelRevision
         and inputs.talents == addon.ForeverScoring.talentSignature and inputs.defense == ui.defenseSignature
         and samePlayerContext(inputs.player, addon:GetTooltipPlayerContext())
         and inputs.observed == inputs.inventory.catalog.observedVersion
@@ -1889,8 +1940,11 @@ function highlights:GetWarmTooltip(id, link, owner, info, offer)
         return
     end
     if not rating:SameExactItemLink(id, link, entry.link) then return end
-    if entry.kind == "bank" and (not ui.personalBankOpen or ui.pendingPersonalBankScan) then return end
-    if entry.kind == "equipment" then
+    if offer and offer.remoteBank then
+        if entry.kind ~= "bank" or ui.pendingPersonalBankScan or offer.sourceId ~= sourceId
+            or not storageGUIDMatches(entry.guid, offer.guid) or offer.decision ~= decisionFor(offer)
+            or not liveStorageEntry(offer, addon:GetAccountDB().profile.gearHighlights) then return end
+    elseif entry.kind == "equipment" then
         if not rating:SameExactItemLink(id, link, call(GetInventoryItemLink, "player", entry.slot)) then return end
     elseif not storageBindingMatches(entry, entry.bag, entry.slot) then return end
     if entry.tooltip and not entry.firstHover and warm.progress then
@@ -2011,14 +2065,16 @@ local function trackAdviceSlot(inputs, candidate)
     end
 end
 
-function highlights:WarmOwnedAdvice(owned)
+function highlights:WarmOwnedAdvice(owned, retained)
     if not BigBiSListData.guide_index or not ui.workspacePlan or not owned or ui.ownershipUpdating then return end
     local player = addon:GetTooltipPlayerContext()
     if not player or not player.spec then return end
     local settings = warmSettings()
     if adviceCurrent(self.warm) and self.warm.settings == settings then return end
     local warm = {owned = owned, player = player, revision = addon.ForeverScoring.revision,
-        quest = ui.questRevision, access = ui.currentAccess, entries = {}, settings = settings}
+        modelRevision = addon.ForeverScoring.adviceModelRevision,
+        talents = addon.ForeverScoring.talentSignature, defense = ui.defenseSignature,
+        quest = ui.questRevision, access = ui.currentAccess, entries = retained or {}, settings = settings}
     warm.progress = {queued = GetTime(), verified = 0, completed = 0, unavailable = 0, firstHovers = 0,
         verdictsReady = 0, redrawRequests = 0, visiblePublications = 0}
     self.warm, self.adviceProgress = warm, warm.progress
@@ -2071,14 +2127,21 @@ function highlights:WarmOwnedAdvice(owned)
         ui:CountPerformance("adviceExpected", #roster)
         warm.positions = {}
         for index, entry in ipairs(roster) do warm.positions[entry.sourceId] = index end
-        local function resolve(entry)
+        local function resolve(entry, verdictOnly)
             local key = rating:SavedInputKey(entry.kind, entry.sourceId, entry.link, entry.guid)
-            local saved = rating:ReadAdvice(owned, scope, key, current, checkpoint)
+            local previous = retained and retained[entry.sourceId]
+            local saved, dependencies
+            if previous then
+                saved, dependencies = previous, previous.dependencies
+            else
+                saved, dependencies = rating:ReadAdvice(owned, scope, key, current, checkpoint)
+            end
             local mark, ready, inputs
             batch.pending = {}
             if saved and type(saved.tooltip) == "table" then
                 entry.tooltip, entry.assessmentKey, mark, ready = saved.tooltip, saved.assessmentKey, saved.mark, true
                 entry.unavailable = saved.unavailable
+                entry.dependencies = dependencies
                 if current() then
                     warm.entries[entry.sourceId] = entry
                     if entry.kind ~= "equipment" then verdictReady(entry, mark, context) end
@@ -2095,7 +2158,7 @@ function highlights:WarmOwnedAdvice(owned)
                     elseif cached and cached.context == context and cached.ready then
                         entry.assessmentKey, entry.assessments = cached.assessmentKey, cached.assessments
                         mark, ready = cached.mark and exactMark(cached.mark, entry), true
-                    else mark, ready = rankStorage(batch, entry, checkpoint) end
+                    else mark, ready = rankStorage(batch, entry, checkpoint, verdictOnly) end
                     if ready and current() then
                         warm.entries[entry.sourceId] = entry
                         verdictReady(entry, mark, context)
@@ -2116,7 +2179,7 @@ function highlights:WarmOwnedAdvice(owned)
             if visibleSources[entry.sourceId] then
                 warm.job.priority = -1
                 checkpoint()
-                prepared[entry] = resolve(entry)
+                prepared[entry] = resolve(entry, true)
             end
         end
         warm.job.priority = 2
@@ -2164,6 +2227,7 @@ function highlights:WarmOwnedAdvice(owned)
                 if not entry.unavailable then firstReady() end
                 ui:CountPerformance("adviceReady")
                 if inputs then
+                    if not inputs.changed then entry.dependencies = inputs end
                     rating:SaveAdvice(owned, scope, key, {tooltip = entry.tooltip, assessmentKey = entry.assessmentKey,
                         mark = ready and portableMark(mark) or nil, unavailable = entry.unavailable}, inputs, current, checkpoint)
                 end
@@ -2850,7 +2914,7 @@ function highlights:ResumeOwnedAdvice(itemId)
     return true
 end
 
-function highlights:InvalidateStorage(itemId, statsChanged)
+function highlights:InvalidateStorage(itemId, statsChanged, observed)
     if (not itemId or statsChanged) and badgeInputs then badgeInputs.stale = true end
     if itemId then
         for _, entries in pairs(decisions) do
@@ -2861,8 +2925,42 @@ function highlights:InvalidateStorage(itemId, statsChanged)
     end
     if self.eventFrame then refreshDecisionBindings() end
     local resumed = itemId and self:ResumeOwnedAdvice(itemId)
-    if not resumed then self.warm = nil end
-    self:WarmOwnedAdvice(ui.currentOwned)
+    if not resumed then
+        local warm, retained = self.warm
+        if itemId and adviceContextMatches(warm) and warm.settings == warmSettings()
+            and not (warm.owned[itemId] and rating:IsPotentialGear(itemId)) then
+            local groups = {}
+            local group = rating:GetComparisonGroup(rating:GetPublishedFacts(tostring(itemId)))
+            if group then groups[group] = true end
+            for _, facts in pairs(observed or {}) do
+                group = type(facts) == "table" and rating:GetComparisonGroup(facts)
+                if group then groups[group] = true end
+            end
+            retained = {}
+            for source, entry in pairs(warm.entries) do
+                local inputs = entry.dependencies
+                local relevant = entry.itemId == itemId
+                if inputs and not relevant then
+                    for slot in pairs(inputs.slots or {}) do
+                        if groups[rating:GetComparisonGroup({slot = slot})] then relevant = true; break end
+                    end
+                end
+                if inputs and not relevant then
+                    for link in pairs(inputs.native) do
+                        if itemIdFromLink(link) == itemId then relevant = true; break end
+                    end
+                end
+                if inputs and not relevant and not entry.unavailable and entry.tooltip then
+                    retained[source] = {kind = entry.kind, sourceId = source, itemId = entry.itemId,
+                        bag = entry.bag, slot = entry.slot, link = entry.link, guid = entry.guid,
+                        tooltip = entry.tooltip, assessmentKey = entry.assessmentKey,
+                        mark = portableMark(entry.mark), dependencies = inputs}
+                end
+            end
+        end
+        self.warm = nil
+        self:WarmOwnedAdvice(ui.currentOwned, retained)
+    end
     storageCache = {}
     storageContext = nil
     if itemId then
@@ -2920,8 +3018,16 @@ function highlights:GetTooltipOffer(owner, itemId, link)
             if entry.owned then
                 if rating:SameExactItemLink(itemId, link, entry.link) then
                     local settings = addon:GetAccountDB().profile.gearHighlights
-                    if (entry.decision and decisionFor(entry) == entry.decision or storageContextMatches(entry))
-                        and liveStorageEntry(entry, settings) then return entry, marks[owner] end
+                    if liveStorageEntry(entry, settings) then
+                        if entry.decision and decisionFor(entry) == entry.decision or storageContextMatches(entry) then
+                            return entry, marks[owner]
+                        end
+                        local cached = cachedStorage(entry)
+                        if cached and cached.ready and storageContextMatches(cached) then
+                            entry.assessments, entry.assessmentKey = cached.assessments, cached.assessmentKey
+                            return entry, cached.mark and exactMark(cached.mark, entry) or nil
+                        end
+                    end
                     self:ScheduleRefresh()
                 end
             elseif rating:SameExactItemLink(itemId, link, entry.link) then

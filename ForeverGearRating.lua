@@ -1031,6 +1031,7 @@ local function purposeScenario(scenario, purpose)
     projected.unpriced_crit = purpose.unpriced_crit
     projected.spell_crit_from_intellect = purpose.spell_crit_from_intellect
     projected.crit_sensitivity = purpose.crit_sensitivity
+    projected.spell_damage_sensitivity = purpose.spell_damage_sensitivity
     projected.intellect_crit = purpose.intellect_crit
     projected.unbounded_attack_tradeoffs = purpose.unbounded_attack_tradeoffs
     if purpose.agility_conversion then projected.agility_conversion = purpose.agility_conversion end
@@ -1374,20 +1375,19 @@ local attackGroups = {
     ranged_hit_percent = "hit", spell_hit_percent = "hit",
 }
 
-local function unboundedAttackTradeoff(result, changes, weights, scenario)
-    if result.conditional or not result.delta or result.delta == 0 then return end
+local function unboundedStatTradeoff(result, changes, weights, scenario)
+    if result.conditional or not finite(result.delta) then return end
     local trace = result.comparisonTrace
     local active = trace.active or trace.context.activeBuild
-    local positive, negative, attack = false, false, false
+    local positive, negative = false, false
     for stat, amount in pairs(changes) do
         local relevant = attackGroups[stat] or stat == "agility" and scenario.agility_conversion
             or stat == "intellect" and scenario.intellect_crit
         if relevant or (weights[stat] or 0) ~= 0 or active and (stat == "intellect" or stat == "spirit") then
             positive, negative = positive or amount > 0, negative or amount < 0
-            attack = attack or relevant and amount ~= 0
         end
     end
-    if not attack or not (positive and negative or trace.hasEffects or result.estimatedEffects) then return end
+    if not (positive and negative or trace.hasEffects or result.estimatedEffects) then return end
 
     local points = result.contributions
     if not points then
@@ -1398,16 +1398,18 @@ local function unboundedAttackTradeoff(result, changes, weights, scenario)
         points = addon.ForeverScoring:StatDifferences(oldPoints, newPoints)
     end
     local groupPoints = {}
+    local equivalentAttackPower = weights.attack_power and weights.strength == 2 * weights.attack_power
     for stat, pointsForStat in pairs(points) do
-        local group = attackGroups[stat]
-        if group then groupPoints[group] = (groupPoints[group] or 0) + pointsForStat end
+        local group = equivalentAttackPower and stat == "strength" and "attack_power"
+            or stat == "spell_damage" and weights.spell_damage == weights.spell_power and "spell_power" or stat
+        groupPoints[group] = (groupPoints[group] or 0) + pointsForStat
     end
+    positive, negative = false, false
     for _, pointsForGroup in pairs(groupPoints) do
-        local remaining = result.delta - pointsForGroup
-        if math.abs(remaining) > 0.000001 and math.abs(pointsForGroup) > 0.000001 and remaining * pointsForGroup < 0 then
-            return true
-        end
+        positive = positive or pointsForGroup > 0.000001
+        negative = negative or pointsForGroup < -0.000001
     end
+    return positive and negative
 end
 
 local function qualifyAttackStats(result)
@@ -1421,8 +1423,11 @@ local function qualifyAttackStats(result)
     local hybrid = agility and shares.physical and shares.spell
     local calibratedAgility = agility and level == 60 and scenario.reference_ranks and weights.agility
     local sensitivity = scenario.crit_sensitivity
-    local unbounded = scenario.unbounded_attack_tradeoffs
-    if not crit and not ranged and not hybrid and not calibratedAgility and not sensitivity and not unbounded then return end
+    local spellDamageSensitivity = scenario.spell_damage_sensitivity
+    local uncertainStats = scenario.uncertain_stats
+    local unbounded = scenario.provisional_weights or scenario.unbounded_attack_tradeoffs
+    if not (crit or ranged or hybrid or calibratedAgility or sensitivity or spellDamageSensitivity
+        or uncertainStats or unbounded) then return end
     local changes = {}
     local function accumulate(gear, other, sign)
         for slot, instance in pairs(gear) do
@@ -1477,8 +1482,27 @@ local function qualifyAttackStats(result)
             result.attackUncertainty = "Agility weighting varies"
         end
     end
-    if not result.attackUncertainty and unbounded and unboundedAttackTradeoff(result, changes, weights, scenario) then
-        result.attackUncertainty = "Leveling stat weights uncertain"
+    if spellDamageSensitivity and finite(result.delta)
+        and ((changes.spell_damage or 0) ~= 0 or (changes.spell_power or 0) ~= 0 or (changes.intellect or 0) ~= 0) then
+        local before, after = comparisonLoadouts(trace)
+        local active = trace.active or trace.context.activeBuild
+        local variants = copy(scenario)
+        variants.weight_alternatives = spellDamageSensitivity
+        local reversal, delta = addon.ForeverScoring:SwapDependsOnWeights(before, after, weights,
+            active and active.profile.operations or {}, active and active.ranks or {}, variants,
+            active and active.race or trace.context.raceId, level, result.delta)
+        if reversal then
+            result.attackUncertainty = "Spell damage value varies with rotation"
+            result.alternativeGain = delta > 0 or nil
+        end
+    end
+    for stat, reason in pairs(uncertainStats or {}) do
+        if not result.attackUncertainty and math.abs(changes[stat] or 0) > 0.000001 then
+            result.attackUncertainty = reason
+        end
+    end
+    if not result.attackUncertainty and unbounded and unboundedStatTradeoff(result, changes, weights, scenario) then
+        result.attackUncertainty = trace.context.leveling and "Leveling stat weights uncertain" or "Pre-Raid stat weights uncertain"
     end
     if result.attackUncertainty then result.conditional = true end
 end
@@ -3116,7 +3140,7 @@ local function singleWornSwap(context, group, item, link, wornSlot, scope)
     local points = score(context, item, nil, nil, stats)
     local rolePoints = score(context, item, true, nil, stats)
     local scorer, live, missing = addon.ForeverScoring
-    if context.purpose then
+    if context.purpose or scope.useContextBuild then
         live = context.activeBuild
     elseif scorer and (context.leveling or context.phase == "PR") then
         live, missing = scorer:GetContext(context.class, context.spec, context.leveling and "leveling" or "pre_raid",
@@ -3719,9 +3743,8 @@ local function equipSwap(context, group, state, worn, proposal, index)
         end
         if not result.replacements[1] then result.status = "empty" end
         setRoleChange(context, result, previous, retained, proposed)
-        return result
     end
-    if result.blockReversal or result.purposeUncertainty or result.blocker or result.defenseWarning then return result end
+    return result
 end
 
 local function getEquipActions(context, group, state)
@@ -3753,7 +3776,7 @@ local function getEquipActions(context, group, state)
     return actions
 end
 
-local function singlePurposeSwap(context, group, candidate, quantity, held)
+local function singlePurposeSwap(context, group, candidate, quantity, held, badgeOnly)
     if missingArmorFor(context, candidate.facts) then
         local status = candidate.status or (context.pending and context.pending[candidate.facts.id] and "loading")
         local missing = missingSwapStat(candidate.facts, "Armor", status)
@@ -3812,7 +3835,7 @@ local function singlePurposeSwap(context, group, candidate, quantity, held)
         result.delta, result.status, result.comparisonTrace = nil, "unavailable", nil
     elseif not result.blocker and held and groupHas(baseline, held) then
         result.status = "best_owned"
-        if not result.conditional and (held.state == "bag" or held.state == "bank") then
+        if held.state == "bag" or held.state == "bank" then
             local action = getEquipActions(context, group, state)[held]
             if rating:ReliableGain(action) then
                 result.equipSwap, result.equipNow = action, held.state == "bag"
@@ -3824,11 +3847,16 @@ local function singlePurposeSwap(context, group, candidate, quantity, held)
                 result.blockReversal = action.blockReversal
                 result.purposeUncertainty = action.purposeUncertainty
                 result.attackUncertainty = action.attackUncertainty
+                result.weightReversal = action.weightReversal
                 if action.blocker then blockSwap(result, action) end
             end
         end
     elseif not result.blocker and not result.replacements[1] then
         result.status = "empty"
+    end
+    if not badgeOnly and held and (held.state == "bag" or held.state == "bank") and not result.equipSwap
+        and not result.equippedComparison then
+        result.equippedComparison = singleWornSwap(context, group, candidate.facts, held.item_link, nil, {useContextBuild = true})
     end
     local protected = rating:DefenseReference(context, previousGear)
     local safe, _, requirement = rating:DefenseReference(context, gear)
@@ -3916,11 +3944,11 @@ function rating:ForPurpose(context, requested)
     end
 end
 
-local function ownedSwap(context, group, candidate, quantity, held)
+local function ownedSwap(context, group, candidate, quantity, held, badgeOnly)
     local contexts = rating:GetPurposeContexts(context)
-    if #contexts == 0 or context.purpose then return singlePurposeSwap(context, group, candidate, quantity, held) end
+    if #contexts == 0 or context.purpose then return singlePurposeSwap(context, group, candidate, quantity, held, badgeOnly) end
     return evaluatePurposes(contexts, function(purposeContext)
-        local swap = singlePurposeSwap(purposeContext, group, candidate, quantity, held)
+        local swap = singlePurposeSwap(purposeContext, group, candidate, quantity, held, badgeOnly)
         local names, state = {}, ownedLoadout(purposeContext, group)
         for i, definition in ipairs(group.definitions) do
             local instance = state.baseline[i].instance
@@ -4045,13 +4073,13 @@ function rating:RankPurposeRewards(assessments)
     return true
 end
 
-local function previewTooltipItem(context, candidate, quantity, held, quest)
+local function previewTooltipItem(context, candidate, quantity, held, scope)
     local item = candidate.facts
-    local placement, scope, preview = lookaheadPlacement(context.guaranteedBase or context, item)
-    local result = { placement = placement, rankScope = scope, preview = true }
-    if preview and (placement.status ~= "out_of_scope" or held or quest) then
+    local placement, rankScope, preview = lookaheadPlacement(context.guaranteedBase or context, item)
+    local result = { placement = placement, rankScope = rankScope, preview = true }
+    if preview and (placement.status ~= "out_of_scope" or held or scope.quest) then
         if context.guaranteedRewards then preview = rating:WithGuaranteedRewards(preview, context.guaranteedRewards) end
-        local comparison = ownedSwap(preview, groupFor(item), candidate, quantity, held)
+        local comparison = ownedSwap(preview, groupFor(item), candidate, quantity, held, scope.badgeOnly)
         result.forecast = comparison or { status = "blocked" }
         result.forecast.level, result.forecast.phase = preview.level, preview.phase
         explainBlockEffect(preview, result.forecast, item)
@@ -4065,7 +4093,7 @@ local function assessTooltipItem(context, candidate, useWorn, wornSlot, extraCop
     local held = scope.ownedCopy or (not useWorn and not extraCopy and findOwnedCopy(context, candidate))
     local quantity = extraCopy and scope.quantity
     if item.level > context.level then
-        if scope.lookahead then return previewTooltipItem(context, candidate, quantity, held, scope.quest) end
+        if scope.lookahead then return previewTooltipItem(context, candidate, quantity, held, scope) end
         return { placement = { status = "level" } }
     end
     local inGuide = inScope(context, item)
@@ -4086,7 +4114,7 @@ local function assessTooltipItem(context, candidate, useWorn, wornSlot, extraCop
             return { placement = { status = pending or "incompatible" }, threatAdvice = threat, pending = items }
         end
         if scope.lookahead and context.leveling then
-            return previewTooltipItem(context, candidate, quantity, held, scope.quest)
+            return previewTooltipItem(context, candidate, quantity, held, scope)
         end
         return { placement = { status = "incompatible" } }
     end
@@ -4098,7 +4126,7 @@ local function assessTooltipItem(context, candidate, useWorn, wornSlot, extraCop
         if shared and shared.status ~= "blocked" then result = copy(shared) end
     else
         local build, missing = rating:WithCharacterBuild(context, scope.live)
-        result = ownedSwap(build, group, candidate, quantity, held)
+        result = ownedSwap(build, group, candidate, quantity, held, scope.badgeOnly)
         applyMissingBuild(result, missing)
     end
     if not result then
@@ -4146,11 +4174,12 @@ function rating:CompareTooltipItem(context, candidate, useWorn, wornSlot, extraC
         and last.physical == scope.physical and last.slot == scope.slot
         and last.skipPlacement == scope.skipPlacement
         and last.quantity == scope.quantity and last.ownedCopy == scope.ownedCopy and last.quest == scope.quest
+        and last.badgeOnly == scope.badgeOnly
         and (last.lookahead == scope.lookahead or last.result.slot) then
         return last.result
     end
     local result, savedContext, missing, key
-    if self.ReadSavedOpportunity and candidate.facts and candidate.status ~= "loading" then
+    if self.ReadSavedOpportunity and not scope.badgeOnly and candidate.facts and candidate.status ~= "loading" then
         local held = scope.ownedCopy
         savedContext, missing = self:WithCharacterBuild(context, scope.live)
         key = self:SavedInputKey("tooltip", candidate.item_link, candidate.key, useWorn, wornSlot, extraCopy,
@@ -4168,18 +4197,18 @@ function rating:CompareTooltipItem(context, candidate, useWorn, wornSlot, extraC
     context.lastTooltip = { candidate = candidate, useWorn = useWorn, wornSlot = wornSlot, extraCopy = extraCopy,
         result = result, revision = revision, live = scope.live, physical = scope.physical, slot = scope.slot,
         lookahead = scope.lookahead, skipPlacement = scope.skipPlacement, quantity = scope.quantity, ownedCopy = scope.ownedCopy,
-        quest = scope.quest }
+        quest = scope.quest, badgeOnly = scope.badgeOnly }
     return result
 end
 
-function rating:GetStorageComparison(context, candidate, sourceId, guid)
+function rating:GetStorageComparison(context, candidate, sourceId, guid, badgeOnly)
     local instance = context.storageCopies[sourceId]
     if not instance or (guid and instance.entry.guid and instance.entry.guid ~= guid)
         or not self:SameExactItemLink(candidate.entry.item_id, instance.item_link, candidate.item_link) then return nil end
-    return self:GetHeldComparison(context, instance)
+    return self:GetHeldComparison(context, instance, badgeOnly)
 end
 
-function rating:GetHeldComparison(context, instance)
+function rating:GetHeldComparison(context, instance, badgeOnly)
     local revision = addon.ForeverScoring and addon.ForeverScoring.revision
     if not context.heldComparisons or context.heldRevision ~= revision then
         context.heldComparisons, context.heldRevision = {}, revision
@@ -4187,8 +4216,8 @@ function rating:GetHeldComparison(context, instance)
     local result = context.heldComparisons[instance]
     if not result then
         result = self:CompareTooltipItem(context, instance, false, nil, false,
-            { live = true, lookahead = true, ownedCopy = instance })
-        context.heldComparisons[instance] = result
+            { live = true, lookahead = true, ownedCopy = instance, badgeOnly = badgeOnly })
+        if not badgeOnly then context.heldComparisons[instance] = result end
     end
     return result
 end
@@ -4253,7 +4282,7 @@ function rating:GetAdvisoryContexts(context, live, rewards, preRaid)
             -- Forecasts use the ranks the player has today. Do not invent future ranks.
             projected.activeBuild = {weights = projected.weights, scenario = projected.referenceScenario,
                 gear = active.gear, profile = active.profile, ranks = active.ranks, race = active.race,
-                level = projected.level, model = active.model, slots = {}}
+                level = projected.level, model = active.model, mode = projected.leveling and "leveling" or "pre_raid", slots = {}}
         end
         return rewards and self:WithGuaranteedRewards(projected, rewards) or projected
     end
@@ -4420,6 +4449,7 @@ function rating:ComparisonConcern(item, result, explanation)
     if result.purposeUncertainty then return result.purposeUncertainty end
     if result.blockReversal then return result.blockReversal end
     if result.procReversal then return result.procReversal end
+    if result.attackUncertainty then return result.attackUncertainty end
     local reversal = self:WeightReversalReason(result)
     if reversal then return reversal end
     if result.unscoredHolyBlock then return "Holy damage on block could change the result." end

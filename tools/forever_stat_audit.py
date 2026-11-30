@@ -247,6 +247,10 @@ for _, case in ipairs(cases) do
         end
         assert((selected.referenceScenario.unbounded_attack_tradeoffs or false) == expected.uncertain,
             label .. " leveling confidence scope")
+        assert(selected.referenceScenario.provisional_weights == true, label .. " provisional exchange rates")
+        for stat, reason in pairs(expected.uncertain_stats or {}) do
+            assert(selected.referenceScenario.uncertain_stats[stat] == reason, label .. " confidence for " .. stat)
+        end
         if expected.hit then
             number(score({hit_percent=1, hit_rating=10}), score({hit_rating=10}), label .. " hit unit")
             for _, sample in ipairs(expected.hit) do
@@ -266,6 +270,15 @@ for _, case in ipairs(cases) do
         end
         if expected.crit_sensitivity then
             number(selected.referenceScenario.crit_sensitivity, expected.crit_sensitivity, label .. " alternative crit")
+        end
+        if expected.spell_damage_sensitivity then
+            local alternatives = selected.referenceScenario.spell_damage_sensitivity
+            assert(#alternatives == #expected.spell_damage_sensitivity, label .. " rotation alternatives")
+            for index, weights in ipairs(expected.spell_damage_sensitivity) do
+                for stat, points in pairs(weights) do
+                    number(alternatives[index][stat], points, label .. " alternative " .. stat)
+                end
+            end
         end
     end
     for _, id in ipairs(case.unsupported) do assert(not purposes[id], case.name .. " unexpectedly supports " .. id) end
@@ -326,6 +339,7 @@ def stat_arithmetic_issues(model: dict, runtime: dict, lua: str | None, *, packa
     attributes = attribute_review()
     leveling = dataset_json("forever", "leveling_scoring_profiles")
     purpose_roles = dataset_json("forever", "purpose_review")["roles"]
+    advice = dataset_json("forever", "stat_advice_review")
     raid = scoring_profiles()
     roster = runtime["profiles"]
     evidence = audit["profiles"]
@@ -333,6 +347,9 @@ def stat_arithmetic_issues(model: dict, runtime: dict, lua: str | None, *, packa
     target = load_json(FOREVER_CANONICAL_DIR / "reviewed_builds.json")["target_client"]
     if set(evidence) != set(roster) or audit["target_client"] != target:
         return ["Stat arithmetic review does not cover the current client and roster"], {}
+    if (set(advice["profiles"]) != set(roster) or advice["client_build"] != audit["replay_client"]
+            or advice["exchange_rates"] != "provisional"):
+        return ["Stat advice evidence is missing its current Forever roster or confidence policy"], {}
     if source_digest(leveling["role_defaults"]) != audit["editorial_defaults_sha256"]:
         issues.append("The inherited leveling defaults differ from the reviewed editorial weights")
     if any(value != source_digest(attributes["classes"]) for value in attributes["scope_sha256_by_build"].values()):
@@ -354,12 +371,16 @@ def stat_arithmetic_issues(model: dict, runtime: dict, lua: str | None, *, packa
         issues.extend(primary_coefficient_issues(name, primary, report, columns))
         slug = report["pinned_raid"]["url"].split("guides/")[1].removesuffix("/stats/")
         issues.extend(alternate_coefficient_issues(name, primary, weights["comparison"], slug))
-        current = report["current_raid"]
+        advice_profile = advice["profiles"][name]
+        current = advice_profile["pre_raid_benchmarks"][0]
         comparison = current["crit_comparison"]
-        ep = current["primary_ep"]["ep"]
+        ep = current["ep"]
         sensitivity = ep[comparison["source_stat"]] * 14 * comparison["destination_anchor"] / ep[comparison["source_anchor"]]
         if not isclose(sensitivity, comparison["weight"], abs_tol=0.000001):
             issues.append(f"{name}: current raid crit comparison failed normalization")
+        for guide in advice_profile["priority"].values():
+            if not guide.get("status") and not all(guide.get(key) for key in ("url", "author", "revision", "priority")):
+                issues.append(f"{name}: a priority source is missing its author, date or advice")
         contexts = {(case["mode"], *case["levels"]): case for case in report["contexts"]}
         expected_contexts = {(mode, low, high) for mode, scenario in profile["scenarios"].items()
                              for low, high, _ in scenario["weights"]}
@@ -368,6 +389,8 @@ def stat_arithmetic_issues(model: dict, runtime: dict, lua: str | None, *, packa
             continue
         for (mode, low, high), case in contexts.items():
             scenario = profile["scenarios"][mode]
+            if not scenario.get("provisional_weights") or scenario.get("uncertain_stats") != advice_profile.get("uncertain_stats"):
+                issues.append(f"{name}/{mode}: source confidence differs from the reviewed scope")
             base = next(values for start, _, values in scenario["weights"] if start == low)
             packed_levels = []
             if mode == "leveling":
@@ -431,6 +454,7 @@ def stat_arithmetic_issues(model: dict, runtime: dict, lua: str | None, *, packa
                     if not isclose(python_points, expected["intellect"], abs_tol=0.000001):
                         issues.append(f"{name}/{low}-{high}/{purpose}: Python spell crit from Intellect differs")
                 expected["uncertain"] = purpose in case["unbounded_attack_purposes"]
+                expected["uncertain_stats"] = advice_profile.get("uncertain_stats")
                 if expected["uncertain"] != bool(policy.get("unbounded_attack_tradeoffs")):
                     issues.append(f"{name}/{low}-{high}/{purpose}: leveling confidence differs from the review")
                 uncertain_purposes += expected["uncertain"]
@@ -439,6 +463,14 @@ def stat_arithmetic_issues(model: dict, runtime: dict, lua: str | None, *, packa
                     expected["crit_sensitivity"] = sensitivity
                     if not isclose(policy.get("crit_sensitivity", float("inf")), sensitivity, abs_tol=0.000001):
                         issues.append(f"{name}/{purpose}: sensitivity was dropped or changed before generation")
+                if mode == "pre_raid" and purpose == "damage" and "spell_damage_sensitivity" in advice_profile:
+                    expected["spell_damage_sensitivity"] = [
+                        dict.fromkeys(("spell_damage", "spell_power"), round(
+                            b["ep"]["StatSpellDamage"] * values["strength"] / b["ep"]["StatStrength"], 6))
+                        for b in advice_profile["pre_raid_benchmarks"]
+                    ]
+                    if policy.get("spell_damage_sensitivity") != expected["spell_damage_sensitivity"]:
+                        issues.append(f"{name}/{purpose}: rotation sensitivity differs from the published ratios")
                 expectations[purpose] = expected
             cases.append({"class": class_name, "spec": spec, "name": f"{name}/{low}-{high}", "mode": mode,
                           "level": high, "race": next(iter(scenario["personas"])), "purposes": expectations,

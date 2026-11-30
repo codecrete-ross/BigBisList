@@ -151,6 +151,17 @@ return function(H, highlights, ui, host, registry, settings, root)
     assert(outcome(901007)=="bankHistoryMismatch", tostring(outcome(901007)))
     local offer = highlights:GetTooltipOffer(current(901004),901004,"item:901004")
     assert(offer and offer.remoteBank and offer.sourceId=="6:1","winner lost held-copy tooltip identity")
+    local addon, rating = BigBiSList, BigBiSList.ForeverGearRating
+    local scorer, settingsProfile = addon.ForeverScoring, addon:GetAccountDB().profile
+    local tooltip = {normal = {lines = {"Prepared bank comparison"}}}
+    highlights.warm = {owned = ui.currentOwned, player = addon:GetTooltipPlayerContext(), revision = scorer.revision,
+        modelRevision = scorer.adviceModelRevision, talents = scorer.talentSignature, defense = ui.defenseSignature,
+        quest = ui.questRevision, access = ui.currentAccess,
+        settings = rating:SavedInputKey(settingsProfile.tooltips, settingsProfile.gearHighlights.bags, settingsProfile.gearHighlights.bank),
+        entries = {["6:1"] = {kind = "bank", link = offer.link, guid = offer.guid, tooltip = tooltip}}}
+    assert(not ui.personalBankOpen and highlights:GetWarmTooltip(901004, offer.link, offer.row, nil, offer) == tooltip)
+    assert(not highlights:GetWarmTooltip(901004, offer.link, offer.row, nil, nil), "Closed bank requires a verified offer")
+    assert(not highlights:GetWarmTooltip(901006, "item:901006", offer.row, nil, offer), "A recycled row used the old item's advice")
     ownData.bankTabs[1].slots[4]=cached(901008)
     registry:TriggerEvent("BagCacheUpdate",own,{bank={[6]=true}})
     pane.refreshState.ItemData=true;bank:UpdateView();H.settle()
@@ -167,6 +178,7 @@ return function(H, highlights, ui, host, registry, settings, root)
     high=false;registry:TriggerEvent("RefreshStateChange",{ItemWidgets=true});H.settle()
     assert(shown(901004))
     pane.lastCharacter=alt;pane.refreshState.ItemData=true;bank:UpdateView();H.settle()
+    assert(not highlights:GetWarmTooltip(901004, offer.link, offer.row, nil, offer), "Foreign bank used the owner's warm advice")
     assert(not shown(901004),"foreign bank acquired player art")
     assert(not highlights:GetTooltipOffer(current(901004),901004,"item:901004"), "foreign owner retained player's tooltip")
     pane.lastCharacter=own;pane.refreshState.ItemData=true;bank:UpdateView();H.settle()

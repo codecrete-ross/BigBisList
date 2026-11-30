@@ -8,7 +8,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "f0fe7ff0b57a510af42d6aeb7ffa057b5fb68190dd4f7ac5d4701f13240f65be",
+      "input_digest": "c793e745ea90ccd96c9dac8e9629068bbe04e1dfbcf8a409f67a70ec64789461",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -108,7 +108,7 @@
             "target": 10
           }
         ],
-        "input_digest": "f0fe7ff0b57a510af42d6aeb7ffa057b5fb68190dd4f7ac5d4701f13240f65be"
+        "input_digest": "c793e745ea90ccd96c9dac8e9629068bbe04e1dfbcf8a409f67a70ec64789461"
       }
     },
     "Druid/Balance/pre_raid": {
@@ -119,7 +119,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "55ce47b3d96f526e55896df6cb1e9904e7f8683d2e0ef0d3d162335eda486a86",
+      "input_digest": "8c07c55f2e00afb4203f5812567eb8dec554efc3db0dea567f22d09afbd3bc4f",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -153,7 +153,7 @@
             "target": 10
           }
         ],
-        "input_digest": "55ce47b3d96f526e55896df6cb1e9904e7f8683d2e0ef0d3d162335eda486a86"
+        "input_digest": "8c07c55f2e00afb4203f5812567eb8dec554efc3db0dea567f22d09afbd3bc4f"
       }
     },
     "Druid/Feral dps/leveling": {
@@ -164,7 +164,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "1b91cfab68041d96c9d62fda854d41c64c388f9a828f05e33956274361888d5f",
+      "input_digest": "32f1ebd93a070874e167c7ec58b0431723f36c34ab79f23d677d53aab236aff2",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -265,7 +265,7 @@
             "target": 16
           }
         ],
-        "input_digest": "1b91cfab68041d96c9d62fda854d41c64c388f9a828f05e33956274361888d5f"
+        "input_digest": "32f1ebd93a070874e167c7ec58b0431723f36c34ab79f23d677d53aab236aff2"
       }
     },
     "Druid/Feral dps/pre_raid": {
@@ -276,7 +276,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "bc8e0ed016d38037b3cf4b4a7ab0db12c6a98900b2879abdd067bae9cafd894c",
+      "input_digest": "cdfc8de9c42412d1a03b2624e09b5a348d1b2bf5f7d6689e45c1ec71ca6113c6",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -309,7 +309,7 @@
             "target": 16
           }
         ],
-        "input_digest": "bc8e0ed016d38037b3cf4b4a7ab0db12c6a98900b2879abdd067bae9cafd894c"
+        "input_digest": "cdfc8de9c42412d1a03b2624e09b5a348d1b2bf5f7d6689e45c1ec71ca6113c6"
       }
     },
     "Druid/Feral tank/leveling": {
@@ -320,7 +320,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "a90f3f2d993ea86c6a93c6c6218abcb58cf2222243732c2e80c37531bcb0e465",
+      "input_digest": "9d0eb60f2d28bfc92c57665f471cdc39b2c97241e75b06d9c9919dc53c48bb95",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -421,7 +421,7 @@
             "target": 1
           }
         ],
-        "input_digest": "a90f3f2d993ea86c6a93c6c6218abcb58cf2222243732c2e80c37531bcb0e465"
+        "input_digest": "9d0eb60f2d28bfc92c57665f471cdc39b2c97241e75b06d9c9919dc53c48bb95"
       }
     },
     "Druid/Feral tank/pre_raid": {
@@ -432,7 +432,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "dd0a03f99075794d007a32bf2d6ee18199571f41845611dba130b01b213100df",
+      "input_digest": "37e8d85978ea08909d3c4456d02d91c4c061c1d1fdb2413f0b628ad7af30cdb8",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -465,7 +465,7 @@
             "target": 1
           }
         ],
-        "input_digest": "dd0a03f99075794d007a32bf2d6ee18199571f41845611dba130b01b213100df"
+        "input_digest": "37e8d85978ea08909d3c4456d02d91c4c061c1d1fdb2413f0b628ad7af30cdb8"
       }
     },
     "Druid/Restoration/leveling": {
@@ -476,7 +476,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "cf49301a5468f63427211eb9c8a41dcfc23603eaf1e3a056764de726d8ea6031",
+      "input_digest": "b5c71c0fe8b1b069dc0f5a6d44554c28794b24df0e67594480d3c5ffb6362010",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -577,7 +577,7 @@
             "target": 11
           }
         ],
-        "input_digest": "cf49301a5468f63427211eb9c8a41dcfc23603eaf1e3a056764de726d8ea6031"
+        "input_digest": "b5c71c0fe8b1b069dc0f5a6d44554c28794b24df0e67594480d3c5ffb6362010"
       }
     },
     "Druid/Restoration/pre_raid": {
@@ -588,7 +588,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "8ff54201c9917afd6ffcc8ee7e3ec2fd800dd20dbd9e1c456b54aa4f24620df8",
+      "input_digest": "76bcc86b089168c50cb16752f48b47a1c38035900037de53c8c9887c1bd194a2",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -622,7 +622,7 @@
             "target": 11
           }
         ],
-        "input_digest": "8ff54201c9917afd6ffcc8ee7e3ec2fd800dd20dbd9e1c456b54aa4f24620df8"
+        "input_digest": "76bcc86b089168c50cb16752f48b47a1c38035900037de53c8c9887c1bd194a2"
       }
     },
     "Hunter/Beast mastery/leveling": {
@@ -633,7 +633,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "951d1ffc2bedaa897615d7846065fc131c6391e5f8ec60cb329ea530216f7e1e",
+      "input_digest": "515bb88586f2e2e13767459839cada56471f518c39a0de6d97cbff0bde55accf",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -733,7 +733,7 @@
             "target": 18
           }
         ],
-        "input_digest": "951d1ffc2bedaa897615d7846065fc131c6391e5f8ec60cb329ea530216f7e1e"
+        "input_digest": "515bb88586f2e2e13767459839cada56471f518c39a0de6d97cbff0bde55accf"
       }
     },
     "Hunter/Beast mastery/pre_raid": {
@@ -744,7 +744,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "85daf2893f04366fe724099edc8bf6469c8d1d092bc7572bcad263155c655ea5",
+      "input_digest": "ca4a81f94516698a81513b01a335c87ba18110c146d8ab6c7c709c16ff40f981",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -777,7 +777,7 @@
             "target": 18
           }
         ],
-        "input_digest": "85daf2893f04366fe724099edc8bf6469c8d1d092bc7572bcad263155c655ea5"
+        "input_digest": "ca4a81f94516698a81513b01a335c87ba18110c146d8ab6c7c709c16ff40f981"
       }
     },
     "Hunter/Marksmanship/leveling": {
@@ -788,7 +788,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "7f76d228864e1adc58e3ae970fe8d8ca74d5098e44de5fbf6a14e22f62e2cbd2",
+      "input_digest": "9091311e5762d82afc8fcb545dbb95feddcbdef69780d9e42f07fc17d71bec74",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -889,7 +889,7 @@
             "target": 18
           }
         ],
-        "input_digest": "7f76d228864e1adc58e3ae970fe8d8ca74d5098e44de5fbf6a14e22f62e2cbd2"
+        "input_digest": "9091311e5762d82afc8fcb545dbb95feddcbdef69780d9e42f07fc17d71bec74"
       }
     },
     "Hunter/Marksmanship/pre_raid": {
@@ -900,7 +900,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "fcbe33a2753990fc1b07ebe39c9f48fa528bf4821191c04fee66e93dab3aa589",
+      "input_digest": "120d989092901b1bc8ded158178ce2f1fe41084d4c884574eaf8a37bde328a27",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -933,7 +933,7 @@
             "target": 18
           }
         ],
-        "input_digest": "fcbe33a2753990fc1b07ebe39c9f48fa528bf4821191c04fee66e93dab3aa589"
+        "input_digest": "120d989092901b1bc8ded158178ce2f1fe41084d4c884574eaf8a37bde328a27"
       }
     },
     "Hunter/Survival/leveling": {
@@ -944,7 +944,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "ca00ad4fe30280f4d0c0cc69e5f1e8bf5afd6fd691435fed50f030873c8bbab7",
+      "input_digest": "25ca945567211e372973c3aae1fd3887f878fcee419b480ea67b3289daff554e",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -1045,7 +1045,7 @@
             "target": 11
           }
         ],
-        "input_digest": "ca00ad4fe30280f4d0c0cc69e5f1e8bf5afd6fd691435fed50f030873c8bbab7"
+        "input_digest": "25ca945567211e372973c3aae1fd3887f878fcee419b480ea67b3289daff554e"
       }
     },
     "Hunter/Survival/pre_raid": {
@@ -1056,7 +1056,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "decb55e96fa5e65f46e449522770051a37f56cfe3c574f9a5e041d038ab0dd80",
+      "input_digest": "428ebc51e45daaef2617899acc66c565aa2854270d8aab98897c948a3e2c64c5",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -1090,7 +1090,7 @@
             "target": 11
           }
         ],
-        "input_digest": "decb55e96fa5e65f46e449522770051a37f56cfe3c574f9a5e041d038ab0dd80"
+        "input_digest": "428ebc51e45daaef2617899acc66c565aa2854270d8aab98897c948a3e2c64c5"
       }
     },
     "Mage/Arcane/leveling": {
@@ -1101,7 +1101,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "ca9f7ade858830ffd1b8d8701841d490c759e04cf9732f95484099560ae971e7",
+      "input_digest": "68464f26abaac2d13f97c0e50f13381aaf95a65389a5972692a5f90f6635fd2b",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -1202,7 +1202,7 @@
             "target": 1
           }
         ],
-        "input_digest": "ca9f7ade858830ffd1b8d8701841d490c759e04cf9732f95484099560ae971e7"
+        "input_digest": "68464f26abaac2d13f97c0e50f13381aaf95a65389a5972692a5f90f6635fd2b"
       }
     },
     "Mage/Arcane/pre_raid": {
@@ -1213,7 +1213,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "ae087dac306157a22d47231177812ac46ec80f633f66cbd7fa9fc837525f7fbd",
+      "input_digest": "3d4b9f20e7e2b7c9fbcc82bf51ce30ecb5fd26fa4570ac325fda8fca28eea9ea",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -1246,7 +1246,7 @@
             "target": 1
           }
         ],
-        "input_digest": "ae087dac306157a22d47231177812ac46ec80f633f66cbd7fa9fc837525f7fbd"
+        "input_digest": "3d4b9f20e7e2b7c9fbcc82bf51ce30ecb5fd26fa4570ac325fda8fca28eea9ea"
       }
     },
     "Mage/Fire/leveling": {
@@ -1257,7 +1257,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "94410c9ed83290e785bf62fa80b1fdf382860750c61ac011add52ddbde94c63c",
+      "input_digest": "aec16b8d95e3902c317445ffb5f846d98ffe51644a0332816be1a33a8fd605fb",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -1357,7 +1357,7 @@
             "target": 18
           }
         ],
-        "input_digest": "94410c9ed83290e785bf62fa80b1fdf382860750c61ac011add52ddbde94c63c"
+        "input_digest": "aec16b8d95e3902c317445ffb5f846d98ffe51644a0332816be1a33a8fd605fb"
       }
     },
     "Mage/Fire/pre_raid": {
@@ -1368,7 +1368,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "ff1a67cd46bf242d568c2b0e0878367fb52bdf082fef6d8cc07987f1642c58ab",
+      "input_digest": "c3733d19639f0237e752e081bdd519f97be68ee2a7059fb04db948a1a8f97202",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -1402,7 +1402,7 @@
             "target": 18
           }
         ],
-        "input_digest": "ff1a67cd46bf242d568c2b0e0878367fb52bdf082fef6d8cc07987f1642c58ab"
+        "input_digest": "c3733d19639f0237e752e081bdd519f97be68ee2a7059fb04db948a1a8f97202"
       }
     },
     "Mage/Frost/leveling": {
@@ -1413,7 +1413,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "073ef320a9229cc6f666ab6c7f47a682d6c45e9d473317403861ae973495060d",
+      "input_digest": "a5c08065db4449a76c41053bf6a794b82170c08736036bae745edda634a9b0b9",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -1514,7 +1514,7 @@
             "target": 1
           }
         ],
-        "input_digest": "073ef320a9229cc6f666ab6c7f47a682d6c45e9d473317403861ae973495060d"
+        "input_digest": "a5c08065db4449a76c41053bf6a794b82170c08736036bae745edda634a9b0b9"
       }
     },
     "Mage/Frost/pre_raid": {
@@ -1525,7 +1525,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "649fbb3e975fa64ae969fcb8ad045dd47e84cad7c8b97e3b8d1c9741794c3ff6",
+      "input_digest": "8443b1a1c49cae206b782ebf92ca56663b4732a858c93ccad292852f4cbc3bd2",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -1558,7 +1558,7 @@
             "target": 1
           }
         ],
-        "input_digest": "649fbb3e975fa64ae969fcb8ad045dd47e84cad7c8b97e3b8d1c9741794c3ff6"
+        "input_digest": "8443b1a1c49cae206b782ebf92ca56663b4732a858c93ccad292852f4cbc3bd2"
       }
     },
     "Paladin/Holy/leveling": {
@@ -1569,7 +1569,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "463e02d0bea3dcb35c2f1a390dca7ce2ef869462864e0bf37ea521eb5dad4092",
+      "input_digest": "eda25e6ebb03a4c153258bfc1e42081b87693a6bdcd84b1b26b0d0f3035c1c6e",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -1671,7 +1671,7 @@
             "target": 11
           }
         ],
-        "input_digest": "463e02d0bea3dcb35c2f1a390dca7ce2ef869462864e0bf37ea521eb5dad4092"
+        "input_digest": "eda25e6ebb03a4c153258bfc1e42081b87693a6bdcd84b1b26b0d0f3035c1c6e"
       }
     },
     "Paladin/Holy/pre_raid": {
@@ -1682,7 +1682,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "bb4ec8be891430d6d0ef412197869093b5b934beb5faafd28389aed9bc70b139",
+      "input_digest": "7aee415415ac377e2c621fdc32fc22ecaf503f5b5a7125f3a903d18802deb7ad",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -1715,7 +1715,7 @@
             "target": 11
           }
         ],
-        "input_digest": "bb4ec8be891430d6d0ef412197869093b5b934beb5faafd28389aed9bc70b139"
+        "input_digest": "7aee415415ac377e2c621fdc32fc22ecaf503f5b5a7125f3a903d18802deb7ad"
       }
     },
     "Paladin/Protection/leveling": {
@@ -1726,7 +1726,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "02ed37f0f7d9bc5ebbab3f5c9273e49f760a315171d08fd2c25d1a5bf00fa5e7",
+      "input_digest": "7b0c892738e863e436372f9d5b20a72674b8e21c5f69e2d96ad572a59eca700c",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -1829,7 +1829,7 @@
             "target": 17
           }
         ],
-        "input_digest": "02ed37f0f7d9bc5ebbab3f5c9273e49f760a315171d08fd2c25d1a5bf00fa5e7"
+        "input_digest": "7b0c892738e863e436372f9d5b20a72674b8e21c5f69e2d96ad572a59eca700c"
       }
     },
     "Paladin/Protection/pre_raid": {
@@ -1840,7 +1840,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "1b85b75006fdc8dbe9d79afc55ce3aadbc0dbc24259bd9031122b497ff91008c",
+      "input_digest": "cfcb8bf475ba5b19fe3efadfffac81ac6262366d9a02fa12b20f22257bb037c6",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -1875,7 +1875,7 @@
             "target": 17
           }
         ],
-        "input_digest": "1b85b75006fdc8dbe9d79afc55ce3aadbc0dbc24259bd9031122b497ff91008c"
+        "input_digest": "cfcb8bf475ba5b19fe3efadfffac81ac6262366d9a02fa12b20f22257bb037c6"
       }
     },
     "Paladin/Retribution/leveling": {
@@ -1886,7 +1886,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "05a5301385b84b4e7826249740e475d4cc85c4953ef7d2c723b69fd258f1b6f9",
+      "input_digest": "b010d479239d2523c4597722f93be7850c6845f4ec1eef2f5ad548d842aead02",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -1985,7 +1985,7 @@
             "target": 3
           }
         ],
-        "input_digest": "05a5301385b84b4e7826249740e475d4cc85c4953ef7d2c723b69fd258f1b6f9"
+        "input_digest": "b010d479239d2523c4597722f93be7850c6845f4ec1eef2f5ad548d842aead02"
       }
     },
     "Paladin/Retribution/pre_raid": {
@@ -1996,7 +1996,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "0affd8a553e8e690a31c42cfbef6e69eb1fbda77266aa9bf05e2dc0c7338666d",
+      "input_digest": "d4ace27ae196c363c5ec9323183e9faac59652f223ff8e88bdeb2446bb746011",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -2028,7 +2028,7 @@
             "target": 3
           }
         ],
-        "input_digest": "0affd8a553e8e690a31c42cfbef6e69eb1fbda77266aa9bf05e2dc0c7338666d"
+        "input_digest": "d4ace27ae196c363c5ec9323183e9faac59652f223ff8e88bdeb2446bb746011"
       }
     },
     "Priest/Discipline/leveling": {
@@ -2039,7 +2039,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "e3521000a19e33a2d78295a108d909e03d81ec1e80faf6164a7ef175c10d9928",
+      "input_digest": "e582a6f0f51b578582d08054c2f8940250a4918009b37a70999a9a3a318a44cc",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -2141,7 +2141,7 @@
             "target": 11
           }
         ],
-        "input_digest": "e3521000a19e33a2d78295a108d909e03d81ec1e80faf6164a7ef175c10d9928"
+        "input_digest": "e582a6f0f51b578582d08054c2f8940250a4918009b37a70999a9a3a318a44cc"
       }
     },
     "Priest/Discipline/pre_raid": {
@@ -2152,7 +2152,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "03f150b69eeb5ada0b2a55ca8a7ff70a4038f2075fe6d57f97ab02d52c271b83",
+      "input_digest": "b13429155afcee868d7ed4fb6107f2257affa65696cf0b05f2f2cc35571292df",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -2185,7 +2185,7 @@
             "target": 11
           }
         ],
-        "input_digest": "03f150b69eeb5ada0b2a55ca8a7ff70a4038f2075fe6d57f97ab02d52c271b83"
+        "input_digest": "b13429155afcee868d7ed4fb6107f2257affa65696cf0b05f2f2cc35571292df"
       }
     },
     "Priest/Holy/leveling": {
@@ -2196,7 +2196,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "ebb8589f115332d445ea39671f2ce7336ab606dd68e81fd476e0c415b9406137",
+      "input_digest": "328a9763b26d2deffc95636ac58ebd4f9b53f58aecf5ed5a9989811dd90539d5",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -2297,7 +2297,7 @@
             "target": 11
           }
         ],
-        "input_digest": "ebb8589f115332d445ea39671f2ce7336ab606dd68e81fd476e0c415b9406137"
+        "input_digest": "328a9763b26d2deffc95636ac58ebd4f9b53f58aecf5ed5a9989811dd90539d5"
       }
     },
     "Priest/Holy/pre_raid": {
@@ -2308,7 +2308,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "c511ea746de5d214a0b96a4c5e715eb9dfa26d46238009a49d83f53d31168d8e",
+      "input_digest": "09e028a15c1601258832194ade34b966d32a211328208af0d09d3dce5dad6c9a",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -2341,7 +2341,7 @@
             "target": 11
           }
         ],
-        "input_digest": "c511ea746de5d214a0b96a4c5e715eb9dfa26d46238009a49d83f53d31168d8e"
+        "input_digest": "09e028a15c1601258832194ade34b966d32a211328208af0d09d3dce5dad6c9a"
       }
     },
     "Priest/Shadow/leveling": {
@@ -2352,7 +2352,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "9ed3db65c3852020a166dee78bc5cb369590d05d376b27a35879b7c9055ea23a",
+      "input_digest": "515e3854fc630640b1fdbf510e41f755c4ee30acfcda8f22d9b2445f4070ea49",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -2452,7 +2452,7 @@
             "target": 18
           }
         ],
-        "input_digest": "9ed3db65c3852020a166dee78bc5cb369590d05d376b27a35879b7c9055ea23a"
+        "input_digest": "515e3854fc630640b1fdbf510e41f755c4ee30acfcda8f22d9b2445f4070ea49"
       }
     },
     "Priest/Shadow/pre_raid": {
@@ -2463,7 +2463,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "8f6b7fbb7d5db1ca9ff0b390aeda0293e8e844aac51bd417275516911170dd01",
+      "input_digest": "e62008100346596609a1c50d5aaf87f304c6ffcc907d9efb1c67caf115e29087",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -2496,7 +2496,7 @@
             "target": 18
           }
         ],
-        "input_digest": "8f6b7fbb7d5db1ca9ff0b390aeda0293e8e844aac51bd417275516911170dd01"
+        "input_digest": "e62008100346596609a1c50d5aaf87f304c6ffcc907d9efb1c67caf115e29087"
       }
     },
     "Rogue/Assassination/leveling": {
@@ -2507,7 +2507,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "6ed55f6509689eaccda0cc01e2b19d36758bf419f3b50949ec5bd5287d444cbc",
+      "input_digest": "68cfe872134e2844ae340004e48e604b15a4a27293e347e818b75aa62072ada7",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -2609,7 +2609,7 @@
             "target": 17
           }
         ],
-        "input_digest": "6ed55f6509689eaccda0cc01e2b19d36758bf419f3b50949ec5bd5287d444cbc"
+        "input_digest": "68cfe872134e2844ae340004e48e604b15a4a27293e347e818b75aa62072ada7"
       }
     },
     "Rogue/Assassination/pre_raid": {
@@ -2620,7 +2620,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "664aa9ebeafb37f7d041b382d61d58137866bdbebec256069431017565692db3",
+      "input_digest": "5c0712141caa4087238c60088f6795de1b0da87850757d3998897e9931f40760",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -2654,7 +2654,7 @@
             "target": 17
           }
         ],
-        "input_digest": "664aa9ebeafb37f7d041b382d61d58137866bdbebec256069431017565692db3"
+        "input_digest": "5c0712141caa4087238c60088f6795de1b0da87850757d3998897e9931f40760"
       }
     },
     "Rogue/Combat/leveling": {
@@ -2665,7 +2665,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "89d6887dfc4b263fbbb57a3d2f41cbc24cdd7a1df1bb1056ae7b726b5568cd8a",
+      "input_digest": "7ee609e6eac4f074c43530fdcd10182c9f1af197260fbf30c0fe1730d78d10c3",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -2767,7 +2767,7 @@
             "target": 17
           }
         ],
-        "input_digest": "89d6887dfc4b263fbbb57a3d2f41cbc24cdd7a1df1bb1056ae7b726b5568cd8a"
+        "input_digest": "7ee609e6eac4f074c43530fdcd10182c9f1af197260fbf30c0fe1730d78d10c3"
       }
     },
     "Rogue/Combat/pre_raid": {
@@ -2778,7 +2778,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "c6541724bb92260ede1224cfe854a315e51928a627383ba42cb26cde863410ce",
+      "input_digest": "6224c1bc112b28d1b3ad40e73c97e700124ddd6b7c27671b948d117dd9186642",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -2813,7 +2813,7 @@
             "target": 17
           }
         ],
-        "input_digest": "c6541724bb92260ede1224cfe854a315e51928a627383ba42cb26cde863410ce"
+        "input_digest": "6224c1bc112b28d1b3ad40e73c97e700124ddd6b7c27671b948d117dd9186642"
       }
     },
     "Rogue/Subtlety/leveling": {
@@ -2824,7 +2824,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "a228f0842e595bfcd1e7b687b1e02f492a055175ab59635ce1f33789da19c5fe",
+      "input_digest": "264f74d1cdaa847a6018e0ca2df8c16d2b5192dfd1d6f3bdbff6087c7dd3fd1c",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -2925,7 +2925,7 @@
             "target": 17
           }
         ],
-        "input_digest": "a228f0842e595bfcd1e7b687b1e02f492a055175ab59635ce1f33789da19c5fe"
+        "input_digest": "264f74d1cdaa847a6018e0ca2df8c16d2b5192dfd1d6f3bdbff6087c7dd3fd1c"
       }
     },
     "Rogue/Subtlety/pre_raid": {
@@ -2936,7 +2936,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "5b9c49e716c696cfd05e2b9089cb0ce14dc2b03a5e96e0f6a91039188eafb942",
+      "input_digest": "a6360c5d7f4163134f578d6f41ee38a23a0c368d1fe2d84934fb8ca812a86c2d",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -2970,7 +2970,7 @@
             "target": 17
           }
         ],
-        "input_digest": "5b9c49e716c696cfd05e2b9089cb0ce14dc2b03a5e96e0f6a91039188eafb942"
+        "input_digest": "a6360c5d7f4163134f578d6f41ee38a23a0c368d1fe2d84934fb8ca812a86c2d"
       }
     },
     "Shaman/Elemental/leveling": {
@@ -2981,7 +2981,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "fc0407f0d889911bfcd847134a8dbbc000b2e6712261078803c3198bb0aec9ec",
+      "input_digest": "7c5a343dd2cc1aa188d8b4f638f30145e9fd98c98f3198c86653a208bbd2cb94",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -3084,7 +3084,7 @@
             "target": 10
           }
         ],
-        "input_digest": "fc0407f0d889911bfcd847134a8dbbc000b2e6712261078803c3198bb0aec9ec"
+        "input_digest": "7c5a343dd2cc1aa188d8b4f638f30145e9fd98c98f3198c86653a208bbd2cb94"
       }
     },
     "Shaman/Elemental/pre_raid": {
@@ -3095,7 +3095,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "bf5fca5dd1e90d61b28393c01d6f1894693eda31ba9c1bcfb80d35d3969a2558",
+      "input_digest": "e633d77b51f7aeea5f6dce8326383045925bf33fe5b9b2a59ce10da0e3e52d89",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -3129,7 +3129,7 @@
             "target": 10
           }
         ],
-        "input_digest": "bf5fca5dd1e90d61b28393c01d6f1894693eda31ba9c1bcfb80d35d3969a2558"
+        "input_digest": "e633d77b51f7aeea5f6dce8326383045925bf33fe5b9b2a59ce10da0e3e52d89"
       }
     },
     "Shaman/Enhancement/leveling": {
@@ -3140,7 +3140,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "bea4a6d3e6b4aa59aefb0de62a946861134bb61bf7f07d59dfde3cf41f2b9248",
+      "input_digest": "c5f411a3d0b0a9660d81c9e92f94b01fa840835eb33dcb335d34910b341c22f6",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -3241,7 +3241,7 @@
             "target": 12
           }
         ],
-        "input_digest": "bea4a6d3e6b4aa59aefb0de62a946861134bb61bf7f07d59dfde3cf41f2b9248"
+        "input_digest": "c5f411a3d0b0a9660d81c9e92f94b01fa840835eb33dcb335d34910b341c22f6"
       }
     },
     "Shaman/Enhancement/pre_raid": {
@@ -3252,7 +3252,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "affc45c4ecd875c2639b7f1ac497e5e230382bcd96cd8dd450afa89b69ebd1d7",
+      "input_digest": "8ce55515bb0d8a2d7c8b6800460f0d8d37040da93470303fde9d20035bcb3ece",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -3290,7 +3290,7 @@
             "target": 12
           }
         ],
-        "input_digest": "affc45c4ecd875c2639b7f1ac497e5e230382bcd96cd8dd450afa89b69ebd1d7"
+        "input_digest": "8ce55515bb0d8a2d7c8b6800460f0d8d37040da93470303fde9d20035bcb3ece"
       }
     },
     "Shaman/Restoration/leveling": {
@@ -3301,7 +3301,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "e09ff8e8b5dfef8eb20a7441f12172a3ed52cd24176397b7fb86ea056fb3981c",
+      "input_digest": "3dcd6fe2079d412fc487849fa5d79374071eb736bd22f11a8580fcd847f851f4",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -3404,7 +3404,7 @@
             "target": 12
           }
         ],
-        "input_digest": "e09ff8e8b5dfef8eb20a7441f12172a3ed52cd24176397b7fb86ea056fb3981c"
+        "input_digest": "3dcd6fe2079d412fc487849fa5d79374071eb736bd22f11a8580fcd847f851f4"
       }
     },
     "Shaman/Restoration/pre_raid": {
@@ -3415,7 +3415,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "1b5b4c837a89252d8e2c35459e37cfd3f67417b444ef8039545b594084287326",
+      "input_digest": "03dcb83d0afebee0a8f80bdbb4fdd3c339d41cf5f4cc2acb5c14c8cd4d5a4392",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -3449,7 +3449,7 @@
             "target": 12
           }
         ],
-        "input_digest": "1b5b4c837a89252d8e2c35459e37cfd3f67417b444ef8039545b594084287326"
+        "input_digest": "03dcb83d0afebee0a8f80bdbb4fdd3c339d41cf5f4cc2acb5c14c8cd4d5a4392"
       }
     },
     "Warlock/Affliction/leveling": {
@@ -3460,7 +3460,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "85a01054544e5070f0685ab3e7c7ce08ccd9fd20953850bd775c157e827605d7",
+      "input_digest": "572b4a1c2abb5f0efe6a7031cab549f345fe12e47c392549770bda2df5e4f8a9",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -3560,7 +3560,7 @@
             "target": 11
           }
         ],
-        "input_digest": "85a01054544e5070f0685ab3e7c7ce08ccd9fd20953850bd775c157e827605d7"
+        "input_digest": "572b4a1c2abb5f0efe6a7031cab549f345fe12e47c392549770bda2df5e4f8a9"
       }
     },
     "Warlock/Affliction/pre_raid": {
@@ -3571,7 +3571,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "67dbf2cd96e5be6c86c80b1c0a09d7f2c44e4217485e3994a9b046fd997855fc",
+      "input_digest": "56255b77363ed645c4b7277fe0b5fdee77411a476fceb801938d863213c0131a",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -3604,7 +3604,7 @@
             "target": 11
           }
         ],
-        "input_digest": "67dbf2cd96e5be6c86c80b1c0a09d7f2c44e4217485e3994a9b046fd997855fc"
+        "input_digest": "56255b77363ed645c4b7277fe0b5fdee77411a476fceb801938d863213c0131a"
       }
     },
     "Warlock/Demonology/leveling": {
@@ -3615,7 +3615,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "385d63e48dbc6e4213268ab6507cfea5fa8e8fb2b35948274204838b7afd144a",
+      "input_digest": "52d67065c57acddac253a47356c55f5e71eeab9b55bfb94f4b3fa6275028dc98",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -3715,7 +3715,7 @@
             "target": 9
           }
         ],
-        "input_digest": "385d63e48dbc6e4213268ab6507cfea5fa8e8fb2b35948274204838b7afd144a"
+        "input_digest": "52d67065c57acddac253a47356c55f5e71eeab9b55bfb94f4b3fa6275028dc98"
       }
     },
     "Warlock/Demonology/pre_raid": {
@@ -3726,7 +3726,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "c1bcf7e19fdd6470f03bb5b733ebadb0d01dcef43e4d795424018150fdd98b09",
+      "input_digest": "39ee5a45171c8051ed14708b2245e4bfeee727fe4b76a3f6835aa8471d8b8f2b",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -3759,7 +3759,7 @@
             "target": 1
           }
         ],
-        "input_digest": "c1bcf7e19fdd6470f03bb5b733ebadb0d01dcef43e4d795424018150fdd98b09"
+        "input_digest": "39ee5a45171c8051ed14708b2245e4bfeee727fe4b76a3f6835aa8471d8b8f2b"
       }
     },
     "Warlock/Destruction/leveling": {
@@ -3770,7 +3770,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "b97bac43b1ba1cadf82cd438c57ce20f1dcc48505f60b7a0995e9d2666cbd7c7",
+      "input_digest": "859272377b74048c8cef92c0d15d84bfaeef58da45c04de78cfb4a345dd47cb3",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -3870,7 +3870,7 @@
             "target": 11
           }
         ],
-        "input_digest": "b97bac43b1ba1cadf82cd438c57ce20f1dcc48505f60b7a0995e9d2666cbd7c7"
+        "input_digest": "859272377b74048c8cef92c0d15d84bfaeef58da45c04de78cfb4a345dd47cb3"
       }
     },
     "Warlock/Destruction/pre_raid": {
@@ -3881,7 +3881,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "6a93abbcbe81900ec997f9c8e904d14ece671070907a4654519033748505571b",
+      "input_digest": "c992cbd075fdd2d1bb1ec6603bb85ebf0a1523c0c1340d520e7721ada91bf72a",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -3914,7 +3914,7 @@
             "target": 11
           }
         ],
-        "input_digest": "6a93abbcbe81900ec997f9c8e904d14ece671070907a4654519033748505571b"
+        "input_digest": "c992cbd075fdd2d1bb1ec6603bb85ebf0a1523c0c1340d520e7721ada91bf72a"
       }
     },
     "Warrior/Arms/leveling": {
@@ -3925,7 +3925,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "94ac12fc5a48d7cc073268ab823e70cd78dd11d1bf7d7d2a4459571490d3da64",
+      "input_digest": "e8fcdef0e02e49f5d5bd28c64a6d5ac6c3ca586b21b24e5a334cd0c5e61e6752",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -4022,7 +4022,7 @@
             "target": 16
           }
         ],
-        "input_digest": "94ac12fc5a48d7cc073268ab823e70cd78dd11d1bf7d7d2a4459571490d3da64"
+        "input_digest": "e8fcdef0e02e49f5d5bd28c64a6d5ac6c3ca586b21b24e5a334cd0c5e61e6752"
       }
     },
     "Warrior/Arms/pre_raid": {
@@ -4033,7 +4033,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "c3275d1c8740a3128acedbbc0967adef49b164699094dd8f55389f20fd0c94d9",
+      "input_digest": "fb469ed48b7b4a28b8028b4f8636150dd8da55b684ea07a1c011b706cfa0c8d6",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -4065,7 +4065,7 @@
             "target": 16
           }
         ],
-        "input_digest": "c3275d1c8740a3128acedbbc0967adef49b164699094dd8f55389f20fd0c94d9"
+        "input_digest": "fb469ed48b7b4a28b8028b4f8636150dd8da55b684ea07a1c011b706cfa0c8d6"
       }
     },
     "Warrior/Fury/leveling": {
@@ -4076,7 +4076,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "73708fd7b61115a419f319b905cabd45ec7d22cd24d36f08d352ca25bb8a1d00",
+      "input_digest": "740ebd3bbe1d392102f33e85139802306eff7f38d1129d388257dbd886acbc4c",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -4176,7 +4176,7 @@
             "target": 17
           }
         ],
-        "input_digest": "73708fd7b61115a419f319b905cabd45ec7d22cd24d36f08d352ca25bb8a1d00"
+        "input_digest": "740ebd3bbe1d392102f33e85139802306eff7f38d1129d388257dbd886acbc4c"
       }
     },
     "Warrior/Fury/pre_raid": {
@@ -4187,7 +4187,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "e4f6f22b12496a3bf1b661217d5b28e6c0cc23bcb0a97163b33ff522e2efb94b",
+      "input_digest": "6c67458af244055853985ca45152f7ba6eb94b30a7bf2024c04f7e1df5edadbe",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -4221,7 +4221,7 @@
             "target": 17
           }
         ],
-        "input_digest": "e4f6f22b12496a3bf1b661217d5b28e6c0cc23bcb0a97163b33ff522e2efb94b"
+        "input_digest": "6c67458af244055853985ca45152f7ba6eb94b30a7bf2024c04f7e1df5edadbe"
       }
     },
     "Warrior/Protection/leveling": {
@@ -4232,7 +4232,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "b3aaa385def8ecf8e0b1129cb61acccb4f2dee580cd4e66fc879d21abeb2369b",
+      "input_digest": "1059cbb23912b2084356e8bff3961a41b3c7d93d4a3930adab49cd8f25a6f53f",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -4331,7 +4331,7 @@
             "target": 12
           }
         ],
-        "input_digest": "b3aaa385def8ecf8e0b1129cb61acccb4f2dee580cd4e66fc879d21abeb2369b"
+        "input_digest": "1059cbb23912b2084356e8bff3961a41b3c7d93d4a3930adab49cd8f25a6f53f"
       }
     },
     "Warrior/Protection/pre_raid": {
@@ -4342,7 +4342,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "653438b0ed4c29170bd0300b6f80271f2e12a98efd20241418edd439d08e6ea1",
+      "input_digest": "e38f9a03574ab00f59c64a4a5dedda40b8e827ce43ae13bf40e975bd3b8058b4",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -4398,7 +4398,7 @@
             "target": 16
           }
         ],
-        "input_digest": "653438b0ed4c29170bd0300b6f80271f2e12a98efd20241418edd439d08e6ea1"
+        "input_digest": "e38f9a03574ab00f59c64a4a5dedda40b8e827ce43ae13bf40e975bd3b8058b4"
       }
     }
   },

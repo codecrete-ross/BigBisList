@@ -210,7 +210,7 @@ def base_loadout(loadout: dict[int, dict] | list[dict], weights: dict, operation
         total = 0.0
         for stat, weight in coefficients.items():
             contribution = 0.0
-            if weight:
+            if weight and not (scenario.get("shield_block") and stat == "block_percent"):
                 cap = caps.get(stat, float("inf"))
                 effective = stats[stat]
                 if stat == "crit_percent" and intellect_crit_rate:
@@ -224,6 +224,15 @@ def base_loadout(loadout: dict[int, dict] | list[dict], weights: dict, operation
             total += contribution
             if points is not None:
                 points[stat] = contribution
+        if scenario.get("shield_block"):
+            contribution = 0.0
+            if shield and not scenario.get("no_blocks"):
+                chance = max(0, min(100, stats["block_percent"] + talent_stats["block_percent"]))
+                block_value = max(0, stats["block_value"] + talent_stats["block_value"])
+                contribution = chance * block_value / 55 * coefficients.get("block_percent", 5)
+            total += contribution
+            if points is not None:
+                points["block_percent"] = contribution
         return total
 
     explanations = {}
@@ -548,7 +557,7 @@ def compile_model(model: dict, snapshot: dict, documents: dict | None = None) ->
     rules = document("leveling_rules")
     pre_raid = scoring_profiles()
     leveling = document("leveling_scoring_profiles")
-    stat_audit = document("stat_arithmetic_review")["profiles"]
+    advice_review = document("stat_advice_review")
     references = reference_profiles(rules, leveling=leveling, model=model)
     variants = document("item_variants")["item_variants"]
     source_items = {
@@ -690,6 +699,10 @@ def compile_model(model: dict, snapshot: dict, documents: dict | None = None) ->
                     raise ValueError(f"Recheck reference talent bonuses for {name}")
                 calibrated["reference_bonuses"] = dict(bonuses)
             scenario.update(calibrated)
+            scenario["provisional_weights"] = advice_review["exchange_rates"] == "provisional"
+            evidence = advice_review["profiles"][name]
+            if uncertain := evidence.get("uncertain_stats"):
+                scenario["uncertain_stats"] = uncertain
             if name in {"Paladin/Protection", "Paladin/Retribution"}:
                 # Judgements can also use a ranged attack table. The reviewed
                 # hybrid model does not establish a ranged marginal share.
@@ -697,10 +710,16 @@ def compile_model(model: dict, snapshot: dict, documents: dict | None = None) ->
             from tools.forever_purposes import purpose_models
             scenario["purpose_models"] = purpose_models(name, mode, weights, weight_review()["profiles"][name])
             if mode == "pre_raid":
-                sensitivity = stat_audit[name]["current_raid"]["crit_comparison"]["weight"]
+                benchmark = evidence["pre_raid_benchmarks"][0]
+                comparison = benchmark["crit_comparison"]
+                ep = benchmark["ep"]
+                sensitivity = round(ep["StatCritRating"] * 14 * comparison["destination_anchor"]
+                                    / ep[comparison["source_anchor"]], 6)
                 for purpose in scenario["purpose_models"]:
                     if purpose["id"] in {"damage", "threat", "throughput"}:
                         purpose["crit_sensitivity"] = sensitivity
+                    if purpose["id"] == "damage" and evidence.get("spell_damage_sensitivity"):
+                        purpose["spell_damage_sensitivity"] = evidence["spell_damage_sensitivity"]
             if settings.get("form_attack_period"):
                 scenario["form_attack_period"] = settings["form_attack_period"]
                 scenario["form_min_level"] = rules["spec_policies"][name]["form_level"]

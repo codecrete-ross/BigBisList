@@ -896,6 +896,7 @@ end
             "client": ('GetBuildInfo=function() return "Forever", "71037" end\n', common),
             "model": ('BigBiSListData.runtime_indexes.guide_signature=BigBiSListData.runtime_indexes.guide_signature.."/changed"\n', common),
             "scoring_version": ('BigBiSListData.character_scoring.version="new model"\n', common),
+            "code_only": ('addon.ForeverScoring.adviceModelRevision=addon.ForeverScoring.adviceModelRevision+1\n', common),
             "level": ('level=55\n', common.replace("'LEVELING',49,", "'LEVELING',55,")),
             "equipment": ('', common.replace('worn = 7719', 'worn = 6686')),
             "bank": ('local bank=addon:GetCharacterDB().bankCache; bank.scanned=true;bank.links={"item:9479"};bank.locations={"20:1"}\n', common),
@@ -909,6 +910,49 @@ end
                     input=setup + restore + mutation + body + "\nassert(calls == 0, 'Stale comparison reused')\n",
                     capture_output=True, encoding='utf-8', timeout=120)
                 self.assertEqual(changed.returncode, 0, changed.stderr or changed.stdout)
+
+    def test_code_revision_expires_confirmed_positive_and_negative_badges(self):
+        self.lua_run(r'''
+local scope = "badge/2/articles"
+local mark = {spec={name="Retribution",icon=135873,role="active"},
+    appearance={r=0,g=.4,b=.8},result={status="best_owned", delta=0, placement={}}}
+rating:SaveBadge(scope, "gain", mark)
+rating:SaveBadge(scope, "negative", false)
+assert(rating:ReadBadge(scope, "gain") and rating:ReadBadge(scope, "negative") == false)
+local before = addon:GetCharacterDB().guideComparisons.generation
+addon.ForeverScoring.adviceModelRevision = addon.ForeverScoring.adviceModelRevision + 1
+assert(rating:ReadBadge(scope, "gain") == nil and rating:ReadBadge(scope, "negative") == nil)
+assert(addon:GetCharacterDB().guideComparisons.generation ~= before)
+''')
+
+    def test_unrelated_item_observation_keeps_completed_storage_tooltip_on_rehover(self):
+        self.lua_run(r'''
+level, worn = 59, 12640
+addon:SetSelectedLevelingLevel(level, false)
+H.usePaladinReferenceTalents("Retribution")
+local leggings, other = "item:21316", "item:12110"
+GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end
+GetContainerItemLink = function(bag, slot) if bag == 0 and slot == 1 then return leggings end end
+GetContainerItemID = function(bag, slot) if bag == 0 and slot == 1 then return 21316 end end
+addon:RefreshTooltipPlayerContext()
+local highlights = addon.AcquisitionHighlights
+addon:InitUIEvents()
+ui:PrepareRememberedWorkspace()
+H.settle()
+local container = {getterName="GetBagItem", getterArgs={0, 1}}
+local prepared = assert(highlights:GetWarmTooltip(21316, leggings, UIParent, container), "first bag advice never warmed")
+assert(prepared.normal, "prepared bag tooltip has no compact rows")
+assert(not highlights:GetWarmTooltip(12110, other, UIParent, {getterName="GetLootItem",getterArgs={1}}))
+rating:InvalidateItem(12110, true)
+highlights:InvalidateStorage(12110, true)
+assert(highlights:GetWarmTooltip(21316, leggings, UIParent, container) == prepared, "unrelated observation made the rehover cold")
+rating:InvalidateItem(21316, true)
+highlights:InvalidateStorage(21316, true)
+assert(not highlights:GetWarmTooltip(21316, leggings, UIParent, container), "changed item retained its old advice")
+H.settle()
+local refreshed = assert(highlights:GetWarmTooltip(21316, leggings, UIParent, container))
+assert(refreshed ~= prepared)
+''')
 
     def test_unreadable_inventory_settles_and_recovers_on_an_event(self):
         self.lua_run(r'''

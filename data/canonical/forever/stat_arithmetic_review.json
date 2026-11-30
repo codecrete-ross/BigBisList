@@ -7504,7 +7504,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "14914c7ba2ba831528736e2f9f639c99c8ef2be224e1ade859b678b6d714c4fa",
+          "effective_weights_sha256": "fd97837a69e028e76b3f4c091f76ba83ca1742486e95849a8919e0388bd55817",
           "attack_coefficients": {
             "reference": {
               "strength": 0.8,
@@ -7528,7 +7528,7 @@
               "hit_percent": 0
             },
             "threat": {
-              "strength": 0.8,
+              "strength": 0.6,
               "attack_power": 0.3,
               "ranged_attack_power": 0,
               "crit_percent": 0,
@@ -7610,7 +7610,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "14914c7ba2ba831528736e2f9f639c99c8ef2be224e1ade859b678b6d714c4fa",
+          "effective_weights_sha256": "fd97837a69e028e76b3f4c091f76ba83ca1742486e95849a8919e0388bd55817",
           "attack_coefficients": {
             "reference": {
               "strength": 0.8,
@@ -7634,7 +7634,7 @@
               "hit_percent": 0
             },
             "threat": {
-              "strength": 0.8,
+              "strength": 0.6,
               "attack_power": 0.3,
               "ranged_attack_power": 0,
               "crit_percent": 0,
@@ -7728,7 +7728,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "14914c7ba2ba831528736e2f9f639c99c8ef2be224e1ade859b678b6d714c4fa",
+          "effective_weights_sha256": "fd97837a69e028e76b3f4c091f76ba83ca1742486e95849a8919e0388bd55817",
           "attack_coefficients": {
             "reference": {
               "strength": 0.8,
@@ -7752,7 +7752,7 @@
               "hit_percent": 0
             },
             "threat": {
-              "strength": 0.8,
+              "strength": 0.6,
               "attack_power": 0.3,
               "ranged_attack_power": 0,
               "crit_percent": 0,
@@ -7844,7 +7844,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "14914c7ba2ba831528736e2f9f639c99c8ef2be224e1ade859b678b6d714c4fa",
+          "effective_weights_sha256": "fd97837a69e028e76b3f4c091f76ba83ca1742486e95849a8919e0388bd55817",
           "attack_coefficients": {
             "reference": {
               "strength": 0.8,
@@ -7868,7 +7868,7 @@
               "hit_percent": 0
             },
             "threat": {
-              "strength": 0.8,
+              "strength": 0.6,
               "attack_power": 0.3,
               "ranged_attack_power": 0,
               "crit_percent": 0,
@@ -18025,5 +18025,10 @@
     "leveling_short_fight": "No reviewed level-matched short group encounter supplies a separate marginal scale.",
     "pre_raid_short_fight": "No independently reviewed alternate coefficient set is available for this spec.",
     "druid_feral_tank_1_9": "Bear Form unlocks at 10, so the tank Survival and Threat purposes have no valid setup before then."
+  },
+  "projection_revision": {
+    "reviewed_at": "2026-11-29",
+    "source": "stat_advice_review.json",
+    "change": "Protection Paladin leveling Threat uses the measured Strength-to-AP conversion."
   }
 }

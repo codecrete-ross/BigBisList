@@ -188,9 +188,9 @@ assert(not advice.result.equipNow and not advice.result.equipSwap)
 assert(advice.result.equippedComparison and advice.result.equippedComparison.delta > 0)
 assert(not mark(rows[2], 901006), "A worse bag item gained a badge")
 local badge
-for _, child in ipairs(rows[1].children) do if child.border then badge = child end end
+for _, child in ipairs(rows[1].children) do if child.tint then badge = child end end
 assert(badge and badge:IsShown() and badge.icon:IsShown())
-local color = badge.background.colorTexture
+local color = badge.tint.vertexColor
 assert(color[1] == .65 and color[2] == .68 and color[3] == .72, "Unverified advice lost its uncertainty color")
 local text = showTip(rows[1], link(901002))
 assert(text:find("possible upgrade", 1, true) and text:find("Client model unverified", 1, true), text)
@@ -220,26 +220,28 @@ redraw(); H.settle()
 assert(widget:IsVisible(), "Baganator hid a qualified upgrade")
 local advice=assert(mark(button,901002))
 assert(advice.result.conditional and not advice.result.equipNow)
-assert(widget.background.colorTexture[1]==.65 and widget.background.colorTexture[2]==.68)
+assert(widget.tint.vertexColor[1]==.65 and widget.tint.vertexColor[2]==.68)
 for i=1,10 do redraw(); H.settle(); assert(widget:IsVisible()) end
 assert(not highlights.queued)
 H.expectBounded(widget,button,"qualified Baganator corner")
 ''')
 
-    def test_upgrade_badge_is_a_colored_top_right_square(self):
+    def test_upgrade_badge_tints_the_full_spec_art(self):
         self.run_lua(r'''
 local panel, rows = bagView({link(901002)})
 rows[1]:SetSize(36,36)
 highlights:Initialize(); H.settle()
 local badge
-for _, child in ipairs(rows[1].children) do if child.border then badge=child end end
+for _, child in ipairs(rows[1].children) do if child.tint then badge=child end end
 assert(badge and badge:GetWidth() == badge:GetHeight() and badge:GetWidth() <= 16)
-assert(badge.icon:IsShown() and not badge.cue:IsShown())
+assert(badge.icon:IsShown() and badge.tint:IsShown() and not badge.background:IsShown() and not badge.border)
 local point, _, relative = badge:GetPoint()
 assert(point == "TOPRIGHT" and relative == "TOPRIGHT")
-local color=badge.background.colorTexture
+local color=badge.tint.vertexColor
 assert(color and color[1]==0 and math.abs(color[2]-112/255)<.001
-    and math.abs(color[3]-221/255)<.001 and color[4]==1)
+    and math.abs(color[3]-221/255)<.001 and badge.tint.alpha==.35)
+assert(badge.tint:GetTexture()==badge.icon:GetTexture() and badge.tint.desaturated)
+assert(badge.tint:GetWidth()==badge.icon:GetWidth() and badge.tint:GetHeight()==badge.icon:GetHeight())
 H.expectBounded(badge, rows[1], "corner badge")
 ''')
 
@@ -260,9 +262,9 @@ QuestInfo_Display = function() end
 highlights:Initialize(); H.settle()
 
 local bagBadge, questBadge
-for _, child in ipairs(rows[1].children) do if child.border then bagBadge = child end end
+for _, child in ipairs(rows[1].children) do if child.tint then bagBadge = child end end
 for _, child in ipairs(reward.children) do if child.corner then questBadge = child.corner end end
-assert(bagBadge and not bagBadge.bis:IsShown() and bagBadge.icon:IsShown() and bagBadge:GetWidth() == 16)
+assert(bagBadge and not bagBadge.tint:IsShown() and bagBadge.icon:IsShown() and bagBadge:GetWidth() == 16)
 assert(questBadge and not questBadge.level:IsShown() and questBadge.symbol:IsShown() and not questBadge.arrow:IsShown())
 local tip = showTip(rows[1], link(901004))
 local protection = tip:match("\nProtection\n(.-)\nHoly\n")
@@ -271,7 +273,7 @@ level = 50
 addon:RefreshTooltipPlayerContext()
 highlights:InvalidateStorage()
 H.settle()
-assert(not bagBadge.bis:IsShown() and bagBadge.icon:IsShown())
+assert(bagBadge.tint:IsShown() and bagBadge.icon:IsShown())
 assert(not questBadge.level:IsShown())
 ''')
 
@@ -394,7 +396,7 @@ assert(not mark(first, 901002))
 local offered = assert(mark(bankItem, 901004))
 assert(offered.entry.owned and offered.result.status == "best_owned" and offered.result.equipSwap.delta == 6)
 local badge
-for _, child in ipairs(bankItem.children) do if child.border then badge = child end end
+for _, child in ipairs(bankItem.children) do if child.tint then badge = child end end
 assert(badge and not badge.animation and not badge.glow and badge.icon:IsShown())
 local compare = rating.GetStorageComparison
 rating.GetStorageComparison = function() error("unchanged bank reopen rescored a held copy") end
@@ -406,11 +408,11 @@ assert(badge:IsVisible() and badge.visualKey, "the bank missed its first post-up
     .. " pending=" .. tostring(ui.pendingPersonalBankScan) .. " mark=" .. tostring(mark(bankItem,901004)))
 rating.GetStorageComparison = compare
 H.expectBounded(badge, bankItem, "bank badge")
-for _, edge in ipairs(badge.border) do H.expectBounded(edge, badge, "bag badge border") end
+H.expectBounded(badge.tint, badge, "bag badge tint")
 assert(mark(second, 901005).spec.name == "Holy", "The best Holy helm is a different physical item")
 local tip = showTip(first, link(901002))
-assert(tip:find("vs Best owned\n    Fixture gear 901004 (bank)\n    -2 points", 1, true), tip)
-assert(tip:find("(bank)", 1, true) and not tip:find("Equip now", 1, true), tip)
+assert(tip:find("vs Equipped\n    Fixture gear 901001\n    +4 points", 1, true), tip)
+assert(tip:find("Includes bank gear", 1, true) and not tip:find("Equip now", 1, true), tip)
 ui.personalBankOpen = false
 event("BANKFRAME_CLOSED")
 assert(not mark(bankItem, 901004) and not mark(first, 901002))
@@ -485,9 +487,9 @@ local best = assert(mark(rows[1], 901032))
 assert(best.spec.name == "Protection" and best.result.status == "best_owned" and best.result.equipSwap.delta == 8)
 assert(not mark(rows[2], 901033) and not mark(rows[3], 901034))
 local inferior = showTip(rows[2], link(901033))
-assert(inferior:find("vs Best owned\n    Fixture gear 901032 (bags)\n    -3 points", 1, true), inferior)
+assert(inferior:find("vs Equipped\n    Fixture gear 901031\n    +5 points", 1, true), inferior)
 local near = showTip(rows[3], link(901034))
-assert(near:find("Fixture gear 901032 (bags)\n    -1 points", 1, true) and not near:find("Equip now", 1, true), near)
+assert(near:find("Fixture gear 901031\n    +7 points", 1, true) and not near:find("Equip now", 1, true), near)
 
 panel:Hide(); highlights:ScheduleRefresh(); H.settle(); panel:Show()
 assert(mark(rows[1], 901032).result == best.result, "An unchanged native bag reopens with the same recommendation")
@@ -673,10 +675,10 @@ assert(rating:GetExactBaseFacts(10128, champion).stats.defense == 5)
 local plain = champion:match("item:[%d:]+"):gsub(":49:1486:", ":50:1486:")
 local tip = showTip(rows[1], plain)
 assert(tip:find("Survivability upgrade", 1, true) and tip:find("+46.5 points", 1, true), tip)
-assert(tip:find("Solo upgrade\n    vs Equipped\n    Embossed Plate Armor of the Gorilla\n    +36.1 points", 1, true), tip)
+assert(tip:find("Solo possible upgrade\n    vs Equipped\n    Embossed Plate Armor of the Gorilla\n    +36.1 points", 1, true), tip)
 assert(not tip:find("Equip now", 1, true), tip)
 tip = showTip(rows[2], (golem:match("item:[%d:]+"):gsub("::1::1:", "::1:0:1:")))
-assert(tip:find("Survivability downgrade\n    vs Best owned\n    Revenant Chestplate of the Champion (bags)", 1, true), tip)
+assert(tip:find("Survivability", 1, true) and tip:find("vs Equipped\n    Embossed Plate Armor of the Gorilla", 1, true), tip)
 assert(not highlights:GetTooltipOffer(rows[1], 10128, plain:gsub("12753", "12723")))
 assert(not highlights:GetTooltipOffer(rows[1], 10128, plain:gsub("item:10128::", "item:10128:1900:")))
 assert(not highlights:GetTooltipOffer(rows[1], 10128, plain:gsub("item:10128:::", "item:10128::4001:")))
@@ -697,13 +699,15 @@ bank.links[1] = bankUpgrade
 refresh()
 assert(not mark(rows[1], champion))
 tip = showTip(rows[1], plain)
-assert(tip:find("Survivability downgrade\n    vs Best owned\n    Bank upgrade (bank)", 1, true) and tip:find("(bank)", 1, true), tip)
+assert(tip:find("Survivability upgrade\n    vs Equipped\n    Embossed Plate Armor of the Gorilla", 1, true)
+    and tip:find("Includes bank gear", 1, true), tip)
 bank.links[1] = mail
 fixtures[10128].lines[2] = "Use: Unleash a burst of Holy damage. (5 Min Cooldown)"
 refresh(10128)
-assert(not mark(rows[1], champion))
+local uncertain = assert(mark(rows[1], champion))
+assert(uncertain.storageAction.conditional and not uncertain.result.equipNow)
 local conditional = showTip(rows[1], plain)
-assert(conditional:find("Survivability best owned", 1, true) and conditional:find("Effect unmodeled", 1, true), conditional)
+assert(conditional:find("Survivability possible upgrade", 1, true) and conditional:find("Effect unmodeled", 1, true), conditional)
 
 contents[1], contents[2] = defenseOnly, nil
 refresh()
@@ -889,10 +893,10 @@ widget.Hide = function(self) assert(drawing, "Baganator owns widget visibility")
 details = {itemLink = link(901002), itemLocation = {bagID = 0, slotIndex = 1}}
 assert(not redraw(details)); H.settle()
 assert(widget:IsShown() and not alternative:IsShown())
-assert(not widget.animation and not widget.glow and widget.icon:IsShown() and not widget.bis:IsShown())
+assert(not widget.animation and not widget.glow and widget.icon:IsShown() and widget.tint:IsShown())
 H.expectBounded(widget, button, "Baganator badge")
 H.expectBounded(widget.icon, widget, "Baganator talent icon")
-for _, edge in ipairs(widget.border) do H.expectBounded(edge, widget, "Baganator badge border") end
+H.expectBounded(widget.tint, widget, "Baganator badge tint")
 assert(bestSwap(button, 901002).delta == 4 and mark(button, 901002).entry.widget == widget)
 local initialRefreshes = refreshes
 local cached = mark(button, 901002).result
@@ -966,10 +970,10 @@ addon.GetRecommendationHistory = function(_, id, class, spec, phase)
     return {selected = {phase = phase, status = "rated", rank_group = id == 901002 and spec == "Protection" and "bis" or "option"}}
 end
 highlights:InvalidateStorage(); H.settle()
-assert(not widget.bis:IsShown() and widget.icon:IsShown() and widget:GetWidth() == 16)
+assert(not widget.background:IsShown() and widget.tint:IsShown() and widget.icon:IsShown() and widget:GetWidth() == 16)
 assert(mark(button,901002).result.bis)
-local fill=widget.background.colorTexture
-assert(fill[1]==0 and math.abs(fill[2]-112/255)<.001 and math.abs(fill[3]-221/255)<.001 and fill[4]==1,
+local fill=widget.tint.vertexColor
+assert(fill[1]==0 and math.abs(fill[2]-112/255)<.001 and math.abs(fill[3]-221/255)<.001 and widget.tint.alpha==.35,
     "Reference BiS overrode the blue upgrade tier")
 H.expectBounded(widget.icon, widget, "BiS spec icon")
 active = false
@@ -1093,6 +1097,30 @@ assert(not mark(first, 901006) and not mark(first, bonus).result.bis and mark(fi
 assert(showTip(first, bonus):find("Protection", 1, true))
 rewards:Hide(); H.settle()
 assert(not mark(first, bonus))
+''')
+
+    def test_best_reward_requires_a_winner_across_provisional_stats(self):
+        self.run_lua(r'''
+GetNumSpecGroups = function() return 1 end
+BigBiSListData.stat_rank.profiles["Paladin/Protection"] = profile({stamina=1, intellect=1})
+item(901064, "Head", 10, 8)
+item(901065, "Head", 15, 8)
+local frame = CreateFrame("Frame", nil, UIParent)
+local first, second = row(frame, 1), row(frame, 2)
+for _, reward in ipairs({first, second}) do reward.type, reward.objectType, reward.questID = "choice", "item", 42 end
+frame.RewardButtons = {first, second}
+QuestInfoFrame = {rewardsFrame=frame}
+local choices = {901004, 901064}
+GetQuestItemLink = function(_, index) return link(choices[index]) end
+GetQuestItemInfo = function(_, index) return "Item", 0, 1, 2, true, choices[index] end
+QuestInfo_Display = function() end
+highlights:Initialize(); QuestInfo_Display(); H.settle()
+local a, b = assert(mark(first, 901004)), assert(mark(second, 901064))
+assert(not a.result.conditional and not b.result.conditional)
+assert(not a.bestChoice and not b.bestChoice)
+choices[2] = 901065
+QuestInfo_Display(); H.settle()
+assert(mark(second, 901065).bestChoice, "A choice ahead on both stats should win")
 ''')
 
     def test_incompatible_quest_rewards_leave_only_the_highest_sell_badge(self):

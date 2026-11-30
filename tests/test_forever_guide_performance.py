@@ -936,7 +936,8 @@ local function priest(before, after)
     -- The old mixed score changed its verdict because it credited Stamina.
     -- Both healing purposes must exclude that survival budget.
     for i,purpose in ipairs(best.purposes) do
-        assert(purpose.delta*equipped.purposes[i].delta>0 and not purpose.result.conditional)
+        assert(purpose.delta*equipped.purposes[i].delta>0)
+        assert(purpose.result.attackUncertainty == "Pre-Raid stat weights uncertain")
         assert((purpose.delta>0)==(after.id==shawl.id))
     end
     contains(rating:PurposeAdvice(best):lower(), "sustain")
@@ -960,7 +961,7 @@ local partial = rating:GetContext("Hunter", "Marksmanship", "PR", 60,
 partial.equipmentFacts.Head = {entry={item_id=90001},facts={id=90001,stats={hit_percent=7.5}}}
 local partialSwap = assert(rating:GetGuideSwap(partial, painweaver, "Finger1", "Ring", "item:13098"))
 assert(partialSwap.delta > 0 and rating:GetSwapExplanation(partialSwap))
-contains(widgets:DecisionReason(painweaver, partialSwap), "Some ranged Hit is above the cap")
+contains(widgets:DecisionReason(painweaver, partialSwap), "The baseline reaches the ranged Hit cap")
 
 local set = {key="tested",name="Practice Armor",bonuses={{pieces=2,stats={stamina=10}}}}
 local function gloves(id, stats)

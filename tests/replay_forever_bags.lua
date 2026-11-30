@@ -13,8 +13,7 @@ return function(H, addon, fixture, mode)
     local now, redraws, queued = 0, 0, false
     local vendor, merchantOffer
     if mode == "vendor-change" then
-        merchantOffer = fixture.bags[1][2]
-        fixture.bags[1][2] = nil
+        merchantOffer = {id=15411, link="item:15411"} -- Mark of Fordring is absent from this inventory.
         MerchantFrame = CreateFrame("Frame", nil, UIParent)
         MerchantFrame.selectedTab = 1
         MerchantFrame:Hide()
@@ -84,8 +83,10 @@ return function(H, addon, fixture, mode)
         end
         assert(removed > 0, "mixed replay requires a seeded bag cache")
         table.sort(positives, function(a,b) return a[1] < b[1] or a[1] == b[1] and a[2] < b[2] end)
-        assert(#positives >= 2, "mixed replay requires positive compact decisions")
-        for index = 1, #positives, 2 do
+        assert(#positives >= 5, "mixed replay requires positive compact decisions")
+        -- The old six-badge recording missed three positive decisions. Keep
+        -- that workload for the deadline while also exercising the new badges.
+        for _, index in ipairs({1, 3, 5}) do
             local location = positives[index]
             saved.comparisons[location[1]][location[2]] = nil
         end
@@ -154,16 +155,23 @@ return function(H, addon, fixture, mode)
         local badge = button:GetChildren()
         return badge and badge:IsVisible() and badge.visualKey ~= nil
     end
+    local function expectedArt(id)
+        local icon = (id == 276739 or id == 20219) and 135873 or 135893
+        local color = (id == 276739 or id == 10203) and "30/255/0"
+            or (id == 11755 or id == 274642 or id == 17774 or id == 11927) and "255/128/0"
+            or "166/173/184"
+        return icon, color
+    end
     local function heldBadge(button, managedButton)
         if not shownBadge(button, managedButton) then return false end
         local badge = managedButton and button.widget or button:GetChildren()
-        local id = button.item.id
-        local expectedIcon = id == 276739 and 135873 or 135893
-        local color = badge.background.colorTexture
-        local expectedColor = (id == 276739 or id == 10203) and "30/255/0" or id == 11669 and "0/112/221" or "255/128/0"
-        assert(badge.icon:GetTexture() == expectedIcon and
-            string.format("%d/%d/%d", color[1]*255+0.5, color[2]*255+0.5, color[3]*255+0.5) == expectedColor,
-            "incorrect art at first exposure of " .. button.source)
+        local expectedIcon, expectedColor = expectedArt(button.item.id)
+        local color = badge.tint.vertexColor
+        local paintedColor = string.format("%d/%d/%d", color[1]*255+0.5, color[2]*255+0.5, color[3]*255+0.5)
+        assert(badge.icon:GetTexture() == expectedIcon and badge.tint:GetTexture() == expectedIcon and
+            badge.tint.alpha == .35 and not badge.background:IsShown() and
+            paintedColor == expectedColor, string.format("incorrect art at first exposure of %s, got %s %s, expected %s %s",
+                button.source, tostring(badge.icon:GetTexture()), paintedColor, expectedIcon, expectedColor))
         return true
     end
     local function serialize(value)
@@ -177,8 +185,11 @@ return function(H, addon, fixture, mode)
         local first, ready, paints, maxLag, costs = {}, {}, {}, {native=0,managed=0}, {}
         local loadWait, readableFrame, firstVerdict, firstDraw
         local initial = os.clock()
-        local expected = {["0:3"]=276737, ["0:5"]=11755, ["0:6"]=274642, ["1:2"]=11669, ["1:4"]=17774, ["2:10"]=11927}
-        if vendor then expected["1:2"] = nil end
+        local expected = {
+            ["0:2"]=1203, ["0:3"]=276737, ["0:5"]=11755, ["0:6"]=274642, ["0:7"]=17711,
+            ["0:9"]=16723, ["0:13"]=11987, ["0:15"]=10804, ["0:17"]=20219, ["1:2"]=11669,
+            ["1:4"]=17774, ["1:6"]=276742, ["2:10"]=11927, ["3:4"]=12465, ["3:13"]=7673,
+        }
         if mode == "chest-control" then expected["0:10"], expected["0:21"] = 10203, 276739 end
         local exposure = {native = {}, managed = {}}
         local intervals = {1/144, 1/20, 1/60, 1/240, 1/30}
@@ -277,8 +288,7 @@ return function(H, addon, fixture, mode)
         end
         assert(visible and #(H.errors or {}) == 0, table.concat(H.errors or {}, "\n"))
         assert(not (ui.frame and ui.frame:IsVisible()), "addon window opened during bag replay")
-        -- Golden physical decisions from 2896ad90 using this exact inventory.
-        -- Each winner uses its Protection icon; Naglering has the blue gain tier.
+        -- Check the held copy, spec glyph and evidence tier for this exact inventory.
         for kind, buttons in pairs({native = native, managed = managed}) do
             local first, last, missing = nil, nil, 0
             for index, button in ipairs(buttons) do
@@ -311,11 +321,10 @@ return function(H, addon, fixture, mode)
                 assert(paints["native/"..button.source] and paints["managed/"..button.source], "missing visible " .. button.source)
                 ids[#ids+1] = button.item.id
                 local _, mark = highlights:GetTooltipOffer(button, button.item.id, button.item.link)
-                assert(mark and mark.spec and mark.result, "missing published verdict")
-                local rgba = button.widget.background.colorTexture
+                assert(mark and mark.spec and mark.result, "missing published verdict at " .. button.source)
+                local rgba = button.widget.tint.vertexColor
                 local id = button.item.id
-                local icon = id == 276739 and 135873 or 135893
-                local color = (id == 276739 or id == 10203) and "30/255/0" or id == 11669 and "0/112/221" or "255/128/0"
+                local icon, color = expectedArt(id)
                 local paintedColor = string.format("%d/%d/%d", math.floor(rgba[1]*255+.5), math.floor(rgba[2]*255+.5), math.floor(rgba[3]*255+.5))
                 assert(expected[button.source] == id and mark.result.status == "best_owned" and button.widget.icon:GetTexture() == icon
                     and paintedColor == color,
@@ -379,8 +388,8 @@ return function(H, addon, fixture, mode)
             local entry, mark = highlights:GetTooltipOffer(vendor, merchantOffer.id, merchantOffer.link)
             print(string.format("unseen vendor item=%d fps=%d first_earned_frame=%s elapsed_ms=%.2f scores=%d spec=%s",
                 merchantOffer.id, fps, tostring(firstDraw), (H.now-at)*1000, scores-scoreCount, tostring(mark and mark.spec.name)))
-            assert(entry and mark and mark.spec.name == "Protection" and vendor:GetChildren().corner.symbol:GetTexture() == 135893,
-                "the offered Naglering never displayed its Protection badge")
+            assert(entry and mark and mark.spec.name == "Retribution" and vendor:GetChildren().corner.symbol:GetTexture() == 135873,
+                "the offered Mark of Fordring never displayed its Retribution badge")
             timing:report("offer", fps)
             if not arg[16] or tonumber(arg[16]) == 1.5 then
                 assert(firstDraw and firstDraw <= 10, "new merchant comparison stalled")
@@ -423,11 +432,12 @@ return function(H, addon, fixture, mode)
         elseif mode == "chest-change" or mode == "chest-after" then
             local at, startScores = H.now, scores
             local retained, capChecks, repeated = {}, {}, 0
+            local independent = {["0:3"]=true, ["0:6"]=true, ["1:2"]=true, ["2:10"]=true}
             for i, button in ipairs(managed) do
                 -- Removing this chest also removes 1% hit. With the fixture's
                 -- Precision talent the Neck and Trinket setups straddle the
-                -- dungeon hit cap. The other four prior winners remain valid.
-                if ready[button.source] and button.source ~= "0:5" and button.source ~= "1:4" then retained[i] = button.source end
+                -- dungeon hit cap. The four independent positive decisions have stable inputs.
+                if ready[button.source] and independent[button.source] then retained[i] = button.source end
             end
             local compare = rating.GetStorageComparison
             function rating:GetStorageComparison(context, candidate, source, ...)

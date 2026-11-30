@@ -29,6 +29,63 @@ class ForeverScoringTests(unittest.TestCase):
                                 capture_output=True, timeout=120)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_personal_shield_mitigation_prices_damage_blocked(self):
+        from tools.forever_scoring import base_loadout
+
+        cases = [(10, 0, False, 0), (10, 55, False, 50), (10, 110, False, 100),
+                 (110, 110, False, 1000), (10, 110, True, 0)]
+        for chance, block_value, cannot_block, expected in cases:
+            gear = {17: {"stats": {"block_percent": chance, "block_value": block_value}, "shield": True}}
+            points = {}
+            score, _ = base_loadout(gear, {"block_percent": 5}, [], {},
+                                    {"shield_block": True, "no_blocks": cannot_block}, None, 56, {}, points)
+            self.assertEqual(score, expected)
+            self.assertEqual(points["block_percent"], expected)
+        self.lua_run("local cases=" + lua_value([list(case) for case in cases]) + r'''
+local H = dofile("tests/lua_ui_harness.lua")
+H.load("forever")
+local scoring = BigBiSList.ForeverScoring
+for _, case in ipairs(cases) do
+    local gear = {[17] = {stats = {block_percent = case[1], block_value = case[2]}, shield = true}}
+    local scenario = scoring:PersonalScenario("Paladin", "Protection", {effect_benchmark = {index = 1}, no_blocks = case[3]})
+    local value, _, _, _, points = scoring.ScoreLoadout(gear, {block_percent = 5}, {}, {}, scenario, nil, 56, true)
+    assert(value == case[4] and points.block_percent == case[4], tostring(value))
+end
+''')
+
+    def test_yielding_equipment_comparisons_publish_a_complete_baseline(self):
+        self.lua_run(r'''
+dofile("DataForever.lua")
+dofile("Config.lua")
+dofile("ForeverScoring.lua")
+local scoring = BigBiSList.ForeverScoring
+local scenario, profile = scoring:GetPreset("Paladin", "Retribution", "leveling")
+local model = BigBiSListData.character_scoring
+local gear = {[11]={id=20505, stats={stamina=4, spell_damage=6}}}
+local offer = {id=12548, key="12548", stats={strength=7, crit_percent=1}}
+local state = {gear=gear, model=model, mode="leveling", weights=scenario.weights[4][3],
+    scenario=scenario, profile=profile, ranks={}, level=59, race=1}
+local roleWeights = {strength=1, spell_damage=1, crit_percent=3}
+local original, pause = scoring.ScoreLoadout, true
+function scoring.ScoreLoadout(loadout, weights, ...)
+    if loadout == gear and weights == roleWeights and pause then
+        pause = false
+        coroutine.yield()
+    end
+    return original(loadout, weights, ...)
+end
+local function inspect(breakdown)
+    return scoring:EvaluateSwap(state, offer, "item:12548", 11, "Ring", roleWeights, breakdown)
+end
+local tooltip = coroutine.create(function() return inspect(true) end)
+assert(coroutine.resume(tooltip) and coroutine.status(tooltip) == "suspended")
+local badge = assert(inspect(false))
+local ok, detailed = coroutine.resume(tooltip)
+assert(ok, detailed)
+assert(detailed.delta == badge.delta and detailed.roleDelta == badge.roleDelta)
+assert(state.baselineBreakdown and detailed.contributions)
+''')
+
     def test_measured_weapon_procs_apply_target_and_fight_length_in_both_scorers(self):
         compiled = compile_comparison_data(dataset_json("forever", "item_stats")["item_stats"])
         scenarios = ({"fight_seconds": 4}, {"fight_seconds": 4, "target_family": "Troll"},
@@ -94,7 +151,7 @@ end
             self.assertEqual(release["issues"], [])
             self.assertEqual(len(release["validated_contexts"]), 56)
             self.assertEqual(release["reference_rankings"]["profiles"], 28)
-            self.assertGreaterEqual(release["reference_rankings"]["comparable_pools"], 421)
+            self.assertGreaterEqual(release["reference_rankings"]["scored_candidates"], 4204)
 
     def test_new_client_approval_requires_the_compared_equipment_rules(self):
         rules = dataset_json("forever", "leveling_rules")
@@ -235,8 +292,8 @@ local player = {class="Paladin",spec="Retribution",phase="LEVELING",level=49}
 local owned = {equippedSlots={Head={item_id=10090,item_link=link}},gearCopies={}}
 local swap = rating:GetLiveLevelingSwap(raging.item, "item:7719", owned, "Head", player, false)
 local verdict = rating:LevelingPresentation({item=raging.item,swap=swap,viewedLevel=49,playerLevel=49})
--- With matching Strength, the helm's 1% Crit contributes seven Damage points.
-assert(verdict.today == "Major upgrade" and verdict.evidence == "+7.0 points vs Gothic Plate Helmet of the Gorilla", verdict.evidence)
+-- The Gorilla roll's Intellect supplies spell crit at this level.
+assert(verdict.today == "Major upgrade" and verdict.evidence == "+6.4 points vs Gothic Plate Helmet of the Gorilla", verdict.evidence)
 local legacy = {["10090:0:0:1:1:12723:1:28:5253"]={item_id=10090,variant_id="old",item_link=link},["10090"]=true}
 addon:NormalizeWishlistVariants(legacy)
 assert(legacy[key].variant_id == key and legacy["10090"] and not legacy["10090:0:0:1:1:12723:1:28:5253"])
@@ -535,7 +592,8 @@ assert(publicGrade.grade == 4 and publicGrade.rank == "Estimated · Strong at Le
         with self.assertRaisesRegex(ValueError, "target-client compatibility"):
             compile_model(self.model, updated)
         # A source-only draft must still reopen the exact affected approvals.
-        with patch("tools.forever_scoring.supported_builds", return_value=[]):
+        with (patch("tools.forever_scoring.supported_builds", return_value=[]),
+              patch("tools.forever_scoring.supported_profile_builds", return_value={})):
             _, bindings = compile_model(self.model, updated)
         changed = {key for key in self.bindings if self.bindings[key] != bindings[key]}
         self.assertEqual(changed, {"Paladin/Retribution/leveling", "Paladin/Retribution/pre_raid"})
@@ -943,8 +1001,8 @@ function addon:GetCurrentPhaseKey() return "PR" end
 local cases = {
     -- Crested Heater Shield and Battered Viking Shield
     {"Paladin", "Protection", "Human", "Off Hand", "2451", "9403", 137.26, 129.36},
-    -- Platemail Leggings and Mighty Chain Pants
-    {"Warrior", "Protection", "Human", "Legs", "8093", "4800", 31.92, 26.40},
+    -- Centurion Legplates and Platemail Leggings, both plate at 49.
+    {"Warrior", "Protection", "Human", "Legs", "10740", "8093", 57.19, 31.92},
     -- Grimlok's Charge and Ironshod Bludgeon
     {"Druid", "Feral tank", "Night Elf", "Two Hand", "9416", "9408", 115.895, 102.20},
 }
@@ -1263,12 +1321,15 @@ end
 setTalentTree(1100, "Protection")
 local function firstHeadPick()
     local context = assert(addon.ForeverScoring:GetContext("Paladin", "Protection", "leveling", 42))
-    return addon.ForeverScoring:RankSlot(context, "Head").selected[1].item.id
+    local pick = addon.ForeverScoring:RankSlot(context, "Head").selected[1]
+    return pick.item.id, pick.score
 end
-assert(firstHeadPick() == 287011) -- Guise of Battle
+local beforeHelm, beforePoints = firstHeadPick()
+assert(beforeHelm == 10763) -- Icemetal Barbute
 ranks[130354] = 2
 addon.ForeverScoring:Invalidate()
-assert(firstHeadPick() == 10763) -- Icemetal Barbute
+local afterHelm, afterPoints = firstHeadPick()
+assert(afterHelm == beforeHelm and math.abs(afterPoints - beforePoints - 341 * .04 * .08) < .00001)
 
 function UnitClass() return "Shaman", "SHAMAN" end
 function UnitRace() return "Orc", "Orc", 2 end
@@ -1408,9 +1469,9 @@ assert(base.stats.spell_power == 5 and base.stats.intellect == 12 and base.key =
 local swap = rating:CompareTooltipItem(context, candidate, true, nil, true, { physical = "Finger1" })
 -- The enchant gives four to all primary stats. Human Spirit applies to its
 -- Spirit component, and Champion adds 9.6 damage from the enchanted Intellect.
-assert(swap.basis == "active" and not swap.conditional)
--- Damage prices the offensive conversion from the enchant's Intellect.
-local expected = (18-4)*1.6 + (6-4)*.0632*.7*7 - (5 + 9.6)*0.65
+assert(swap.basis == "active" and swap.attackUncertainty == "Leveling stat weights uncertain")
+-- The 16 Intellect gives direct spell crit as well as Champion's spell damage.
+local expected = (18-4)*1.6 + ((6-4)*.0632*.7 - 16*.0208*.3)*7 - (5 + 9.6)*0.65
 assert(math.abs(swap.delta - expected) < 1e-7, swap.delta)
 rank = 0
 scoring:Invalidate()

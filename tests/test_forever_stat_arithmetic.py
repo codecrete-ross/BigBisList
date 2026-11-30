@@ -1,11 +1,12 @@
 """Replay verified item facts through Forever's public comparison paths."""
 
+import json
 import subprocess
 import unittest
 
 from tests.test_addon_runtime_lua import find_lua51
 from tests.test_forever_guide_performance import SETUP
-from tools.project import ADDON_DIR
+from tools.project import ADDON_DIR, lua_value
 
 
 class ForeverStatArithmeticTests(unittest.TestCase):
@@ -18,6 +19,27 @@ class ForeverStatArithmeticTests(unittest.TestCase):
 
     def test_derived_explanations_and_leveling_attack_tradeoffs(self):
         self.lua_run(fixture="tests/fixtures/forever_stat_explanations.lua")
+
+    def test_held_out_mechanical_swaps_reach_the_ui_in_all_140_contexts(self):
+        cases = json.loads((ADDON_DIR / "tests/fixtures/forever_stat_advice_swaps.json").read_bytes())
+        self.assertEqual(len({(case["class"], case["spec"], tuple(case["band"])) for case in cases}), 140)
+        self.assertTrue(all(case["raw_gain"] and min(case["raw_gain"].values()) > 0 for case in cases))
+        self.lua_run("local cases = " + lua_value(cases) +
+                     "\nassert(loadfile('tests/replay_forever_stat_advice.lua'))(cases)\n")
+
+    def test_best_owned_keeps_qualified_equipped_advice(self):
+        cases = [
+            {"class": "Mage", "spec": "Fire", "phase": "LEVELING", "level": 59, "purpose": "damage",
+             "race": "Human", "faction": "Alliance", "race_id": 1, "slot": "Back", "physical": "Back",
+             "baseline": [18496, "Heliotrope Cloak"], "offer": [12110, "Raincaster Drape"],
+             "qualification": "Leveling stat weights uncertain"},
+            {"class": "Warrior", "spec": "Protection", "phase": "LEVELING", "level": 59, "purpose": "threat",
+             "race": "Human", "faction": "Alliance", "race_id": 1, "slot": "Ring", "physical": "Finger0",
+             "baseline": [9533, "Masons Fraternity Ring"], "offer": [12548, "Magni's Will"],
+             "partner": 13098, "qualification": "Threat crit unmodeled"},
+        ]
+        self.lua_run("local cases = " + lua_value(cases) +
+                     "\nassert(loadfile('tests/replay_forever_stat_advice.lua'))(cases)\n")
 
     def test_packed_intellect_conversion_follows_character_level(self):
         body = r'''
@@ -35,6 +57,19 @@ for _, lv in ipairs({56, 58, 59, 56}) do
 end
 '''
         self.lua_run(SETUP + body)
+
+    def test_compact_guide_fallback_uses_the_leveling_damage_reference(self):
+        setup = SETUP.replace('H.load("forever", true)', 'H.load("forever", false)')
+        self.lua_run(setup + r'''
+local context = rating:GetGuideContext("Paladin", "Retribution", "LEVELING", 18, "Human", "Alliance")
+local capes = assert(rating:GetPackedGuide(context).Back)
+assert(capes.core and #capes.members == 1 and capes.members[1] == "14149")
+local selected = rating:GetPackedGuideEntry(context, "Back", capes.members[1])
+local previous = rating:GetReferenceCandidate(context, rating:GetPublishedFacts("6449"), "Back")
+-- Subterranean Cape's three Strength lead the old Agility cloak once
+-- Glowing Lizardscale Cloak's defensive budget is removed for Damage.
+assert(math.abs(selected.score - 3 * 1.6) < .00001 and selected.score > previous.score)
+''')
 
     def test_ursa_and_magnis_will_use_their_applicable_crit_channels(self):
         body = r'''
@@ -124,7 +159,7 @@ for _, lv in ipairs({58,59,60}) do
         local survival, threat = prot.survival, prot.threat
         assert(survival.contributions.armor < 0 and survival.contributions.agility > 0)
         if lv < 60 then
-            check(threat.delta, verified and -1.76 or -1.6, "Protection Threat without a crit marginal")
+            check(threat.delta, verified and -1.32 or -1.2, "Protection Threat without a crit marginal")
             assert(threat.attackUncertainty == "Threat crit unmodeled" and threat.conditional)
             check(threat.contributions.agility or 0, 0, "Agility Threat")
         else
@@ -143,8 +178,8 @@ assert(threat.delta > 0 and threat.conditional and threat.attackUncertainty == "
 assert(not rating:ReliableGain(threat), "An uncertain Threat estimate received a reliable upgrade cue")
 local purePower = comparison(58, "Protection", true, "Finger0", 12548, 13098).threat
 assert(purePower.contributions.attack_power < 0 and purePower.contributions.strength > 0)
-assert(not purePower.attackUncertainty and rating:ReliableGain(purePower),
-    "Equal crit buried the role-specific Strength and attack-power tradeoff")
+check(purePower.delta, (7 * 2 * 1.1 - 12) * .3, "Equal crit leaves the verified AP conversion")
+assert(not purePower.attackUncertainty and rating:ReliableGain(purePower))
 
 local centurion = facts(10740)
 local function referenceScore(chosen, lv, item)
@@ -164,7 +199,7 @@ for _, purpose in ipairs(rating:GetPurposeContexts(protection)) do
     end
 end
 assert(threatOnly and combined > threatOnly, "Threat inherited the combined reference score")
-check(threatOnly, 15 * .8, "purpose-specific reference cache")
+check(threatOnly, 15 * 2 * .3, "purpose-specific reference cache")
 assert(#H.errors == 0, table.concat(H.errors, "\n"))
 '''
         self.lua_run(SETUP + body)

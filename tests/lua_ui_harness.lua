@@ -175,6 +175,9 @@ for _, name in ipairs({ "EnableMouse", "EnableMouseWheel", "RegisterForClicks", 
     methods[name] = function() end
 end
 function methods:SetColorTexture(r, g, b, a) self.colorTexture = { r, g, b, a } end
+function methods:SetVertexColor(r, g, b, a) self.vertexColor = { r, g, b, a } end
+function methods:SetAlpha(value) self.alpha = value end
+function methods:SetDesaturated(value) self.desaturated = value end
 function methods:SetTexCoord(...) self.texCoord = {...} end
 function methods:SetTextColor(r, g, b, a) self.textColor = { r, g, b, a } end
 function methods:RegisterEvent(event)

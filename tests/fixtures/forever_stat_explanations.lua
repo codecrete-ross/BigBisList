@@ -19,12 +19,14 @@ local rating, scoring, widgets = addon.ForeverGearRating, addon.ForeverScoring, 
 function addon:DetectPlayerSpec() return spec end
 
 local locations = {Hands="INVTYPE_HAND", Feet="INVTYPE_FEET", ["Two Hand"]="INVTYPE_2HWEAPON",
+    ["Main Hand"]="INVTYPE_WEAPONMAINHAND", ["Off Hand"]="INVTYPE_SHIELD",
     Back="INVTYPE_CLOAK", Head="INVTYPE_HEAD", Ring="INVTYPE_FINGER", Wrist="INVTYPE_WRIST"}
-local armor = {Cloth=1, Leather=2, Mail=3, Plate=4}
+local armor = {Cloth=1, Leather=2, Mail=3, Plate=4, Shield=6}
 local apiStats = {strength="ITEM_MOD_STRENGTH_SHORT", agility="ITEM_MOD_AGILITY_SHORT", stamina="ITEM_MOD_STAMINA_SHORT",
     intellect="ITEM_MOD_INTELLECT_SHORT", attack_power="ITEM_MOD_ATTACK_POWER_SHORT", armor="RESISTANCE0_NAME",
     spell_power="ITEM_MOD_SPELL_POWER_SHORT", spell_damage="ITEM_MOD_SPELL_DAMAGE_DONE_SHORT",
-    crit_percent="ITEM_MOD_CRIT_RATING_SHORT", hit_percent="ITEM_MOD_HIT_RATING_SHORT"}
+    crit_percent="ITEM_MOD_CRIT_RATING_SHORT", hit_percent="ITEM_MOD_HIT_RATING_SHORT",
+    block_value="ITEM_MOD_BLOCK_VALUE_SHORT"}
 local function facts(link)
     local id = tonumber(link) or tonumber(tostring(link):match("item:(%d+)"))
     local key = type(link) == "string" and rating:NormalizeLink(id, link) or tostring(id)
@@ -70,7 +72,7 @@ end
 local function contains(text, expected)
     assert(text:find(expected, 1, true), expected .. " missing from " .. text)
 end
-local function compare(offer, link, reference, name, slot, position, setup, capped)
+local function compare(offer, link, reference, name, slot, position, setup, capped, checkHeld)
     local phase = level == 60 and "PR" or "LEVELING"
     addon:SetContentMode(level == 60 and "endgame" or "leveling")
     addon:SetSelection(class, spec, phase, level == 60 and "By Slot" or "Gear Guide")
@@ -93,6 +95,7 @@ local function compare(offer, link, reference, name, slot, position, setup, capp
         equip("Finger0", 11, 17713)
     end
     local snapshot = {equippedSlots=equipped}
+    if checkHeld then snapshot.gearCopies = {{item_id=offer, item_link=link, sourceId="0:1", state="bag"}} end
     local context = assert(rating:GetContext(class, spec, phase, level, snapshot))
     local item = assert(rating:GetTooltipItem(offer, link))
     local swap = assert(rating:CompareTooltipItem(context, item, true, nil, true, {physical=slot, live=true, breakdown=true}))
@@ -100,11 +103,21 @@ local function compare(offer, link, reference, name, slot, position, setup, capp
     assert(purpose.baseline[1].name == name and purpose.baseline[1].facts.id == reference)
     local result = purpose.result
     assert(result.basis == (setup == "default" and "reference" or "active"))
-    local guide = assert(rating:GetGuideSwap(context, item.facts, slot, slot, link))
+    if checkHeld then
+        local copy = assert(context.storageCopies["0:1"])
+        local held = rating:CompareTooltipItem(context, item, false, nil, false, {ownedCopy=copy, skipPlacement=true})
+        local membership = assert(held.purposes[1].result)
+        local action = membership.equipSwap or membership.equippedComparison or membership
+        check(action.delta, result.delta, "Exact held copy and worn comparison")
+        assert(action.replacements[1].facts.id == reference)
+        contains(table.concat(widgets:SwapExplanationLines(held, true, true), "\n"), name)
+    end
+    local logicalSlot = slot == "Finger0" and "Ring" or slot
+    local guide = assert(rating:GetGuideSwap(context, item.facts, slot, logicalSlot, link))
     check(guide.delta, result.delta, "Guide and tooltip agreement")
     assert(guide.attackUncertainty == result.attackUncertainty, "Guide and tooltip confidence differ")
     if level == 60 then
-        local comparison = addon:CompareRecommendationItems(offer, reference, class, spec, phase, slot,
+        local comparison = addon:CompareRecommendationItems(offer, reference, class, spec, phase, logicalSlot,
             {ownedSnapshot=snapshot, slotKey=slot, item_link=equipped[slot].item_link}, {item_link=link})
         check(comparison.score_delta, result.delta, "Compare Slot and tooltip agreement")
     end
@@ -188,10 +201,52 @@ for _, lv in ipairs({56, 59}) do
         end
     end
 end
+level = 59
+for _, setup in ipairs({"default", "verified"}) do
+    local ring, ringStats = compare(12548, "item:12548", 20505, "Chivalrous Signet", "Finger0", 11, setup)
+    assert(ringStats.raw.crit_percent == 1 and (ringStats.raw.strength or 0) == 0)
+    assert(ringStats.raw.spell_damage == -6 and ring.conditional, "Crit versus spell output needs a qualified verdict")
+    local cape, capeStats = compare(11626, "item:11626", 20219, "Tattered Hakkari Cape", "Back", 15, setup, false, true)
+    assert(capeStats.raw.strength == -5 and capeStats.raw.agility == 14)
+    assert(capeStats.points.strength < 0 and capeStats.points.crit_percent > 0 and cape.conditional)
+end
 level = 60
 for _, setup in ipairs({"default", "verified"}) do
     local _, evidence = compare(276737, "item:276737", 12465, "Nightfall Drape", "Back", 15, setup, true)
     assert(evidence.points.hit_percent > 0 and #evidence.caps == 0, "The raid encounter leaves room beneath both caps")
+
+    -- Nov 28's independent one-minute setups put 9 Spell Power at 6.85 or
+    -- 15.56 Strength, straddling the 9 Strength on Bloodlust Cape.
+    local rotation, changes = compare(12465, "item:12465", 14801, "Bloodlust Cape", "Back", 15, setup)
+    assert(changes.raw.strength == -9 and changes.raw.spell_power == 9)
+    assert(rotation.alternativeGain and rotation.attackUncertainty == "Spell damage value varies with rotation")
+    assert(not rating:ReliableGain(rotation))
+    local rows = widgets:PurposeRows(rotation)
+    assert(rows[1].verdict == "Possible upgrade")
+end
+
+spec, level = "Protection", 56
+for _, setup in ipairs({"default", "verified"}) do
+    if setup == "verified" then H.usePaladinReferenceTalents(spec) else C_ClassTalents, C_Traits = nil, nil end
+    scoring:Invalidate()
+    worn = {}
+    local snapshot = {equippedSlots={}, gearCopies={{item_id=276737, item_link=capture.bank[33], sourceId="0:1", state="bag"}}}
+    for slot, position in pairs({Back=15, MainHand=16, OffHand=17}) do
+        local item = capture.equipment[position]
+        worn[position] = {item_id=item.id, item_link=item.link}
+        snapshot.equippedSlots[slot] = worn[position]
+    end
+    local context = assert(rating:GetContext(class, spec, "LEVELING", level, snapshot))
+    local offered = assert(context.storageCopies["0:1"])
+    local held = assert(rating:CompareTooltipItem(context, offered, false, nil, false,
+        {ownedCopy=offered, skipPlacement=true}))
+    local observed = {}
+    for _, line in ipairs(widgets:PurposeRows(held)) do observed[line.id] = line end
+    local survival = assert(observed.survival)
+    local threat = assert(observed.threat)
+    check(survival.result.delta, 59 * .08 * (setup == "verified" and 1.1 or 1) - 2, "Tidemistress Armor and Stamina")
+    assert(survival.verdict == "Possible upgrade" and threat.verdict == "Possible downgrade")
+    assert(threat.result.delta < 0 and survival.result.replacements[1].facts.id == 12465)
 end
 
 class, classToken, spec, race, raceId, faction = "Shaman", "SHAMAN", "Enhancement", "Orc", 2, "Horde"

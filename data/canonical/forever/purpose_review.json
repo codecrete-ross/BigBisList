@@ -1161,6 +1161,7 @@
     "Paladin/Protection": {
       "role": "tank",
       "priority_url": "https://www.method.gg/wow-forever/class-guides/protection-paladin/bis-gear-and-stats",
+      "leveling_threat_ap_per_strength": 2,
       "qualification": "Survival uses a physical-damage budget; threat uses a separate offensive estimate. Leveling assumes enemies two levels higher; Pre-Raid assumes raid bosses. Magic damage, target count, and pull duration can change the choice.",
       "contexts": [
         {

@@ -213,7 +213,7 @@ for i=1,50 do H.now=H.now+1/60;H.tick() end
 assert(widget:IsVisible() and mark(button,901002),"erased BGR location and link did not rehydrate")
 ''')
 
-    def test_baganator_badge_uses_actual_gain_tier_and_leaves_the_fill_visible(self):
+    def test_baganator_badge_uses_actual_gain_tier_on_the_glyph(self):
         self.run_lua(r'''
 local deltas={1,3,7,15}
 for i,delta in ipairs(deltas) do item(901001+i,"Head",6+delta,0) end
@@ -224,12 +224,11 @@ for i,c in ipairs(colors) do
     ui.currentOwned=ui:BuildOwnedItems()
     rating:GetGearSnapshotKey(ui.currentOwned)
     highlights:InvalidateStorage();redraw();H.settle()
-    local badge=widget.background.colorTexture
+    local badge=widget.tint.vertexColor
     for n=1,3 do assert(math.abs(badge[n]*255-c[n])<1,"Bag badge lost tier "..i) end
-    assert(badge[4]==1,"Tier fill was not opaque")
-    assert(widget:IsVisible() and widget.icon:IsVisible() and widget.icon:GetTexture()==10101)
-    assert(widget:GetRight()-widget.icon:GetRight()>=2,"Right edge did not expose the tier fill")
-    assert(widget:GetTop()-widget.icon:GetTop()>=2,"Top edge did not expose the tier fill")
+    assert(widget.tint.alpha==.35 and not widget.background:IsShown() and not widget.border)
+    assert(widget:IsVisible() and widget.tint:IsVisible() and widget.icon:IsVisible() and widget.icon:GetTexture()==10101)
+    assert(widget.tint:GetTexture()==widget.icon:GetTexture())
 end
 ''')
 
@@ -268,8 +267,8 @@ local compared=assert(mark(button,901002))
 local rows=addon.Widgets:PurposeRows(compared.result)
 assert(#rows==2 and rows[1].verdict=="Upgrade" and rows[2].verdict=="Upgrade")
 assert(compared.storageAction==rows[2].result,"Bag badge chose the first purpose instead of the strongest")
-local c=widget.background.colorTexture
-assert(c[1]==1 and math.abs(c[2]-128/255)<.001 and c[3]==0 and c[4]==1,"The larger Threat upgrade should be orange")
+local c=widget.tint.vertexColor
+assert(c[1]==1 and math.abs(c[2]-128/255)<.001 and c[3]==0 and widget.tint.alpha==.35,"The larger Threat upgrade should be orange")
 ''')
 
     def test_same_gear_snapshot_does_not_hide_or_rescore_a_warm_badge(self):
@@ -315,7 +314,7 @@ local cue=rating.GetLevelingCue
 rating.GetLevelingCue=function() return nil,49 end
 level=48;addon:RefreshTooltipPlayerContext()
 highlights:InvalidateStorage();H.settle()
-assert(widget.icon.iconKey=="clock")
+assert(widget.icon.iconKey=="clock" and not widget.tint:IsShown())
 rating.GetLevelingCue=cue
 level=47;addon:RefreshTooltipPlayerContext()
 highlights:InvalidateStorage();H.settle()
@@ -326,10 +325,8 @@ assert(uv and uv[1]==0 and uv[2]==1 and uv[3]==0 and uv[4]==1,
 assert(widget:GetWidth()==16 and widget:GetHeight()==16)
 assert(widget.icon:GetWidth()==14 and widget.icon:GetHeight()==14)
 H.expectBounded(widget.icon,widget,"larger icon inside smaller badge")
-for _,edge in ipairs(widget.border) do
-    for i=1,3 do assert(edge.colorTexture[i]==widget.background.colorTexture[i],
-        "The outline must not cover the badge's remaining colored padding") end
-end
+assert(widget.tint:IsShown() and widget.tint:GetTexture()==10101 and not widget.background:IsShown())
+H.expectBounded(widget.tint,widget.icon,"tint across the spec art")
 ''')
 
     def test_only_the_sell_coin_has_a_dark_neutral_background(self):
@@ -347,6 +344,7 @@ QuestInfo_Display=function() end
 highlights:Initialize();H.settle()
 local overlay=b:GetChildren()
 assert(mark(b,901011).sellValue==50 and overlay.corner.symbol:IsVisible())
+assert(not overlay.corner.tint:IsShown() and overlay.corner.background:IsShown())
 local color=overlay.corner.background.colorTexture
 assert(color[1]<.1 and color[2]<.1 and color[3]<.1, "Coin background must be dark, not white")
 assert(overlay:GetWidth()==16 and overlay:GetHeight()==16)
@@ -354,8 +352,9 @@ H.expectBounded(overlay.corner.symbol,overlay,"coin icon")
 assert(overlay.corner.symbol:GetWidth()==14)
 ids[2]=901004;QuestInfo_Display();H.settle()
 assert(mark(b,901004).spec and overlay.corner.symbol:GetTexture()==10101)
-color=overlay.corner.background.colorTexture
-assert(color[1]>.1 or color[2]>.1 or color[3]>.1, "Upgrade badges keep their tier color")
+assert(overlay.corner.tint:IsShown() and overlay.corner.tint.alpha==.35 and not overlay.corner.background:IsShown())
+ids[2]=901011;QuestInfo_Display();H.settle()
+assert(mark(b,901011).sellValue==50 and not overlay.corner.tint:IsShown() and overlay.corner.background:IsShown())
 ''')
 
 

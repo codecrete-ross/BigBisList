@@ -97,9 +97,10 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
         local relation = not action and evaluation.relation or decision.status or decision.placement and decision.placement.status
         local pending = relation == "loading" or decision.status == "loading"
         local missing = relation == "unavailable" or decision.status == "unavailable" or decision.blocker
-        local conditional = decision.conditional or owned.conditional or evaluation.confidence == "conditional"
+        local conditional = decision.conditional or not action and evaluation.confidence == "conditional"
             or decision.defenseWarning or owned.defenseWarning
-        local levelingTradeoff = decision.attackUncertainty == "Leveling stat weights uncertain"
+        local weightTradeoff = decision.attackUncertainty == "Leveling stat weights uncertain"
+            or decision.attackUncertainty == "Pre-Raid stat weights uncertain"
         local verdict, tone
         if pending then verdict, tone = "Loading", "uncertain"
         elseif missing then verdict, tone = "Stats unavailable", "uncertain"
@@ -108,10 +109,10 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
             qualify(relation == "incompatible" and "Wrong spec" or "No legal swap", 1)
         elseif relation == "best_owned" or relation == "equipped" then verdict, tone = "Best owned", "neutral"
         elseif relation == "tie" then verdict, tone = "Similar", "neutral"
-        elseif relation == "upgrade" or (decision.delta or 0) > 0 then
+        elseif relation == "upgrade" or (decision.delta or 0) > 0 or decision.alternativeGain then
             verdict, tone = conditional and "Possible upgrade" or "Upgrade", conditional and "uncertain" or "gain"
         elseif relation == "downgrade" or (decision.delta or 0) < 0 then
-            verdict, tone = levelingTradeoff and "Possible downgrade" or "Downgrade", levelingTradeoff and "uncertain" or "loss"
+            verdict, tone = weightTradeoff and "Possible downgrade" or "Downgrade", weightTradeoff and "uncertain" or "loss"
         elseif decision.delta == 0 then verdict, tone = "Similar", "neutral"
         else verdict, tone = "Stats unavailable", "uncertain" end
         if decision.defenseWarning or owned.defenseWarning then
@@ -120,11 +121,11 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
         elseif decision.procReversal then qualify("Proc conditions matter", 3)
         elseif decision.weightReversal then qualify("Short fights may differ", 3)
         elseif decision.purposeUncertainty then qualify("Block threat unmodeled", 3)
-        elseif decision.attackUncertainty and not levelingTradeoff then qualify(decision.attackUncertainty, 3)
+        elseif decision.attackUncertainty and not weightTradeoff then qualify(decision.attackUncertainty, 3)
         elseif decision.blocker and decision.blocker.stat then qualify("Need " .. decision.blocker.stat, 2)
         elseif decision.buildUnavailable then
             qualify(decision.buildUnavailable == "talents" and "Talents unavailable" or "Client model unverified", 4)
-        elseif levelingTradeoff then qualify(decision.attackUncertainty, 5)
+        elseif weightTradeoff then qualify(decision.attackUncertainty, 5)
         elseif conditional then
             qualify(decision.comparisonTrace and decision.comparisonTrace.hasEffects and "Effect unmodeled" or "Estimated", 6)
         end
@@ -1046,7 +1047,11 @@ function Widgets:DecisionReason(item, swap)
     local rating = BigBiSList.ForeverGearRating
     local explanation = rating and rating.GetSwapExplanation and displayEvidence(rating, result)
     if result.conditional then
-        return rating:ComparisonConcern(item, result, explanation)
+        local concern = rating:ComparisonConcern(item, result, explanation)
+        if result.attackUncertainty and explanation and explanation.cap then
+            return explanation.cap .. " · " .. concern
+        end
+        return concern
     end
     if result.status == "empty" then return "fills an empty slot" end
     if result.status == "best_owned" then
@@ -1100,7 +1105,7 @@ end
 function Widgets:SwapAdvice(item, view)
     local swap = view.swap
     local result = swap and (swap.forecast or swap)
-    local actual = result and (result.equipSwap or result)
+    local actual = result and (result.equipSwap or result.equippedComparison or result)
     local verdict = view.today or view.strength
     if view.purposeAdvice then return verdict, view.comparisonDetail end
     if not actual or view.utility then return verdict, view.comparisonDetail end
@@ -1184,8 +1189,9 @@ function Widgets:SwapExplanationLines(swap, selected, detail, baseline, rarityCo
     if result.purposes and #result.purposes > 0 then
         for _, purpose in ipairs(result.purposes) do
             add(purpose.result, purpose.label, purpose.baseline)
-            if purpose.result.equipSwap and (purpose.result.equipSwap.delta or 0) ~= 0 then
-                add(purpose.result.equipSwap, purpose.label)
+            local equipped = purpose.result.equipSwap or purpose.result.equippedComparison
+            if equipped and (equipped.delta or 0) ~= 0 then
+                add(equipped, purpose.label)
             end
         end
     else

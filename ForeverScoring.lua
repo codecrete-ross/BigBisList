@@ -1,5 +1,5 @@
 local BigBiSList = _G.BigBiSList
-local Scoring = {}
+local Scoring = {adviceModelRevision = 1}
 BigBiSList.ForeverScoring = Scoring
 
 local VERSION = "forever-character-scoring-2"
@@ -1216,12 +1216,17 @@ function Scoring:EvaluateSwap(state, facts, link, target, slot, roleWeights, inc
     local proposal = replace(state, state.gear, target, incoming, slot)
     if not proposal then return nil end
     if state.baseline == nil or (includeBreakdown and not state.baselineBreakdown) then
-        state.baseline, state.baselineEffects, state.baselineItemEffects, state.baselineSets, state.baselineBreakdown =
-            score(state, state.gear, nil, includeBreakdown)
-        state.roleBaseline = score(state, state.gear, roleWeights)
-        if state.scenario.weight_alternatives then state.alternativeBaselines = {} end
-        for _, worn in pairs(state.gear) do
-            if worn.uncertain then state.uncertain = true; break end
+        local baseline, effects, applied, sets, breakdown = score(state, state.gear, nil, includeBreakdown)
+        local roleBaseline = score(state, state.gear, roleWeights)
+        -- A yielding score can overlap another reader of this setup. Publish
+        -- the complete baseline together and preserve any completed breakdown.
+        if state.baseline == nil or (includeBreakdown and not state.baselineBreakdown) then
+            state.baseline, state.baselineEffects, state.baselineItemEffects = baseline, effects, applied
+            state.baselineSets, state.baselineBreakdown, state.roleBaseline = sets, breakdown, roleBaseline
+            if state.scenario.weight_alternatives then state.alternativeBaselines = {} end
+            for _, worn in pairs(state.gear) do
+                if worn.uncertain then state.uncertain = true; break end
+            end
         end
     end
     local total, effects, applied, sets, breakdown = score(state, proposal, nil, includeBreakdown)

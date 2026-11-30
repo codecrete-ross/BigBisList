@@ -729,7 +729,7 @@ def build_data(flavor: str) -> dict:
                 by_list.setdefault(class_name, {}).setdefault(spec, {}).setdefault(list_key, []).append(offset)
             uses_by_phase[phase_key] = [all_uses, tooltip_uses, by_spec, by_list]
         data["runtime_indexes"] = {
-            "guide_core": core_guide_pages(leveling_recommendations, comparisons),
+            "guide_core": core_guide_pages(leveling_recommendations, comparisons, character_scoring),
             "items": {row["id"]: offset for offset, row in enumerate(items, 1)},
             "item_fallbacks": {row["id"]: offset for offset, row in enumerate(item_fallbacks, 1)},
             "leveling_by_item": by_item,
@@ -739,20 +739,69 @@ def build_data(flavor: str) -> dict:
     return data
 
 
-def core_guide_pages(recommendations, model):
+def core_guide_pages(recommendations, model, character_scoring=None):
     """Small, independently usable pages of reviewed, fixed-stat leveling rewards."""
+    from functools import lru_cache
+    from math import floor
+
+    from tools.forever_scoring import swap_score
+
     profiles, pages, interned = {}, [], {}
+
+    @lru_cache(maxsize=None)
+    def reference_context(name, level):
+        scenario = character_scoring["profiles"][name]["scenarios"]["leveling"]
+        weights = scenario["weights"]
+        for purpose in scenario["purpose_models"]:
+            if purpose["id"] == "damage" and purpose["scope"] == "dungeon":
+                weights = purpose["weights"]
+                scenario = {**scenario, **{key: purpose[key] for key in ("enemy_level_delta", "expertise_curve")}}
+                if "intellect_crit" in purpose:
+                    scenario["intellect_crit"] = purpose["intellect_crit"]
+                break
+        weights = next(values for low, high, values in weights if low <= level <= high)
+        policy = model["profiles"][name]["leveling"]
+        if (not model.get("feral_uses_weapon_dps") and policy.get("weapon_style") == "feral"
+                and level >= policy.get("form_level", 60)):
+            weights = {key: value for key, value in weights.items() if key != "dps"}
+        for start, damage, speed in reversed(scenario["reference_weapons"]):
+            if start <= level:
+                scenario = {**scenario, "isolated_swing_damage": damage, "isolated_swing_seconds": speed}
+                break
+        return weights, scenario
+
+    @lru_cache(maxsize=None)
+    def reference_score(name, level, slot, item_id, actor):
+        weights, scenario = reference_context(name, level)
+        item = character_scoring["items"]["leveling"][str(item_id)]
+        position = {"Main Hand": 16, "One Hand": 16, "Two Hand": 16,
+                    "Off Hand": 17, "Ranged": 18, "Trinket": 13}.get(slot, 1)
+        points, _ = swap_score({position: item}, weights, [], {}, scenario, race_id=actor, level=level)
+        return floor(points * 10000 + .5) / 10000
+
     for offset, row in enumerate(recommendations, 1):
         if row.get("variant_id") or row["source_bucket"] not in {
             "dungeon_drop", "other_drop", "quest", "vendor", "crafted", "token_turnin"
-        } or not row.get("score", 0) > 0:
+        }:
             continue
         profile = "/".join(row[field] for field in ("class", "spec", "race", "faction"))
+        name = row["class"] + "/" + row["spec"]
+        actor = None
+        if character_scoring and str(row["item_id"]) in character_scoring["items"]["leveling"]:
+            _, scenario = reference_context(name, max(1, row["level_min"]))
+            actor = next((int(key) for key, names in scenario["personas"].items()
+                          if names == [row["race"], row["faction"]]), None)
+            if not any(rule["race_id"] == actor for rule in scenario.get("racial_scaling", [])):
+                actor = 0
         levels = profiles.setdefault(profile, {})
         for level in range(row["level_min"], row["level_max"] + 1):
+            points = (reference_score(name, level, row["slot"], row["item_id"], actor)
+                      if actor is not None else row.get("score", 0))
+            if points <= 0:
+                continue
             by_route = levels.setdefault(level, {})
             key = (row["slot"], row["source_bucket"])
-            candidate = (row["score"], -row["item_id"], -offset)
+            candidate = (points, -row["item_id"], -offset)
             if key not in by_route or candidate > by_route[key]:
                 by_route[key] = candidate
     directory = {}

@@ -832,6 +832,7 @@ local function generation()
     if UnitGUID and (not addon.IsReadableValue(guid) or type(guid) ~= "string" or guid == "") then return end
     if GetBuildInfo and (not addon.IsReadableValue(build) or not tonumber(build)) then return end
     return rating:SavedInputKey(source.guide_signature, bundle and bundle.generation, scoring.version, scoring.build,
+        addon.ForeverScoring.adviceModelRevision,
         addon.IsReadableValue(build) and build or false, addon.IsReadableValue(guid) and guid or false)
 end
 
@@ -1343,7 +1344,7 @@ function rating:BuildBadgeInputs(owned, player)
     end
     local scorer = addon.ForeverScoring
     local characterKey = self:SavedInputKey(groups["*"], waiting.all, player.class, player.spec, player.phase, player.level,
-        player.specs, scorer.talentSignature, addon.UI:GetDefenseSignature(), addon:GetPlayerRaceName(),
+        player.specs, scorer.talentSignature, scorer.adviceModelRevision, addon.UI:GetDefenseSignature(), addon:GetPlayerRaceName(),
         addon:GetPlayerFactionName(), addon:GetAvailabilityPhaseIndex(player.phase), owned.equippedTwoHand)
     -- Keep the exact persisted namespace readable across upgrades. Runtime
     -- reconciliation can also transfer decisions proved invariant in a group.
@@ -1353,6 +1354,7 @@ function rating:BuildBadgeInputs(owned, player)
     local inputs = {owned = owned, player = player, legacyCommon = common, characterKey = characterKey, groups = groups, waiting = waiting, positions = positions,
         worn = global, wornGroups = wornGroups, changedGroups = {}, copyCounts = copyCounts,
         scopes = {}, inventory = inventory, observed = inventory.catalog.observedVersion, talents = scorer.talentSignature,
+        modelRevision = scorer.adviceModelRevision,
         defense = addon.UI.defenseSignature, data = BigBiSListData.stat_rank}
     addon.BadgeDependencies:WornProjection(inputs)
     return inputs
@@ -1413,12 +1415,13 @@ function rating:PrepareBadgeCache()
     if not bundle or bundle.data ~= BigBiSListData.stat_rank then return end
     local cache = self.savedResults
     if not cache or cache.root ~= addon:GetCharacterDB().guideComparisons or cache.badgeGeneration ~= bundle.generation
-        or cache.badgeSignature ~= source.guide_signature then
+        or cache.badgeSignature ~= source.guide_signature or cache.adviceModelRevision ~= addon.ForeverScoring.adviceModelRevision then
         local status
         cache, status = savedCache()
         if status then return nil, status end
         if cache then
             cache.badgeGeneration, cache.badgeSignature = bundle.generation, source.guide_signature
+            cache.adviceModelRevision = addon.ForeverScoring.adviceModelRevision
             for scope in pairs(cache.comparisons) do
                 if scope:sub(1, 8) == "badge/1/" then cache.oldBadgeScopes = true; break end
             end
@@ -1698,7 +1701,7 @@ function rating:ReadAdvice(owned, scope, key, current, checkpoint)
             if type(result) == "table" and valid() and current() then
                 if cache.comparisons[scope] and cache.comparisons[scope][key] == entry then touch(cache, entry) end
                 addon.UI:CountPerformance("adviceRestored")
-                return result
+                return result, inputs
             end
         end
     end
