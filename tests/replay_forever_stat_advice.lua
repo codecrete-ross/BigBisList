@@ -49,13 +49,12 @@ local function replay(case)
     local rows = addon.Widgets:PurposeRows(held)
     local visible
     for _, row in ipairs(rows) do
-        if row.result == action then visible = row; break end
+        if row.result == membership then visible = row; break end
     end
-    assert(visible and (visible.verdict == "Upgrade" or visible.verdict == "Possible upgrade"),
-        "visible advice lost the warranted direction")
+    assert(visible and visible.verdict == "Best owned", "visible advice lost the owned winner")
     if case.qualification then
         assert(membership.status == "best_owned" and action == membership.equippedComparison and not membership.equipNow)
-        assert(visible.verdict == "Possible upgrade" and action.attackUncertainty == case.qualification)
+        assert(visible.uncertain and action.attackUncertainty == case.qualification)
     end
     local lines = addon.Widgets:SwapExplanationLines(held, nil, true)
     assert(table.concat(lines, "\n"):find(case.baseline[2], 1, true), "Alt lost the worn item")

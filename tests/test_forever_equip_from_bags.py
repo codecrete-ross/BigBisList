@@ -125,6 +125,12 @@ contains(action.detail, "+1.0 points together")
 contains(action.detail, "Main Hand"); contains(action.detail, "Worn off hand")
 local why = table.concat(exact.equipExplanation, "\n")
 contains(why, "Great sword"); contains(why, "Stamina"); contains(why, "Worn off hand")
+local widgets = addon.Widgets
+local gearView = widgets:EquippedAdvice({gearAction = exact.bagEquipSwap}, {}, detected, addon:GetTooltipPlayerContext())
+local _, _, gearPurpose = widgets:PurposeRows(gearView.swap, gearView)
+local gearDetails = table.concat(widgets:PurposeExplanationLines(gearPurpose), "\n")
+contains(gearDetails, "vs Equipped\nGreat sword\n+1 points")
+contains(gearDetails, "With Worn off hand")
 ui:RenderListModel(first)
 local button
 for _, candidate in ipairs(ui.activeRenderFrames) do

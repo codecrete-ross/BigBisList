@@ -1923,7 +1923,7 @@ assert(ui:GetPerformanceStats().detailsBuilds == builds and visibleDetails() == 
 ui:SetInspectorVisible(false); H.settle()
 hands:Click(); gear.summary.detailsButton:Click()
 has(visibleDetails(),"Bank upgrade\nTemplar Gauntlets of the Defender")
-has(visibleDetails(),"Equipped · Vice Grips of the Defender")
+has(visibleDetails(),"vs Equipped\nVice Grips of the Defender\n+6.1 points")
 has(visibleDetails(),"Threat best owned")
 assert(not hands.label.isTruncated and hands.label.displayedText == "Bank upgrade")
 -- Select another slot while the new bank snapshot is prepared off screen.
@@ -2293,6 +2293,60 @@ assert(bucket.positions["9479"],"lost the survival winner")
 assert(bucket.positions["7719"],"lost the threat winner because its survival gain was smaller")
 assert(not bucket.positions["10763"],"retained a reward dominated for both purposes from the same trip")
 ''')
+
+    def test_pre_raid_shortlist_compares_bonebreaker_with_the_owned_weapon(self):
+        setup = SETUP.replace('local ui = H.load', 'GetBuildInfo = function() return "1.60.1", "71139" end\nlocal ui = H.load')
+        self.lua_run(r'''
+level = 60
+local active = "Protection"
+addon.DetectPlayerSpec = function() return active end
+H.usePaladinReferenceTalents(active)
+addon:RefreshTooltipPlayerContext()
+local equipment = {[16] = 11902, [17] = 1203}
+GetInventoryItemID = function(_, slot) return equipment[slot] end
+GetInventoryItemLink = function(_, slot) return equipment[slot] and "item:" .. equipment[slot] end
+selection.mode, selection.phase, selection.tab = "endgame", "PR", "By Slot"
+ui.currentFilterPayload = {purpose = "damage", race = "Human", faction = "Alliance"}
+ui.currentOwned = {equippedSlots = {MainHand = {item_id = 11902, item_link = "item:11902"},
+    OffHand = {item_id = 1203, item_link = "item:1203"}}, gearCopies = {
+    {item_id = 276403, item_link = "item:276403", sourceId = "0:1", state = "bag"},
+    {item_id = 280056, item_link = "item:280056", sourceId = "0:2", state = "bag"},
+}}
+local guide = rating:GetGuideContext("Paladin", "Retribution", "PR", 60, "Human", "Alliance")
+guide = assert(rating:ForPurpose(guide, "damage"))
+local placement = assert(rating:GetGuideEntry(guide, "Two Hand", "276403"))
+local row = {item_id = 276403, item_link = "item:276403", slot = "Two Hand", slotRank = 1, stat_rank = placement}
+local view = assert(ui:GetLevelingGearView(row, "phase"))
+local widgets, swap = addon.Widgets, view.swap
+local _, _, primary = widgets:PurposeRows(swap, view)
+assert(view.comparisonBasis == "owned" and primary.result == swap and primary.verdict == "Possible downgrade",
+    string.format("%s / %s / %s", tostring(primary.verdict), tostring(swap and swap.delta), tostring(swap and swap.attackUncertainty)))
+assert(swap.ownership == "bag" and swap.replacements[1].name == "Flameslash Crescent")
+local trace = swap.comparisonTrace
+assert(trace.reference == "owned" and trace.context.purpose.id == "damage" and not trace.context.activeBuild)
+assert(math.abs(swap.delta + 106.44384621) < .001, tostring(swap.delta))
+assert(swap.equippedComparison.delta > 0 and #swap.equippedComparison.replacements == 2)
+rating:GetSwapExplanation(swap)
+local evidence = table.concat(widgets:PurposeExplanationLines(primary), "\n")
+assert(evidence:find("vs Best owned\nFlameslash Crescent (bags)\n-106.4 points", 1, true), evidence)
+local mainHand, offHand = rating:GetPublishedFacts("11902"), rating:GetPublishedFacts("1203")
+assert(evidence:find("vs Equipped\n" .. mainHand.name .. "\n" .. offHand.name .. "\n+", 1, true), evidence)
+assert(row.stat_rank == placement and row.slotRank == 1)
+
+active = "Retribution"
+H.usePaladinReferenceTalents(active)
+addon.ForeverScoring:Invalidate()
+addon:RefreshTooltipPlayerContext()
+local activeSwap = assert(ui:GetLevelingGearView(row, "phase").swap)
+assert(activeSwap.basis == "active" and activeSwap.comparisonTrace.context.activeBuild,
+    "The selected purpose skipped the active build")
+assert(activeSwap.replacements[1].name == "Flameslash Crescent")
+
+local pending = {equippedSlots = ui.currentOwned.equippedSlots, equippedOnly = true}
+ui.currentOwned = pending
+local waiting = ui:GetLevelingGearView(row, "phase")
+assert(waiting.swap.status == "loading" and not waiting.swap.delta, "Only equipped facts were available")
+''', setup=setup)
 
     def test_activity_counts_and_sorts_share_recommendations(self):
         self.lua_run(r'''

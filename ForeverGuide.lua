@@ -823,6 +823,13 @@ function rating:SavedInputKey(...)
     return stableValue({...})
 end
 
+-- The rebuilt Guide has identical rank data. Its compiler fingerprint changed
+-- when personal comparison code moved to explicit comparison bases.
+local compatibleCacheGenerations = {
+    ["36f9820796fff7d7ba61fb68a808eb921af5d1dafdd3b46aa60d7025383834ab"] =
+        "ece6b0eae91c98bc21291586dd83084960f88f4968e67f5586321aa1a7362482",
+}
+
 local function generation()
     local scoring = BigBiSListData.character_scoring or {}
     local _, build
@@ -832,7 +839,9 @@ local function generation()
     -- the previous character's validated SavedVariables generation.
     if UnitGUID and (not addon.IsReadableValue(guid) or type(guid) ~= "string" or guid == "") then return end
     if GetBuildInfo and (not addon.IsReadableValue(build) or not tonumber(build)) then return end
-    return rating:SavedInputKey(source.guide_signature, bundle and bundle.generation, scoring.version, scoring.build,
+    local compilerGeneration = bundle and bundle.generation
+    return rating:SavedInputKey(source.guide_signature, compatibleCacheGenerations[compilerGeneration] or compilerGeneration,
+        scoring.version, scoring.build,
         addon.ForeverScoring.adviceModelRevision,
         addon.IsReadableValue(build) and build or false, addon.IsReadableValue(guid) and guid or false)
 end
@@ -1681,13 +1690,15 @@ function rating:QueuePreparedPage(owned, key, value, inputs, current)
 end
 
 -- Settled display records use the same bounded graph format as personal comparisons.
+rating.adviceFormatVersion = 3
+
 function rating:AdviceScope(owned, player)
     if not (owned and player and source and source.guide_signature) or owned.equippedOnly or owned.inventoryIncomplete
         or owned.bagsIncomplete then return end
     local inventory = self:ResolveOwnedInventory(owned)
     if not inventory or next(inventory.pending or {}) or next(inventory.unresolvedCopies or {}) then return end
     if not inventory.adviceSignature then inventory.adviceSignature = self:SavedInputKey(inventory.nativeInputs or {}) end
-    return "advice/" .. self:SavedInputKey(2, inventory.adviceSignature, self:SavedGearKey(owned), player.class, player.level,
+    return "advice/" .. self:SavedInputKey(self.adviceFormatVersion, inventory.adviceSignature, self:SavedGearKey(owned), player.class, player.level,
         player.specs, player.phase, addon:GetPlayerRaceName(), addon:GetPlayerFactionName(),
         addon:GetAvailabilityPhaseIndex(player.phase), addon.ForeverScoring.talentSignature,
         addon.UI:GetDefenseSignature(), addon:GetAccountDB().profile.tooltips, GetLocale and GetLocale())

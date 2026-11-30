@@ -1908,20 +1908,42 @@ local function effectChanges(before, after, beforeApplied, afterApplied)
     return changes, unknown, oldWithout, newWithout
 end
 
--- Keep explanations on the exact verdict, including best-owned partners and
--- a selected physical slot. A ready-only read is safe while painting rows.
-local function explainedSwap(swap)
-    local result = swap and (swap.forecast or swap)
-    if result and result.status == "best_owned" then return result.equipSwap or result.equippedComparison end
-    return result
+local function sameLoadout(first, second)
+    if not first or not second then return false end
+    for slot, piece in pairs(first) do
+        local other = second[slot]
+        if piece ~= other and (not other or piece.facts ~= other.facts or piece.item_link ~= other.item_link) then return false end
+    end
+    for slot in pairs(second) do if not first[slot] then return false end end
+    return true
 end
 
+function rating:GetSecondaryEquippedComparison(result)
+    local equipped = result and (result.equipSwap or result.equippedComparison)
+    if not equipped or not finite(equipped.delta) or equipped.delta == 0 then return end
+    local ownedTrace, wornTrace = result.comparisonTrace, equipped.comparisonTrace
+    if ownedTrace and wornTrace and ownedTrace.context == wornTrace.context and finite(result.delta)
+        and math.abs(result.delta - equipped.delta) < 0.000001
+        and sameLoadout(ownedTrace.before, wornTrace.before) and sameLoadout(ownedTrace.after, wornTrace.after) then return end
+    return equipped
+end
+
+local function explainedResult(swap)
+    local result = swap and (swap.forecast or swap)
+    if result and result.status ~= "best_owned" and result.status ~= "equipped" then return result end
+end
+
+-- Prepare both comparisons for Alt. A ready-only read returns evidence for
+-- the requested verdict so the renderer can label each comparison correctly.
 function rating:GetSwapExplanation(swap, readyOnly)
     local evaluated = swap and (swap.forecast or swap)
-    if evaluated and evaluated.purposes and not readyOnly then
-        for _, purpose in ipairs(evaluated.purposes) do self:GetSwapExplanation(purpose.result) end
+    if evaluated and not readyOnly then
+        for _, purpose in ipairs(evaluated.purposes or {}) do self:GetSwapExplanation(purpose.result) end
+        if evaluated.threatAdvice then self:GetSwapExplanation(evaluated.threatAdvice) end
+        local equipped = self:GetSecondaryEquippedComparison(evaluated)
+        if equipped then self:GetSwapExplanation(equipped) end
     end
-    local result = explainedSwap(swap)
+    local result = explainedResult(swap)
     local trace = result and result.comparisonTrace
     if not trace or not finite(result.delta) then return end
     if trace.explanation ~= nil or readyOnly then return trace.explanation or nil end
@@ -1974,12 +1996,14 @@ end
 
 function rating:SwapExplanationPending(swap, effects)
     local evaluated = swap and (swap.forecast or swap)
-    if evaluated and evaluated.purposes then
-        for _, purpose in ipairs(evaluated.purposes) do
+    if evaluated then
+        for _, purpose in ipairs(evaluated.purposes or {}) do
             if self:SwapExplanationPending(purpose.result, effects) then return true end
         end
+        if self:SwapExplanationPending(evaluated.threatAdvice, effects) then return true end
+        if self:SwapExplanationPending(self:GetSecondaryEquippedComparison(evaluated), false) then return true end
     end
-    local result = explainedSwap(swap)
+    local result = explainedResult(swap)
     local trace = result and result.comparisonTrace
     if not trace or not finite(result.delta) then return end
     return trace.explanation == nil or effects and trace.hasEffects and not trace.effectLines
@@ -2000,7 +2024,7 @@ function rating:QueueSwapExplanation(swap, priority, isCurrent, onReady, effects
 end
 
 function rating:WithCharacterBuild(context, live)
-    if context.activeBuild or context.purpose then return context end
+    if context.activeBuild or context.purpose then return context, context.missingBuild end
     local scorer = addon.ForeverScoring
     if not (scorer and scorer.ReferenceItem and (context.leveling or context.phase == "PR")) then return context end
     local active, missing = scorer:GetContext(context.class, context.spec, context.leveling and "leveling" or "pre_raid",
@@ -2049,7 +2073,7 @@ function rating:EffectComparisonLines(result, readyOnly)
         end
         return lines
     end
-    result = explainedSwap(result)
+    result = explainedResult(result)
     local trace = result and result.comparisonTrace
     if not trace or not trace.hasEffects then return end
     if trace.effectLines then return trace.effectLines end
@@ -3955,31 +3979,40 @@ function rating:GetEndgamePurpose(class, spec, requested)
     return id, endgamePurposes[id]
 end
 
-function rating:ForPurpose(context, requested)
+function rating:ForPurpose(context, requested, live)
     if not context or context.phase ~= "PR" then return context end
     local id, label = self:GetEndgamePurpose(context.class, context.spec, requested)
     context = context.endgameBase or context
+    local missing
+    if live ~= nil then context, missing = self:WithCharacterBuild(context, live) end
     for _, derived in ipairs(self:GetPurposeContexts(context)) do
         if derived.purpose.id == id then
-            if not derived.endgameContext then
+            local key = missing and "qualifiedEndgameContext" or "endgameContext"
+            local selected = derived[key]
+            if not selected or selected.missingBuild ~= missing then
                 -- Badge and tooltip projections retain their original presentation
                 -- and combined reference pages. The list owns its selected page.
-                local selected = copy(derived)
+                selected = copy(derived)
                 selected.purpose = copy(derived.purpose)
                 selected.purpose.label = label
                 selected.endgameBase = context
+                selected.missingBuild = missing
                 selected.packedGuide, selected.coreGuide, selected.guideChoices = nil, nil, nil
                 selected.referenceScores, selected.pools = nil, {}
-                derived.endgameContext = selected
+                derived[key] = selected
             end
-            return derived.endgameContext
+            return selected
         end
     end
 end
 
 local function ownedSwap(context, group, candidate, quantity, held, badgeOnly)
     local contexts = rating:GetPurposeContexts(context)
-    if #contexts == 0 or context.purpose then return singlePurposeSwap(context, group, candidate, quantity, held, badgeOnly) end
+    if #contexts == 0 or context.purpose then
+        local result = singlePurposeSwap(context, group, candidate, quantity, held, badgeOnly)
+        if result then result.purpose = context.purpose end
+        return result
+    end
     return evaluatePurposes(contexts, function(purposeContext)
         local swap = singlePurposeSwap(purposeContext, group, candidate, quantity, held, badgeOnly)
         local names, state = {}, ownedLoadout(purposeContext, group)
@@ -4386,10 +4419,10 @@ function rating:GetAdvisoryComparisons(context, candidate, scope)
         end
         result = result or {status = "blocked"}
         applyMissingBuild(result, contexts.missing)
-        advisory[#advisory + 1] = {id = id, label = label, result = result}
+        advisory[#advisory + 1] = {id = id, label = label, result = result, comparisonBasis = worn and "equipped" or "owned"}
     end
     compare(contexts.solo, "solo", SOLO.label, scope.worn)
-    compare(contexts.pr, "pre_raid", PRE_RAID_ESTIMATE)
+    compare(contexts.pr, "pre_raid", PRE_RAID_ESTIMATE, scope.worn)
     if key and not next(context.pending or {}) then
         for _, row in ipairs(advisory) do
             if row.result.status == "loading" or row.result.status == "unavailable"
@@ -4886,7 +4919,7 @@ local function gearVerdict(self, input, view)
     local forecast = swap.forecast
     local result = forecast or swap
     local ownership = input.ownership or swap.ownership
-    local ownedBaseline = input.ownedBaseline or forecast
+    local ownedBaseline = input.comparisonBasis == "owned"
     local names = itemNames(result.replacements)
     local slot = (result.slot or (result.definition and result.definition.label) or "gear"):lower()
     local delta = result.delta
@@ -4973,7 +5006,7 @@ end
 function rating:LevelingPresentation(input)
     local item, placement, swap, playerLevel = input.item, input.placement, input.swap, input.playerLevel
     local record = input.record
-    local view = { sourceUnknown = placement and placement.source_unknown }
+    local view = {sourceUnknown = placement and placement.source_unknown, comparisonBasis = input.comparisonBasis}
     if placement and placement.phase == "LEVELING" then
         view.rank, view.grade = levelingRankText(placement)
     end

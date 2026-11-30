@@ -567,7 +567,7 @@ ui:GetOwnedSnapshot()
 local tip = GameTooltip
 if buildMode == "unreadable" then
     showNative(tip, templar.variant_link, "GetBagItem", {0,1}); H.settle()
-    includes(tip, "Survivability possible upgrade")
+    includes(tip, "Survivability best owned")
     includes(tip, "Talents unavailable")
     excludes(tip, "Equip now"); oneSection(tip)
     return
@@ -576,11 +576,11 @@ local function check(armor)
     H.modifiers.alt = false
     showNative(tip, templar.variant_link, "GetBagItem", {0,1}); H.settle()
     oneSection(tip)
-    local survivalVerdict = armor == "+10 Armor" and "Survivability upgrade" or "Survivability possible upgrade"
+    local survivalVerdict = "Survivability best owned"
     includes(tip, "Protection\n  " .. survivalVerdict); includes(tip, "Threat possible downgrade")
     excludes(tip, "Vice Grips of the Defender")
     includes(tip, "Retribution\n  Damage possible downgrade")
-    includes(tip, "Holy\n  Sustain upgrade")
+    includes(tip, "Holy\n  Sustain possible downgrade")
     excludes(tip, "points")
     local _, count = text(tip):gsub("\nProtection\n", ""); assert(count == 1, text(tip))
     assert(text(tip):find("Protection",1,true) < text(tip):find("Retribution",1,true))
@@ -588,7 +588,7 @@ local function check(armor)
     addon.tooltipModifierFrame:GetScript("OnEvent")(addon.tooltipModifierFrame, "MODIFIER_STATE_CHANGED", "LALT", 1)
     H.settle(); oneSection(tip)
     includes(tip, survivalVerdict .. "\n    vs Equipped\n    Vice Grips of the Defender\n    " .. (armor == "+10 Armor" and "+6.1" or "+5.1") .. " points")
-    includes(tip, "Threat possible downgrade\n    vs Equipped\n    Vice Grips of the Defender")
+    includes(tip, "Threat possible downgrade\n    vs Best owned\n    Vice Grips of Strength (bags)")
     includes(tip, "+2 Stamina")
     includes(tip, "-14 Attack Power")
     includes(tip, armor)
@@ -666,7 +666,7 @@ local swap, evidence = view(guardian, revenant)
 changes(evidence, 1)
 assert(math.abs(swap.delta - 8.8) < .001 and evidence.points.block_percent == 0)
 assert(swap.purpose.id == "threat" and swap.purposes[1].delta < 0)
-includes(GameTooltip, "Survivability possible downgrade"); includes(GameTooltip, "Threat upgrade")
+includes(GameTooltip, "Survivability possible downgrade"); includes(GameTooltip, "Threat best owned")
 H.modifiers.alt = true
 local modifier = addon.tooltipModifierFrame
 modifier:GetScript("OnEvent")(modifier, "MODIFIER_STATE_CHANGED", "LALT", 1)
@@ -681,7 +681,7 @@ end
 local reverse, reverseEvidence = view(revenant, guardian)
 changes(reverseEvidence, -1)
 for i, purpose in ipairs(swap.purposes) do assert(math.abs(reverse.purposes[i].delta + purpose.delta) < .001) end
-includes(GameTooltip, "Survivability possible upgrade"); includes(GameTooltip, "Threat downgrade")
+includes(GameTooltip, "Survivability best owned"); includes(GameTooltip, "Threat downgrade")
 local aegis, aegisEvidence = view(guardian, revenant, 1203)
 changes(aegisEvidence, 1)
 local survival = assert(rating:GetSwapExplanation(aegis.purposes[1].result))
@@ -775,7 +775,7 @@ assert(target.kind == "unavailable" and target.detail == "Need Armor for Legplat
 showNative(GameTooltip, templar.variant_link, "GetBagItem", {0, 2})
 if not addon:GetAccountDB().profile.tooltips.compact then H.settle() end
 H.settle()
-includes(GameTooltip, "Protection\n  Survivability upgrade")
+includes(GameTooltip, "Protection\n  Survivability best owned")
 excludes(GameTooltip, "Need Armor")
 readable = true
 for _, amount in ipairs({522, 682, false}) do
@@ -786,7 +786,7 @@ for _, amount in ipairs({522, 682, false}) do
     showNative(GameTooltip, revenant.variant_link, "GetBagItem", {0, 1})
     if not addon:GetAccountDB().profile.tooltips.compact then H.settle() end
     H.settle()
-    includes(GameTooltip, "Survivability possible downgrade"); includes(GameTooltip, "Threat upgrade")
+    includes(GameTooltip, "Survivability possible downgrade"); includes(GameTooltip, "Threat best owned")
     excludes(GameTooltip, "Need Armor")
 end
 ''', full_catalog=True)
@@ -806,7 +806,7 @@ addon:RefreshTooltipPlayerContext()
 showNative(GameTooltip, "item:" .. bag, "GetBagItem", {0, 1})
 if not addon:GetAccountDB().profile.tooltips.compact then H.settle() end
 H.settle()
-includes(GameTooltip, "Damage upgrade")
+includes(GameTooltip, "Damage best owned")
 excludes(GameTooltip, "Equipped legs")
 H.modifiers.alt = true; showNative(GameTooltip, "item:" .. bag, "GetBagItem", {0, 1}); H.settle()
 includes(GameTooltip, "Equipped legs\n    +4 points")
@@ -856,7 +856,7 @@ visit(900064); showNative(tip, "item:900060"); H.settle()
 includes(tip, "Protection\n  Damage downgrade")
 H.equipped[17] = nil
 visit(900060); showNative(tip, "item:900060"); H.settle()
-includes(tip, "Protection\n  Damage upgrade")
+includes(tip, "Protection\n  Damage best owned")
 excludes(tip, "Empty slot")
 excludes(tip, "better gear in your bank")
 ''')
@@ -879,7 +879,7 @@ addon:GetAccountDB().profile.tooltips.compact = true
 addon:RefreshTooltipPlayerContext()
 showNative(GameTooltip, "item:900071", "GetBagItem", {0,1}); H.settle()
 includes(GameTooltip, "Protection\n  Damage downgrade")
-includes(GameTooltip, "Retribution\n  Damage possible upgrade")
+includes(GameTooltip, "Retribution\n  Damage best owned")
 excludes(GameTooltip, "Worn gloves")
 excludes(GameTooltip, "Equip now")
 showNative(GameTooltip, "item:900072", "GetMerchantItem", {1}); H.settle()
@@ -1057,7 +1057,7 @@ GetContainerItemLink = function() return bagLink end
 ui:Invalidate("ownership", "sword-looted"); ui:Refresh(); H.settle()
 showNative(tip, bagLink, "GetBagItem", {0, 1})
 if not addon:GetAccountDB().profile.tooltips.compact then H.settle() end
-includes(tip, "Damage upgrade")
+includes(tip, "Damage best owned")
 includes(tip, "Worn sword\n    +95 points")
 excludes(tip, "points vs")
 local inBags = assert(ui:GetLevelingGearView(sword, "leveling"))
@@ -1459,6 +1459,36 @@ local existing = rating:CompareTooltipItem(context, item, false, nil, false)
 assert(existing.delta == 0 and existing.status == "best_owned", "The link refers to the ring already in the bag")
 local extra = rating:CompareTooltipItem(context, item, false, nil, true)
 assert(extra.delta == 1, "An auction listing can provide a second ring")
+for _, offer in ipairs({{"GetLootItem", {1}}, {"GetMerchantItem", {1}}, {"GetAuctionItem", {1}},
+    {"GetQuestItem", {"reward", 1}}, {"GetQuestLogItem", {"reward", 1}}}) do
+    showNative(GameTooltip, "item:900003", offer[1], offer[2]); H.settle()
+    includes(GameTooltip, "vs Best owned\n    Stronger ring\n    +1 points")
+end
+GetLootSlotInfo = function() return 0, "Bank ring", 2 end
+C_MerchantFrame = {GetItemInfo = function() return {stackCount = 2} end}
+GetQuestItemInfo = function() return "Bank ring", 0, 2 end
+GetQuestLogRewardInfo = GetQuestItemInfo
+owner.rowData = {itemLink = "item:900004", quantity = 2}
+for _, offer in ipairs({{"GetLootItem", {1}}, {"GetMerchantItem", {1}}, {"GetAuctionItem", {1}},
+    {"GetQuestItem", {"reward", 1}}, {"GetQuestLogItem", {"reward", 1}}}) do
+    showNative(GameTooltip, "item:900004", offer[1], offer[2]); H.settle()
+    includes(GameTooltip, "+11 points")
+end
+owner.rowData = nil
+
+local bank = addon:GetCharacterDB().bankCache
+bank.scanned, bank.links, bank.locations = true, {"item:900004"}, {"20:1"}
+local bagId, bagLinks = C_Container.GetContainerItemID, C_Container.GetContainerItemLink
+C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 2 or 0 end
+C_Container.GetContainerItemID = function(bag, slot) return slot == 2 and 900006 or bagId(bag, slot) end
+C_Container.GetContainerItemLink = function(bag, slot) return slot == 2 and "item:900006" or bagLinks(bag, slot) end
+ui:Invalidate("ownership", "stronger rings")
+for _, source in ipairs({{"GetBagItem", {0, 1}}, {"GetHyperlink", {bagLink}}, {"GetLootItem", {1}}}) do
+    showNative(GameTooltip, bagLink, source[1], source[2]); H.settle()
+    includes(GameTooltip, "Damage downgrade\n    vs Best owned\n    Unique ring (bags)\n    -2 points")
+    if source[1] == "GetLootItem" then excludes(GameTooltip, "vs Equipped")
+    else includes(GameTooltip, "vs Equipped\n    Blood Ritual Ring\n    +5 points") end
+end
 ''')
 
     def test_tooltip_ranges_reuse_the_guide_summary_and_find_the_first_stronger_item(self):
@@ -1545,7 +1575,7 @@ includes(tip, "Stronger ring\n    -2 points")
 showNative(tip, "item:900003")
 if not addon:GetAccountDB().profile.tooltips.compact then H.settle() end
 includes(tip, "In bags")
-includes(tip, "Damage upgrade")
+includes(tip, "Damage best owned")
 excludes(tip, "In your best gear")
 excludes(tip, ", Best owned")
 excludes(tip, "Hold Alt")
@@ -1553,6 +1583,7 @@ excludes(tip, "includes bank gear")
 assert(not ui:ScanBankItems() and bankReads == 0)
 
 fire(frame, "BANKFRAME_OPENED"); H.settle()
+includes(tip, "Damage downgrade\n    vs Best owned\n    Bank ring (bank)\n    -5 points")
 includes(tip, "Blood Ritual Ring\n    +5 points")
 includes(tip, "Includes bank gear")
 assert(tip.lines[2] == "Native enchant" and tip.lines[3] == "Native source")

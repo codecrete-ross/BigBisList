@@ -3408,7 +3408,8 @@ function UI:PreparedViewKey(kind, selection, phase, level, filters, owned, scope
         scorer and scorer:GetPlayerTalentSignature(), player and player.spec, player and player.level,
         access.playerRace, access.playerSide, access.professions, BigBiSList:GetGuideMarket(access.playerSide),
         char.ignoredItems, char.wishlist,
-        char.leveling and char.leveling.manualLevel, rating:SavedGearKey(owned), items)
+        char.leveling and char.leveling.manualLevel, rating:SavedGearKey(owned), items,
+        kind == "wishlist" and rating.adviceFormatVersion or nil)
 end
 
 function UI:RequestViewQuery(key, build)
@@ -5723,11 +5724,13 @@ function UI:GetLevelingGearView(data, mode, nativeRequirement, referenceOnly, in
     end
     local player = BigBiSList:GetTooltipPlayerContext()
     local ownership = self:GetRowOwnershipState(data)
+    local basis = comparison and "selected" or data.bagEquipSwap and "equipped" or "owned"
     local swap
     if comparison then
         swap = data.stat_swap
         local reference = comparison.reference
-        if reference and (data.is_reference or (data.context and data.context.slotKey == reference.slotKey)) then
+        local pinned = reference and not comparison.selectedBaseline and data.context and data.context.slotKey == reference.slotKey
+        if reference and (data.is_reference or pinned) then
             swap = {status = "equipped", definition = reference.slot and {label = reference.slot}}
         end
     elseif data.bagEquipSwap then
@@ -5738,12 +5741,16 @@ function UI:GetLevelingGearView(data, mode, nativeRequirement, referenceOnly, in
         swap = data.gearSwap
     elseif data.slotRank and not referenceOnly and player and player.class == context.class then
         local owned = workspace and workspace.owned or self.currentOwned
-        local selected = service:ForPurpose(service:GetContext(context.class, context.spec, "PR", 60, owned), filters.purpose)
+        local live = player.level == 60
+        local selected = service:ForPurpose(service:GetContext(context.class, context.spec, "PR", 60, owned), filters.purpose, live)
         if selected then
             self.shortlistComparisons = self.shortlistComparisons or setmetatable({}, {__mode = "k"})
             local cached = self.shortlistComparisons[data]
-            if not cached or cached.context ~= selected or cached.link ~= data.item_link then
-                cached = {context = selected, link = data.item_link, swap = service:GetGuideSwap(selected, item, nil, slot, data.item_link)}
+            if not cached or cached.context ~= selected or cached.item ~= item or cached.link ~= data.item_link then
+                local candidate = {facts = item, key = item.key, item_link = data.item_link, entry = {item_id = item.id}}
+                cached = {context = selected, item = item, link = data.item_link,
+                    swap = service:CompareTooltipItem(selected, candidate, false, nil, false,
+                        {live = live, lookahead = true, skipPlacement = true})}
                 self.shortlistComparisons[data] = cached
             end
             swap = cached.swap
@@ -5759,7 +5766,7 @@ function UI:GetLevelingGearView(data, mode, nativeRequirement, referenceOnly, in
     local sourceLevel, sourceType = BigBiSList:GetLevelingSourceGate(data.acquisition_display)
     local playerLevel = player and player.level or BigBiSList:GetDetectedPlayerLevel()
     local view = service:LevelingPresentation({ item = item, placement = placement, record = record, swap = swap,
-        ownership = swap and swap.ownership or ownership, ownedBaseline = not comparison, guideForecast = target ~= nil,
+        ownership = swap and swap.ownership or ownership, comparisonBasis = basis, guideForecast = target ~= nil,
         proficiencyLevel = target and target.proficiencyLevel, playerLevel = playerLevel, viewedLevel = level,
         activeSpec = player and player.spec == context.spec,
         explicitPreview = playerLevel and playerLevel ~= level,
@@ -5805,7 +5812,8 @@ local function appendPurposeLines(tooltip, lines)
 end
 
 function UI:QueueGearAdvisory(data, mode, swap, expanded, isCurrent, onReady, tooltipView, background, preparedKey)
-    if data and (data.slotRank or mode == "comparison" and self.slotComparison and self.slotComparison.compact) then return end
+    if data and (data.slotRank or data.bagEquipSwap or mode == "gear" and data.gearAction == swap
+        or mode == "comparison" and self.slotComparison and self.slotComparison.compact) then return end
     local rating = BigBiSList.ForeverGearRating
     local compared = swap and (swap.forecast or swap)
     local trace = compared and compared.comparisonTrace
@@ -5876,16 +5884,15 @@ function UI:QueueGearAdvisory(data, mode, swap, expanded, isCurrent, onReady, to
             if context and rating:CanCompareAdvisory(context) then
                 local piece = compared.definition and trace.after and trace.after[compared.definition.key]
                 local facts = piece and piece.facts
-                local action = mode == "gear" and data.gearAction == swap and piece
-                local item = facts and (action or facts.id == data.item_id) and facts or data.stat_rank and data.stat_rank.item
-                local link = action and piece.item_link or data.item_link
+                local item = facts and facts.id == data.item_id and facts or data.stat_rank and data.stat_rank.item
+                local link = data.item_link
                     or item and (item.variant_link or not item.roll_group and "item:" .. item.id)
                 local candidate = item and link and {facts = item, item_link = link, key = item.key, entry = {item_id = item.id}}
-                local held = action or mode == "gear" and context.equipmentFacts[data.slotKey]
+                local held = mode == "gear" and context.equipmentFacts[data.slotKey]
                 if held and not rating:SameExactItemLink(item and item.id, link, held.item_link) then held = nil end
                 local worn = mode == "comparison" and trace.reference == "equipped"
                 advisory = rating:GetAdvisoryComparisons(context, candidate, {
-                    live = true, ownedCopy = held, extraCopy = not action and not compared.ownership,
+                    live = true, ownedCopy = held, extraCopy = not compared.ownership,
                     worn = worn, wornGear = worn and trace.before, slot = compared.slot,
                     physical = worn and compared.definition and compared.definition.key,
                 })
@@ -5899,8 +5906,8 @@ function UI:QueueGearAdvisory(data, mode, swap, expanded, isCurrent, onReady, to
             rating:GetSwapExplanation(swap)
             local widgets = BigBiSList.Widgets
             local normal, details = widgets:TooltipPresentation(), widgets:TooltipPresentation()
-            widgets:AddPurposeRows(normal, swap, tooltipView, false, mode == "comparison", advisory)
-            widgets:AddPurposeRows(details, swap, tooltipView, true, mode == "comparison", advisory)
+            widgets:AddPurposeRows(normal, swap, tooltipView, false, advisory)
+            widgets:AddPurposeRows(details, swap, tooltipView, true, advisory)
             result.display = {normal = normal.lines, expanded = details.lines}
             if not next(trace.context.pending or {}) then
                 rating:SaveAdvice(owned, scope, key, result.display, inputs, current, checkpoint)
@@ -5977,7 +5984,7 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, backg
             widgets:RefreshTooltipSection(nativeTooltip, true)
         end, view)
         if display then appendPurposeLines(tooltip, expanded and display.expanded or display.normal)
-        else widgets:AddPurposeRows(tooltip, view.swap, view, expanded, mode == "comparison", advisory) end
+        else widgets:AddPurposeRows(tooltip, view.swap, view, expanded, advisory) end
     end
     if expanded then
         if rating:SwapExplanationPending(view.swap) then
@@ -6009,9 +6016,8 @@ end
 
 function UI:GearRowText(view, data, width)
     local widgets = BigBiSList.Widgets
-    local swap = view.swap and (view.swap.forecast or view.swap)
-    if not swap then return view.today end
-    local _, _, primary = widgets:PurposeRows(swap, view)
+    if not view.swap then return view.today end
+    local _, _, primary = widgets:PurposeRows(view.swap, view)
     return widgets:FitGearVerdict(primary, width)
 end
 
@@ -7367,7 +7373,7 @@ function UI:GetWithinReach(rows, target, purpose)
     if not rating or not owned or not self.GetAcquisitionQuestProgress
         or not player or player.class ~= selection.class or player.level ~= level then return nil end
     local context = rating:GetContext(selection.class, selection.spec, level == 60 and "PR" or "LEVELING", level, owned)
-    if purpose and level == 60 then context = rating:ForPurpose(context, purpose) end
+    if purpose and level == 60 then context = rating:ForPurpose(context, purpose, true) end
     if not context then return nil end
     local bags, groups, seen, questChoices = {}, { {}, {}, {} }, {}, {}
     local checkpoint = rating:GetWorkCheckpoint()
@@ -7406,7 +7412,7 @@ function UI:GetWithinReach(rows, target, purpose)
                     end
                     exact.equipReason = table.concat(parts, " · ")
                     rating:GetSwapExplanation(swap)
-                    exact.equipExplanation = BigBiSList.Widgets:SwapExplanationLines(swap, false, true)
+                    exact.equipExplanation = BigBiSList.Widgets:SwapExplanationLines(swap, "equipped", true)
                     if combined then
                         for _, incoming in ipairs(swap.incoming) do
                             local label = incoming.slot
@@ -10367,7 +10373,8 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     local contextPhase = self.slotComparison and detailContext.phase or self:GetEffectivePhaseKey()
     local selectedReference = detailMode == "comparison" and self.slotComparison and self.slotComparison.reference
     local rating, widgets = BigBiSList.ForeverGearRating, BigBiSList.Widgets
-    local whySwap = gearSlot and detailData.gearSwap or swap
+    local heldSwap = gearSlot and detailData.gearSwap
+    local whySwap = heldSwap or swap
     local function matchesSelection()
         local reference = detailMode == "comparison" and self.slotComparison and self.slotComparison.reference
         return self.selectedItemData == detailData and self.selectedItemId == itemId and self.selectedItemMode == detailMode
@@ -10547,7 +10554,7 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
             local service = BigBiSList.ForeverGearRating
             local lines = {}
             if calculationOpen then
-                local breakdown = widgets:SwapExplanationLines(swap, selectedReference, true)
+                local breakdown = widgets:SwapExplanationLines(swap, gearView and gearView.comparisonBasis, true)
                 lines = breakdown or (gearView and service:LevelingPresentationLines(gearView, true)) or {}
                 for _, line in ipairs(service:EffectComparisonLines(swap, true) or {}) do appendText(lines, line) end
                 local exact = service:DescriptionLines(placement)
@@ -10576,14 +10583,10 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     end
     if gearView then
         local why = {}
-        local purposes, qualification = widgets:PurposeRows(whySwap, gearView, advisory, true)
+        local purposes, qualification = widgets:PurposeRows(whySwap, heldSwap and {comparisonBasis = "owned"} or gearView, advisory, true)
         for _, purpose in ipairs(purposes) do
             why[#why + 1] = purpose.purpose .. " " .. purpose.verdict:lower()
-            local chosen = purpose.result
-            if chosen.delta ~= nil then
-                local selected = selectedReference and purpose.projection ~= "pre_raid"
-                for _, line in ipairs(widgets:SwapExplanationLines(chosen, selected, true, purpose.baseline) or {}) do appendText(why, line) end
-            end
+            for _, line in ipairs(widgets:PurposeExplanationLines(purpose)) do appendText(why, line) end
             appendText(why, purpose.qualification)
         end
         appendText(why, qualification)
@@ -10600,9 +10603,7 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         if gearSlot and detailData.gearAction and swap then
             appendText(why, gearView.tileAction)
             for _, incoming in ipairs(detailData.gearAction.incoming or {}) do appendText(why, incoming.name) end
-            local names = {}
-            for _, old in ipairs(swap.replacements or {}) do names[#names + 1] = old.name end
-            if #names > 0 then appendText(why, "Equipped · " .. table.concat(names, " + ")) end
+            for _, line in ipairs(widgets:SwapExplanationLines(swap, "equipped", true) or {}) do appendText(why, line) end
         end
         if not gearSlot and not qualification then appendText(why, gearView.comparisonDetail) end
         appendText(why, detailData and detailData.lookupReason)

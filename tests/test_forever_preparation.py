@@ -1172,7 +1172,24 @@ assert(not rating:ReadAdvice(owned,scope,'entry1',current))
 assert(rating:ReadAdvice(owned,scope,'entry9',current).tooltip==payload)
 assert(rating:GetSavedPreparedPage(owned,'workspace').rows[1].name=='row')
 local cache=rating.savedResults
-assert(cache.root.bytes-cache.viewBytes <= 4*1024*1024 and cache.viewBytes <= 12*1024*1024)
+assert(cache.bytes.comparisons <= 4*1024*1024 and cache.bytes.views <= 12*1024*1024)
+''')
+
+    def test_formatted_advice_and_wishlist_keys_advance_independently(self):
+        self.lua_run(r'''
+worn = 7719
+local owned, player = ui:GetOwnedSnapshot(), addon:GetTooltipPlayerContext()
+local filters = {ownedItems = owned}
+local function pageKey(kind) return assert(ui:PreparedViewKey(kind, selection, "LEVELING", level, filters, owned)) end
+local currentVersion = rating.adviceFormatVersion
+rating.adviceFormatVersion = nil
+local priorWishlist, priorRanks = pageKey("wishlist"), pageKey("phase")
+rating.adviceFormatVersion = 2
+local priorAdvice = assert(rating:AdviceScope(owned, player))
+rating.adviceFormatVersion = currentVersion
+local currentAdvice = assert(rating:AdviceScope(owned, player))
+assert(currentAdvice ~= priorAdvice and pageKey("wishlist") ~= priorWishlist)
+assert(pageKey("phase") == priorRanks, "A formatting revision invalidated the shortlist")
 ''')
 
     def test_fresh_process_restores_each_remembered_view(self):

@@ -348,8 +348,8 @@ end
 ''' + BAGANATOR + r'''
 local compared=assert(mark(button,901002))
 local rows=addon.Widgets:PurposeRows(compared.result)
-assert(#rows==2 and rows[1].verdict=="Upgrade" and rows[2].verdict=="Upgrade")
-assert(compared.storageAction==rows[2].result,"Bag badge chose the first purpose instead of the strongest")
+assert(#rows==2 and rows[1].verdict=="Best owned" and rows[2].verdict=="Best owned")
+assert(compared.storageAction==rows[2].result.equipSwap,"Bag badge chose the first purpose instead of the strongest")
 local c=widget.tint.vertexColor
 assert(c[1]==1 and math.abs(c[2]-128/255)<.001 and c[3]==0 and widget.tint.alpha==.35,"The larger Threat upgrade should be orange")
 ''')

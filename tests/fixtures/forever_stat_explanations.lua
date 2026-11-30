@@ -244,9 +244,10 @@ for _, setup in ipairs({"default", "verified"}) do
     for _, line in ipairs(widgets:PurposeRows(held)) do observed[line.id] = line end
     local survival = assert(observed.survival)
     local threat = assert(observed.threat)
-    check(survival.result.delta, 59 * .08 * (setup == "verified" and 1.1 or 1) - 2, "Tidemistress Armor and Stamina")
-    assert(survival.verdict == "Possible upgrade" and threat.verdict == "Possible downgrade")
-    assert(threat.result.delta < 0 and survival.result.replacements[1].facts.id == 12465)
+    local action = assert(rating:GetSecondaryEquippedComparison(survival.result))
+    check(action.delta, 59 * .08 * (setup == "verified" and 1.1 or 1) - 2, "Tidemistress Armor and Stamina")
+    assert(survival.verdict == "Best owned" and survival.uncertain and threat.verdict == "Possible downgrade")
+    assert(threat.result.delta < 0 and action.replacements[1].facts.id == 12465)
 end
 
 class, classToken, spec, race, raceId, faction = "Shaman", "SHAMAN", "Enhancement", "Orc", 2, "Horde"

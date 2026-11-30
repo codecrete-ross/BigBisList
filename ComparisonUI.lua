@@ -786,7 +786,8 @@ function UI:BindComparisonRow(row, entry, pinned)
         widgets:BindTooltip(row, function(_, tooltip)
             tooltip:AddLine(itemName(data), .95, .95, .95)
             tooltip:AddLine(change, .86, .87, .90)
-            for _, line in ipairs(widgets:SwapExplanationLines(swap, state.selectedBaseline ~= nil, true) or {}) do
+            local basis = state.selectedBaseline and "selected" or "equipped"
+            for _, line in ipairs(widgets:SwapExplanationLines(swap, basis, true) or {}) do
                 tooltip:AddLine(line, .78, .80, .84, true)
             end
         end)

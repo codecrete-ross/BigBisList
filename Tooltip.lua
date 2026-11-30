@@ -258,6 +258,40 @@ local EXTRA_COPY_GETTERS = {
 }
 local OWNED_LABELS = { equipped = "Equipped", bag = "In bags", bank = "In bank (last visit)" }
 
+local function offerQuantity(tooltip, getter, args, offer, candidate)
+    local quantity = offer and offer.quantity
+    if quantity or type(args) ~= "table" then return quantity end
+    local first, second = readable(args[1]), readable(args[2])
+    local _, ignored
+    if getter == "GetLootItem" then
+        _, ignored, quantity = call(GetLootSlotInfo, first)
+    elseif getter == "GetLootRollItem" then
+        _, ignored, quantity = call(GetLootRollItemInfo, first)
+    elseif getter == "GetMerchantItem" then
+        local info = readable(call(C_MerchantFrame and C_MerchantFrame.GetItemInfo, first))
+        quantity = type(info) == "table" and info.stackCount or nil
+    elseif getter == "GetQuestItem" then
+        _, ignored, quantity = call(GetQuestItemInfo, first, second)
+    elseif getter == "GetQuestLogItem" then
+        local info = first == "choice" and GetQuestLogChoiceInfo or GetQuestLogRewardInfo
+        _, ignored, quantity = call(info, second)
+    elseif getter == "GetAuctionItem" then
+        local owner = readable(call(tooltip.GetOwner, tooltip))
+        local rating = BigBiSList.ForeverGearRating
+        while owner do
+            local row = readable(owner.rowData)
+            local link = type(row) == "table" and readable(row.itemLink)
+            if type(link) == "string" and rating:SameExactItemLink(candidate.entry.item_id, candidate.item_link, link) then
+                quantity = readable(row.quantity)
+                break
+            end
+            owner = readable(call(owner.GetParent, owner))
+        end
+    end
+    quantity = readable(quantity)
+    if type(quantity) == "number" and quantity >= 1 and quantity % 1 == 0 then return quantity end
+end
+
 function BigBiSList:TooltipHasLevelRequirement(tooltip, level, tooltipData)
     if not level then return false end
     local text = call(string.format, ITEM_MIN_LEVEL or "Requires Level %d", level) or ("Requires Level " .. level)
@@ -305,7 +339,7 @@ local function tooltipLevelingView(addon, tooltip, tooltipData, context, candida
     end
     local view = rating:LevelingPresentation({ item = item, placement = placement, record = record,
         swap = result, playerLevel = context.level, sourceLevel = sourceLevel, sourceType = sourceType,
-        ownedBaseline = true, ownership = offer and (offer.owned and result.ownership or "offered"),
+        comparisonBasis = "owned", ownership = offer and (offer.owned and result.ownership or "offered"),
         activeSpec = spec.role == "active", spec = spec.name, chooseReward = assessment.bestChoice and spec.role == "active"
             and offer and offer.turnIn, nativeRequirement = addon:TooltipHasLevelRequirement(tooltip, item.level, tooltipData) })
     return view, summary, slot
@@ -321,6 +355,9 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
     end
     local getter = info and readable(info.getterName)
     local args = info and readable(info.getterArgs)
+    local extraCopy = EXTRA_COPY_GETTERS[getter]
+    if offer then extraCopy = not offer.owned end
+    local quantity = extraCopy and offerQuantity(tooltip, getter, args, offer, candidate)
     local storageId, equippedKey
     if offer and offer.equippedKey then
         equippedKey = offer.equippedKey
@@ -353,7 +390,7 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
                     break
                 end
             end
-            local held, extraCopy
+            local held
             if not assessment and (#offerAssessments == 0 or offer.kind ~= "quest") then
                 local result
                 if storageId and not snapshot.equippedOnly then
@@ -372,10 +409,8 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
                         result = rating:GetHeldComparison(context, held)
                     else held = nil end
                 end
-                extraCopy = EXTRA_COPY_GETTERS[getter]
-                if offer then extraCopy = not offer.owned end
                 assessment = { result = result or rating:CompareTooltipItem(context, candidate, false, nil, extraCopy,
-                    { live = true, lookahead = true, quantity = offer and offer.quantity }) }
+                    { live = true, lookahead = true, quantity = quantity }) }
             end
             if assessment then
                 local view, summary, slot = tooltipLevelingView(addon, tooltip, tooltipData, context, candidate, assessment, spec, offer)
@@ -389,7 +424,7 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
                 if not row.advisory and not snapshot.equippedOnly and not (offer and offer.kind == "quest")
                     and rating:CanCompareAdvisory(context) then
                     row.projectionScope = { live = true, ownedCopy = held or offer and offer.owned and context.storageCopies[offer.sourceId],
-                        extraCopy = extraCopy or offer and not offer.owned, quantity = offer and offer.quantity }
+                        extraCopy = extraCopy, quantity = quantity }
                 end
                 block.rows[#block.rows + 1] = row
                 block.ownership = block.ownership or assessment.result.ownership
@@ -446,7 +481,7 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
                     if projection.id ~= "pre_raid" then advisory[#advisory + 1] = projection end
                 end
             end
-            widgets:AddPurposeRows(tooltip, row.result, row.view, expanded, nil, advisory)
+            widgets:AddPurposeRows(tooltip, row.result, row.view, expanded, advisory)
             if row.view and row.view.requirement then tooltip:AddLine(row.view.requirement, 0.76, 0.8, 0.86, false) end
             local choice = row.assessment or row
             local offer = statBlock and statBlock.offer

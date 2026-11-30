@@ -59,6 +59,10 @@ function Widgets:GearAdviceColor(tone)
 end
 
 function Widgets:RecommendationColor(view, result, tone)
+    if view and view.comparisonBasis and view.swap and not tone then
+        local _, _, primary = self:PurposeRows(view.swap, view)
+        return self:PurposeColor(primary)
+    end
     tone = tone or view and view.tone
     if tone == "loss" or tone == "uncertain" then return self:GearAdviceColor(tone) end
     local grade = view and view.grade
@@ -81,6 +85,11 @@ function Widgets:ComparisonColor(result, tone)
     return self:GearAdviceColor(tone or "neutral")
 end
 
+local function comparisonBasis(result)
+    local trace = result and result.comparisonTrace
+    return trace and trace.reference or "owned"
+end
+
 -- Presentation consumes decisions, never their English explanations or scores.
 function Widgets:PurposeRows(result, view, advisory, expanded)
     local firstEquip = result and result.forecast
@@ -90,15 +99,12 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
         if priority < qualificationPriority then qualification, qualificationPriority = text, priority end
     end
     local labels = {survival = "Survivability", threat = "Threat", sustained = "Sustain", throughput = "Throughput"}
-    local function add(evaluation, projection)
-        local owned = evaluation.result or result or {}
-        local action = projection ~= "pre_raid" and (owned.equipSwap or owned.equippedComparison)
-        local decision = action or owned
-        local relation = not action and evaluation.relation or decision.status or decision.placement and decision.placement.status
+    local function add(evaluation, projection, basis)
+        local decision = evaluation.result or result or {}
+        local relation = evaluation.relation or decision.status or decision.placement and decision.placement.status
         local pending = relation == "loading" or decision.status == "loading"
         local missing = relation == "unavailable" or decision.status == "unavailable" or decision.blocker
-        local conditional = decision.conditional or not action and evaluation.confidence == "conditional"
-            or decision.defenseWarning or owned.defenseWarning
+        local conditional = decision.conditional or evaluation.confidence == "conditional" or decision.defenseWarning
         local weightTradeoff = decision.attackUncertainty == "Leveling stat weights uncertain"
             or decision.attackUncertainty == "Pre-Raid stat weights uncertain"
         local verdict, tone
@@ -115,8 +121,8 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
             verdict, tone = weightTradeoff and "Possible downgrade" or "Downgrade", weightTradeoff and "uncertain" or "loss"
         elseif decision.delta == 0 then verdict, tone = "Similar", "neutral"
         else verdict, tone = "Stats unavailable", "uncertain" end
-        if decision.defenseWarning or owned.defenseWarning then
-            qualify("Defense below " .. ((decision.defenseWarning or owned.defenseWarning):match("%d+") or "requirement"), 1)
+        if decision.defenseWarning then
+            qualify("Defense below " .. (decision.defenseWarning:match("%d+") or "requirement"), 1)
         elseif decision.blockReversal then qualify("Depends on melee attacks", 3)
         elseif decision.procReversal then qualify("Proc conditions matter", 3)
         elseif decision.weightReversal then qualify("Short fights may differ", 3)
@@ -131,7 +137,8 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
         end
         rows[#rows + 1] = {id = evaluation.id, purpose = labels[evaluation.id] or evaluation.label or "Damage",
             verdict = verdict, tone = tone, uncertain = conditional or pending or missing,
-            result = decision, projection = projection, baseline = not action and evaluation.baseline}
+            result = decision, projection = projection, baseline = evaluation.baseline,
+            comparisonBasis = basis or view and not projection and view.comparisonBasis or comparisonBasis(decision)}
         return rows[#rows]
     end
     if result and result.threatAdvice then
@@ -145,17 +152,33 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
     for _, row in ipairs(rows) do
         if result and result.purpose and row.id == result.purpose.id then primary = row; break end
     end
+    local function addProjection(projection, decision, label, evaluation)
+        local priorQualification, priorPriority = qualification, qualificationPriority
+        qualification, qualificationPriority = nil, math.huge
+        local basis = projection.comparisonBasis
+        if basis == "equipped" and view and view.comparisonBasis == "selected" then basis = "selected" end
+        local row = add({label = label, result = decision, relation = evaluation and evaluation.relation,
+            baseline = evaluation and evaluation.baseline, confidence = evaluation and evaluation.confidence}, projection.id, basis)
+        row.qualification, qualification, qualificationPriority = qualification, priorQualification, priorPriority
+        if not expanded and primary and row.verdict == primary.verdict then rows[#rows] = nil end
+    end
     for _, projection in ipairs(advisory or {}) do
         local projected = projection.result
         local duplicate = projection.id == "pre_raid" and firstEquip and firstEquip.level == 60
-        if (projected.delta ~= nil or projected.threatAdvice) and not duplicate then
-            local priorQualification, priorPriority = qualification, qualificationPriority
-            qualification, qualificationPriority = nil, math.huge
-            local evaluation = projected.threatAdvice and {id = "threat_only",
-                label = projection.label .. " Threat only", result = projected.threatAdvice} or projection
-            local row = add(evaluation, projection.id)
-            row.qualification, qualification, qualificationPriority = qualification, priorQualification, priorPriority
-            if not expanded and primary and row.verdict == primary.verdict then rows[#rows] = nil end
+        if not duplicate then
+            local purposes = projected.purposes
+            if projected.threatAdvice then
+                addProjection(projection, projected.threatAdvice, projection.label .. " Threat only")
+            elseif purposes and #purposes > 0 then
+                for _, evaluation in ipairs(purposes) do
+                    if expanded or projected.purpose and evaluation.id == projected.purpose.id then
+                        local label = expanded and #purposes > 1 and (projection.label .. " " .. evaluation.label) or projection.label
+                        addProjection(projection, evaluation.result, label, evaluation)
+                    end
+                end
+            elseif projected.delta ~= nil then
+                addProjection(projection, projected, projection.label)
+            end
         end
     end
     return rows, qualification, primary
@@ -167,7 +190,6 @@ function Widgets:ColorText(text, r, g, b)
 end
 
 function Widgets:PurposeColor(row)
-    if row.projection then return self:GearAdviceColor("neutral") end
     return self:ComparisonColor(row.result, row.uncertain and "uncertain" or row.tone)
 end
 
@@ -182,7 +204,7 @@ function Widgets:AddTooltipSpec(tooltip, class, spec, label)
     if tooltip.StyleLast then tooltip:StyleLast({kind = "spec", icon = icon}) end
 end
 
-function Widgets:AddPurposeRows(tooltip, result, view, expanded, selected, advisory)
+function Widgets:AddPurposeRows(tooltip, result, view, expanded, advisory)
     local rows, qualification = self:PurposeRows(result, view, advisory, expanded)
     for _, row in ipairs(rows) do
         local r, g, b = self:PurposeColor(row)
@@ -197,8 +219,7 @@ function Widgets:AddPurposeRows(tooltip, result, view, expanded, selected, advis
             if tooltip.StyleLast then tooltip:StyleLast({kind = "detail", indent = 24, group = group}) end
         end
         if expanded then
-            local lines = row.result.delta ~= nil and self:SwapExplanationLines(row.result,
-                selected and row.projection ~= "pre_raid", true, row.baseline, true) or {}
+            local lines = self:PurposeExplanationLines(row, true)
             for index, text in ipairs(lines) do detail(text, lines.wrap and lines.wrap[index] == true) end
             if row.qualification then detail(row.qualification, false) end
         end
@@ -243,7 +264,8 @@ function Widgets:GearAdviceSignature(view, expanded)
         fields[#fields + 1] = qualification or ""
         if expanded then
             for _, row in ipairs(rows) do
-                for _, line in ipairs(self:SwapExplanationLines(row.result, false, true) or {}) do fields[#fields + 1] = line end
+                for _, line in ipairs(self:PurposeExplanationLines(row)) do fields[#fields + 1] = line end
+                fields[#fields + 1] = row.qualification or ""
             end
         end
         return table.concat(fields, "\031")
@@ -776,7 +798,6 @@ local function swapStatName(stat, style)
 end
 
 local function displayEvidence(rating, result)
-    if result.status == "best_owned" then result = result.equipSwap or result.equippedComparison or result end
     local evidence = rating:GetSwapExplanation(result, true)
     local trace = result.comparisonTrace
     if evidence and trace and evidence.armorComplete == nil and (evidence.raw.armor or 0) ~= 0 then
@@ -922,8 +943,7 @@ function Widgets:SwapDecisionSummary(item, swap)
     local result = swap and (swap.forecast or swap)
     if result and result.purposes and #result.purposes > 1 then return end
     if result and result.status == "best_owned" then
-        if result.conditional and not result.equippedComparison then return self:DecisionReason(item, result) end
-        result = result.equipSwap or result.equippedComparison
+        return self:DecisionReason(item, result)
     end
     if not result or result.delta == nil then return end
     if result.conditional and not result.blockReversal then return self:DecisionReason(item, result) end
@@ -989,10 +1009,10 @@ end
 function Widgets:EquippedAdvice(data, view, spec, player)
     local rating, placement = BigBiSList.ForeverGearRating, data.stat_rank
     local swap, action = data.gearSwap, data.gearAction
-    view.swap, view.evidence = swap, nil
-    view.swap = action or swap
+    view.swap, view.evidence = action or swap, nil
+    view.comparisonBasis = action and "equipped" or "owned"
     local today, compact, why = data.disabledReason or (not data.item_id and (data.overlay or "Empty slot"))
-    local purposes, qualification, primary = self:PurposeRows(action or swap)
+    local purposes, qualification, primary = self:PurposeRows(view.swap, view)
     local best, available = {}, false
     for _, purpose in ipairs(purposes) do
         if purpose.verdict == "Best owned" then best[#best + 1] = purpose.purpose:lower() end
@@ -1015,7 +1035,7 @@ function Widgets:EquippedAdvice(data, view, spec, player)
         else compact = "Compare" end
     end
     today, why = compact or today, qualification
-    view.purposeRows = self:PurposeRows(swap or action)
+    view.purposeRows = purposes
     view.tone = primary and (primary.uncertain and "uncertain" or primary.tone)
     view.today, view.action, view.tileAction, view.comparisonDetail = today, today, compact, why
     if swap and placement and player and placement.level and player.level ~= placement.level then
@@ -1104,8 +1124,7 @@ end
 
 function Widgets:SwapAdvice(item, view)
     local swap = view.swap
-    local result = swap and (swap.forecast or swap)
-    local actual = result and (result.equipSwap or result.equippedComparison or result)
+    local actual = swap and (swap.forecast or swap)
     local verdict = view.today or view.strength
     if view.purposeAdvice then return verdict, view.comparisonDetail end
     if not actual or view.utility then return verdict, view.comparisonDetail end
@@ -1116,13 +1135,27 @@ function Widgets:SwapAdvice(item, view)
         if actual.conditional then verdict = "Compare with " .. names
         elseif actual.delta and actual.delta < 0 then verdict = "Keep " .. names
         elseif actual.delta == 0 and actual.status ~= "best_owned" then verdict = "Sidegrade to " .. names
-        elseif result.equipNow then verdict = "Equip now · replaces " .. names
         elseif actual.delta and actual.delta > 0 then verdict = (verdict or "Upgrade") .. " over " .. names end
     end
     return verdict, self:SwapDecisionSummary(item, swap) or view.comparisonDetail
 end
 
-function Widgets:SwapExplanationLines(swap, selected, detail, baseline, rarityColors)
+function Widgets:PurposeExplanationLines(row, rarityColors)
+    if row.result.delta == nil then return {} end
+    local lines = self:SwapExplanationLines(row.result, row.comparisonBasis, true, row.baseline, rarityColors)
+    local incoming, definition = row.result.incoming, row.result.definition
+    if row.comparisonBasis == "equipped" and definition and incoming and #incoming > 1 then
+        for _, piece in ipairs(incoming) do
+            if piece.slot ~= definition.label then
+                lines[#lines + 1] = "With " .. piece.name .. (piece.state == "bank" and " (bank)" or "")
+                lines.wrap[#lines] = true
+            end
+        end
+    end
+    return lines
+end
+
+function Widgets:SwapExplanationLines(swap, basis, detail, baseline, rarityColors)
     local result = swap and (swap.forecast or swap)
     if not result then return end
     local lines = {wrap = {}}
@@ -1132,7 +1165,7 @@ function Widgets:SwapExplanationLines(swap, selected, detail, baseline, rarityCo
         local rendered = color and color .. item.name .. "|r" or item.name
         return rendered .. (item.state == "bank" and " (bank)" or item.state == "bag" and " (bags)" or "")
     end
-    local function add(decision, label, baseline)
+    local function add(decision, reference, label, baseline)
         if decision.status == "best_owned" or decision.status == "equipped" then
             if decision.weaponSetup and #decision.weaponSetup > 0 then
                 lines[#lines + 1] = "Weapon setup"
@@ -1146,7 +1179,7 @@ function Widgets:SwapExplanationLines(swap, selected, detail, baseline, rarityCo
         if label then lines[#lines + 1] = label end
         if decision.delta == nil then lines[#lines + 1] = "Stats unavailable"; return end
         local trace = decision.comparisonTrace
-        lines[#lines + 1] = selected and "vs Selected" or trace and trace.reference == "equipped" and "vs Equipped" or "vs Best owned"
+        lines[#lines + 1] = reference == "selected" and "vs Selected" or reference == "equipped" and "vs Equipped" or "vs Best owned"
         local names = decision.weaponSetup or decision.replacements
         if not names or #names == 0 then names = baseline or {} end
         for _, item in ipairs(names) do
@@ -1186,19 +1219,17 @@ function Widgets:SwapExplanationLines(swap, selected, detail, baseline, rarityCo
             end
         end
     end
+    local function addComparison(decision, label, baseline)
+        local reference = basis == true and "selected" or basis or comparisonBasis(decision)
+        add(decision, reference, label, baseline)
+        local equipped = reference == "owned" and BigBiSList.ForeverGearRating:GetSecondaryEquippedComparison(decision)
+        if equipped then add(equipped, "equipped") end
+    end
     if result.purposes and #result.purposes > 0 then
         for _, purpose in ipairs(result.purposes) do
-            add(purpose.result, purpose.label, purpose.baseline)
-            local equipped = purpose.result.equipSwap or purpose.result.equippedComparison
-            if equipped and (equipped.delta or 0) ~= 0 then
-                add(equipped, purpose.label)
-            end
+            addComparison(purpose.result, purpose.label, purpose.baseline)
         end
-    else
-        add(result, nil, baseline)
-        local equipped = result.equipSwap or result.equippedComparison
-        if equipped and (equipped.delta or 0) ~= 0 then add(equipped, "Equipped change") end
-    end
+    else addComparison(result, nil, baseline) end
     return lines
 end
 
