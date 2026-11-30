@@ -194,14 +194,25 @@ function Widgets:PurposeColor(row)
 end
 
 function Widgets:AddTooltipSpec(tooltip, class, spec, label)
-    local player = BigBiSList.GetTooltipPlayerContext and BigBiSList:GetTooltipPlayerContext()
-    local icon
-    for _, entry in ipairs(player and player.class == class and player.specs or {}) do
-        if entry.name == spec then icon = entry.icon; break end
-    end
+    local icon = BigBiSList:GetSpecIcon(class, spec)
     local color = RAID_CLASS_COLORS and RAID_CLASS_COLORS[(class or ""):upper()]
     tooltip:AddLine(label or spec, color and color.r or .93, color and color.g or .93, color and color.b or .96, false)
     if tooltip.StyleLast then tooltip:StyleLast({kind = "spec", icon = icon}) end
+end
+
+function Widgets:AddSituationRows(tooltip, decision, expanded)
+    for _, row in ipairs(decision and decision.rows or {}) do
+        tooltip:AddLine("  " .. row.label, .86, .89, .95, false)
+        if tooltip.StyleLast then tooltip:StyleLast({kind = "situation", icon = row.icon, indent = 12}) end
+        if expanded then
+            tooltip:AddLine("    " .. row.reason .. " · " .. row.publisher, .76, .80, .86, true)
+            if tooltip.StyleLast then tooltip:StyleLast({kind = "detail", indent = 24}) end
+            if row.active then
+                tooltip:AddLine("    Fits a legal setup for these conditions.", .76, .80, .86, true)
+                if tooltip.StyleLast then tooltip:StyleLast({kind = "detail", indent = 24}) end
+            end
+        end
+    end
 end
 
 function Widgets:AddPurposeRows(tooltip, result, view, expanded, advisory)

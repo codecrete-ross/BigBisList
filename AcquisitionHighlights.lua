@@ -627,7 +627,8 @@ local function appendComparisonSignature(signature, assessment)
         tostring(comparison.status), tostring(comparison.bank), tostring(comparison.equipNow),
         tostring(result.conditional or comparison.conditional), tostring(comparison.level),
         tostring(placement.status), tostring(placement.rank), tostring(placement.total),
-        tostring(upgradeStrength(assessment.badgeAction or assessment.storageAction)) }, "\031")
+        tostring(upgradeStrength(assessment.badgeAction or assessment.storageAction)),
+        assessment.situation or "", addon:GetEncounterSignature() }, "\031")
     for _, replacement in ipairs(comparison.replacements or {}) do
         signature[#signature + 1] = replacement.name .. "\031" .. tostring(replacement.state)
     end
@@ -711,7 +712,8 @@ local function assess(batch, entry, evaluation, verdictOnly)
     local hintKey = entry.link .. "/" .. tostring(entry.quantity)
     local hint = hints and hints[hintKey]
     if hint and hint.facts == candidate.facts and not evaluation.guaranteed then
-        return {spec = spec, result = hint.result, badgeAction = hint.badgeAction, futureBiS = hint.futureBiS}, true
+        return {spec = spec, result = hint.result, badgeAction = hint.badgeAction, futureBiS = hint.futureBiS,
+            situation = hint.situation, situationOnly = hint.situationOnly, publishedGearUse = hint.publishedGearUse}, true
     end
 
     local result = rating:CompareTooltipItem(context, candidate, false, nil, true,
@@ -721,6 +723,11 @@ local function assess(batch, entry, evaluation, verdictOnly)
     awaitComparison(batch, result.forecast)
     local assessment = { spec = spec, result = result, guaranteed = evaluation.guaranteed, badgeOnly = verdictOnly,
         badgeAction = strongestGain(result) }
+    local advice = rating:GetPublishedSituations(context.class, spec.name, context.phase, id, entry.link, result)
+    if advice then
+        assessment.situation, assessment.publishedGearUse = advice.cue, advice.plausible
+        assessment.situationOnly = advice.cue ~= nil and not assessment.badgeAction
+    end
     if quest then
         local slot = result.slot or result.placement.item and result.placement.item.slot
         if context.leveling and slot and addon.IsConfirmedGearBiS then
@@ -743,17 +750,19 @@ local function exactMark(mark, entry)
 end
 
 local function rankOffers(batch, entry, verdictOnly)
-    local primary, assessments = nil, {}
+    local primary, situational, assessments = nil, nil, {}
     local ready = #batch.contexts > 0 and not batch.missingContext
     for _, evaluation in ipairs(batch.contexts) do
         local assessment, settled = assess(batch, entry, evaluation, verdictOnly)
         if assessment then
             assessments[#assessments + 1] = assessment
             if not primary and ready and settled and assessment.badgeAction then primary = assessment end
+            if not situational and settled and assessment.situation then situational = assessment end
             if primary and verdictOnly then break end
         end
         ready = ready and settled
     end
+    primary = primary or ready and situational
     if primary then
         primary = exactMark(primary, entry)
         primary.assessments = assessments
@@ -764,15 +773,20 @@ local function rankOffers(batch, entry, verdictOnly)
     return primary, primary ~= nil or ready
 end
 
-local function considerStorage(verdict, spec, result, verdictOnly)
+local function considerStorage(verdict, spec, result, verdictOnly, entry, context)
     local resolved, earlierReady = assessmentReady(result), verdict.ready
     verdict.ready = earlierReady and resolved
     if not result then return end
     local gain = strongestGain(result, true)
     local assessment = {spec = spec, result = result, badgeOnly = verdictOnly, storageAction = gain}
+    local advice = context and rating:GetPublishedSituations(context.class, spec.name, context.phase, entry.itemId, entry.link, result)
+    assessment.situation = advice and advice.cue
     verdict.assessments[#verdict.assessments + 1] = assessment
     local _, futureLevel = rating:GetLevelingCue(result)
-    if resolved and (gain or futureLevel) and (not verdict.primary or not verdict.primary.storageAction and gain) then
+    assessment.situationOnly = assessment.situation ~= nil and not (gain or futureLevel)
+    local prior = verdict.primary
+    if resolved and (gain or futureLevel or assessment.situation)
+        and (not prior or not prior.storageAction and gain or prior.situationOnly and futureLevel) then
         verdict.primary, verdict.current = assessment, earlierReady and gain ~= nil
     end
 end
@@ -804,7 +818,7 @@ local function rankStorage(batch, entry, checkpoint, verdictOnly, record)
         end
         awaitComparison(batch, result)
         awaitComparison(batch, result and result.forecast)
-        considerStorage(verdict, spec, result, verdictOnly)
+        considerStorage(verdict, spec, result, verdictOnly, entry, context)
         if verdict.current and verdictOnly then break end
     end
     return storageVerdict(verdict, entry, verdictOnly)
@@ -879,10 +893,12 @@ local function rankRewards(batch, rewards, evaluation, rows, baselineReady, deci
                 assessment.result = setmetatable({ conditional = true }, { __index = assessment.result })
             elseif resolved then
                 local _, futureLevel = rating:GetLevelingCue(assessment.result)
-                assessment.show = assessment.badgeAction ~= nil or futureLevel ~= nil
+                assessment.show = assessment.badgeAction ~= nil or futureLevel ~= nil or assessment.situation ~= nil
+                if futureLevel then assessment.situationOnly = false end
                 if assessment.show then publish(entry, assessment) end
             end
             if decision and baselineReady and quantityReady then
+                plausible = plausible or assessment.publishedGearUse
                 local result, firstEquip = assessment.result, assessment.result.forecast
                 if firstEquip then
                     considerPurposes(assessment, firstEquip, "equip/" .. firstEquip.level, "Level " .. firstEquip.level)
@@ -954,6 +970,7 @@ end
 local function badgeGlyph(mark)
     local _, future = rating:GetLevelingCue(mark.result)
     if (mark.appearance and mark.appearance.futureLevel) or future then return "clock" end
+    if mark.situationOnly and mark.situation then return BigBiSListData.published_gear.situations[mark.situation].icon end
     return mark.sellValue and GOLD_COIN or mark.spec and mark.spec.icon or "upgradeArrow"
 end
 
@@ -1040,6 +1057,38 @@ local function newStorageBadge(row)
     return badge
 end
 
+local function situationLayout(badge, mark, future)
+    if not mark.situation or future then return "" end
+    if not badge.managed then return "below" end
+    local scale = badge.GetEffectiveScale and badge:GetEffectiveScale()
+    return type(scale) == "number" and scale * 7.5 < 7 and "single" or "compact"
+end
+
+local function drawSituation(badge, primary, mark, layout, r, g, b)
+    if badge.situationArt then badge.situationArt:Hide() end
+    if layout == "" then return end
+    local definition = BigBiSListData.published_gear.situations[mark.situation]
+    if layout == "single" then
+        drawBadgeArt(badge, primary, mark.situationOnly and definition.icon or nil,
+            not mark.situationOnly and "upgradeArrow" or nil, r, g, b, true)
+        return
+    end
+    local art = badge.situationArt or badge:CreateTexture(nil, "OVERLAY")
+    badge.situationArt = art
+    art:SetTexture(definition.icon)
+    art:ClearAllPoints()
+    if layout == "compact" then
+        primary:ClearAllPoints(); primary:SetPoint("TOP", badge, "TOP", 0, -.5)
+        primary:SetSize(7.5, 7.5)
+        art:SetPoint("BOTTOM", badge, "BOTTOM", 0, .5)
+        art:SetSize(7.5, 7.5)
+    else
+        art:SetPoint("TOP", badge, "BOTTOM", 0, -1)
+        art:SetSize(12, 12)
+    end
+    art:Show()
+end
+
 local function displayStorage(mark, r, g, b, immediate, futureLevel)
     local entry, result = mark.entry, mark.result
     local badge = overlays[entry.row]
@@ -1051,7 +1100,9 @@ local function displayStorage(mark, r, g, b, immediate, futureLevel)
     end
     local bis = result.bis == true
     local icon = mark.spec and mark.spec.icon
-    local visualKey = table.concat({ entry.kind, entry.sourceId, tostring(icon), tostring(bis), r, g, b, futureLevel or "" }, "\031")
+    local layout = situationLayout(badge, mark, futureLevel)
+    local visualKey = table.concat({ entry.kind, entry.sourceId, tostring(icon), tostring(bis), r, g, b,
+        futureLevel or "", mark.situation or "", layout, tostring(mark.situationOnly) }, "\031")
     if badge.visualKey == visualKey then
         if not badge.managed then badge:Show() end
         recordMark(mark, visualKey, immediate)
@@ -1062,6 +1113,7 @@ local function displayStorage(mark, r, g, b, immediate, futureLevel)
     badge:SetSize(BADGE_SIZE, BADGE_SIZE)
     local glyph = futureLevel and "clock" or not icon and "upgradeArrow"
     drawBadgeArt(badge, badge.icon, icon, glyph, r, g, b, not futureLevel)
+    drawSituation(badge, badge.icon, mark, layout, r, g, b)
     if not badge.managed then badge:Show() end
     recordMark(mark, visualKey, immediate)
     if not badge.managed then recordVisible(entry.row, badge) end
@@ -1131,7 +1183,7 @@ local function prepareAppearance(mark)
     local r, g, b = unpack(NEUTRAL)
     if mark.sellValue then
         r, g, b = .05, .05, .06
-    elseif result and not futureLevel then
+    elseif result and not futureLevel and not mark.situationOnly then
         r, g, b = widgets:ComparisonColor(mark.storageAction or mark.badgeAction, "gain")
     end
     local appearance = {r = r, g = g, b = b, futureLevel = futureLevel}
@@ -1159,8 +1211,10 @@ local function display(mark, animate, immediate)
 
     local icon = not futureLevel and (mark.sellValue and GOLD_COIN or spec and spec.icon) or nil
     local showsUpgrade = not futureLevel and rating:ReliableGain(result) ~= nil
+    local layout = situationLayout(corner, mark, futureLevel)
     local visualKey = table.concat({ entry.kind, entry.sourceId, entry.link, tostring(icon), tostring(bis),
-        r, g, b, tostring(showsUpgrade), tostring(animate), futureLevel or "" }, "\031")
+        r, g, b, tostring(showsUpgrade), tostring(animate), futureLevel or "",
+        mark.situation or "", layout, tostring(mark.situationOnly) }, "\031")
     local wasShown = overlay:IsShown()
     overlay:Show()
     if overlay.visualKey ~= visualKey or not wasShown then
@@ -1170,6 +1224,7 @@ local function display(mark, animate, immediate)
         corner.arrow:Hide()
         local glyph = futureLevel and "clock" or not icon and "upgradeArrow"
         drawBadgeArt(corner, corner.symbol, icon, glyph, r, g, b, not futureLevel and not mark.sellValue)
+        drawSituation(corner, corner.symbol, mark, layout, r, g, b)
     end
     recordMark(mark, visualKey)
 end
@@ -1283,7 +1338,8 @@ local function portableMark(mark)
     if not mark or mark.sellValue then return end
     local result = mark.result or {}
     return {spec = {name = mark.spec.name, icon = mark.spec.icon, role = mark.spec.role},
-        appearance = prepareAppearance(mark), bestChoice = mark.bestChoice,
+        appearance = prepareAppearance(mark), bestChoice = mark.bestChoice, situation = mark.situation,
+        situationOnly = mark.situationOnly,
         result = {bis = result.bis, delta = result.delta, status = result.status, bank = result.bank,
             equipSwap = result.equipSwap and {delta = result.equipSwap.delta, status = result.equipSwap.status},
             conditional = result.conditional, defenseWarning = result.defenseWarning, placement = {
@@ -1293,7 +1349,8 @@ end
 
 local function warmSettings()
     local profile = addon:GetAccountDB().profile
-    return rating:SavedInputKey(profile.tooltips, profile.gearHighlights.bags, profile.gearHighlights.bank)
+    return rating:SavedInputKey(profile.tooltips, profile.gearHighlights.bags, profile.gearHighlights.bank,
+        addon:GetEncounterSignature())
 end
 
 local function adviceContextMatches(warm)
@@ -1366,6 +1423,7 @@ local function inputsCurrent(inputs)
     return inputs and not inputs.stale and owned and (inputs.owned == owned or owned.gearSnapshotKey and owned.gearSnapshotKey == inputs.owned.gearSnapshotKey
             and owned.bankRecordsKey == inputs.owned.bankRecordsKey and owned.inventoryIncomplete == inputs.owned.inventoryIncomplete)
         and inputs.data == BigBiSListData.stat_rank
+        and inputs.encounter == addon:GetEncounterSignature()
         and (not next(inputs.waiting) or rating.inventory == inputs.inventory)
         and inputs.modelRevision == addon.ForeverScoring.adviceModelRevision
         and inputs.talents == addon.ForeverScoring.talentSignature and inputs.defense == ui.defenseSignature
@@ -1395,7 +1453,7 @@ local function prepareInputs()
                 local oldScope = badgeInputs.scopes[group]
                 if oldScope ~= scope and changes then
                     for key, record in pairs(heldDecisions[oldScope] or {}) do
-                        if record.mark ~= nil and addon.BadgeDependencies:Retains(changes, badgeInputs, inputs, group, record.mark) then
+                        if record.mark ~= nil and addon.BadgeDependencies:Retains(changes, badgeInputs, inputs, group, record.mark, record.itemId) then
                             local entries = heldDecisions[scope] or {}
                             heldDecisions[scope], entries[key] = entries, record
                             record.scope, record.inputs = scope, inputs
@@ -1468,7 +1526,7 @@ local function decisionFor(entry)
         if not inputs.waiting.all and not inputs.waiting[group] then
             local singleton = entry.owned and not guid and inputs.copyCounts[exact] == 1
             record.mark, record.witnessGUID = rating:ReadBadge(scope, key, singleton)
-            if record.mark == nil then
+            if record.mark == nil and inputs.encounter == "///" then
                 record.mark, record.witnessGUID = rating:ReadPreviousBadge(inputs, group, key, singleton)
             end
             if record.mark ~= nil then record.origin = "saved" end
@@ -1560,7 +1618,7 @@ applyTooltipEvidence = function(evidence)
     end
     for _, spec in ipairs(player.specs) do
         if isBadgeSpec(spec) then
-            considerStorage(verdict, spec, record.comparisons[spec.name])
+            considerStorage(verdict, spec, record.comparisons[spec.name], nil, entry, {class = player.class, phase = player.phase})
             if verdict.current then break end
         end
     end
@@ -1914,6 +1972,7 @@ local function bindButton(row, state, details, immediate)
         if previous and state.inputs == badgeInputs and previous.mark ~= nil and offers[row]
             and offers[row].decision == previous and (previous.mark == false or marks[row]) and (not managed or immediate) then
             observeDecision(row, previous)
+            if managed and marks[row] and marks[row].situation then display(marks[row], false, immediate) end
             if not managed and previous.mark and overlays[row] then overlays[row]:Show() end
             return previous.mark ~= false
         end
@@ -2151,7 +2210,9 @@ local function prepareQuestHints(warm, checkpoint, batch, requestedId)
                             if ready and assessment then
                                 local candidate = batch.items[link].candidate
                                 choices[hintKey] = {facts = candidate.facts, result = assessment.result,
-                                    badgeAction = assessment.badgeAction, futureBiS = assessment.futureBiS}
+                                    badgeAction = assessment.badgeAction, futureBiS = assessment.futureBiS,
+                                    situation = assessment.situation, situationOnly = assessment.situationOnly,
+                                    publishedGearUse = assessment.publishedGearUse}
                             end
                         end
                     end

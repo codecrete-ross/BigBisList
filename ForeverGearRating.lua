@@ -3705,7 +3705,7 @@ local function ownedLoadout(context, group)
     end
 end
 
-local function ownedProposal(context, group, state, instance, quantity)
+local function ownedProposal(context, group, state, instance, quantity, layouts)
     local best, chosen, chosenIndex
     for index, definition in ipairs(group.definitions) do
         local option = ownedOption(context, state.outside, definition, instance)
@@ -3728,6 +3728,7 @@ local function ownedProposal(context, group, state, instance, quantity)
             local first = index == 1 and { option } or complementary
             local second = index == 2 and { option } or complementary
             local proposal = bestLoadout(first, second, state.value)
+            if proposal and layouts then layouts[index] = proposal end
             if proposal and betterLoadout(proposal, best) then
                 best, chosen, chosenIndex = proposal, option, index
             end
@@ -3842,7 +3843,10 @@ local function singlePurposeSwap(context, group, candidate, quantity, held, badg
     end
     local state = ownedLoadout(context, group)
     local instance = held or candidate
-    local best, chosen, chosenIndex = ownedProposal(context, group, state, instance, quantity)
+    local situations = #group.definitions == 2 and rating:GetPublishedSituations(context.class,
+        context.spec, context.phase, candidate.facts.id, candidate.item_link)
+    local alternatives = situations and #situations.rows > 0 and {} or nil
+    local best, chosen, chosenIndex = ownedProposal(context, group, state, instance, quantity, alternatives)
     if not best then return nil end
     local baseline = state.baseline
     local previousGear = state.baselineGear
@@ -3910,6 +3914,16 @@ local function singlePurposeSwap(context, group, candidate, quantity, held, badg
         end
     elseif not result.blocker and not result.replacements[1] then
         result.status = "empty"
+    end
+    if alternatives and not state.unresolved and not result.blocker then
+        result.situationLayouts = {}
+        for index, proposal in pairs(alternatives) do
+            if index ~= chosenIndex then
+                result.situationLayouts[#result.situationLayouts + 1] = {
+                    comparisonTrace = {before = previousGear, after = groupGear(group, state, proposal)},
+                }
+            end
+        end
     end
     if not badgeOnly and held and (held.state == "bag" or held.state == "bank") and not result.equipSwap
         and not result.equippedComparison then
@@ -4286,6 +4300,119 @@ function rating:GetHeldComparison(context, instance, badgeOnly)
         if not badgeOnly then context.heldComparisons[instance] = result end
     end
     return result
+end
+
+function rating:GetPublishedSituations(class, spec, phase, itemId, link, result)
+    local published = BigBiSListData.published_gear
+    local slots = published and addon:GetPublishedGear(class, spec, phase == "LEVELING" and "PR" or phase)
+    if not (slots and itemId) then return end
+    self.publishedItems = self.publishedItems or {}
+    local byItem = self.publishedItems[slots]
+    if not byItem then
+        byItem = {families = {}}
+        for _, claims in pairs(slots) do
+            for _, claim in ipairs(claims) do
+                local entries = byItem[claim.item] or {}
+                entries[#entries + 1], byItem[claim.item] = claim, entries
+                if claim.family then byItem.families[#byItem.families + 1] = claim end
+            end
+        end
+        self.publishedItems[slots] = byItem
+    end
+    local identity = self:NormalizeLink(itemId, link) or tostring(itemId)
+    local claims = byItem[itemId] or byItem.families
+    if #claims == 0 then return end
+    local signature = addon:GetEncounterSignature()
+    self.publishedDecisions = self.publishedDecisions or setmetatable({}, {__mode = "k"})
+    local cached = result and self.publishedDecisions[result]
+    if cached and cached.claims == claims and cached.identity == identity and cached.signature == signature then return cached end
+    local decision = {claims = claims, identity = identity, signature = signature, rows = {}}
+    local assumptions = addon:GetEncounterAssumptions()
+    local faction = addon:GetPlayerFactionName()
+    local seen = {}
+    local function matchesIdentity(claim)
+        if claim.identity == identity then return true end
+        local suffix = claim.identity:match("/family/(.+)$")
+        if not suffix or identity == tostring(itemId) then return false end
+        local facts = self:GetPublishedFacts(identity)
+        if not facts or not facts.name or facts.name:lower():sub(-#suffix) ~= suffix then return false end
+        if claim.item == itemId then return true end
+        local minimum = claim.family and tonumber(claim.family:match("[Ll]evel (%d+)"))
+        return minimum and (facts.level or 0) >= minimum and facts.quality == "uncommon" and facts.slot == claim.slot
+    end
+    local function countPieces(gear, pieces)
+        local count = 0
+        for _, piece in pairs(gear or {}) do
+            if piece.facts and contains(pieces, piece.facts.id) then count = count + 1 end
+        end
+        return count
+    end
+    local function suitable(swap, claim, advice)
+        if not swap or swap.blocker then return false end
+        for _, purpose in ipairs(swap.purposes or {}) do
+            if suitable(purpose.result, claim, advice) then return true end
+        end
+        for _, alternate in ipairs(swap.situationLayouts or {}) do
+            if suitable(alternate, claim, advice) then return true end
+        end
+        local trace = swap.comparisonTrace
+        local gear = trace and trace.after or swap.gear
+        local placed = false
+        for _, definition in ipairs(addon.equipmentSlots) do
+            local piece = gear and gear[definition.key]
+            if piece and piece.facts and piece.facts.id == itemId
+                and (piece.key or piece.facts.key or tostring(itemId)) == identity
+                and contains(claim.positions, definition.inventorySlotId) then
+                placed = true
+                break
+            end
+        end
+        if not placed then return false end
+        if advice.partner then
+            local partner = gear[advice.partner.position]
+            if not partner or not partner.facts or partner.facts.id ~= advice.partner.item then return false end
+        end
+        if not advice.set_pieces then return true end
+        local after = countPieces(gear, advice.set_pieces)
+        local before = countPieces(trace and trace.before, advice.set_pieces)
+        for _, threshold in ipairs(advice.set_counts) do
+            if after >= threshold and before < threshold and trace and trace.before then return true end
+        end
+        return false
+    end
+    for _, claim in ipairs(claims) do
+        if matchesIdentity(claim) and (not claim.faction or claim.faction == faction) then
+            decision.plausible = true
+            local reviewed = {}
+            for _, advice in ipairs(claim.advice or {}) do reviewed[advice.situation] = advice end
+            for _, id in ipairs(claim.situations or {}) do
+                local definition, advice = published.situations[id], reviewed[id]
+                local prior = seen[id]
+                if not prior or advice and not prior.reviewed then
+                    local assumption = advice and advice.assumption or definition.assumption
+                    local selected = assumption and assumptions[assumption]
+                    local matches = not selected or selected == definition.value
+                        or advice and contains(advice.values, selected)
+                    local active = advice and not advice.display_only and matches and (suitable(result, claim, advice)
+                        or suitable(result and (result.equipSwap or result.equippedComparison), claim, advice))
+                    local source = published.sources[claim.source]
+                    local row = {id = id, label = definition.label, icon = definition.icon, publisher = source.publisher,
+                        reason = advice and advice.reason or claim.grade, reviewed = advice ~= nil, active = not not active}
+                    if prior then decision.rows[prior.index] = row; row.index = prior.index
+                    else decision.rows[#decision.rows + 1] = row; row.index = #decision.rows end
+                    seen[id] = row
+                    if active and not decision.cue then decision.cue = id end
+                end
+            end
+        end
+    end
+    if not decision.plausible and claims ~= byItem.families then
+        for _, claim in ipairs(byItem.families) do
+            if matchesIdentity(claim) then decision.plausible = true; break end
+        end
+    end
+    if result then self.publishedDecisions[result] = decision end
+    return decision
 end
 
 function rating:GetQualifyingUpgrade(context, candidate, owned, scope)

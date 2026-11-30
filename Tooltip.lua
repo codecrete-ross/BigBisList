@@ -452,7 +452,7 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
     if #block.rows > 0 then block.candidate, block.offer = candidate, offer; return block end
 end
 
-local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded, explanations)
+local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded, explanations, prepared)
     local blocks, bySpec = {}, {}
     for _, row in ipairs(statBlock and statBlock.rows or {}) do
         row.class, row.matches = selection.class, {}
@@ -473,6 +473,8 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
     for _, row in ipairs(blocks) do
         local spec = row.class == selection.class and row.spec or row.class .. " " .. row.spec
         widgets:AddTooltipSpec(tooltip, row.class, row.spec, spec)
+        widgets:AddSituationRows(tooltip, rating:GetPublishedSituations(row.class, row.spec,
+            row.context and row.context.phase or prepared.phase, prepared.itemId, prepared.itemLink, row.result), expanded)
         if row.result then
             local advisory = row.advisory
             if advisory and not expanded and row.context.level < 58 then
@@ -740,6 +742,7 @@ prepareItemTooltip = function(self, tooltip, itemId, itemLink, owner, info, sett
     local maxRows = showExpanded and #matches or (settings.compact and 4 or 8)
     return {
         offer = offer, statBlock = statBlock, mark = mark, live = live, selection = selection,
+        itemId = itemId, itemLink = itemLink, phase = effectivePhaseKey,
         matches = matches, rawCount = #rawMatches, maxRows = maxRows, expanded = not not showExpanded,
     }
 end
@@ -782,7 +785,7 @@ tooltipPresentation = function(self, prepared, settings)
 
     local explanations = {}
     if self.isForever then
-        renderSpecBlocks(tooltip, statBlock, matches, selection, showExpanded, explanations)
+        renderSpecBlocks(tooltip, statBlock, matches, selection, showExpanded, explanations, prepared)
     else
         for index = 1, math.min(#matches, maxRows) do
             local match = matches[index]

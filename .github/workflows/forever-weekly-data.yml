@@ -10,6 +10,9 @@ on:
       compare_build:
         description: Optional Forever comparison build for staged evidence
         type: string
+      source_commit:
+        description: Exact Forever source commit to verify
+        type: string
 
 permissions:
   contents: read
@@ -22,7 +25,7 @@ concurrency:
 
 jobs:
   data:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/wow-forever'
     runs-on: windows-latest
     timeout-minutes: 90
     env:
@@ -53,7 +56,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = "Stop"
-          $runs = gh api "repos/$env:GITHUB_REPOSITORY/actions/workflows/forever-weekly-data.yml/runs?branch=main&status=completed&per_page=12" | ConvertFrom-Json
+          $sourceBranch = [uri]::EscapeDataString($env:GITHUB_REF_NAME)
+          $runs = gh api "repos/$env:GITHUB_REPOSITORY/actions/workflows/forever-weekly-data.yml/runs?branch=$sourceBranch&status=completed&per_page=12" | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           foreach ($run in $runs.workflow_runs) {
               if ($run.event -notin @("schedule", "workflow_dispatch")) { continue }
@@ -70,10 +74,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           COMPARE_BUILD: ${{ inputs.compare_build }}
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
         run: |
           $ErrorActionPreference = "Stop"
           $localDate = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTimeOffset]::UtcNow, "Pacific Standard Time").ToString("yyyy-MM-dd")
-          $arguments = @("prepare", "--state-dir", $env:WEEKLY_STATE, "--date", $localDate, "--online")
+          $targetCommit = if ($env:SOURCE_COMMIT) { $env:SOURCE_COMMIT } else { $env:GITHUB_SHA }
+          if ($targetCommit -ne $env:GITHUB_SHA) { throw "Dispatch the workflow on the checked Forever commit." }
+          $arguments = @("prepare", "--state-dir", $env:WEEKLY_STATE, "--date", $localDate, "--online", "--source-commit", $targetCommit)
           if ($env:WEEKLY_BASELINE) { $arguments += @("--baseline-tag", $env:WEEKLY_BASELINE) }
           if ($env:COMPARE_BUILD) { $arguments += @("--compare-build", $env:COMPARE_BUILD) }
           python -m tools.forever_weekly @arguments
@@ -102,9 +109,20 @@ jobs:
           name: forever-weekly-report
           path: |
             ${{ env.WEEKLY_STATE }}/weekly.json
+            ${{ env.WEEKLY_STATE }}/guide-intake.json
+            ${{ env.WEEKLY_STATE }}/guide-candidate.json
+            ${{ env.WEEKLY_STATE }}/guide-coverage.json
             ${{ env.WEEKLY_STATE }}/equipment.patch
             ${{ env.WEEKLY_STATE }}/verified.patch
             ${{ env.WEEKLY_STATE }}/candidate.bundle
             ${{ env.WEEKLY_STATE }}/*.log
           if-no-files-found: ignore
           retention-days: 30
+
+      - name: Require complete publisher evidence
+        if: steps.prepare.outputs.status == 'blocked'
+        run: |
+          $receipt = Get-Content -Raw -LiteralPath "$env:WEEKLY_STATE/weekly.json" | ConvertFrom-Json
+          if ($receipt.reason -in @("Publisher intake requires review", "Published BiS verification failed")) {
+              throw $receipt.reason
+          }

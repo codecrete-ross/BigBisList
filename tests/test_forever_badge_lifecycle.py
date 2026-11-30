@@ -130,7 +130,7 @@ function rating:GetStorageComparison(context, candidate, position, guid, verdict
 end
 GameTooltip:SetOwner(button, "ANCHOR_RIGHT"); GameTooltip:SetBagItem(0, 1)
 assert(mark(native[1], 901002), "Ready tooltip left the same native copy pending")
-assert(plugin.update(badge, button.BGR) == true and badge.icon:GetTexture() == 10101)
+assert(plugin.update(badge, button.BGR) == true and badge.icon:GetTexture() == 135893)
 assert(repeated == 0)
 GameTooltip:Hide()
 for _ = 1, 90 do
@@ -179,6 +179,12 @@ assert(#H.errors == 0, table.concat(H.errors, "\n"))
         self.run_lua("dofile('tests/replay_forever_category.lua')(H, highlights, ui, [=[" + root.as_posix() + "]=], 'bank')")
 
     def test_fresh_session_category_first_draw_and_reopen(self):
+        self.check_first_draw()
+
+    def test_fresh_session_situation_first_draw_and_reopen(self):
+        self.check_first_draw(with_situation=True)
+
+    def check_first_draw(self, with_situation=False):
         root = Path(os.environ.get("BBL_HOST_ADDONS", "G:/Battle.net Games/World of Warcraft/_forever_/Interface/AddOns"))
         if not (root / "Baganator/ItemViewCommon/Layouts.lua").is_file():
             self.skipTest("Set BBL_HOST_ADDONS to the installed Baganator and Syndicator directory")
@@ -189,7 +195,7 @@ assert(#H.errors == 0, table.concat(H.errors, "\n"))
                 if mode != "seed":
                     fixture = fixture.replace("local ui = H.load", "BigBiSListCharDB = dofile([=[" + path + "]=])\nlocal ui = H.load")
                 call = ("dofile('tests/replay_forever_category_restore.lua')(H,addon,[=[" + root.as_posix() +
-                        "]=],'" + mode + "',[=[" + path + "]=])")
+                        "]=],'" + mode + "',[=[" + path + "]=]," + ("true" if with_situation else "false") + ")")
                 result = subprocess.run([self.lua, "-"], input=fixture + call, cwd=acquisition.ADDON_DIR,
                                         encoding="utf-8", capture_output=True, timeout=120)
                 self.assertEqual(result.returncode, 0, mode + " " + result.stderr + result.stdout)
@@ -306,7 +312,7 @@ for i,c in ipairs(colors) do
     ui.currentOwned=ui:BuildOwnedItems()
     rating:GetGearSnapshotKey(ui.currentOwned)
     highlights:InvalidateStorage();redraw();H.settle()
-    H.expectBadgeArt(widget, widget.icon, 10101, {c[1]/255, c[2]/255, c[3]/255})
+    H.expectBadgeArt(widget, widget.icon, 135893, {c[1]/255, c[2]/255, c[3]/255})
 end
 ''')
 
@@ -345,7 +351,7 @@ local compared=assert(mark(button,901002))
 local rows=addon.Widgets:PurposeRows(compared.result)
 assert(#rows==2 and rows[1].verdict=="Best owned" and rows[2].verdict=="Best owned")
 assert(compared.storageAction==rows[2].result.equipSwap,"Bag badge chose the first purpose instead of the strongest")
-H.expectBadgeArt(widget, widget.icon, 10101, {1, 128/255, 0})
+H.expectBadgeArt(widget, widget.icon, 135893, {1, 128/255, 0})
 ''')
 
     def test_same_gear_snapshot_does_not_hide_or_rescore_a_warm_badge(self):
@@ -387,7 +393,7 @@ H.settle();assert(widget:IsVisible())
 
     def test_badge_recycling_restores_geometry_and_crop_for_clock_spec_and_empty(self):
         self.run_lua(BAGANATOR + r'''
-H.expectBadgeArt(widget, widget.icon, 10101, {0, 112/255, 221/255})
+H.expectBadgeArt(widget, widget.icon, 135893, {0, 112/255, 221/255})
 local cue=rating.GetLevelingCue
 rating.GetLevelingCue=function() return nil,49 end
 level=48;addon:RefreshTooltipPlayerContext()
@@ -396,7 +402,7 @@ H.expectBadgeArt(widget, widget.icon, "clock", {.72, .77, .84})
 rating.GetLevelingCue=cue
 level=47;addon:RefreshTooltipPlayerContext()
 highlights:InvalidateStorage();H.settle()
-H.expectBadgeArt(widget, widget.icon, 10101, {0, 112/255, 221/255})
+H.expectBadgeArt(widget, widget.icon, 135893, {0, 112/255, 221/255})
 contents[1]=nil
 GetContainerNumSlots=function(bag) return bag == 0 and 1 or 0 end
 assert(not redraw())
@@ -406,7 +412,7 @@ addon.DetectPlayerSpec=function() return "Protection",{} end
 addon:RefreshTooltipPlayerContext()
 ui.currentOwned=ui:BuildOwnedItems();rating:GetGearSnapshotKey(ui.currentOwned)
 highlights:InvalidateStorage();redraw();H.settle()
-H.expectBadgeArt(widget, widget.icon, "upgradeArrow", {0, 112/255, 221/255})
+H.expectBadgeArt(widget, widget.icon, 135893, {0, 112/255, 221/255})
 ''')
 
     def test_reward_recycling_restores_sell_coin_and_upgrade_paint(self):
@@ -428,7 +434,7 @@ assert(mark(b,901011).sellValue==50)
 H.expectBadgeArt(overlay.corner, overlay.corner.symbol, coin, {.05, .05, .06})
 ids[2]=901004;QuestInfo_Display();H.settle()
 local upgrade=assert(mark(b,901004))
-H.expectBadgeArt(overlay.corner, overlay.corner.symbol, 10101, {upgrade.appearance.r, upgrade.appearance.g, upgrade.appearance.b})
+H.expectBadgeArt(overlay.corner, overlay.corner.symbol, 135893, {upgrade.appearance.r, upgrade.appearance.g, upgrade.appearance.b})
 ids[2]=901011;QuestInfo_Display();H.settle()
 assert(mark(b,901011).sellValue==50)
 H.expectBadgeArt(overlay.corner, overlay.corner.symbol, coin, {.05, .05, .06})

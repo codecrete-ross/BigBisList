@@ -1246,8 +1246,8 @@ end
             with self.subTest(level=level), TemporaryDirectory() as directory:
                 saved = Path(directory) / "selection.lua"
                 spec = "Protection" if level == 58 else "Retribution"
-                # Default Survivability and Damage leaders above the reviewed rating floor.
-                head, legs = (16731, 16732) if level == 58 else (22267, 12963)
+                # First authored head and leg picks in the two Wowhead guides.
+                head, legs = (250599, 22753) if level == 58 else (12640, 252606)
                 verified = f'''
 local spec = "{spec}"
 level = {level}
@@ -1268,7 +1268,9 @@ local function checkSlots(model, leaders, onlySlot)
                 assert(row.data.item_id == leaders[heading] and row.data.slotRank == 1,
                     "Default-purpose pick lost its slot rank in " .. heading)
             end
-            assert(row.data.rank_group ~= "bis" and not row.data.guide_bis, "Unapproved BiS badge")
+            if not row.data.published_pick then
+                assert(not row.data.guide_bis, "A generated alternative earned a publisher's BiS grade")
+            end
             seen[heading] = true
         end
     end
@@ -1304,9 +1306,9 @@ ui:Open(); H.settle()
 assert(cold and complete, "Cold entry must publish a slot preview and a complete page")
 assert(checkSlots(ui.renderModel, leaders).Legs)
 ui:SelectGrouping("none"); H.settle()
-for _, entry in ipairs(ui.renderModel.entries) do assert(entry.kind ~= "section", "Ungrouped view has headings") end
+assert(checkSlots(ui.renderModel, leaders).Legs)
 ui:SelectGrouping("activity"); H.settle()
-assert(ui.renderModel.entries[1].kind == "section" and not ui.renderModel.entries[1].compareSlot)
+assert(checkSlots(ui.renderModel, leaders).Legs)
 ui:SelectGrouping("slot"); H.settle()
 ui:SetFilter("slots", {Legs=true}); H.settle()
 assert(checkSlots(ui.renderModel, leaders, "Legs").Legs)

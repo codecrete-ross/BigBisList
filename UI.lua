@@ -3246,9 +3246,13 @@ function UI:CreateFilterPayload(tab, selection, mode, owned, snapshot)
         wishlistItems = char.wishlist,
         endgamePhase = selection.phase,
     }
-    if BigBiSList.isForever and mode ~= "leveling" and tab == "By Slot" and selection.phase == "PR" then
+    if BigBiSList.isForever and mode ~= "leveling" and tab == "By Slot" then
         payload.shortlist = true
         payload.purpose = self:GetBisPurpose(selection)
+        if filters.situation and filters.situation ~= "all" then
+            local _, labels = self:GetSituationChoices(selection)
+            payload.situation = labels[filters.situation] and filters.situation or nil
+        end
     end
     if snapshot then payload = copyStateValues(payload) end
     payload.ownedItems = owned
@@ -3769,6 +3773,24 @@ function UI:GetLongevityDropdownItems()
     return filterDropdownItems(LONGEVITY_FILTER_ORDER, LONGEVITY_FILTER_LABELS, filters.longevity or "all")
 end
 
+function UI:GetSituationChoices(selection)
+    selection = selection or self:GetSelection()
+    local definitions = BigBiSListData.published_gear and BigBiSListData.published_gear.situations
+    local slots = definitions and BigBiSList:GetPublishedGear(selection.class, selection.spec, selection.phase)
+    local choices, labels = {"all"}, {all = "All situations"}
+    for _, claims in pairs(slots or {}) do
+        for _, claim in ipairs(claims) do
+            for _, key in ipairs(claim.situations or {}) do
+                if not labels[key] then
+                    choices[#choices + 1], labels[key] = key, definitions[key].label
+                end
+            end
+        end
+    end
+    table.sort(choices, function(a, b) return a == "all" and b ~= "all" or b ~= "all" and labels[a] < labels[b] end)
+    return choices, labels
+end
+
 function UI:GetSlotDropdownItems()
     local values = {}
     local labels = {}
@@ -3951,6 +3973,9 @@ end
 
 function UI:GetRowKey(data, mode)
     if not data then return nil end
+    if data.published_pick then
+        return "published\031" .. data.published_pick.source .. "\031" .. data.published_pick.id
+    end
     local entityType = data.entity_type or (data.spell_id and "spell") or "item"
     local entityId = data.entity_id or data.spell_id or data.item_id
     if not entityId then return nil end
@@ -4369,6 +4394,7 @@ function UI:ClearFilters()
     filters.faction = "all"
     filters.longevity = "all"
     filters.slots = {}
+    filters.situation = "all"
 
     local tabName = normalizeTabName((self:GetSelection() or {}).tab)
     if tabName == "Gear Guide" then
@@ -5962,7 +5988,16 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, backg
         else widgets:SetTooltipSection(nativeTooltip, tooltip.lines, tooltip:Signature(), not not expanded, identity) end
     end
     tooltip:AddLine("Big BiS List", 1, .82, .28, false)
-    widgets:AddTooltipSpec(tooltip, self:GetSelection().class, self:GetSelection().spec)
+    local selection = self:GetSelection()
+    local class, spec = data.class or selection.class, data.spec or selection.spec
+    widgets:AddTooltipSpec(tooltip, class, spec)
+    widgets:AddSituationRows(tooltip, rating:GetPublishedSituations(class, spec, data.phase or selection.phase,
+        data.item_id, data.item_link, view.swap), expanded)
+    if data.published_pick and expanded then
+        local source = BigBiSListData.published_gear.sources[data.published_pick.source]
+        tooltip:AddLine(source.publisher .. " · " .. data.published_pick.grade, .76, .80, .86, true)
+        if source.author then tooltip:AddLine(source.author .. " · " .. (source.revision or ""), .76, .80, .86, true) end
+    end
     if view.updating then tooltip:AddLine("Updating", 0.83, 0.85, 0.88, false); publish(); return true end
     if data.bagEquipSwap then
         tooltip:AddLine(data.equipReason, 0.94, 0.94, 0.9, true)
@@ -6179,6 +6214,17 @@ function UI:FillDataRow(row, preparedOnly)
     if mode == "phase" and not layout.acquisition and self.GetSourceNextStep then
         slot = self:GetSourceNextStep(data) or data.source_summary or slot
     end
+    if mode == "phase" and data.published_pick then
+        local claim, labels = data.published_pick, {}
+        local definitions = BigBiSListData.published_gear.situations
+        for _, key in ipairs(claim.situations or {}) do labels[#labels + 1] = definitions[key].label end
+        if claim.tabs then labels[#labels + 1] = table.concat(claim.tabs, " / ") end
+        if claim.positions and #claim.positions == 1 and (claim.slot == "Ring" or claim.slot == "Trinket") then
+            local first = claim.slot == "Ring" and 11 or 13
+            labels[#labels + 1] = claim.slot .. " " .. (claim.positions[1] - first + 1)
+        end
+        if #labels > 0 then slot = table.concat(labels, " · ") end
+    end
     if gearView and gearView.today then
         slot = self:GearRowText(gearView, data, nameWidth)
     end
@@ -6234,7 +6280,12 @@ function UI:FillDataRow(row, preparedOnly)
     if layout.stat_rank then
         local placement = data.stat_rank
         local tier = placement and placement.tier
-        if mode == "phase" and data.slotRank and tier then
+        if mode == "phase" and data.published_pick then
+            local claim = data.published_pick
+            local publisher = BigBiSListData.published_gear.sources[claim.source].publisher
+            bindCell("stat_rank", claim.grade .. " · " .. publisher .. "\n" .. (tier and tier.label or "Unrated"),
+                tier and {widgets:GetRankColor(tier.quality)}, 2)
+        elseif mode == "phase" and data.slotRank and tier then
             local rank = (data.slotRankTie or "") .. "#" .. data.slotRank .. " · " .. data.purposeLabel
             bindCell("stat_rank", (data.guide_bis and "BiS · " or "") .. tier.label .. "\n" .. rank,
                 data.guide_bis and widgets.Theme.bisGold or {widgets:GetRankColor(tier.quality)}, 2)
@@ -6541,6 +6592,12 @@ function UI:GetActiveFilterChips()
     if supportsItems then
         self:AddFacetChips(chips, "rankGroups", "rankGroup", "Rank", RANK_FILTER_LABELS)
         self:AddFacetChips(chips, "slots", nil, "Slot", self:GetSlotFilterLabels())
+        if BigBiSList.isForever and tabName == "By Slot" and filters.situation and filters.situation ~= "all" then
+            local _, labels = self:GetSituationChoices()
+            if labels[filters.situation] then
+                chips[#chips + 1] = {label = labels[filters.situation], clear = function() self:SetFilter("situation", "all") end}
+            end
+        end
     elseif tabName == "Gear Guide" then
         local category = self:GetViewState("Gear Guide").recommendationCategory or "all"
         if category ~= "all" then
@@ -6733,6 +6790,10 @@ function UI:RenderGroupedRows(rows, mode, groupBy, defaultTitle, notes)
 end
 
 function UI:BuildGroupedModel(rows, mode, groupBy, defaultTitle, notes, target, previewCheckpoint, visitedSlots)
+    local filter = target and target.filters or self.currentFilterPayload
+    local guideBacked = BigBiSList.isForever and mode == "phase" and filter and filter.shortlist
+        and BigBiSListData.published_gear ~= nil
+    if guideBacked then groupBy = "slot" end
     local checkpoint = previewCheckpoint or BigBiSList.ForeverGearRating and BigBiSList.ForeverGearRating:GetWorkCheckpoint()
     local model = self:NewListRenderModel()
     local guide = BigBiSList.isForever and mode == "leveling"
@@ -6819,7 +6880,7 @@ function UI:BuildGroupedModel(rows, mode, groupBy, defaultTitle, notes, target, 
                 and mode == "leveling" then
                 self:AddGuideEquippedRows(model, groups[title][1].slot, target)
             end
-            local reviewedSlotOrder = BigBiSList.isForever and groupBy == "slot" and mode == "phase"
+            local reviewedSlotOrder = guideBacked or BigBiSList.isForever and groupBy == "slot" and mode == "phase"
                 and (state.sort == "rank" or state.sort == "stat_rank") and state.sortDirection ~= "desc"
             local sorted = reviewedSlotOrder and groups[title] or self:SortDisplayRows(groups[title], mode, target, opportunities)
             if guide then self:AddGearGuideRows(model, sorted, "slot:" .. title)
@@ -9425,6 +9486,69 @@ function UI:CreateSettingToggle(parent, yOffset, labelText, getValue, setValue, 
     return row, 34
 end
 
+function UI:RenderSituationSettings(parent, y)
+    local addon, widgets = BigBiSList, BigBiSList.Widgets
+    local assumptions = addon:GetEncounterAssumptions()
+    local controls = {
+        {"targets", "Targets", {{nil, "Any"}, {"single", "One"}, {"multiple", "Several"}}},
+        {"creature", "Creature type", {{nil, "Any"}, {"undead", "Undead"}, {"humanoid", "Humanoid"},
+            {"dragonkin", "Dragonkin"}, {"furbolg", "Furbolg"}, {"naga or satyr", "Naga or satyr"}, {"other", "Other"}}},
+        {"duration", "Fight length", {{nil, "Any"}, {"short", "Short"}, {"long", "Long"}}},
+        {"mana", "Mana demands", {{nil, "Any"}, {"limited", "Mana limited"}, {"ample", "Ample mana"}}},
+    }
+    for _, control in ipairs(controls) do
+        local key, choices = control[1], control[3]
+        local index = 1
+        for position, option in ipairs(choices) do if option[1] == assumptions[key] then index = position end end
+        local _, height = self:CreateSettingAction(parent, y, control[2], choices[index][2], function()
+            addon:SetEncounterAssumption(key, choices[index % #choices + 1][1])
+            self:Invalidate("presentation", "encounter")
+            self:ScheduleRefresh(nil, "encounter")
+        end)
+        y = y - height - 4
+    end
+    local definitions = BigBiSListData.published_gear.situations
+    local keys = {}
+    for id in pairs(definitions) do keys[#keys + 1] = id end
+    table.sort(keys, function(a, b) return definitions[a].label < definitions[b].label end)
+    for _, id in ipairs(keys) do
+        local row = self:AcquireSettingsWidget("situation-key", parent, function(host)
+            local frame = widgets:CreateItemRow(host, 44)
+            frame:EnableMouse(true)
+            frame.small = frame:CreateTexture(nil, "ARTWORK")
+            frame.small:SetSize(12, 12); frame.small:SetPoint("LEFT", 10, 0)
+            frame.large = frame:CreateTexture(nil, "ARTWORK")
+            frame.large:SetSize(32, 32); frame.large:SetPoint("LEFT", 33, 0)
+            frame.label = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            frame.label:SetPoint("LEFT", 78, 0); frame.label:SetPoint("RIGHT", -8, 0)
+            frame.label:SetJustifyH("LEFT")
+            frame:SetScript("OnEnter", function(current)
+                local situation = current.situation
+                GameTooltip:SetOwner(current, "ANCHOR_RIGHT")
+                GameTooltip:AddLine(situation.label, 1, .82, .28)
+                local sample = widgets:TooltipPresentation()
+                if situation.id == "multiple-targets" or situation.id == "single-target" then
+                    widgets:AddTooltipSpec(sample, "Hunter", "Beast mastery", "Beast Mastery")
+                end
+                widgets:AddSituationRows(sample, {rows = {situation}}, true)
+                widgets:SetTooltipSection(GameTooltip, sample.lines, sample:Signature(), true, "situation-key")
+                GameTooltip:Show()
+            end)
+            frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            return frame
+        end)
+        local definition = definitions[id]
+        row.situation = {id = id, label = definition.label, icon = definition.icon,
+            reason = definition.example, publisher = "Sample"}
+        row.small:SetTexture(definition.icon); row.large:SetTexture(definition.icon)
+        row.label:SetText(definition.label .. "\n" .. definition.meaning)
+        row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, y)
+        row:SetPoint("RIGHT", parent, "RIGHT", -4, 0)
+        y = y - row:GetHeight() - 4
+    end
+    return y
+end
+
 function UI:CreateSettingAction(parent, yOffset, labelText, buttonText, onClick, leftInset)
     local widgets = BigBiSList.Widgets
     local row = self:AcquireSettingsWidget("action", parent, function(widgetParent)
@@ -9762,6 +9886,9 @@ function UI:RenderSettingsTab()
                 profile.gearHighlights[key] = value
                 highlights:ScheduleRefresh()
             end)
+        end
+        if BigBiSListData.published_gear then
+            y = self:RenderSituationSettings(parent, y)
         end
     else
         local hidden = {}
@@ -11677,6 +11804,16 @@ function UI:CreateFilterDrawer(parent)
         function() return self:GetSlotDropdownText() end,
         function() return self:GetSlotDropdownItems() end,
         function(value) self:ToggleFacetFilter("slots", value) end)
+    self.situationDropdown = dropdown("BigBiSListSituationDropdown",
+        function()
+            local _, labels = self:GetSituationChoices()
+            return labels[self:GetFilters().situation] or labels.all
+        end,
+        function()
+            local values, labels = self:GetSituationChoices()
+            return filterDropdownItems(values, labels, self:GetFilters().situation or "all")
+        end,
+        function(value) self:SetFilter("situation", value) end)
 
     self.sourceDropdown = dropdown("BigBiSListSourceDropdown",
         function() return self:GetSourceDropdownText() end,
@@ -11725,6 +11862,7 @@ function UI:CreateFilterDrawer(parent)
         usefulness = self.longevityDropdown,
         boe = self.boeDropdown,
         slot = self.slotDropdown,
+        situation = self.situationDropdown,
         source = self.sourceDropdown,
         cost = self.costDropdown,
         vendor = self.vendorDropdown,
@@ -11748,6 +11886,9 @@ function UI:GetVisibleFilterControlKeys()
     if tabName == "Upgrades" then
         return { "upgrade", "owned", "rank", "usefulness", "boe", "slot", "source", "cost", "vendor", "zone", "reputation" }
     elseif tabName == "By Slot" then
+        if BigBiSList.isForever and BigBiSListData.published_gear then
+            return { "situation", "owned", "rank", "boe", "slot", "source", "cost", "vendor", "zone", "reputation" }
+        end
         return { "owned", "rank", "boe", "slot", "source", "cost", "vendor", "zone", "reputation" }
     elseif tabName == "Gear Guide" then
         return { "group", "recommendationCategory", "owned", "boe", "slot", "source", "cost", "vendor", "zone", "reputation" }

@@ -190,9 +190,73 @@ assert(not mark(rows[2], 901006), "A worse bag item gained a badge")
 local badge
 for _, child in ipairs(rows[1].children) do if child.background then badge = child end end
 assert(badge)
-H.expectBadgeArt(badge, badge.icon, 10101, {.65, .68, .72})
+H.expectBadgeArt(badge, badge.icon, 135893, {.65, .68, .72})
 local text = showTip(rows[1], link(901002))
 assert(text:find("Damage best owned\n    vs Equipped", 1, true) and text:find("Client model unverified", 1, true), text)
+''')
+
+    def test_situation_refreshes_a_cached_negative_and_fits_a_managed_corner(self):
+        self.run_lua(r'''
+local source = "fixture/1"
+local gear = BigBiSListData.published_gear
+gear.sources[source] = {publisher = "Fixture", url = "https://example.invalid/"}
+gear.profiles.Paladin.Protection.PR.Head = {{
+    item = 901006, identity = "901006", positions = {1}, source = source,
+    situations = {"multiple-targets"},
+    advice = {{situation = "multiple-targets", reason = "Fixture has value against several targets."}},
+}, {
+    item = 901002, identity = "901002", positions = {1}, source = source,
+    situations = {"multiple-targets"},
+    advice = {{situation = "multiple-targets", reason = "Fixture has value against several targets."}},
+}}
+addon:SetEncounterAssumption("targets", "single")
+local panel, rows = bagView({link(901006), link(901002)})
+local initialize, update
+Baganator = {API = {
+    RegisterCornerWidget = function(_, _, updateWidget, createWidget) update, initialize = updateWidget, createWidget end,
+    IsCornerWidgetActive = function() return true end,
+}}
+local button = CreateFrame("Button", nil, UIParent)
+button:SetSize(37, 37)
+button.BGR = {itemID = 901006, itemLink = link(901006), itemLocation = {bagID = 0, slotIndex = 1}}
+highlights:Initialize(); H.settle()
+local widget = assert(initialize(button))
+widget.GetEffectiveScale = function() return 1 end
+assert(not update(widget, button.BGR))
+assert(not mark(rows[1], 901006))
+
+addon:SetEncounterAssumption("targets", "multiple")
+H.settle()
+assert(update(widget, button.BGR), "Encounter change did not produce a first-draw cue")
+widget:Show()
+local native = assert(mark(rows[1], 901006))
+assert(native.situationOnly and not native.result.equipNow and not native.bestChoice)
+assert(native.result.delta < 0, "Expected an everyday downgrade")
+assert(widget.icon:GetTexture() == 135893 and widget.situationArt:GetTexture() == 132330)
+H.expectBounded(widget.icon, widget, "Managed specialization")
+H.expectBounded(widget.situationArt, widget, "Managed situation")
+local _, primaryY = H.rect(widget.icon)
+local _, situationY = H.rect(widget.situationArt)
+assert(primaryY > situationY, "Situation glyph belongs beneath the specialization")
+assert(showTip(rows[1], link(901006)):find("Multiple targets", 1, true))
+
+widget.GetEffectiveScale = function() return 0.5 end
+assert(update(widget, button.BGR))
+assert(widget.icon:GetTexture() == 132330 and not widget.situationArt:IsShown())
+
+local upgradeButton = CreateFrame("Button", nil, UIParent)
+upgradeButton:SetSize(37, 37)
+upgradeButton.BGR = {itemID = 901002, itemLink = link(901002), itemLocation = {bagID = 0, slotIndex = 2}}
+local upgradeWidget = assert(initialize(upgradeButton))
+upgradeWidget.GetEffectiveScale = function() return 1 end
+assert(update(upgradeWidget, upgradeButton.BGR))
+local ordinary = assert(mark(rows[2], 901002))
+assert(ordinary.storageAction and ordinary.situation and not ordinary.situationOnly)
+assert(upgradeWidget.icon:GetTexture() == 135893 and upgradeWidget.situationArt:GetTexture() == 132330)
+upgradeWidget.GetEffectiveScale = widget.GetEffectiveScale
+assert(update(upgradeWidget, upgradeButton.BGR))
+assert(upgradeWidget.icon.iconKey == "upgradeArrow" and not upgradeWidget.situationArt:IsShown())
+assert(#H.errors == 0, table.concat(H.errors, "\n"))
 ''')
 
     def test_baganator_redraw_retains_the_qualified_upgrade_corner(self):
@@ -219,7 +283,7 @@ redraw(); H.settle()
 assert(widget:IsVisible(), "Baganator hid a qualified upgrade")
 local advice=assert(mark(button,901002))
 assert(advice.result.conditional and not advice.result.equipNow)
-H.expectBadgeArt(widget, widget.icon, 10101, {.65, .68, .72})
+H.expectBadgeArt(widget, widget.icon, 135893, {.65, .68, .72})
 for i=1,10 do redraw(); H.settle(); assert(widget:IsVisible()) end
 assert(not highlights.queued)
 H.expectBounded(widget,button,"qualified Baganator corner")
@@ -233,7 +297,7 @@ highlights:Initialize(); H.settle()
 local badge
 for _, child in ipairs(rows[1].children) do if child.background then badge=child end end
 assert(badge)
-H.expectBadgeArt(badge, badge.icon, 10101, {0, 112/255, 221/255})
+H.expectBadgeArt(badge, badge.icon, 135893, {0, 112/255, 221/255})
 local point, parent, relative, x, y = badge:GetPoint()
 assert(point == "TOPRIGHT" and parent == rows[1] and relative == "TOPRIGHT" and x == -1 and y == -1)
 H.expectBounded(badge, rows[1], "corner badge")
@@ -268,7 +332,7 @@ level = 50
 addon:RefreshTooltipPlayerContext()
 highlights:InvalidateStorage()
 H.settle()
-H.expectBadgeArt(bagBadge, bagBadge.icon, 10101)
+H.expectBadgeArt(bagBadge, bagBadge.icon, 135893)
 assert(not questBadge.level:IsShown())
 ''')
 
@@ -393,7 +457,7 @@ assert(offered.entry.owned and offered.result.status == "best_owned" and offered
 local badge
 for _, child in ipairs(bankItem.children) do if child.background then badge = child end end
 assert(badge and not badge.animation and not badge.glow)
-H.expectBadgeArt(badge, badge.icon, 10101)
+H.expectBadgeArt(badge, badge.icon, 135893)
 local compare = rating.GetStorageComparison
 rating.GetStorageComparison = function() error("unchanged bank reopen rescored a held copy") end
 BankFrame:Hide()
@@ -404,7 +468,7 @@ assert(badge:IsVisible() and badge.visualKey, "the bank missed its first post-up
     .. " pending=" .. tostring(ui.pendingPersonalBankScan) .. " mark=" .. tostring(mark(bankItem,901004)))
 rating.GetStorageComparison = compare
 H.expectBounded(badge, bankItem, "bank badge")
-H.expectBadgeArt(badge, badge.icon, 10101)
+H.expectBadgeArt(badge, badge.icon, 135893)
 assert(mark(second, 901005).spec.name == "Holy", "The best Holy helm is a different physical item")
 local tip = showTip(first, link(901002))
 assert(tip:find("vs Equipped\n    Fixture gear 901001\n    +4 points", 1, true), tip)
@@ -893,7 +957,7 @@ details = {itemLink = link(901002), itemLocation = {bagID = 0, slotIndex = 1}}
 assert(not redraw(details)); H.settle()
 assert(widget:IsShown() and not alternative:IsShown())
 assert(not widget.animation and not widget.glow)
-H.expectBadgeArt(widget, widget.icon, 10101, {0, 112/255, 221/255})
+H.expectBadgeArt(widget, widget.icon, 135893, {0, 112/255, 221/255})
 H.expectBounded(widget, button, "Baganator badge")
 H.expectBounded(widget.icon, widget, "Baganator talent icon")
 assert(bestSwap(button, 901002).delta == 4 and mark(button, 901002).entry.widget == widget)
@@ -970,7 +1034,7 @@ addon.GetRecommendationHistory = function(_, id, class, spec, phase)
 end
 highlights:InvalidateStorage(); H.settle()
 assert(mark(button,901002).result.bis)
-H.expectBadgeArt(widget, widget.icon, 10101, {0, 112/255, 221/255})
+H.expectBadgeArt(widget, widget.icon, 135893, {0, 112/255, 221/255})
 H.expectBounded(widget.icon, widget, "BiS spec icon")
 active = false
 highlights:ScheduleRefresh(); H.settle()
@@ -1183,7 +1247,7 @@ rewards.choice[1] = sword
 QuestInfo_Display(); H.settle()
 local upgrade = assert(mark(first, sword))
 assert(upgrade.spec.name == "Retribution" and upgrade.bestChoice)
-assert(corner.symbol:IsVisible() and corner.symbol:GetTexture() == 10101)
+assert(corner.symbol:IsVisible() and corner.symbol:GetTexture() == 135873)
 assert(not mark(second, staff) and not mark(fixed, fixedStaff))
 
 rewards.choice[1] = futureSword
@@ -1225,7 +1289,7 @@ assert(not gearBadge.corner.level:IsShown() and gearBadge.corner.symbol:IsVisibl
 
 level = 50
 addon:RefreshTooltipPlayerContext(); H.settle()
-assert(mark(first, stronger).bestChoice and gearBadge.corner.symbol:GetTexture() == 10101)
+assert(mark(first, stronger).bestChoice and gearBadge.corner.symbol:GetTexture() == 135893)
 assert(gearBadge.corner.symbol:IsVisible() and not gearBadge.corner.level:IsShown())
 
 local compare = rating.CompareTooltipItem

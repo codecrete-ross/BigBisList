@@ -165219,15 +165219,15 @@ BigBiSListData = {
         ["version"] = "forever-character-scoring-2",
     },
     ["classes"] = {
-        {["icon"]=625999,["name"]="Druid",["specs"]={{["icon"]=136096,["name"]="Balance"},{["icon"]=132276,["name"]="Feral tank"},{["icon"]=132115,["name"]="Feral dps"},{["icon"]=136041,["name"]="Restoration"}}},
+        {["icon"]=625999,["name"]="Druid",["specs"]={{["icon"]=136096,["name"]="Balance"},{["icon"]=132276,["name"]="Feral tank"},{["icon"]=132276,["name"]="Feral dps"},{["icon"]=136041,["name"]="Restoration"}}},
         {["icon"]=626000,["name"]="Hunter",["specs"]={{["icon"]=132164,["name"]="Beast mastery"},{["icon"]=132222,["name"]="Marksmanship"},{["icon"]=132215,["name"]="Survival"}}},
         {["icon"]=626001,["name"]="Mage",["specs"]={{["icon"]=135932,["name"]="Arcane"},{["icon"]=135810,["name"]="Fire"},{["icon"]=135846,["name"]="Frost"}}},
         {["icon"]=626003,["name"]="Paladin",["specs"]={{["icon"]=135920,["name"]="Holy"},{["icon"]=135893,["name"]="Protection"},{["icon"]=135873,["name"]="Retribution"}}},
-        {["icon"]=626004,["name"]="Priest",["specs"]={{["icon"]=135940,["name"]="Discipline"},{["icon"]=135953,["name"]="Holy"},{["icon"]=136207,["name"]="Shadow"}}},
+        {["icon"]=626004,["name"]="Priest",["specs"]={{["icon"]=135987,["name"]="Discipline"},{["icon"]=135920,["name"]="Holy"},{["icon"]=136207,["name"]="Shadow"}}},
         {["icon"]=626005,["name"]="Rogue",["specs"]={{["icon"]=132292,["name"]="Assassination"},{["icon"]=132090,["name"]="Combat"},{["icon"]=132320,["name"]="Subtlety"}}},
         {["icon"]=626006,["name"]="Shaman",["specs"]={{["icon"]=136048,["name"]="Elemental"},{["icon"]=136051,["name"]="Enhancement"},{["icon"]=136052,["name"]="Restoration"}}},
         {["icon"]=626007,["name"]="Warlock",["specs"]={{["icon"]=136145,["name"]="Affliction"},{["icon"]=136172,["name"]="Demonology"},{["icon"]=136186,["name"]="Destruction"}}},
-        {["icon"]=626008,["name"]="Warrior",["specs"]={{["icon"]=132292,["name"]="Arms"},{["icon"]=132347,["name"]="Fury"},{["icon"]=134952,["name"]="Protection"}}},
+        {["icon"]=626008,["name"]="Warrior",["specs"]={{["icon"]=132292,["name"]="Arms"},{["icon"]=132347,["name"]="Fury"},{["icon"]=132341,["name"]="Protection"}}},
     },
     ["consumables"] = {
     },

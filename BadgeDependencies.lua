@@ -224,8 +224,18 @@ function deps:Changes(before, after)
     return {groups=changed, stats=stats, tested={}}
 end
 
-function deps:Retains(changes, before, after, group, mark)
+function deps:Retains(changes, before, after, group, mark, itemId)
     if not changes or changes.groups[group] or before.groups[group] ~= after.groups[group] then return false end
+    if before.encounter ~= after.encounter or mark and mark.situation then return false end
+    if itemId and BigBiSListData.published_gear then
+        local player = after.player
+        for _, spec in ipairs(player.specs) do
+            if spec.role == "active" or spec.role == "dual" then
+                local evidence = rating:GetPublishedSituations(player.class, spec.name, player.phase, itemId)
+                if evidence and #evidence.rows > 0 then return false end
+            end
+        end
+    end
     if not next(changes.stats) then return true end
     -- A positive current verdict needs only its earlier active/tracked specs.
     -- Future and negative results can depend on later level and advisory models.

@@ -1,7 +1,17 @@
-return function(H, addon, root, mode, path)
+return function(H, addon, root, mode, path, withSituation)
     local rating, ui = addon.ForeverGearRating, addon.UI
     local source = BigBiSListData.guide_index
     source.data, source.classes = BigBiSListData.stat_rank, {}
+    if withSituation then
+        local published = BigBiSListData.published_gear
+        published.sources["fixture/1"] = {publisher = "Fixture", url = "https://example.invalid/"}
+        published.profiles.Paladin.Protection.PR.Head = {{
+            item = 901006, identity = "901006", positions = {1}, source = "fixture/1",
+            situations = {"multiple-targets"},
+            advice = {{situation = "multiple-targets", reason = "Fixture effect against multiple targets."}},
+        }}
+        addon:GetCharacterDB().encounterAssumptions = {targets = "multiple"}
+    end
     GetBuildInfo = function() return "Forever", "71139" end
     UnitGUID = function(unit) return unit == "player" and "restore-fixture" or nil end
     local comparisons, scores, scans = 0, 0, 0
@@ -60,12 +70,16 @@ return function(H, addon, root, mode, path)
                 local art=badge:IsVisible() and badge.visualKey and badge.icon:GetTexture()
                 if button.BGR.itemID==901002 then
                     assert(art,"saved winner missed host draw")
-                    H.expectBadgeArt(badge, badge.icon, 10101)
+                    H.expectBadgeArt(badge, badge.icon, 135893)
                     if mode ~= "seed" then
                         local observed=assert(addon.BadgeDiagnostics.rows[button]).data
-                        assert(observed.expectedGlyph == 10101 and observed.expectedGlyph == observed.actualGlyph)
+                        assert(observed.expectedGlyph == 135893 and observed.expectedGlyph == observed.actualGlyph)
                         assert(observed.presentedFrame == observed.shownFrame, "diagnostics missed draw one")
                     end
+                elseif withSituation then
+                    assert(art and badge.situationArt:GetTexture() == 132330 and badge.situationArt:IsVisible(),
+                        "Saved situational use missed the host draw")
+                    H.expectBounded(badge.situationArt, badge, "Managed situation glyph")
                 else
                     assert(not art and not badge.background:IsVisible() and button.cornerPlugins.last:IsVisible(),
                         "saved negative claimed empty corner")
@@ -83,7 +97,7 @@ return function(H, addon, root, mode, path)
                     end
                 end
             end
-            assert(positive>0 and negative>0)
+            assert(positive>0 and (withSituation or negative>0))
             local f=assert(io.open(path,"w"))
             f:write("return ",serialize(BigBiSListCharDB));f:close()
             return
@@ -100,6 +114,7 @@ return function(H, addon, root, mode, path)
         end
         assert(comparisons==0 and scores==0 and scans==0, "unchanged presentation repeated comparison work")
         assert(not ui:IsWindowRequested() and not select(2, GameTooltip:GetItem()), "restoration required opening or hovering")
+        if withSituation then return end
         local alias = rating:SavedInputKey("bags", "probe", false, 1, 1)
         local scope = "badge/2/fixture-ambiguous"
         rating:SaveBadge(scope,rating:SavedInputKey("bags","probe","Item-history-a",1,1),false)

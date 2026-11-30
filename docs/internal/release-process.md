@@ -206,10 +206,47 @@ publishing or correction step.
 ## Weekly Forever data releases
 
 A fresh **Weekly Forever data refresh** chat runs in the BigBisList workspace every Wednesday
-at 9:25 a.m. Pacific using Sol 6.2 with Max reasoning. The chat dispatches the read-only
-**Forever weekly data** workflow on main and follows the run to completion. GitHub retains
-request checkpoints and the **forever-weekly-report** artifact for 30 days. A manual dispatch
-runs the same intake. The optional comparison build stages its evidence separately.
+at 9:25 a.m. Pacific using Sol 6.2 with Max reasoning. Resolve the exact
+`refs/heads/codex/wow-forever` commit from the Forever checkout, including during
+prerelease. The preparation command makes a detached checkout of that SHA.
+When the revision is hosted, the read-only **Forever weekly data** workflow can
+run on that revision and retain request checkpoints and the
+**forever-weekly-report** artifact for 30 days.
+
+```powershell
+$source = git rev-parse refs/heads/codex/wow-forever
+python -m tools.forever_weekly prepare --state-dir $state --date $pacificDate --source-commit $source --online
+```
+
+Each run records Wowhead, Icy Veins, and Method guide responses and revisions
+and replays the packaged BiS List against the independent claim inventory.
+The replay checks both faction views, exact item links, paired equipment
+positions, source order, situation filters, and saved views. Missing pages,
+unreadable planners, new author language, and unexplained omissions block the
+run and leave the verified data in place.
+
+When Icy Veins direct HTTPS is unavailable, the same-date public browser
+capture can qualify an unchanged article. Use the Icy Veins URLs and
+`source_link_id` fields in
+`data/raw/forever-guides/recommendations.json`. Save each page's original
+web-tool opening fragments as `NN-*.web.txt`, where `NN` is its zero-padded
+index in `inventory.json` (an array of `url` and `index` records). Cover every
+numbered line from the article heading through the end of the page. Click each
+unique originating recommendation link and save `link-observations.json`.
+Its `pages` map uses the page URL and contains the `article_digest` and a
+`links` map keyed by source link ID. Each observation retains its
+`source_ref`, `requested_url`, `final_url`, `fetch_status`, and tool
+`header`. The article digest hashes the sorted numbered lines beginning at
+line 198 as compact UTF-8 JSON. The qualifier checks the entire article and
+each originating hyperlink against the committed evidence. A failed
+supplemental item page can still expose its exact originating URL.
+
+```powershell
+python -m tools.forever_icy_browser_receipt --capture-dir $capture --date $pacificDate --output $qualification
+python -m tools.forever_weekly prepare --state-dir $state --date $pacificDate --source-commit $source --online --icy-qualification $qualification
+```
+
+The optional comparison build stages its equipment evidence separately.
 
 The initial hosted run can emit a verified patch before a published Forever baseline exists.
 For the first release, apply verified changes in the release-preparation PR. Repeat gameplay
@@ -217,7 +254,8 @@ acceptance when the packaged digest changes. Once that release is accepted and p
 set the repository variables `FOREVER_LIVE_BASELINE_TAG=0.15.0` and
 `FOREVER_DATA_AUTO_RELEASE=true`. Keep the required release check and auto-merge enabled.
 
-For later data patches, fetch main and tags into an isolated checkout. Download the hosted
+For later data patches, verify that the receipt's source SHA is the publishing
+baseline on main. Download the hosted
 **forever-weekly-report** into a run directory and **forever-refresh-state** into its `cache`
 subdirectory. For a **ready** report, use the commands below with the authenticated workspace
 GitHub CLI account. The transfer checks the bundle's parent, tree, and commit against the receipt.

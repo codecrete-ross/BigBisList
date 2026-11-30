@@ -18,6 +18,7 @@ from tools.project import ROOT, load_json, write_text
 
 MAIN = "refs/remotes/origin/main"
 ORIGIN_MAIN = "refs/heads/main"
+FOREVER_SOURCE = "refs/heads/codex/wow-forever"
 DATA_BRANCH = "codex/forever-data-"
 BUNDLE_REF = "refs/weekly/verified"
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -264,15 +265,65 @@ def prepare_patch(worktree: Path, state: Path, report: dict, baseline: str, prev
     return {**receipt, "status": "ready", "base": base, "tree": tree}
 
 
-def prepare(root: Path, state: Path, baseline: str, today: str, *, online: bool, comparison: str | None) -> dict:
+def guide_intake(worktree: Path, state: Path, log: Path, *, online: bool, today: str, icy_proof: Path | None) -> dict:
+    from tools.forever_guide_sources import REVIEW, SNAPSHOT, fetch_guides
+    from tools.forever_published_bis import source_errors
+    from tools.forever_published_gear import normalize_sources
+
+    cache = state / "cache" / "endgame-guides"
+    receipts = fetch_guides(cache, online=online, root=worktree)
+    candidate, errors = normalize_sources(cache, root=worktree, icy_proof=icy_proof, checked_day=today)
+    verified = load_json(worktree / SNAPSHOT)
+    review = load_json(worktree / REVIEW)
+    approved = {(page["publisher"], page["profile"]): page for page in verified["sources"]}
+    changed = []
+    for page in candidate["sources"]:
+        original = approved.get((page["publisher"], page["profile"]))
+        stable = ("article_digest", "author", "revision", "claims", "outfits", "gap")
+        if not original or any(page.get(field) != original.get(field) for field in stable):
+            changed.append({"publisher": page["publisher"], "profile": page["profile"],
+                            "revision": page.get("revision"), "previous": original and original.get("revision")})
+    if not errors:
+        errors.extend(source_errors(candidate, review, worktree))
+    json_file(state / "guide-candidate.json", candidate)
+    coverage_error = None
+    try:
+        command(worktree, sys.executable, "-B", "-m", "tools.forever_published_bis",
+                "--report", str(state / "guide-coverage.json"), log=log)
+    except subprocess.CalledProcessError:
+        coverage_error = "The pinned build failed its rendered BiS replay. See guide-coverage.json and prepare.log."
+    report = {
+        "source_commit": release.commit_id(worktree, "HEAD"),
+        "checked_at": receipts["checked_at"], "online": online,
+        "requests": {publisher: len(rows) for publisher, rows in receipts["publishers"].items()},
+        "parsed": len(candidate["sources"]), "changed": changed, "errors": errors,
+        "coverage_error": coverage_error, "icy_qualification": str(icy_proof) if icy_proof else None,
+        "gaps": [{key: page[key] for key in ("profile", "publisher", "gap")} for page in candidate["sources"] if page.get("gap")],
+    }
+    json_file(state / "guide-intake.json", report)
+    return report
+
+
+def prepare(root: Path, state: Path, baseline: str, today: str, *, online: bool, comparison: str | None,
+            source_commit: str | None = None, icy_proof: Path | None = None) -> dict:
     log = state / "prepare.log"
     if comparison and not re.fullmatch(r"1\.60\.\d+\.\d+", comparison):
         raise ValueError("Expected a Forever comparison build such as 1.60.1.70959")
-    base = fetch_main(root)
+    base = release.commit_id(root, checked_sha(source_commit)) if source_commit else fetch_main(root)
     worktree = checkout(root, state, base)
     cache = state / "cache"
     if not (worktree / FOREVER_MANIFEST).is_file():
-        return {"base": base, "status": "blocked", "reason": "The reviewed Forever port must reach main before intake"}
+        return {"base": base, "status": "blocked", "reason": "The selected commit lacks the reviewed Forever dataset"}
+    guide_report = {}
+    if (worktree / "tools/forever_published_bis.py").is_file() and not comparison:
+        try:
+            guide_report = guide_intake(worktree, state, log, online=online, today=today, icy_proof=icy_proof)
+        except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+            return {"base": base, "status": "blocked", "reason": "Published BiS verification failed", "detail": str(exc)[:420]}
+        if guide_report["coverage_error"]:
+            return {"base": base, "status": "blocked", "reason": "Published BiS verification failed", "guide_intake": guide_report}
+        if guide_report["errors"] or guide_report["changed"]:
+            return {"base": base, "status": "blocked", "reason": "Publisher intake requires review", "guide_intake": guide_report}
     report_dir = cache / "compare" / comparison if comparison else cache
     args = ["refresh-availability", "--flavor", "forever", "--state-dir", str(cache)]
     if online:
@@ -284,6 +335,8 @@ def prepare(root: Path, state: Path, baseline: str, today: str, *, online: bool,
     summary = {"base": base, "build": report["build"], "attempts": report["http_attempts"],
                "new_snapshots": report["new_snapshot_count"], "uncovered": report["uncovered_combinations"],
                "stage_seconds": report.get("stage_seconds", {}), "state_path": str(report_dir)}
+    if guide_report:
+        summary["guide_intake"] = guide_report
     if comparison:
         return {**summary, "status": "comparison", "comparison": report["build_comparison"]["status"]}
     try:
@@ -314,7 +367,8 @@ def prepare(root: Path, state: Path, baseline: str, today: str, *, online: bool,
     if not report["staged_snapshots"]:
         return {**summary, "status": "unchanged", "reason": "No changed evidence"}
     previous = newest_tag(root, base)
-    if not (baseline and previous and release.baseline_acceptance(baseline, root=root, revision=base)["ok"]):
+    unmerged_source = source_commit and git_text(root, "rev-parse", "--verify", MAIN) != base
+    if unmerged_source or not (baseline and previous and release.baseline_acceptance(baseline, root=root, revision=base)["ok"]):
         output = command(worktree, sys.executable, "-B", "-m", "tools.forever_weekly", "apply",
                          "--write-patch", str(state), "--state-dir", str(report_dir))
         return {**summary, "status": "review", "reason": "Verified evidence for the first live-tested release",
@@ -518,6 +572,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--state-dir", type=Path)
     parser.add_argument("--baseline-tag", default="")
     parser.add_argument("--compare-build")
+    parser.add_argument("--source-commit", help="Exact Forever source commit for collection")
+    parser.add_argument("--icy-qualification", type=Path, help="Current public-browser article and hyperlink qualification")
     parser.add_argument("--online", action="store_true")
     parser.add_argument("--equipment-only", action="store_true", help="Apply verified Guide evidence independently of leveling approvals.")
     parser.add_argument("--write-patch", type=Path, help=argparse.SUPPRESS)
@@ -554,7 +610,14 @@ def main(argv: list[str] | None = None) -> int:
         if args.action in {"submit", "verify-merge"}:
             author = command(ROOT, "gh", "api", "user", "--jq", ".login").decode().strip()
         if args.action == "prepare":
-            result = prepare(ROOT, state, args.baseline_tag, today, online=args.online, comparison=args.compare_build)
+            source_commit = args.source_commit
+            if source_commit is None and not args.baseline_tag:
+                try:
+                    source_commit = release.commit_id(ROOT, FOREVER_SOURCE)
+                except (ValueError, subprocess.CalledProcessError):
+                    pass
+            result = prepare(ROOT, state, args.baseline_tag, today, online=args.online, comparison=args.compare_build,
+                             source_commit=source_commit, icy_proof=args.icy_qualification and args.icy_qualification.resolve())
         elif args.action == "submit":
             result = submit(ROOT, state, args.baseline_tag, today, author)
         elif args.action == "verify-merge":

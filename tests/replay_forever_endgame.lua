@@ -27,15 +27,20 @@ ui:SetTab("By Slot")
 settle()
 local function headEntries()
     local picks, header = {}, nil
+    local published = {}
     for _, entry in ipairs(ui.renderModel.entries) do
         assert(not entry.equippedComparison, "worn gear injected into shortlist")
         if entry.compareSlot == "Head" then header = entry end
         if entry.kind == "row" then
             local row = entry.data
             assert(row.slot == "Head" and row.slotRank and row.purposeLabel == "Damage")
-            assert(row.stat_rank.tier.quality >= 1)
-            assert(not picks[row.stat_identity], "duplicate exact item")
-            picks[row.stat_identity] = row
+            local claim = row.published_pick
+            if claim then
+                assert(not published[claim.id], "duplicate authored occurrence")
+                assert(row.item_id == claim.item and row.rank_label == claim.grade)
+                published[claim.id] = true
+            else assert(row.stat_rank.tier.quality >= 1) end
+            picks[row.stat_identity] = picks[row.stat_identity] or row
         end
     end
     return picks, assert(header, "missing Head comparison entry point")

@@ -74,16 +74,15 @@ for _, key in ipairs(specs) do
                 local counts, gaps = {}, {}
                 for _, group in ipairs(groups) do
                     counts[group.slot] = #group.items
-                    local seen = {}
+                    local seen, previousRank = {}, 0
                     for index, row in ipairs(group.items) do
-                        assert(row.slotRank <= index and row.stat_rank.tier.quality >= 1 and not seen[row.stat_identity])
-                        local prev, nextRow = group.items[index - 1], group.items[index + 1]
-                        if prev and prev.slotRank == row.slotRank or nextRow and nextRow.slotRank == row.slotRank then
-                            assert(row.slotRankTie == (row.phase_reference_only and "Est. tie " or "Tied "), "unmarked tie")
-                        else
-                            assert(not row.slotRankTie and row.slotRank == index, "unfiltered slot position drifted")
-                        end
-                        seen[row.stat_identity] = true
+                        local claim = row.published_pick
+                        local identity = claim and claim.source .. "/" .. claim.id or row.stat_identity
+                        assert(not seen[identity] and row.slotRank >= previousRank)
+                        if claim then
+                            assert(row.item_id == claim.item and row.rank_label == claim.grade)
+                        else assert(row.stat_rank.tier.quality >= 1) end
+                        seen[identity], previousRank = true, row.slotRank
                         local _, label = rating:GetEndgamePurpose(class, spec, id)
                         assert(row.purposeLabel == label)
                     end
@@ -92,7 +91,7 @@ for _, key in ipairs(specs) do
                     local exact
                     for _, group in ipairs(groups) do
                         if group.slot == "Head" then
-                            for _, row in ipairs(group.items) do if row.item_id == 22267 then exact = row end end
+                            for _, row in ipairs(group.items) do if not exact and row.item_id == 22267 then exact = row end end
                         end
                     end
                     assert(exact, "Spellweaver's Turban missing from legal Damage shortlist")

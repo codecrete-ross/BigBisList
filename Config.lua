@@ -857,6 +857,34 @@ function BigBiSList:GetDetectedPlayerLevel()
     return nil
 end
 
+function BigBiSList:GetSpecIcon(class, spec)
+    if not self.isForever or not class or not spec then return nil end
+    for _, entry in ipairs(specsForClass(class)) do
+        if entry.name == spec then return entry.icon end
+    end
+end
+
+function BigBiSList:GetEncounterAssumptions()
+    return self:GetCharacterDB().encounterAssumptions or {}
+end
+
+function BigBiSList:GetEncounterSignature()
+    local assumptions = self:GetEncounterAssumptions()
+    return table.concat({assumptions.targets or "", assumptions.creature or "",
+        assumptions.duration or "", assumptions.mana or ""}, "/")
+end
+
+function BigBiSList:SetEncounterAssumption(key, value)
+    local character = self:GetCharacterDB()
+    local assumptions = character.encounterAssumptions or {}
+    if assumptions[key] == value then return end
+    assumptions[key] = value
+    character.encounterAssumptions = assumptions
+    if self.AcquisitionHighlights then self.AcquisitionHighlights:InvalidateStorage() end
+    if self.ScheduleItemTooltipRefresh then self:ScheduleItemTooltipRefresh() end
+    if GameTooltip and GameTooltip.__bigBisGearAdvice then self.Widgets:RefreshTooltipSection(GameTooltip, true) end
+end
+
 function BigBiSList:GetTooltipPlayerContext()
     if not self.isForever then return nil end
     local character = self:GetCharacterDB()
@@ -878,29 +906,15 @@ function BigBiSList:GetTooltipPlayerContext()
     end
     dual = dual or group == 2
     local remembered = character.tooltipTalentSpecs
-    local active, display = self:DetectPlayerSpec(class)
+    local active = self:DetectPlayerSpec(class)
     if group and active then remembered[group] = active end
     active = active or (group and specNameForClass(class, remembered[group]))
     local secondary = dual and group and specNameForClass(class, remembered[3 - group])
 
-    local icons = {}
-    if self.IsReadableValue(display) and type(display) == "table" then
-        for _, groupInfo in ipairs(display) do
-            local icon = groupInfo.icon
-            local name = self.IsReadableValue(groupInfo.displayName) and specNameForClass(class, groupInfo.displayName)
-            if self.IsReadableValue(icon) and type(icon) == "number" and icon > 0 then
-                if name then
-                    icons[name] = icon
-                elseif self.IsReadableValue(groupInfo.displayName) and isForeverFeralGroup(class, groupInfo.displayName) then
-                    icons["Feral dps"], icons["Feral tank"] = icon, icon
-                end
-            end
-        end
-    end
     local specs, seen = {}, {}
     local function add(spec, role)
         if spec and not seen[spec] then
-            specs[#specs + 1] = { name = spec, role = role, icon = icons[spec] }
+            specs[#specs + 1] = { name = spec, role = role, icon = self:GetSpecIcon(class, spec) }
             seen[spec] = true
         end
     end

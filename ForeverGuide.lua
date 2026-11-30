@@ -842,7 +842,7 @@ local function generation()
     local compilerGeneration = bundle and bundle.generation
     return rating:SavedInputKey(source.guide_signature, compatibleCacheGenerations[compilerGeneration] or compilerGeneration,
         scoring.version, scoring.build,
-        addon.ForeverScoring.adviceModelRevision,
+        addon.ForeverScoring.adviceModelRevision, BigBiSListData.published_gear and BigBiSListData.published_gear.signature,
         addon.IsReadableValue(build) and build or false, addon.IsReadableValue(guid) and guid or false)
 end
 
@@ -1363,9 +1363,10 @@ function rating:BuildBadgeInputs(owned, player)
         groups[group] = table.concat(values, "\030")
     end
     local scorer = addon.ForeverScoring
+    local encounter = addon:GetEncounterSignature()
     local characterKey = self:SavedInputKey(groups["*"], waiting.all, player.class, player.spec, player.phase, player.level,
         player.specs, scorer.talentSignature, scorer.adviceModelRevision, addon.UI:GetDefenseSignature(), addon:GetPlayerRaceName(),
-        addon:GetPlayerFactionName(), addon:GetAvailabilityPhaseIndex(player.phase), owned.equippedTwoHand)
+        addon:GetPlayerFactionName(), addon:GetAvailabilityPhaseIndex(player.phase), owned.equippedTwoHand, encounter)
     -- Keep the exact persisted namespace readable across upgrades. Runtime
     -- reconciliation can also transfer decisions proved invariant in a group.
     local common = self:SavedInputKey(global, groups["*"], waiting.all, player.class, player.spec, player.phase, player.level,
@@ -1375,7 +1376,7 @@ function rating:BuildBadgeInputs(owned, player)
         worn = global, wornGroups = wornGroups, changedGroups = {}, copyCounts = copyCounts,
         scopes = {}, inventory = inventory, observed = inventory.catalog.observedVersion, talents = scorer.talentSignature,
         modelRevision = scorer.adviceModelRevision,
-        defense = addon.UI.defenseSignature, data = BigBiSListData.stat_rank}
+        defense = addon.UI.defenseSignature, data = BigBiSListData.stat_rank, encounter = encounter}
     addon.BadgeDependencies:WornProjection(inputs)
     return inputs
 end
@@ -1392,6 +1393,7 @@ end
 -- Badge records have their own eviction budget and are read directly during a
 -- draw without decoding a tooltip object graph.
 local markFields = {appearance="table", sellValue="number", result="table", spec="table", bestChoice="boolean",
+    situation="string", situationOnly="boolean",
     outline="boolean", labels="table"}
 local resultFields = {bis="boolean", delta="number", status="string", bank="boolean", equipSwap="table",
     conditional="boolean", defenseWarning="string", placement="table"}
@@ -1413,6 +1415,7 @@ local function badgeMark(record)
     local m = record.mark
     if m == false then return false end
     if not badgeFields(m, markFields) or not badgeFields(m.appearance, appearanceFields) then return end
+    if m.situation and (not BigBiSListData.published_gear or not BigBiSListData.published_gear.situations[m.situation]) then return end
     if m.sellValue then
         if type(m.sellValue) ~= "number" or not (m.sellValue > 0 and m.sellValue < math.huge) then return end
     elseif not badgeFields(m.result, resultFields) or not badgeFields(m.result.placement, placementFields)
@@ -1701,7 +1704,7 @@ function rating:AdviceScope(owned, player)
     return "advice/" .. self:SavedInputKey(self.adviceFormatVersion, inventory.adviceSignature, self:SavedGearKey(owned), player.class, player.level,
         player.specs, player.phase, addon:GetPlayerRaceName(), addon:GetPlayerFactionName(),
         addon:GetAvailabilityPhaseIndex(player.phase), addon.ForeverScoring.talentSignature,
-        addon.UI:GetDefenseSignature(), addon:GetAccountDB().profile.tooltips, GetLocale and GetLocale())
+        addon.UI:GetDefenseSignature(), addon:GetAccountDB().profile.tooltips, GetLocale and GetLocale(), addon:GetEncounterSignature())
 end
 
 function rating:HasSavedRewardSet(scope, id)

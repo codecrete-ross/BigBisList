@@ -122,7 +122,7 @@ excludes(GameTooltip, "Client model unverified")
 local badge = assert(owner:GetChildren(), "Real bag slot lost its recommendation badge")
 local accent = GameTooltip.__bigBisSection.groups[1].accent.colorTexture
 local gray = {addon.Widgets:GearAdviceColor("uncertain")}
-H.expectBadgeArt(badge, badge.icon, 10101, gray)
+H.expectBadgeArt(badge, badge.icon, 135893, gray)
 for channel = 1, 3 do
     assert(math.abs(accent[channel] - gray[channel]) < .001 and
         math.abs(accent[channel] - badge.background.colorTexture[channel]) < .001,
@@ -139,7 +139,7 @@ updateWidget(widget, button.BGR)
 H.settle()
 assert(updateWidget(widget, button.BGR), "Baganator lost the 71139 upgrade")
 widget:Show()
-H.expectBadgeArt(widget, widget.icon, 10101, gray)
+H.expectBadgeArt(widget, widget.icon, 135893, gray)
 for channel = 1, 3 do
     assert(math.abs(accent[channel] - widget.background.colorTexture[channel]) < .001,
         "Baganator showed a different tier for the same exact comparison")
@@ -540,7 +540,7 @@ widgets:AddPurposeRows(out,{status="upgrade",delta=2,replacements={
 tip:SetOwner(owner);tip:AddLine("Native item");tip:Show()
 widgets:SetTooltipSection(tip,out.lines,out:Signature(),true,"first")
 local section=tip.__bigBisSection
-assert(section.rows[1].icon:IsShown() and section.rows[1].icon:GetTexture()==10101)
+assert(section.rows[1].icon:IsShown() and section.rows[1].icon:GetTexture()==135893)
 assert(section.rows[1].textColor[2]==.5)
 assert(section.rows[4]:GetText()=="|cnIQ2:Green ring|r")
 assert(section.rows[5]:GetText()=="|cffa335eePurple ring|r")

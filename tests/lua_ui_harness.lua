@@ -463,6 +463,7 @@ end
 function H.load(flavor, fullGuide)
     local forever = flavor == "forever"
     assert(loadfile(forever and "DataForever.lua" or "Data.lua"))("BigBiSList")
+    if forever then dofile("PublishedGearForever.lua") end
     if forever and fullGuide then
         dofile("GuideDataForever.lua")
         local continuation = loadfile("GuideRanksForever.lua")

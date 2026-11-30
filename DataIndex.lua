@@ -3931,7 +3931,7 @@ local function includeByFilter(row, filters, selectedPhaseIndex)
         if not FILTER_FACETS.eligibilityMatchesCharacter(eligibility, filters, row.stat_rank ~= nil) then return false end
     end
 
-    if selectedPhaseIndex then
+    if selectedPhaseIndex and not row.published_pick then
         local options = buildRowAccessOptions(BigBiSList:GetDataIndex(), row) or {}
         local available = #options == 0
         for _, option in ipairs(options) do
@@ -3940,7 +3940,7 @@ local function includeByFilter(row, filters, selectedPhaseIndex)
         if not available then return false end
     end
 
-    if filters._pre_raid and not row.guide_source_unknown then
+    if filters._pre_raid and not row.published_pick and not row.guide_source_unknown then
         local eligible = false
         for _, option in ipairs(buildRowAccessOptions(BigBiSList:GetDataIndex(), row) or {}) do
             if optionMatchesSourceContext(option, filters, selectedPhaseIndex) then eligible = true; break end
@@ -4070,7 +4070,7 @@ local function includeByFilter(row, filters, selectedPhaseIndex)
         return false
     end
 
-    if not rowMatchesFactionFilter(row, filters.faction) then
+    if not row.published_pick and not rowMatchesFactionFilter(row, filters.faction) then
         return false
     end
 
@@ -7327,12 +7327,41 @@ function LEVELING_HELPERS.rankShortlist(items, purpose, checkpoint)
     return result
 end
 
-function LEVELING_HELPERS.shortlistRows(addon, class, spec, filters, preview, limit)
+function BigBiSList:GetPublishedGear(class, spec, phase)
+    local published = BigBiSListData.published_gear
+    local byClass = published and published.profiles[class]
+    local bySpec = byClass and byClass[spec]
+    return bySpec and bySpec[phase]
+end
+
+function LEVELING_HELPERS.publishedGearRow(addon, index, context, claim, rank)
+    local entry = {class = context.class, spec = context.spec, item_id = claim.item,
+        slot = claim.slot, variant_id = claim.identity, variant_name = claim.name, level_min = context.level}
+    local row = buildLevelingRecommendationRow(index, entry) or {
+        class = context.class, spec = context.spec, item_id = claim.item, slot = claim.slot, name = claim.name,
+    }
+    local source = BigBiSListData.published_gear.sources[claim.source]
+    row.published_pick, row.source_url = claim, source.url
+    row.stat_rank = addon.ForeverGearRating:GetGuideEntry(context, claim.slot, claim.identity)
+    row.stat_identity, row.item_link = claim.identity, claim.link
+    row.variant_id = claim.identity ~= tostring(claim.item) and claim.identity or nil
+    row.leveling, row.computed_recommendation, row.level_label = nil, nil, nil
+    row.phase, row.phaseIndex, row.recommendation_phase = context.phase, phaseIndex(context.phase), context.phase
+    row.rank, row.rank_label, row.rank_group = claim.order, claim.grade, claim.rank_group
+    row.slotRank, row.purposeLabel = rank, context.purpose.label
+    row.category_label, row.recommendation_summary = nil, nil
+    row.faction, row.guide_bis = claim.faction, claim.rank_group == "bis"
+    row.source_note = claim.family
+    return row
+end
+
+function LEVELING_HELPERS.shortlistRows(addon, class, spec, phase, filters, preview, limit)
     local rating = addon.ForeverGearRating
-    local base = LEVELING_HELPERS.statGuideContext(addon, class, spec, "PR", 60, filters)
+    local base = LEVELING_HELPERS.statGuideContext(addon, class, spec, phase, 60, filters)
     local context = rating and rating:ForPurpose(base, filters.purpose)
     if not context then return {} end
-    local index = addon:GetDataIndex("PR")
+    local index = addon:GetDataIndex(phase)
+    local published = addon:GetPublishedGear(class, spec, phase)
     local generation = context.catalog.observedVersion or 0
     local cache = context.shortlist
     if not cache or cache.index ~= index or cache.generation ~= generation then
@@ -7354,15 +7383,34 @@ function LEVELING_HELPERS.shortlistRows(addon, class, spec, filters, preview, li
         local mask = {}
         for _, slot in ipairs(slots) do mask[slot] = true end
         local legal = {class = class, race = context.race, faction = context.faction, slots = mask}
-        local ranked = LEVELING_HELPERS.phaseRows(addon, class, spec, "PR", legal, preview, context, slots)
+        local ranked = LEVELING_HELPERS.phaseRows(addon, class, spec, phase, legal, preview, context, slots)
         local built = {}
         for _, group in ipairs(ranked) do
             built[group.slot] = LEVELING_HELPERS.rankShortlist(group.items, context.purpose.label, checkpoint)
         end
-        for _, slot in ipairs(slots) do cache.slots[slot] = built[slot] or {} end
+        for _, slot in ipairs(slots) do
+            local items, publishedIdentities = {}, {}
+            for _, claim in ipairs(published and published[slot] or {}) do
+                if checkpoint then checkpoint() end
+                items[#items + 1] = LEVELING_HELPERS.publishedGearRow(addon, index, context, claim, #items + 1)
+                publishedIdentities[claim.identity] = true
+            end
+            for _, original in ipairs(built[slot] or {}) do
+                if not publishedIdentities[original.stat_identity] then
+                    local row = {}
+                    for key, value in pairs(original) do row[key] = value end
+                    if published then
+                        row.slotRank = #items + 1
+                        row.slotRankTie, row.guide_bis = nil, nil
+                    end
+                    items[#items + 1] = row
+                end
+            end
+            cache.slots[slot] = items
+        end
     end
     if #missing > 0 and not limit then prepare(missing) end
-    local scoped = FILTER_FACETS.progressionFilters(filters, "PR", class)
+    local scoped = FILTER_FACETS.progressionFilters(filters, phase, class)
     local result, visited, count = {}, {}, 0
     for _, slot in ipairs(requested) do
         if not cache.slots[slot] then prepare({slot}) end
@@ -7370,10 +7418,17 @@ function LEVELING_HELPERS.shortlistRows(addon, class, spec, filters, preview, li
         local items = {}
         for _, original in ipairs(cache.slots[slot]) do
             if checkpoint then checkpoint() end
-            if includeByFilter(original, scoped, context.phaseIndex) then
+            local situation = filters.situation
+            local situationMatches = not situation or situation == "all"
+                or original.published_pick and slotListContains(original.published_pick.situations, situation)
+            if situationMatches and includeByFilter(original, scoped, context.phaseIndex) then
                 local row = {}
                 for key, value in pairs(original) do row[key] = value end
-                local display = addon:GetRowAcquisitionDisplay(row, scoped, "PR", false, row.phase_reference_only)
+                local display = addon:GetRowAcquisitionDisplay(row, scoped, phase, false,
+                    row.published_pick or row.phase_reference_only)
+                if row.published_pick and (not display.option or display.status ~= "ready") then
+                    display.source_label = "Unverified acquisition"
+                end
                 row.acquisition_display, row.matched_access_option = display, display.option
                 items[#items + 1] = row
             end
@@ -7387,15 +7442,15 @@ function LEVELING_HELPERS.shortlistRows(addon, class, spec, filters, preview, li
 end
 
 function BigBiSList:GetPhaseRows(className, specName, phaseKey, filters)
-    if self.isForever and phaseKey == "PR" and filters and filters.shortlist then
-        return LEVELING_HELPERS.shortlistRows(self, className, specName, filters)
+    if self.isForever and filters and filters.shortlist then
+        return LEVELING_HELPERS.shortlistRows(self, className, specName, phaseKey, filters)
     end
     return LEVELING_HELPERS.phaseRows(self, className, specName, phaseKey, filters)
 end
 
 function BigBiSList:GetPhasePreviewRows(className, specName, phaseKey, filters, checkpoint, limit)
-    if self.isForever and phaseKey == "PR" and filters and filters.shortlist then
-        return LEVELING_HELPERS.shortlistRows(self, className, specName, filters, checkpoint, limit)
+    if self.isForever and filters and filters.shortlist then
+        return LEVELING_HELPERS.shortlistRows(self, className, specName, phaseKey, filters, checkpoint, limit)
     end
     return LEVELING_HELPERS.phaseRows(self, className, specName, phaseKey, filters, checkpoint)
 end
