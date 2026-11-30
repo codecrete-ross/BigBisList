@@ -2,11 +2,19 @@
 
 At handoff, record the implementation chat and the repository path, branch and starting commit. Update this record when the implementation chat sends its report or the player supplies live results. Keep the [approved texts and chat links](index.md) intact. Include local and live verification separately, outstanding work and reasons, and relevant commits, PRs and evidence.
 
+## Wowhead builds and personal item winners
+
+The owner approved [Plan 18](18-wowhead-build-scoring-and-weekly-winners.md) on November 30, 2026. The [implementation chat](thread://01a22ebc-5dba-7450-bf11-4e7253161598?hostId=local) was created with GPT‑6.2 Sol and Max reasoning. Its starting code and installed prerelease were `6f49c6910f337383676812616dd2ed98acff8ef1` on `codex/wow-forever` in `D:\codecrete-dev\BigBisList\build\forever-readiness`. [Source and verification decision](../adr/2026-11-30-wowhead-builds-and-scorer-verification.md)
+
+The chat received the complete approved plan, the roster audit and the reproduced Demonology, Survival Hunter and owned-gear comparison cases. It owns the changes to the scorer and weekly checks, verification and deployment to the local Forever client. The implementation report and the player’s in-client review are pending.
+
 ## Published BiS picks and situational advice
 
 [Plan 17](17-guide-backed-bis-and-situational-advice.md) was handed to the [implementation chat](thread://01a22e39-fa43-7463-9ed4-d4ef65b89ef0?hostId=local) on November 30, 2026 with GPT‑6.2 Sol and Max reasoning. The starting commit at approval was `bba14c9071058f70d4a5a699f3a3348694418c58` on `codex/wow-forever` in `D:\codecrete-dev\BigBisList\build\forever-readiness`. [Guide coverage decision](../adr/2026-11-30-guide-backed-bis-coverage.md)
 
-The chat received the full plan and the [28-spec comparison](D:/codecrete-dev/BigBisList/build/endgame-guide-crosscheck/endgame-audit.md). It owns the publisher refresh, coverage of rendered BiS List rows, situational advice in tooltips and badges, local verification, and deployment of the verified commit. The implementation report and the player’s in-client review are pending.
+**Local prerelease deployed November 30, 2026.** Commit `6f49c6910f337383676812616dd2ed98acff8ef1` restored published leaders in all 349 previously missing groups across 28 specs and added spec and situation icons. The clean-install receipt matched all 29 files. The offline render replay passed 33,870 claim checks across both factions and caught the four injected omissions or substitutions. The player’s in-client review of icon recognition and presentation is pending. [Install receipt](D:/codecrete-dev/BigBisList/build/forever-readiness/build/plan17/verified-install.json) · [Restored groups](D:/codecrete-dev/BigBisList/build/forever-readiness/build/plan17/omissions-by-spec.json) · [Render and mutation checks](D:/codecrete-dev/BigBisList/build/forever-readiness/build/plan17/final-coverage-and-mutations.json)
+
+The final online guide intake and cached guide replay passed locally. The full weekly run retained its equipment evidence hold, and the available spell export differed from the build requested by the spell review. The hosted default branch lacked the weekly workflow at handoff. The public release gate and live acceptance remain open. [Online guide intake](D:/codecrete-dev/BigBisList/build/forever-readiness/build/plan17/final-live-guide-intake/verified.json) · [Weekly run](D:/codecrete-dev/BigBisList/build/forever-readiness/build/plan17/weekly-verified/online-weekly.json) · [Spell export receipt](D:/codecrete-dev/BigBisList/build/forever-readiness/build/plan17/online-spell-build-receipt.json)
 
 ## Badge background and border
 
