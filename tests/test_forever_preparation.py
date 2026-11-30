@@ -1049,6 +1049,17 @@ assert(not rating:ReadSavedOpportunity(context,item,'fixture-2','build'))
 local count=0
 for _, records in pairs(cache.comparisons) do for _ in pairs(records) do count=count+1 end end
 assert(count==1024 and cache.bytes<=4*1024*1024)
+local badgeScope = "badge/2/inventory"
+local winner = rating:SavedInputKey("bags", "winner", "Item-fixture-1", 1, 1)
+local loser = rating:SavedInputKey("bags", "loser", "Item-fixture-2", 1, 1)
+rating:SaveBadge(badgeScope, winner, {spec={name="Retribution", icon=135873},
+    appearance={r=0,g=.4,b=.8}, result={status="best_owned", placement={}}})
+rating:SaveBadge(badgeScope, loser, false)
+for index=1,80 do rating:SaveOpportunity(context,item,'churn-'..index,{status='blocked'},'build') end
+rating.savedResults = nil
+assert(rating:ReadBadge(badgeScope, winner).spec.icon == 135873 and rating:ReadBadge(badgeScope, loser) == false)
+assert(rating.savedResults.counts.comparisons == 1024 and rating.savedResults.counts.badges == 2,
+    "Guide comparisons and exact badge verdicts consumed the same cache budget")
 '''
         result = subprocess.run([self.lua, '-'], cwd=ADDON_DIR, input=setup + common,
                                 capture_output=True, encoding='utf-8', timeout=120)

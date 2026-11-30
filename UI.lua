@@ -12793,7 +12793,6 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
         or self:IsWindowRequested() and 0 or 1
     if self.ownershipCheck then
         self.ownershipCheck.priority = math.min(self.ownershipCheck.priority, priority)
-        if priority == -5 then self.ownershipCheck.badgePhase = "ownership" end
         return
     end
     self.ownershipError = nil
@@ -12890,7 +12889,7 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
     end)
     self.ownershipCheck.updateProgress = progress
     if highlights and highlights.ConfigureBadgeJob then
-        highlights:ConfigureBadgeJob(self.ownershipCheck, priority == -5 and "ownership")
+        highlights:ConfigureBadgeJob(self.ownershipCheck, "ownership")
     end
     if not self.currentOwned then self:UpdateStatusBar() end
 end

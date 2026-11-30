@@ -40,7 +40,7 @@ return function(H, highlights, ui, root, variant)
         Config = {Options = options(), Get = function(key) return settings[key] end}, ViewManagement = {},
         CategoryViews = {Utilities = {GetMinWidth = function() return 36 end}, Constants = {}},
         ItemViewCommon = {Utilities = {}, GetEquipmentSetInfo = noop}, Utilities = {}, Skins = {AddFrame = noop},
-        Gamepad = {ResetAssociations = noop, LinkButtons = noop}, ReportEntry = noop, CheckTimeout = function() return true end}
+        Gamepad = {ResetAssociations = noop, LinkButtons = noop}, ReportEntry = noop, CheckTimeout = function() return false end}
     Baganator = {API = {Constants={}}, Constants = host.Constants, CallbackRegistry = registry}
     C_AddOns = {DoesAddOnExist = function() return false end}
     Syndicator = {API = {GetCurrentCharacter = function() return "fixture" end}, Search = {},
@@ -135,20 +135,24 @@ return function(H, highlights, ui, root, variant)
         return frame
     end
     local draws, high = 0, false
+    local bagIDs = {0}
     function panel:UpdateForCharacter()
         draws = draws + 1
-        manager:Layout({}, 8, {}, {0}, 0, 0, function() registry:TriggerEvent("ViewComplete") end)
+        manager:Layout({}, 8, {}, bagIDs, 0, 0, function() registry:TriggerEvent("ViewComplete") end)
         self.refreshState = {}
     end
     local function initCorner(b) return CreateFrame("Frame",nil,b) end
     Baganator.API.RegisterCornerWidget("Higher","first",function() return high end, initCorner, nil, true)
     Baganator.API.RegisterCornerWidget("Lower","last",function() return true end, initCorner, nil, true)
-    local scene = {panel=panel, manager=manager, cache=cache, contents=contents, registry=registry, host=host}
+    local scene = {panel=panel, manager=manager, cache=cache, contents=contents, registry=registry, host=host, bagIDs=bagIDs}
     if variant and variant.before then variant.before(scene) end
+    local requestRefresh = Baganator.API.RequestItemButtonsRefresh
+    if not variant then Baganator.API.RequestItemButtonsRefresh = noop end
     highlights:Initialize()
     host.ItemButtonUtil.UpdateSettings()
     assert(host.API.IconCornerPlugins.big_bis_list.isFast, "Big BiS List must participate when the host is over budget")
     if variant then return variant.run(scene) end
+    panel:Hide(); H.settle(); panel:Show()
     local history = {}
     local ourPlugin = host.API.IconCornerPlugins.big_bis_list
     local update = ourPlugin.onUpdate
@@ -174,9 +178,11 @@ return function(H, highlights, ui, root, variant)
     assert(#panel.Container.Layouts == 2 and #layout.buttons == 1 and #manager.notShown == 1)
     assert(button.cornerPlugins.last:IsShown(), "the lower-priority provider must draw during the miss")
     assert(elapsed >= 0.60 and ui:GetPerformanceStats().frameTime >= 0.60)
+    local initialDraws = draws
     H.settle()
+    Baganator.API.RequestItemButtonsRefresh = requestRefresh
     local widget = button.cornerPlugins.big_bis_list
-    assert(draws > 1 and widget:IsVisible() and not button.cornerPlugins.last:IsVisible(),
+    assert(draws == initialDraws and widget:IsVisible() and not button.cornerPlugins.last:IsVisible(),
         "host never drew completed badge; draws="..draws.." callbacks="..table.concat(history,",").." visual="..tostring(widget.visualKey).." errors="..table.concat(H.errors,"/"))
     local observer = BigBiSList.BadgeDiagnostics
     local presented = assert(observer.rows[button], "the host exposed a button missing from diagnostics")

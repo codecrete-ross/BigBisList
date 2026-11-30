@@ -62,12 +62,89 @@ local function oneFrame(phase, alreadySpent)
     return elapsed - before
 end
 assert(oneFrame("comparison", 0.25) == highlights.visibleBudgetMs - 0.25)
+assert(oneFrame("comparison", 0.625) == highlights.visibleBudgetMs - 0.625)
+assert(oneFrame("ownership", 0.625) == highlights.visibleBudgetMs - 0.625)
 assert(oneFrame(nil, 0) == 0.5)
 visible = false
 assert(oneFrame("ownership", 0) == 0.5)
 visible, combat = true, true
 assert(oneFrame("quest", 0) == 0.5)
 ''')
+
+    def test_oldest_visible_job_advances_while_higher_priorities_keep_arriving(self):
+        self.run_lua(r'''
+local elapsed, completed = 0, false
+debugprofilestop = function() return elapsed end
+highlights.HasVisibleBindings = function() return true end
+local job = rating:QueueWork(-3, function(step)
+    for _ = 1, 16 do elapsed = elapsed + 0.125; step() end
+    completed = true
+end, function() return true end)
+highlights:ConfigureBadgeJob(job, "comparison")
+for frame = 1, 12 do
+    H.now = H.now + 1/60
+    ui:RecordAddonTime("earlier callback", 0.625)
+    local prerequisite = rating:QueueWork(-5, function(step)
+        for _ = 1, 12 do elapsed = elapsed + 0.125; step() end
+    end, function() return true end)
+    highlights:ConfigureBadgeJob(prerequisite, "ownership")
+    rating:DispatchWork()
+end
+assert(completed, "Higher-priority arrivals starved the oldest visible comparison")
+''')
+
+    def test_exact_tooltip_publishes_to_a_waiting_badge_before_the_dispatcher(self):
+        script = acquisition.FIXTURE.replace('H.load("forever")', 'H.load("forever", true)') + r'''
+local contents = {link(901002), link(901006), link(901007)}
+local panel, native = bagView(contents)
+panel:Hide()
+local source = BigBiSListData.guide_index
+source.data, source.classes = BigBiSListData.stat_rank, {}
+GetBuildInfo = function() return "Forever", "71139" end
+UnitGUID = function(unit) return unit == "player" and "fixture" end
+GetTimePreciseSec = function() return H.now end
+local plugin
+Baganator = {API = {RegisterCornerWidget = function(_, _, update, init)
+    plugin = {update = update, init = init}
+end}}
+local button = row(UIParent, 1)
+button.GetBagID = function() return 0 end
+button.BGR = {itemID = 901002, itemLink = contents[1], itemLocation = {bagID = 0, slotIndex = 1}}
+function GameTooltip:GetPrimaryTooltipInfo() return self.fixtureInfo end
+function GameTooltip:SetBagItem(bag, slot)
+    self.fixtureInfo = {getterName = "GetBagItem", getterArgs = {bag, slot}}
+    self:SetHyperlink(contents[slot]); self:Show()
+end
+addon:InitUIEvents()
+highlights:Initialize()
+H.fireEvent("PLAYER_LOGIN")
+H.fireEvent("PLAYER_ENTERING_WORLD", false, true)
+local badge = plugin.init(button)
+assert(plugin.update(badge, button.BGR) == nil)
+panel:Show()
+assert(not mark(native[1], 901002) and not badge:IsShown())
+local compare, repeated = rating.GetStorageComparison, 0
+function rating:GetStorageComparison(context, candidate, position, guid, verdictOnly)
+    if verdictOnly and position == "0:1" then repeated = repeated + 1 end
+    return compare(self, context, candidate, position, guid, verdictOnly)
+end
+GameTooltip:SetOwner(button, "ANCHOR_RIGHT"); GameTooltip:SetBagItem(0, 1)
+assert(mark(native[1], 901002), "Ready tooltip left the same native copy pending")
+assert(plugin.update(badge, button.BGR) == true and badge.icon:GetTexture() == 10101)
+assert(repeated == 0)
+GameTooltip:Hide()
+for _ = 1, 90 do
+    H.now = H.now + 1/60
+    ui:RecordAddonTime("earlier callback", 0.6)
+    H.tick()
+end
+assert(not ui:IsWindowRequested() and mark(native[3], 901007), "Unhovered visible work stalled under pressure")
+assert(repeated == 0, "Visible job rescored the tooltip's completed copy")
+assert(#H.errors == 0, table.concat(H.errors, "\n"))
+'''
+        run = subprocess.run([self.lua, "-"], input=script, cwd=acquisition.ADDON_DIR,
+                             encoding="utf-8", capture_output=True, timeout=120)
+        self.assertEqual(run.returncode, 0, run.stderr or run.stdout)
 
     def test_recorded_inventory_draw_deadlines(self):
         with TemporaryDirectory() as directory:
@@ -153,9 +230,9 @@ end
         self.run_lua(r'''
 local contents = {link(901002), link(901006)}
 local nativePanel, native = bagView(contents)
-local readable = false
+local readable, reads = false, 0
 GetContainerItemID = function(_, slot) return idOf(contents[slot]) end
-GetContainerItemLink = function(_, slot) if slot ~= 1 or readable then return contents[slot] end end
+GetContainerItemLink = function(_, slot) reads = reads + 1; if slot ~= 1 or readable then return contents[slot] end end
 local location, old = {bagID=0,slotIndex=1}, nil
 local button = row(UIParent,1)
 button.SetID = function(self, index) self.slotIndex=index end
@@ -181,14 +258,18 @@ addon:InitUIEvents()
 highlights:Initialize(); H.settle()
 widget=plugin.init(button)
 button.BGR={itemID=901002}
-assert(draw()==false,"a subscribed location must yield the corner to another provider")
+assert(draw()==nil,"a subscribed location must yield the corner while pending")
 button.BGR.itemLocation=location
-assert(draw()==false,"an occupied slot must yield the corner while waiting for its link")
+assert(draw()==nil,"an occupied slot must yield the corner while waiting for its link")
+local before = reads
+for _ = 1, 20 do assert(draw() == nil) end
+assert(reads == before, "Pending host retries kept querying the unreadable physical link")
 local owned=ui:GetOwnedSnapshot()
 assert(owned.bagsIncomplete and not owned.locationReadability["0:1"],"partial ownership was marked complete")
 button:Hide();button:Show()
 button.BGR.itemLink=contents[1]
 readable=true
+H.fireEvent("BAG_UPDATE_DELAYED")
 for i=1,150 do H.now=H.now+1/60;H.tick() end
 assert(not ui.currentOwned.bagsIncomplete and ui.currentOwned.carriedSlots[0][1].item_link==contents[1])
 assert(mark(native[1],901002) and widget:IsVisible() and mark(button,901002),"stationary publication did not recover")
@@ -207,8 +288,9 @@ assert(draw()==false,"readable empty slots should settle")
 button.GetBagID=function() return 0 end
 button.BGR={itemID=901002}
 readable=false
-assert(draw()==false)
+assert(draw()==nil)
 readable,repair=true,true
+H.fireEvent("BAG_UPDATE_DELAYED")
 for i=1,50 do H.now=H.now+1/60;H.tick() end
 assert(widget:IsVisible() and mark(button,901002),"erased BGR location and link did not rehydrate")
 ''')
@@ -228,6 +310,7 @@ for i,c in ipairs(colors) do
     for n=1,3 do assert(math.abs(badge[n]*255-c[n])<1,"Bag badge lost tier "..i) end
     assert(widget.tint.alpha==.35 and not widget.background:IsShown() and not widget.border)
     assert(widget:IsVisible() and widget.tint:IsVisible() and widget.icon:IsVisible() and widget.icon:GetTexture()==10101)
+    assert(widget.icon:GetAlpha()==1)
     assert(widget.tint:GetTexture()==widget.icon:GetTexture())
 end
 ''')

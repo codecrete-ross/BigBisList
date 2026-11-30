@@ -253,15 +253,20 @@ local function workCurrent(job)
     return true
 end
 
-local function runWorkSlice(self, job, start, backgroundBudget)
+local function runWorkSlice(self, job, start, frameBudget, badgeBudget, backgroundBudget)
     if not workCurrent(job) then return end
     job.state = "running"
     job.slices = (job.slices or 0) + 1
     job.started, job.steps = start, 0
     if start then
-        local remaining = math.max(0, self:GetFrameBudget() - self:GetFrameSpent())
+        local spent = self:GetFrameSpent()
+        local remaining = math.max(0, frameBudget - spent)
         job.frameDeadline = start + math.min(remaining, backgroundBudget or remaining)
         job.deadline = job.restoringView and job.frameDeadline or math.min(start + 0.5, job.frameDeadline)
+        if badgeBudget then
+            local deadline = start + math.max(0, badgeBudget - spent)
+            job.frameDeadline, job.deadline = math.max(job.frameDeadline, deadline), math.max(job.deadline, deadline)
+        end
     end
     self.work = job
     local ok, result = coroutine.resume(job.thread, job.checkpoint)
@@ -311,7 +316,12 @@ function rating:DispatchWork()
     local frame = GetTime and GetTime()
     if self.dispatchedFrame == frame then return end
     self.dispatchedFrame = frame
-    local mayStart = self:HasFrameBudget()
+    local frameBudget, spent = self:GetFrameBudget(), self:GetFrameSpent()
+    local highlights = addon.AcquisitionHighlights
+    local badgeBudget = highlights and highlights.visibleBudgetMs > 0.5 and highlights:HasVisibleBindings()
+        and not (InCombatLockdown and InCombatLockdown()) and highlights.visibleBudgetMs
+    local mayStart = spent < frameBudget
+    local mayStartBadge = badgeBudget and spent < badgeBudget
     self.dispatchStarted, self.dispatching = debugprofilestop and debugprofilestop(), true
     local queue, resumes, backgroundSpent = self.workQueue, 0, 0
     local ui = addon.UI
@@ -319,10 +329,16 @@ function rating:DispatchWork()
         return job.adviceBackground or job.workspaceBackground or job.workspaceTarget
             and not (ui:IsWindowRequested() and ui:IsWorkspaceTargetActive(job.workspaceTarget))
     end
-    -- Even an expensive native currentness check or coarse clock must permit
-    -- one bounded step on an otherwise unused frame. Its overrun is recorded.
-    while #queue > 0 and resumes < 8 and (resumes == 0 and mayStart or self:HasFrameBudget()) do
+    while #queue > 0 and resumes < 8 do
+        spent = self:GetFrameSpent()
+        local ordinary = spent < frameBudget or resumes == 0 and mayStart
+        local badge = badgeBudget and (spent < badgeBudget or resumes == 0 and mayStartBadge)
+        -- A saturated frame can still give the oldest visible request one
+        -- cooperative step at a bounded cadence. Charge its actual cost.
+        local overdue = badgeBudget and resumes == 0 and (not self.lastBadgeSlice or frame - self.lastBadgeSlice >= 0.1)
+        if not (ordinary or badge or overdue) then break end
         local first, best, hiddenFirst, hiddenOrder, preferred, preferredOrder
+        local badgeFirst, badgeOrder, oldestBadge, oldestAt, oldestOrder
         for index = #queue, 1, -1 do
             if not workCurrent(queue[index]) then table.remove(queue, index) end
         end
@@ -332,9 +348,15 @@ function rating:DispatchWork()
             local hidden = background(job)
             local lane = hidden and (job.adviceBackground and "advice" or "workspace")
             if job.notBeforeFrame ~= frame then
-                if not hidden then
+                if job.badgePhase and (badge or overdue) then
+                    local last = job.lastRun or job.queuedAt or frame
+                    if not badgeOrder or order < badgeOrder then badgeFirst, badgeOrder = index, order end
+                    if not oldestAt or last < oldestAt or last == oldestAt and order < oldestOrder then
+                        oldestBadge, oldestAt, oldestOrder = index, last, order
+                    end
+                elseif ordinary and not hidden then
                     if not best or order < best then first, best = index, order end
-                elseif backgroundSpent < 0.5 then
+                elseif ordinary and backgroundSpent < 0.5 then
                     if not hiddenOrder or order < hiddenOrder then hiddenFirst, hiddenOrder = index, order end
                     if lane == (self.backgroundTurn or "workspace") and (not preferredOrder or order < preferredOrder) then
                         preferred, preferredOrder = index, order
@@ -346,12 +368,23 @@ function rating:DispatchWork()
         if hiddenFirst and (not best or hiddenOrder < best or hiddenOrder == best and hiddenFirst < first) then
             first = hiddenFirst
         end
+        if badgeFirst then
+            -- Keep immediate dependencies ahead of ordinary visible work.
+            -- Regularly grant the oldest request a turn even as new work arrives.
+            local turns = self.badgePriorityTurns or 0
+            if not badge or turns >= 3 then
+                badgeFirst, self.badgePriorityTurns = oldestBadge, 0
+            else self.badgePriorityTurns = turns + 1 end
+        end
+        first = badgeFirst or first
         if not first then break end
         local job = table.remove(queue, first)
         local start = debugprofilestop and debugprofilestop()
         job.lastRun = frame
-        local hidden = background(job)
-        local pending = runWorkSlice(self, job, start, hidden and 0.5 - backgroundSpent or nil)
+        local hidden = not badgeFirst and background(job)
+        if badgeFirst then self.lastBadgeSlice = frame end
+        local pending = runWorkSlice(self, job, start, frameBudget, badgeFirst and badge and badgeBudget,
+            hidden and 0.5 - backgroundSpent or nil)
         if hidden and (job.adviceBackground or job.workspaceTarget) and self.lastBackgroundFrame ~= frame then
             self.lastBackgroundFrame = frame
             self.backgroundTurn = job.adviceBackground and "workspace" or "advice"

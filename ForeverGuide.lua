@@ -802,7 +802,8 @@ end
 -- References are plain records. Runtime contexts and rows are rebuilt on demand.
 local CACHE_VERSION = 10
 local VIEW_CACHE_BYTES, COMPARISON_CACHE_BYTES = 12 * 1024 * 1024, 4 * 1024 * 1024
-local limits = {views = 32, comparisons = 1024}
+local limits = {views = 32, comparisons = 1024, badges = 2048}
+local byteLimits = {views = VIEW_CACHE_BYTES, comparisons = COMPARISON_CACHE_BYTES, badges = 4 * 1024 * 1024}
 
 local function stableValue(value)
     local kind = type(value)
@@ -872,31 +873,35 @@ local function removeEntry(cache, entry)
     entry.index[entry.key] = nil
     entry.store[entry.key] = nil
     cache.counts[entry.kind] = cache.counts[entry.kind] - 1
-    cache.root.bytes = cache.root.bytes - entry.record.bytes
-    if entry.kind == "views" then cache.viewBytes = cache.viewBytes - entry.record.bytes end
+    local bytes = entry.record.bytes
     if entry.scope and not next(entry.store) then
         cache.root.comparisons[entry.scope] = nil
         cache.comparisons[entry.scope] = nil
-        cache.root.bytes = cache.root.bytes - (4 * #entry.scope + 32)
+        bytes = bytes + 4 * #entry.scope + 32
     end
+    cache.root.bytes = cache.root.bytes - bytes
+    cache.bytes[entry.kind] = cache.bytes[entry.kind] - bytes
+end
+
+local function currentInventoryBadge(cache, entry)
+    if not (cache.badgeScopes and cache.badgeScopes[entry.scope]) then return false end
+    local kind = entry.key:match("^{number:1=4:([a-z]+);")
+    return kind == "bags" or kind == "bank"
 end
 
 local function trim(cache, kind)
-    while cache.counts[kind] > limits[kind] or cache.viewBytes > VIEW_CACHE_BYTES
-        or cache.root.bytes - cache.viewBytes > COMPARISON_CACHE_BYTES do
-        local wanted = cache.counts[kind] > limits[kind] and kind or cache.viewBytes > VIEW_CACHE_BYTES and "views" or "comparisons"
-        local oldest, advice, entry = nil, nil, cache.first
+    while cache.counts[kind] > limits[kind] or cache.bytes[kind] > byteLimits[kind] do
+        local oldest, entry = nil, cache.first
         while entry do
-            if entry.kind == wanted then
+            if entry.kind == kind then
                 oldest = oldest or entry
-                if wanted == "views" then break end
-                if entry.scope:sub(1, 7) == "advice/" then advice = advice or entry
-                elseif entry.scope:sub(1, 6) ~= "badge/" then break end
+                if kind == "views" or kind == "comparisons" and entry.scope:sub(1, 7) ~= "advice/"
+                    or kind == "badges" and not currentInventoryBadge(cache, entry) then break end
             end
             entry = entry.next
         end
         if not (entry or oldest) then break end
-        removeEntry(cache, entry or advice or oldest)
+        removeEntry(cache, entry or oldest)
         addon.UI:CountPerformance("savedEvictions")
     end
 end
@@ -913,9 +918,10 @@ local function savedCache()
         saved = {version = CACHE_VERSION, generation = current, views = {}, comparisons = {}}
         db.guideComparisons = saved
     end
-    cache = {root = saved, viewBytes = 0, views = {}, comparisons = {}, counts = {views = 0, comparisons = 0}}
     local ordered = {}
     saved.bytes, saved.clock = 256 + 4 * #current, 0
+    cache = {root = saved, views = {}, comparisons = {}, counts = {views = 0, comparisons = 0, badges = 0},
+        bytes = {views = 0, comparisons = saved.bytes, badges = 0}}
     local function load(kind, store, index, scope)
         for key, record in pairs(store) do
             if type(key) == "string" and type(record) == "table" and type(record.nodes) == "table"
@@ -924,7 +930,7 @@ local function savedCache()
                 local entry = {kind = kind, key = key, store = store, index = index, record = record, scope = scope}
                 ordered[#ordered + 1], index[key] = entry, entry
                 saved.bytes = saved.bytes + record.bytes
-                if kind == "views" then cache.viewBytes = cache.viewBytes + record.bytes end
+                cache.bytes[kind] = cache.bytes[kind] + record.bytes
                 saved.clock = math.max(saved.clock, record.used)
             else store[key] = nil end
         end
@@ -933,10 +939,13 @@ local function savedCache()
     for scope, store in pairs(saved.comparisons) do
         if type(scope) == "string" and type(store) == "table" then
             local index = {}
-            load("comparisons", store, index, scope)
+            local kind = scope:sub(1, 6) == "badge/" and "badges" or "comparisons"
+            load(kind, store, index, scope)
             if next(index) then
                 cache.comparisons[scope] = index
-                saved.bytes = saved.bytes + 4 * #scope + 32
+                local bytes = 4 * #scope + 32
+                saved.bytes = saved.bytes + bytes
+                cache.bytes[kind] = cache.bytes[kind] + bytes
             else saved.comparisons[scope] = nil end
         else saved.comparisons[scope] = nil end
     end
@@ -948,6 +957,7 @@ local function savedCache()
     end
     trim(cache, "views")
     trim(cache, "comparisons")
+    trim(cache, "badges")
     rating.savedResults = cache
     return cache
 end
@@ -961,23 +971,24 @@ end
 
 local function storeRecord(cache, kind, key, record, scope)
     local root = cache.root
-    local budget = scope and COMPARISON_CACHE_BYTES or VIEW_CACHE_BYTES
+    local budget = byteLimits[kind]
     if record.bytes + 256 + 4 * #root.generation + (scope and 4 * #scope + 32 or 0) > budget then return end
     local index = scope and cache.comparisons[scope] or not scope and cache.views
     if index and index[key] then removeEntry(cache, index[key]) end
     local store = scope and root.comparisons[scope] or not scope and root.views
+    local bytes = record.bytes
     if not store then
         store, index = {}, {}
         root.comparisons[scope], cache.comparisons[scope] = store, index
-        root.bytes = root.bytes + 4 * #scope + 32
+        bytes = bytes + 4 * #scope + 32
     end
     local entry = {key = key, kind = kind, index = index, store = store, record = record, scope = scope}
     root.clock = root.clock + 1
     record.used = root.clock
     store[key], index[key] = record, entry
     indexBadgeCopy(cache, entry)
-    root.bytes = root.bytes + record.bytes
-    if kind == "views" then cache.viewBytes = cache.viewBytes + record.bytes end
+    root.bytes = root.bytes + bytes
+    cache.bytes[kind] = cache.bytes[kind] + bytes
     cache.counts[kind] = cache.counts[kind] + 1
     appendEntry(cache, entry)
     trim(cache, kind)
@@ -1369,8 +1380,8 @@ function rating:GetBadgeScope(inputs, group)
     return inputs.scopes[group]
 end
 
--- The badge record has a fixed shape and fits in the comparison LRU. It can
--- be read directly without decoding the tooltip object graph during a draw.
+-- Badge records have their own eviction budget and are read directly during a
+-- draw without decoding a tooltip object graph.
 local markFields = {appearance="table", sellValue="number", result="table", spec="table", bestChoice="boolean",
     outline="boolean", labels="table"}
 local resultFields = {bis="boolean", delta="number", status="string", bank="boolean", equipSwap="table",
@@ -1411,7 +1422,7 @@ local function badgeMark(record)
     return m
 end
 
-function rating:PrepareBadgeCache()
+function rating:PrepareBadgeCache(inputs)
     if not bundle or bundle.data ~= BigBiSListData.stat_rank then return end
     local cache = self.savedResults
     if not cache or cache.root ~= addon:GetCharacterDB().guideComparisons or cache.badgeGeneration ~= bundle.generation
@@ -1426,6 +1437,11 @@ function rating:PrepareBadgeCache()
                 if scope:sub(1, 8) == "badge/1/" then cache.oldBadgeScopes = true; break end
             end
         end
+    end
+    if cache and inputs and cache.badgePositions ~= inputs.positions then
+        local scopes = {}
+        for _, position in pairs(inputs.positions) do scopes[self:GetBadgeScope(inputs, position.group)] = true end
+        cache.badgePositions, cache.badgeScopes = inputs.positions, scopes
     end
     return cache
 end
@@ -1464,7 +1480,7 @@ function rating:SaveBadge(scope, key, mark)
     if not cache then return end
     local record = {badgeVersion = 1, nodes = {}, mark = mark, bytes = 256 + 4 * (#key + #self:SavedInputKey(mark))}
     if badgeMark(record) ~= nil then
-        storeRecord(cache, "comparisons", key, record, scope)
+        storeRecord(cache, "badges", key, record, scope)
         addon.UI:CountPerformance("badgeSaved")
     end
 end

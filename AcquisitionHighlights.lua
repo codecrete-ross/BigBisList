@@ -11,23 +11,9 @@ local highlights = {
 }
 addon.AcquisitionHighlights = highlights
 
--- Only a visible badge or its immediate inventory dependency can extend an
--- admitted slice. Other callbacks and earlier work count against the same
--- frame allowance. The dispatcher still decides when to resume each job.
 highlights.visibleBudgetMs = 1.5
 function highlights:ConfigureBadgeJob(job, phase)
     job.badgePhase = phase
-    if job.badgeCheckpoint then return end
-    local checkpoint = job.checkpoint
-    job.checkpoint = function()
-        if job.steps == 0 and job.started and job.badgePhase and self.visibleBudgetMs > 0.5 and self:HasVisibleBindings()
-            and not (InCombatLockdown and InCombatLockdown()) then
-            local remaining = self.visibleBudgetMs - rating:GetFrameSpent()
-            job.deadline = math.max(job.deadline, debugprofilestop() + math.max(0, remaining))
-        end
-        return checkpoint()
-    end
-    job.badgeCheckpoint = true
 end
 
 local marks = {}
@@ -779,39 +765,50 @@ local function rankOffers(batch, entry, verdictOnly)
     return primary, primary ~= nil or ready
 end
 
-local function rankStorage(batch, entry, checkpoint, verdictOnly)
+local function considerStorage(verdict, spec, result, verdictOnly)
+    local resolved, earlierReady = assessmentReady(result), verdict.ready
+    verdict.ready = earlierReady and resolved
+    if not result then return end
+    local gain = strongestGain(result, true)
+    local assessment = {spec = spec, result = result, badgeOnly = verdictOnly, storageAction = gain}
+    verdict.assessments[#verdict.assessments + 1] = assessment
+    local _, futureLevel = rating:GetLevelingCue(result)
+    if resolved and (gain or futureLevel) and (not verdict.primary or not verdict.primary.storageAction and gain) then
+        verdict.primary, verdict.current = assessment, earlierReady and gain ~= nil
+    end
+end
+
+local function storageVerdict(verdict, entry, verdictOnly)
+    entry.assessments = verdict.assessments
+    if not verdictOnly then
+        local signature = {}
+        for _, assessment in ipairs(verdict.assessments) do appendComparisonSignature(signature, assessment) end
+        entry.assessmentKey = table.concat(signature, "\030")
+    end
+    return verdict.primary and exactMark(verdict.primary, entry), verdict.ready or verdict.current
+end
+
+local function rankStorage(batch, entry, checkpoint, verdictOnly, record)
     local candidate, exact = rewardItem(batch, entry)
     if not candidate then return nil, exact end
-    local primary, ready, assessments, signature = nil, #batch.contexts > 0 and not batch.missingContext, {}, {}
-    local finalCurrent
+    local verdict = {ready = #batch.contexts > 0 and not batch.missingContext, assessments = {}}
     for _, evaluation in ipairs(batch.contexts) do
         checkpoint()
+        if record and record.mark ~= nil then
+            entry.assessments, entry.assessmentKey = record.assessments, record.assessmentKey
+            return record.mark and exactMark(record.mark, entry), true
+        end
         local context, spec = evaluation.context, evaluation.spec
-        local result = rating:GetStorageComparison(context, candidate, entry.sourceId, entry.guid, verdictOnly)
-        local resolved = assessmentReady(result)
-        local priorReady = ready
-        ready = ready and resolved
+        local result = record and record.comparisons and record.comparisons[spec.name]
+        if not result then
+            result = rating:GetStorageComparison(context, candidate, entry.sourceId, entry.guid, verdictOnly)
+        end
         awaitComparison(batch, result)
         awaitComparison(batch, result and result.forecast)
-        if result then
-            local assessment = { spec = spec, result = result, badgeOnly = verdictOnly }
-            assessments[#assessments + 1] = assessment
-            local _, futureLevel = rating:GetLevelingCue(result)
-            local gain = strongestGain(result, true)
-            assessment.storageAction = gain
-            if resolved and (gain or futureLevel) then
-                if not primary or (not primary.storageAction and gain) then
-                    primary = assessment
-                    finalCurrent = priorReady and gain ~= nil
-                end
-            end
-            if not verdictOnly then appendComparisonSignature(signature, assessment) end
-            if finalCurrent and verdictOnly then break end
-        end
+        considerStorage(verdict, spec, result, verdictOnly)
+        if verdict.current and verdictOnly then break end
     end
-    entry.assessments = assessments
-    if not verdictOnly then entry.assessmentKey = table.concat(signature, "\030") end
-    return primary and exactMark(primary, entry), ready or finalCurrent
+    return storageVerdict(verdict, entry, verdictOnly)
 end
 
 local function rewardEvidence(result)
@@ -955,20 +952,31 @@ local function highestSellValue(batch, entries)
     if complete then return best end
 end
 
+local function badgeGlyph(mark)
+    local _, future = rating:GetLevelingCue(mark.result)
+    if (mark.appearance and mark.appearance.futureLevel) or future then return "clock" end
+    return mark.sellValue and GOLD_COIN or mark.spec and mark.spec.icon or "upgradeArrow"
+end
+
 local function recordMark(mark, visualKey, immediate)
     local entry, result = mark.entry, mark.result
     local row = entry.row
     local previous = marks[row]
-    local redraw = entry.widget and not immediate and (not previous or previous.visualKey ~= visualKey)
+    local state = entry.widget and baganatorItems[row]
+    local api = state and Baganator and Baganator.API
+    local hostWillRetry = api and api.GetCurrentCornerForWidget and state.hostPending and state.hostPending == row.BGR
+    local redraw = entry.widget and not immediate and not hostWillRetry and (not previous or previous.visualKey ~= visualKey)
     local placement = result and result.placement or {}
     local textKey = table.concat({ visualKey, tostring(mark.sellValue), tostring(mark.bestChoice),
         tostring(result and result.delta), tostring(result and result.bank), tostring(placement.rank), tostring(placement.total),
         tostring(placement.score_percent), tostring(placement.placement_color), mark.spec and mark.spec.name or "" }, "\031")
     textKey = textKey .. (entry.assessmentKey or "")
     if not previous or previous.textKey ~= textKey then highlights.tooltipDirty = true end
-    mark.visualKey, mark.textKey = visualKey, textKey
+    mark.visualKey, mark.textKey, mark.glyph = visualKey, textKey, badgeGlyph(mark)
     marks[row] = mark
     if observer and observer.rows[row] then
+        observer:Stage(row, "eligible")
+        observer:Stage(row, "glyph", mark.glyph)
         observer:Stage(row, "verdict", true)
         observer:Stage(row, "requested")
         observer:Schedule()
@@ -982,8 +990,11 @@ local function recordMark(mark, visualKey, immediate)
 end
 
 local function recordVisible(row, badge)
-    if observer and observer.rows[row] then observer:Schedule() end
     local mark, progress = marks[row], highlights.adviceProgress
+    if observer and observer.rows[row] then
+        if mark then observer:Probe(row, badge, mark) end
+        observer:Schedule()
+    end
     if not mark or not progress or not shown(badge) then return end
     local entry = mark.entry
     if badge.publishedSource == entry.sourceId and badge.publishedLink == entry.link and badge.publishedGUID == entry.guid
@@ -1013,6 +1024,8 @@ local function drawBadgeArt(art, tint, texture, glyph, r, g, b)
         art:SetTexCoord(0, 1, 0, 1)
         art.iconKey = nil
     end
+    art:SetAlpha(1)
+    art:SetVertexColor(1, 1, 1, 1)
     art:Show()
     if r then
         if glyph then
@@ -1375,8 +1388,12 @@ local function verdictReady(entry, mark, context)
 end
 
 local badgeInputs
-local decisions = {}
-local requestDecision, refreshDecisionBindings
+local decisions, heldDecisions, tooltipEvidence = {}, {}, {}
+local requestDecision, refreshDecisionBindings, applyTooltipEvidence
+
+local function isBadgeSpec(spec)
+    return spec.role == "active" or spec.role == "dual"
+end
 
 local function inputsCurrent(inputs)
     local owned = ui.currentOwned
@@ -1394,7 +1411,7 @@ local function prepareInputs()
     local owned = ui:GetOwnedSnapshot()
     local inputs = rating:BuildBadgeInputs(owned, addon:GetTooltipPlayerContext())
     if inputs and owned == ui.currentOwned then
-        local _, cacheStatus = rating:PrepareBadgeCache()
+        local _, cacheStatus = rating:PrepareBadgeCache(inputs)
         inputs.cachePending = cacheStatus
         rating:GetGearSnapshotKey(owned)
         local currentScopes = {}
@@ -1411,14 +1428,14 @@ local function prepareInputs()
                 currentScopes[scope] = true
                 local oldScope = badgeInputs.scopes[group]
                 if oldScope ~= scope and changes then
-                    for key, record in pairs(decisions[oldScope] or {}) do
-                        if record.held and record.mark ~= nil and addon.BadgeDependencies:Retains(changes, badgeInputs, inputs, group, record.mark) then
-                            local entries = decisions[scope] or setmetatable({}, {__mode="v"})
-                            decisions[scope], entries[key] = entries, record
+                    for key, record in pairs(heldDecisions[oldScope] or {}) do
+                        if record.mark ~= nil and addon.BadgeDependencies:Retains(changes, badgeInputs, inputs, group, record.mark) then
+                            local entries = heldDecisions[scope] or {}
+                            heldDecisions[scope], entries[key] = entries, record
                             record.scope, record.inputs = scope, inputs
                             record.origin = "retained"
                             record.mark = record.mark and portableMark(record.mark) or false
-                            record.assessments, record.assessmentKey = nil, nil
+                            record.assessments, record.assessmentKey, record.comparisons = nil, nil, nil
                             rating:SaveBadge(scope, key, record.mark)
                         end
                     end
@@ -1426,13 +1443,18 @@ local function prepareInputs()
                 if inputs.groups[group] ~= badgeInputs.groups[group] then inputs.changedGroups[group] = true end
             end
         end
-        for scope in pairs(decisions) do
-            if not currentScopes[scope] then decisions[scope] = nil end
+        for _, cache in ipairs({decisions, heldDecisions}) do
+            for scope in pairs(cache) do
+                if not currentScopes[scope] then cache[scope] = nil end
+            end
         end
         badgeInputs = inputs
         highlights.reconcilingOwned = nil
         addon.BaganatorBank:Prepare(inputs)
         for group in pairs(inputs.groups) do rating:GetBadgeScope(inputs, group) end
+    end
+    for source, evidence in pairs(tooltipEvidence) do
+        if applyTooltipEvidence(evidence) then tooltipEvidence[source] = nil end
     end
     return badgeInputs
 end
@@ -1463,10 +1485,11 @@ local function decisionFor(entry)
     if dirty and dirty[group] then return end
     key = key or rating:SavedInputKey(entry.owned and entry.kind or "offer", exact,
         guid or false, ordinal, entry.quantity or 1, native)
-    local entries = decisions[scope]
+    local cache = entry.owned and heldDecisions or decisions
+    local entries = cache[scope]
     if not entries then
-        entries = setmetatable({}, {__mode = "v"})
-        decisions[scope] = entries
+        entries = entry.owned and {} or setmetatable({}, {__mode = "v"})
+        cache[scope] = entries
     end
     local record = entries[key]
     local provisional = provisionalKey and entries[provisionalKey]
@@ -1474,7 +1497,7 @@ local function decisionFor(entry)
         record = provisional
     end
     if not record then
-        record = {scope = scope, key = key, bindings = {}, inputs = inputs, group = group, held = entry.owned}
+        record = {scope = scope, key = key, bindings = {}, inputs = inputs, group = group, itemId = entry.itemId}
         entries[key] = record
         if not inputs.waiting.all and not inputs.waiting[group] then
             local singleton = entry.owned and not guid and inputs.copyCounts[exact] == 1
@@ -1496,6 +1519,7 @@ local function decisionFor(entry)
         record.mark = record.mark and portableMark(record.mark) or false
         record.assessments, record.assessmentKey = nil, nil
     end
+    if record.inputs ~= inputs then record.pending, record.comparisons, record.dispatched = nil, nil, nil end
     record.inputs = inputs
     return record
 end
@@ -1505,15 +1529,86 @@ local function decisionEntry(entry, record)
     return record.mark and exactMark(record.mark, entry)
 end
 
-local function publishDecision(record, entry, mark)
-    record.origin = "comparison"
+local function publishDecision(record, entry, mark, origin)
+    if record.mark ~= nil then return end
+    record.origin, record.pending, record.comparisons = origin or "comparison", nil, nil
     record.mark, record.assessments, record.assessmentKey = mark or false, entry.assessments, entry.assessmentKey
-    for binding, publish in pairs(record.bindings) do
-        if binding.decision == record then publish() end
-    end
     if not record.inputs.waiting.all and not record.inputs.waiting[record.group] then
         rating:SaveBadge(record.scope, record.key, mark and portableMark(mark) or false)
     end
+    for binding, publish in pairs(record.bindings) do
+        if binding.decision == record then publish() end
+    end
+end
+
+local function observeDecision(row, record)
+    if not observer or not observer.rows[row] then return end
+    observer:Stage(row, "eligible")
+    observer:Stage(row, "origin", record.origin)
+    if record.mark ~= nil then
+        observer:Stage(row, "facts")
+        if record.mark then observer:Stage(row, "glyph", badgeGlyph(record.mark)) end
+        observer:Stage(row, "verdict", record.mark ~= false)
+    elseif record.pending and next(record.pending) then
+        observer:Stage(row, "client")
+        observer:Stage(row, "pending", "itemDataPending")
+    elseif record.pending then observer:Stage(row, "pending", "comparisonUnavailable")
+    elseif record.dispatched then
+        observer:Stage(row, "dispatched")
+        observer:Stage(row, "pending", "comparisonRunning")
+    else
+        observer:Stage(row, "queued")
+        observer:Stage(row, "pending", "comparisonQueued")
+    end
+end
+
+applyTooltipEvidence = function(evidence)
+    local entry = evidence.entry
+    if evidence.owned ~= ui.currentOwned or evidence.revision ~= addon.ForeverScoring.revision
+        or not samePlayerContext(evidence.player, addon:GetTooltipPlayerContext()) then return true end
+    if not inputsCurrent(badgeInputs) or badgeInputs.cachePending then return end
+    if entry.remoteBank then
+        if not liveStorageEntry(entry, addon:GetAccountDB().profile.gearHighlights) then return true end
+    elseif not storageBindingMatches(entry, entry.bag, entry.slot) then
+        return true
+    end
+    local record = decisionFor(entry)
+    if not record or record.mark ~= nil then return true end
+    record.comparisons = record.comparisons or {}
+    for spec, result in pairs(evidence.results) do record.comparisons[spec] = result end
+    local verdict = {ready = true, assessments = {}}
+    local player = badgeInputs.player
+    for _, spec in ipairs(player.specs) do
+        if isBadgeSpec(spec) and not badgeInputs.data.profiles[player.class .. "/" .. spec.name] then verdict.ready = false end
+    end
+    for _, spec in ipairs(player.specs) do
+        if isBadgeSpec(spec) then
+            considerStorage(verdict, spec, record.comparisons[spec.name])
+            if verdict.current then break end
+        end
+    end
+    local mark, ready = storageVerdict(verdict, entry)
+    if ready then publishDecision(record, entry, mark, "tooltip") end
+    return true
+end
+
+function highlights:PublishStorageComparison(source, context, spec, result, offer, player, revision)
+    if not BigBiSListData.guide_index or not isBadgeSpec(spec) or not assessmentReady(result)
+        or context.owned ~= ui.currentOwned or revision ~= addon.ForeverScoring.revision then return end
+    local copy = context.storageCopies[source]
+    local bag, slot = source:match("^(-?%d+):(%d+)$")
+    if not copy or not bag then return end
+    bag, slot = tonumber(bag), tonumber(slot)
+    local kind = copy.state == "bank" and "bank" or "bags"
+    local entry = offer and offer.remoteBank and offer or {owned = true, kind = kind, sourceId = source, bag = bag,
+        slot = slot, itemId = copy.entry.item_id, link = copy.item_link, guid = copy.entry.guid}
+    local evidence = tooltipEvidence[source]
+    if not evidence or evidence.owned ~= context.owned or evidence.revision ~= revision then
+        evidence = {entry = entry, owned = context.owned, revision = revision, player = player, results = {}}
+    end
+    evidence.results[spec.name] = result
+    if applyTooltipEvidence(evidence) then tooltipEvidence[source] = nil
+    else tooltipEvidence[source] = evidence; refreshDecisionBindings() end
 end
 
 requestDecision = function(entry, binding, publish)
@@ -1524,13 +1619,12 @@ requestDecision = function(entry, binding, publish)
     if exposure and not entry.remoteBank then
         observer:Present(exposure.panel.frame, entry.kind, entry.row, exposure.source, exposure.link, exposure.guid,
             exposure.panel.viewport, record)
-        observer:Stage(entry.row, "origin", record.origin)
-        if not record.inputs.waiting.all and not record.inputs.waiting[record.group] then observer:Stage(entry.row, "facts") end
+        observeDecision(entry.row, record)
     end
     binding.decision, record.bindings[binding] = record, publish
     if record.mark ~= nil then return record end
     local inputs = badgeInputs
-    if record.queued == inputs or record.pending then return end
+    if record.queued == inputs or record.pending then return record end
     if observer and entry.row then observer:Stage(entry.row, "queued") end
     record.queued = inputs
     inputs.requests = inputs.requests or {}
@@ -1538,7 +1632,7 @@ requestDecision = function(entry, binding, publish)
     local queue = inputs.requests[group]
     if queue then
         queue[#queue + 1] = {entry, record}
-        return
+        return record
     end
     queue = {{entry, record}}
     inputs.requests[group] = queue
@@ -1548,30 +1642,32 @@ requestDecision = function(entry, binding, publish)
             local item, decision = request[1], request[2]
             if decision.mark == nil and next(decision.bindings) then
                 batch.pending = {}
-                if observer and item.row then observer:Stage(item.row, "dispatched") end
+                decision.dispatched = true
+                if item.row then observeDecision(item.row, decision) end
                 local mark, ready
-                if item.owned then mark, ready = rankStorage(batch, item, step, true)
+                if item.owned then mark, ready = rankStorage(batch, item, step, true, decision)
                 else mark, ready = rankOffers(batch, item, true) end
                 if decisionFor(item) == decision then
                     if ready then publishDecision(decision, item, mark)
-                    elseif next(batch.pending) then
-                        if observer and item.row then observer:Stage(item.row, "client") end
+                    else
                         decision.pending = batch.pending
-                        ui:QueueStatLoads(batch.pending)
+                        if item.row then observeDecision(item.row, decision) end
+                        if next(batch.pending) then ui:QueueStatLoads(batch.pending) end
                     end
                 end
+                decision.dispatched = nil
             end
             step()
         end
     end, function() return badgeInputs == inputs and inputsCurrent(inputs) end, nil, false, function()
         inputs.requests[group] = nil
         for _, request in ipairs(queue) do
-            if request[2].queued == inputs then request[2].queued = nil end
+            if request[2].queued == inputs then request[2].queued, request[2].dispatched = nil, nil end
         end
     end)
     job.visibleBadge = true
     highlights:ConfigureBadgeJob(job, "comparison")
-    return nil
+    return record
 end
 
 local retryVisible
@@ -1603,9 +1699,15 @@ local function bindCachedBank(row, state, details, immediate)
     end
     local exposure = observer and observer:Present(panel, "bank", row, source, link, position and position.guid, state.viewport)
     if exposure and reason then exposure.data.outcome = reason end
-    if not id or addon:GetAccountDB().profile.gearHighlights.bank == false or not rating:IsPotentialGear(id, link) then
+    if addon:GetAccountDB().profile.gearHighlights.bank == false or id and not rating:IsPotentialGear(id, link) then
         clearMark(row, true, immediate)
+        if observer then observer:Stage(row, "ineligible") end
         return false
+    end
+    if observer then observer:Stage(row, "eligible") end
+    if not id then
+        clearMark(row, true, immediate)
+        return
     end
     local inputs = badgeInputs
     local dirty = ui.ownershipDirty and ui.ownershipDirty.badgeGroups
@@ -1633,7 +1735,8 @@ local function bindCachedBank(row, state, details, immediate)
                     entry.decision = record
                     settled = settled or entry
                     if record.mark and not winner then winner = entry end
-                else missing = missing or "bankVerdictPending" end
+                end
+                if not record or record.mark == nil then missing = missing or "bankVerdictPending" end
             end
         end
     end
@@ -1642,9 +1745,7 @@ local function bindCachedBank(row, state, details, immediate)
         state.decision = entry.decision
         if observer then
             observer:Present(panel, "bank", row, entry.sourceId, link, entry.guid, state.viewport, entry.decision)
-            observer:Stage(row, "origin", entry.decision.origin)
-            observer:Stage(row, "facts")
-            observer:Stage(row, "verdict", winner ~= nil)
+            observeDecision(row, entry.decision)
         end
         if winner then
             offers[row] = entry
@@ -1652,12 +1753,17 @@ local function bindCachedBank(row, state, details, immediate)
             return true
         end
     else
-        state.decision = nil
+        state.decision = settled and #copies == 1 and settled.decision or nil
         if exposure then exposure.data.outcome = missing or "bankHistoryUnavailable" end
+        if state.decision then observeDecision(row, state.decision) end
     end
     clearMark(row, true, immediate)
-    offers[row] = not missing and settled or nil
-    return false
+    if settled and (not missing or #copies == 1) then offers[row] = settled end
+    if settled and not missing then return false end
+    -- There is no eligible exact copy until the two saved histories agree.
+    -- Syndicator or the bank's next host draw will reevaluate the row.
+    if missing == "bankHistoryMismatch" or missing == "bankGroupUnconfirmed" or missing == "ambiguousBankCopy"
+        or missing == "bankHistoryUnavailable" then return false end
 end
 
 local function retryButton(row, state)
@@ -1668,13 +1774,13 @@ local function retryButton(row, state)
         C_Timer.After(0.20, function()
             local pending = {}
             for button, binding in pairs(pendingButtons) do
-                if (binding.retries or 0) < 3 then pending[button] = binding end
+                if not binding.waitingForLink and (binding.retries or 0) < 3 then pending[button] = binding end
             end
             highlights.retryScheduled = nil
             local function recover(step)
                 for button, binding in pairs(pending) do
                     if step then step() end
-                    if pendingButtons[button] == binding then
+                    if pendingButtons[button] == binding and not binding.waitingForLink then
                         binding.retries = (binding.retries or 0) + 1
                         if shown(button) then retryVisible(button, binding)
                         else pendingButtons[button] = nil; bindSource(button, binding, nil) end
@@ -1682,7 +1788,8 @@ local function retryButton(row, state)
                 end
             end
             if BigBiSListData.guide_index then
-                rating:QueueWork(0, recover, function() return true end)
+                local job = rating:QueueWork(0, recover, function() return true end)
+                highlights:ConfigureBadgeJob(job, "ownership")
             else
                 recover()
             end
@@ -1696,7 +1803,7 @@ local function bindButton(row, state, details, immediate)
     local managed = state.widget ~= nil
     local bag, slot, expected, expectedGUID
     if managed then
-        if details ~= row.BGR then return end
+        if details ~= row.BGR then return false end
         details = read(details, "table")
         state.details = details
         if state.cached then return bindCachedBank(row, state, details, immediate) end
@@ -1722,16 +1829,18 @@ local function bindButton(row, state, details, immediate)
         and source == state.source and link == state.link
     local changed = source ~= state.source or link ~= state.link or guid ~= state.guid and not confirmedGUID
     if changed then
-        state.retries = nil
+        state.retries, state.waitingItem, state.waitingForLink = nil, nil, nil
         unsubscribe(state)
         clearMark(row, state.link ~= link or state.guid ~= guid, immediate)
     end
     state.bag, state.slot, state.guid, state.link = bag, slot, guid, link
     bindSource(row, state, source)
+    if id then state.waitingForLink = nil end
     if state.ineligible or (state.kind or source) and not enabled or source and kind == "bank" and not ui.personalBankOpen
         or id and not rating:IsPotentialGear(id, link) then
         clearMark(row, true, immediate)
         pendingButtons[row] = nil
+        if observer then observer:Stage(row, "ineligible") end
         return false
     end
     if not source or not id or managed and (expected and not rating:SameExactItemLink(id, link, expected)
@@ -1745,14 +1854,40 @@ local function bindButton(row, state, details, immediate)
             state.recoverySource, state.recoveryLink = source, link
             redrawCorners()
         end
-        if source and linkReadable and not id and not expected and not (details and read(details.itemID, "number")) then
+        local pendingId = details and read(details.itemID, "number") or itemIdFromLink(expected)
+        if source and not id then
             local getter = C_Container and C_Container.GetContainerItemID or GetContainerItemID
             local ok, value = pcall(getter, bag, slot)
-            if ok and addon.IsReadableValue(value) and value == nil then pendingButtons[row] = nil; return false end
+            if ok and addon.IsReadableValue(value) then
+                pendingId = pendingId or read(value, "number")
+                if linkReadable and not pendingId and value == nil then
+                    pendingButtons[row] = nil
+                    if observer then observer:Stage(row, "ineligible") end
+                    return false
+                end
+            end
+            -- An occupied slot without its link waits for WoW. Missing host
+            -- location fields still use bounded recovery below.
+            if pendingId or not linkReadable then
+                pendingButtons[row] = state
+                state.waitingForLink = true
+                if pendingId and state.waitingItem ~= pendingId then
+                    state.waitingItem = pendingId
+                    ui:QueueStatLoads({[pendingId] = true})
+                end
+                if observer then
+                    observer:Stage(row, "eligible")
+                    observer:Stage(row, "client")
+                    observer:Stage(row, "pending", "itemLinkPending")
+                end
+                return
+            end
         end
+        if observer then observer:Stage(row, "pending", "buttonBindingPending") end
         retryButton(row, state)
-        return false
+        return
     end
+    if observer then observer:Stage(row, "eligible") end
     local owned = ui.currentOwned
     local copies = kind == "bags" and owned and owned.carriedSlots
     if copies then
@@ -1769,18 +1904,20 @@ local function bindButton(row, state, details, immediate)
             or not rating:SameExactItemLink(id, copy.item_link, link) or not storageGUIDMatches(copy.guid, guid)
             or recoveringGUID and not confirmedGUID then
             clearMark(row, true, immediate)
+            if observer then observer:Stage(row, "pending", "ownershipPending") end
             ui:QueueOwnershipCheck("visible bag slot", slot, bag)
             retryButton(row, state)
-            return false
+            return
         end
         if recoveringGUID then ui:QueueOwnershipCheck("visible bag slot", slot, bag) end
     end
     pendingButtons[row], state.recoverySource, state.recoveryLink = nil, nil, nil
-    state.retries = nil
+    state.retries, state.waitingItem = nil, nil
     local dirty = ui.ownershipDirty and ui.ownershipDirty.badgeGroups
     if dirty and (not state.decision or dirty[state.decision.group]) then
         clearMark(row, true, immediate)
-        return false
+        if observer then observer:Stage(row, "pending", "ownershipPending") end
+        return
     end
     if not inputsCurrent(badgeInputs) then
         if refreshDecisionBindings then refreshDecisionBindings() end
@@ -1788,7 +1925,8 @@ local function bindButton(row, state, details, immediate)
             and highlights.reconcilingOwned == badgeInputs.owned
             and badgeInputs.talents == addon.ForeverScoring.talentSignature and badgeInputs.defense == ui.defenseSignature
             and samePlayerContext(badgeInputs.player, addon:GetTooltipPlayerContext()) and state.decision
-        if retained and retained.mark ~= nil and offers[row] and offers[row].decision == retained then
+        if retained and retained.mark ~= nil and offers[row] and offers[row].decision == retained
+            and (retained.mark == false or marks[row]) then
             -- The host has presented exactly the same bound copy again while
             -- the ownership transaction is in progress. Reconciliation below
             -- releases affected decisions before publishing the new snapshot.
@@ -1797,7 +1935,8 @@ local function bindButton(row, state, details, immediate)
     else
         local previous = not changed and state.decision
         if previous and state.inputs == badgeInputs and previous.mark ~= nil and offers[row]
-            and offers[row].decision == previous and (not managed or immediate) then
+            and offers[row].decision == previous and (previous.mark == false or marks[row]) and (not managed or immediate) then
+            observeDecision(row, previous)
             if not managed and previous.mark and overlays[row] then overlays[row]:Show() end
             return previous.mark ~= false
         end
@@ -1808,16 +1947,17 @@ local function bindButton(row, state, details, immediate)
         end)
         if record then
             state.inputs = badgeInputs
-            if observer then observer:Stage(row, "facts"); observer:Stage(row, "verdict", record.mark ~= false) end
             entry.decision = record
             local mark = decisionEntry(entry, record)
             if mark then offers[row] = entry; display(mark, false, immediate)
             else clearMark(row, true, immediate); offers[row] = entry end
-            return record.mark ~= false
+            if record.mark ~= nil then return record.mark ~= false end
+            if record.pending and not next(record.pending) then return false end
+            return
         end
         if state.decision then
             clearMark(row, true, immediate)
-            return false
+            return
         end
     end
     local cached = storageCache[source]
@@ -1835,10 +1975,11 @@ local function bindButton(row, state, details, immediate)
         highlights:ScheduleRefresh(nil, true)
     end
     state.awaiting, state.expected, state.expectedGUID, state.owned = source, expected, expectedGUID, owned
-    return false
+    if observer then observer:Stage(row, "pending", "badgeInputsPending") end
 end
 
 retryVisible = function(row, state)
+    state.pendingDraw = nil
     return bindButton(row, state, state.widget and row.BGR, false)
 end
 
@@ -1886,7 +2027,8 @@ bindOffers = function(kind)
                     offers[row] = entry
                 end
             end
-            if requestDecision(entry, entry, paint) then paint()
+            local record = requestDecision(entry, entry, paint)
+            if record and record.mark ~= nil then paint()
             elseif not inputsCurrent(badgeInputs) then refreshDecisionBindings() end
             if entry.decision and entry.decision.mark == nil then clearMark(row, true) end
         end
@@ -2129,6 +2271,7 @@ function highlights:WarmOwnedAdvice(owned, retained)
         for index, entry in ipairs(roster) do warm.positions[entry.sourceId] = index end
         local function resolve(entry, verdictOnly)
             local key = rating:SavedInputKey(entry.kind, entry.sourceId, entry.link, entry.guid)
+            local direct = entry.kind ~= "equipment" and decisionFor(entry)
             local previous = retained and retained[entry.sourceId]
             local saved, dependencies
             if previous then
@@ -2140,6 +2283,7 @@ function highlights:WarmOwnedAdvice(owned, retained)
             batch.pending = {}
             if saved and type(saved.tooltip) == "table" then
                 entry.tooltip, entry.assessmentKey, mark, ready = saved.tooltip, saved.assessmentKey, saved.mark, true
+                if direct and direct.mark ~= nil then mark = decisionEntry(entry, direct) end
                 entry.unavailable = saved.unavailable
                 entry.dependencies = dependencies
                 if current() then
@@ -2151,14 +2295,13 @@ function highlights:WarmOwnedAdvice(owned, retained)
                 trackAdviceSlot(inputs, rating:GetTooltipItem(entry.itemId, entry.link))
                 if rating.inventory then rating:TrackSavedInventory(rating.inventory) end
                 if entry.kind ~= "equipment" then
-                    local direct = decisionFor(entry)
                     local cached = cachedStorage(entry)
                     if direct and direct.mark ~= nil then
                         mark, ready = decisionEntry(entry, direct), true
                     elseif cached and cached.context == context and cached.ready then
                         entry.assessmentKey, entry.assessments = cached.assessmentKey, cached.assessments
                         mark, ready = cached.mark and exactMark(cached.mark, entry), true
-                    else mark, ready = rankStorage(batch, entry, checkpoint, verdictOnly) end
+                    else mark, ready = rankStorage(batch, entry, checkpoint, verdictOnly, direct) end
                     if ready and current() then
                         warm.entries[entry.sourceId] = entry
                         verdictReady(entry, mark, context)
@@ -2167,8 +2310,10 @@ function highlights:WarmOwnedAdvice(owned, retained)
                 else ready = true end
             end
             if ready and not entry.unavailable and entry.kind ~= "equipment" and current() then
-                local direct = decisionFor(entry)
-                if direct and direct.mark == nil then publishDecision(direct, entry, mark) end
+                local currentDecision = decisionFor(entry)
+                if currentDecision and (not direct or direct == currentDecision) then
+                    publishDecision(currentDecision, entry, mark, "prepared")
+                end
             end
             return {key = key, inputs = inputs, mark = mark, ready = ready, pending = batch.pending}
         end
@@ -2767,16 +2912,20 @@ local function refresh()
                 if not state or not state.decision and not highlights.inputJob then
                     context = context or selectStorageContext(owned, player)
                     entry.context = context
-                    local cached = cachedStorage(entry)
+                    local direct, cached = decisionFor(entry), cachedStorage(entry)
                     local mark, ready
-                    if cached then
+                    if direct and direct.mark ~= nil then
+                        mark, ready = decisionEntry(entry, direct), true
+                    elseif cached then
                         entry.assessments, entry.assessmentKey = cached.assessments, cached.assessmentKey
                         if cached.mark then mark = exactMark(cached.mark, entry) end
+                        ready = cached.ready
                     elseif not adviceCurrent(highlights.warm) or highlights.warm.settled or highlights.warm.waiting then
                         batch = batch or newBatch(player, owned)
-                        mark, ready = rankStorage(batch, entry, checkpoint)
+                        mark, ready = rankStorage(batch, entry, checkpoint, nil, direct)
                     end
                     if (cached or ready ~= nil) and storageContextMatches(entry) and liveStorageEntry(entry, settings) then
+                        if ready and direct and direct == decisionFor(entry) then publishDecision(direct, entry, mark) end
                         if not cached then
                             if mark then prepareAppearance(mark) end
                             entry.mark, entry.ready = mark, ready
@@ -2897,7 +3046,7 @@ function highlights:OwnershipChanged()
 end
 
 function highlights:HasVisibleBindings()
-    return next(visibleSources) ~= nil or next(offerBindings) ~= nil or self.questRequest ~= nil
+    return next(visibleSources) ~= nil or next(pendingButtons) ~= nil or next(offerBindings) ~= nil or self.questRequest ~= nil
 end
 
 function highlights:ResumeOwnedAdvice(itemId)
@@ -2917,9 +3066,11 @@ end
 function highlights:InvalidateStorage(itemId, statsChanged, observed)
     if (not itemId or statsChanged) and badgeInputs then badgeInputs.stale = true end
     if itemId then
-        for _, entries in pairs(decisions) do
-            for _, record in pairs(entries) do
-                if record.pending and record.pending[itemId] then record.pending = nil end
+        for _, cache in ipairs({heldDecisions, decisions}) do
+            for _, entries in pairs(cache) do
+                for _, record in pairs(entries) do
+                    if record.pending and (record.pending[itemId] or record.itemId == itemId) then record.pending = nil end
+                end
             end
         end
     end
@@ -3098,9 +3249,21 @@ local function hookBaganator()
         highlights.cornerRefreshPending = nil
         local row = widget.itemButton
         local state = baganatorItems[row]
-        if not state or state.widget ~= widget then return false end
+        if not state or state.widget ~= widget or details ~= row.BGR then return false end
         state.active = true
-        return bindButton(row, state, details, true) == true
+        local pending = state.pendingDraw
+        local data = read(details, "table")
+        local location = data and read(data.itemLocation, "table")
+        local link, guid = data and read(data.itemLink, "string"), data and read(data.guid, "string")
+        local id = data and read(data.itemID, "number")
+        local bag, slot = location and read(location.bagID, "number"), location and read(location.slotIndex, "number")
+        if pending and pending.details == data and pending.bag == bag and pending.slot == slot
+            and pending.link == link and pending.guid == guid and pending.id == id then return end
+        state.pendingDraw = nil
+        local result = bindButton(row, state, details, true)
+        state.hostPending = result == nil and data or nil
+        if result == nil then state.pendingDraw = {details = data, bag = bag, slot = slot, link = link, guid = guid, id = id} end
+        return result
     end
     local function initialize(row)
         local widget = newStorageBadge(row)
@@ -3125,14 +3288,14 @@ local function hookBaganator()
             state.bankCopies = nil
             if observer then observer:Release(row, "hidden") end
             clearMark(row, false, true)
-            state.awaiting, state.owned, state.details = nil, nil, nil
+            state.awaiting, state.owned, state.details, state.pendingDraw, state.hostPending = nil, nil, nil, nil, nil
             pendingButtons[row] = nil
             bindSource(row, state, nil)
         end)
         -- GetInfo arbitrates during the host's show/layout pass. A callback
         -- that lost to an earlier corner must not request another layout.
         row:HookScript("OnShow", function()
-            if not state.cached and pendingButtons[row] then retryVisible(row, state) end
+            if not state.cached and (state.waitingForLink or pendingButtons[row]) then retryVisible(row, state) end
         end)
         -- Live category layouts call SetID after rebinding a pooled location,
         -- including their fast path that skips all corner callbacks.
@@ -3210,15 +3373,20 @@ local function hookBaganator()
                                 end
                                 local exposure = observer:Present(panel, kind, row, source, link, guid, viewport)
                                 if exposure and reason then exposure.data.outcome = reason end
-                                if exposure and not reason and source and link and not marks[row] and (not state or not state.ineligible) then
-                                    local id = itemIdFromLink(link)
+                                local id = itemIdFromLink(link) or details and read(details.itemID, "number")
+                                local enabled = addon:GetAccountDB().profile.gearHighlights[kind] ~= false
+                                if not enabled or not id or state and state.ineligible or not rating:IsPotentialGear(id, link) then
+                                    observer:Stage(row, "ineligible")
+                                elseif exposure then
+                                    observer:Stage(row, "eligible")
                                     local position = inputsCurrent(badgeInputs) and badgeInputs.positions[source]
-                                    if id and position and position.exact == rating:GetOwnedCopyKey(id, link)
-                                        and storageGUIDMatches(position.guid, guid) then
-                                        local known = decisionFor({owned = true, itemId = id, sourceId = source, kind = kind})
-                                        if known and known.mark ~= nil then
-                                            observer:Stage(row, "facts"); observer:Stage(row, "verdict", known.mark ~= false)
-                                        end
+                                    if not reason and position and position.exact == rating:GetOwnedCopyKey(id, link)
+                                        and storageGUIDMatches(position.guid, guid) and not marks[row] then
+                                        local known = decisionFor({owned = true, itemId = id, sourceId = source, kind = kind, link = link, guid = guid})
+                                        if known then observeDecision(row, known) end
+                                    elseif state and state.waitingItem then
+                                        observer:Stage(row, "client")
+                                        observer:Stage(row, "pending", "itemLinkPending")
                                     end
                                 end
                                 if state then state.panel, state.viewport = panel, viewport end
@@ -3227,6 +3395,7 @@ local function hookBaganator()
                     end
                 end
                 for row in pairs(opening.rows) do if not seen[row] then observer:Release(row, "released") end end
+                if observer.probeRows then observer.probeRows(panel) end
             end
             local function observeCategories()
                 highlights.cornerRefreshPending = nil
@@ -3278,9 +3447,9 @@ local function bindNativeBags()
 end
 
 if observer then
-    observer.probeRows = function()
+    observer.probeRows = function(panel)
         local api = Baganator and Baganator.API
-        for row, exposure in pairs(observer.rows) do
+        for row, exposure in pairs(panel and observer.panels[panel].rows or observer.rows) do
             local mark, badge = marks[row], overlays[row]
             local state = baganatorItems[row]
             local other
@@ -3361,8 +3530,10 @@ function highlights:Initialize()
             or event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED") then
             local itemEvent = event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED"
             for row, state in pairs(pendingButtons) do
-                local expected = state.details and read(state.details.itemID, "number") or itemIdFromLink(state.link)
-                if not itemEvent or not expected or expected == id then retryVisible(row, state) end
+                local expected = state.waitingItem or state.details and read(state.details.itemID, "number") or itemIdFromLink(state.link)
+                if not itemEvent or expected and expected == id and read(success, "boolean") ~= false then
+                    retryVisible(row, state)
+                end
             end
         end
         if event == "ADDON_LOADED" or event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then

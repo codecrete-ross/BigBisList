@@ -357,8 +357,15 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
             if not assessment and (#offerAssessments == 0 or offer.kind ~= "quest") then
                 local result
                 if storageId and not snapshot.equippedOnly then
+                    local revision = addon.ForeverScoring.revision
                     result = rating:GetStorageComparison(context, candidate, storageId, offer and offer.guid)
-                    if result then held = context.storageCopies[storageId] end
+                    if result then
+                        held = context.storageCopies[storageId]
+                        local highlights = addon.AcquisitionHighlights
+                        if highlights and (getter == "GetBagItem" or offer and offer.row) then
+                            highlights:PublishStorageComparison(storageId, context, spec, result, offer, player, revision)
+                        end
+                    end
                 elseif equippedKey then
                     held = context.equipmentFacts[equippedKey]
                     if held and held.facts and rating:SameExactItemLink(candidate.entry.item_id, candidate.item_link, held.item_link) then

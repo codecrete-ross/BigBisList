@@ -58,7 +58,13 @@ return function(H, addon, root, mode, path)
             for _,button in ipairs(rows) do
                 local badge=assert(button.cornerPlugins.big_bis_list)
                 local art=badge:IsVisible() and badge.visualKey and badge.icon:GetTexture()
-                if button.BGR.itemID==901002 then assert(art,"saved winner missed host draw")
+                if button.BGR.itemID==901002 then
+                    assert(art,"saved winner missed host draw")
+                    if mode ~= "seed" then
+                        local observed=assert(addon.BadgeDiagnostics.rows[button]).data
+                        assert(observed.expectedGlyph == 10101 and observed.expectedGlyph == observed.actualGlyph)
+                        assert(observed.presentedFrame == observed.shownFrame, "diagnostics missed draw one")
+                    end
                 else assert(not art and button.cornerPlugins.last:IsVisible(),"saved negative claimed empty corner") end
             end
         end
