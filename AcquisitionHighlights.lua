@@ -1556,9 +1556,20 @@ local function observeDecision(row, record)
     elseif record.dispatched then
         observer:Stage(row, "dispatched")
         observer:Stage(row, "pending", "comparisonRunning")
-    else
+    elseif record.queued then
         observer:Stage(row, "queued")
         observer:Stage(row, "pending", "comparisonQueued")
+    else
+        observer:Stage(row, "pending", "badgeVerdictPending")
+    end
+end
+
+local function observeBindings(record)
+    if not observer then return end
+    for binding in pairs(record.bindings) do
+        local row = binding.badgeRow
+        local exposure = observer.rows[row]
+        if exposure and exposure.dependency == record then observeDecision(row, record) end
     end
 end
 
@@ -1621,12 +1632,12 @@ requestDecision = function(entry, binding, publish)
             exposure.panel.viewport, record)
         observeDecision(entry.row, record)
     end
-    binding.decision, record.bindings[binding] = record, publish
+    binding.decision, binding.badgeRow, record.bindings[binding] = record, entry.row, publish
     if record.mark ~= nil then return record end
     local inputs = badgeInputs
     if record.queued == inputs or record.pending then return record end
-    if observer and entry.row then observer:Stage(entry.row, "queued") end
     record.queued = inputs
+    if entry.row then observeDecision(entry.row, record) end
     inputs.requests = inputs.requests or {}
     local group = record.group
     local queue = inputs.requests[group]
@@ -1643,7 +1654,7 @@ requestDecision = function(entry, binding, publish)
             if decision.mark == nil and next(decision.bindings) then
                 batch.pending = {}
                 decision.dispatched = true
-                if item.row then observeDecision(item.row, decision) end
+                observeBindings(decision)
                 local mark, ready
                 if item.owned then mark, ready = rankStorage(batch, item, step, true, decision)
                 else mark, ready = rankOffers(batch, item, true) end
@@ -1651,7 +1662,7 @@ requestDecision = function(entry, binding, publish)
                     if ready then publishDecision(decision, item, mark)
                     else
                         decision.pending = batch.pending
-                        if item.row then observeDecision(item.row, decision) end
+                        observeBindings(decision)
                         if next(batch.pending) then ui:QueueStatLoads(batch.pending) end
                     end
                 end
@@ -3361,9 +3372,9 @@ local function hookBaganator()
                                 local link = bag and slot and storageLink(bag, slot) or details and read(details.itemLink, "string")
                                 local guid = details and read(details.guid, "string")
                                 local remote = kind == "bank" and pane.isLive == false
-                                local reason
+                                local reason, copies
                                 if remote then
-                                    local copies, ownerPanel
+                                    local ownerPanel
                                     copies, ownerPanel, reason = addon.BaganatorBank:Locate(row, details)
                                     local entry = offers[row]
                                     source = entry and entry.remoteBank and entry.sourceId or copies and copies[1].source
@@ -3382,8 +3393,13 @@ local function hookBaganator()
                                     local position = inputsCurrent(badgeInputs) and badgeInputs.positions[source]
                                     if not reason and position and position.exact == rating:GetOwnedCopyKey(id, link)
                                         and storageGUIDMatches(position.guid, guid) and not marks[row] then
-                                        local known = decisionFor({owned = true, itemId = id, sourceId = source, kind = kind, link = link, guid = guid})
-                                        if known then observeDecision(row, known) end
+                                        local known = decisionFor({owned = true, itemId = id, sourceId = source,
+                                            kind = kind, link = link, guid = guid})
+                                        if remote and copies and #copies > 1 and (not state or state.decision ~= known) then known = nil end
+                                        if known then
+                                            observer:Present(panel, kind, row, source, link, guid, viewport, known)
+                                            observeDecision(row, known)
+                                        elseif remote then observer:Stage(row, "pending", "bankVerdictPending") end
                                     elseif state and state.waitingItem then
                                         observer:Stage(row, "client")
                                         observer:Stage(row, "pending", "itemLinkPending")

@@ -178,7 +178,7 @@ function observer:Release(button, reason)
         d.outcome = d.outcome or (d.earned and "hostDrawPending" or "verdictPending")
     end
     d.endedMs, d.endedBy = now() - panel.start, reason
-    if d.dispatchedMs and d.queuedMs then d.dispatchWaitMs = d.dispatchedMs - d.queuedMs end
+    if d.dispatchedMs and d.queuedMs then d.dispatchWaitMs = math.max(0, d.dispatchedMs - d.queuedMs) end
     if d.shownMs and d.verdictMs then d.hostWaitMs = math.max(0, d.shownMs - (d.requestMs or d.verdictMs)) end
     stopWait(d, "waitStart", "clientWaitMs", d.endedMs)
     stopWait(d, "queueStart", "queueWaitMs", d.endedMs)
@@ -248,6 +248,7 @@ function observer:Stage(button, stage, value)
         if not d.verdictMs and not d.eligible then d.eligible = false; settleExposure(row) end
     elseif stage == "pending" then
         if not d.verdictMs then d.outcome = value end
+        if value == "comparisonUnavailable" then stopWait(d, "queueStart", "queueWaitMs", elapsed) end
     elseif stage == "glyph" then d.expectedGlyph = value or false
     elseif stage == "client" then
         stopWait(d, "queueStart", "queueWaitMs", elapsed)
