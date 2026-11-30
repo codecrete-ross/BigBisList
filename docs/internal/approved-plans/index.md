@@ -27,6 +27,7 @@ Approval dates use Pacific time. The two gear-advice versions share a chat at th
 | 2026-11-26 | [Fix bag badges and restricted tooltips, then rebuild Forever’s gear views](07-bag-badges-tooltips-and-gear-views.md) | [Implementation chat](thread://01a21b91-aba6-7cc1-933e-f7b11dcce2d4?hostId=local) |
 | 2026-11-27 | [Make Forever’s item badges ready when the items appear](08-item-badges.md) | [Implementation chat](thread://01a21c64-ab18-7462-a6be-691caa117033?hostId=local) |
 | 2026-11-29 | [Make Forever’s lists scroll continuously and its selected controls consistent](12-continuous-scrolling-and-selection.md) | [Implementation chat](thread://01a229aa-e039-7793-939e-9686379bdfe7?hostId=local) |
+| 2026-11-29 | [Require reputable sources for Forever stat weights and priorities](13-stat-weight-sources-and-advice.md) | [Implementation chat](thread://01a229f4-ea87-7600-a1e0-013d3c317221?hostId=local) |
 
 ### Approvals found during the November 29 reconciliation
 

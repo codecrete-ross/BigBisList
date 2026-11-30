@@ -2,6 +2,12 @@
 
 At handoff, record the implementation chat and the repository path, branch and starting commit. Update this record when the implementation chat sends its report or the player supplies live results. Keep the [approved texts and chat links](index.md) intact. Include local and live verification separately, outstanding work and reasons, and relevant commits, PRs and evidence.
 
+## Stat weights, priorities, and item advice
+
+[Plan 13](13-stat-weight-sources-and-advice.md) was handed to the [implementation chat](thread://01a229f4-ea87-7600-a1e0-013d3c317221?hostId=local) on November 29, 2026 with GPT‑6.2 Sol and Max reasoning. The starting commit at approval was `164663bda18db9afe46c1afba688ac26b920ae5b` on `codex/wow-forever` in `D:\codecrete-dev\BigBisList\build\forever-readiness`. [Evidence and badge tint decision](../adr/2026-11-29-stat-weight-evidence-and-badge-tint.md)
+
+The implementation chat owns the full-roster source review, recommendation and badge changes, verification, and deployment of the verified commit to the local Forever client. Its completion report and player acceptance are pending.
+
 ## Continuous scrolling and selection
 
 [Plan 12](12-continuous-scrolling-and-selection.md) was handed to the [implementation chat](thread://01a229aa-e039-7793-939e-9686379bdfe7?hostId=local) on November 29, 2026 with GPT‑6.2 Sol and Max reasoning. The handoff starts from `2622dfad0a15932de10b330f2b9b69cd17875ac6` on `codex/wow-forever` in `D:\codecrete-dev\BigBisList\build\forever-readiness`. [Scrolling and selection decision](../adr/2026-11-29-continuous-scrolling.md)
