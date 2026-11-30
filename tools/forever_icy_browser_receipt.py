@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 
 from tools.forever_guide_sources import SNAPSHOT
-from tools.forever_published_gear import ITEM_LINK, digest, qualify_icy_source
+from tools.forever_published_gear import ITEM_LINK, digest, icy_article_matches, icy_article_text_digest, qualify_icy_source
 from tools.forever_refresh_http import write_json
 from tools.project import ROOT, load_json
 
@@ -37,8 +37,10 @@ def read_article(directory: Path, index: int, url: str) -> dict:
         raise ValueError(f"Icy Veins capture does not establish the original page {url}")
     end = next(iter(totals))
     wanted = range(ARTICLE_START, end)
+    article = {number: lines[number] for number in wanted if number in lines}
     return {"article_start": ARTICLE_START, "article_end": end - 1,
-            "current_article_digest": digest([[number, lines[number]] for number in wanted if number in lines]),
+            "current_article_digest": digest(sorted(article.items())),
+            "article_text_digest": icy_article_text_digest(article),
             "current_files": receipts, "current_source_refs": sorted(refs), "crawl_labels": sorted(crawl_labels),
             "missing_current_lines": [number for number in wanted if number not in lines],
             "current_conflicts": sorted(conflicts)}
@@ -79,7 +81,7 @@ def qualify(directory: Path, checked_day: str, *, root: Path = ROOT) -> dict:
               "method": "public_web_tool_open_and_click", "origin_http_verified": False, "pages": {}}
     for url, sources in expected.items():
         page = read_article(directory, inventory[url], url)
-        page["article_status"] = "identical" if all(row["article_digest"] == page["current_article_digest"] for row in sources) else "changed"
+        page["article_status"] = "identical" if all(icy_article_matches(row, page) for row in sources) else "changed"
         ids = {claim["source_link_id"] for row in sources for claim in row["claims"]}
         records = observed_links(page, links["pages"][url], ids)
         page["link_results"] = records

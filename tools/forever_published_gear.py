@@ -74,6 +74,17 @@ def recommendation_evidence(document: dict) -> dict:
                                     for page in document["sources"]]}
 
 
+def icy_article_text_digest(lines: dict[int, str]) -> str:
+    return digest(sorted((number, re.sub(r" \(\d+[mhdw] ago\)$", "", line)
+                          if line.startswith("Last Updated:") else line) for number, line in lines.items()))
+
+
+def icy_article_matches(source: dict, page: dict) -> bool:
+    text_digest = source.get("capture", {}).get("article_text_digest")
+    return (page.get("current_article_digest") == source["article_digest"]
+            or bool(text_digest and page.get("article_text_digest") == text_digest))
+
+
 def normalize_slot(label: str, cls: str, actual: str | None = None) -> str | None:
     if re.search(r"off.hand.*wand|wand.*off.hand", label, re.I) and actual:
         return actual
@@ -451,6 +462,7 @@ def icy_capture(directory: Path, roster: dict, items: dict[int, list]) -> dict:
             "author": source["author"], "revision": re.sub(r" \(\d+d ago\)$", "", source["last_updated"]),
             "claims": claims, "article_digest": digest(sorted(lines.items())), "outfits": [],
             "sections": {}, "capture": {"method": source["retrieval"]["method"], "date": source["retrieval"]["checked_date"],
+                                         "article_text_digest": icy_article_text_digest(lines),
                                          "sha256": [file["sha256"] for file in files]},
         }
     return captured
@@ -460,7 +472,7 @@ def qualify_icy_source(source: dict, proof: dict, checked_day: str) -> dict:
     if proof.get("format") != 1 or proof.get("checked_day") != checked_day:
         raise ValueError("Icy Veins browser qualification has the wrong date or format")
     page = proof.get("pages", {}).get(source["url"], {})
-    if (page.get("current_article_digest") != source["article_digest"] or page.get("article_status") != "identical"
+    if (not icy_article_matches(source, page) or page.get("article_status") != "identical"
             or any(page.get(key) for key in ("missing_current_lines", "changed_lines", "current_conflicts"))):
         raise ValueError("Icy Veins browser article changed or its capture is incomplete")
     links = {row["source_link_id"]: row for row in page.get("link_results", [])}
@@ -480,6 +492,7 @@ def qualify_icy_source(source: dict, proof: dict, checked_day: str) -> dict:
             raise ValueError(f"Previously reviewed Icy Veins hyperlink changed for {claim['source_link_id']}")
     capture = {"method": "Public browser article and originating hyperlinks", "date": proof["checked_at"],
                "sha256": [entry["sha256"] for entry in page.get("current_files", [])],
+               "article_text_digest": page.get("article_text_digest") or source.get("capture", {}).get("article_text_digest"),
                "qualification_digest": digest(page), "optional_item_pages_unavailable": page.get("destination_fetches_unresolved", 0)}
     return {**source, "capture": capture}
 

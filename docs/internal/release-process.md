@@ -236,9 +236,10 @@ unique originating recommendation link and save `link-observations.json`.
 Its `pages` map uses the page URL and contains the `article_digest` and a
 `links` map keyed by source link ID. Each observation retains its
 `source_ref`, `requested_url`, `final_url`, `fetch_status`, and tool
-`header`. The article digest hashes the sorted numbered lines beginning at
-line 198 as compact UTF-8 JSON. The qualifier checks the entire article and
-each originating hyperlink against the committed evidence. A failed
+`header`. The observation digest hashes the sorted numbered lines beginning
+at line 198 as compact UTF-8 JSON. The qualifier rechecks the text and the
+absolute publication date while ignoring the relative age in the Last Updated
+line. It checks each originating hyperlink against the committed evidence. A failed
 supplemental item page can still expose its exact originating URL.
 
 ```powershell
