@@ -2,6 +2,12 @@
 
 At handoff, record the implementation chat and the repository path, branch and starting commit. Update this record when the implementation chat sends its report or the player supplies live results. Keep the [approved texts and chat links](index.md) intact. Include local and live verification separately, outstanding work and reasons, and relevant commits, PRs and evidence.
 
+## Bag badges after reload
+
+[Plan 14](14-bag-badge-reload.md) was handed to the [implementation chat](thread://01a22ab1-5174-76d3-bd11-b890295a2885?hostId=local) on November 29, 2026 with GPT‑6.2 Sol and Max reasoning. The starting commit is `a0867ba6cb74908aed0826ed53283918e99f16de` on `codex/wow-forever` in `D:\codecrete-dev\BigBisList\build\forever-readiness`. The installed runtime at approval is `860f5fb39a2a8341c0a899a14e25aa8b1d7a88b6`. [Badge publication and scheduler decision](../adr/2026-11-29-bag-badge-publication.md)
+
+The handoff includes the read-only 63-button reproduction with a ready tooltip and zero bag glyphs under sustained load. The implementation chat owns the fix, first-draw checks for native bags, Baganator and its saved personal bank, and deployment of the exact verified commit as a local Forever prerelease. Its delivery report and the player’s live acceptance are pending.
+
 ## Stat weights, priorities, and item advice
 
 [Plan 13](13-stat-weight-sources-and-advice.md) was handed to the [implementation chat](thread://01a229f4-ea87-7600-a1e0-013d3c317221?hostId=local) on November 29, 2026 with GPT‑6.2 Sol and Max reasoning. The starting commit at approval was `164663bda18db9afe46c1afba688ac26b920ae5b` on `codex/wow-forever` in `D:\codecrete-dev\BigBisList\build\forever-readiness`. [Evidence and badge tint decision](../adr/2026-11-29-stat-weight-evidence-and-badge-tint.md)
