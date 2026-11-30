@@ -568,7 +568,9 @@ class AvailabilityRefresh:
             if corpus in self.registered or url in self.registered:
                 self.collect(url, lambda: self.refresh_everloot(url), source_url=url)
         slots = {row["slot"] for row in self.summary["availability_review_ranges"]}
-        types = set().union(*(availability.COVERAGE_TYPES[slot] for slot in slots))
+        # The review can include any equipment slot. Counted catalogs only
+        # establish coverage for the slots in their finite inventory policy.
+        types = set().union(*(availability.COVERAGE_TYPES.get(slot, ()) for slot in slots))
         covered = self.collect_equivalents(types)
         self.collect("wowhead_sitemap", self.refresh_sitemap, source_url=SITEMAP)
         for number in sorted(types - covered - (set(ICY_ARMOR) | {13, 22})):

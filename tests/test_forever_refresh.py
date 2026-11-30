@@ -70,6 +70,15 @@ class RefreshTests(unittest.TestCase):
         http.request_count = 60
         http._check_budget("wago.tools")
 
+    def test_bulk_catalog_covers_only_slots_with_a_counted_inventory(self):
+        runner = self.runner(self.http(None, online=False))
+        runner.summary["availability_review_ranges"] = [{"slot": "Ring"}, {"slot": "Hands"}, {"slot": "Waist"}]
+        with (patch.object(runner, "collect"),
+              patch.object(runner, "collect_observed_routes"),
+              patch.object(runner, "collect_equivalents", return_value={11}) as counted):
+            runner.collect_bulk()
+        counted.assert_called_once_with({11})
+
     def test_identical_offline_run_uses_replay_without_loading_original_snapshots(self):
         report = {"mode": "cached", "http_attempts": 0, "new_snapshot_count": 1, "audit_reused": False}
         intake = {"build": "1.60.1.70790", "summary": {}, "gap_rows": [], "review_issues": [], "ledger": {"entries": []},
