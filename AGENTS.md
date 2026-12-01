@@ -79,6 +79,10 @@ committed snapshots unless a data-refresh task explicitly requires new fetches.
 
 ## Release Workflow
 
+- For an approved local Forever deployment, the implementation chat stages the
+  exact verified commit on the Mac, rehearses installation and rollback on the
+  Windows host, and returns a checked live installation receipt. Use the
+  [Forever client installation procedure](docs/internal/forever-client-installation.md).
 - `docs/internal/release-process.md` is the authoritative release playbook for
   version selection, preparation, validation evidence, tagging, and publishing.
 - Run `scripts/check-release.ps1 -Version <version> -FullData` from a clean

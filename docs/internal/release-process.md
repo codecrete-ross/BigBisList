@@ -142,6 +142,8 @@ bands and Pre-Raid. Public publishing runs both audits and the version-scoped le
 the authoritative `-FullData` gate runs that audit itself.
 [Scoring audit](forever-scoring.md#verification-and-rollout)
 
+For a local prerelease built on the Mac, follow the [Windows Forever client installation procedure](forever-client-installation.md) for staging, rollback rehearsal and the checked installation receipt.
+
 For 0.15.x only, the full gate compares outstanding leveling cells and their unresolved item IDs
 with the reviewed integration commit `5693519f0e32cd5090ba08b2b2325f5544b82e31`.
 It also checks each candidate’s evidence digest, outstanding facts, disclosure, and route evidence.
