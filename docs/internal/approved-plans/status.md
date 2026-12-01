@@ -2,6 +2,12 @@
 
 At handoff, record the implementation chat and the repository path, branch and starting commit. Update this record when the implementation chat sends its report or the player supplies live results. Keep the [approved texts and chat links](index.md) intact. Include local and live verification separately, outstanding work and reasons, and relevant commits, PRs and evidence.
 
+## School-specific damage scoring
+
+On December 1, 2026, the owner approved [the school-specific damage follow-up](20-school-specific-damage-scoring.md) to [Plan 18](18-wowhead-build-scoring-and-weekly-winners.md). The [original scoring implementation chat](thread://01a22ebc-5dba-7450-bf11-4e7253161598?hostId=local) owns implementation and reports directly to the [Mac planning chat](thread://01a22f0d-b3fb-7e13-8eb3-190c2582075f?hostId=local). The repository at approval was `/Users/kehlankrumme/Documents/Big BiS List`, branch `codex/wow-forever`, commit `73df3229d8fb8a7eeb2fc9d0709a57cfa5a2440b`. Its runtime matches the installed Plan 19 prerelease at `55aae0f23ee86558881a4eff1beb6ef37817f38f`. [Scoring decision](../adr/2026-12-01-school-specific-damage.md) · [Previous installation](../../../.migration/deployments/deploy-20261201T070445Z-55aae0f2-gINnF4/installation.json)
+
+The pre-fix replay paired Grand Crusader’s Helm (18718) with an equipped Foreman’s Head Protector (22223). At level 60, Protection favored Grand Crusader’s for Threat and Survivability. Level-59 Retribution Damage valued generic spell power while giving the Holy bonus zero credit. Roster verification, the new Windows prerelease and player acceptance are pending. [Pre-fix replay and measured deltas](../../../.migration/staging/school-damage-baseline/before.json)
+
 ## Sequential resumption on the Mac
 
 On November 30, 2026, after stopping both plans for the migration, the owner authorized [Plan 18](18-wowhead-build-scoring-and-weekly-winners.md) to resume first and [Plan 19](19-guide-ranks-and-item-situations.md) to begin when 18 finishes. The original implementation chats were restored to the Mac. Their working directory is `/Users/kehlankrumme/Documents/Big BiS List` and their integration branch is `codex/wow-forever`. The Mac development head at authorization was `3ec8a83fc7d891553d871989c102ec7764955ff6`.
