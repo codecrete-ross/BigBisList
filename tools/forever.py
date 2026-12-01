@@ -383,7 +383,7 @@ def validate_ranking_review(review: dict, version: str, context: dict) -> None:
 def rank(stats: dict, profiles: dict, overrides: list[dict], guides: dict) -> tuple[list, list]:
     from tools.forever_comparison import compile_comparison_data
     from tools.forever_effect_benchmarks import preset
-    from tools.forever_stats import published_build_review, reference_scenario, reference_score
+    from tools.forever_stats import published_build_review, reference_scenario, reference_score, school_damage_weights
 
     packed = compile_comparison_data(list(stats.values()))
     facts = {key: {field: value for field, value in zip(packed["item_fields"], row) if value is not None}
@@ -404,6 +404,7 @@ def rank(stats: dict, profiles: dict, overrides: list[dict], guides: dict) -> tu
         authored = published_build_review()["profiles"].get(name)
         if authored and authored["mode"] == "pre_raid":
             weights.update(authored["builds"][0]["points"])
+        weights = school_damage_weights(name, "pre_raid", 60, weights)
         benchmark = preset(profile["role"], "pre_raid")
         for channel in ("proc_dps", "proc_hps"):
             weights[channel] = benchmark[channel]

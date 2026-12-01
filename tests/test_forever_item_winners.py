@@ -1,8 +1,13 @@
 """The independent winner intake must fail when required evidence is absent."""
+from itertools import product
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
 import unittest
 
 from tools.forever_guide_sources import SNAPSHOT
-from tools.forever_item_winners import FIXTURES, QUALIFICATIONS, coverage, guide_evidence, matched_outfits
+from tools.forever_item_winners import FIXTURES, QUALIFICATIONS, REPLAY, coverage, guide_evidence, matched_outfits, school_swap_evidence
+from tools.forever_scoring_checks import find_lua51
 from tools.forever_stats import published_build_review
 from tools.project import ROOT, dataset_json, load_json
 
@@ -42,3 +47,31 @@ class ForeverItemWinnersTests(unittest.TestCase):
         self.assertEqual(fire[16], "item:280082:8211")
         self.assertEqual((fire[10], shadow[10]), ("item:18408:931", "item:18407:931"))
         self.assertNotEqual(fire[7], shadow[7])
+
+    def test_school_swaps_require_the_balance_holdout_and_both_paladin_levels(self):
+        fixture = load_json(ROOT / FIXTURES)
+        cases = fixture["school_cases"]
+        rotation = fixture["school_rotation_case"]
+        observed, issues = school_swap_evidence(cases, rotation)
+        self.assertEqual(issues, [])
+        results = {row["winner"] for row in observed if row["case"] == rotation["id"]}
+        self.assertEqual(results, set(rotation["items"]))
+        for removed in ("balance-arcane-nature-60", "retribution-holy-59"):
+            with self.subTest(case=removed):
+                _, missing = school_swap_evidence([case for case in cases if case["id"] != removed], rotation)
+                self.assertTrue(missing)
+
+    def test_exact_helm_compare_uses_the_worn_baseline_and_keeps_cached_purposes(self):
+        lua = find_lua51(None)
+        if not lua:
+            self.skipTest("Lua 5.1 is required for the packaged Compare replay")
+        with TemporaryDirectory() as directory:
+            path = Path(directory)
+            fixture = path / "fixture.lua"
+            fixture.write_text('return {client_build="71139",require_packed_guide=true}\n', encoding="utf-8")
+            for spec, level, direction in product(("Protection", "Retribution"), (59, 60), (1, 2)):
+                with self.subTest(spec=spec, level=level, direction=direction):
+                    result = subprocess.run([lua, REPLAY, str(fixture), str(path / "compare.tsv"), "school-compare",
+                                             "", spec, str(level), str(direction)], cwd=ROOT,
+                                            encoding="utf-8", capture_output=True, timeout=120)
+                    self.assertEqual(result.returncode, 0, result.stderr or result.stdout)

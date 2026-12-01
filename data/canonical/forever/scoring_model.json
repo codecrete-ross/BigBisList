@@ -119,7 +119,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "8c07c55f2e00afb4203f5812567eb8dec554efc3db0dea567f22d09afbd3bc4f",
+      "input_digest": "f4384ccb316c09a9113bda53348868ef2a32d79e883c86a2da8abaef57236a84",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -153,7 +153,7 @@
             "target": 10
           }
         ],
-        "input_digest": "8c07c55f2e00afb4203f5812567eb8dec554efc3db0dea567f22d09afbd3bc4f"
+        "input_digest": "f4384ccb316c09a9113bda53348868ef2a32d79e883c86a2da8abaef57236a84"
       }
     },
     "Druid/Feral dps/leveling": {
@@ -164,7 +164,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "32f1ebd93a070874e167c7ec58b0431723f36c34ab79f23d677d53aab236aff2",
+      "input_digest": "fb21a167a5e7b67cc3aec04227d72680d3526c95b974988c1e8e0d01f4854520",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -265,7 +265,7 @@
             "target": 16
           }
         ],
-        "input_digest": "32f1ebd93a070874e167c7ec58b0431723f36c34ab79f23d677d53aab236aff2"
+        "input_digest": "fb21a167a5e7b67cc3aec04227d72680d3526c95b974988c1e8e0d01f4854520"
       }
     },
     "Druid/Feral dps/pre_raid": {
@@ -320,7 +320,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "9d0eb60f2d28bfc92c57665f471cdc39b2c97241e75b06d9c9919dc53c48bb95",
+      "input_digest": "bc1a4545575ddc4206298dbb3399216550b961d7df6876730ee17ee1adf0f6fe",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the actual endgame priority page and corrected its source URL; numerical inputs are unchanged. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -421,7 +421,7 @@
             "target": 1
           }
         ],
-        "input_digest": "9d0eb60f2d28bfc92c57665f471cdc39b2c97241e75b06d9c9919dc53c48bb95"
+        "input_digest": "bc1a4545575ddc4206298dbb3399216550b961d7df6876730ee17ee1adf0f6fe"
       }
     },
     "Druid/Feral tank/pre_raid": {
@@ -1101,7 +1101,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "68464f26abaac2d13f97c0e50f13381aaf95a65389a5972692a5f90f6635fd2b",
+      "input_digest": "2fe9ed2abb761dac8ec0f48c4a1c461fae4510a5f707c8f5e908bd40b6dc5c46",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -1120,13 +1120,13 @@
                 "variant": "11287"
               },
               {
-                "delta": 9.34,
+                "delta": 10.09,
                 "variant": "5069"
               }
             ],
             "race_id": 7,
             "ranks": {},
-            "reason": "Exact recorded loadout and candidates reviewed under the November 22 weights. Expected deltas bind the current stat products, talent changes relative to the reference, attack caps and modeled item effects. Python and Lua must agree on each contribution and legal order.",
+            "reason": "Exact recorded loadout and candidates reviewed under the November 22 weights. Expected deltas bind the current stat products, talent changes relative to the reference, attack caps and modeled item effects. Python and Lua must agree on each contribution and legal order. School adjustment independently follows the credited share of generic damage or the distinct school bonus.",
             "slot": "Ranged",
             "target": 18
           },
@@ -1202,7 +1202,7 @@
             "target": 1
           }
         ],
-        "input_digest": "68464f26abaac2d13f97c0e50f13381aaf95a65389a5972692a5f90f6635fd2b"
+        "input_digest": "2fe9ed2abb761dac8ec0f48c4a1c461fae4510a5f707c8f5e908bd40b6dc5c46"
       }
     },
     "Mage/Arcane/pre_raid": {
@@ -1213,7 +1213,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "3d4b9f20e7e2b7c9fbcc82bf51ce30ecb5fd26fa4570ac325fda8fca28eea9ea",
+      "input_digest": "3c3914d40bc6e141c74b3a9b6772083ce7b9dbec54ab5b33c5a63319a8361127",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -1246,7 +1246,7 @@
             "target": 1
           }
         ],
-        "input_digest": "3d4b9f20e7e2b7c9fbcc82bf51ce30ecb5fd26fa4570ac325fda8fca28eea9ea"
+        "input_digest": "3c3914d40bc6e141c74b3a9b6772083ce7b9dbec54ab5b33c5a63319a8361127"
       }
     },
     "Mage/Fire/leveling": {
@@ -1257,7 +1257,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "aec16b8d95e3902c317445ffb5f846d98ffe51644a0332816be1a33a8fd605fb",
+      "input_digest": "d3405d54b8ad2f39df7757588191dc56ffb9e6d073b02706d222c7267f26ca82",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -1357,7 +1357,7 @@
             "target": 18
           }
         ],
-        "input_digest": "aec16b8d95e3902c317445ffb5f846d98ffe51644a0332816be1a33a8fd605fb"
+        "input_digest": "d3405d54b8ad2f39df7757588191dc56ffb9e6d073b02706d222c7267f26ca82"
       }
     },
     "Mage/Fire/pre_raid": {
@@ -1368,7 +1368,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "c3733d19639f0237e752e081bdd519f97be68ee2a7059fb04db948a1a8f97202",
+      "input_digest": "f15937c5dd91d6d814d91298875bb74aaa439dcb6d2adab445b8a80caff82b26",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -1402,7 +1402,7 @@
             "target": 18
           }
         ],
-        "input_digest": "c3733d19639f0237e752e081bdd519f97be68ee2a7059fb04db948a1a8f97202"
+        "input_digest": "f15937c5dd91d6d814d91298875bb74aaa439dcb6d2adab445b8a80caff82b26"
       }
     },
     "Mage/Frost/leveling": {
@@ -1413,7 +1413,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "a5c08065db4449a76c41053bf6a794b82170c08736036bae745edda634a9b0b9",
+      "input_digest": "05d85f03c56d3817e9dd309b615bf6b6da746f024d54e1b0fd4f1338a7dd7a18",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -1514,7 +1514,7 @@
             "target": 1
           }
         ],
-        "input_digest": "a5c08065db4449a76c41053bf6a794b82170c08736036bae745edda634a9b0b9"
+        "input_digest": "05d85f03c56d3817e9dd309b615bf6b6da746f024d54e1b0fd4f1338a7dd7a18"
       }
     },
     "Mage/Frost/pre_raid": {
@@ -1525,7 +1525,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "8443b1a1c49cae206b782ebf92ca56663b4732a858c93ccad292852f4cbc3bd2",
+      "input_digest": "b2f9684584f8bb566da86ec37ec3302d359a63f02c6f838df96bb826ead8a2a4",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -1558,7 +1558,7 @@
             "target": 1
           }
         ],
-        "input_digest": "8443b1a1c49cae206b782ebf92ca56663b4732a858c93ccad292852f4cbc3bd2"
+        "input_digest": "b2f9684584f8bb566da86ec37ec3302d359a63f02c6f838df96bb826ead8a2a4"
       }
     },
     "Paladin/Holy/leveling": {
@@ -1886,7 +1886,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "b010d479239d2523c4597722f93be7850c6845f4ec1eef2f5ad548d842aead02",
+      "input_digest": "fa868ea4acdfdf1c078c90e2d37947ba67cd9139d75c49b2024897648b5d17f7",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -1985,7 +1985,7 @@
             "target": 3
           }
         ],
-        "input_digest": "b010d479239d2523c4597722f93be7850c6845f4ec1eef2f5ad548d842aead02"
+        "input_digest": "fa868ea4acdfdf1c078c90e2d37947ba67cd9139d75c49b2024897648b5d17f7"
       }
     },
     "Paladin/Retribution/pre_raid": {
@@ -1996,7 +1996,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "d4ace27ae196c363c5ec9323183e9faac59652f223ff8e88bdeb2446bb746011",
+      "input_digest": "69058be0b86f32725b5c34e0865fa48111ba6e84b2a2563caaafaf23c502642f",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -2011,11 +2011,11 @@
             "level": 60,
             "offers": [
               {
-                "delta": 58.672223,
+                "delta": 58.469671,
                 "variant": "12927"
               },
               {
-                "delta": 39.467406,
+                "delta": 39.308571,
                 "variant": "16729"
               }
             ],
@@ -2023,12 +2023,12 @@
             "ranks": {
               "137880": 3
             },
-            "reason": "Exact recorded loadout and candidates reviewed under the November 22 weights. Expected deltas bind the current stat products, talent changes relative to the reference, attack caps and modeled item effects. Python and Lua must agree on each contribution and legal order.",
+            "reason": "Exact recorded loadout and candidates reviewed under the November 22 weights. Expected deltas bind the current stat products, talent changes relative to the reference, attack caps and modeled item effects. Python and Lua must agree on each contribution and legal order. School adjustment independently follows the credited share of generic damage or the distinct school bonus.",
             "slot": "Shoulder",
             "target": 3
           }
         ],
-        "input_digest": "d4ace27ae196c363c5ec9323183e9faac59652f223ff8e88bdeb2446bb746011"
+        "input_digest": "69058be0b86f32725b5c34e0865fa48111ba6e84b2a2563caaafaf23c502642f"
       }
     },
     "Priest/Discipline/leveling": {
@@ -2352,7 +2352,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "515e3854fc630640b1fdbf510e41f755c4ee30acfcda8f22d9b2445f4070ea49",
+      "input_digest": "be75393f6398cd4a17702c40bbf151b431c4e226b4545de957b89d57e3851c00",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -2388,11 +2388,11 @@
             "level": 19,
             "offers": [
               {
-                "delta": 18.275,
+                "delta": 17.225,
                 "variant": "5198"
               },
               {
-                "delta": 8.25,
+                "delta": 7.2,
                 "variant": "11288"
               }
             ],
@@ -2400,7 +2400,7 @@
             "ranks": {
               "130579": 2
             },
-            "reason": "Exact recorded loadout and candidates reviewed under the November 22 weights. Expected deltas bind the current stat products, talent changes relative to the reference, attack caps and modeled item effects. Python and Lua must agree on each contribution and legal order.",
+            "reason": "Exact recorded loadout and candidates reviewed under the November 22 weights. Expected deltas bind the current stat products, talent changes relative to the reference, attack caps and modeled item effects. Python and Lua must agree on each contribution and legal order. School adjustment independently follows the credited share of generic damage or the distinct school bonus.",
             "slot": "Ranged",
             "target": 18
           },
@@ -2411,11 +2411,11 @@
             "level": 39,
             "offers": [
               {
-                "delta": 39.66,
+                "delta": 39.174,
                 "variant": "7708"
               },
               {
-                "delta": 14.62,
+                "delta": 14.17,
                 "variant": "5198"
               }
             ],
@@ -2423,7 +2423,7 @@
             "ranks": {
               "130547": 4
             },
-            "reason": "Exact recorded loadout and candidates reviewed under the November 22 weights. Expected deltas bind the current stat products, talent changes relative to the reference, attack caps and modeled item effects. Python and Lua must agree on each contribution and legal order.",
+            "reason": "Exact recorded loadout and candidates reviewed under the November 22 weights. Expected deltas bind the current stat products, talent changes relative to the reference, attack caps and modeled item effects. Python and Lua must agree on each contribution and legal order. School adjustment independently follows the credited share of generic damage or the distinct school bonus.",
             "slot": "Ranged",
             "target": 18
           },
@@ -2452,7 +2452,7 @@
             "target": 18
           }
         ],
-        "input_digest": "515e3854fc630640b1fdbf510e41f755c4ee30acfcda8f22d9b2445f4070ea49"
+        "input_digest": "be75393f6398cd4a17702c40bbf151b431c4e226b4545de957b89d57e3851c00"
       }
     },
     "Priest/Shadow/pre_raid": {
@@ -2463,7 +2463,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "e62008100346596609a1c50d5aaf87f304c6ffcc907d9efb1c67caf115e29087",
+      "input_digest": "2c362856b3e7721ed5c58e8128dd83734eec63aa3fe10b2743722613c6e601eb",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -2496,7 +2496,7 @@
             "target": 18
           }
         ],
-        "input_digest": "e62008100346596609a1c50d5aaf87f304c6ffcc907d9efb1c67caf115e29087"
+        "input_digest": "2c362856b3e7721ed5c58e8128dd83734eec63aa3fe10b2743722613c6e601eb"
       }
     },
     "Rogue/Assassination/leveling": {
@@ -2981,7 +2981,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "7c5a343dd2cc1aa188d8b4f638f30145e9fd98c98f3198c86653a208bbd2cb94",
+      "input_digest": "172bcf9cb7e4dbc1ac97675bf9fae8f1580c03b1ce852521929b68651c952a32",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -3017,7 +3017,7 @@
             "level": 19,
             "offers": [
               {
-                "delta": 7.21,
+                "delta": 7.1575,
                 "variant": "5970"
               },
               {
@@ -3030,7 +3030,7 @@
               "129432": 3,
               "129433": 3
             },
-            "reason": "Exact recorded loadout and candidates reviewed under the November 22 weights. Expected deltas bind the current stat products, talent changes relative to the reference, attack caps and modeled item effects. Python and Lua must agree on each contribution and legal order.",
+            "reason": "Exact recorded loadout and candidates reviewed under the November 22 weights. Expected deltas bind the current stat products, talent changes relative to the reference, attack caps and modeled item effects. Python and Lua must agree on each contribution and legal order. School adjustment independently follows the credited share of generic damage or the distinct school bonus.",
             "slot": "Hands",
             "target": 10
           },
@@ -3041,7 +3041,7 @@
             "level": 39,
             "offers": [
               {
-                "delta": 7.45,
+                "delta": 7.3875,
                 "variant": "888"
               },
               {
@@ -3054,7 +3054,7 @@
               "129432": 5,
               "129433": 5
             },
-            "reason": "Exact recorded loadout and candidates reviewed under the November 22 weights. Expected deltas bind the current stat products, talent changes relative to the reference, attack caps and modeled item effects. Python and Lua must agree on each contribution and legal order.",
+            "reason": "Exact recorded loadout and candidates reviewed under the November 22 weights. Expected deltas bind the current stat products, talent changes relative to the reference, attack caps and modeled item effects. Python and Lua must agree on each contribution and legal order. School adjustment independently follows the credited share of generic damage or the distinct school bonus.",
             "slot": "Hands",
             "target": 10
           },
@@ -3065,7 +3065,7 @@
             "level": 59,
             "offers": [
               {
-                "delta": 14.9,
+                "delta": 14.8375,
                 "variant": "16692"
               },
               {
@@ -3079,12 +3079,12 @@
               "129432": 5,
               "129433": 5
             },
-            "reason": "Exact recorded loadout and candidates reviewed under the November 22 weights. Expected deltas bind the current stat products, talent changes relative to the reference, attack caps and modeled item effects. Python and Lua must agree on each contribution and legal order.",
+            "reason": "Exact recorded loadout and candidates reviewed under the November 22 weights. Expected deltas bind the current stat products, talent changes relative to the reference, attack caps and modeled item effects. Python and Lua must agree on each contribution and legal order. School adjustment independently follows the credited share of generic damage or the distinct school bonus.",
             "slot": "Hands",
             "target": 10
           }
         ],
-        "input_digest": "7c5a343dd2cc1aa188d8b4f638f30145e9fd98c98f3198c86653a208bbd2cb94"
+        "input_digest": "172bcf9cb7e4dbc1ac97675bf9fae8f1580c03b1ce852521929b68651c952a32"
       }
     },
     "Shaman/Elemental/pre_raid": {
@@ -3095,7 +3095,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "e633d77b51f7aeea5f6dce8326383045925bf33fe5b9b2a59ce10da0e3e52d89",
+      "input_digest": "d79e84b66a8e218aa97c1b7396c65b825df6df2bd1c3994c9533a7f6af204de5",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -3129,7 +3129,7 @@
             "target": 10
           }
         ],
-        "input_digest": "e633d77b51f7aeea5f6dce8326383045925bf33fe5b9b2a59ce10da0e3e52d89"
+        "input_digest": "d79e84b66a8e218aa97c1b7396c65b825df6df2bd1c3994c9533a7f6af204de5"
       }
     },
     "Shaman/Enhancement/leveling": {
@@ -3140,7 +3140,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "c5f411a3d0b0a9660d81c9e92f94b01fa840835eb33dcb335d34910b341c22f6",
+      "input_digest": "b7df025b077d1e18000f4eec9529658b0e308cb673fb0d42355ca41210624059",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -3241,7 +3241,7 @@
             "target": 12
           }
         ],
-        "input_digest": "c5f411a3d0b0a9660d81c9e92f94b01fa840835eb33dcb335d34910b341c22f6"
+        "input_digest": "b7df025b077d1e18000f4eec9529658b0e308cb673fb0d42355ca41210624059"
       }
     },
     "Shaman/Enhancement/pre_raid": {
@@ -3460,7 +3460,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "572b4a1c2abb5f0efe6a7031cab549f345fe12e47c392549770bda2df5e4f8a9",
+      "input_digest": "f560e97770a013fc7cb8ca70152776388875bfaf433e15cda28e912712c2d267",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -3519,7 +3519,7 @@
             "level": 39,
             "offers": [
               {
-                "delta": 10.11,
+                "delta": 10.05,
                 "variant": "273031"
               },
               {
@@ -3531,7 +3531,7 @@
             "ranks": {
               "130640": 3
             },
-            "reason": "Exact recorded loadout and candidates reviewed under the November 22 weights. Expected deltas bind the current stat products, talent changes relative to the reference, attack caps and modeled item effects. Python and Lua must agree on each contribution and legal order.",
+            "reason": "Exact recorded loadout and candidates reviewed under the November 22 weights. Expected deltas bind the current stat products, talent changes relative to the reference, attack caps and modeled item effects. Python and Lua must agree on each contribution and legal order. School adjustment independently follows the credited share of generic damage or the distinct school bonus.",
             "slot": "Ring",
             "target": 11
           },
@@ -3542,11 +3542,11 @@
             "level": 59,
             "offers": [
               {
-                "delta": 11.0675,
+                "delta": 10.834167,
                 "variant": "22334"
               },
               {
-                "delta": 2.98,
+                "delta": 3.08,
                 "variant": "10634"
               }
             ],
@@ -3555,12 +3555,12 @@
               "130637": 5,
               "130640": 5
             },
-            "reason": "Exact recorded loadout and candidates reviewed under the November 22 weights. Expected deltas bind the current stat products, talent changes relative to the reference, attack caps and modeled item effects. Python and Lua must agree on each contribution and legal order.",
+            "reason": "Exact recorded loadout and candidates reviewed under the November 22 weights. Expected deltas bind the current stat products, talent changes relative to the reference, attack caps and modeled item effects. Python and Lua must agree on each contribution and legal order. School adjustment independently follows the credited share of generic damage or the distinct school bonus.",
             "slot": "Ring",
             "target": 11
           }
         ],
-        "input_digest": "572b4a1c2abb5f0efe6a7031cab549f345fe12e47c392549770bda2df5e4f8a9"
+        "input_digest": "f560e97770a013fc7cb8ca70152776388875bfaf433e15cda28e912712c2d267"
       }
     },
     "Warlock/Affliction/pre_raid": {
@@ -3571,7 +3571,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "56255b77363ed645c4b7277fe0b5fdee77411a476fceb801938d863213c0131a",
+      "input_digest": "e08509232c0abe3e69ca49b44e61556a5579dbc5d555fa529c0c5a2a5c13508e",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -3604,7 +3604,7 @@
             "target": 11
           }
         ],
-        "input_digest": "56255b77363ed645c4b7277fe0b5fdee77411a476fceb801938d863213c0131a"
+        "input_digest": "e08509232c0abe3e69ca49b44e61556a5579dbc5d555fa529c0c5a2a5c13508e"
       }
     },
     "Warlock/Demonology/leveling": {
@@ -3615,7 +3615,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "52d67065c57acddac253a47356c55f5e71eeab9b55bfb94f4b3fa6275028dc98",
+      "input_digest": "772376a31f841a7153648ea5be7357fa2a2a37c3ff199906cc6e7005a79f248e",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
       "reviewed_at": "2026-11-26",
@@ -3715,7 +3715,7 @@
             "target": 9
           }
         ],
-        "input_digest": "52d67065c57acddac253a47356c55f5e71eeab9b55bfb94f4b3fa6275028dc98"
+        "input_digest": "772376a31f841a7153648ea5be7357fa2a2a37c3ff199906cc6e7005a79f248e"
       }
     },
     "Warlock/Demonology/pre_raid": {
@@ -3726,7 +3726,7 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "6c1566497ef83e22b364bb8cc9c45bc1f45db7e83e857a1fb86c4c5905f5c86a",
+      "input_digest": "764064e5b6885e96e23689d4e79350656a56c76134c6c0ff21152f5d1fed0325",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
       "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations. Plan 18 adopted Zephan’s Fire and Shadow reference exchanges and the reviewed realistic talent build.",
       "reviewed_at": "2026-11-30",
@@ -3759,7 +3759,7 @@
             "target": 1
           }
         ],
-        "input_digest": "6c1566497ef83e22b364bb8cc9c45bc1f45db7e83e857a1fb86c4c5905f5c86a"
+        "input_digest": "764064e5b6885e96e23689d4e79350656a56c76134c6c0ff21152f5d1fed0325"
       }
     },
     "Warlock/Destruction/leveling": {
@@ -5040,7 +5040,12 @@
           "stats": [
             "spell_power",
             "spell_damage",
-            "arcane_damage"
+            "arcane_damage",
+            "fire_damage",
+            "frost_damage",
+            "holy_damage",
+            "nature_damage",
+            "shadow_damage"
           ]
         },
         {
@@ -5065,7 +5070,12 @@
           "stats": [
             "spell_power",
             "spell_damage",
-            "fire_damage"
+            "arcane_damage",
+            "fire_damage",
+            "frost_damage",
+            "holy_damage",
+            "nature_damage",
+            "shadow_damage"
           ]
         }
       ],
@@ -5097,7 +5107,12 @@
           "stats": [
             "spell_power",
             "spell_damage",
-            "frost_damage"
+            "arcane_damage",
+            "fire_damage",
+            "frost_damage",
+            "holy_damage",
+            "nature_damage",
+            "shadow_damage"
           ]
         },
         {
@@ -5204,9 +5219,9 @@
           "stats": [
             "dps",
             "attack_power",
-            "strength",
-            "spell_power",
-            "spell_damage",
+            "strength"
+          ],
+          "schools": [
             "holy_damage"
           ]
         }
@@ -5273,9 +5288,8 @@
           "effect": 0,
           "entry": 130547,
           "kind": "scale",
-          "stats": [
-            "spell_power",
-            "spell_damage",
+          "stats": [],
+          "schools": [
             "shadow_damage"
           ]
         }
@@ -5343,9 +5357,8 @@
           "effect": 0,
           "entry": 129432,
           "kind": "scale",
-          "stats": [
-            "spell_power",
-            "spell_damage",
+          "stats": [],
+          "schools": [
             "nature_damage"
           ]
         },
@@ -5438,9 +5451,8 @@
           "effect": 0,
           "entry": 130640,
           "kind": "scale",
-          "stats": [
-            "spell_power",
-            "spell_damage",
+          "stats": [],
+          "schools": [
             "shadow_damage"
           ]
         }
@@ -5456,7 +5468,8 @@
           "effect": 0,
           "entry": 130640,
           "kind": "scale",
-          "stats": [
+          "stats": [],
+          "schools": [
             "shadow_damage"
           ]
         }

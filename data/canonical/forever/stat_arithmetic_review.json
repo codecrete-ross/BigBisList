@@ -797,7 +797,7 @@
             "level_60_boss": 63,
             "role": "caster"
           },
-          "effective_weights_sha256": "a37d7f96f98bed5d1f8d6dafa0f756b590a38808d5990cf24e39d2adc07b0617",
+          "effective_weights_sha256": "2d15c33c2d5ffc61fa84443cbdcd3ff34613e1e79acd63e04822a472b8fcfe86",
           "attack_coefficients": {
             "reference": {
               "strength": 0,
@@ -1081,7 +1081,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "2c93e481d2d07dc50efe6014f9b0f8122dbb421648d8039d0c78598819601f56",
+          "effective_weights_sha256": "b36bb9b354693349e936e9ac5fa40fdd1dda002c11dc5bdd2c6af7246ee0d592",
           "attack_coefficients": {
             "reference": {
               "strength": 0.0,
@@ -1780,7 +1780,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "d2b061449614e1dce61a243fbef9e2158cf5a5ee240933c0c4cd8d62b3ab07fc",
+          "effective_weights_sha256": "7c15168ec5f00a41ec6937ff5a7dff381ce6dbf55e420fa2e769d31d76a5c291",
           "attack_coefficients": {
             "reference": {
               "strength": 0.0,
@@ -4964,7 +4964,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "4ff3c0b85350d7fddbffa4ac7f3b434997cc28fbccd8aedce1b8438b575e45ae",
+          "effective_weights_sha256": "343f166f3753dc5a67df4d74b3359b64a44cd6539e79fb9a2528d8e6e23d41e1",
           "attack_coefficients": {
             "reference": {
               "strength": 0,
@@ -5060,7 +5060,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "4ff3c0b85350d7fddbffa4ac7f3b434997cc28fbccd8aedce1b8438b575e45ae",
+          "effective_weights_sha256": "07bc79744c3985e938f580a1f2149646bcc660ce0b8279527273fde02f1660a5",
           "attack_coefficients": {
             "reference": {
               "strength": 0,
@@ -5161,7 +5161,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "4ff3c0b85350d7fddbffa4ac7f3b434997cc28fbccd8aedce1b8438b575e45ae",
+          "effective_weights_sha256": "aa52e7502860dafed9e30c40cac6a6ac8372e99308729d4bc2c3d45a585195ad",
           "attack_coefficients": {
             "reference": {
               "strength": 0,
@@ -5266,7 +5266,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "4ff3c0b85350d7fddbffa4ac7f3b434997cc28fbccd8aedce1b8438b575e45ae",
+          "effective_weights_sha256": "aa52e7502860dafed9e30c40cac6a6ac8372e99308729d4bc2c3d45a585195ad",
           "attack_coefficients": {
             "reference": {
               "strength": 0,
@@ -5321,7 +5321,7 @@
             "level_60_boss": 63,
             "role": "caster"
           },
-          "effective_weights_sha256": "ab86bab7fdf0e19a47a785aa7d77c42de7d7ed0ae0628d75ed1ebe97d3b3940d",
+          "effective_weights_sha256": "c046e5becccdd4828d497ed26504e7aa7300ced5982c9887eb49e14ea9cf2d57",
           "attack_coefficients": {
             "reference": {
               "strength": 0,
@@ -5921,7 +5921,7 @@
             "level_60_boss": 63,
             "role": "caster"
           },
-          "effective_weights_sha256": "62f4ccd72260aaac0abea31ca8ebfa635b4bd186cf47d64b2bb31f9cccd7e40d",
+          "effective_weights_sha256": "23e02dc8c097751533c22dda08d12b6315cefdaae85825ba8392a8a4351c91b8",
           "attack_coefficients": {
             "reference": {
               "strength": 0,
@@ -6186,7 +6186,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "d4762eca6d89fef792f7c8fe794387316cc44b5c30e13f94f3dc844c736460bb",
+          "effective_weights_sha256": "0649c812d6b7e424723722d2a12f67b682fb84beb411565b4f093c6c1107429f",
           "attack_coefficients": {
             "reference": {
               "strength": 0,
@@ -6545,7 +6545,7 @@
             "level_60_boss": 63,
             "role": "caster"
           },
-          "effective_weights_sha256": "9904979ece77c820f442b44890038d873d8210c298c92549eb0db43f983cc3bb",
+          "effective_weights_sha256": "dc2b7f90dbfcddfdd3d476a9c000d38c3dcc9df08abb1063ea24bb50da799186",
           "attack_coefficients": {
             "reference": {
               "strength": 0,
@@ -8204,7 +8204,7 @@
             },
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "bfd275eb3340f129cee061edcca6b3417a2307ed2f10d48dcf1a8c97c7a54ffa",
+          "effective_weights_sha256": "82dcbbcb0d8f88c0bae54dedb626a853882dd66323c1e01242014edcc98e5b43",
           "attack_coefficients": {
             "reference": {
               "strength": 1.6,
@@ -8303,7 +8303,7 @@
             },
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "bfd275eb3340f129cee061edcca6b3417a2307ed2f10d48dcf1a8c97c7a54ffa",
+          "effective_weights_sha256": "82dcbbcb0d8f88c0bae54dedb626a853882dd66323c1e01242014edcc98e5b43",
           "attack_coefficients": {
             "reference": {
               "strength": 1.6,
@@ -8412,7 +8412,7 @@
             },
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "bfd275eb3340f129cee061edcca6b3417a2307ed2f10d48dcf1a8c97c7a54ffa",
+          "effective_weights_sha256": "82dcbbcb0d8f88c0bae54dedb626a853882dd66323c1e01242014edcc98e5b43",
           "attack_coefficients": {
             "reference": {
               "strength": 1.6,
@@ -8523,7 +8523,7 @@
             },
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "bfd275eb3340f129cee061edcca6b3417a2307ed2f10d48dcf1a8c97c7a54ffa",
+          "effective_weights_sha256": "82dcbbcb0d8f88c0bae54dedb626a853882dd66323c1e01242014edcc98e5b43",
           "attack_coefficients": {
             "reference": {
               "strength": 1.6,
@@ -8580,7 +8580,7 @@
             "level_60_boss": 63,
             "role": "melee"
           },
-          "effective_weights_sha256": "437004f3a719ebff94da655580c4387ed7c090bd265ac3ddaa6b18375098a547",
+          "effective_weights_sha256": "eab415f81fed8d39e2655de64f11203ebf8aa52418564aa95c2ef4da2594b8ab",
           "attack_coefficients": {
             "reference": {
               "strength": 1.6,
@@ -8608,7 +8608,7 @@
         "position": 3,
         "worn": "9411",
         "offer": "12927",
-        "expected": 58.672223
+        "expected": 58.469671
       }
     },
     "Priest/Discipline": {
@@ -10068,7 +10068,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "467257bbcca36fb84d6a42e1601b39d3562fa6106b6f62114d5be3142d26ac5d",
+          "effective_weights_sha256": "96c47149b3c045805e6ad62e7d9839d385347c970abd2bfd9bda75fe740e4093",
           "attack_coefficients": {
             "reference": {
               "strength": 0,
@@ -10165,7 +10165,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "467257bbcca36fb84d6a42e1601b39d3562fa6106b6f62114d5be3142d26ac5d",
+          "effective_weights_sha256": "da8efcfaa69b5bc758c52b91200dd58c6ada9470baf91f1332e65a6fa8abe0cb",
           "attack_coefficients": {
             "reference": {
               "strength": 0,
@@ -10268,7 +10268,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "467257bbcca36fb84d6a42e1601b39d3562fa6106b6f62114d5be3142d26ac5d",
+          "effective_weights_sha256": "a7f7bc9f0f5be3794b4c5d7a7650ebb09b30469832a8fe45c243f7024c24dc45",
           "attack_coefficients": {
             "reference": {
               "strength": 0,
@@ -12518,7 +12518,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "35ad7ccd57d93b3f331a3e951ee18fb34a0bfbc2568d47e20d02c2634eb2b196",
+          "effective_weights_sha256": "b1ec00bfd37b7122b7063124a430a2d1be28f6f65e4ebf58ed56e84d4c1edf23",
           "attack_coefficients": {
             "reference": {
               "strength": 0.25,
@@ -12622,7 +12622,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "35ad7ccd57d93b3f331a3e951ee18fb34a0bfbc2568d47e20d02c2634eb2b196",
+          "effective_weights_sha256": "0bbb2e6e508b86f18942050737376536b76f253f4e999f82fdfa7e1f62d40492",
           "attack_coefficients": {
             "reference": {
               "strength": 0.25,
@@ -12732,7 +12732,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "35ad7ccd57d93b3f331a3e951ee18fb34a0bfbc2568d47e20d02c2634eb2b196",
+          "effective_weights_sha256": "0bbb2e6e508b86f18942050737376536b76f253f4e999f82fdfa7e1f62d40492",
           "attack_coefficients": {
             "reference": {
               "strength": 0.25,
@@ -12845,7 +12845,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "3f52360cbe78c88ee816da831031f32338757c03ceb8ca5edce4915096620858",
+          "effective_weights_sha256": "d4cf09e5859282cf8deb3ed9f6461ecf1e0addd37e593e954f483fcd51408f6c",
           "attack_coefficients": {
             "reference": {
               "strength": 0.25,
@@ -12901,7 +12901,7 @@
             "level_60_boss": 63,
             "role": "caster"
           },
-          "effective_weights_sha256": "b82dd7b38b312422b62b324727dbfb9e0f73536ab52209a808a44c5dac7d02fd",
+          "effective_weights_sha256": "1c713a3267acd1f0ee6d7c9049fed3a14cf9ea2cda87681c92b6000c0e63c8af",
           "attack_coefficients": {
             "reference": {
               "strength": 0,
@@ -13179,7 +13179,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "80d03c50e3c7287818d034870b149bb09aba2c69dff264a790fdb95cbbdcf1dd",
+          "effective_weights_sha256": "38f3c2bd303ed03178eda46803448a7eba4599d02a0fd2e746b9b6560c347f65",
           "attack_coefficients": {
             "reference": {
               "strength": 1.6,
@@ -13286,7 +13286,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "80d03c50e3c7287818d034870b149bb09aba2c69dff264a790fdb95cbbdcf1dd",
+          "effective_weights_sha256": "be6f0b0565426faf633e7342df7b4bf56bf0fea7f4f33b6512bea9ee17d1d16c",
           "attack_coefficients": {
             "reference": {
               "strength": 1.6,
@@ -13402,7 +13402,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "80d03c50e3c7287818d034870b149bb09aba2c69dff264a790fdb95cbbdcf1dd",
+          "effective_weights_sha256": "be6f0b0565426faf633e7342df7b4bf56bf0fea7f4f33b6512bea9ee17d1d16c",
           "attack_coefficients": {
             "reference": {
               "strength": 1.6,
@@ -13520,7 +13520,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "80d03c50e3c7287818d034870b149bb09aba2c69dff264a790fdb95cbbdcf1dd",
+          "effective_weights_sha256": "be6f0b0565426faf633e7342df7b4bf56bf0fea7f4f33b6512bea9ee17d1d16c",
           "attack_coefficients": {
             "reference": {
               "strength": 1.6,
@@ -14469,7 +14469,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6",
+          "effective_weights_sha256": "f8dc3d6af9f82248e9c23809e463ed143ae44cc1fb64a219655cbef8fdfe15e0",
           "attack_coefficients": {
             "reference": {
               "strength": 0,
@@ -14568,7 +14568,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6",
+          "effective_weights_sha256": "f8dc3d6af9f82248e9c23809e463ed143ae44cc1fb64a219655cbef8fdfe15e0",
           "attack_coefficients": {
             "reference": {
               "strength": 0,
@@ -14672,7 +14672,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6",
+          "effective_weights_sha256": "f8dc3d6af9f82248e9c23809e463ed143ae44cc1fb64a219655cbef8fdfe15e0",
           "attack_coefficients": {
             "reference": {
               "strength": 0,
@@ -14780,7 +14780,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6",
+          "effective_weights_sha256": "f8dc3d6af9f82248e9c23809e463ed143ae44cc1fb64a219655cbef8fdfe15e0",
           "attack_coefficients": {
             "reference": {
               "strength": 0,
@@ -14834,7 +14834,7 @@
             "level_60_boss": 63,
             "role": "caster"
           },
-          "effective_weights_sha256": "8e2e38777a1060397bd2678c0030a94ae490e4fb033f2c0eff900da74011b8c6",
+          "effective_weights_sha256": "9968779dc46fe3f2e2d2e2d64acd5016b47932685f8b048b38bc0ab7d588c4e3",
           "attack_coefficients": {
             "reference": {
               "strength": 0,
@@ -15079,7 +15079,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6",
+          "effective_weights_sha256": "f8dc3d6af9f82248e9c23809e463ed143ae44cc1fb64a219655cbef8fdfe15e0",
           "attack_coefficients": {
             "reference": {
               "strength": 0,
@@ -15178,7 +15178,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6",
+          "effective_weights_sha256": "f8dc3d6af9f82248e9c23809e463ed143ae44cc1fb64a219655cbef8fdfe15e0",
           "attack_coefficients": {
             "reference": {
               "strength": 0,
@@ -15282,7 +15282,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6",
+          "effective_weights_sha256": "f8dc3d6af9f82248e9c23809e463ed143ae44cc1fb64a219655cbef8fdfe15e0",
           "attack_coefficients": {
             "reference": {
               "strength": 0,
@@ -15390,7 +15390,7 @@
             "character_model": {},
             "scenario_overrides": {}
           },
-          "effective_weights_sha256": "05cbf295d63701f1553c96cc484099e2c906558fbf40de724986e5e1ea43c1b6",
+          "effective_weights_sha256": "f8dc3d6af9f82248e9c23809e463ed143ae44cc1fb64a219655cbef8fdfe15e0",
           "attack_coefficients": {
             "reference": {
               "strength": 0,

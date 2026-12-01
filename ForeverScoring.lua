@@ -1,5 +1,5 @@
 local BigBiSList = _G.BigBiSList
-local Scoring = {adviceModelRevision = 2}
+local Scoring = {adviceModelRevision = 3}
 BigBiSList.ForeverScoring = Scoring
 
 local VERSION = "forever-character-scoring-2"
@@ -182,6 +182,20 @@ local function addAgility(stats, scenario, level, amount, evidence)
     end
 end
 
+local function scaleSchoolDamage(coefficients, schools, multiplier)
+    local change = 0
+    for _, school in ipairs(schools) do
+        local previous = coefficients[school]
+        if previous and previous ~= 0 then
+            coefficients[school] = previous * multiplier
+            change = change + coefficients[school] - previous
+        end
+    end
+    if change == 0 then return end
+    if (coefficients.spell_damage or 0) ~= 0 then coefficients.spell_damage = coefficients.spell_damage + change end
+    if (coefficients.spell_power or 0) ~= 0 then coefficients.spell_power = coefficients.spell_power + change end
+end
+
 local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level, bonusStats, breakdown, evidence)
     local stats, sets, explanations = {}, {}, {}
     local derived = evidence and evidence.derived and {}
@@ -305,6 +319,7 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
                             - factor * (coefficients[stat] or 0)
                     end
                 elseif operation.kind == "scale" or operation.kind == "efficiency" then
+                    if operation.schools then scaleSchoolDamage(coefficients, operation.schools, 1 / (1 + factor)) end
                     for _, stat in ipairs(operation.stats) do
                         local value = coefficients[stat] or 0
                         coefficients[stat] = operation.kind == "scale" and value / (1 + factor) or value * (1 + factor)
@@ -373,6 +388,10 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
             local factor = active and operation.factors[rank] or 0
             local reference = referenced and operation.factors[referenceRank] or 0
             local before = value()
+            if active and operation.schools then
+                if coefficients == weights then coefficients = copy(weights) end
+                scaleSchoolDamage(coefficients, operation.schools, 1 + factor)
+            end
             for _, stat in ipairs(operation.stats) do
                 local amount = stats[stat] or 0
                 if operation.kind == "convert" then

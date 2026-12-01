@@ -34,6 +34,55 @@
       "holdout": true
     }
   ],
+  "school_cases": [
+    {
+      "id": "retribution-holy-59", "profile": "Paladin/Retribution", "level": 59, "purpose": "damage",
+      "slot": "Head", "position": 1, "items": [22223, 18718], "school": "holy_damage",
+      "expected": {"reference": 18718, "active": 22223},
+      "evidence": "The +2-level reference uses +3 effective Holy damage and +1 Strength. The disclosed active setup also loses Intellect-derived spell damage through Champion of the Light. This is a qualified leveling estimate."
+    },
+    {
+      "id": "retribution-holy-60", "profile": "Paladin/Retribution", "level": 60, "purpose": "damage",
+      "slot": "Head", "position": 1, "items": [22223, 18718], "school": "holy_damage",
+      "expected": {"reference": 22223, "active": 22223},
+      "evidence": "Separate 60-second retribution and retribution_classic perturbations support Foreman's when their full Holy, generic damage, Strength and Intellect slopes are used."
+    },
+    {
+      "id": "protection-threat-59", "profile": "Paladin/Protection", "level": 59, "purpose": "threat",
+      "slot": "Head", "position": 1, "items": [22223, 18718], "school": "holy_damage",
+      "expected": {"reference": 22223, "active": 22223},
+      "evidence": "The reviewed +2-level Threat projection gives 1.1 to either spell damage point, 0.60 to Strength, and 0.55 to Intellect. Below-cap resource and encounter assumptions can affect this tradeoff."
+    },
+    {
+      "id": "protection-threat-60", "profile": "Paladin/Protection", "level": 60, "purpose": "threat",
+      "slot": "Head", "position": 1, "items": [22223, 18718], "school": "holy_damage",
+      "expected": {"reference": 18718, "active": 18718},
+      "evidence": "The 60-second prot_paladin Threat benchmark provides independent Holy, generic spell damage, Strength and Intellect slopes. A +65 Armor increase belongs to the separate Survival purpose."
+    },
+    {
+      "id": "protection-survival-59", "profile": "Paladin/Protection", "level": 59, "purpose": "survival",
+      "slot": "Head", "position": 1, "items": [22223, 18718], "school": "holy_damage",
+      "expected": {"reference": 18718, "active": 18718},
+      "evidence": "Grand Crusader's gives 65 Armor and 2 Stamina. The comparison isolates incoming physical damage and health, with no spell damage credit."
+    },
+    {
+      "id": "protection-survival-60", "profile": "Paladin/Protection", "level": 60, "purpose": "survival",
+      "slot": "Head", "position": 1, "items": [22223, 18718], "school": "holy_damage",
+      "expected": {"reference": 18718, "active": 18718},
+      "evidence": "Grand Crusader's gives 65 Armor and 2 Stamina. The comparison isolates incoming physical damage and health, with no spell damage credit."
+    },
+    {
+      "id": "balance-arcane-nature-60", "profile": "Druid/Balance", "level": 60, "purpose": "damage",
+      "slot": "Wrist", "position": 9, "items": [7386, 18337], "school": "arcane_damage",
+      "expected": {"reference": 18337},
+      "evidence": "Orphic Bracers trade 9 Nature and 1 Intellect from Green Whelp Bracers for 11 Arcane and 7 Spirit. The 60-second Balance rotation measures 0.6417 Arcane, 0.3583 Nature and 0.2279 Intellect per generic point."
+    }
+  ],
+  "school_rotation_case": {
+    "id": "holy-only-rotation",
+    "items": [18328, 277205],
+    "evidence": "Cloak of the Divine Storm trades 8 Strength for 8 Holy damage against Shadewood Cloak. The captured retribution scale values Holy at 1.4447 per Strength, and retribution_classic values it at 0.6349."
+  },
   "no_mixed_pairs": [
     {"profile": "Druid/Feral tank", "levels": [1, 9], "purpose": "solo", "reason": "The reviewed gear for the pre-Bear level band has no eligible pair with opposing priced Solo stats."},
     {"profile": "Hunter/Beast mastery", "levels": [1, 9], "purpose": "damage", "reason": "The reviewed starter ranged-damage gear has no eligible pair with opposing priced Damage stats."},

@@ -13,7 +13,7 @@ from tools.forever_guide_sources import PUBLISHED_GUIDE, SNAPSHOT
 from tools.forever_published_bis import link_stats
 from tools.forever_refresh_http import write_json
 from tools.forever_scoring_checks import find_lua51
-from tools.forever_stats import published_build_review, weight_review
+from tools.forever_stats import published_build_review, school_damage_review, spell_rotation_weights, weight_review
 from tools.project import ROOT, dataset_json, load_json, lua_value, write_text
 
 
@@ -26,7 +26,8 @@ REVIEWED_BANDS = {("leveling", 1, 9), ("leveling", 10, 19), ("leveling", 20, 39)
                   ("leveling", 40, 59), ("pre_raid", 60, 60)}
 MECHANICS = {"exact-copy-tie", "cross-spell-hit-cap", "necropile-set-threshold", "necropile-owned-setup",
              "enchanted-two-hand-reversal", "separate-owned-baselines", "bag-build-badge", "owned-rotation-baselines",
-             "survival-agility-ap", "personal-outside-guide"}
+             "survival-agility-ap", "personal-outside-guide", "matching-school-talent", "school-score-generation",
+             "holy-only-rotation", "school-item-paths", "school-best-owned-baseline"}
 
 
 def package_inputs(root: Path) -> list[str]:
@@ -171,9 +172,61 @@ def reviewed_sources(inventory: dict) -> dict:
     return results
 
 
-def parse_replay(path: Path, fixture: dict, qualifications: list[dict], outfits: dict, *, mutation: bool = False) -> tuple[list[dict], list[str]]:
+def school_swap_evidence(cases: list[dict], rotation: dict) -> tuple[list[dict], list[str]]:
+    required = {(profile, level, purpose)
+                for profile, purposes in (("Paladin/Protection", ("threat", "survival")),
+                                          ("Paladin/Retribution", ("damage",)))
+                for purpose in purposes for level in (59, 60)}
+    required.add(("Druid/Balance", 60, "damage"))
+    enrolled = {(case["profile"], case["level"], case["purpose"]) for case in cases}
+    if enrolled != required or len(cases) != len(required) or len({case["id"] for case in cases}) != len(required):
+        return [], ["The school swap fixtures do not cover the required specs, levels and purposes"]
+
+    compared = {item["id"]: item["stats"] for item in dataset_json("forever", "comparison_item_stats")["items"]}
+    profiles = dataset_json("forever", "stat_advice_review")["profiles"]
+    columns = {"arcane_damage": "StatArcaneDamage", "nature_damage": "StatNatureDamage",
+               "holy_damage": "StatHolyDamage", "spell_power": "StatSpellDamage",
+               "strength": "StatStrength", "intellect": "StatIntellect", "spirit": "StatSpirit"}
+    observations, errors = [], []
+    for case in cases:
+        if case["level"] != 60 or case["purpose"] == "survival":
+            continue
+        name = case["profile"]
+        old, new = case["items"]
+        changes = {stat: compared[new].get(stat, 0) - compared[old].get(stat, 0) for stat in columns}
+        for source in profiles[name]["pre_raid_benchmarks"]:
+            if source["metric"] not in {"tps", "dps"}:
+                continue
+            points = {stat: change * source["ep"].get(columns[stat], 0) for stat, change in changes.items() if change}
+            delta = sum(points.values())
+            winner = new if delta > TOLERANCE else old if delta < -TOLERANCE else None
+            observations.append({"case": case["id"], "variant": source["variant"], "duration": source["duration_seconds"],
+                                 "anchor": source["ep_anchor"], "baseline": old, "candidate": new,
+                                 "points": points, "delta": round(delta, 6), "winner": winner})
+            if winner != case["expected"]["reference"]:
+                errors.append(f"{name}/{source['variant']}/{case['id']}: benchmark marginal comparison no longer supports the expected winner")
+    old, new = rotation["items"]
+    holy = compared[new]["holy_damage"] - compared[old].get("holy_damage", 0)
+    strength = compared[new]["strength"] - compared[old]["strength"]
+    winners = set()
+    for source in profiles["Paladin/Retribution"]["pre_raid_benchmarks"]:
+        points = {"holy_damage": holy * source["ep"]["StatHolyDamage"], "strength": strength * source["ep"]["StatStrength"]}
+        delta = sum(points.values())
+        winner = new if delta > TOLERANCE else old if delta < -TOLERANCE else None
+        winners.add(winner)
+        observations.append({"case": rotation["id"], "variant": source["variant"], "duration": source["duration_seconds"],
+                             "anchor": source["ep_anchor"], "baseline": old, "candidate": new,
+                             "points": points, "delta": round(delta, 6), "winner": winner})
+    if winners != {old, new}:
+        errors.append("Retribution's Holy-only rotation case no longer has two source-backed outcomes")
+    return observations, errors
+
+
+def parse_replay(path: Path, fixture: dict, qualifications: list[dict], outfits: dict, *,
+                 mutation: str | None = None) -> tuple[list[dict], list[str]]:
     wrong_winners, errors, observations, verified = [], [], [], set()
     guides = {case["id"]: case for case in fixture["guide_cases"]}
+    schools = {case["id"]: case for case in fixture["school_cases"]}
     qualified = {case["id"]: case for case in qualifications}
     for tag, identifier, build, baseline, candidate, value, verdict, stage, details in csv.reader(
             path.read_text(encoding="utf-8").splitlines(), delimiter="\t"):
@@ -196,15 +249,20 @@ def parse_replay(path: Path, fixture: dict, qualifications: list[dict], outfits:
         if key in verified:
             errors.append(f"{identifier}/{build}/{stage}: duplicate replay")
         verified.add(key)
-        if tag in {"guide", "guide-outfit"}:
-            case = guides[identifier]
+        if tag in {"guide", "guide-outfit", "school-worn", "school-owned"}:
+            if tag.startswith("school-"):
+                case = schools[identifier]
+                row.update(level=case["level"], purpose=case["purpose"], school=case["school"], loadout=tag[7:])
+            else:
+                case = guides[identifier]
+                row["loadout"] = "published outfit" if tag == "guide-outfit" else "isolated swap"
             row["profile"] = case["profile"]
             row["guide_evidence"] = case["evidence"]
             row["expected_item"] = case["expected"][build]
             row["expected"] = "upgrade" if row["expected_item"] == link_stats(candidate)[0] else "downgrade"
-            row["loadout"] = "published outfit" if tag == "guide-outfit" else "isolated swap"
             if row["expected"] != outcome:
-                wrong_winners.append(f"{case['profile']}/{build}/{identifier}/{stage}: {baseline} -> {candidate}, "
+                scope = f"/{row['loadout']}" if tag.startswith("school-") else ""
+                wrong_winners.append(f"{case['profile']}/{build}/{identifier}/{stage}{scope}: {baseline} -> {candidate}, "
                                      f"expected {row['expected']}, got {outcome} ({delta:+.4f}; {verdict})")
             elif verdict.lower() not in {row["expected"], "possible " + row["expected"]}:
                 errors.append(f"{case['profile']}/{build}/{identifier}/{stage}: visible verdict is {verdict}")
@@ -217,7 +275,7 @@ def parse_replay(path: Path, fixture: dict, qualifications: list[dict], outfits:
             errors.append(f"{identifier}: unknown replay record {tag}")
         observations.append(row)
     for case in guides.values():
-        if mutation and case["id"] != "demonology-crafts":
+        if mutation == "broken-holy" or mutation and case["id"] != "demonology-crafts":
             continue
         for build in case["expected"]:
             for stage in ("cold", "cached"):
@@ -229,6 +287,15 @@ def parse_replay(path: Path, fixture: dict, qualifications: list[dict], outfits:
                         suffix = ":" + source[2] if len(source) > 2 else ""
                         if ("guide-outfit", case["id"], build, stage, f"item:{old}{suffix}", f"item:{new}{suffix}") not in verified:
                             errors.append(f"{case['profile']}/{build}/{case['id']}/{stage}: missing outfit swap {old} -> {new}")
+    for case in schools.values():
+        if mutation == "broken-shadow" or mutation == "broken-holy" and case["id"] != "retribution-holy-59":
+            continue
+        for build in case["expected"]:
+            for stage in ("cold", "cached"):
+                for old, new in (case["items"], reversed(case["items"])):
+                    for tag in ("school-worn", "school-owned"):
+                        if (tag, case["id"], build, stage, f"item:{old}", f"item:{new}") not in verified:
+                            errors.append(f"{case['profile']}/{build}/{case['id']}/{stage}/{tag}: missing {old} -> {new}")
     if not mutation:
         missing = MECHANICS - {identifier for tag, identifier, *_ in verified if tag == "mechanic"}
         errors.extend(f"Missing packaged check: {name}" for name in sorted(missing))
@@ -245,16 +312,18 @@ def parse_replay(path: Path, fixture: dict, qualifications: list[dict], outfits:
 
 
 def replay(root: Path, lua: str, fixture: dict, qualifications: list[dict], outfits: dict, *,
-           mutation: bool = False, require_packed_guide: bool = False) -> tuple[list[dict], list[str]]:
+           mutation: str | None = None, require_packed_guide: bool = False) -> tuple[list[dict], list[str]]:
     with TemporaryDirectory(dir=root / "build") as directory:
         stage = Path(directory)
         inputs, output = stage / "cases.lua", stage / "outcomes.tsv"
         write_text(inputs, "return " + lua_value({"guide_cases": fixture["guide_cases"], "qualifications": qualifications,
+                                                  "school_cases": fixture["school_cases"],
+                                                  "school_rotation_case": fixture["school_rotation_case"],
                                                   "no_mixed_pairs": fixture["no_mixed_pairs"],
                                                   "outfits": outfits,
                                                   "require_packed_guide": require_packed_guide,
                                                   "client_build": fixture["client_build"]}) + "\n")
-        run = subprocess.run([lua, REPLAY, str(inputs), str(output), "broken-shadow" if mutation else "normal"],
+        run = subprocess.run([lua, REPLAY, str(inputs), str(output), mutation or "normal"],
                              cwd=root, encoding="utf-8", capture_output=True, timeout=180)
         if run.returncode or not output.is_file():
             return [], [f"Packaged replay failed: {run.stderr or run.stdout}"]
@@ -265,6 +334,8 @@ def audit(root: Path, lua: str, *, self_test: bool = False, require_commit: bool
     fixture, qualifications = load_json(root / FIXTURES), load_json(root / QUALIFICATIONS)
     changes = published_build_review()["profiles"]
     paths = [*package_inputs(root), FIXTURES, QUALIFICATIONS, REPLAY, "tests/lua_ui_harness.lua",
+             "tests/replay_forever_school_presentation.lua",
+             "data/canonical/forever/school_damage_review.json", "data/canonical/forever/comparison_item_stats.json",
              "data/canonical/forever/published_build_scoring.json", "data/canonical/forever/stat_weight_review.json",
              "data/canonical/forever/stat_arithmetic_review.json", "data/canonical/forever/stat_advice_review.json",
              "data/canonical/forever/reviewed_builds.json", SNAPSHOT.as_posix(), "tools/forever_item_winners.py"]
@@ -279,6 +350,8 @@ def audit(root: Path, lua: str, *, self_test: bool = False, require_commit: bool
     if arithmetic["profiles"].keys() != roster:
         errors.append("The enrolled scoring roster differs from the published profile roster")
     errors.extend(guide_evidence(fixture["guide_cases"], changes, inventory))
+    school_sources, school_errors = school_swap_evidence(fixture["school_cases"], fixture["school_rotation_case"])
+    errors.extend(school_errors)
     if require_commit and not exact:
         errors.append("The Forever package or winner inputs differ from the candidate commit")
     reference_client = load_json(root / "data/canonical/forever/reviewed_builds.json")["target_client"]
@@ -307,16 +380,26 @@ def audit(root: Path, lua: str, *, self_test: bool = False, require_commit: bool
                                                                           "priority_evidence", "priority_revision", "priority_digest",
                                                                           "talent_evidence", "target", "cap", "units", "builds")}
                                 for name, profile in changes.items()},
-              "roster_sources": reviewed_sources(inventory),
+              "roster_sources": reviewed_sources(inventory), "school_benchmark_swaps": school_sources,
+              "school_damage_review": school_damage_review(),
+              "retribution_spell_rotations": spell_rotation_weights(
+                  dataset_json("forever", "stat_advice_review")["profiles"]["Paladin/Retribution"],
+                  references["Paladin/Retribution"]["weights"]["strength"]),
               "matched_outfits": outfits, "outfit_modifiers": fixture["planner_enchants"],
               "comparisons": observed, "errors": errors}
     if self_test and result["ok"]:
-        _, failures = replay(root, lua, fixture, qualifications, outfits, mutation=True, require_packed_guide=require_commit)
-        caught = [failure for failure in failures if "shadow-bolt/demonology-crafts/" in failure and "expected" in failure]
-        result["mutation"] = {"caught": bool(caught), "errors": failures}
-        if not caught:
-            errors.append("The winner gate accepted the intentionally broken Shadow Bolt scale")
-            result["ok"] = False
+        mutations = {}
+        for mode, expected in (("broken-shadow", "shadow-bolt/demonology-crafts/"),
+                               ("broken-holy", "reference/retribution-holy-59/")):
+            _, failures = replay(root, lua, fixture, qualifications, outfits, mutation=mode,
+                                 require_packed_guide=require_commit)
+            caught = any(expected in failure and "expected" in failure for failure in failures)
+            mutations[mode] = {"caught": caught, "errors": failures}
+            if not caught:
+                errors.append(f"The winner gate failed to detect the {mode} mutation")
+        result["mutation"] = {"caught": all(value["caught"] for value in mutations.values()), "checks": mutations,
+                              "errors": [error for value in mutations.values() for error in value["errors"]]}
+        result["ok"] = not errors
     return result
 
 

@@ -65,6 +65,7 @@ C_Traits = {
     end,
     GetDefinitionInfo = function(id) return {spellID=definitions[id]} end,
 }
+local replayClassTalents, replayTraits = C_ClassTalents, C_Traits
 local rankBuild = {
     ["fire-imp"] = {[130655]=1, [130638]=3},
     ["shadow-bolt"] = {[130655]=1, [130619]=5},
@@ -224,6 +225,262 @@ local function qualificationCase(case)
     end
 end
 
+local function schoolPresentation(case, result, row, candidate)
+    local decision = row.result
+    local sign = itemId(candidate) == case.items[2] and 1 or -1
+    local evidence = assert(rating:GetSwapExplanation(decision), "missing school swap explanation")
+    local schoolPoints = evidence.points[case.school] or 0
+    if case.purpose == "survival" then
+        assert(schoolPoints == 0 and evidence.raw.armor == sign * 65 and evidence.raw.stamina == sign * 2,
+            "Survivability must isolate the armor and Stamina difference")
+    else
+        local generic = case.school == "holy_damage" and "spell_power" or "nature_damage"
+        assert(schoolPoints * sign > 0 and evidence.points[generic] * sign < 0,
+            "the school swap lost its opposing damage contributions")
+        if case.school == "holy_damage" then
+            assert(evidence.raw.holy_damage == sign * 17 and evidence.raw.spell_power == -sign * 14
+                and evidence.raw.intellect == -sign * 11, "the exact helm stats changed")
+        end
+    end
+    for _, expanded in ipairs({false, true}) do
+        local tooltip = widgets:TooltipPresentation()
+        widgets:AddPurposeRows(tooltip, result, nil, expanded)
+        local lines = {}
+        for _, line in ipairs(tooltip.lines) do lines[#lines + 1] = line.values[1] end
+        local text = table.concat(lines, "\n")
+        assert(text:find(row.purpose .. " " .. row.verdict:lower(), 1, true), "tooltip lost the school verdict")
+        if expanded and case.school == "holy_damage" and case.purpose ~= "survival" then
+            assert(text:find("Holy Damage", 1, true) and text:find("Spell Power", 1, true)
+                and text:find("Intellect", 1, true), "Alt lost the deciding helm tradeoff")
+        end
+    end
+end
+
+local function schoolCase(case)
+    local class, spec = case.profile:match("^([^/]+)/(.+)$")
+    local race, raceId = class == "Druid" and "Night Elf" or "Human", class == "Druid" and 4 or 1
+    for build in pairs(case.expected) do
+        for direction = 1, 2 do
+            atPreRaidReference(class, spec, race, raceId, "Alliance")
+            current.level = case.level
+            local live = build == "active"
+            C_ClassTalents, C_Traits = live and replayClassTalents or nil, live and replayTraits or nil
+            if not live then ranks = {} end
+            local baseline, candidate = "item:" .. case.items[direction], "item:" .. case.items[3 - direction]
+            local context, offer = exact(baseline, candidate, case.position)
+            assert(GetInventoryItemLink("player", case.position) == baseline, "the active build needs the real worn slot")
+            local scope = {live=live, physical=positions[case.position], slot=case.slot, skipPlacement=true, breakdown=true}
+            for _, comparison in ipairs({"worn", "owned"}) do
+                local useWorn = comparison == "worn"
+                local function compare()
+                    return rating:CompareTooltipItem(context, offer, useWorn, nil, true, scope)
+                end
+                local cold
+                for _, stage in ipairs({"cold", "cached"}) do
+                    local read, restored = rating.ReadSavedOpportunity
+                    if stage == "cached" and fixture.require_packed_guide then
+                        context.lastTooltip, rating.savedResults = nil, nil
+                        rating.ReadSavedOpportunity = function(self, ...)
+                            restored = read(self, ...)
+                            return restored
+                        end
+                    end
+                    local ok, result = pcall(compare)
+                    rating.ReadSavedOpportunity = read
+                    assert(ok, result)
+                    local row, qualification = visible(result, case.purpose)
+                    local decision = row.result
+                    local delta = assert(decision.delta, "school comparison lacks a numeric score")
+                    log("school-" .. comparison, case.id, build, baseline, candidate, string.format("%.8f", delta),
+                        row.verdict, stage, qualification or "")
+                    if mode == "normal" then
+                        local shown, issue = pcall(schoolPresentation, case, result, row, candidate)
+                        if not shown then log("error", case.id .. "/" .. build, "", baseline, candidate, 0, "", stage, issue) end
+                    end
+                    if stage == "cached" then
+                        assert(cold.delta == delta and cold.verdict == row.verdict,
+                            "the saved school comparison changed its visible verdict")
+                        if fixture.require_packed_guide then assert(restored == result, "school comparison missed its saved result") end
+                    else
+                        cold = {delta=delta, verdict=row.verdict}
+                        if live then assert(decision.basis == "active", "the modeled talent setup was not used") end
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function useHelmTooltips()
+    local helms = {
+        [18718]={name="Grand Crusader's Helm", level=58, armor=534, stats={
+            ITEM_MOD_HOLY_DAMAGE_DONE_SHORT=17, ITEM_MOD_STRENGTH_SHORT=16, ITEM_MOD_STAMINA_SHORT=16,
+            ITEM_MOD_SPIRIT_SHORT=10, RESISTANCE5_NAME=10},
+            text="Equip: Increases damage done by Holy spells and effects by up to 17."},
+        [22223]={name="Foreman's Head Protector", level=50, armor=469, stats={
+            ITEM_MOD_SPELL_POWER_SHORT=14, ITEM_MOD_INTELLECT_SHORT=11, ITEM_MOD_STRENGTH_SHORT=15,
+            ITEM_MOD_STAMINA_SHORT=14}, text="Equip: Increases damage and healing done by magical spells and effects by up to 14."},
+    }
+    local item, tooltip = C_Item, C_TooltipInfo
+    C_Item = {
+        GetItemInfo=function(link)
+            local helm = helms[tonumber(link) or itemId(link)]
+            if helm then return helm.name, link, 3, 0, helm.level end
+            if item and item.GetItemInfo then return item.GetItemInfo(link) end
+        end,
+        GetItemInfoInstant=function(link)
+            local id = tonumber(link) or itemId(link)
+            if helms[id] then return id, "Armor", "Plate", "INVTYPE_HEAD", 0, 4, 4 end
+            if item and item.GetItemInfoInstant then return item.GetItemInfoInstant(link) end
+        end,
+        GetItemStats=function(link)
+            local helm = helms[tonumber(link) or itemId(link)]
+            if helm then return helm.stats end
+            if item and item.GetItemStats then return item.GetItemStats(link) end
+        end,
+        IsItemDataCachedByID=function(id)
+            if helms[id] then return true end
+            if item and item.IsItemDataCachedByID then return item.IsItemDataCachedByID(id) end
+        end,
+    }
+    C_TooltipInfo = {GetHyperlink=function(link)
+        local helm = helms[tonumber(link) or itemId(link)]
+        if helm then return {lines={{leftText=helm.armor .. " Armor"}, {leftText=helm.text}}} end
+        if tooltip and tooltip.GetHyperlink then return tooltip.GetHyperlink(link) end
+    end}
+    for id, helm in pairs(helms) do
+        local link = "item:" .. id
+        local facts = assert(rating:ReadNative(id, tostring(id), link))
+        local stat = id == 18718 and "holy_damage" or "spell_power"
+        assert(facts.stats.armor == helm.armor and facts.stats[stat] == (id == 18718 and 17 or 14),
+            "the client API and tooltip must agree without duplicating a spell stat")
+        local candidate = assert(rating:GetTooltipItem(id, link))
+        assert(candidate.facts.stats.armor == helm.armor, "the catalog lost the verified helm armor")
+    end
+    return function() C_Item, C_TooltipInfo = item, tooltip end
+end
+
+local function schoolMechanics()
+    local function contextFor(class, spec, level, purpose)
+        local context = assert(rating:GetGuideContext(class, spec, level == 60 and "PR" or "LEVELING", level,
+            "Human", "Alliance"))
+        for _, selected in ipairs(rating:GetPurposeContexts(context)) do
+            if selected.purpose.id == purpose then return selected end
+        end
+        error("missing purpose " .. purpose)
+    end
+    local function points(context, stat, roster, active, twoHand)
+        local worn = twoHand and {[16]={stats={weapon_speed=3.6}, slot="Two Hand"}} or {}
+        local baseline = scoring.ScoreLoadout(worn, context.weights, roster, active, context.referenceScenario, 1, context.level)
+        worn[1] = {stats={[stat]=1}}
+        return scoring.ScoreLoadout(worn, context.weights, roster, active, context.referenceScenario, 1, context.level) - baseline
+    end
+    local function check(actual, expected)
+        assert(math.abs(actual - expected) < .000001, "school contribution expected " .. expected .. ", got " .. actual)
+    end
+    local context = contextFor("Paladin", "Retribution", 59, "damage")
+    local profile = data.profiles["Paladin/Retribution"]
+    local active = {[130426]=3}
+    check(points(context, "holy_damage", profile.operations, active, true), .65 * 1.06)
+    check(points(context, "spell_damage", profile.operations, active, true), .65 * 1.06)
+    check(points(context, "spell_power", profile.operations, active, true), .65 * 1.06)
+    check(points(context, "healing_power", profile.operations, active, true), 0)
+    check(points(context, "fire_damage", profile.operations, active, true), 0)
+
+    local elemental = assert(rating:GetGuideContext("Shaman", "Elemental", "LEVELING", 59, "Orc", "Horde"))
+    for _, selected in ipairs(rating:GetPurposeContexts(elemental)) do
+        if selected.purpose.id == "damage" then elemental = selected; break end
+    end
+    profile, active = data.profiles["Shaman/Elemental"], {[129432]=5}
+    check(points(elemental, "fire_damage", profile.operations, active), .25)
+    check(points(elemental, "nature_damage", profile.operations, active), .75 * 1.05)
+    check(points(elemental, "spell_damage", profile.operations, active), .25 + .75 * 1.05)
+
+    context = contextFor("Paladin", "Holy", 59, "throughput")
+    check(points(context, "holy_damage", {}, {}), 0)
+    assert(points(context, "spell_power", {}, {}) > 0, "healing must still use Spell Power")
+    log("mechanic", "matching-school-talent", "modeled", "item:22223", "item:18718", 0, "verified", "cold",
+        "Two-hand Holy, Elemental Nature and Healing channels")
+
+    if fixture.require_packed_guide then
+        local revision = scoring.adviceModelRevision
+        scoring.adviceModelRevision, rating.savedResults = 2, nil
+        local prior = assert(rating:PrepareBadgeCache())
+        rating:SaveBadge("badge/prior", "old-score", false)
+        assert(rating:ReadBadge("badge/prior", "old-score") == false, "legacy saved-result fixture was not seeded")
+        scoring.adviceModelRevision, rating.savedResults = revision, nil
+        local fresh = assert(rating:PrepareBadgeCache())
+        assert(fresh.root ~= prior.root and rating:ReadBadge("badge/prior", "old-score") == nil,
+            "old saved school scores survived the model change")
+    end
+    log("mechanic", "school-score-generation", "reference", "", "", 0, "verified", "cached", "previous model revision expires")
+end
+
+local function schoolItemFacts()
+    local item, tooltip = C_Item, C_TooltipInfo
+    local native, school
+    C_Item = {
+        GetItemInfo=function(link) return "School stat fixture", link, 3, 0, 1 end,
+        GetItemInfoInstant=function(link) return itemId(link), "Armor", "Cloth", "INVTYPE_HEAD", 0, 4, 1 end,
+        GetItemStats=function() return native end,
+    }
+    C_TooltipInfo = {GetHyperlink=function()
+        return {lines={{leftText="1 Armor"}, {leftText="Equip: Increases damage done by " .. school .. " spells and effects by up to 11."},
+            {leftText="Use: Temporarily increase spell damage by 30."}}}
+    end}
+    for index, name in ipairs({"Arcane", "Fire", "Frost", "Holy", "Nature", "Shadow"}) do
+        school = name
+        local canonical = name:lower() .. "_damage"
+        for source = 1, 2 do
+            native = source == 1 and {["ITEM_MOD_" .. name:upper() .. "_DAMAGE_DONE_SHORT"]=11} or {}
+            local id = 950000 + index * 2 + source
+            local facts = assert(rating:ReadNative(id, tostring(id), "item:" .. id))
+            assert(facts.stats[canonical] == 11 and not facts.stats.spell_power and not facts.stats.spell_damage
+                and #facts.effects > 0, "item parsing lost or duplicated " .. name)
+        end
+    end
+    C_Item, C_TooltipInfo = item, tooltip
+    log("mechanic", "school-item-paths", "native/tooltip", "", "", 0, "verified", "cold", "all six schools and the unscored use effect")
+end
+
+local function schoolOwnedBaseline()
+    local restore = useHelmTooltips()
+    atPreRaidReference("Paladin", "Retribution", "Human", 1, "Alliance")
+    current.level = 59
+    local worn, bag = "item:18718", "item:22223"
+    local context, offer = exact(worn, bag, 1, nil, {bag})
+    local scope = {live=true, physical="Head", slot="Head", skipPlacement=true}
+    local equipped = visible(rating:CompareTooltipItem(context, offer, true, nil, true, scope), "damage").result
+    local bestOwned = visible(rating:CompareTooltipItem(context, offer, false, nil, true, scope), "damage").result
+    restore()
+    assert(equipped.basis == "active" and equipped.delta > 0, "one owned helm really is better than the worn helm")
+    assert(bestOwned.basis == "active" and bestOwned.delta and math.abs(bestOwned.delta) < .000001,
+        "another copy was compared to the worn helm instead of the higher-scoring owned helm")
+    log("mechanic", "school-best-owned-baseline", "active", worn, bag, bestOwned.delta, "verified", "cold",
+        "the extra Foreman's copy ties the bag copy and beats the worn helm")
+end
+
+local function holyOnlyRotation()
+    local case = fixture.school_rotation_case
+    for direction = 1, 2 do
+        atPreRaidReference("Paladin", "Retribution", "Human", 1, "Alliance")
+        ranks = {}
+        local baseline, candidate = "item:" .. case.items[direction], "item:" .. case.items[3 - direction]
+        local context, offer = exact(baseline, candidate, 15)
+        local scope = {live=false, physical="Back", slot="Back", skipPlacement=true, breakdown=true}
+        for _, comparison in ipairs({"worn", "owned"}) do
+            local result = rating:CompareTooltipItem(context, offer, comparison == "worn", nil, true, scope)
+            local row = visible(result, "damage")
+            local decision = row.result
+            assert(decision.delta * (direction == 1 and -1 or 1) > 0
+                and decision.attackUncertainty == "Spell damage value varies with rotation" and row.uncertain,
+                "the Holy-only swap did not test both rotations against " .. comparison)
+            assert(row.verdict == "Possible upgrade", "the uncertain school swap lost its upgrade cue")
+            log("mechanic", case.id, comparison, baseline, candidate, decision.delta, row.verdict, "cold", case.evidence)
+        end
+    end
+end
+
 local function mechanics()
     warlock("unknown")
     local agreementContext, agreementOffer = exact("item:18727", "item:22267", 1)
@@ -378,20 +635,54 @@ local function run(id, check, ...)
     if not ok then log("error", id, "", "", "", 0, "", "replay", errorText) end
 end
 
+if mode == "school-compare" or mode == "school-host" then
+    local restore = useHelmTooltips()
+    dofile("tests/replay_forever_school_presentation.lua")({
+        harness=H, setPlayer=atPreRaidReference, setLevel=function(level) current.level = level end,
+        exact=exact, visible=visible, log=log,
+    }, mode, arg[4], arg[5], tonumber(arg[6]), tonumber(arg[7]))
+    restore()
+    assert(#H.errors == 0, table.concat(H.errors, "\n"))
+    return
+end
+
 if mode == "broken-shadow" then
     local scenario = assert(scoring:GetPreset("Warlock", "Demonology", "pre_raid"))
     local fire, shadow = unpack(scenario.published_builds)
     shadow.points.fire_damage, shadow.points.shadow_damage = fire.points.fire_damage, fire.points.shadow_damage
     -- The old wrong winner could still be presented as possible.
     shadow.school_bounds = nil
+elseif mode == "broken-holy" then
+    local scenario = assert(scoring:GetPreset("Paladin", "Retribution", "leveling"))
+    local function erase(bands)
+        for _, band in ipairs(bands) do band[3].holy_damage = 0 end
+    end
+    erase(scenario.weights)
+    for _, purpose in ipairs(scenario.purpose_models) do erase(purpose.weights) end
+    local reference = BigBiSListData.stat_rank.profiles["Paladin/Retribution"].leveling
+    erase(reference.weights)
 end
 local guideBefore = BigBiSListData.published_gear.signature
-for _, case in ipairs(fixture.guide_cases) do
-    if mode ~= "broken-shadow" or case.badge then run(case.id, guideCase, case) end
-    if mode ~= "broken-shadow" then run(case.id .. "-matched-outfit", guideCase, case, true) end
+if mode ~= "broken-holy" then
+    for _, case in ipairs(fixture.guide_cases) do
+        if mode ~= "broken-shadow" or case.badge then run(case.id, guideCase, case) end
+        if mode ~= "broken-shadow" then run(case.id .. "-matched-outfit", guideCase, case, true) end
+    end
 end
 if mode ~= "broken-shadow" then
+    local restore = useHelmTooltips()
+    for _, case in ipairs(fixture.school_cases) do
+        if mode == "normal" or case.id == "retribution-holy-59" then run(case.id, schoolCase, case) end
+    end
+    restore()
+    C_ClassTalents, C_Traits = replayClassTalents, replayTraits
+end
+if mode == "normal" then
     run("mechanics", mechanics)
+    run("school-mechanics", schoolMechanics)
+    run("school-item-paths", schoolItemFacts)
+    run("school-owned-baseline", schoolOwnedBaseline)
+    run("holy-only-rotation", holyOnlyRotation)
     run("badges", badges)
     for _, case in ipairs(fixture.qualifications) do run(case.id, qualificationCase, case) end
     for _, gap in ipairs(fixture.no_mixed_pairs or {}) do

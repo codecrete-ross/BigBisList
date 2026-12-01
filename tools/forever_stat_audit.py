@@ -6,7 +6,7 @@ import json
 from math import isclose
 import subprocess
 
-from tools.forever_stats import attribute_review, published_build_review, weight_review
+from tools.forever_stats import SCHOOL_DAMAGE, attribute_review, published_build_review, school_damage_review, school_damage_weights, weight_review
 from tools.project import FOREVER_CANONICAL_DIR, ROOT, dataset_json, load_json, lua_value
 
 ATTACK_TERMS = ("strength", "attack_power", "ranged_attack_power", "crit_percent", "hit_percent")
@@ -244,6 +244,9 @@ for _, case in ipairs(cases) do
         if expected.equivalent then number(score(expected.equivalent), expected.agility, label .. " direct equivalence") end
         for channel, value in pairs(expected.typed) do number(score({[channel.."_crit_percent"]=1}), value, label .. " " .. channel) end
         for stat, points in pairs(expected.power) do number(score({[stat]=1}), points, label .. " " .. stat) end
+        for stat, points in pairs(expected.spell_damage) do
+            number(score({[stat]=1}), points, label .. " points for " .. stat)
+        end
         number(score({intellect=1}), expected.intellect, label .. " Intellect")
         if expected.intellect_rate then
             local direct = score({spell_crit_percent=expected.intellect_rate})
@@ -355,6 +358,11 @@ def stat_arithmetic_issues(model: dict, runtime: dict, lua: str | None, *, packa
     if (set(advice["profiles"]) != set(roster) or advice["client_build"] != audit["replay_client"]
             or advice["exchange_rates"] != "provisional"):
         return ["Stat advice evidence is missing its current Forever roster or confidence policy"], {}
+    schools = school_damage_review()
+    if (set(schools["profiles"]) != set(roster) or schools["client_build"] != advice["client_build"]
+            or schools["leveling_bands"] != [1, 10, 20, 40]
+            or any(len(row["leveling"]) not in (1, 4) for row in schools["profiles"].values())):
+        return ["School damage review is missing a current client, spec or level band"], {}
     if source_digest(leveling["role_defaults"]) != audit["editorial_defaults_sha256"]:
         issues.append("The inherited leveling defaults differ from the reviewed editorial weights")
     if any(value != source_digest(attributes["classes"]) for value in attributes["scope_sha256_by_build"].values()):
@@ -417,8 +425,11 @@ def stat_arithmetic_issues(model: dict, runtime: dict, lua: str | None, *, packa
                     required.update(authored["builds"][0]["points"])
                 if name == "Druid/Feral tank":
                     required["parry_percent"] = 0
+            required = school_damage_weights(name, mode, low, required)
             if any(base.get(stat) != value for stat, value in required.items() if stat not in {"proc_dps", "proc_hps"}):
                 issues.append(f"{name}/{low}-{high}: coefficient precedence differs from the reviewed inputs")
+            if any(base.get(stat, 0) != required.get(stat, 0) for stat in SCHOOL_DAMAGE):
+                issues.append(f"{name}/{low}-{high}: the reference school weights differ from the reviewed allocation")
             inputs = {"reference": (base, {})}
             if mode == "leveling":
                 inputs["solo"] = base, {"enemy_level_delta": 0}
@@ -446,6 +457,12 @@ def stat_arithmetic_issues(model: dict, runtime: dict, lua: str | None, *, packa
                                               sheet["cat_attack_power_per_agility"])
                 expected["coefficients"] = values
                 expected["power"] = {stat: values.get(stat, 0) for stat in ATTACK_TERMS[:3]}
+                expected["spell_damage"] = {stat: values.get(stat, 0)
+                                            for stat in (*SCHOOL_DAMAGE, "spell_damage", "spell_power", "healing_power")}
+                school_total = sum(expected["spell_damage"][stat] for stat in SCHOOL_DAMAGE)
+                if (school_total > values.get("spell_damage", 0) + 0.000011
+                        or school_total and purpose in {"survival", "sustained", "throughput"}):
+                    issues.append(f"{name}/{low}-{high}/{purpose}: damage school points exceed their spell channel")
                 expected["intellect"] = values.get("intellect", 0)
                 has_conversion = purpose in case["intellect_crit_purposes"]
                 conversion = policy.get("intellect_crit")
@@ -471,12 +488,16 @@ def stat_arithmetic_issues(model: dict, runtime: dict, lua: str | None, *, packa
                     expected["crit_sensitivity"] = sensitivity
                     if not isclose(policy.get("crit_sensitivity", float("inf")), sensitivity, abs_tol=0.000001):
                         issues.append(f"{name}/{purpose}: sensitivity was dropped or changed before generation")
-                if mode == "pre_raid" and purpose == "damage" and "spell_damage_sensitivity" in advice_profile:
-                    expected["spell_damage_sensitivity"] = [
-                        dict.fromkeys(("spell_damage", "spell_power"), round(
-                            b["ep"]["StatSpellDamage"] * values["strength"] / b["ep"]["StatStrength"], 6))
-                        for b in advice_profile["pre_raid_benchmarks"]
-                    ]
+                if mode == "pre_raid" and purpose == "damage" and advice_profile.get("compare_spell_rotations"):
+                    expected["spell_damage_sensitivity"] = []
+                    for benchmark in advice_profile["pre_raid_benchmarks"]:
+                        source = benchmark["ep"]
+                        weights_by_stat = {
+                            stat: round(values["strength"] * source[source_stat] / source["StatStrength"], 6)
+                            for stat, source_stat in (("holy_damage", "StatHolyDamage"), ("spell_damage", "StatSpellDamage"),
+                                                      ("spell_power", "StatSpellDamage"), ("intellect", "StatIntellect"))
+                        }
+                        expected["spell_damage_sensitivity"].append(weights_by_stat)
                     if policy.get("spell_damage_sensitivity") != expected["spell_damage_sensitivity"]:
                         issues.append(f"{name}/{purpose}: rotation sensitivity differs from the published ratios")
                 expectations[purpose] = expected
@@ -502,6 +523,7 @@ def stat_arithmetic_issues(model: dict, runtime: dict, lua: str | None, *, packa
         lua_issues, checked, packed_bands = check_packaged_points(lua, cases, pairs)
         issues.extend(lua_issues)
     return issues, {"classes": len(attributes["classes"]), "specs": len(roster), "level_contexts": len(cases),
-                    "purpose_contexts": available_purposes, "intellect_crit_contexts": intellect_purposes,
+                    "purpose_contexts": available_purposes, "school_damage_contexts": available_purposes,
+                    "intellect_crit_contexts": intellect_purposes,
                     "unbounded_attack_contexts": uncertain_purposes, "packed_spec_comparisons": checked,
                     "packed_leveling_bands": packed_bands}

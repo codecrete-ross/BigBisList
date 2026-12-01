@@ -14,7 +14,8 @@ from tools.forever_mechanics import snapshot_path
 from tools.forever_sources import check_evidence_refs, evidence_index, evidence_ref, source_provider
 from tools.project import FOREVER_CANONICAL_DIR, dataset_json, load_json
 from tools.recommend_leveling import materialized_items, slot_matches
-from tools.forever_stats import hit_points, marginal_points, normalized_stats, profile_scenario, published_build_review, weight_review
+from tools.forever_stats import (SCHOOL_DAMAGE, hit_points, marginal_points, normalized_stats, profile_scenario,
+                                 published_build_review, spell_rotation_weights, weight_review)
 from tools.forever_compatibility import supported_builds, supported_profile_builds
 
 
@@ -104,6 +105,20 @@ def add_agility(stats: dict, scenario: dict, level: int, amount: float) -> None:
     stats[melee_stat] += amount * (conversion["attack_power"] + cat_power)
     stats["ranged_attack_power"] += amount * conversion["ranged_attack_power"]
     stats["armor"] += amount * conversion["armor"]
+
+
+def scale_school_damage(coefficients: dict, schools: list[str], multiplier: float) -> None:
+    """A school modifier also changes the generic damage spent on that school."""
+    change = 0
+    for school in schools:
+        previous = coefficients.get(school, 0)
+        if previous:
+            coefficients[school] = previous * multiplier
+            change += coefficients[school] - previous
+    if change:
+        for stat in ("spell_damage", "spell_power"):
+            if coefficients.get(stat):
+                coefficients[stat] += change
 
 
 def base_loadout(loadout: dict[int, dict] | list[dict], weights: dict, operations: list[dict], ranks: dict,
@@ -196,6 +211,8 @@ def base_loadout(loadout: dict[int, dict] | list[dict], weights: dict, operation
                 source = operation["from_stat"]
                 coefficients[source] = coefficients.get(source, 0) - factor * coefficients.get(stat, 0)
         elif operation["kind"] in {"scale", "efficiency"}:
+            if schools := operation.get("schools"):
+                scale_school_damage(coefficients, schools, 1 / (1 + factor))
             for stat in operation["stats"]:
                 value = coefficients.get(stat, 0)
                 coefficients[stat] = value / (1 + factor) if operation["kind"] == "scale" else value * (1 + factor)
@@ -250,6 +267,8 @@ def base_loadout(loadout: dict[int, dict] | list[dict], weights: dict, operation
         factor = operation["factors"][rank - 1] if active else 0
         reference = operation["factors"][reference_rank - 1] if referenced else 0
         basis = value()
+        if schools := operation.get("schools"):
+            scale_school_damage(coefficients, schools, 1 + factor)
         for stat in operation["stats"]:
             if operation["kind"] == "convert":
                 stats[stat] += stats[operation["from_stat"]] * factor
@@ -649,7 +668,12 @@ def compile_model(model: dict, snapshot: dict, documents: dict | None = None) ->
             trait = snapshot["traits"][str(rule["entry"])]
             effect = next(row for row in trait["effects"] if row["effect_index"] == rule["effect"])
             factors = [point["value"] / (1 if rule["kind"] == "add" else 100) for point in effect["ranks"]]
-            if (rule["kind"] not in {"add", "scale", "convert", "efficiency", "offhand_damage"} or not rule["stats"]
+            schools = rule.get("schools", [])
+            if (rule["kind"] not in {"add", "scale", "convert", "efficiency", "offhand_damage"}
+                    or not (rule["stats"] or schools)
+                    or schools and (rule["kind"] != "scale" or not set(schools) <= set(SCHOOL_DAMAGE)
+                                    or len(schools) != len(set(schools))
+                                    or set(rule["stats"]) & (set(SCHOOL_DAMAGE) | {"spell_damage", "spell_power"}))
                     or (rule["kind"] == "convert" and (not rule.get("from_stat") or rule["from_stat"] in rule["stats"]))
                     or (rule["kind"] == "offhand_damage" and rule["stats"] != ["dps"])
                     or rule.get("condition") not in {None, "shield", "two_hand"}
@@ -761,8 +785,8 @@ def compile_model(model: dict, snapshot: dict, documents: dict | None = None) ->
                 for purpose in scenario["purpose_models"]:
                     if purpose["id"] in {"damage", "threat", "throughput"}:
                         purpose["crit_sensitivity"] = sensitivity
-                    if purpose["id"] == "damage" and evidence.get("spell_damage_sensitivity"):
-                        purpose["spell_damage_sensitivity"] = evidence["spell_damage_sensitivity"]
+                    if purpose["id"] == "damage" and evidence.get("compare_spell_rotations"):
+                        purpose["spell_damage_sensitivity"] = spell_rotation_weights(evidence, weights[0][2]["strength"])
             if settings.get("form_attack_period"):
                 scenario["form_attack_period"] = settings["form_attack_period"]
                 scenario["form_min_level"] = rules["spec_policies"][name]["form_level"]

@@ -18,6 +18,7 @@ RATING_UNITS = {
     "melee_crit_rating": ("melee_crit_percent", 14), "ranged_crit_rating": ("ranged_crit_percent", 14),
     "melee_haste_rating": ("melee_haste_percent", 10), "ranged_haste_rating": ("ranged_haste_percent", 10),
 }
+SCHOOL_DAMAGE = ("arcane_damage", "fire_damage", "frost_damage", "holy_damage", "nature_damage", "shadow_damage")
 
 
 def normalized_stats(stats: dict) -> dict:
@@ -74,6 +75,63 @@ def weight_review() -> dict:
 @lru_cache(maxsize=1)
 def published_build_review() -> dict:
     return dataset_json("forever", "published_build_scoring")
+
+
+@lru_cache(maxsize=1)
+def school_damage_review() -> dict:
+    return dataset_json("forever", "school_damage_review")
+
+
+@lru_cache(maxsize=1)
+def stat_advice_review() -> dict:
+    return dataset_json("forever", "stat_advice_review")
+
+
+def school_damage_weights(name: str, mode: str, low: int, weights: dict) -> dict:
+    """Allocate the generic damage weight over the spells in the reviewed workload."""
+    review = school_damage_review()
+    profile = review["profiles"][name]
+    result = dict(weights)
+    if mode == "leveling":
+        bands = profile["leveling"]
+        shares = bands[0 if len(bands) == 1 else review["leveling_bands"].index(low)]
+    else:
+        source = profile["pre_raid"]
+        if source.get("published_builds"):
+            return weights
+        schools = source.get("schools", [])
+        if not source.get("benchmark"):
+            for stat in SCHOOL_DAMAGE:
+                if result.get(stat) and stat.removesuffix("_damage") not in schools:
+                    result[stat] = 0
+            return result
+        bench = next(row for row in stat_advice_review()["profiles"][name]["pre_raid_benchmarks"]
+                     if row["variant"] == source["benchmark"])["ep"]
+        shares = {school: bench[f"Stat{school.title()}Damage"] / bench["StatSpellDamage"] for school in schools}
+    generic = weights.get("spell_damage", 0)
+    total = sum(shares.values())
+    if shares and (not generic or any(f"{school}_damage" not in SCHOOL_DAMAGE for school in shares)
+                   or not all(0 < share <= 1 for share in shares.values()) or total > 1.00015):
+        raise ValueError(f"Invalid school damage allocation for {name}/{mode}/{low}")
+    for stat in SCHOOL_DAMAGE:
+        if result.get(stat):
+            result[stat] = 0
+    for school, share in shares.items():
+        result[f"{school}_damage"] = round(generic * share / max(1, total), 6)
+    return result
+
+
+def spell_rotation_weights(profile: dict, strength: float) -> list[dict]:
+    """Use the generic, Holy and Intellect slopes measured in each Retribution run."""
+    rotations = []
+    for benchmark in profile["pre_raid_benchmarks"]:
+        ep = benchmark["ep"]
+        factor = strength / ep["StatStrength"]
+        spell = round(ep["StatSpellDamage"] * factor, 6)
+        rotations.append({"spell_damage": spell, "spell_power": spell,
+                          "holy_damage": round(ep["StatHolyDamage"] * factor, 6),
+                          "intellect": round(ep["StatIntellect"] * factor, 6)})
+    return rotations
 
 
 @lru_cache(maxsize=1)

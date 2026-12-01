@@ -5125,17 +5125,8 @@
           55
         ]
       },
-      "spell_damage_sensitivity": [
-        {
-          "spell_damage": 2.76576,
-          "spell_power": 2.76576
-        },
-        {
-          "spell_damage": 1.21744,
-          "spell_power": 1.21744
-        }
-      ],
-      "notes": "The two one-minute rotations support a spell damage sensitivity check. The stat exchange varies substantially with the build and outfit."
+      "compare_spell_rotations": true,
+      "notes": "Each one-minute rotation contributes its paired generic damage, Holy damage, and Intellect perturbations, normalized to the same Strength anchor. These are Pre-Raid sensitivity scenarios; their gear, targets and timings do not establish a leveling ratio."
     },
     "Priest/Discipline": {
       "priority": {

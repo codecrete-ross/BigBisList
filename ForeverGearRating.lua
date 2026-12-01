@@ -1460,9 +1460,16 @@ local function unboundedStatTradeoff(result, changes, weights, scenario)
     end
     local groupPoints = {}
     local equivalentAttackPower = weights.attack_power and weights.strength == 2 * weights.attack_power
+    local sameSpellPower = weights.spell_damage == weights.spell_power and (weights.spell_damage or 0) > 0
+    local matchingSchool
+    if sameSpellPower then
+        for _, school in pairs(TOOLTIP_SCHOOLS) do
+            if weights[school] == weights.spell_damage then matchingSchool = school; break end
+        end
+    end
     for stat, pointsForStat in pairs(points) do
         local group = equivalentAttackPower and stat == "strength" and "attack_power"
-            or stat == "spell_damage" and weights.spell_damage == weights.spell_power and "spell_power" or stat
+            or sameSpellPower and (stat == "spell_damage" or stat == matchingSchool) and "spell_power" or stat
         groupPoints[group] = (groupPoints[group] or 0) + pointsForStat
     end
     positive, negative = false, false
@@ -1471,6 +1478,14 @@ local function unboundedStatTradeoff(result, changes, weights, scenario)
         negative = negative or pointsForGroup < -0.000001
     end
     return positive and negative
+end
+
+local function rotationStatsChanged(changes, alternatives)
+    for _, weights in ipairs(alternatives) do
+        for stat in pairs(weights) do
+            if math.abs(changes[stat] or 0) > 0.000001 then return true end
+        end
+    end
 end
 
 local function qualifyAttackStats(result)
@@ -1545,7 +1560,7 @@ local function qualifyAttackStats(result)
         end
     end
     if spellDamageSensitivity and trace.reference ~= "owned" and finite(result.delta)
-        and ((changes.spell_damage or 0) ~= 0 or (changes.spell_power or 0) ~= 0 or (changes.intellect or 0) ~= 0) then
+        and rotationStatsChanged(changes, spellDamageSensitivity) then
         local before, after = comparisonLoadouts(trace)
         local active = trace.active or trace.context.activeBuild
         local variants = copy(scenario)
