@@ -1,6 +1,6 @@
 # Approved-plan index
 
-[Big BiS List Planning](thread://01a21513-ef71-7f83-b0ea-8528a6656dc2?hostId=local) is the planning chat for this project.
+The [Mac planning chat](thread://01a22f0d-b3fb-7e13-8eb3-190c2582075f?hostId=local) receives implementation reports. Earlier approvals are in the [Windows planning chat](thread://01a21513-ef71-7f83-b0ea-8528a6656dc2?hostId=local).
 
 ## From approval to completion
 
@@ -35,6 +35,7 @@ Approval dates use Pacific time. The two gear-advice versions share a chat at th
 | 2026-11-30 | [Use Wowhead as Forever’s guide baseline and test the scorer against real item choices](18-wowhead-build-scoring-and-weekly-winners.md) | [Implementation chat](thread://01a22ebc-5dba-7450-bf11-4e7253161598?hostId=local) |
 | 2026-11-30 | [Give each Endgame pick one guide rank and show only the situations that apply to it](19-guide-ranks-and-item-situations.md) | [Same guide implementation chat](thread://01a22e39-fa43-7463-9ed4-d4ef65b89ef0?hostId=local) |
 | 2026-12-01 | [Fix school-specific damage scoring across all Forever specs](20-school-specific-damage-scoring.md) | [Plan 18 scoring implementation chat](thread://01a22ebc-5dba-7450-bf11-4e7253161598?hostId=local) |
+| 2026-12-01 | [Make Forever quiet when idle, fix search, use legendary orange for top picks, show each BiS item once, and clean up acquisition details](21-forever-idle-search-and-bis-list.md) | [Plan 19 guide implementation chat](thread://01a22e39-fa43-7463-9ed4-d4ef65b89ef0?hostId=local) |
 
 ### Approvals found during the November 29 reconciliation
 

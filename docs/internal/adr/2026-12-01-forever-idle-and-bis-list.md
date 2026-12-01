@@ -1,0 +1,9 @@
+# Let settled Forever work sleep and present each Guide item once
+
+Accepted December 1, 2026 for [Plan 21](../approved-plans/21-forever-idle-search-and-bis-list.md), a follow-up to [Plan 19](../approved-plans/19-guide-ranks-and-item-situations.md).
+
+The player observed persistent CPU use with Baganator closed. The character save recorded 0.741 ms per frame of recent BigBiSList processing with the addon window hidden and six jobs queued. The existing idle replay can overlook the badge recorder. Require the entire addon to settle after useful work, count recurring callbacks, and verify that relevant events still wake the affected work. Preserve [Plan 05’s seven-view warmup and background budget](../approved-plans/05-login-quest-and-tank-gear.md) and the [badge first-draw evidence](2026-11-29-bag-badge-publication.md). The player owns the stationary in-game comparison.
+
+The owner selected legendary orange for every explicit BiS or Top tier grade. The item name keeps its rarity color. A single exact-item row can expose its authored grades, conditions and outfit entries through details. Filtering selects the applicable recommendation before hover or Compare. This revises the gold BiS color and the separate list appearances while retaining [Plan 19’s authored grade and selected-entry identity](2026-11-30-guide-ranks-and-item-situations.md).
+
+Use the archived publisher acquisition cells and Forever game records to describe the same route in the list and details. Eye of Rend demonstrated repeated boss and dungeon text. Many published rows displayed an unknown route despite archived acquisition evidence. Preserve supported fields, alternate routes, and eligibility. The search edit box owns the text while the player types. A separate trimmed value drives the debounced lookup so a result refresh preserves spaces and the insertion point.
