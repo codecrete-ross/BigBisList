@@ -59,7 +59,7 @@ for line in io.lines(runtime..'BigBiSList_Camelot.toc') do
  local file=line:match('^%s*(.-%.lua)%s*$')
  if file then
   local before=os.clock()
-  local chunk=assert(loadfile(runtime..file))
+  local chunk=assert(loadfile(runtime..file:gsub('\\', '/')))
   local parsed=os.clock()
   chunk('BigBiSList',private)
   parseMs=parseMs+(parsed-before)*1000
