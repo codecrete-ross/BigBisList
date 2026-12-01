@@ -233,7 +233,9 @@ assert(scoring.revision==changed)
 
     def test_authored_runtime_strings_have_no_unsupported_math_or_arrow_glyphs(self):
         for path in Path(ADDON_DIR).glob("*.lua"):
-            if path.name in {"Data.lua", "DataForever.lua", "GuideDataForever.lua", "GuideRanksForever.lua"}:
+            if not path.is_file() or path.name in {
+                "Data.lua", "DataForever.lua", "GuideDataForever.lua", "GuideRanksForever.lua",
+            }:
                 continue
             text = path.read_text(encoding="utf-8")
             self.assertNotRegex(text, "[\u2190-\u21ff\u2212]", path.name)
