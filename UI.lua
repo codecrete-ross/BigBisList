@@ -5906,7 +5906,6 @@ function UI:QueueGearAdvisory(data, mode, swap, expanded, isCurrent, onReady, to
                     baseline[slot] = piece.item_link or piece.facts and piece.facts.key or piece.key
                 end
                 key = preparedKey or rating:SavedInputKey("row", mode, data.item_id, data.item_link,
-                    BigBiSList.Widgets:RecommendationKey(data),
                     data.stat_rank and data.stat_rank.item and data.stat_rank.item.key,
                     data.slotKey, trace.context.spec, trace.context.phase, trace.context.level, compared.delta,
                     compared.roleDelta, compared.status, compared.ownership, compared.slot, trace.reference, baseline)
@@ -8144,23 +8143,26 @@ function UI:PrepareRowTooltip(data, mode, current, background, target)
     local owned = target and target.owned or self.currentOwned
     local selection = target and target.selection or self:GetSelection()
     if not owned or not player or player.class ~= selection.class then return end
+    local recommendation = data.published_pick
     local prior = data.referenceTooltip
-    if prior and prior.spec == selection.spec and prior.purpose == data.purposeLabel and prior.current() then
+    if prior and prior.spec == selection.spec and prior.purpose == data.purposeLabel
+        and prior.recommendation == recommendation and prior.current() then
         if prior.job and not background then prior.job.priority = 0 end
         return prior
     end
     local revision = BigBiSList.ForeverScoring.revision
-    local state = {spec = selection.spec, purpose = data.purposeLabel}
+    local state = {spec = selection.spec, purpose = data.purposeLabel, recommendation = recommendation}
     local rowCurrent = target and target.current or current
     data.referenceTooltip = state
     state.current = function()
         return rowCurrent() and self.currentOwned == owned and not self.ownershipUpdating and data.referenceTooltip == state
-            and revision == BigBiSList.ForeverScoring.revision
+            and data.published_pick == recommendation and revision == BigBiSList.ForeverScoring.revision
     end
     state.job = rating:QueueWork(background and 2 or 0, function(step)
         local scope = rating:AdviceScope(owned, player)
-        local key = rating:SavedInputKey("reference row", selection.class, selection.spec, selection.phase, data.purposeLabel,
-            BigBiSList.Widgets:RecommendationKey(data),
+        -- The tooltip adds authored evidence from the bound recommendation. The
+        -- saved purpose lines describe only the personal swap in this slot.
+        local key = rating:SavedInputKey("reference row", selection.class, selection.spec, selection.phase, data.purposeLabel, data.slot,
             data.item_id, data.item_link, data.variant_id or data.stat_rank and data.stat_rank.item and data.stat_rank.item.key
                 or tostring(data.item_id))
         local saved = rating:ReadAdvice(owned, scope, key, state.current, step)
