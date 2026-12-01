@@ -876,7 +876,7 @@ local item = context.catalog.items['9479']
 local result = rating:GetOwnedOpportunity(context,item,'item:9479',true)
 assert(result and result.conditional and result.buildUnavailable)
 local cache = addon:GetCharacterDB().guideComparisons
-assert(cache and cache.version == 10 and next(cache.comparisons))
+assert(cache and cache.version == 11 and next(cache.comparisons))
 '''
         first = subprocess.run([self.lua, '-'], cwd=ADDON_DIR, input=setup + common + SERIALIZE,
                                capture_output=True, encoding='utf-8', timeout=120)
@@ -905,7 +905,7 @@ end
         for name, (mutation, body) in variants.items():
             with self.subTest(changed=name):
                 body = body.replace('assert(result and result.conditional and result.buildUnavailable)', 'assert(result and result.conditional)')
-                body = body.replace('assert(cache and cache.version == 10 and next(cache.comparisons))', 'assert(cache and cache.version == 10)')
+                body = body.replace('assert(cache and cache.version == 11 and next(cache.comparisons))', 'assert(cache and cache.version == 11)')
                 changed = subprocess.run([self.lua, '-'], cwd=ADDON_DIR,
                     input=setup + restore + mutation + body + "\nassert(calls == 0, 'Stale comparison reused')\n",
                     capture_output=True, encoding='utf-8', timeout=120)
@@ -1240,6 +1240,15 @@ for _,tab in ipairs({'Upgrades','By Slot','Wishlist'}) do
  assert(not rating.workScheduled and not ui.ownershipCheck,tab..' did not settle')
 end
 ''')
+
+    def test_published_guide_ranks_and_exact_helm_hovers(self):
+        for density in ("comfortable", "compact"):
+            with self.subTest(density=density):
+                arguments = [self.lua, "tests/replay_forever_guide_ranks.lua", density]
+                if density == "compact":
+                    arguments.append("unscored")
+                result = subprocess.run(arguments, cwd=ADDON_DIR, capture_output=True, encoding="utf-8", timeout=120)
+                self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
 
     def test_slot_first_endgame_keeps_reviewed_leaders_in_cold_and_restored_pages(self):
         for level in (58, 60):

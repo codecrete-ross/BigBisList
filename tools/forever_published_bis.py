@@ -10,7 +10,8 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from tools.forever_guide_sources import CANONICAL, PUBLISHED_GUIDE, PUBLISHERS, REVIEW, SNAPSHOT, sources
-from tools.forever_published_gear import PLANNER_EXTRAS, POSITIONS, bind_factions, digest, faction_for, normalized_reviews, situation_ids
+from tools.forever_published_gear import (PLANNER_EXTRAS, POSITIONS, bind_factions, digest, display_condition,
+                                        faction_for, guide_grade, normalized_reviews, reviewed_advice, situation_ids)
 from tools.forever_refresh_http import write_json
 from tools.forever_scoring_checks import find_lua51
 from tools.project import ROOT, load_json, lua_value, write_text
@@ -18,7 +19,13 @@ from tools.project import ROOT, load_json, lua_value, write_text
 
 FACTIONS = ("Alliance", "Horde")
 MUTATIONS = {"remove": "Mage/Arcane", "same-name": "Rogue/Combat",
-             "situation": "Hunter/Beast mastery", "planner": "Druid/Balance"}
+             "situation": "Hunter/Beast mastery", "planner": "Druid/Balance", "outfit-condition": "Paladin/Retribution"}
+GUIDE_COLORS = {
+    "bis": (1, .82, .32), "near": tuple(value / 255 for value in (163, 53, 238)),
+    "great": tuple(value / 255 for value in (0, 112, 221)),
+    "good": tuple(value / 255 for value in (30, 255, 0)),
+    "option": (1, 1, 1), "muted": (.78, .81, .86),
+}
 
 
 def source_errors(document: dict, review: dict, root: Path) -> list[str]:
@@ -70,12 +77,20 @@ def expected_rows(document: dict, review: dict, factions: dict, *, profile_only:
             if not item or not slot:
                 raise ValueError(f"Unresolved pick in {profile}, {publisher}, {claim['order']}: {claim['name']}")
             identifier = f"{provider}:{claim['order']}"
-            situations = set(situation_ids(claim, review["situations"]))
-            situations.update(case["situation"] for case in review["advice"].get(profile, [])
-                              if case["item"] == item and case.get("publisher", "Wowhead") == publisher
-                              and case.get("grade", claim["grade"]) == claim["grade"])
+            advice = reviewed_advice(review["advice"].get(profile, []), claim, publisher, item)
+            situations = list(dict.fromkeys([*(case["situation"] for case in advice), *situation_ids(claim, review["situations"])]))
+            label, tone, qualifier = guide_grade(claim)
+            condition, labels = display_condition(qualifier, situations, advice, review["situations"])
+            hover = []
+            if claim["kind"] == "ranked" or advice:
+                hover.append(label)
+                hover.extend(f"{key}={labels.get(key, review['situations'][key]['label'])}" for key in situations)
+                if condition and not situations:
+                    hover.append(condition)
+                if claim.get("tabs"):
+                    hover.append("Outfit · " + " / ".join(claim["tabs"]))
             entry = (slot, item, tuple(claim["positions"]), tuple(claim["bonuses"]), claim.get("suffix"),
-                     claim.get("suffix_name"), claim["grade"])
+                     claim.get("suffix_name"), claim["grade"], label, GUIDE_COLORS[tone], condition, hover)
             side = faction_for(claim, factions)
             for faction in ([side] if side else FACTIONS):
                 cases = rows.setdefault(faction, {}).setdefault((profile, claim["phase"]), {})
@@ -95,9 +110,11 @@ def link_stats(link: str) -> tuple[int, tuple[int, ...], int]:
 
 def verify_rows(path: Path, expected: dict, templates: dict) -> tuple[list[str], int]:
     errors, seen, order = [], set(), {}
+    last_slot, visited_slots = {}, set()
     with path.open(encoding="utf-8", newline="") as stream:
         for values in csv.reader(stream, delimiter="\t"):
-            cls, spec, phase, stage, situation, slot, _, claim, item, link, identity, positions, grade, _ = values
+            (cls, spec, phase, stage, situation, slot, _, claim, item, link, identity, positions, grade,
+             label, color, condition, hover) = values
             profile = f"{cls}/{spec}"
             key = ((profile, phase), situation)
             case = expected.get(key[0], {}).get(situation, {})
@@ -106,7 +123,8 @@ def verify_rows(path: Path, expected: dict, templates: dict) -> tuple[list[str],
                 errors.append(f"{profile} {stage} {situation} {claim}: duplicate or unexpected pick")
                 continue
             seen.add(ref)
-            resolved_slot, resolved, places, bonuses, suffix, family, source_grade = case[claim]
+            (resolved_slot, resolved, places, bonuses, suffix, family, source_grade,
+             expected_label, expected_color, expected_condition, expected_hover) = case[claim]
             linked, actual_bonuses, actual_suffix = link_stats(link)
             if int(item) != resolved or linked != resolved or slot != resolved_slot or grade != source_grade:
                 errors.append(f"{profile} {stage} {situation} {claim}: expected {resolved} {resolved_slot} {source_grade}, saw {item} {slot} {grade}")
@@ -119,6 +137,20 @@ def verify_rows(path: Path, expected: dict, templates: dict) -> tuple[list[str],
                     errors.append(f"{profile} {stage} {situation} {claim}: incorrect suffix family {family}")
             if tuple(int(value) for value in positions.split(",") if value) != places:
                 errors.append(f"{profile} {stage} {situation} {claim}: equipment position differs")
+            rgb = tuple(map(float, color.split(",")))
+            if label != expected_label or len(rgb) != 3 or any(abs(a - b) > .0001 for a, b in zip(rgb, expected_color)):
+                errors.append(f"{profile} {stage} {situation} {claim}: visible guide rank or color differs: {label} {color}")
+            if condition != expected_condition:
+                errors.append(f"{profile} {stage} {situation} {claim}: visible condition differs: {condition}")
+            if stage == "cold" and Counter(filter(None, hover.split("\x1f"))) != Counter(expected_hover):
+                errors.append(f"{profile} {stage} {situation} {claim}: hover conditions differ: {hover.replace(chr(31), ' · ')}")
+            view_key = (*key, stage)
+            if last_slot.get(view_key) != slot:
+                slot_key = (*view_key, slot)
+                if slot_key in visited_slots:
+                    errors.append(f"{profile} {stage} {situation} {claim}: {slot} reappears outside its slot group")
+                visited_slots.add(slot_key)
+                last_slot[view_key] = slot
             publisher, publication_order = map(int, claim.split(":"))
             order_key = (*key, stage, slot, publisher)
             if order.get(order_key, 0) >= publication_order:
@@ -218,6 +250,7 @@ def main() -> int:
             "same-name": r"Rogue/Combat cold all 1:\d+: expected 226829 Head BiS, saw 22005",
             "situation": r"Hunter/Beast mastery PR filtered multiple-targets 1:\d+: published pick absent",
             "planner": r"Druid/Balance PR cold all 1:\d+: published pick absent",
+            "outfit-condition": r"Paladin/Retribution cold all 1:1: hover conditions differ: .*set-bonus",
         }
         for mutation in MUTATIONS:
             result = audit(ROOT, lua, mutation=mutation)

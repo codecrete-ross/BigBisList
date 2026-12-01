@@ -19,6 +19,7 @@ UnitFactionGroup = function() return faction end
 GetBuildInfo = function() return "1.60.1", "71139", "2026-11-30", 16001 end
 local ui = H.load("forever", true)
 local addon, rating = BigBiSList, BigBiSList.ForeverGearRating
+GetItemQualityColor = nil
 addon.DetectPlayerSpec = function() return activeSpec end
 local mutation = arg[4]
 local gear = BigBiSListData.published_gear.profiles
@@ -58,12 +59,55 @@ elseif mutation == "planner" then
             if claims[index].kind == "planner" then table.remove(claims, index) end
         end
     end
+elseif mutation == "outfit-condition" then
+    for _, claim in ipairs(gear.Paladin.Retribution.PR.Head) do
+        if claim.id == "1:142" then claim.situations = {"set-bonus"} end
+    end
+    local situations = rating.GetPublishedSituations
+    function rating:GetPublishedSituations(class, spec, phase, item, link, result, recommendation, slot, position)
+        if recommendation and recommendation.id == "1:1" and item == 12640 then recommendation = nil end
+        return situations(self, class, spec, phase, item, link, result, recommendation, slot, position)
+    end
 end
 local restored, getSaved = 0, rating.GetSavedPreparedPage
 function rating:GetSavedPreparedPage(...)
     local page, inputs = getSaved(self, ...)
     if page and page.endgame then restored = restored + 1 end
     return page, inputs
+end
+
+-- Exercise the bound rank-cell callback with scoring unavailable. Published
+-- evidence must be complete even for an item the model cannot compare.
+local probing
+local gearView = ui.GetLevelingGearView
+function ui:GetLevelingGearView(...)
+    if not probing then return gearView(self, ...) end
+end
+local situationIcons = {}
+for id, definition in pairs(BigBiSListData.published_gear.situations) do
+    situationIcons[definition.icon] = id
+end
+
+local function observeHover(frame)
+    local owner = assert(frame.cellHovers.stat_rank)
+    probing = true
+    owner:GetScript("OnEnter")(owner)
+    local section = assert(GameTooltip.__bigBisSection, "The rank cell did not publish guide evidence")
+    assert(section:IsShown(), "The rank cell tooltip's guide evidence is hidden")
+    local shown = {}
+    for index = 3, #section.lines do
+        local line = section.lines[index]
+        local row = assert(section.rows[index])
+        assert(row:IsShown(), "A guide rank or condition is hidden")
+        local label = row:GetText():gsub("^ +", "")
+        if line.style and line.style.kind == "situation" then
+            label = assert(situationIcons[line.style.icon], "Unknown situation icon") .. "=" .. label
+        end
+        shown[#shown + 1] = label
+    end
+    owner:GetScript("OnLeave")(owner)
+    probing = false
+    return table.concat(shown, "\031")
 end
 
 local function settle()
@@ -88,17 +132,15 @@ local function exported(case, stage, situation)
                 local button, grade = frame.iconButton, frame.cells.stat_rank
                 assert(button.itemId == row.item_id and button.itemLink == row.item_link,
                     "The visible item button disagrees with its published item")
-                local ratingLabel = row.stat_rank and row.stat_rank.tier and row.stat_rank.tier.label or "Unrated"
-                if frame.columnLayout.stat_rank then
-                    local publisher = BigBiSListData.published_gear.sources[row.published_pick.source].publisher
-                    assert(grade and grade:IsVisible()
-                        and grade.fullText == row.published_pick.grade .. " · " .. publisher .. "\n" .. ratingLabel,
-                        ("Published row %s expected %s · %s / %s, got %s (bound %s, shown %s)")
-                        :format(row.published_pick.id, row.published_pick.grade, publisher, ratingLabel,
-                            tostring(grade and grade.fullText), tostring(not frame.guideIdentityOnly),
-                            tostring(grade and grade:IsVisible())))
+                if not observed[entry] then
+                    assert(grade and grade:IsVisible(), "The guide rank was missing on a visible item")
+                    local r, g, b = unpack(grade.textColor)
+                    observed[entry] = {row = row, item = button.itemId, link = button.itemLink, grade = grade:GetText(),
+                        color = ("%f,%f,%f"):format(r, g, b),
+                        condition = frame.subText:IsShown() and frame.subText.fullText or "",
+                        hover = stage == "cold" and (row.published_pick.kind == "ranked" or row.published_pick.advice)
+                            and observeHover(frame) or ""}
                 end
-                observed[entry] = {row = row, item = button.itemId, link = button.itemLink, rating = ratingLabel}
             end
         end
     end
@@ -113,7 +155,7 @@ local function exported(case, stage, situation)
             rankBySlot[row.slot] = index
             local columns = {class, spec, phase, stage, situation, row.slot, index,
                 claim.id, rendered.item, rendered.link, row.stat_identity, table.concat(claim.positions or {}, ","),
-                row.rank_label, rendered.rating}
+                row.rank_label, rendered.grade, rendered.color, rendered.condition, rendered.hover}
             output:write(table.concat(columns, "\t"), "\n")
         end
     end

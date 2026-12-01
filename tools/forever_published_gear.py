@@ -57,6 +57,12 @@ RANK_GROUP = (
     ("ranked", r"great|good"),
     ("situational", r"situational|heavy aoe"),
 )
+GUIDE_RANK = re.compile(r"alternative\s+bis|near\s+bis|\bbis|\bgreat|\bgood|\boption(?:al)?|\balternative", re.I)
+GUIDE_GRADES = {
+    "bis": ("BiS", "bis"), "near bis": ("Near BiS", "near"), "alternative bis": ("Alternative BiS", "near"),
+    "great": ("Great", "great"), "good": ("Good", "good"), "option": ("Option", "option"),
+    "optional": ("Optional", "option"), "alternative": ("Alternative", "option"),
+}
 PLANNER_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 PLANNER_EXTRAS = {0: "Quiver", 4: "Shirt", 19: "Tabard", 24: "Ammo"}
 
@@ -618,13 +624,55 @@ def item_link(item: int, bonuses: list[int], suffix: int | None) -> tuple[str, s
 
 
 def situation_ids(claim: dict, situations: dict) -> list[str]:
-    rank = claim["grade"]
-    scope = " ".join([rank, *(claim.get("tabs") or []), claim.get("section") or ""])
-    return [key for key, situation in situations.items() if re.search(situation["matches"], scope, re.I)]
+    # A planner's title is a property of the complete outfit. Only a label
+    # attached to an individual recommendation can describe that item.
+    if claim["kind"] != "ranked":
+        return []
+    grade_and_qualifier = f"{claim['grade']} {guide_grade(claim)[2]}"
+    return [key for key, situation in situations.items() if re.search(situation["matches"], grade_and_qualifier, re.I)]
+
+
+def guide_grade(claim: dict) -> tuple[str, str, str]:
+    if claim["kind"] in ("outfit", "planner"):
+        return "Outfit piece", "muted", ""
+    grade = claim["grade"]
+    match = GUIDE_RANK.search(grade)
+    if not match:
+        return grade, "muted", ""
+    label, tone = GUIDE_GRADES[" ".join(match[0].lower().split())]
+    qualifier = " ".join(part.strip(" -:()[]") for part in (grade[:match.start()], grade[match.end():]) if part.strip(" -:()[]"))
+    return label, tone, qualifier
+
+
+def display_condition(qualifier: str, keys: list[str], advice: list[dict], situations: dict) -> tuple[str, dict]:
+    labels = {row["situation"]: row["label"] for row in advice if row.get("label")}
+    if len(keys) == 1 and keys[0] not in labels:
+        key = keys[0]
+        if key == "stat-cap" and re.search(r"\bhit\b", qualifier, re.I):
+            extra = re.sub(r"^hit\b[ ,:-]*", "", qualifier, flags=re.I)
+            labels[key] = "When you need hit" + (" · " + extra if extra else "")
+        elif key == "set-bonus" and re.fullmatch(r"(?:with\s+)?2[- ]set", qualifier, re.I):
+            labels[key] = "With two set pieces"
+        elif key == "creature-type" and qualifier:
+            label = re.sub(r"^(?:vs\.?|agaisnt|against)\s+", "", qualifier, flags=re.I)
+            labels[key] = "Against " + label
+        elif key == "multiple-targets" and re.search(r"\btanking\b", qualifier, re.I):
+            labels[key] = "Tanking multiple targets"
+        elif key not in ("single-target", "multiple-targets", "set-bonus") and qualifier:
+            labels[key] = qualifier
+    if keys:
+        names = [labels.get(key, situations[key]["label"]) for key in keys]
+        return " · ".join(names), labels
+    return ("" if qualifier.lower() == "again" else qualifier), labels
 
 
 def normalized_reviews(review: dict) -> dict:
     return {(row["publisher"], row["profile"], row["name"]): row for row in review.get("identities", [])}
+
+
+def reviewed_advice(cases: list[dict], claim: dict, publisher: str, item: int) -> list[dict]:
+    return [case for case in cases if case["item"] == item and case.get("publisher", PUBLISHED_GUIDE) == publisher
+            and case.get("kind", "ranked") == claim["kind"] and case.get("grade", claim["grade"]) == claim["grade"]]
 
 
 def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
@@ -673,16 +721,18 @@ def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
             label = claim.get("name") or names.get(item) or f"Item {item}"
             if suffix_name and not claim.get("family") and suffix_name.casefold() not in label.casefold():
                 label += " " + suffix_name
-            matched = [case for case in cases if case["item"] == item and case.get("publisher", "Wowhead") == publisher
-                       and case.get("grade", claim["grade"]) == claim["grade"]]
-            creature = review.get("creature_grades", {}).get(claim["grade"])
-            if creature and publisher == "Wowhead":
-                matched.append({"situation": "creature-type", "reason": claim["grade"],
-                                "assumption": "creature", "values": creature})
-            if publisher == "Wowhead" and re.fullmatch(r"(?:BiS|Great|Optional)\s*-\s*MP5", claim["grade"]):
-                matched.append({"situation": "mana", "reason": "The guide lists this among its mana regeneration options.",
-                                "assumption": "mana", "values": ["limited"]})
+            matched = reviewed_advice(cases, claim, publisher, item)
+            if claim["kind"] == "ranked":
+                creature = review.get("creature_grades", {}).get(claim["grade"])
+                if creature:
+                    matched.append({"situation": "creature-type", "reason": "The guide applies this pick against " + " or ".join(creature) + ".",
+                                    "assumption": "creature", "values": creature})
+                if re.fullmatch(r"(?:BiS|Great|Optional)\s*-\s*MP5", claim["grade"]):
+                    matched.append({"situation": "mana", "reason": "The guide lists this among its mana regeneration options.",
+                                    "assumption": "mana", "values": ["limited"]})
             situation_keys = list(dict.fromkeys([*(case["situation"] for case in matched), *situation_ids(claim, situations)]))
+            rank_label, rank_tone, qualifier = guide_grade(claim)
+            condition, situation_labels = display_condition(qualifier, situation_keys, matched, situations)
             grade = claim["grade"]
             rank_group = next((name for name, pattern in RANK_GROUP if re.search(pattern, grade, re.I)), "option")
             outfit = source["outfits"][claim["outfit"] - 1] if claim["kind"] == "planner" else {}
@@ -690,12 +740,17 @@ def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
                    "identity": key, "link": link, "positions": claim["positions"] or slot_positions(slot, slot),
                    "source": source_key,
                    "order": claim["order"], "grade": grade, "rank_group": rank_group, "kind": claim["kind"],
-                   "situations": situation_keys, "advice": matched, "tabs": claim.get("tabs", []),
+                   "guide_rank": rank_label, "guide_rank_tone": rank_tone, "condition": condition or None,
+                   "situations": situation_keys, "situation_labels": situation_labels or None,
+                   "advice": matched, "tabs": claim.get("tabs", []),
                    "outfit": claim.get("outfit"), "outfit_url": outfit.get("url"), "outfit_race": outfit.get("race"),
                    "family": claim.get("family"), "faction": faction_for(claim, factions)}
             phase = profiles.setdefault(cls, {}).setdefault(spec, {}).setdefault(claim["phase"], {})
             phase.setdefault(slot, []).append({key: value for key, value in row.items() if value is not None and value != []})
-    packed = {"profiles": profiles, "sources": evidence,
+    set_bonuses = {case["set_name"]: {"members": case["set_pieces"], "thresholds": case["set_counts"]}
+                   for cases in review["advice"].values() for case in cases
+                   if case.get("set_name") and case.get("publisher", PUBLISHED_GUIDE) == PUBLISHED_GUIDE}
+    packed = {"profiles": profiles, "sources": evidence, "set_bonuses": set_bonuses,
               "situations": {key: {name: value for name, value in row.items() if name != "matches"}
                              for key, row in situations.items()}}
     return {"signature": digest(packed), **packed}

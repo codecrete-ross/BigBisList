@@ -217,13 +217,41 @@ function Widgets:AddTooltipSpec(tooltip, class, spec, label)
     if tooltip.StyleLast then tooltip:StyleLast({kind = "spec", icon = icon}) end
 end
 
+local guideRankQuality = {near = 4, great = 3, good = 2, option = 1}
+
+function Widgets:PublishedGuideRank(claim)
+    local label = claim and claim.guide_rank or "Addon alternative"
+    local tone = claim and claim.guide_rank_tone
+    if tone == "bis" then return label, unpack(self.Theme.bisGold) end
+    if guideRankQuality[tone] then return label, self:GetRankColor(guideRankQuality[tone]) end
+    return label, unpack(self.Theme.muted)
+end
+
+function Widgets:AddGuideRecommendation(tooltip, decision, expanded, showAlternative)
+    local claim = decision and decision.recommendation
+    if claim or showAlternative then
+        local label, r, g, b = self:PublishedGuideRank(claim)
+        tooltip:AddLine("  " .. label, r, g, b, false)
+    end
+    self:AddSituationRows(tooltip, decision, expanded)
+    if claim then
+        if claim.condition and #decision.rows == 0 then
+            tooltip:AddLine("  " .. claim.condition, .86, .89, .95, true)
+        end
+        if claim.tabs then tooltip:AddLine("  Outfit · " .. table.concat(claim.tabs, " / "), .76, .80, .86, true) end
+    end
+end
+
 function Widgets:AddSituationRows(tooltip, decision, expanded)
     for _, row in ipairs(decision and decision.rows or {}) do
         tooltip:AddLine("  " .. row.label, .86, .89, .95, false)
         if tooltip.StyleLast then tooltip:StyleLast({kind = "situation", icon = row.icon, indent = 12}) end
         if expanded then
-            tooltip:AddLine("    " .. row.reason .. " · " .. row.publisher, .76, .80, .86, true)
-            if tooltip.StyleLast then tooltip:StyleLast({kind = "detail", indent = 24}) end
+            local claim = decision.recommendation
+            if row.reason and (not claim or row.reviewed and row.reason ~= claim.grade) then
+                tooltip:AddLine("    " .. row.reason, .76, .80, .86, true)
+                if tooltip.StyleLast then tooltip:StyleLast({kind = "detail", indent = 24}) end
+            end
             if row.active then
                 tooltip:AddLine("    Fits a legal setup for these conditions.", .76, .80, .86, true)
                 if tooltip.StyleLast then tooltip:StyleLast({kind = "detail", indent = 24}) end
@@ -779,9 +807,19 @@ function Widgets:RefreshTooltipSection(tooltip, immediate)
     end
 end
 
+function Widgets:RecommendationKey(data)
+    local claim = type(data) == "table" and data.published_pick
+    return claim and table.concat({claim.source, claim.id, data.phase or "", claim.slot, claim.identity,
+        table.concat(claim.positions or {}, ","), claim.faction or ""}, "\031")
+end
+
+function Widgets:TooltipOwnerData(owner)
+    return owner and (owner.detailData or owner.gearData or owner.comparisonData or owner.tooltipRow and owner.tooltipRow.boundData)
+end
+
 function Widgets:TooltipItemKey(data)
     return data and table.concat({tostring(data.item_id), tostring(data.item_link or data.stat_identity),
-        tostring(data.slotKey or data.slot), tostring(data.guid)}, "/")
+        tostring(data.slotKey or data.slot), tostring(data.guid), self:RecommendationKey(data) or ""}, "/")
 end
 
 function Widgets:IsTooltipAdviceCurrent(tooltip, advice)
@@ -789,7 +827,7 @@ function Widgets:IsTooltipAdviceCurrent(tooltip, advice)
     if not owner or not tooltipAccessible(tooltip) or not tooltipValue(tooltip, "IsShown")
         or tooltipValue(tooltip, "GetOwner") ~= owner or owner.bindToken ~= advice.binding
         or owner.__bigBisTooltipGeneration ~= advice.generation then return false end
-    local data = owner.detailData or owner.gearData
+    local data = self:TooltipOwnerData(owner)
     return not data or self:TooltipItemKey(data) == advice.itemKey
 end
 
@@ -1170,7 +1208,7 @@ function Widgets:SwapAdvice(item, view)
 end
 
 function Widgets:PurposeExplanationLines(row, rarityColors)
-    if row.result.delta == nil then return {} end
+    if row.result.delta == nil and not row.result.comparisonTrace then return {} end
     local lines = self:SwapExplanationLines(row.result, row.comparisonBasis, true, row.baseline, rarityColors)
     local incoming, definition = row.result.incoming, row.result.definition
     if row.comparisonBasis == "equipped" and definition and incoming and #incoming > 1 then
@@ -1182,6 +1220,39 @@ function Widgets:PurposeExplanationLines(row, rarityColors)
         end
     end
     return lines
+end
+
+local function appendSetChanges(lines, decision, scored)
+    local seen = {}
+    local function add(gained, name)
+        if not seen[name] then lines[#lines + 1] = (gained and "Gains " or "Loses ") .. name; seen[name] = true end
+    end
+    for _, change in ipairs(scored or {}) do add(change.gained, change.name) end
+    local trace = decision.comparisonTrace
+    local published = BigBiSListData and BigBiSListData.published_gear
+    if not (published and published.set_bonuses and trace and trace.before and trace.after) or decision.blocker
+        or trace.context and next(trace.context.pending or {}) then return end
+    -- The trace contains a legal swap. A reviewed set threshold can change
+    -- even when its effect has no numeric value in the scoring model.
+    local function countPieces(gear, members)
+        local count = 0
+        for _, piece in pairs(gear) do
+            if not piece.facts then return end
+            for _, member in ipairs(members) do
+                if member == piece.facts.id then count = count + 1; break end
+            end
+        end
+        return count
+    end
+    for name, set in pairs(published.set_bonuses) do
+        local before, after = countPieces(trace.before, set.members), countPieces(trace.after, set.members)
+        if before and after then
+            for _, threshold in ipairs(set.thresholds) do
+                local old, new = before >= threshold, after >= threshold
+                if old ~= new then add(new, threshold .. "-piece " .. name .. " bonus") end
+            end
+        end
+    end
 end
 
 function Widgets:SwapExplanationLines(swap, basis, detail, baseline, rarityColors)
@@ -1206,7 +1277,11 @@ function Widgets:SwapExplanationLines(swap, basis, detail, baseline, rarityColor
             return
         end
         if label then lines[#lines + 1] = label end
-        if decision.delta == nil then lines[#lines + 1] = "Stats unavailable"; return end
+        if decision.delta == nil then
+            lines[#lines + 1] = "Stats unavailable"
+            if detail then appendSetChanges(lines, decision) end
+            return
+        end
         local trace = decision.comparisonTrace
         lines[#lines + 1] = reference == "selected" and "vs Selected" or reference == "equipped" and "vs Equipped" or "vs Best owned"
         local names = decision.weaponSetup or decision.replacements
@@ -1234,9 +1309,7 @@ function Widgets:SwapExplanationLines(swap, basis, detail, baseline, rarityColor
                     end
                 end
                 for _, cap in ipairs(evidence.caps or {}) do lines[#lines + 1] = cap end
-                for _, change in ipairs(evidence.sets or {}) do
-                    lines[#lines + 1] = (change.gained and "Gains " or "Loses ") .. change.name
-                end
+                appendSetChanges(lines, decision, evidence.sets)
                 if evidence.mechanic and evidence.mechanic.kind == "effect" then
                     for _, change in ipairs(evidence.mechanic.changes) do
                         lines[#lines + 1] = (change.gained and "Gains " or "Loses ") .. change.name
@@ -1245,7 +1318,7 @@ function Widgets:SwapExplanationLines(swap, basis, detail, baseline, rarityColor
                 if evidence.unknown and evidence.unknown[1] then
                     lines[#lines + 1] = "Unmodeled effect"
                 end
-            end
+            else appendSetChanges(lines, decision) end
         end
     end
     local function addComparison(decision, label, baseline)

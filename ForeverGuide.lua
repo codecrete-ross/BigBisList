@@ -800,7 +800,7 @@ end
 
 -- Store a request with one assignment, after it has finished and been checked.
 -- References are plain records. Runtime contexts and rows are rebuilt on demand.
-local CACHE_VERSION = 10
+local CACHE_VERSION = 11
 local VIEW_CACHE_BYTES, COMPARISON_CACHE_BYTES = 12 * 1024 * 1024, 4 * 1024 * 1024
 local limits = {views = 32, comparisons = 1024, badges = 2048}
 local byteLimits = {views = VIEW_CACHE_BYTES, comparisons = COMPARISON_CACHE_BYTES, badges = 4 * 1024 * 1024}
@@ -1695,7 +1695,7 @@ function rating:QueuePreparedPage(owned, key, value, inputs, current)
 end
 
 -- Settled display records use the same bounded graph format as personal comparisons.
-rating.adviceFormatVersion = 3
+rating.adviceFormatVersion = 4
 
 function rating:AdviceScope(owned, player)
     if not (owned and player and source and source.guide_signature) or owned.equippedOnly or owned.inventoryIncomplete

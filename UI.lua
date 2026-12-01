@@ -638,7 +638,7 @@ for _, mode in ipairs({ "planner", "phase", "leveling", "enhance", "wishlist" })
     local valueKey = mode == "phase" and "rank" or (mode == "wishlist" and "expansion" or "value")
     local valueLabel = ({ phase = "Recommendation", planner = "Recommendation", wishlist = "Recommendation", leveling = "Level / benefit" })[mode] or "Benefit"
     if BigBiSList.isForever and (mode == "phase" or mode == "leveling") then
-        valueKey, valueLabel = "stat_rank", mode == "leveling" and "At this level" or "Rating"
+        valueKey, valueLabel = "stat_rank", mode == "leveling" and "At this level" or mode == "phase" and "Guide rank" or "Rating"
     end
     TABLE_COLUMN_CONFIG[mode] = {
         wide = {
@@ -664,7 +664,7 @@ end
 
 local narrowBisColumns = {
     columnDefinition("item", "Item", 80, 230, 400, 7),
-    columnDefinition("stat_rank", "Rating", 74, 114, 155, 3),
+    columnDefinition("stat_rank", "Guide rank", 74, 114, 155, 3),
     fixedColumn("owned", "Owned", 54),
     fixedColumn("action", "", 28),
 }
@@ -3820,8 +3820,20 @@ local SORT_LABELS = {
     recommendation = "Recommendation",
 }
 
+function UI:IsPublishedBisList()
+    return BigBiSList.isForever and BigBiSListData.published_gear ~= nil
+        and self:GetViewKey() == "bisList" and not self:IsLevelingMode()
+end
+
+function UI:IsPublishedGuideRow(data, mode)
+    if not (BigBiSList.isForever and BigBiSListData.published_gear and data and data.item_id) then return false end
+    return data.published_pick ~= nil or mode == "phase" and self:IsPublishedBisList()
+        or mode == "comparison" and self.slotComparison and self.slotComparison.compact
+end
+
 function UI:GetSortOptions()
     local viewKey = self:GetViewKey()
+    if self:IsPublishedBisList() then return { "stat_rank" } end
     if self:IsLevelingActivityView() and not self.levelingActivity then return { "most_loot", "best_upgrade", "most_upgrades" } end
     if viewKey == "upgrades" then
         if BigBiSList.isForever then return { "priority", "best_upgrade", "slot", "item", "source", "location", "owned" } end
@@ -3842,6 +3854,7 @@ function UI:GetSortOptions()
 end
 
 function UI:GetSortDropdownItems()
+    if self:IsPublishedBisList() then return {{text = "Guide order", value = "stat_rank", checked = true}} end
     local overview = self:IsLevelingActivityView() and not self.levelingActivity
     local selected = overview and (self:GetViewState().activitySort or "most_loot") or self:GetViewState().sort or self:GetSortOptions()[1]
     local items = {}
@@ -3859,6 +3872,7 @@ function UI:GetSortDropdownItems()
 end
 
 function UI:GetSortDropdownText()
+    if self:IsPublishedBisList() then return "Guide order" end
     local state = self:GetViewState()
     if self:IsLevelingActivityView() and not self.levelingActivity then return SORT_LABELS[state.activitySort] or "Most loot" end
     local sortKey = state.sort or self:GetSortOptions()[1]
@@ -3974,7 +3988,9 @@ end
 function UI:GetRowKey(data, mode)
     if not data then return nil end
     if data.published_pick then
-        return "published\031" .. data.published_pick.source .. "\031" .. data.published_pick.id
+        local key = "published\031" .. data.published_pick.source .. "\031" .. data.published_pick.id
+        if mode == "comparison" then return table.concat({key, data.slotKey or "", data.copyIdentity or ""}, "\031") end
+        return key
     end
     local entityType = data.entity_type or (data.spell_id and "spell") or "item"
     local entityId = data.entity_id or data.spell_id or data.item_id
@@ -5546,6 +5562,7 @@ function UI:CreateListColumnHeader(parent, yOffset, mode, header)
     end
 
     local viewState = self:GetViewState()
+    local guideRanks = mode == "phase" and self:IsPublishedBisList()
     for index, column in ipairs(layout.columns) do
         local button = header.columnButtons[index]
         if not button then
@@ -5584,6 +5601,11 @@ function UI:CreateListColumnHeader(parent, yOffset, mode, header)
         local sortKey = ({item="item", rank="rank", source="source", acquisition="source", location="location", owned="owned",
             expansion="priority"})[column.key]
         if column.key == "value" then sortKey = mode == "planner" and "priority" or (mode == "enhance" and "recommendation" or nil) end
+        if guideRanks then sortKey = nil end
+        if guideRanks and column.key == "stat_rank" or button.__bigBisTooltipBound then
+            BigBiSList.Widgets:BindTooltip(button, guideRanks and column.key == "stat_rank"
+                and "Wowhead's published Endgame grade." or nil)
+        end
         button.sortable = sortKey ~= nil
         button.columnKey = sortKey
         button.sortIcon:SetShown(sortKey ~= nil and viewState.sort == sortKey)
@@ -5750,7 +5772,8 @@ function UI:GetLevelingGearView(data, mode, nativeRequirement, referenceOnly, in
     end
     local player = BigBiSList:GetTooltipPlayerContext()
     local ownership = self:GetRowOwnershipState(data)
-    local basis = comparison and "selected" or data.bagEquipSwap and "equipped" or "owned"
+    local basis = comparison and (comparison.selectedBaseline and "selected" or "equipped")
+        or data.bagEquipSwap and "equipped" or "owned"
     local swap
     if comparison then
         swap = data.stat_swap
@@ -5883,6 +5906,7 @@ function UI:QueueGearAdvisory(data, mode, swap, expanded, isCurrent, onReady, to
                     baseline[slot] = piece.item_link or piece.facts and piece.facts.key or piece.key
                 end
                 key = preparedKey or rating:SavedInputKey("row", mode, data.item_id, data.item_link,
+                    BigBiSList.Widgets:RecommendationKey(data),
                     data.stat_rank and data.stat_rank.item and data.stat_rank.item.key,
                     data.slotKey, trace.context.spec, trace.context.phase, trace.context.level, compared.delta,
                     compared.roleDelta, compared.status, compared.ownership, compared.slot, trace.reference, baseline)
@@ -5954,14 +5978,15 @@ function UI:QueueGearAdvisory(data, mode, swap, expanded, isCurrent, onReady, to
 end
 
 function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, background)
+    local guideRow = self:IsPublishedGuideRow(data, mode)
     local nativeState = tooltip.__bigBisListState
-    if nativeRequirement and nativeState and nativeState.stats and data and nativeState.itemId == data.item_id then return true end
+    if not guideRow and nativeRequirement and nativeState and nativeState.stats and data and nativeState.itemId == data.item_id then return true end
     local item = BigBiSList.ForeverGearRating and BigBiSList.ForeverGearRating:GetRowItem(data)
     local native = nativeRequirement and item and BigBiSList:TooltipHasLevelRequirement(tooltip, item.level)
     local reference = mode == "phase" and data and data.referenceTooltip
     if reference and not reference.current() then reference = nil end
     local view = reference and (reference.view or {}) or self:GetLevelingGearView(data, mode, native)
-    if not view then return end
+    if not view and not guideRow then return end
     local widgets, rating = BigBiSList.Widgets, BigBiSList.ForeverGearRating
     local settings = BigBiSList:GetAccountDB().profile.tooltips
     if settings.enabled == false then widgets:ClearTooltipSection(tooltip); tooltip.__bigBisGearAdvice = nil; return true end
@@ -5971,9 +5996,9 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, backg
     if not ok or not BigBiSList.IsReadableValue(owner) then return end
     local token = {owner = owner, expanded = not not expanded, binding = owner and owner.bindToken,
         generation = owner and owner.__bigBisTooltipGeneration}
-    token.itemKey = widgets:TooltipItemKey(owner and (owner.detailData or owner.gearData) or data)
+    token.itemKey = widgets:TooltipItemKey(data)
     token.refresh = function(immediate)
-        self:AddLevelingGearTooltip(nativeTooltip, owner and owner.detailData or data, mode, nativeRequirement, not immediate)
+        self:AddLevelingGearTooltip(nativeTooltip, widgets:TooltipOwnerData(owner) or data, mode, nativeRequirement, not immediate)
     end
     nativeTooltip.__bigBisGearAdvice = token
     local function current()
@@ -5981,7 +6006,7 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, backg
     end
     tooltip = widgets:TooltipPresentation()
     local function publish()
-        local identity = tostring(owner) .. "/" .. tostring(data and (data.item_link or data.item_id)) .. "/" .. tostring(token.generation)
+        local identity = tostring(owner) .. "/" .. tostring(token.itemKey) .. "/" .. tostring(token.generation)
         if background then
             widgets:QueueTooltipSection(nativeTooltip, tooltip.lines, tooltip:Signature(), not not expanded, identity,
                 current)
@@ -5990,13 +6015,22 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, backg
     tooltip:AddLine("Big BiS List", 1, .82, .28, false)
     local selection = self:GetSelection()
     local class, spec = data.class or selection.class, data.spec or selection.spec
+    local phase = data.phase or self:GetEffectivePhaseKey()
     widgets:AddTooltipSpec(tooltip, class, spec)
-    widgets:AddSituationRows(tooltip, rating:GetPublishedSituations(class, spec, data.phase or selection.phase,
-        data.item_id, data.item_link, view.swap), expanded)
-    if data.published_pick and expanded then
-        local source = BigBiSListData.published_gear.sources[data.published_pick.source]
-        tooltip:AddLine(source.publisher .. " · " .. data.published_pick.grade, .76, .80, .86, true)
-        if source.author then tooltip:AddLine(source.author .. " · " .. (source.revision or ""), .76, .80, .86, true) end
+    local evidence
+    if not guideRow or data.published_pick then
+        local compared = mode == "comparison" and self.slotComparison and self.slotComparison.reference
+        evidence = rating:GetPublishedSituations(class, spec, phase, data.item_id, data.item_link, view and view.swap,
+            data.published_pick, guideRow and data.slot or nil, compared and compared.inventorySlotId or nil)
+    end
+    if guideRow or phase ~= LEVELING_PHASE_KEY then
+        widgets:AddGuideRecommendation(tooltip, evidence, not not expanded, guideRow)
+    else
+        widgets:AddSituationRows(tooltip, evidence, expanded)
+    end
+    if not view then
+        publish()
+        return true
     end
     if view.updating then tooltip:AddLine("Updating", 0.83, 0.85, 0.88, false); publish(); return true end
     if data.bagEquipSwap then
@@ -6039,10 +6073,10 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, backg
             local levels = (reference.leveling or data.leveling or use.leveling) and use.level_min and use.level_max
             if levels then
                 tooltip:AddLine("Guide levels " .. use.level_min .. "-" .. use.level_max, 0.68, 0.72, 0.78, false)
-            elseif reference.guide_badge then
+            elseif not guideRow and reference.guide_badge then
                 tooltip:AddLine("Guide: " .. reference.guide_badge, 0.68, 0.72, 0.78, false)
             end
-            if reference.guide_note and not levels then tooltip:AddLine(reference.guide_note, 1, 0.8, 0.38, false) end
+            if not guideRow and reference.guide_note and not levels then tooltip:AddLine(reference.guide_note, 1, 0.8, 0.38, false) end
         end
     elseif settings.showAllOnAlt then tooltip:AddLine("Alt for details", 0.62, 0.66, 0.72, false) end
     publish()
@@ -6214,18 +6248,10 @@ function UI:FillDataRow(row, preparedOnly)
     if mode == "phase" and not layout.acquisition and self.GetSourceNextStep then
         slot = self:GetSourceNextStep(data) or data.source_summary or slot
     end
-    if mode == "phase" and data.published_pick then
-        local claim, labels = data.published_pick, {}
-        local definitions = BigBiSListData.published_gear.situations
-        for _, key in ipairs(claim.situations or {}) do labels[#labels + 1] = definitions[key].label end
-        if claim.tabs then labels[#labels + 1] = table.concat(claim.tabs, " / ") end
-        if claim.positions and #claim.positions == 1 and (claim.slot == "Ring" or claim.slot == "Trinket") then
-            local first = claim.slot == "Ring" and 11 or 13
-            labels[#labels + 1] = claim.slot .. " " .. (claim.positions[1] - first + 1)
-        end
-        if #labels > 0 then slot = table.concat(labels, " · ") end
-    end
-    if gearView and gearView.today then
+    local guideRow = self:IsPublishedGuideRow(data, mode)
+    if mode == "phase" and guideRow then
+        slot = data.published_pick and data.published_pick.condition or ""
+    elseif gearView and gearView.today then
         slot = self:GearRowText(gearView, data, nameWidth)
     end
     if data.wishlist_any then slot = slot ~= "" and (slot .. " · Any version") or "Any version" end
@@ -6249,6 +6275,7 @@ function UI:FillDataRow(row, preparedOnly)
         local hover = row.cellHovers[key]
         if not hover then
             hover = CreateFrame("Frame", nil, row); hover:EnableMouse(true)
+            hover.tooltipRow = row
             hover:SetScript("OnMouseUp", function(_, button) UI:HandleEntityGesture(row.boundData, row.boundMode, button, row) end)
             hover:SetScript("OnEnter", function() row:SetHovered(true) end)
             hover:SetScript("OnLeave", function() row:SetHovered(false) end)
@@ -6259,7 +6286,8 @@ function UI:FillDataRow(row, preparedOnly)
                 elseif frame.cellKey == "rank" then
                     tooltip:AddLine(frame.label.fullText or "", 0.88,0.88,0.90,true)
                     tooltip:AddLine("Guide ratings describe their named tier and setup. Compare slot shows the supporting evidence.", 0.66,0.68,0.72,true)
-                elseif frame.cellKey == "stat_rank" and row.boundData.stat_rank then
+                elseif frame.cellKey == "stat_rank"
+                    and (row.boundData.stat_rank or UI:IsPublishedGuideRow(row.boundData, row.boundMode)) then
                     UI:AddLevelingGearTooltip(tooltip, row.boundData, row.boundMode)
                 elseif frame.cellKey == "owned" then
                     tooltip:AddLine(frame.label.fullText or "", 0.88,0.88,0.90,true)
@@ -6280,11 +6308,9 @@ function UI:FillDataRow(row, preparedOnly)
     if layout.stat_rank then
         local placement = data.stat_rank
         local tier = placement and placement.tier
-        if mode == "phase" and data.published_pick then
-            local claim = data.published_pick
-            local publisher = BigBiSListData.published_gear.sources[claim.source].publisher
-            bindCell("stat_rank", claim.grade .. " · " .. publisher .. "\n" .. (tier and tier.label or "Unrated"),
-                tier and {widgets:GetRankColor(tier.quality)}, 2)
+        if mode == "phase" and guideRow then
+            local rank, r, g, b = widgets:PublishedGuideRank(data.published_pick)
+            bindCell("stat_rank", rank, {r, g, b}, 2)
         elseif mode == "phase" and data.slotRank and tier then
             local rank = (data.slotRankTie or "") .. "#" .. data.slotRank .. " · " .. data.purposeLabel
             bindCell("stat_rank", (data.guide_bis and "BiS · " or "") .. tier.label .. "\n" .. rank,
@@ -8134,6 +8160,7 @@ function UI:PrepareRowTooltip(data, mode, current, background, target)
     state.job = rating:QueueWork(background and 2 or 0, function(step)
         local scope = rating:AdviceScope(owned, player)
         local key = rating:SavedInputKey("reference row", selection.class, selection.spec, selection.phase, data.purposeLabel,
+            BigBiSList.Widgets:RecommendationKey(data),
             data.item_id, data.item_link, data.variant_id or data.stat_rank and data.stat_rank.item and data.stat_rank.item.key
                 or tostring(data.item_id))
         local saved = rating:ReadAdvice(owned, scope, key, state.current, step)
@@ -10610,11 +10637,20 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     anchor:SetSize(1, 1)
     local contentHeight = 5
 
+    local guideRow = self:IsPublishedGuideRow(detailData, detailMode)
+    local claim = guideRow and detailData.published_pick
+    local guidePhase = detailData and detailData.phase or contextPhase
+    if not guideRow and rating and detailData and detailItemId and guidePhase ~= LEVELING_PHASE_KEY then
+        local evidence = rating:GetPublishedSituations(detailData.class or detailContext.class, detailData.spec or detailContext.spec,
+            guidePhase, detailItemId, detailData.item_link)
+        claim = evidence and evidence.recommendation
+        guideRow = claim ~= nil
+    end
     local recommendationLines = {}
     if detailData and detailData.wishlist_any then appendText(recommendationLines, "Saved · Any version") end
     if detailData and detailData.guideSpecialty then appendText(recommendationLines, detailData.guideSpecialty) end
-    if gearView and not rated then appendText(recommendationLines, gearView.today or gearView.strength) end
-    if not gearView then
+    if gearView and not rated and not guideRow then appendText(recommendationLines, gearView.today or gearView.strength) end
+    if not gearView and not guideRow then
         if not detailData or not detailData.stat_rank or detailData.bestUse or detailData.guide_note then
             appendText(recommendationLines, self:GetRowRecommendationText(detailData or plannerContext, detailMode))
         end
@@ -10653,7 +10689,7 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         end
         appendText(recommendationLines, ownershipText)
     end
-    if not gearView then appendText(recommendationLines, upgradeComparisonText(detailData or plannerContext)) end
+    if not gearView and not guideRow then appendText(recommendationLines, upgradeComparisonText(detailData or plannerContext)) end
     local scoringLabel = detailData and detailData.scoring_label
     if scoringLabel then
         appendText(recommendationLines, scoringLabel)
@@ -10661,7 +10697,8 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
             appendText(recommendationLines, "Talent evidence from Blizzard client data via Wago Tools and EG Link (CC BY 4.0).")
         end
     end
-    if not gearView and detailItemId and detailMode ~= "leveling" and detailMode ~= "enhance" and not (detailData and detailData.stat_rank) then
+    if not gearView and not guideRow and detailItemId and detailMode ~= "leveling" and detailMode ~= "enhance"
+        and not (detailData and detailData.stat_rank) then
         for _, line in ipairs(self:GetDetailsEquipmentComparison(detailData)) do appendText(recommendationLines, line) end
     end
 
@@ -10676,6 +10713,7 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         appendText(recommendationLines, detailData.section)
     end
     local function appendRecommendation()
+        if guideRow then return end
         local placement = rated or (detailData and detailData.stat_rank)
         if placement then
             local service = BigBiSList.ForeverGearRating
@@ -10713,14 +10751,14 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         local purposes, qualification = widgets:PurposeRows(whySwap, heldSwap and {comparisonBasis = "owned"} or gearView, advisory, true)
         for _, purpose in ipairs(purposes) do
             why[#why + 1] = purpose.purpose .. " " .. purpose.verdict:lower()
-            for _, line in ipairs(widgets:PurposeExplanationLines(purpose)) do appendText(why, line) end
+            for _, line in ipairs(widgets:PurposeExplanationLines(purpose, guideRow)) do appendText(why, line) end
             appendText(why, purpose.qualification)
         end
         appendText(why, qualification)
         if gearSlot then
             appendText(why, gearView.comparisonDetail)
             appendText(why, gearView.personalScope)
-            if rated and rated.rank then
+            if not guideRow and rated and rated.rank then
                 appendText(why, gearView.strength .. " of " .. rated.total .. " ranked options"
                     .. (rated.score_percent and (" · " .. rated.score_percent .. "% of the top item's score") or ""))
                 appendText(why, gearView.rankNote)
@@ -10740,6 +10778,16 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     if detailData and detailData.equipReason then
         recommendationLines = {detailData.equipReason}
         for _, line in ipairs(detailData.equipExplanation or {}) do appendText(recommendationLines, line) end
+    end
+    if guideRow then
+        local grade, gradeR, gradeG, gradeB = widgets:PublishedGuideRank(claim)
+        local guide = {widgets:ColorText(grade, gradeR, gradeG, gradeB)}
+        if claim then
+            appendText(guide, claim.condition)
+            if claim.tabs then appendText(guide, "Outfit · " .. table.concat(claim.tabs, " / ")) end
+        end
+        for _, line in ipairs(recommendationLines) do guide[#guide + 1] = line end
+        recommendationLines = guide
     end
     anchor = self:CreateDetailsText(content, anchor, BigBiSList.isForever and "Why this item" or "Recommendation",
         table.concat(recommendationLines, "\n"), 0.94, 0.94, 0.9)

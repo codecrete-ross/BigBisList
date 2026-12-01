@@ -4628,7 +4628,7 @@ function rating:GetHeldComparison(context, instance, badgeOnly)
     return result
 end
 
-function rating:GetPublishedSituations(class, spec, phase, itemId, link, result)
+function rating:GetPublishedSituations(class, spec, phase, itemId, link, result, recommendation, slot, position)
     local published = BigBiSListData.published_gear
     local slots = published and addon:GetPublishedGear(class, spec, phase == "LEVELING" and "PR" or phase)
     if not (slots and itemId) then return end
@@ -4650,15 +4650,28 @@ function rating:GetPublishedSituations(class, spec, phase, itemId, link, result)
     local comparison = result and (result.forecast or result)
     local buildOutcomes = comparison and comparison.buildOutcomes
     if #claims == 0 and not buildOutcomes then return end
-    local signature = addon:GetEncounterSignature()
+    local selected
+    if recommendation then
+        for _, claim in ipairs(claims) do
+            if claim.source == recommendation.source and claim.id == recommendation.id
+                and claim.identity == recommendation.identity and claim.slot == recommendation.slot then
+                selected = claim
+                break
+            end
+        end
+        if not selected then return end
+    end
+    local signature, faction = addon:GetEncounterSignature(), addon:GetPlayerFactionName()
     self.publishedDecisions = self.publishedDecisions or setmetatable({}, {__mode = "k"})
     local cached = result and self.publishedDecisions[result]
-    if cached and cached.claims == claims and cached.identity == identity and cached.signature == signature then return cached end
-    local decision = {claims = claims, identity = identity, signature = signature, rows = {}}
+    if cached and cached.claims == claims and cached.identity == identity and cached.signature == signature
+        and cached.selection == selected and cached.slot == slot and cached.position == position
+        and cached.faction == faction then return cached end
+    local decision = {claims = claims, identity = identity, signature = signature, selection = selected, faction = faction,
+        slot = slot, position = position, rows = {}}
     local assumptions = addon:GetEncounterAssumptions()
-    local faction = addon:GetPlayerFactionName()
     local seen = {}
-    if buildOutcomes then
+    if buildOutcomes and not selected then
         local definition = published.situations.build
         local active = comparison.activeGuideBuild
         local reason = "The better item depends on your build."
@@ -4721,14 +4734,22 @@ function rating:GetPublishedSituations(class, spec, phase, itemId, link, result)
         return false
     end
     for _, claim in ipairs(claims) do
-        if matchesIdentity(claim) and (not claim.faction or claim.faction == faction) then
+        if (not selected or claim == selected) and (not slot or claim.slot == slot)
+            and (not position or contains(claim.positions, position))
+            and (matchesIdentity(claim) or claim == selected and claim.item == itemId and claim.link == link)
+            and (not claim.faction or claim.faction == faction) then
             decision.plausible = true
+            local prior = decision.recommendation
+            if not prior or prior.kind ~= "ranked" and claim.kind == "ranked"
+                or (prior.kind == "ranked") == (claim.kind == "ranked") and (claim.order or 0) < (prior.order or 0) then
+                decision.recommendation = claim
+            end
             local reviewed = {}
             for _, advice in ipairs(claim.advice or {}) do reviewed[advice.situation] = advice end
             for _, id in ipairs(claim.situations or {}) do
                 local definition, advice = published.situations[id], reviewed[id]
                 local prior = seen[id]
-                if (id ~= "build" or not (comparison and comparison.namedBuildsCompared))
+                if (selected or id ~= "build" or not (comparison and comparison.namedBuildsCompared))
                     and (not prior or advice and not prior.reviewed) then
                     local assumption = advice and advice.assumption or definition.assumption
                     local selected = assumption and assumptions[assumption]
@@ -4737,7 +4758,8 @@ function rating:GetPublishedSituations(class, spec, phase, itemId, link, result)
                     local active = advice and not advice.display_only and matches and (suitable(result, claim, advice)
                         or suitable(result and (result.equipSwap or result.equippedComparison), claim, advice))
                     local source = published.sources[claim.source]
-                    local row = {id = id, label = definition.label, icon = definition.icon, publisher = source.publisher,
+                    local row = {id = id, label = claim.situation_labels and claim.situation_labels[id] or definition.label,
+                        icon = definition.icon, publisher = source.publisher,
                         reason = advice and advice.reason or claim.grade, reviewed = advice ~= nil, active = not not active}
                     if prior then decision.rows[prior.index] = row; row.index = prior.index
                     else decision.rows[#decision.rows + 1] = row; row.index = #decision.rows end
@@ -4747,7 +4769,7 @@ function rating:GetPublishedSituations(class, spec, phase, itemId, link, result)
             end
         end
     end
-    if not decision.plausible and claims ~= byItem.families then
+    if not selected and not slot and not position and not decision.plausible and claims ~= byItem.families then
         for _, claim in ipairs(byItem.families) do
             if matchesIdentity(claim) then decision.plausible = true; break end
         end

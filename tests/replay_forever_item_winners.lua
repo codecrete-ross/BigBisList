@@ -127,6 +127,16 @@ local function checkGuidePresentation(case, build, candidate, result, rows)
         assert(rows[1].id == "fire-imp" and rows[2].id == "shadow-bolt", "wrong named verdicts")
         local published = assert(rating:GetPublishedSituations("Warlock", "Demonology", "PR", itemId(candidate), candidate, result))
         assert(published.cue == "build", "reversal lost its build cue")
+        local claim = published.recommendation
+        if claim and claim.guide_rank then
+            local scoped = assert(rating:GetPublishedSituations("Warlock", "Demonology", "PR",
+                itemId(candidate), candidate, result, claim, claim.slot))
+            assert(scoped.recommendation == claim and #scoped.rows == #(claim.situations or {}),
+                "personal build comparison changed the author's item conditions")
+            for index, situation in ipairs(claim.situations or {}) do
+                assert(scoped.rows[index].id == situation, "the selected recommendation lost an authored situation")
+            end
+        end
         local expanded = widgets:TooltipPresentation()
         widgets:AddPurposeRows(expanded, result, nil, true)
         local text = {}

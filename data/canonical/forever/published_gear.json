@@ -28,7 +28,7 @@
     "build": {
       "label": "Build or rotation",
       "icon": 133739,
-      "matches": "talents?|build|rotation|shockadin|unsealed wrath|non-dagger|dagger|\\bfire realistic|\\bshadow realistic|fire damage|shadow damage|frost damage",
+      "matches": "talents?|build|rotation|shockadin|unsealed wrath|non-dagger|dagger|\\b(?:fire|shadow) (?:realistic|technical)|fire damage|shadow damage|frost damage",
       "meaning": "Useful with particular talents, spells or weapon styles.",
       "example": "A dagger setup has its own weapon choices."
     },
@@ -219,6 +219,8 @@
         "item": 226976,
         "grade": "Great - Set",
         "situation": "set-bonus",
+        "label": "Soulforge 4- or 6-piece bonus",
+        "set_name": "Soulforge Armor",
         "set_pieces": [226969, 226970, 226971, 226972, 226973, 226974, 226975, 226976],
         "set_counts": [4, 6],
         "reason": "The guide rates Soulforge Greathelm for completing the four- or six-piece bonus and favors other slots for the set when possible."

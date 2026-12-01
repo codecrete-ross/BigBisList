@@ -469,12 +469,25 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
         end
         row.matches[#row.matches + 1] = match
     end
+    local preview = prepared.guidePreview
+    if preview then
+        local row = bySpec[preview.class .. "/" .. preview.spec]
+        if row then row.guideEvidence = preview.evidence
+        else
+            blocks[#blocks + 1] = {class = preview.class, spec = preview.spec, matches = {},
+                guideEvidence = preview.evidence}
+        end
+    end
     local widgets, rating = BigBiSList.Widgets, BigBiSList.ForeverGearRating
     for _, row in ipairs(blocks) do
         local spec = row.class == selection.class and row.spec or row.class .. " " .. row.spec
         widgets:AddTooltipSpec(tooltip, row.class, row.spec, spec)
-        widgets:AddSituationRows(tooltip, rating:GetPublishedSituations(row.class, row.spec,
-            row.context and row.context.phase or prepared.phase, prepared.itemId, prepared.itemLink, row.result), expanded)
+        local phase = row.context and row.context.phase or prepared.phase
+        local evidence = row.guideEvidence or rating:GetPublishedSituations(row.class, row.spec, phase,
+            prepared.itemId, prepared.itemLink, row.result)
+        local guideRank = phase ~= LEVELING_PHASE_KEY and evidence and evidence.recommendation and evidence.recommendation.guide_rank
+        if phase ~= LEVELING_PHASE_KEY then widgets:AddGuideRecommendation(tooltip, evidence, expanded)
+        else widgets:AddSituationRows(tooltip, evidence, expanded) end
         if row.result then
             local advisory = row.advisory
             if advisory and not expanded and row.context.level < 58 then
@@ -500,16 +513,20 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
             if choice.guaranteed then tooltip:AddLine("Includes guaranteed reward", 0.76, 0.8, 0.86, false) end
             if expanded then
                 local placement = row.result.placement
-                if row.result.bis then tooltip:AddLine(placement.phase == "PR" and "Pre-Raid BiS" or "BiS", 1, 0.82, 0.32, false) end
-                if row.view and row.view.compact and not row.view.compact:match("points$") then tooltip:AddLine(row.view.compact:gsub("–", "-"), 0.76, 0.8, 0.86, false) end
-                if placement and placement.rank then
-                    tooltip:AddDoubleLine("Guide rank", "#" .. placement.rank .. " / " .. placement.total,
-                        0.76, 0.8, 0.86, 0.76, 0.8, 0.86)
-                elseif placement and not placement.score and not (row.view and row.view.compact) then
-                    tooltip:AddLine(rating:Label(placement, "compact"), 0.76, 0.8, 0.86, false)
-                end
-                if row.view and row.view.compactRange and row.view.compactRange ~= row.view.compact then
-                    tooltip:AddLine(row.view.compactRange:gsub("–", "-"), 0.76, 0.8, 0.86, false)
+                if not guideRank then
+                    if row.result.bis then tooltip:AddLine(placement.phase == "PR" and "Pre-Raid BiS" or "BiS", 1, 0.82, 0.32, false) end
+                    if row.view and row.view.compact and not row.view.compact:match("points$") then
+                        tooltip:AddLine(row.view.compact:gsub("–", "-"), 0.76, 0.8, 0.86, false)
+                    end
+                    if placement and placement.rank then
+                        tooltip:AddDoubleLine("Guide rank", "#" .. placement.rank .. " / " .. placement.total,
+                            0.76, 0.8, 0.86, 0.76, 0.8, 0.86)
+                    elseif placement and not placement.score and not (row.view and row.view.compact) then
+                        tooltip:AddLine(rating:Label(placement, "compact"), 0.76, 0.8, 0.86, false)
+                    end
+                    if row.view and row.view.compactRange and row.view.compactRange ~= row.view.compact then
+                        tooltip:AddLine(row.view.compactRange:gsub("–", "-"), 0.76, 0.8, 0.86, false)
+                    end
                 end
                 local pending = rating:SwapExplanationPending(row.result)
                 for _, projection in ipairs(row.advisory or {}) do
@@ -518,11 +535,13 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
                 if pending then explanations[#explanations + 1] = row end
                 if row.result.bank then tooltip:AddLine("Includes bank gear", 0.76, 0.8, 0.86, false) end
             end
-        else tooltip:AddLine("Guide pick", 0.76, 0.8, 0.86, false) end
+        elseif not guideRank then tooltip:AddLine("Guide pick", 0.76, 0.8, 0.86, false) end
         if expanded then
             for _, match in ipairs(row.matches) do
-                local _, summary = lineForTooltipMatch(match)
-                tooltip:AddLine((match.leveling and "Guide: " or "BiS: ") .. summary, 0.76, 0.8, 0.86, false)
+                if not guideRank or match.leveling then
+                    local _, summary = lineForTooltipMatch(match)
+                    tooltip:AddLine((match.leveling and "Guide: " or "BiS: ") .. summary, 0.76, 0.8, 0.86, false)
+                end
             end
         end
     end
@@ -732,7 +751,19 @@ prepareItemTooltip = function(self, tooltip, itemId, itemLink, owner, info, sett
             and self:GetLevelingTooltipMatches(itemId, selection.class, selection.spec, selectedLevel, selectedSpecFirst, specFilters, priorityContext, itemLink)
             or self:GetTooltipMatches(itemId, selection.class, selection.spec, selectedSpecFirst, specFilters, priorityContext)
     end
-    if #rawMatches == 0 and not statBlock and not mark then return end
+    local guidePreview
+    if self.ForeverGearRating and (not statBlock or #statBlock.rows == 0) then
+        local context = comparisonContext or live or (not addonTooltip(tooltip) and self:GetTooltipPlayerContext()) or selection
+        local class, spec = context.class, context.spec
+        local classFilters = type(specFilters) == "table" and specFilters[class]
+        local phase = context.phase or effectivePhaseKey
+        if phase ~= LEVELING_PHASE_KEY and class and spec
+            and (type(specFilters) ~= "table" or type(classFilters) == "table" and classFilters[spec] == true) then
+            local evidence = self.ForeverGearRating:GetPublishedSituations(class, spec, phase, itemId, itemLink)
+            if evidence and evidence.recommendation then guidePreview = {class = class, spec = spec, evidence = evidence} end
+        end
+    end
+    if #rawMatches == 0 and not statBlock and not guidePreview and not mark then return end
     if #rawMatches > 0 then
         groupedMatches = levelingMode
             and self:GetGroupedLevelingTooltipMatches(itemId, selection.class, selection.spec, selectedLevel, selectedSpecFirst, specFilters, priorityContext, showExpanded, itemLink)
@@ -743,6 +774,7 @@ prepareItemTooltip = function(self, tooltip, itemId, itemLink, owner, info, sett
     return {
         offer = offer, statBlock = statBlock, mark = mark, live = live, selection = selection,
         itemId = itemId, itemLink = itemLink, phase = effectivePhaseKey,
+        guidePreview = guidePreview,
         matches = matches, rawCount = #rawMatches, maxRows = maxRows, expanded = not not showExpanded,
     }
 end
@@ -804,7 +836,7 @@ tooltipPresentation = function(self, prepared, settings)
 
     local rawDiffersFromGrouped = prepared.rawCount ~= #matches
     local hasHiddenRows = #matches > maxRows
-    if not showExpanded and settings.showAllOnAlt and (statBlock or rawDiffersFromGrouped or hasHiddenRows) then
+    if not showExpanded and settings.showAllOnAlt and (statBlock or prepared.guidePreview or rawDiffersFromGrouped or hasHiddenRows) then
         tooltip:AddLine("Alt for details", 0.62, 0.66, 0.72)
     end
     return lines, tooltip:Signature(), explanations
@@ -1001,7 +1033,7 @@ function BigBiSList:AddTooltipInfo(tooltip, tooltipData)
     end
     local row = owner and (owner.detailData or owner.gearData)
     -- Addon rows use their own exact swap instead of rebuilding a bag-style comparison.
-    if self.ForeverGearRating and row and (row.stat_rank or row.targetVerdict or row.usesGearRating or row.stat_swap
+    if self.ForeverGearRating and row and (row.published_pick or row.stat_rank or row.targetVerdict or row.usesGearRating or row.stat_swap
         or row.preparedGearView or row.planner_swap) then return end
     local start = debugprofilestop and debugprofilestop()
     local database = self:EnsureDatabase() or (not self.isForever and BigBiSListDB)

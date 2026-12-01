@@ -6516,7 +6516,7 @@ function BigBiSList:GetStatRankComparisonRows(className, specName, phase, level,
         end
     end
     local guide = service:GetGuideContext(className, specName, phase, scoring.level, scoring.race, scoring.faction)
-    local candidateScope, shortlist, slotName
+    local candidateScope, shortlist, orderedShortlist, slotName
     local equippedTarget = scoring.equipmentFacts[physical]
     if options then
         scoring, guide = service:ForPurpose(scoring, options.purpose), service:ForPurpose(guide, options.purpose)
@@ -6524,16 +6524,24 @@ function BigBiSList:GetStatRankComparisonRows(className, specName, phase, level,
         if not scoring then return {contexts = contexts, baselineExpired = true} end
         candidateScope, slotName = options.ownership, options.candidateSlot
         shortlist = {}
-        local ranked = {}
+        orderedShortlist = {}
+        local focused = options.recommendation
         for _, group in ipairs(self:GetPhaseRows(className, specName, phase, options.filters)) do
             if group.slot == slotName then
                 for _, row in ipairs(group.items) do
-                    local key = row.stat_identity or row.variant_id or tostring(row.item_id)
-                    ranked[#ranked+1], shortlist[key] = key, row
+                    local claim = row.published_pick
+                    if not claim or slotListContains(claim.positions, definition.inventorySlotId) then
+                        local key = row.stat_identity or row.variant_id or tostring(row.item_id)
+                        if not shortlist[key] then
+                            orderedShortlist[#orderedShortlist+1], shortlist[key] = key, row
+                        elseif focused and claim and claim.source == focused.source and claim.id == focused.id then
+                            shortlist[key] = row
+                        end
+                    end
                 end
             end
         end
-        if candidateScope == "recommended" then candidateScope = ranked end
+        if candidateScope == "recommended" then candidateScope = orderedShortlist end
     end
     local pool = service:GetGuideComparisonPool(scoring, guide, physical, definition.slots, candidateScope, slotName)
     local rows = { contexts = contexts, statsPending = scoring.pending, slot = pool.slot, swapBasis = "reference" }
@@ -6570,6 +6578,7 @@ function BigBiSList:GetStatRankComparisonRows(className, specName, phase, level,
         faction = self:GetPlayerFactionName(),
     }
     local checkpoint = service:GetWorkCheckpoint()
+    local compared = {}
     for _, entry in ipairs(service:GetComparisonCandidates(pool)) do
         if checkpoint then checkpoint() end
         local facts = entry.item
@@ -6608,8 +6617,15 @@ function BigBiSList:GetStatRankComparisonRows(className, specName, phase, level,
             is_reference = pool.reference and entry == pool.reference or false,
         }
         if options then
+            data.slotKey = physical
             data.slotRank = ranked and ranked.slotRank
             data.guide_bis = ranked and ranked.guide_bis
+            data.published_pick = ranked and ranked.published_pick
+            if not data.published_pick and not leveling then
+                local evidence = service:GetPublishedSituations(className, specName, phase, facts.id, link, nil, nil,
+                    pool.slot, definition.inventorySlotId)
+                data.published_pick = evidence and evidence.recommendation
+            end
             data.stat_rank = service:GetPackedGuideEntry(guide, pool.slot, facts.key) or data.stat_rank
             data.purposeLabel = options.purposeLabel
             data.baselineEligible = not ownership or ownership.state ~= "equipped" or equippedTarget == ownership
@@ -6635,7 +6651,18 @@ function BigBiSList:GetStatRankComparisonRows(className, specName, phase, level,
             data.stat_swap = service:GetGuideSwap(scoring, facts, physical, pool.slot, link)
             if data.stat_swap and data.stat_swap.basis == "active" then rows.swapBasis = "active" end
         end
-        if allowed then rows[#rows + 1] = data end
+        if allowed then rows[#rows + 1], compared[facts.key] = data, true end
+    end
+    if candidateScope == orderedShortlist and orderedShortlist then
+        for _, key in ipairs(orderedShortlist) do
+            local row = shortlist[key]
+            if row.published_pick and not compared[key] then
+                local unscored = {}
+                for field, value in pairs(row) do unscored[field] = value end
+                unscored.slotKey = physical
+                rows[#rows + 1] = unscored
+            end
+        end
     end
     return rows
 end
