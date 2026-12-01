@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 import io
 import json
+import os
 from pathlib import Path
 from struct import Struct
 from tempfile import TemporaryDirectory
@@ -95,6 +96,21 @@ class RefreshTests(unittest.TestCase):
         self.assertTrue(again["audit_reused"])
         run.assert_called_once()
         read.assert_called_once()
+
+    def test_input_identity_survives_relocation_and_rejects_same_size_content_changes(self):
+        first = self.directory / "original"
+        second = self.directory / "restored"
+        first.mkdir()
+        second.mkdir()
+        left = first / "response"
+        right = second / "response"
+        left.write_bytes(b"one\r\n")
+        right.write_bytes(left.read_bytes())
+        os.utime(right, ns=(1000000000, 1000000000))
+        self.assertEqual(refresh.input_digests(first, [left]), refresh.input_digests(second, [right]))
+        right.write_bytes(b"two\r\n")
+        os.utime(right, ns=(1000000000, 1000000000))
+        self.assertNotEqual(refresh.input_digests(first, [left]), refresh.input_digests(second, [right]))
 
     def test_comparison_separates_equipment_changes_from_undisclosed_fields(self):
         older, newer = "1.60.1.70938", "1.60.1.70959"

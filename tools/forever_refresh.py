@@ -5,10 +5,12 @@ from collections import defaultdict
 import csv
 from datetime import timedelta
 from hashlib import sha256
+from importlib.metadata import version
 import io
 import json
 from pathlib import Path
 import re
+import sys
 from time import monotonic
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
@@ -1036,18 +1038,28 @@ def review_groups(rows: list[dict]) -> list[dict]:
     return sorted(groups.values(), key=lambda row: (-row["largest_affected_count"], row["item_ids"]))
 
 
-def file_stamp(paths) -> list:
-    result = []
-    for path in sorted(set(paths)):
-        stamp = path.stat()
-        result.append((str(path), stamp.st_size, stamp.st_mtime_ns))
-    return result
+def file_digest(path: Path) -> str:
+    digest = sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def input_digests(root: Path, paths) -> list[tuple[str, str]]:
+    return sorted((path.relative_to(root).as_posix(), file_digest(path)) for path in set(paths))
+
+
+def replay_runtime() -> tuple:
+    return (sys.implementation.name, sys.version_info[:3], version("beautifulsoup4"))
 
 
 def compact_intake(directory: Path) -> dict:
     """Keep repeat intake from parsing the full audits and historical retries."""
     names = ("leveling_candidate_audit", "leveling_rules", "leveling_audit", "retry_ledger")
-    key = forever.digest(file_stamp(FOREVER_CANONICAL_DIR / f"{name}.json" for name in names))
+    paths = [FOREVER_CANONICAL_DIR / f"{name}.json" for name in names]
+    paths.extend(Path(__file__).with_name(name) for name in ("forever_refresh.py", "forever_prerelease.py"))
+    key = forever.digest([replay_runtime(), input_digests(ROOT, paths)])
     path = directory / "intake.json"
     if path.is_file():
         previous = load_json(path)
@@ -1075,12 +1087,13 @@ def replay_fingerprint(directory: Path, comparison_build: str | None) -> str:
     paths += list(sources.PROVIDER_RAW_DIR.rglob("*.json"))
     for cache in (FOREVER_RAW_DIR, sources.PROVIDER_RAW_DIR):
         paths += list(cache.rglob("*.html"))
-    paths += list((directory / "snapshots").rglob("*.json"))
-    paths += [path for path in (directory / "state.json",) if path.is_file()]
-    # Include parser and audit changes. This receipt is a local replay shortcut;
-    # production validation still verifies the full evidence content.
     paths += list((ROOT / "tools").glob("*.py"))
-    return forever.digest([comparison_build, file_stamp(paths)])
+    staged = list((directory / "snapshots").rglob("*.json"))
+    staged += list((directory / "responses").glob("[0-9a-f]" * 64))
+    staged += [path for path in (directory / "state.json",) if path.is_file()]
+    return forever.digest([
+        replay_runtime(), comparison_build, input_digests(ROOT, paths), input_digests(directory, staged),
+    ])
 
 
 def refresh_availability(*, online: bool, directory: Path = REFRESH_DIR, comparison_build: str | None = None,
@@ -1103,13 +1116,16 @@ def refresh_availability(*, online: bool, directory: Path = REFRESH_DIR, compari
             return forever.digest([base, equipment_only, equipment_revision]) if equipment_only or equipment_revision else base
 
         key = fingerprint()
-        if not online and receipt_path.is_file() and report_path.is_file() and load_json(receipt_path).get("key") == key:
+        receipt = load_json(receipt_path) if not online and receipt_path.is_file() else {}
+        if (receipt.get("key") == key and report_path.is_file()
+                and receipt.get("report_sha256") == file_digest(report_path)):
             report = {**load_json(report_path), "mode": "cached", "http_attempts": 0, "http_results": [],
                       "new_snapshot_count": 0, "changed_this_run": [], "audit_reused": True,
                       "stage_seconds": {"bulk": 0, "exact": 0, "diagnostic": 0}}
             if report.get("equipment"):
                 report["equipment"]["changed_this_run"] = []
             write_json(report_path, report)
+            write_json(receipt_path, {"key": key, "report_sha256": file_digest(report_path)})
             return report
         intake = compact_intake(directory)
         rules_build = intake["build"]
@@ -1129,7 +1145,7 @@ def refresh_availability(*, online: bool, directory: Path = REFRESH_DIR, compari
         write_json(report_path, report)
         if online:
             write_json(directory / "online-report.json", report)
-        write_json(receipt_path, {"key": fingerprint()})
+        write_json(receipt_path, {"key": fingerprint(), "report_sha256": file_digest(report_path)})
         return report
 
 
