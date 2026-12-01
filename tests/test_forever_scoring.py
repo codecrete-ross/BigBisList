@@ -593,7 +593,7 @@ assert(publicGrade.grade == 4 and publicGrade.rank == "Estimated · Strong at Le
             compile_model(self.model, updated)
         # A source-only draft must still reopen the exact affected approvals.
         with (patch("tools.forever_scoring.supported_builds", return_value=[]),
-              patch("tools.forever_scoring.supported_profile_builds", return_value={})):
+              patch("tools.forever_scoring.supported_profile_builds", return_value=self.runtime["supported_profiles"])):
             _, bindings = compile_model(self.model, updated)
         changed = {key for key in self.bindings if self.bindings[key] != bindings[key]}
         self.assertEqual(changed, {"Paladin/Retribution/leveling", "Paladin/Retribution/pre_raid"})

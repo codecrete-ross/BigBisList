@@ -581,6 +581,7 @@ def compile_model(model: dict, snapshot: dict, documents: dict | None = None) ->
     leveling = document("leveling_scoring_profiles")
     advice_review = document("stat_advice_review")
     published_review = published_build_review()
+    supported_runtime = supported_builds(snapshot=snapshot)
     supported_scopes = supported_profile_builds(snapshot, model)
     reviewed_build = int(published_review["client_build"].rsplit(".", 1)[1])
     if (published_review["version"] != "forever-published-build-scoring-1"
@@ -790,7 +791,7 @@ def compile_model(model: dict, snapshot: dict, documents: dict | None = None) ->
                           "unresolved": settings["unresolved"], "uncertainty": uncertainty, "ability": ability,
                           "weapon_speed_proc": speed_proc}
     return {"version": VERSION, "build": int(model["client_build"].rsplit(".", 1)[-1]),
-            "supported_builds": supported_builds(snapshot=snapshot),
+            "supported_builds": supported_runtime,
             "supported_profiles": supported_scopes, "profiles": profiles,
             "traits": traits, "items": items, "enchants": enchants, "triggers": snapshot["ability_triggers"],
             **({"item_sets": item_sets} if item_sets else {}), **({"set_names": set_names} if set_names else {})}, bindings

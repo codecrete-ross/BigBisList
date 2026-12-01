@@ -4007,7 +4007,7 @@ local function ownedWeightReversal(context, group, instance, quantity, delta, mo
             local proposed = ownedProposal(alternate, group, baseline, instance, quantity)
             if proposed then
                 local alternative = proposed.score - baseline.baseline.score
-                if delta * alternative <= 0 then return alternative end
+                if delta * alternative < -0.000001 then return alternative end
             end
         end
     end

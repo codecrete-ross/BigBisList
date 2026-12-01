@@ -1654,7 +1654,9 @@ level = 60
 addon:RefreshTooltipPlayerContext()
 showNative(tip, "item:900013")
 if not addon:GetAccountDB().profile.tooltips.compact then H.settle() end
-includes(tip, "Protection\n  Damage stats unavailable\nOutside Pre-Raid rankings")
+    includes(tip, "Protection\n  Damage upgrade")
+    includes(tip, "+2 points")
+    includes(tip, "Outside Pre-Raid rankings")
 excludes(tip, "Est.")
 oneSection(tip)
 ''')
