@@ -201,6 +201,9 @@ def prepare_evidence_patch(worktree: Path, state: Path, cache: Path, report: dic
     command(worktree, sys.executable, "-B", "-m", "tools.scrape_wowhead", "import", "--flavor", "forever", log=log)
     reviewed_effects = effect_review(worktree)
     regenerate(worktree, log)
+    winners = winner_gate(worktree, state, log, name="candidate-item-winners.json")
+    if winners and not winners["ok"]:
+        return {"status": "blocked", "reason": "Forever item winner verification failed", "candidate_winners": winners}
     command(worktree, sys.executable, "-B", "-m", "tools.scrape_wowhead", "coverage", "--flavor", "forever",
             "--family", "item_corpus", "--summary", "--strict", log=log)
     if not equipment_only:
@@ -225,7 +228,8 @@ def prepare_evidence_patch(worktree: Path, state: Path, cache: Path, report: dic
             subprocess.run(["git", "diff", "--cached", "--binary", "HEAD"], cwd=worktree, env=env, stdout=output, check=True)
         candidate.replace(patch)
     return ({"equipment_patch": patch.name, "equipment_snapshots": count} if equipment_only
-            else {"verified_patch": patch.name, "verified_snapshots": count}) | {"spell_effect_review": reviewed_effects}
+            else {"verified_patch": patch.name, "verified_snapshots": count}) | {
+                "spell_effect_review": reviewed_effects, **({"candidate_winners": winners} if winners else {})}
 
 
 def prepare_patch(worktree: Path, state: Path, report: dict, baseline: str, previous: str, today: str, log: Path) -> dict:
@@ -240,7 +244,11 @@ def prepare_patch(worktree: Path, state: Path, report: dict, baseline: str, prev
         return {"status": "blocked", "reason": "Item effects need review", "spell_effect_review": reviewed_effects}
     regenerate(worktree, log)
     if not release.git(worktree, "diff", "--name-only", "HEAD", "--", *sorted(release.PAYLOADS)).strip():
-        return {"status": "unchanged", "reason": "Generated player data is unchanged"}
+        winners = winner_gate(worktree, state, log, name="candidate-item-winners.json")
+        if winners and not winners["ok"]:
+            return {"status": "blocked", "reason": "Forever item winner verification failed", "candidate_winners": winners}
+        return {"status": "unchanged", "reason": "Generated player data is unchanged",
+                **({"candidate_winners": winners} if winners else {})}
 
     version = release.patch_version(previous)
     config = worktree / "Config.lua"
@@ -260,15 +268,19 @@ def prepare_patch(worktree: Path, state: Path, report: dict, baseline: str, prev
     commit = release.commit_id(worktree, "HEAD")
     release.verify_patch(worktree, base, commit, previous, version)
     receipt = validate_candidate(worktree, commit, baseline)
+    winners = winner_gate(worktree, state, log, name="candidate-item-winners.json", exact=True)
+    if winners and not winners["ok"]:
+        return {"status": "blocked", "reason": "Forever item winner verification failed", "candidate_winners": winners}
     run_gate(worktree, version, baseline, log)
     tree = git_text(worktree, "rev-parse", f"{commit}^{{tree}}")
-    return {**receipt, "status": "ready", "base": base, "tree": tree}
+    return {**receipt, "status": "ready", "base": base, "tree": tree,
+            **({"candidate_winners": winners} if winners else {})}
 
 
 def guide_intake(worktree: Path, state: Path, log: Path, *, online: bool, today: str, icy_proof: Path | None) -> dict:
     from tools.forever_guide_sources import REVIEW, SNAPSHOT, fetch_guides
     from tools.forever_published_bis import source_errors
-    from tools.forever_published_gear import normalize_sources
+    from tools.forever_published_gear import normalize_sources, verify_scoring_sources
 
     cache = state / "cache" / "endgame-guides"
     receipts = fetch_guides(cache, online=online, root=worktree)
@@ -285,6 +297,8 @@ def guide_intake(worktree: Path, state: Path, log: Path, *, online: bool, today:
                             "revision": page.get("revision"), "previous": original and original.get("revision")})
     if not errors:
         errors.extend(source_errors(candidate, review, worktree))
+    stat_sources = verify_scoring_sources(worktree, cache / "stat-priorities", online=online)
+    errors.extend(f"{row['profile']}: {row['error']}" for row in stat_sources if row.get("error"))
     json_file(state / "guide-candidate.json", candidate)
     coverage_error = None
     try:
@@ -297,11 +311,41 @@ def guide_intake(worktree: Path, state: Path, log: Path, *, online: bool, today:
         "checked_at": receipts["checked_at"], "online": online,
         "requests": {publisher: len(rows) for publisher, rows in receipts["publishers"].items()},
         "parsed": len(candidate["sources"]), "changed": changed, "errors": errors,
+        "stat_sources": stat_sources,
         "coverage_error": coverage_error, "icy_qualification": str(icy_proof) if icy_proof else None,
         "gaps": [{key: page[key] for key in ("profile", "publisher", "gap")} for page in candidate["sources"] if page.get("gap")],
     }
     json_file(state / "guide-intake.json", report)
     return report
+
+
+def winner_gate(worktree: Path, state: Path, log: Path, *, name: str = "item-winners.json", exact: bool = False) -> dict:
+    if not (worktree / "tools/forever_item_winners.py").is_file():
+        if (worktree / "data/canonical/forever/published_build_scoring.json").is_file():
+            return {"ok": False, "errors": ["The candidate is missing the exact-item winner gate."]}
+        # The weekly driver can also check a historical commit predating Plan 18.
+        return {}
+    report = state / name
+    report.unlink(missing_ok=True)
+    status = {"ok": True, "report": name}
+    try:
+        command(worktree, sys.executable, "-B", "-m", "tools.forever_item_winners", "--report", str(report),
+                *(["--require-commit", "--self-test"] if exact else []), log=log)
+    except subprocess.CalledProcessError:
+        status["ok"] = False
+    if not report.is_file():
+        return {**status, "ok": False, "errors": ["The winner replay did not produce its receipt. See prepare.log."]}
+    try:
+        receipt = load_json(report)
+    except (OSError, ValueError) as exc:
+        return {**status, "ok": False, "errors": [f"The winner receipt cannot be read: {exc}"]}
+    errors = list(receipt.get("errors", []))
+    if exact and receipt.get("ok") and (receipt.get("source_commit") != release.commit_id(worktree, "HEAD")
+            or not receipt.get("exact_commit") or not receipt.get("mutation", {}).get("caught")):
+        errors.append("The winner receipt lacks the exact candidate commit or the deliberate mutation result.")
+    return {**status, "ok": status["ok"] and receipt.get("ok", False) and not errors,
+            "source_commit": receipt.get("source_commit"), "comparisons": len(receipt.get("comparisons", [])),
+            "scopes": len(receipt.get("scopes", {})), "errors": errors[:12]}
 
 
 def prepare(root: Path, state: Path, baseline: str, today: str, *, online: bool, comparison: str | None,
@@ -314,27 +358,34 @@ def prepare(root: Path, state: Path, baseline: str, today: str, *, online: bool,
     cache = state / "cache"
     if not (worktree / FOREVER_MANIFEST).is_file():
         return {"base": base, "status": "blocked", "reason": "The selected commit lacks the reviewed Forever dataset"}
+    winners = {} if comparison else winner_gate(worktree, state, log, exact=True)
+    seed = {"base": base, **({"item_winners": winners} if winners else {})}
+    if winners and not winners["ok"]:
+        return {**seed, "status": "blocked", "reason": "Forever item winner verification failed"}
     guide_report = {}
     if (worktree / "tools/forever_published_bis.py").is_file() and not comparison:
         try:
             guide_report = guide_intake(worktree, state, log, online=online, today=today, icy_proof=icy_proof)
         except (ValueError, OSError, subprocess.CalledProcessError) as exc:
-            return {"base": base, "status": "blocked", "reason": "Published BiS verification failed", "detail": str(exc)[:420]}
+            return {**seed, "status": "blocked", "reason": "Published BiS verification failed", "detail": str(exc)[:420]}
         if guide_report["coverage_error"]:
-            return {"base": base, "status": "blocked", "reason": "Published BiS verification failed", "guide_intake": guide_report}
+            return {**seed, "status": "blocked", "reason": "Published BiS verification failed", "guide_intake": guide_report}
         if guide_report["errors"] or guide_report["changed"]:
-            return {"base": base, "status": "blocked", "reason": "Publisher intake requires review", "guide_intake": guide_report}
+            return {**seed, "status": "blocked", "reason": "Publisher intake requires review", "guide_intake": guide_report}
     report_dir = cache / "compare" / comparison if comparison else cache
     args = ["refresh-availability", "--flavor", "forever", "--state-dir", str(cache)]
     if online:
         args.append("--online")
     if comparison:
         args.extend(("--compare-build", comparison))
-    command(worktree, sys.executable, "-B", "-m", "tools.scrape_wowhead", *args, log=log)
-    report = load_json(report_dir / "report.json")
-    summary = {"base": base, "build": report["build"], "attempts": report["http_attempts"],
-               "new_snapshots": report["new_snapshot_count"], "uncovered": report["uncovered_combinations"],
-               "stage_seconds": report.get("stage_seconds", {}), "state_path": str(report_dir)}
+    try:
+        command(worktree, sys.executable, "-B", "-m", "tools.scrape_wowhead", *args, log=log)
+        report = load_json(report_dir / "report.json")
+        summary = {**seed, "build": report["build"], "attempts": report["http_attempts"],
+                   "new_snapshots": report["new_snapshot_count"], "uncovered": report["uncovered_combinations"],
+                   "stage_seconds": report.get("stage_seconds", {}), "state_path": str(report_dir)}
+    except (KeyError, OSError, ValueError, subprocess.CalledProcessError) as exc:
+        return {**seed, "status": "blocked", "reason": "Forever availability refresh failed", "detail": str(exc)[:420]}
     if guide_report:
         summary["guide_intake"] = guide_report
     if comparison:
@@ -358,6 +409,8 @@ def prepare(root: Path, state: Path, baseline: str, today: str, *, online: bool,
                 output = command(worktree, sys.executable, "-B", "-m", "tools.forever_weekly", "apply",
                                  "--equipment-only", "--write-patch", str(state), "--state-dir", str(report_dir))
                 equipment_patch = json.loads(output)
+                if equipment_patch.get("status") == "blocked":
+                    return {**summary, **equipment_patch}
             except (ValueError, subprocess.CalledProcessError) as exc:
                 equipment_patch = {"equipment_error": str(exc)[:420]}
         return {**summary, "status": "blocked", "reason": "Evidence, approvals, or coverage need review",
@@ -632,6 +685,11 @@ def main(argv: list[str] | None = None) -> int:
         elif args.action == "submit":
             json_file(state / "submitted.json", result)
         print(json.dumps(result, indent=2, sort_keys=True))
+        if args.action == "prepare" and result.get("reason") in {
+            "Forever item winner verification failed", "Publisher intake requires review", "Published BiS verification failed",
+            "Forever availability refresh failed", "The reviewed Forever spell export could not be verified",
+        }:
+            return 1
         return 0
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
         print(f"Forever weekly release: {exc}", file=sys.stderr)

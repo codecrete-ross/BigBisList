@@ -1,5 +1,5 @@
 local BigBiSList = _G.BigBiSList
-local Scoring = {adviceModelRevision = 1}
+local Scoring = {adviceModelRevision = 2}
 BigBiSList.ForeverScoring = Scoring
 
 local VERSION = "forever-character-scoring-2"
@@ -170,12 +170,13 @@ local function addAgility(stats, scenario, level, amount, evidence)
     local catPower = conversion.cat_level and level >= conversion.cat_level and conversion.cat_attack_power or 0
     local crit = amount * conversion.crit[level] / 10000
     stats.crit_percent = (stats.crit_percent or 0) + crit * share
-    stats.attack_power = (stats.attack_power or 0) + amount * (conversion.attack_power + catPower)
+    local meleeStat = conversion.separate_melee_ap and "melee_attack_power" or "attack_power"
+    stats[meleeStat] = (stats[meleeStat] or 0) + amount * (conversion.attack_power + catPower)
     stats.ranged_attack_power = (stats.ranged_attack_power or 0) + amount * conversion.ranged_attack_power
     stats.armor = (stats.armor or 0) + amount * conversion.armor
     if evidence then
         recordDerived(evidence, "agility", "physical_crit_percent", crit, "crit_percent", share)
-        recordDerived(evidence, "agility", "attack_power", amount * (conversion.attack_power + catPower))
+        recordDerived(evidence, "agility", meleeStat, amount * (conversion.attack_power + catPower))
         recordDerived(evidence, "agility", "ranged_attack_power", amount * conversion.ranged_attack_power)
         recordDerived(evidence, "agility", "armor", amount * conversion.armor)
     end
@@ -318,6 +319,9 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
     if convertsAgility then
         if coefficients == weights then coefficients = copy(weights) end
         coefficients.agility = 0
+        if scenario.agility_conversion.separate_melee_ap then
+            coefficients.melee_attack_power = (weights.attack_power or 0) - (weights.ranged_attack_power or 0)
+        end
         if stats.agility then addAgility(stats, scenario, level, stats.agility * agilityScale, derived) end
     end
     local function value(points)
@@ -907,7 +911,7 @@ function Scoring:GetExactStats(itemId, stats, link)
     return total, uncertain
 end
 
-local function readRanks(model, profile, level)
+local function readRanks(model, profile, level, entries)
     if level < 10 then return {} end
     if not C_ClassTalents or not C_ClassTalents.GetActiveConfigID or not C_Traits
         or not C_Traits.GetConfigInfo or not C_Traits.GetNodeInfo or not C_Traits.GetDefinitionInfo then return nil end
@@ -916,7 +920,7 @@ local function readRanks(model, profile, level)
     local config = C_Traits.GetConfigInfo(configId)
     if not readable(config) or type(config) ~= "table" or type(config.treeIDs) ~= "table" then return nil end
     local ranks = {}
-    for _, entry in ipairs(profile.entries) do
+    for _, entry in ipairs(entries or profile.entries) do
         local trait = byId(model.traits, entry)
         if not contains(config.treeIDs, trait.tree_id) then return nil end
         local node = C_Traits.GetNodeInfo(configId, trait.node_id)
@@ -936,6 +940,19 @@ local function readRanks(model, profile, level)
         ranks[entry] = rank
     end
     return ranks
+end
+
+local function readPublishedBuild(model, profile, scenario, level)
+    if not scenario.published_build_selectors then return end
+    local ok, ranks = pcall(readRanks, model, profile, level, scenario.published_build_selectors)
+    if not ok or not ranks then return end
+    for _, build in ipairs(scenario.published_builds) do
+        local matches = true
+        for entry, rank in pairs(build.selector_ranks) do
+            if byId(ranks, tonumber(entry)) ~= rank then matches = false; break end
+        end
+        if matches then return build.id end
+    end
 end
 
 local function swapItem(model, mode, id, link, facts)
@@ -998,6 +1015,7 @@ local function acquireContext(model, profile, scenario, mode, level, raceId)
         end
     end
     return { gear = gear, ranks = ranks, weights = weights, scenario = scenarioForScore, race = raceId, level = level,
+        publishedBuild = readPublishedBuild(model, profile, scenario, level),
         items = model.items[mode], profile = profile, slots = {}, model = model }
 end
 
@@ -1017,6 +1035,10 @@ function Scoring:GetPlayerTalentSignature()
     local class = BigBiSList:DetectPlayerClass()
     local spec = class and BigBiSList:DetectPlayerSpec(class)
     local level = BigBiSList:GetDetectedPlayerLevel()
+    if level and level == BigBiSList.maxLevelingLevel and UnitLevel then
+        local ok, actual = pcall(UnitLevel, "player")
+        if ok and readable(actual) and actual == level + 1 then level = actual end
+    end
     local model = BigBiSListData and BigBiSListData.character_scoring
     local _, build
     if GetBuildInfo then _, build = GetBuildInfo() end
@@ -1029,6 +1051,10 @@ function Scoring:GetPlayerTalentSignature()
             local values = {}
             for _, id in ipairs(profile.entries) do values[#values + 1] = ranks[id] or 0 end
             key = key .. "/" .. table.concat(values, ",")
+            local scenario = profile.scenarios[level >= 60 and "pre_raid" or "leveling"]
+            if scenario and scenario.published_build_selectors then
+                key = key .. "/" .. (readPublishedBuild(model, profile, scenario, level) or "unknown")
+            end
         end
     end
     return key

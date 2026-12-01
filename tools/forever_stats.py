@@ -72,6 +72,11 @@ def weight_review() -> dict:
 
 
 @lru_cache(maxsize=1)
+def published_build_review() -> dict:
+    return dataset_json("forever", "published_build_scoring")
+
+
+@lru_cache(maxsize=1)
 def attribute_review() -> dict:
     return dataset_json("forever", "attribute_conversions")
 
@@ -82,12 +87,13 @@ def agility_conversion(name: str) -> dict:
     facts = review["classes"][class_name]
     sheet = review["character_sheet"]
     cat = name == "Druid/Feral dps"
-    # Hunter's melee and ranged attack power use separate coefficients.
-    # Beast Mastery and Marksmanship model ranged output.
+    # Generic AP includes ranged output. Agility's additional melee AP needs
+    # the part of that coefficient left after removing the ranged value.
     melee = facts["attack_power_per_agility"] if class_name != "Hunter" or spec == "Survival" else 0
     ranged = facts["ranged_attack_power_per_agility"] if class_name == "Hunter" else 0
     return {"crit": facts["crit_per_agility"], "attack_power": melee, "ranged_attack_power": ranged,
             "armor": sheet["armor_per_agility"],
+            **({"separate_melee_ap": True} if name == "Hunter/Survival" else {}),
             **({"cat_attack_power": sheet["cat_attack_power_per_agility"], "cat_level": 20} if cat else {})}
 
 
@@ -99,8 +105,10 @@ def profile_scenario(name: str, mode: str) -> dict:
     if review["role"] in {"melee", "ranged"}:
         scenario["agility_conversion"] = agility_conversion(name)
     if mode == "pre_raid":
-        scenario["reference_ranks"] = review["reference_ranks"]
-        scenario["reference_bonuses"] = review.get("reference_bonuses", {})
+        published = published_build_review()["profiles"].get(name)
+        reference = published if published and published["mode"] == mode else review
+        scenario["reference_ranks"] = reference["reference_ranks"]
+        scenario["reference_bonuses"] = reference.get("reference_bonuses", {})
         # A published marginal hit coefficient already includes the reference
         # talents. Normalize the curve's initial slope at those passive ranks.
         # Fury's off-hand hit talent can already be beyond the specials cap.

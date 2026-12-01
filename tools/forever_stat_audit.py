@@ -6,7 +6,7 @@ import json
 from math import isclose
 import subprocess
 
-from tools.forever_stats import attribute_review, weight_review
+from tools.forever_stats import attribute_review, published_build_review, weight_review
 from tools.project import FOREVER_CANONICAL_DIR, ROOT, dataset_json, load_json, lua_value
 
 ATTACK_TERMS = ("strength", "attack_power", "ranged_attack_power", "crit_percent", "hit_percent")
@@ -116,9 +116,14 @@ def point_expectations(weights: dict, shares: dict, class_facts: dict, level: in
         ranged = class_facts["ranged_attack_power_per_agility"] if class_name == "Hunter" else 0
         bonus = {"physical_crit_percent": class_facts["crit_per_agility"][level - 1] / 10_000,
                  "attack_power": attack, "ranged_attack_power": ranged, "armor": armor_per_agility}
+        power = weights.get("attack_power", 0)
+        if name == "Hunter/Survival":
+            bonus["melee_attack_power"] = bonus.pop("attack_power")
+            power -= weights.get("ranged_attack_power", 0)
         result.update(equivalent=bonus,
                       agility=typed["physical"] * bonus["physical_crit_percent"]
-                      + sum(weights.get(stat, 0) * bonus[stat] for stat in ("attack_power", "ranged_attack_power", "armor")))
+                      + power * attack + weights.get("ranged_attack_power", 0) * ranged
+                      + weights.get("armor", 0) * armor_per_agility)
     return result
 
 
@@ -407,6 +412,9 @@ def stat_arithmetic_issues(model: dict, runtime: dict, lua: str | None, *, packa
                 required = (raid["role_weights"][primary["role"]] | raid_profile.get("weights", {})
                             | settings.get("weights", {}) | settings.get("scenario_overrides", {}).get(mode, {}).get("weights", {})
                             | primary["weights"])
+                authored = published_build_review()["profiles"].get(name)
+                if authored and authored["mode"] == mode:
+                    required.update(authored["builds"][0]["points"])
                 if name == "Druid/Feral tank":
                     required["parry_percent"] = 0
             if any(base.get(stat) != value for stat, value in required.items() if stat not in {"proc_dps", "proc_hps"}):

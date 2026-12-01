@@ -7507,7 +7507,7 @@ function UI:GetWithinReach(rows, target, purpose)
                     end
                     if nextQuest and nextQuest.step.quest_id == questId and nextQuest.state == "In progress" then
                         local swap = rating:GetOwnedOpportunity(context, facts, row.item_link, true)
-                        if swap and swap.delta and swap.delta > 0 and not swap.conditional then
+                        if rating:ReliableGain(swap) then
                             local group = groups[nextQuest.turnIn == true and 2 or 3]
                             local action = {row = row, quest = nextQuest, swap = swap, choiceReward = source.reward_type == "choice"}
                             if action.choiceReward then

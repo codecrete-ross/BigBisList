@@ -12,7 +12,7 @@ from tools.forever_item_effects import (FLAT_PASSIVE_STATS, attach_rules, effect
 from tools.project import FOREVER_CANONICAL_DIR, SLOT_NAMES, dataset_json, load_json
 from tools.recommend_leveling import materialized_items, merged_stats, normalized_slot, profile_weights, separate_weapon_dps
 from tools.sources import summarize_sources
-from tools.forever_stats import normalized_stats, weight_review
+from tools.forever_stats import normalized_stats, published_build_review, weight_review
 from tools.forever_compatibility import supported_builds, target_class_restrictions, target_item_updates
 
 
@@ -483,6 +483,9 @@ def reference_profiles(rules: dict, *, leveling: dict | None = None, model: dict
         raid_weights = {**raid["role_weights"][profile["role"]], **profile.get("weights", {}), **common,
                         **scenarios.get("pre_raid", {}).get("weights", {})}
         raid_weights.update(calibration[key]["weights"])
+        published = published_build_review()["profiles"].get(key)
+        if published and published["mode"] == "pre_raid":
+            raid_weights.update(published["builds"][0]["points"])
         if key == "Druid/Feral tank":
             raid_weights["parry_percent"] = 0
         for mode, bands in (("leveling", weights), ("pre_raid", [(60, 60, raid_weights)])):

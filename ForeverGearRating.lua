@@ -1408,6 +1408,34 @@ local attackGroups = {
     ranged_hit_percent = "hit", spell_hit_percent = "hit",
 }
 
+local function reviewedSchoolTradeoff(result, changes, weights, scenario)
+    local bounds = scenario.school_bounds
+    local trace = result.comparisonTrace
+    local assumptions = addon:GetEncounterAssumptions()
+    if not bounds or trace.hasEffects or result.estimatedEffects or assumptions.targets == "multiple" or assumptions.duration then return end
+    local function changesSet(gear, other)
+        for slot, item in pairs(gear) do
+            if item ~= other[slot] and (item.facts.set_id or item.facts.effect_set) then return true end
+        end
+    end
+    if changesSet(trace.before, trace.after) or changesSet(trace.after, trace.before) then return end
+    local low, high, school = 0, 0, false
+    for stat, amount in pairs(changes) do
+        if math.abs(amount) > 0.000001 then
+            local range = bounds[stat]
+            if range then school = true
+            elseif stat == "intellect" then range = {0, 0.6}
+            elseif stat == "spell_damage" or stat == "spell_power" then range = {1, 1}
+            elseif (weights[stat] or 0) ~= 0 or attackGroups[stat] then return end
+            if range then
+                low = low + amount * range[amount > 0 and 1 or 2]
+                high = high + amount * range[amount > 0 and 2 or 1]
+            end
+        end
+    end
+    return school and (result.delta > 0 and low > 0 or result.delta < 0 and high < 0)
+end
+
 local function unboundedStatTradeoff(result, changes, weights, scenario)
     if result.conditional or not finite(result.delta) then return end
     local trace = result.comparisonTrace
@@ -1508,14 +1536,15 @@ local function qualifyAttackStats(result)
     end
     if not result.attackUncertainty and calibratedAgility and agilityChange ~= 0 then
         local meleePower = agility.attack_power + (agility.cat_level and level >= agility.cat_level and agility.cat_attack_power or 0)
+        local meleeWeight = (weights.attack_power or 0) - (agility.separate_melee_ap and (weights.ranged_attack_power or 0) or 0)
         local converted = agilityCrit * (shares.physical or 0) * critWeight
-            + meleePower * (weights.attack_power or 0) + agility.ranged_attack_power * (weights.ranged_attack_power or 0)
+            + meleePower * meleeWeight + agility.ranged_attack_power * (weights.ranged_attack_power or 0)
             + agility.armor * (weights.armor or 0)
         if couldReverse(agilityChange * (calibratedAgility - converted)) then
             result.attackUncertainty = "Agility weighting varies"
         end
     end
-    if spellDamageSensitivity and finite(result.delta)
+    if spellDamageSensitivity and trace.reference ~= "owned" and finite(result.delta)
         and ((changes.spell_damage or 0) ~= 0 or (changes.spell_power or 0) ~= 0 or (changes.intellect or 0) ~= 0) then
         local before, after = comparisonLoadouts(trace)
         local active = trace.active or trace.context.activeBuild
@@ -1534,7 +1563,8 @@ local function qualifyAttackStats(result)
             result.attackUncertainty = reason
         end
     end
-    if not result.attackUncertainty and unbounded and unboundedStatTradeoff(result, changes, weights, scenario) then
+    if not result.attackUncertainty and unbounded and unboundedStatTradeoff(result, changes, weights, scenario)
+        and not reviewedSchoolTradeoff(result, changes, weights, scenario) then
         result.attackUncertainty = trace.context.leveling and "Leveling stat weights uncertain" or "Pre-Raid stat weights uncertain"
     end
     if result.attackUncertainty then result.conditional = true end
@@ -2024,7 +2054,7 @@ function rating:QueueSwapExplanation(swap, priority, isCurrent, onReady, effects
 end
 
 function rating:WithCharacterBuild(context, live)
-    if context.activeBuild or context.purpose then return context, context.missingBuild end
+    if context.activeBuild or context.purpose or context.publishedBuild then return context, context.missingBuild end
     local scorer = addon.ForeverScoring
     if not (scorer and scorer.ReferenceItem and (context.leveling or context.phase == "PR")) then return context end
     local active, missing = scorer:GetContext(context.class, context.spec, context.leveling and "leveling" or "pre_raid",
@@ -2042,8 +2072,76 @@ function rating:WithCharacterBuild(context, live)
         derived.activeBuild.weights, derived.activeBuild.scenario = derived.weights, derived.referenceScenario
     end
     derived.ownedLoadouts, derived.lastTooltip, derived.ownedBuild, derived.purposeContexts = {}, nil, nil, nil
+    derived.publishedBuildContexts, derived.sensitivityContexts = nil, nil
     context.ownedBuild = derived
     return derived
+end
+
+local function scoringProjection(context, weights, reference, isolated, key, active)
+    local derived = copy(context)
+    derived.weights, derived.referenceScenario, derived.isolatedScenario = weights, reference, isolated
+    derived.key = context.key and (context.key .. "\031" .. key)
+    derived.loadoutMemo, derived.unblockedBaselines, derived.referenceScores = nil, nil, nil
+    derived.packedGuide, derived.coreGuide, derived.guideChoices = nil, nil, nil
+    derived.phaseGuideIndex, derived.phaseGuideCandidates, derived.shortlist = nil, nil, nil
+    derived.gearScore, derived.advisoryResults = nil, nil
+    derived.ownedLoadouts, derived.opportunities, derived.pools = {}, {}, {}
+    derived.heldComparisons, derived.liveLevelingSwaps, derived.tooltipLookahead = nil, nil, nil
+    derived.wornReference, derived.ownedBuild = nil, nil
+    derived.purposeContexts, derived.lastTooltip, derived.savedOpportunities, derived.savedComparisonScope = nil, nil, nil, nil
+    derived.publishedBuildContexts, derived.sensitivityContexts = nil, nil
+    derived.activeBuild = nil
+    if active then
+        derived.activeBuild = { gear = active.gear, ranks = active.ranks, weights = weights, scenario = reference,
+            race = active.race, level = active.level, items = active.items, profile = active.profile, slots = {},
+            model = active.model, raceName = active.raceName, faction = active.faction, mode = active.mode,
+            publishedBuild = active.publishedBuild }
+    end
+    return derived
+end
+
+local function buildWeights(weights, additions)
+    local merged = copy(weights)
+    for stat, value in pairs(additions) do merged[stat] = value end
+    return merged
+end
+
+function rating:GetPublishedBuildContext(context, id)
+    local scenario = context.referenceScenario
+    if not scenario.published_builds then return end
+    local cached = context.publishedBuildContexts
+    if not cached then cached = {}; context.publishedBuildContexts = cached end
+    if cached[id] then return cached[id] end
+    for _, build in ipairs(scenario.published_builds) do
+        if build.id == id then
+            local reference, isolated = copy(scenario), copy(context.isolatedScenario)
+            reference.published_builds, isolated.published_builds = nil, nil
+            reference.weight_alternatives, isolated.weight_alternatives = nil, nil
+            reference.crit_sensitivity, isolated.crit_sensitivity = nil, nil
+            reference.school_bounds, isolated.school_bounds = build.school_bounds, build.school_bounds
+            local purposes = {}
+            for _, purpose in ipairs(scenario.purpose_models or {}) do
+                if purpose.id == scenario.published_build_purpose then
+                    purpose = copy(purpose)
+                    purpose.crit_sensitivity = nil
+                    local bands = {}
+                    for index, band in ipairs(purpose.weights) do
+                        bands[index] = {band[1], band[2], buildWeights(band[3], build.points)}
+                    end
+                    purpose.weights = bands
+                end
+                purposes[#purposes + 1] = purpose
+            end
+            reference.purpose_models, isolated.purpose_models = purposes, purposes
+            local active = context.activeBuild
+            local derived = scoringProjection(context.guaranteedBase or context, buildWeights(context.weights, build.points),
+                reference, isolated, build.id, active and active.publishedBuild == id and active)
+            derived.publishedBuild = id
+            if context.guaranteedRewards then derived = self:WithGuaranteedRewards(derived, context.guaranteedRewards) end
+            cached[id] = derived
+            return derived
+        end
+    end
 end
 
 -- Compute marginal points only when a player opens the explanation. Keeping
@@ -3189,6 +3287,48 @@ local function evaluatePurposes(contexts, evaluate)
     return result
 end
 
+local function buildOutcome(result)
+    local decision = result and result.status == "best_owned" and (result.equipSwap or result.equippedComparison) or result
+    local relation = decision and decision.status
+    if decision and finite(decision.delta) and relation ~= "best_owned" then
+        relation = decision.delta > 0.000001 and "upgrade" or decision.delta < -0.000001 and "downgrade" or "tie"
+    end
+    if relation == "equipped" then relation = "best_owned" end
+    return (relation ~= "empty" and relation or "unavailable"), decision
+end
+
+function rating:ComparePublishedBuilds(context, compare)
+    local builds = context.referenceScenario.published_builds
+    if not builds or context.purpose and context.purpose.id ~= context.referenceScenario.published_build_purpose then
+        return compare(context)
+    end
+    local active = context.activeBuild and context.activeBuild.publishedBuild
+    local outcomes, primary, estimated, activeResult, split, anyGain = {}, nil, nil, nil, false, false
+    for _, build in ipairs(builds) do
+        local swap = compare(self:GetPublishedBuildContext(context, build.id))
+        local relation, decision = buildOutcome(swap)
+        local conditional = decision and not not decision.conditional or false
+        local first = outcomes[1]
+        split = split or first and relation ~= first.relation or false
+        anyGain = anyGain or relation == "upgrade"
+        outcomes[#outcomes + 1] = {id = build.id, label = build.label, condition = build.condition, relation = relation,
+            conditional = conditional, result = decision, swap = swap}
+        if not primary then primary = swap end
+        if conditional and not estimated then estimated = swap end
+        if build.id == active then activeResult = swap end
+    end
+    if not primary then return end
+    local result = copy(activeResult or (not split and estimated) or primary)
+    result.namedBuildsCompared = true
+    if split then
+        result.buildOutcomes, result.activeGuideBuild = outcomes, activeResult and active
+        result.buildCue, result.buildUnknownSplit = anyGain or not activeResult, not activeResult
+    elseif not activeResult and estimated then
+        result.conditional = true
+    end
+    return result
+end
+
 
 local function singleWornSwap(context, group, item, link, wornSlot, scope)
     local gear = context.equipmentFacts
@@ -3309,9 +3449,8 @@ local function singleWornSwap(context, group, item, link, wornSlot, scope)
     return best
 end
 
-local function wornSwap(context, group, item, link, wornSlot, scope)
-    local build, missing = rating:WithCharacterBuild(context, scope.live)
-    local contexts = rating:GetPurposeContexts(build)
+local function wornPurposeSwap(context, group, item, link, wornSlot, scope)
+    local contexts = rating:GetPurposeContexts(context)
     if #contexts == 0 then return singleWornSwap(context, group, item, link, wornSlot, scope) end
     local function evaluate(purposeContext)
         local swap = singleWornSwap(purposeContext, group, item, link, wornSlot, scope)
@@ -3331,7 +3470,14 @@ local function wornSwap(context, group, item, link, wornSlot, scope)
         if result then result.purpose = context.purpose end
         return result
     end
-    local result = evaluatePurposes(contexts, evaluate)
+    return evaluatePurposes(contexts, evaluate)
+end
+
+local function wornSwap(context, group, item, link, wornSlot, scope)
+    local build, missing = rating:WithCharacterBuild(context, scope.live)
+    local result = rating:ComparePublishedBuilds(build, function(variant)
+        return wornPurposeSwap(variant, group, item, link, wornSlot, scope)
+    end)
     applyMissingBuild(result, missing)
     return result
 end
@@ -3578,12 +3724,13 @@ local function bestLoadout(firstChoices, secondChoices, value)
             local total = first.score + second.score
             if not value and best and total < best.score then break end
             if compatiblePair(first, second) then
-                local conditional, protected
-                if value then total, conditional, protected = value(first, second) end
+                local conditional, protected, gear
+                if value then total, conditional, protected, gear = value(first, second) end
                 local preference = (first.preference or 0) + (second.preference or 0)
-                local proposal = {first, second, score = total, conditional = conditional, preference = preference, protected = protected}
-                if betterLoadout(proposal, best) then
-                    best = proposal
+                if total then
+                    local proposal = {first, second, score = total, conditional = conditional, preference = preference,
+                        protected = protected, gear = gear}
+                    if betterLoadout(proposal, best) then best = proposal end
                 end
                 if not value then break end
             end
@@ -3592,8 +3739,54 @@ local function bestLoadout(firstChoices, secondChoices, value)
     return best
 end
 
-local function buildOwnedLoadout(context, group, revision, checkpoint)
+local function gearSet(facts, sets)
+    return facts.set_key or facts.effect_set and facts.effect_set.key or facts.set_id
+        or sets[facts.id] or sets[tostring(facts.id)]
+end
+
+-- Set bonuses and shared unique limits can make the best choice depend on
+-- other slots. Fit the connected groups together under each build's weights.
+local function ownedPartners(context, group, offered)
+    local catalog = BigBiSListData.character_scoring
+    local sets = catalog and catalog.item_sets or {}
+    local byGroup, byConstraint = {}, {}
+    local function connect(grouped, key)
+        byGroup[grouped.key] = byGroup[grouped.key] or {}
+        byConstraint[key] = byConstraint[key] or {}
+        byGroup[grouped.key][key], byConstraint[key][grouped.key] = true, grouped
+    end
+    local function register(facts)
+        local set = gearSet(facts, sets)
+        if not facts.slot or not (set or facts.unique_group_id or facts.unique_group) then return end
+        local grouped = groupFor(facts)
+        if #grouped.definitions == 0 then return end
+        if set then connect(grouped, "set/" .. set) end
+        if facts.unique_group_id then connect(grouped, "limit/id/" .. facts.unique_group_id) end
+        if facts.unique_group then connect(grouped, "limit/name/" .. string.lower(facts.unique_group)) end
+    end
+    for _, item in ipairs(context.ownedCopies) do register(item.facts) end
+    if offered then register(offered) end
+    local linked, seen = {group}, {[group.key]=true}
+    local index = 1
+    while linked[index] do
+        for key in pairs(byGroup[linked[index].key] or {}) do
+            for name, partner in pairs(byConstraint[key]) do
+                if not seen[name] then
+                    seen[name] = true
+                    linked[#linked + 1] = partner
+                end
+            end
+        end
+        index = index + 1
+    end
+    table.remove(linked, 1)
+    table.sort(linked, function(a, b) return a.key < b.key end)
+    return linked
+end
+
+local function buildOwnedLoadout(context, group, revision, checkpoint, offered, peer)
     local outside = copy(context.equipmentFacts)
+    local partners = context.publishedBuild and not peer and ownedPartners(context, group, offered) or {}
     local options = {}
     local unresolved = context.owned.equippedOnly and "loading" or context.owned.bagsIncomplete and "unavailable" or nil
     local blocker = unresolved and { name = "bag contents" }
@@ -3607,6 +3800,9 @@ local function buildOwnedLoadout(context, group, revision, checkpoint)
         if status == "loading" or not unresolved then unresolved = status or "unavailable" end
     end
     for _, definition in ipairs(group.definitions) do outside[definition.key] = nil end
+    for _, partner in ipairs(partners) do
+        for _, definition in ipairs(partner.definitions) do outside[definition.key] = nil end
+    end
     for index, definition in ipairs(group.definitions) do
         local choices = {}
         for order, instance in ipairs(context.ownedCopies) do
@@ -3653,7 +3849,65 @@ local function buildOwnedLoadout(context, group, revision, checkpoint)
     options[2] = options[2] or EMPTY_CHOICES
     local scenario, scorer = context.referenceScenario, addon.ForeverScoring
     local value
-    if scorer and scorer.ReferenceItem
+    if #partners > 0 then
+        local partial = copy(context)
+        partial.equipmentFacts = outside
+        local layouts = {}
+        for index, partner in ipairs(partners) do
+            local pool = buildOwnedLoadout(partial, partner, revision, checkpoint, nil, true)
+            layouts[index] = {group=partner, options=pool.options}
+            if pool.unresolved then
+                markUnresolved(pool.unresolved, nil, pool.blocker, pool.blocker and pool.blocker.stat)
+                for id in pairs(pool.pending) do pending[id] = true end
+            end
+        end
+        value = function(first, second)
+            local yield = rating:GetWorkCheckpoint()
+            local gear = copy(outside)
+            gear[group.definitions[1].key] = first.instance
+            if group.definitions[2] then gear[group.definitions[2].key] = second.instance end
+            local best
+            local function search(index, preference)
+                if yield then yield() end
+                local layout = layouts[index]
+                if not layout then
+                    local total, uncertainty = rating:ReferenceLoadout(context, gear)
+                    local conditional
+                    for _, definition in ipairs(group.definitions) do conditional = conditional or uncertainty[definition.inventorySlotId] end
+                    for _, partner in ipairs(partners) do
+                        for _, definition in ipairs(partner.definitions) do
+                            conditional = conditional or uncertainty[definition.inventorySlotId]
+                        end
+                    end
+                    local proposal = {score=total, conditional=conditional, preference=preference,
+                        protected=rating:DefenseReference(context, gear)}
+                    if betterLoadout(proposal, best) then
+                        proposal.gear, best = copy(gear), proposal
+                    end
+                    return
+                end
+                local firstPos, secondPos = unpack(layout.group.definitions)
+                local function legal(option, def)
+                    return not option.instance or swapCapacity(option.instance.facts, def.key, option.slot, gear) > 0
+                end
+                for _, left in ipairs(layout.options[1]) do
+                    if legal(left, firstPos) then
+                        gear[firstPos.key] = left.instance
+                        for _, right in ipairs(layout.options[2]) do
+                            if compatiblePair(left, right) and (not secondPos or legal(right, secondPos)) then
+                                if secondPos then gear[secondPos.key] = right.instance end
+                                search(index + 1, preference + (left.preference or 0) + (right.preference or 0))
+                                if secondPos then gear[secondPos.key] = nil end
+                            end
+                        end
+                        gear[firstPos.key] = nil
+                    end
+                end
+            end
+            search(1, 0)
+            if best then return best.score, best.conditional, best.protected, best.gear end
+        end
+    elseif not peer and scorer and scorer.ReferenceItem
         and (context.activeBuild or scenario.sets or scenario.caps or scenario.conversions or scenario.effect_expectations
             or scenario.effect_benchmark) then
         local gear = copy(outside)
@@ -3665,7 +3919,7 @@ local function buildOwnedLoadout(context, group, revision, checkpoint)
             for _, definition in ipairs(group.definitions) do
                 conditional = conditional or uncertain[definition.inventorySlotId]
             end
-            return total, conditional, rating:DefenseReference(context, gear)
+            return total, conditional, (rating:DefenseReference(context, gear))
         end
     end
     local state = { outside = outside, options = options, unresolved = unresolved, value = value, revision = revision,
@@ -3737,11 +3991,34 @@ local function ownedProposal(context, group, state, instance, quantity, layouts)
     return best, chosen, chosenIndex
 end
 
+local function ownedWeightReversal(context, group, instance, quantity, delta, models)
+    if not models or delta == 0 then return end
+    local cache = context.sensitivityContexts
+    if not cache then cache = {}; context.sensitivityContexts = cache end
+    for index, points in ipairs(models) do
+        local alternate = cache[points]
+        if not alternate then
+            alternate = scoringProjection(context, buildWeights(context.weights, points),
+                context.referenceScenario, context.isolatedScenario, "sensitivity-" .. index, context.activeBuild)
+            cache[points] = alternate
+        end
+        local baseline = ownedLoadout(alternate, group)
+        if baseline.baseline and not baseline.unresolved then
+            local proposed = ownedProposal(alternate, group, baseline, instance, quantity)
+            if proposed then
+                local alternative = proposed.score - baseline.baseline.score
+                if delta * alternative <= 0 then return alternative end
+            end
+        end
+    end
+end
+
 local function groupHas(choices, instance)
     return choices[1].instance == instance or choices[2].instance == instance
 end
 
 local function groupGear(group, state, choices)
+    if choices.gear then return copy(choices.gear) end
     local gear = copy(state.outside)
     for index, definition in ipairs(group.definitions) do gear[definition.key] = choices[index].instance end
     return gear
@@ -3759,7 +4036,15 @@ local function findOwnedCopy(context, candidate)
 end
 
 local function equipSwap(context, group, state, worn, proposal, index)
-    local previous, proposed = groupGear(group, state, worn), groupGear(group, state, proposal)
+    local previous = context.equipmentFacts
+    local proposed = copy(previous)
+    for position, definition in ipairs(group.definitions) do
+        proposed[definition.key] = proposal[position].instance
+    end
+    for position, definition in ipairs(group.definitions) do
+        local choice = proposal[position]
+        if choice.instance and not legalSwap(context, choice.instance.facts, definition.key, choice.slot, proposed) then return end
+    end
     local oldValue, oldUncertain = rating:ReferenceLoadout(context, previous)
     local newValue, newUncertain = rating:ReferenceLoadout(context, proposed)
     if oldValue == nil or newValue == nil or newValue <= oldValue then return nil end
@@ -3843,6 +4128,13 @@ local function singlePurposeSwap(context, group, candidate, quantity, held, badg
     end
     local state = ownedLoadout(context, group)
     local instance = held or candidate
+    local facts = candidate.facts
+    local sets = BigBiSListData.character_scoring and BigBiSListData.character_scoring.item_sets or {}
+    if context.publishedBuild and not held and (gearSet(facts, sets) or facts.unique_group_id or facts.unique_group) then
+        -- A new piece can connect this slot to a group of owned alternatives.
+        state = buildOwnedLoadout(context, group, addon.ForeverScoring.revision,
+            rating:GetWorkCheckpoint(), candidate.facts)
+    end
     local situations = #group.definitions == 2 and rating:GetPublishedSituations(context.class,
         context.spec, context.phase, candidate.facts.id, candidate.item_link)
     local alternatives = situations and #situations.rows > 0 and {} or nil
@@ -3853,7 +4145,7 @@ local function singlePurposeSwap(context, group, candidate, quantity, held, badg
     if not previousGear then previousGear = groupGear(group, state, baseline); state.baselineGear = previousGear end
     local retained = copy(previousGear)
     local other = best[3 - chosenIndex].instance
-    local gear = copy(state.outside)
+    local gear = groupGear(group, state, best)
     local result = { definition = group.definitions[chosenIndex], slot = chosen.slot, gear = gear, replacements = {},
         delta = chosen.hasPoints and (best.score - baseline.score) or nil, basis = context.activeBuild and "active" or "reference",
         conditional = best.conditional or baseline.conditional, ownership = held and held.state or nil }
@@ -3874,14 +4166,31 @@ local function singlePurposeSwap(context, group, candidate, quantity, held, badg
             result.replacements[#result.replacements + 1] = referenceItem(previous, definition.label)
         end
     end
+    if best.gear then
+        for _, definition in ipairs(addon.equipmentSlots) do
+            local before, after = previousGear[definition.key], gear[definition.key]
+            if before and before ~= after and not contains(group.definitions, definition) then
+                retained[definition.key] = nil
+                result.bank = result.bank or before.state == "bank" or after and after.state == "bank"
+                result.replacements[#result.replacements + 1] = referenceItem(before, definition.label)
+            end
+        end
+    end
     if result.delta and result.delta > 0 and not state.unresolved then setRoleChange(context, result, previousGear, retained, gear) end
     if finite(result.delta) and not state.unresolved then
         traceComparison(context, result, previousGear, gear, candidate.facts, "owned")
         result.comparisonTrace.definitions = group.definitions
-        if context.referenceScenario.weight_alternatives and result.delta ~= 0 then
-            state.alternativeBaselines = state.alternativeBaselines or {}
-            result.weightReversal = weightReversal(result.comparisonTrace, result.delta, state.alternativeBaselines)
+        if context.referenceScenario.weight_alternatives then
+            result.weightReversal = ownedWeightReversal(context, group, instance, quantity, result.delta,
+                context.referenceScenario.weight_alternatives)
             result.conditional = result.conditional or result.weightReversal ~= nil
+        end
+        local spellAlternative = ownedWeightReversal(context, group, instance, quantity, result.delta,
+            context.referenceScenario.spell_damage_sensitivity)
+        if spellAlternative then
+            result.attackUncertainty = "Spell damage value varies with rotation"
+            result.alternativeGain = spellAlternative > 0 or nil
+            result.conditional = true
         end
         qualifyProcSwap(result)
         qualifyShieldBlock(result)
@@ -3958,7 +4267,8 @@ function rating:GetPurposeContexts(context)
             derived.ownedLoadouts, derived.opportunities, derived.pools = {}, {}, {}
             derived.heldComparisons, derived.liveLevelingSwaps, derived.tooltipLookahead = nil, nil, nil
             derived.wornReference = nil
-            derived.purposeContexts, derived.lastTooltip, derived.savedOpportunities = nil, nil, nil
+            derived.purposeContexts, derived.lastTooltip, derived.savedOpportunities, derived.savedComparisonScope = nil, nil, nil, nil
+            derived.publishedBuildContexts, derived.sensitivityContexts = nil, nil
             derived.referenceScenario = purposeScenario(context.referenceScenario, purpose)
             derived.referenceScenario.weight_alternatives, derived.referenceScenario.purpose_models = nil, nil
             derived.isolatedScenario = purposeScenario(context.isolatedScenario, purpose)
@@ -4020,7 +4330,7 @@ function rating:ForPurpose(context, requested, live)
     end
 end
 
-local function ownedSwap(context, group, candidate, quantity, held, badgeOnly)
+local function ownedPurposeSwap(context, group, candidate, quantity, held, badgeOnly)
     local contexts = rating:GetPurposeContexts(context)
     if #contexts == 0 or context.purpose then
         local result = singlePurposeSwap(context, group, candidate, quantity, held, badgeOnly)
@@ -4035,6 +4345,12 @@ local function ownedSwap(context, group, candidate, quantity, held, badgeOnly)
             if instance then names[#names + 1] = referenceItem(instance, definition.label) end
         end
         return swap, names
+    end)
+end
+
+local function ownedSwap(context, group, candidate, quantity, held, badgeOnly)
+    return rating:ComparePublishedBuilds(context, function(variant)
+        return ownedPurposeSwap(variant, group, candidate, quantity, held, badgeOnly)
     end)
 end
 
@@ -4081,6 +4397,17 @@ end
 function rating:PurposeAdvice(result)
     result = result and (result.forecast or result)
     if result and result.threatAdvice then return "Threat-only upgrade", true end
+    if result and result.buildOutcomes then
+        local lines, favorable = {}, false
+        for _, build in ipairs(result.buildOutcomes) do
+            local wording = build.relation == "upgrade" and (build.conditional and "possible upgrade" or "upgrade")
+                or build.relation == "downgrade" and (build.conditional and "possible downgrade" or "downgrade")
+                or build.relation == "best_owned" and "best owned" or build.relation == "tie" and "similar" or "unavailable"
+            lines[#lines + 1] = build.label .. " " .. wording
+            favorable = favorable or build.relation == "upgrade" and (not result.activeGuideBuild or result.activeGuideBuild == build.id)
+        end
+        return table.concat(lines, " · "), favorable, lines
+    end
     if not result or not result.purposes then return end
     if #result.purposes == 1 and result.purposes[1].id == "damage" then return end
     local lines, favorable = {}, false
@@ -4116,7 +4443,7 @@ function rating:RankPurposeRewards(assessments)
         local result = assessment.result
         used = used or result.purposes and #result.purposes > 1
         assessment.bestChoice, assessment.tiedChoice, assessment.bestPurposes = nil, nil, nil
-        if not result.buildUnavailable and not result.blocker and not result.defenseWarning then
+        if not result.buildUnknownSplit and not result.buildUnavailable and not result.blocker and not result.defenseWarning then
             for _, evaluation in ipairs(result.purposes or {}) do
                 local gain = self:ReliableGain(evaluation.result)
                 if gain then
@@ -4157,7 +4484,7 @@ local function previewTooltipItem(context, candidate, quantity, held, scope)
     local item = candidate.facts
     local placement, rankScope, preview = lookaheadPlacement(context.guaranteedBase or context, item)
     local result = { placement = placement, rankScope = rankScope, preview = true }
-    if preview and (placement.status ~= "out_of_scope" or held or scope.quest) then
+    if preview then
         if context.guaranteedRewards then preview = rating:WithGuaranteedRewards(preview, context.guaranteedRewards) end
         local comparison = ownedSwap(preview, groupFor(item), candidate, quantity, held, scope.badgeOnly)
         result.forecast = comparison or { status = "blocked" }
@@ -4169,7 +4496,7 @@ end
 
 local function assessTooltipItem(context, candidate, useWorn, wornSlot, extraCopy, scope)
     local item = candidate.facts
-    if not item.level then return { placement = { status = candidate.status or "unavailable" } } end
+    if not (item and item.level) then return { placement = { status = candidate.status or "unavailable" } } end
     local held = scope.ownedCopy or (not useWorn and not extraCopy and findOwnedCopy(context, candidate))
     local quantity = extraCopy and scope.quantity
     if item.level > context.level then
@@ -4178,7 +4505,6 @@ local function assessTooltipItem(context, candidate, useWorn, wornSlot, extraCop
     end
     local inGuide = inScope(context, item)
     local outside = not inGuide and { status = "out_of_scope", phase = context.phase }
-    if outside and not held and not scope.quest then return { placement = outside } end
     local group = groupFor(item)
     local slot = firstUsableSlot(context, group, item)
     if not slot then
@@ -4321,7 +4647,9 @@ function rating:GetPublishedSituations(class, spec, phase, itemId, link, result)
     end
     local identity = self:NormalizeLink(itemId, link) or tostring(itemId)
     local claims = byItem[itemId] or byItem.families
-    if #claims == 0 then return end
+    local comparison = result and (result.forecast or result)
+    local buildOutcomes = comparison and comparison.buildOutcomes
+    if #claims == 0 and not buildOutcomes then return end
     local signature = addon:GetEncounterSignature()
     self.publishedDecisions = self.publishedDecisions or setmetatable({}, {__mode = "k"})
     local cached = result and self.publishedDecisions[result]
@@ -4330,6 +4658,18 @@ function rating:GetPublishedSituations(class, spec, phase, itemId, link, result)
     local assumptions = addon:GetEncounterAssumptions()
     local faction = addon:GetPlayerFactionName()
     local seen = {}
+    if buildOutcomes then
+        local definition = published.situations.build
+        local active = comparison.activeGuideBuild
+        local reason = "The better item depends on your build."
+        for _, outcome in ipairs(buildOutcomes) do
+            if outcome.id == active then reason = "Active build: " .. outcome.label; break end
+        end
+        local row = {id = "build", label = definition.label, icon = definition.icon, publisher = "Wowhead",
+            reason = reason, reviewed = true, index = 1}
+        decision.rows[1], seen.build = row, row
+        if comparison.buildCue then decision.cue = "build" end
+    end
     local function matchesIdentity(claim)
         if claim.identity == identity then return true end
         local suffix = claim.identity:match("/family/(.+)$")
@@ -4388,7 +4728,8 @@ function rating:GetPublishedSituations(class, spec, phase, itemId, link, result)
             for _, id in ipairs(claim.situations or {}) do
                 local definition, advice = published.situations[id], reviewed[id]
                 local prior = seen[id]
-                if not prior or advice and not prior.reviewed then
+                if (id ~= "build" or not (comparison and comparison.namedBuildsCompared))
+                    and (not prior or advice and not prior.reviewed) then
                     local assumption = advice and advice.assumption or definition.assumption
                     local selected = assumption and assumptions[assumption]
                     local matches = not selected or selected == definition.value
@@ -4427,6 +4768,7 @@ function rating:WithGuaranteedRewards(context, rewards)
     local combined = copy(context)
     combined.tooltipLookahead, combined.opportunities, combined.ownedBuild = nil, nil, nil
     combined.purposeContexts, combined.loadoutMemo, combined.unblockedBaselines = nil, nil, nil
+    combined.publishedBuildContexts, combined.sensitivityContexts = nil, nil
     combined.guaranteedBase, combined.guaranteedRewards = context, rewards
     combined.ownedLoadouts, combined.lastTooltip, combined.pools = {}, nil, {}
     if not context.purpose and #(context.referenceScenario.purpose_models or {}) > 0 then
@@ -4475,7 +4817,8 @@ function rating:GetAdvisoryContexts(context, live, rewards, preRaid)
             -- Forecasts use the ranks the player has today. Do not invent future ranks.
             projected.activeBuild = {weights = projected.weights, scenario = projected.referenceScenario,
                 gear = active.gear, profile = active.profile, ranks = active.ranks, race = active.race,
-                level = projected.level, model = active.model, mode = projected.leveling and "leveling" or "pre_raid", slots = {}}
+                level = projected.level, model = active.model, mode = projected.leveling and "leveling" or "pre_raid", slots = {},
+                publishedBuild = active.level == projected.level and active.publishedBuild or nil}
         end
         return rewards and self:WithGuaranteedRewards(projected, rewards) or projected
     end
@@ -4530,8 +4873,13 @@ function rating:GetAdvisoryComparisons(context, candidate, scope)
                 if scope.wornGear then
                     projected = copy(projected)
                     projected.equipmentFacts = scope.wornGear
+                    projected.publishedBuildContexts, projected.wornReference = nil, nil
                 end
-                result = singleWornSwap(projected, group, item, candidate.item_link, scope.wornSlot, scope)
+                if projected.referenceScenario.published_builds then
+                    result = self:ComparePublishedBuilds(projected, function(variant)
+                        return wornPurposeSwap(variant, group, item, candidate.item_link, scope.wornSlot, scope)
+                    end)
+                else result = singleWornSwap(projected, group, item, candidate.item_link, scope.wornSlot, scope) end
             else
                 result = ownedSwap(projected, group, candidate, scope.extraCopy and scope.quantity, held)
             end
@@ -4578,7 +4926,7 @@ function rating:RoundedGain(delta)
 end
 
 function rating:ReliableGain(swap)
-    if swap and not swap.conditional and finite(swap.delta) and swap.delta > 0 then return swap.delta end
+    if swap and not swap.buildUnknownSplit and not swap.conditional and finite(swap.delta) and swap.delta > 0 then return swap.delta end
 end
 
 function rating:EstimateSwapPoints(delta)
@@ -4862,6 +5210,7 @@ function rating:GetGuideTargetVerdict(row, guide, player, owned, inspecting)
     if result.blocker then kind, detail = result.status == "loading" and "loading" or "unavailable", self:GuideItemDependency(result, row)
     elseif gain then kind = "upgrade"
     elseif status == "blocked" then kind = "hidden"
+    elseif result.buildCue then kind = "situational"
     elseif swap and swap.conditional and finite(swap.delta)
         and (swap.delta > 0 or swap.procReversal or swap.weightReversal or swap.blockReversal) then
         kind = "situational"
@@ -4893,6 +5242,11 @@ function rating:GetGuideOwnedNames(context, slot, live)
     if not context then return end
     local build, missing = self:WithCharacterBuild(context, live)
     if missing then return end
+    local authored = build.referenceScenario.published_builds
+    if authored then
+        local active = build.activeBuild and build.activeBuild.publishedBuild
+        build = self:GetPublishedBuildContext(build, active or authored[1].id)
+    end
     if not build.purpose then
         local purposes = self:GetPurposeContexts(build)
         if #purposes > 1 then
@@ -4921,6 +5275,11 @@ function rating:GetOwnedGearAction(context, physical, slots)
     local group = groupFor({slot = slot})
     local build, missing = self:WithCharacterBuild(context, true)
     if missing or #group.definitions == 0 then return end
+    if build.referenceScenario.published_builds then
+        local active = build.activeBuild and build.activeBuild.publishedBuild
+        if not active then return end
+        build = self:GetPublishedBuildContext(build, active)
+    end
     if not build.purpose then
         local purposes = self:GetPurposeContexts(build)
         if #purposes > 0 then

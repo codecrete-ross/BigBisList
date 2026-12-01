@@ -1,0 +1,52 @@
+{
+  "version": "forever-published-build-scoring-1",
+  "client_build": "1.60.1.71139",
+  "profiles": {
+    "Warlock/Demonology": {
+      "mode": "pre_raid",
+      "purpose": "damage",
+      "target": "One raid boss, stationary, 180 seconds, realistic raid buffs and consumables",
+      "gear_evidence": "https://www.wowhead.com/forever/guide/classes/warlock/demonology/bis-gear#how-the-items-are-rated",
+      "author": "Zephan",
+      "revision": "2026-11-30T01:56:30-06:00",
+      "article_digest": "630d3ec2d1eb6d46d116b3b7b54caae106298534082c2aa58b9eb18af9e0c842",
+      "priority_evidence": "https://www.wowhead.com/forever/guide/classes/warlock/demonology/stat-priority-pve-dps",
+      "priority_revision": "2026-11-03T00:12:55-06:00",
+      "priority_digest": "d087664772d54e6fff77a748c8a614c5d5aee6383c0aa707e5abedf2ab71d86f",
+      "talent_evidence": "https://www.wowhead.com/forever/guide/classes/warlock/demonology/talent-builds-pve-dps",
+      "trait_evidence": "Forever 71139 TraitTree, TraitNode, TraitNodeXTraitNodeEntry, TraitNodeEntry and TraitDefinition client tables",
+      "units": "Spell Power points per point of school damage or per percentage point of Hit, Crit and Haste",
+      "cap": "17% spell Hit including Suppression; the 10-point slope applies below cap only",
+      "reference_ranks": {"130655": 1},
+      "reference_bonuses": {"melee_hit_percent": 1.0, "ranged_hit_percent": 1.0, "spell_hit_percent": 1.0},
+      "selectors": {
+        "130619": {"node_id": 105889, "definition_id": 135420, "spell_id": 17793, "tree_id": 1116, "max_rank": 5, "name": "Improved Shadow Bolt"},
+        "130638": {"node_id": 105908, "definition_id": 135439, "spell_id": 18694, "tree_id": 1116, "max_rank": 3, "name": "Improved Imp"}
+      },
+      "builds": [
+        {
+          "id": "fire-imp",
+          "label": "Fire Imp",
+          "condition": "Uses Searing Pain and the Imp.",
+          "outfit": "Fire Realistic",
+          "talents": ["011", "0305003201220301351", "0050055003"],
+          "selector_ranks": {"130619": 0, "130638": 3},
+          "points": {"fire_damage": 0.75, "shadow_damage": 0.25, "crit_percent": 7, "hit_percent": 10, "haste_percent": 6},
+          "school_bounds": {"fire_damage": [0.7, 0.8], "shadow_damage": [0.2, 0.3]}
+        },
+        {
+          "id": "shadow-bolt",
+          "label": "Shadow Bolt",
+          "condition": "Uses Shadow Bolt and the Sayaad.",
+          "outfit": "Shadow Realistic",
+          "talents": ["011", "0005003231220301351", "0550005003"],
+          "selector_ranks": {"130619": 5, "130638": 0},
+          "points": {"fire_damage": 0.166667, "shadow_damage": 0.82, "crit_percent": 10, "hit_percent": 10, "haste_percent": 7},
+          "school_bounds": {"fire_damage": [0.12, 0.22], "shadow_damage": [0.75, 0.9]}
+        }
+      ],
+      "school_bounds_note": "Wide provisional bounds around the article's approximate spell-power exchange rates. The Shadow midpoint also reflects the separately configured 0.81–0.84 SixtySim Shadow range. Intellect's 0–0.6 range is for guarding the school verdict against mana and spell-crit benefits, anchored by the measured 0.20–0.49 range. Use the result only for school tradeoffs whose sign holds over the full interval.",
+      "crosscheck": "https://sixtysim.com/guides/warlock/demonology/stats/"
+    }
+  }
+}

@@ -220,12 +220,19 @@ $source = git rev-parse refs/heads/codex/wow-forever
 python -m tools.forever_weekly prepare --state-dir $state --date $pacificDate --source-commit $source --online
 ```
 
-Each run records Wowhead, Icy Veins, and Method guide responses and revisions
-and replays the packaged BiS List against the independent claim inventory.
-The replay checks both faction views, exact item links, paired equipment
-positions, source order, situation filters, and saved views. Missing pages,
-unreadable planners, new author language, and unexplained omissions block the
-run and leave the verified data in place.
+Each run records Wowhead, Icy Veins, and Method responses and revisions.
+Wowhead defines the packaged BiS List. The other sources remain in the
+cross-check report with their additional claims, grade differences, and author
+information. The visible replay verifies both factions, exact links, physical
+positions, source order, situation filters, and saved views.
+
+The pinned checkout also runs the independent exact-item winner replay,
+including when the client build and generated data are unchanged. The winner
+receipt records directions, visible advice, source conditions, and evidence
+gaps. Refreshed data is checked again before it can become a verified patch.
+Failed source intake, stale scoring inputs, missing required comparisons, and
+wrong winners fail the weekly job and preserve the last verified data.
+[Exact-item winner evidence](forever-item-winners.md)
 
 When Icy Veins direct HTTPS is unavailable, the same-date public browser
 capture can qualify an unchanged article. Use the Icy Veins URLs and

@@ -581,6 +581,10 @@ local function assessmentReady(result)
     if not result or unresolved(result) or unresolved(result.placement) or unresolved(result.forecast)
         or unresolved(result.equipSwap) or unresolved(result.equippedComparison)
         or result.pending and next(result.pending) then return false end
+    for _, build in ipairs(result.buildOutcomes or {}) do
+        local child = build.result
+        if not child or unresolved(child) or child.pending and next(child.pending) then return false end
+    end
     for _, purpose in ipairs(result.purposes or {}) do
         local child = purpose.result
         if not child or unresolved(child) or unresolved(child.equipSwap) or unresolved(child.equippedComparison)
@@ -594,7 +598,8 @@ local function upgradeStrength(result)
 end
 
 local function strongestGain(result, storage)
-    if not result or result.blocker or result.defenseWarning or (not storage and result.conditional) then return end
+    if not result or result.buildUnknownSplit or result.blocker or result.defenseWarning
+        or (not storage and result.conditional) then return end
     local best, strength
     local function consider(swap)
         if storage and swap.status ~= "best_owned" then return end
@@ -644,6 +649,10 @@ local function appendComparisonSignature(signature, assessment)
             end
         end
     end
+    for _, build in ipairs(comparison.buildOutcomes or {}) do
+        signature[#signature + 1] = table.concat({build.id, build.relation, tostring(build.conditional),
+            tostring(build.result and build.result.delta), tostring(comparison.activeGuideBuild)}, "/")
+    end
     for _, projection in ipairs(assessment.advisory or {}) do
         local projected = projection.result
         signature[#signature + 1] = table.concat({projection.id, tostring(projected.status), tostring(projected.delta),
@@ -685,6 +694,7 @@ local function awaitComparison(batch, comparison)
     end
     collect(comparison)
     collect(comparison.equipSwap or comparison.equippedComparison)
+    for _, build in ipairs(comparison.buildOutcomes or {}) do collect(build.result) end
     for _, purpose in ipairs(comparison.purposes or {}) do
         collect(purpose.result)
         if purpose.result then collect(purpose.result.equipSwap or purpose.result.equippedComparison) end
@@ -828,9 +838,11 @@ local function rewardEvidence(result)
     if not result then return true end
     if result.threatAdvice then return true, true end
     if unresolved(result) or result.blocker or unresolved(result.placement) then return false, true end
-    if result.conditional or result.buildUnavailable or result.defenseWarning then return false, true end
+    if result.buildUnknownSplit or result.conditional or result.buildUnavailable or result.defenseWarning then return false, true end
     local status = result.status or (result.placement and result.placement.status)
-    if status == "incompatible" or status == "blocked" or status == "level" or status == "out_of_scope" then return true end
+    if status == "incompatible" or status == "blocked" or status == "level" or status == "out_of_scope" and result.delta == nil then
+        return true
+    end
     if result.delta == nil and status ~= "best_owned" and status ~= "equipped" then return false, true end
     return true, (result.delta or 0) > 0
 end
@@ -872,7 +884,9 @@ local function rankRewards(batch, rewards, evaluation, rows, baselineReady, deci
         if math.abs(result.delta - contest.gain) <= 0.000001 then contest.winners[#contest.winners + 1] = assessment end
     end
     local function considerPurposes(assessment, result, projection, label)
-        if result.purposes and #result.purposes > 0 then
+        if result.buildUnknownSplit then
+            ready, plausible = false, true
+        elseif result.purposes and #result.purposes > 0 then
             for _, purpose in ipairs(result.purposes) do
                 local comparison = projection or (purpose.id == "short_fight" and purpose.id or nil)
                 consider(assessment, purpose.result, comparison, label or purpose.label, purpose.id)

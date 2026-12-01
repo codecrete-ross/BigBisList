@@ -386,15 +386,23 @@ local function pickPage(targets, records, items, state, level, fixedOnly, contex
             end
         end
     end
-    -- A strong threat/healing option must survive the combined-reference
-    -- shortlist. Do this offline; native hover never scans the item corpus.
-    for _, purpose in ipairs(rating:GetPurposeContexts(context)) do
+    -- Retain competitive options for each purpose and published build in
+    -- the same shortlist. Native hover never scans the item corpus.
+    local projections = {}
+    for _, purpose in ipairs(rating:GetPurposeContexts(context)) do projections[#projections + 1] = purpose end
+    local scenario = context.referenceScenario
+    if not context.purpose or context.purpose.id == scenario.published_build_purpose then
+        for _, build in ipairs(scenario.published_builds or {}) do
+            projections[#projections + 1] = rating:GetPublishedBuildContext(context, build.id)
+        end
+    end
+    for _, purpose in ipairs(projections) do
         local form = context.feralPolicy.form_level
         local cacheKey = table.concat({context.spec, context.phase, slot, context.raceId or 0,
             tostring(purpose.weights), purpose.isolatedScenario.isolated_swing_damage or 0,
             rating:ReferenceCritRates(purpose), form and level >= form and 1 or 0}, "/")
         local scores = purposeScoreCache[cacheKey]
-        if not scores and purpose.purpose ~= context.damage then
+        if not scores and (purpose.publishedBuild or purpose.purpose ~= context.damage) then
             scores = {}
             for ordinal, item in ipairs(items) do
                 local entry = rating:GetUnfilteredReferenceEntry(purpose, item, slot)

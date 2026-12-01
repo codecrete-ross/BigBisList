@@ -4744,7 +4744,7 @@
         "position": 11,
         "worn": "1156",
         "offer": "13098",
-        "expected": 24.103513
+        "expected": 25.369043
       }
     },
     "Mage/Arcane": {
@@ -15444,21 +15444,21 @@
             "level_60_boss": 63,
             "role": "caster"
           },
-          "effective_weights_sha256": "03c74ee3a29e2fc8f32d935027a0c6613cdd1b82b6bff3065bb4110eea4f0221",
+          "effective_weights_sha256": "afc2e403098bab5a6798b5cfd6b19a755d0a37869bc4901674b5d46d12426600",
           "attack_coefficients": {
             "reference": {
               "strength": 0,
               "attack_power": 0,
               "ranged_attack_power": 0,
-              "crit_percent": 7.2107,
-              "hit_percent": 13.212833
+              "crit_percent": 7,
+              "hit_percent": 10
             },
             "damage": {
               "strength": 0,
               "attack_power": 0,
               "ranged_attack_power": 0,
-              "crit_percent": 7.2107,
-              "hit_percent": 13.212833
+              "crit_percent": 7,
+              "hit_percent": 10
             }
           },
           "intellect_crit_purposes": [],
@@ -15472,7 +15472,7 @@
         "position": 1,
         "worn": "7720",
         "offer": "16698",
-        "expected": 12.849771
+        "expected": 13.209771
       }
     },
     "Warlock/Destruction": {

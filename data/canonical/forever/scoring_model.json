@@ -944,10 +944,10 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "25ca945567211e372973c3aae1fd3887f878fcee419b480ea67b3289daff554e",
+      "input_digest": "cbeb24f4af90358f2699e4181b56e40fad0f87e0fcb80d649919e73335c2b9e8",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
-      "reviewed_at": "2026-11-26",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations. Plan 18 verified one melee plus two ranged attack-power contributions per Agility.",
+      "reviewed_at": "2026-11-30",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -959,11 +959,11 @@
             "level": 9,
             "offers": [
               {
-                "delta": 6.321,
+                "delta": 4.921,
                 "variant": "1965"
               },
               {
-                "delta": 3.3605,
+                "delta": 2.6605,
                 "variant": "4239"
               }
             ],
@@ -1003,11 +1003,11 @@
             "level": 39,
             "offers": [
               {
-                "delta": 18.797334,
+                "delta": 13.603334,
                 "variant": "7686"
               },
               {
-                "delta": -0.201524,
+                "delta": 1.282476,
                 "variant": "282283"
               }
             ],
@@ -1027,11 +1027,11 @@
             "level": 59,
             "offers": [
               {
-                "delta": 21.54692,
+                "delta": 15.91192,
                 "variant": "2246"
               },
               {
-                "delta": 15.94604,
+                "delta": 8.70104,
                 "variant": "7686"
               }
             ],
@@ -1045,7 +1045,7 @@
             "target": 11
           }
         ],
-        "input_digest": "25ca945567211e372973c3aae1fd3887f878fcee419b480ea67b3289daff554e"
+        "input_digest": "cbeb24f4af90358f2699e4181b56e40fad0f87e0fcb80d649919e73335c2b9e8"
       }
     },
     "Hunter/Survival/pre_raid": {
@@ -1056,10 +1056,10 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "428ebc51e45daaef2617899acc66c565aa2854270d8aab98897c948a3e2c64c5",
+      "input_digest": "74cba9e07ed37946af5fe11c7acd26ade5a9b2b0414e1c537d0a48c9a6e2e969",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
-      "reviewed_at": "2026-11-26",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations. Plan 18 verified one melee plus two ranged attack-power contributions per Agility.",
+      "reviewed_at": "2026-11-30",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -1071,11 +1071,11 @@
             "level": 60,
             "offers": [
               {
-                "delta": 24.103513,
+                "delta": 25.369043,
                 "variant": "13098"
               },
               {
-                "delta": 13.828524,
+                "delta": 9.399169,
                 "variant": "7686"
               }
             ],
@@ -1090,7 +1090,7 @@
             "target": 11
           }
         ],
-        "input_digest": "428ebc51e45daaef2617899acc66c565aa2854270d8aab98897c948a3e2c64c5"
+        "input_digest": "74cba9e07ed37946af5fe11c7acd26ade5a9b2b0414e1c537d0a48c9a6e2e969"
       }
     },
     "Mage/Arcane/leveling": {
@@ -3726,10 +3726,10 @@
           "evidence_id": "raidbots:26607a503b24aabc9197c4e4"
         }
       ],
-      "input_digest": "39ee5a45171c8051ed14708b2245e4bfeee727fe4b76a3f6835aa8471d8b8f2b",
+      "input_digest": "6c1566497ef83e22b364bb8cc9c45bc1f45db7e83e857a1fb86c4c5905f5c86a",
       "purpose_review": "purpose_review.json: independent purpose projections, scoped enemy assumptions, and separate legal owned baselines; existing scalar fixtures retained without changing expected values.",
-      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations.",
-      "reviewed_at": "2026-11-26",
+      "reason": "Rechecked the exact item swaps after numerical calibration, shared reference ranking, rating normalization and capped attack channels. The published comparisons and remaining assumptions are recorded in stat_weight_review.json. Rechecked the unchanged scoring model after verifying the expanded equipment scope and limiting tank armor recommendations. Plan 18 adopted Zephan’s Fire and Shadow reference exchanges and the reviewed realistic talent build.",
+      "reviewed_at": "2026-11-30",
       "reviewer": "Codex (offline client data and swap fixture review)",
       "source_url": "https://storage.googleapis.com/raidbots-static/wow%2F70959%2FenUS%2FDBCache-izHdfSXFchPg5gdswVDqeC.bin",
       "validation": {
@@ -3741,11 +3741,11 @@
             "level": 60,
             "offers": [
               {
-                "delta": 12.849771,
+                "delta": 13.209771,
                 "variant": "16698"
               },
               {
-                "delta": 5.631222,
+                "delta": 5.871222,
                 "variant": "16693"
               }
             ],
@@ -3759,7 +3759,7 @@
             "target": 1
           }
         ],
-        "input_digest": "39ee5a45171c8051ed14708b2245e4bfeee727fe4b76a3f6835aa8471d8b8f2b"
+        "input_digest": "6c1566497ef83e22b364bb8cc9c45bc1f45db7e83e857a1fb86c4c5905f5c86a"
       }
     },
     "Warlock/Destruction/leveling": {

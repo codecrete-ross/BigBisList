@@ -442,6 +442,9 @@ try {
         throw "-BaselineTag requires -Flavor forever and -FullData."
     }
     if ($Flavor -eq "forever") {
+        if ($FullData) {
+            Invoke-CheckedCommand -Label "Forever exact-item winners" -Executable $python -Arguments @("-m", "tools.forever_item_winners", "--lua", $luaRuntime, "--require-commit", "--self-test")
+        }
         $originalTestFlavor = $env:BBL_TEST_FLAVOR
         try {
             $env:BBL_TEST_FLAVOR = "forever"

@@ -109,6 +109,7 @@ local function envelope(inputs, group, channel)
 end
 
 local function safeScenario(inputs, group, scenario, active, changes, hitShift, weights)
+    if scenario.published_builds then return false end
     local sensitive = {block_percent=true, block_value=true, expertise=true, weapon_damage=true}
     for key in pairs(scenario.caps or {}) do sensitive[key] = true end
     local routes = {}

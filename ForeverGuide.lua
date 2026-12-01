@@ -1076,7 +1076,8 @@ local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice
         if value.catalog == catalog and catalog and value.referenceScenario and value.equipment then
             return external(value, "context", value.class, value.spec, value.phase, value.level,
                 value.guide or false, value.race or false, value.faction or false,
-                value.activeBuild ~= nil, value.purpose and value.purpose.id or false, value.endgameBase ~= nil)
+                value.activeBuild ~= nil, value.purpose and value.purpose.id or false, value.endgameBase ~= nil,
+                value.publishedBuild or false)
         end
         if type(value.context) == "table" and value.context.packedSummary == value then
             return external(value, "summary", encode(value.context))
@@ -1208,6 +1209,7 @@ local function decodeRecord(record, owned, onDamagedRow)
                 end
                 out = match
             end
+            if out and node[12] then out = rating:GetPublishedBuildContext(out, node[12]) end
         elseif tag == "item" and type(node[2]) == "string" then out = rating:GetPublishedFacts(node[2])
         elseif tag == "ranks" or tag == "summary" then
             local context = decode(node[2], checkpoint)
@@ -1765,7 +1767,9 @@ local function comparisonScope(context, missing)
     local catalog = context.catalog
     local memo = context.savedComparisonScope
     local purpose = context.purpose and context.purpose.id or ""
-    if memo and memo.purpose == purpose and memo.defense == defense and memo.missing == missing and memo.observed == catalog.observedVersion then
+    local build = context.publishedBuild or context.activeBuild and context.activeBuild.publishedBuild or ""
+    if memo and memo.purpose == purpose and memo.build == build and memo.defense == defense
+        and memo.missing == missing and memo.observed == catalog.observedVersion then
         return memo.key
     end
     local liveFacts = {}
@@ -1775,8 +1779,9 @@ local function comparisonScope(context, missing)
     end
     local key = rating:SavedInputKey(context.class, context.spec, context.phase, context.level,
         context.phaseIndex, context.race, context.faction, missing or "", defense, rating:SavedGearKey(owned),
-        context.activeBuild and context.activeBuild.ranks or false, liveFacts, purpose)
-    context.savedComparisonScope = {key = key, defense = defense, missing = missing, observed = catalog.observedVersion, purpose = purpose}
+        context.activeBuild and context.activeBuild.ranks or false, liveFacts, purpose, build)
+    context.savedComparisonScope = {key = key, defense = defense, missing = missing, observed = catalog.observedVersion,
+        purpose = purpose, build = build}
     return key
 end
 
@@ -1807,6 +1812,9 @@ local function resolvedComparison(result)
     if result.forecast and not resolvedComparison(result.forecast) then return false end
     if result.equipSwap and not resolvedComparison(result.equipSwap) then return false end
     if result.equippedComparison and not resolvedComparison(result.equippedComparison) then return false end
+    for _, build in ipairs(result.buildOutcomes or {}) do
+        if not build.result or not resolvedComparison(build.result) then return false end
+    end
     for _, purpose in ipairs(result.purposes or {}) do if not resolvedComparison(purpose.result) then return false end end
     return true
 end

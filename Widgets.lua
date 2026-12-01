@@ -118,7 +118,8 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
         elseif relation == "upgrade" or (decision.delta or 0) > 0 or decision.alternativeGain then
             verdict, tone = conditional and "Possible upgrade" or "Upgrade", conditional and "uncertain" or "gain"
         elseif relation == "downgrade" or (decision.delta or 0) < 0 then
-            verdict, tone = weightTradeoff and "Possible downgrade" or "Downgrade", weightTradeoff and "uncertain" or "loss"
+            local possible = weightTradeoff or conditional and (evaluation.build or decision.namedBuildsCompared)
+            verdict, tone = possible and "Possible downgrade" or "Downgrade", possible and "uncertain" or "loss"
         elseif decision.delta == 0 then verdict, tone = "Similar", "neutral"
         else verdict, tone = "Stats unavailable", "uncertain" end
         if decision.defenseWarning then
@@ -141,7 +142,13 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
             comparisonBasis = basis or view and not projection and view.comparisonBasis or comparisonBasis(decision)}
         return rows[#rows]
     end
-    if result and result.threatAdvice then
+    if result and result.buildOutcomes then
+        for _, build in ipairs(result.buildOutcomes) do
+            local row = add({id = build.id, label = build.label, result = build.result or {}, relation = build.relation,
+                confidence = build.conditional and "conditional", build = true}, nil, comparisonBasis(build.result))
+            row.buildCondition = build.condition
+        end
+    elseif result and result.threatAdvice then
         add({id = "threat_only", label = "Threat only", result = result.threatAdvice})
     elseif result and result.purposes and #result.purposes > 0 then
         for _, evaluation in ipairs(result.purposes) do
@@ -150,7 +157,9 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
     else add(result and result.purpose and {id = result.purpose.id, label = result.purpose.label} or {}) end
     local primary = rows[1]
     for _, row in ipairs(rows) do
-        if result and result.purpose and row.id == result.purpose.id then primary = row; break end
+        if result and (row.id == result.activeGuideBuild or result.purpose and row.id == result.purpose.id) then
+            primary = row; break
+        end
     end
     local function addProjection(projection, decision, label, evaluation)
         local priorQualification, priorPriority = qualification, qualificationPriority
@@ -158,16 +167,24 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
         local basis = projection.comparisonBasis
         if basis == "equipped" and view and view.comparisonBasis == "selected" then basis = "selected" end
         local row = add({label = label, result = decision, relation = evaluation and evaluation.relation,
-            baseline = evaluation and evaluation.baseline, confidence = evaluation and evaluation.confidence}, projection.id, basis)
+            baseline = evaluation and evaluation.baseline, confidence = evaluation and evaluation.confidence,
+            build = evaluation and evaluation.build}, projection.id, basis)
         row.qualification, qualification, qualificationPriority = qualification, priorQualification, priorPriority
-        if not expanded and primary and row.verdict == primary.verdict then rows[#rows] = nil end
+        if not expanded and primary and row.verdict == primary.verdict and not projection.result.buildOutcomes then rows[#rows] = nil end
+        return row
     end
     for _, projection in ipairs(advisory or {}) do
         local projected = projection.result
         local duplicate = projection.id == "pre_raid" and firstEquip and firstEquip.level == 60
         if not duplicate then
             local purposes = projected.purposes
-            if projected.threatAdvice then
+            if projected.buildOutcomes then
+                for _, build in ipairs(projected.buildOutcomes) do
+                    local row = addProjection(projection, build.result or {}, projection.label .. " " .. build.label,
+                        {relation = build.relation, confidence = build.conditional and "conditional", build = true})
+                    row.buildCondition = build.condition
+                end
+            elseif projected.threatAdvice then
                 addProjection(projection, projected.threatAdvice, projection.label .. " Threat only")
             elseif purposes and #purposes > 0 then
                 for _, evaluation in ipairs(purposes) do
@@ -230,6 +247,7 @@ function Widgets:AddPurposeRows(tooltip, result, view, expanded, advisory)
             if tooltip.StyleLast then tooltip:StyleLast({kind = "detail", indent = 24, group = group}) end
         end
         if expanded then
+            if row.buildCondition then detail(row.buildCondition, true) end
             local lines = self:PurposeExplanationLines(row, true)
             for index, text in ipairs(lines) do detail(text, lines.wrap and lines.wrap[index] == true) end
             if row.qualification then detail(row.qualification, false) end

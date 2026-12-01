@@ -75,6 +75,22 @@ if ($Flavor -eq "forever") {
     if (-not $pythonPath) {
         throw "No Python 3.10+ environment was found for the Forever data checks."
     }
+    $winnerArgs = @("-B", "-m", "tools.forever_item_winners")
+    if ($Prerelease) {
+        $winnerArgs += @("--require-commit", "--self-test")
+    }
+    if ($LuaPath) {
+        $winnerArgs += @("--lua", $LuaPath)
+    }
+    Push-Location -LiteralPath $repoRoot
+    try {
+        & $pythonPath @winnerArgs
+        if ($LASTEXITCODE -ne 0) {
+            throw "Forever item winner verification failed before deployment."
+        }
+    } finally {
+        Pop-Location
+    }
     $scoringArgs = @("scoring-audit", "--flavor", "forever", "--strict")
     if ($LuaPath) {
         $scoringArgs += @("--lua", $LuaPath)

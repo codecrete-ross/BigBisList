@@ -93,6 +93,83 @@ class WeeklyReleaseTests(unittest.TestCase):
         self.assertEqual((copy / "UI.lua").read_text().strip(), "return true")
         self.assertEqual((self.root / "UI.lua").read_text().strip(), "other session edit")
 
+    def test_pinned_winner_replay_runs_on_an_unchanged_week(self):
+        self.write("tools/forever_item_winners.py", "# replay fixture\n")
+        source = self.commit("Add the item winner gate")
+        state = self.root / ".git" / "winner-run"
+        events = []
+
+        def run(worktree, *args, **kwargs):
+            self.assertEqual(release.commit_id(worktree, "HEAD"), source)
+            if "tools.forever_item_winners" in args:
+                events.append("winners")
+                self.assertIn("--require-commit", args)
+                self.assertIn("--self-test", args)
+                weekly.json_file(Path(args[args.index("--report") + 1]), {"ok": True, "source_commit": source,
+                    "exact_commit": True, "mutation": {"caught": True}})
+            else:
+                self.assertIn("refresh-availability", args)
+                events.append("sources")
+                cache = state / "cache"
+                cache.mkdir(exist_ok=True)
+                weekly.json_file(cache / "report.json", {"build": "1.60.1.71139", "http_attempts": [],
+                    "new_snapshot_count": 0, "uncovered_combinations": 0, "staged_snapshots": []})
+
+        with (patch.object(weekly, "command", side_effect=run), patch.object(weekly, "effect_review", return_value={}),
+              patch.object(weekly, "evaluate_leveling", side_effect=lambda report, *_: report),
+              patch.object(weekly, "review_blocked", return_value=False)):
+            result = weekly.prepare(self.root, state, "", "2026-11-30", online=False, comparison=None, source_commit=source)
+
+        self.assertEqual(events, ["winners", "sources"])
+        self.assertEqual(result["status"], "unchanged")
+        self.assertEqual(result["item_winners"]["source_commit"], source)
+        self.assertEqual(release.commit_id(self.root, "HEAD"), source)
+
+    def test_stale_or_mismatched_winner_receipts_block_the_week(self):
+        self.write("tools/forever_item_winners.py", "# replay fixture\n")
+        source = self.commit("Add the item winner gate")
+        state = self.root / ".git" / "winner-run"
+        state.mkdir()
+        report = state / "item-winners.json"
+        weekly.json_file(report, {"ok": True, "source_commit": source, "exact_commit": True, "mutation": {"caught": True}})
+        with patch.object(weekly, "command"):
+            stale = weekly.winner_gate(self.root, state, state / "prepare.log", exact=True)
+        self.assertFalse(stale["ok"])
+        self.assertFalse(report.exists())
+
+        def write_mismatched_receipt(*_, **__):
+            weekly.json_file(report, {"ok": True, "source_commit": "f" * 40, "exact_commit": True, "mutation": {"caught": True}})
+
+        with patch.object(weekly, "command", side_effect=write_mismatched_receipt):
+            mismatched = weekly.winner_gate(self.root, state, state / "prepare.log", exact=True)
+        self.assertFalse(mismatched["ok"])
+        self.assertIn("exact candidate commit", mismatched["errors"][0])
+
+    def test_failed_winner_and_source_checks_retain_the_pinned_commit(self):
+        self.write("tools/forever_published_bis.py", "# source intake fixture\n")
+        source = self.commit("Add the guide intake")
+        cases = (
+            ({"ok": False}, [], "Forever item winner verification failed"),
+            ({"ok": True}, ["Source retrieval failed"], "Publisher intake requires review"),
+        )
+        for i, (winner_result, source_errors, expected) in enumerate(cases):
+            with self.subTest(reason=expected):
+                state = self.root / ".git" / f"held-{i}"
+                with (patch.object(weekly, "winner_gate", return_value=winner_result),
+                      patch.object(weekly, "guide_intake", return_value={
+                          "coverage_error": None, "errors": source_errors, "changed": [],
+                      }),
+                      patch.object(weekly, "command") as command):
+                    result = weekly.prepare(self.root, state, "", "2026-11-30", online=False,
+                                            comparison=None, source_commit=source)
+                command.assert_not_called()
+                self.assertEqual(result["reason"], expected)
+                self.assertEqual(result["status"], "blocked")
+                self.assertEqual(release.commit_id(self.root, "HEAD"), source)
+                with patch.object(weekly, "prepare", return_value=result):
+                    self.assertEqual(weekly.main(["prepare", "--state-dir", str(state), "--source-commit", source]), 1)
+                self.assertEqual(json.loads((state / "weekly.json").read_text())["reason"], expected)
+
     def test_prepare_patch_gates_exact_clean_commit_and_keeps_source_checkout(self):
         self.write("UI.lua", "other session edit\n")
         state = self.root / ".git" / "prepared"

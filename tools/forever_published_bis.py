@@ -9,7 +9,7 @@ import re
 import subprocess
 from tempfile import TemporaryDirectory
 
-from tools.forever_guide_sources import CANONICAL, PUBLISHERS, REVIEW, SNAPSHOT, sources
+from tools.forever_guide_sources import CANONICAL, PUBLISHED_GUIDE, PUBLISHERS, REVIEW, SNAPSHOT, sources
 from tools.forever_published_gear import PLANNER_EXTRAS, POSITIONS, bind_factions, digest, faction_for, normalized_reviews, situation_ids
 from tools.forever_refresh_http import write_json
 from tools.forever_scoring_checks import find_lua51
@@ -60,7 +60,7 @@ def expected_rows(document: dict, review: dict, factions: dict, *, profile_only:
     recognized = normalized_reviews(review)
     for source in document["sources"]:
         profile, publisher = source["profile"], source["publisher"]
-        if profile_only and profile != profile_only:
+        if publisher != PUBLISHED_GUIDE or (profile_only and profile != profile_only):
             continue
         provider = PUBLISHERS.index(publisher) + 1
         for claim in source["claims"]:
@@ -147,18 +147,27 @@ def crosscheck_sources(document: dict) -> dict:
         return {field: claim[field] for field in ("item", "name", "slot", "grade", "positions", "order", "tabs", "item_url")
                 if field in claim}
     for profile, publishers in profiles.items():
-        baseline = publishers["Wowhead"]
-        primary = {identity(claim) for claim in baseline["claims"]}
+        baseline = publishers[PUBLISHED_GUIDE]
+        primary = {}
+        for claim in baseline["claims"]:
+            if claim["kind"] == "ranked":
+                primary.setdefault(identity(claim), set()).add(claim["grade"])
+            else:
+                primary.setdefault(identity(claim), set())
         result = {}
         for publisher, source in publishers.items():
             metadata = {key: source[key] for key in ("url", "author", "revision", "gap") if key in source}
             report = {**metadata, "claims": len(source["claims"]),
                       "outfits": len(source["outfits"]), "claim_types": dict(Counter(claim["kind"] for claim in source["claims"]))}
-            if publisher != "Wowhead":
+            if publisher != PUBLISHED_GUIDE:
                 matches = [claim for claim in source["claims"] if identity(claim) in primary]
                 report["agreements"] = len(matches)
                 report["additional_picks"] = [show(claim) for claim in source["claims"] if identity(claim) not in primary]
                 report["authored_contexts"] = sorted({tab for claim in source["claims"] for tab in claim.get("tabs") or []})
+                report["shared_author"] = bool(source.get("author") and source["author"].casefold() == baseline.get("author", "").casefold())
+                report["different_rank_labels"] = [{**show(claim), "wowhead_grades": sorted(primary[identity(claim)])}
+                                                   for claim in matches if claim["kind"] == "ranked" and primary[identity(claim)]
+                                                   and claim["grade"] not in primary[identity(claim)]]
             result[publisher] = report
         comparisons[profile] = result
     return comparisons

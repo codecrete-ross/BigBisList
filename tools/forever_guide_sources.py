@@ -13,7 +13,8 @@ from tools.project import ROOT, load_json
 CANONICAL = Path("data/canonical/forever")
 SNAPSHOT = Path("data/raw/forever-guides/recommendations.json")
 REVIEW = CANONICAL / "published_gear.json"
-PUBLISHERS = ("Wowhead", "Icy Veins", "Method")
+PUBLISHED_GUIDE = "Wowhead"
+PUBLISHERS = (PUBLISHED_GUIDE, "Icy Veins", "Method")
 
 
 def sources(root: Path = ROOT) -> dict[str, dict[str, str]]:

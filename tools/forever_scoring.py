@@ -14,7 +14,7 @@ from tools.forever_mechanics import snapshot_path
 from tools.forever_sources import check_evidence_refs, evidence_index, evidence_ref, source_provider
 from tools.project import FOREVER_CANONICAL_DIR, dataset_json, load_json
 from tools.recommend_leveling import materialized_items, slot_matches
-from tools.forever_stats import hit_points, marginal_points, normalized_stats, profile_scenario, weight_review
+from tools.forever_stats import hit_points, marginal_points, normalized_stats, profile_scenario, published_build_review, weight_review
 from tools.forever_compatibility import supported_builds, supported_profile_builds
 
 
@@ -100,7 +100,8 @@ def add_agility(stats: dict, scenario: dict, level: int, amount: float) -> None:
     share = scenario["crit_shares"].get("physical", 0)
     cat_power = conversion.get("cat_attack_power", 0) if level >= conversion.get("cat_level", 61) else 0
     stats["crit_percent"] += amount * conversion["crit"][level - 1] / 10_000 * share
-    stats["attack_power"] += amount * (conversion["attack_power"] + cat_power)
+    melee_stat = "melee_attack_power" if conversion.get("separate_melee_ap") else "attack_power"
+    stats[melee_stat] += amount * (conversion["attack_power"] + cat_power)
     stats["ranged_attack_power"] += amount * conversion["ranged_attack_power"]
     stats["armor"] += amount * conversion["armor"]
 
@@ -203,6 +204,9 @@ def base_loadout(loadout: dict[int, dict] | list[dict], weights: dict, operation
 
     if converts_agility:
         coefficients["agility"] = 0
+        if scenario["agility_conversion"].get("separate_melee_ap"):
+            coefficients["melee_attack_power"] = (weights.get("attack_power", 0)
+                                                   - weights.get("ranged_attack_power", 0))
         if stats["agility"]:
             add_agility(stats, scenario, level, stats["agility"] * agility_scale)
 
@@ -547,6 +551,24 @@ def equipment_scope_digest(rules: dict, items: dict) -> str:
     return digest({"rules": rules, "items": items})
 
 
+def published_builds(review: dict, name: str, mode: str) -> list[dict]:
+    rows, seen = [], set()
+    for row in review["builds"]:
+        key = tuple(sorted(row["selector_ranks"].items()))
+        valid = (set(row["selector_ranks"]) == review["selectors"].keys() and key not in seen
+                 and all(type(rank) is int and 0 <= rank <= review["selectors"][entry]["max_rank"] for entry, rank in key)
+                 and all(numeric(value) and value >= 0 for value in row["points"].values())
+                 and all(0 <= bounds[0] <= row["points"][stat] <= bounds[1] <= 1
+                         for stat, bounds in row["school_bounds"].items()))
+        if not valid:
+            raise ValueError(f"Invalid published build for {name}/{mode}/{row['id']}")
+        seen.add(key)
+        rows.append({key: row[key] for key in ("id", "label", "condition", "selector_ranks", "points", "school_bounds")})
+    if len(rows) < 2 or len({row["id"] for row in rows}) != len(rows):
+        raise ValueError(f"Published builds need distinct outcomes for {name}/{mode}")
+    return rows
+
+
 def compile_model(model: dict, snapshot: dict, documents: dict | None = None) -> tuple[dict, dict]:
     if model["version"] != VERSION or snapshot["client_build"] != model["client_build"] or snapshot["url"] != model_url(model):
         raise ValueError("Wrong build, source revision or version for Forever character scoring")
@@ -558,6 +580,14 @@ def compile_model(model: dict, snapshot: dict, documents: dict | None = None) ->
     pre_raid = scoring_profiles()
     leveling = document("leveling_scoring_profiles")
     advice_review = document("stat_advice_review")
+    published_review = published_build_review()
+    supported_scopes = supported_profile_builds(snapshot, model)
+    reviewed_build = int(published_review["client_build"].rsplit(".", 1)[1])
+    if (published_review["version"] != "forever-published-build-scoring-1"
+            or not published_review["profiles"].keys() <= model["profiles"].keys()
+            or published_review["client_build"] != model["client_build"]
+            and not published_review["profiles"].keys() <= supported_scopes.get(reviewed_build, {}).keys()):
+        raise ValueError("Recheck the published-build review for the scoring roster and client build")
     references = reference_profiles(rules, leveling=leveling, model=model)
     variants = document("item_variants")["item_variants"]
     source_items = {
@@ -607,6 +637,9 @@ def compile_model(model: dict, snapshot: dict, documents: dict | None = None) ->
         profile = all_profiles[name]
         class_name, spec = profile["class"], profile["spec"]
         shared = model.get("class_mechanics", {}).get(class_name, {})
+        authored = published_review["profiles"].get(name)
+        if authored and authored["mode"] not in MODES:
+            raise ValueError(f"Unsupported published-build mode for {name}")
         rules_for_spec = [*shared.get("operations", []), *settings["operations"]]
         if not rules_for_spec or not settings.get("unresolved"):
             raise ValueError(f"Scoring profile must describe its reviewed and unresolved effects: {name}")
@@ -636,6 +669,9 @@ def compile_model(model: dict, snapshot: dict, documents: dict | None = None) ->
         selected_traits = {identifier: snapshot["traits"][str(identifier)] for identifier in entry_ids}
         for identifier, trait in selected_traits.items():
             traits[identifier] = {key: trait[key] for key in ("node_id", "definition_id", "spell_id", "tree_id", "max_rank", "name")}
+        selectors = sorted(map(int, authored["selectors"])) if authored else []
+        for identifier in selectors:
+            traits[identifier] = authored["selectors"][str(identifier)]
         scenarios = {}
         crit_domain = {"caster": "spell", "healer": "spell", "melee": "physical", "ranged": "physical"}.get(profile["role"])
         personas = [row for row in rules["races"] if class_name in row["classes"]]
@@ -709,6 +745,12 @@ def compile_model(model: dict, snapshot: dict, documents: dict | None = None) ->
                 scenario["unpriced_ranged_hit"] = True
             from tools.forever_purposes import purpose_models
             scenario["purpose_models"] = purpose_models(name, mode, weights, weight_review()["profiles"][name])
+            if authored and mode == authored["mode"]:
+                if not any(purpose["id"] == authored["purpose"] for purpose in scenario["purpose_models"]):
+                    raise ValueError(f"Unknown published-build purpose for {name}/{mode}")
+                scenario["published_builds"] = published_builds(authored, name, mode)
+                scenario["published_build_purpose"] = authored["purpose"]
+                scenario["published_build_selectors"] = selectors
             if mode == "pre_raid":
                 benchmark = evidence["pre_raid_benchmarks"][0]
                 comparison = benchmark["crit_comparison"]
@@ -738,6 +780,7 @@ def compile_model(model: dict, snapshot: dict, documents: dict | None = None) ->
                 "unresolved": settings["unresolved"], "uncertainty": uncertainty, "weapon_speed_proc": proc_rule,
                 "routes": routes, "enchants": enchants,
                 "weight_review": weight_review()["profiles"][name],
+                **({"published_build_review": authored} if authored and mode == authored["mode"] else {}),
                 **({"equipment_compatibility": compatibility} if compatibility else {})})
             if crit_domain:
                 scenario["crit_domain"] = crit_domain
@@ -748,7 +791,7 @@ def compile_model(model: dict, snapshot: dict, documents: dict | None = None) ->
                           "weapon_speed_proc": speed_proc}
     return {"version": VERSION, "build": int(model["client_build"].rsplit(".", 1)[-1]),
             "supported_builds": supported_builds(snapshot=snapshot),
-            "supported_profiles": supported_profile_builds(snapshot, model), "profiles": profiles,
+            "supported_profiles": supported_scopes, "profiles": profiles,
             "traits": traits, "items": items, "enchants": enchants, "triggers": snapshot["ability_triggers"],
             **({"item_sets": item_sets} if item_sets else {}), **({"set_names": set_names} if set_names else {})}, bindings
 

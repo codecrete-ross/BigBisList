@@ -11,8 +11,8 @@ from urllib.parse import parse_qs, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
-from tools.forever_guide_sources import CANONICAL, PUBLISHERS, REVIEW, SNAPSHOT, publisher_directory, sources
-from tools.forever_refresh_http import write_json
+from tools.forever_guide_sources import CANONICAL, PUBLISHED_GUIDE, PUBLISHERS, REVIEW, SNAPSHOT, publisher_directory, sources
+from tools.forever_refresh_http import RefreshHTTP, Unavailable, write_json
 from tools.project import ROOT, load_json
 
 
@@ -69,9 +69,49 @@ def digest(value: object) -> str:
     return sha256(json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def recommendation_evidence(document: dict) -> dict:
-    return {**document, "sources": [{key: value for key, value in page.items() if key != "capture"}
-                                    for page in document["sources"]]}
+def scoring_priority_input(html: bytes) -> dict:
+    page = BeautifulSoup(html, "html.parser")
+    article = page.select_one(".guide-content noscript")
+    if not article or "WoW: Forever" not in text(page.title):
+        raise ValueError("Expected an authored Forever stat guide")
+    metadata = [json.loads(node.string or node.get_text()) for node in page.select('script[type="application/ld+json"]')]
+    revision = next((row for row in metadata if isinstance(row, dict) and row.get("@type") == "Article"), None)
+    heading = next((node for node in article.find_all("h2") if "Stat Priority" in text(node)), None)
+    if revision is None or heading is None:
+        raise ValueError("The authored stat priority section or revision is missing")
+    section = [text(heading)]
+    for node in heading.next_siblings:
+        if getattr(node, "name", None) == "h2":
+            break
+        if getattr(node, "name", None):
+            section.append(text(node))
+        elif node.strip():
+            section.append(" ".join(node.split()))
+    if len(section) < 2:
+        raise ValueError("The authored stat priority section is empty")
+    return {"author": revision["author"]["name"], "revision": revision["dateModified"], "digest": digest(section)}
+
+
+def verify_scoring_sources(root: Path, directory: Path, *, online: bool) -> list[dict]:
+    path = root / CANONICAL / "published_build_scoring.json"
+    if not path.is_file():
+        return []
+    source = RefreshHTTP(directory, online=online, user_agent="Mozilla/5.0")
+    reports = []
+    for name, review in load_json(path)["profiles"].items():
+        url = review["priority_evidence"]
+        result = {"profile": name, "url": url}
+        try:
+            html, receipt = source.get(url)
+            actual = scoring_priority_input(html)
+            result.update(actual, status=receipt.get("status"))
+            if (actual["author"], actual["revision"], actual["digest"]) != (
+                    review["author"], review["priority_revision"], review["priority_digest"]):
+                result["error"] = "The published stat weights need review for this article revision"
+        except (Unavailable, OSError, ValueError, KeyError) as exc:
+            result["error"] = str(exc)
+        reports.append(result)
+    return reports
 
 
 def icy_article_text_digest(lines: dict[int, str]) -> str:
@@ -600,6 +640,8 @@ def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
     evidence = {}
     for source in document["sources"]:
         publisher, profile = source["publisher"], source["profile"]
+        if publisher != PUBLISHED_GUIDE:
+            continue
         cls, spec = profile.split("/")
         provider_key = PUBLISHERS.index(publisher) + 1
         source_key = f"{profile}/{provider_key}"
@@ -653,9 +695,10 @@ def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
                    "family": claim.get("family"), "faction": faction_for(claim, factions)}
             phase = profiles.setdefault(cls, {}).setdefault(spec, {}).setdefault(claim["phase"], {})
             phase.setdefault(slot, []).append({key: value for key, value in row.items() if value is not None and value != []})
-    return {"signature": digest([recommendation_evidence(document), review, factions]), "profiles": profiles, "sources": evidence,
-            "situations": {key: {name: value for name, value in row.items() if name != "matches"}
-                           for key, row in situations.items()}}
+    packed = {"profiles": profiles, "sources": evidence,
+              "situations": {key: {name: value for name, value in row.items() if name != "matches"}
+                             for key, row in situations.items()}}
+    return {"signature": digest(packed), **packed}
 
 
 def main() -> int:
