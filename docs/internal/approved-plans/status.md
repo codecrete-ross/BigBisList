@@ -2,11 +2,17 @@
 
 At handoff, record the implementation chat and the repository path, branch and starting commit. Update this record when the implementation chat sends its report or the player supplies live results. Keep the [approved texts and chat links](index.md) intact. Include local and live verification separately, outstanding work and reasons, and relevant commits, PRs and evidence.
 
+## Mac migration pause
+
+The owner explicitly stopped [Plan 18](18-wowhead-build-scoring-and-weekly-winners.md) and [Plan 19](19-guide-ranks-and-item-situations.md). Automatic resume was canceled. Both remain paused until the owner explicitly resumes them. The Mac workspace's private migration receipt maps the separate checkpoints, evidence and historical implementation chats. When authorized, run one heavy implementation at a time, starting with Plan 18 and integrating Plan 19 with its verified result.
+
+The Windows Forever client runs the verified `6f49c6910f337383676812616dd2ed98acff8ef1` prerelease on build `1.60.1.71139`. The Mac-to-Windows round trip reproduced all 29 installed file hashes. The player's in-game acceptance remains pending.
+
 ## Endgame guide ranks and item situations
 
 The owner approved [Plan 19](19-guide-ranks-and-item-situations.md) on November 30, 2026 as live-review feedback on [Plan 17](17-guide-backed-bis-and-situational-advice.md). The [original GPT‑6.2 Sol Max guide implementation chat](thread://01a22e39-fa43-7463-9ed4-d4ef65b89ef0?hostId=local) owns the revision. At approval the committed starting point was `8c692ef592b330b65904db4d53dda5d264cfc7b6` on `codex/wow-forever` in `D:\codecrete-dev\BigBisList\build\forever-readiness`. The reported behavior was reproduced on the installed `6f49c691` prerelease. [Rank and situation decision](../adr/2026-11-30-guide-ranks-and-item-situations.md)
 
-The revision has its own checkout in `D:\codecrete-dev\BigBisList\build\forever-guide-rank-revision` on `codex/forever-guide-rank-revision`, based on the approval archive commit. The scoring implementation continues in the existing Forever checkout. The handoff includes the complete approved text, the Lionheart and Stalwart hover reproductions, the Soulforge positive control and the all-spec occurrence check. The guide implementation chat owns local verification, integration on `codex/wow-forever`, deployment of the exact verified commit and the completion report. The player’s live color, readability and hover acceptance is pending.
+The revision has its own checkout in `D:\codecrete-dev\BigBisList\build\forever-guide-rank-revision` on `codex/forever-guide-rank-revision`, based on the approval archive commit. Scoring and guide rank work are archived separately in the Mac workspace. The handoff includes the complete approved text, the Lionheart and Stalwart hover reproductions, the Soulforge positive control and the all-spec occurrence check. The guide implementation chat owns local verification, integration on `codex/wow-forever`, deployment of the exact verified commit and the completion report. The player’s live color, readability and hover acceptance is pending.
 
 ## Wowhead builds and personal item winners
 
