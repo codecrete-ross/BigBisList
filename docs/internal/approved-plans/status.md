@@ -2,11 +2,15 @@
 
 At handoff, record the implementation chat and the repository path, branch and starting commit. Update this record when the implementation chat sends its report or the player supplies live results. Keep the [approved texts and chat links](index.md) intact. Include local and live verification separately, outstanding work and reasons, and relevant commits, PRs and evidence.
 
-## Mac migration pause
+## Sequential resumption on the Mac
 
-The owner explicitly stopped [Plan 18](18-wowhead-build-scoring-and-weekly-winners.md) and [Plan 19](19-guide-ranks-and-item-situations.md). Automatic resume was canceled. Both remain paused until the owner explicitly resumes them. The Mac workspace's private migration receipt maps the separate checkpoints, evidence and historical implementation chats. When authorized, run one heavy implementation at a time, starting with Plan 18 and integrating Plan 19 with its verified result.
+On November 30, 2026, after stopping both plans for the migration, the owner authorized [Plan 18](18-wowhead-build-scoring-and-weekly-winners.md) to resume first and [Plan 19](19-guide-ranks-and-item-situations.md) to begin when 18 finishes. The original implementation chats were restored to the Mac. Their working directory is `/Users/kehlankrumme/Documents/Big BiS List` and their integration branch is `codex/wow-forever`. The Mac development head at authorization was `3ec8a83fc7d891553d871989c102ec7764955ff6`.
 
-The Windows Forever client runs the verified `6f49c6910f337383676812616dd2ed98acff8ef1` prerelease on build `1.60.1.71139`. The Mac-to-Windows round trip reproduced all 29 installed file hashes. The player's in-game acceptance remains pending.
+The [Plan 18 implementation chat](thread://01a22ebc-5dba-7450-bf11-4e7253161598?hostId=local) resumes from private checkpoint `d2d9e7f159b4110641c0e20cfb69e80be7631daf`. It owns the integrated scoring changes, checks, CI and exact-commit local prerelease deployment. Its completion report goes directly to the [Mac planning chat](thread://01a22f0d-b3fb-7e13-8eb3-190c2582075f?hostId=local), with the full verified commit, deployment receipt and outstanding review items.
+
+Plan 19 is authorized and queued. On receipt of Plan 18’s completion report, the planning chat starts the [Plan 19 implementation chat](thread://01a22e39-fa43-7463-9ed4-d4ef65b89ef0?hostId=local) with that exact commit and its own private checkpoint `3a351d6668982c4349f75c1c7949ea99425fef1d`. A progress or blocker report keeps the dependency open. Both plans use the restored evidence and one heavy implementation at a time. [Resumption decision](../adr/2026-11-30-sequential-plan-resumption.md)
+
+At resumption the Windows Forever client ran the verified `6f49c6910f337383676812616dd2ed98acff8ef1` prerelease on build `1.60.1.71139`. The Mac-to-Windows round trip reproduced all 29 installed file hashes. The player owns in-game acceptance.
 
 ## Endgame guide ranks and item situations
 
