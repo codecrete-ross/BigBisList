@@ -172,7 +172,7 @@ def reviewed_sources(inventory: dict) -> dict:
 
 
 def parse_replay(path: Path, fixture: dict, qualifications: list[dict], outfits: dict, *, mutation: bool = False) -> tuple[list[dict], list[str]]:
-    errors, observations, verified = [], [], set()
+    wrong_winners, errors, observations, verified = [], [], [], set()
     guides = {case["id"]: case for case in fixture["guide_cases"]}
     qualified = {case["id"]: case for case in qualifications}
     for tag, identifier, build, baseline, candidate, value, verdict, stage, details in csv.reader(
@@ -204,8 +204,8 @@ def parse_replay(path: Path, fixture: dict, qualifications: list[dict], outfits:
             row["expected"] = "upgrade" if row["expected_item"] == link_stats(candidate)[0] else "downgrade"
             row["loadout"] = "published outfit" if tag == "guide-outfit" else "isolated swap"
             if row["expected"] != outcome:
-                errors.append(f"{case['profile']}/{build}/{identifier}/{stage}: {baseline} -> {candidate}, "
-                              f"expected {row['expected']}, got {outcome} ({delta:+.4f}; {verdict})")
+                wrong_winners.append(f"{case['profile']}/{build}/{identifier}/{stage}: {baseline} -> {candidate}, "
+                                     f"expected {row['expected']}, got {outcome} ({delta:+.4f}; {verdict})")
             elif verdict.lower() not in {row["expected"], "possible " + row["expected"]}:
                 errors.append(f"{case['profile']}/{build}/{identifier}/{stage}: visible verdict is {verdict}")
         elif tag == "qualification":
@@ -241,7 +241,7 @@ def parse_replay(path: Path, fixture: dict, qualifications: list[dict], outfits:
             key = scope_label(row["profile"], row["levels"], row["purpose"], "reference", row.get("mode"))
             if ("gap", key) not in verified:
                 errors.append(f"{key}: missing the provisional model check")
-    return observations, errors
+    return observations, wrong_winners + errors
 
 
 def replay(root: Path, lua: str, fixture: dict, qualifications: list[dict], outfits: dict, *,

@@ -121,6 +121,24 @@ local function visible(result, key)
     error("missing visible purpose " .. key)
 end
 
+local function checkGuidePresentation(case, build, candidate, result, rows)
+    if case.badge then
+        assert(result.activeGuideBuild == build and #rows == 2, "both named verdicts must show for an identified build")
+        assert(rows[1].id == "fire-imp" and rows[2].id == "shadow-bolt", "wrong named verdicts")
+        local published = assert(rating:GetPublishedSituations("Warlock", "Demonology", "PR", itemId(candidate), candidate, result))
+        assert(published.cue == "build", "reversal lost its build cue")
+        local expanded = widgets:TooltipPresentation()
+        widgets:AddPurposeRows(expanded, result, nil, true)
+        local text = {}
+        for _, line in ipairs(expanded.lines) do text[#text + 1] = line.values[1] end
+        text = table.concat(text, "\n")
+        assert(text:find("Searing Pain", 1, true) and text:find("Shadow Bolt and the Sayaad", 1, true),
+            "Alt lost the deciding conditions")
+    else
+        assert(#rows == 1 and not result.buildOutcomes, "both published builds agree on this item")
+    end
+end
+
 local function guideCase(case, matched)
     for build in pairs(case.expected) do
         local outfit = matched and fixture.outfits[case.profile][build]
@@ -147,20 +165,11 @@ local function guideCase(case, matched)
                 local row, qualification, rows = visible(result, result.buildOutcomes and build)
                 log(matched and "guide-outfit" or "guide", case.id, build, baseline, candidate, string.format("%.8f", result.delta),
                     row.verdict, stage, qualification or "")
-                if mode ~= "broken-shadow" and case.badge then
-                    assert(result.activeGuideBuild == build and #rows == 2, "both named verdicts must show for an identified build")
-                    assert(rows[1].id == "fire-imp" and rows[2].id == "shadow-bolt", "wrong named verdicts")
-                    local published = assert(rating:GetPublishedSituations("Warlock", "Demonology", "PR", itemId(candidate), candidate, result))
-                    assert(published.cue == "build", "reversal lost its build cue")
-                    local expanded = widgets:TooltipPresentation()
-                    widgets:AddPurposeRows(expanded, result, nil, true)
-                    local text = {}
-                    for _, line in ipairs(expanded.lines) do text[#text + 1] = line.values[1] end
-                    text = table.concat(text, "\n")
-                    assert(text:find("Searing Pain", 1, true) and text:find("Shadow Bolt and the Sayaad", 1, true),
-                        "Alt lost the deciding conditions")
-                elseif mode ~= "broken-shadow" then
-                    assert(#rows == 1 and not result.buildOutcomes, "both published builds agree on this item")
+                if mode ~= "broken-shadow" then
+                    local shown, issue = pcall(checkGuidePresentation, case, build, candidate, result, rows)
+                    if not shown then
+                        log("error", case.id .. "/" .. build .. "/" .. candidate, build, baseline, candidate, 0, "", stage, issue)
+                    end
                 end
                 if stage == "cold" then
                     cold = {delta=result.delta, verdict=row.verdict, active=result.activeGuideBuild}
