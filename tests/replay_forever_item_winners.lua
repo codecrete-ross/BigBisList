@@ -89,7 +89,7 @@ local function log(...)
     output:write(table.concat(fields, "\t") .. "\n")
 end
 
-local function exact(baseline, candidate, position, others, storage)
+local function exact(baseline, candidate, position, others, storage, bank)
     gear, bags = {}, storage or {}
     for key, value in pairs(others or {}) do gear[tonumber(key)] = value end
     gear[position] = baseline
@@ -104,6 +104,11 @@ local function exact(baseline, candidate, position, others, storage)
         local id = itemId(item)
         owned[id] = (owned[id] or 0) + 1
         owned.gearCopies[index] = {item_id=id, item_link=item, sourceId="0:" .. index, state="bag"}
+    end
+    for index, item in ipairs(bank or {}) do
+        local id = itemId(item)
+        owned[id] = (owned[id] or 0) + 1
+        owned.gearCopies[#owned.gearCopies + 1] = {item_id=id, item_link=item, sourceId="6:" .. index, state="bank"}
     end
     local context = assert(rating:GetContext(current.class, current.spec, current.level == 60 and "PR" or "LEVELING",
         current.level, owned), "missing gear context")
@@ -578,6 +583,57 @@ local function mechanics()
         visible(personal).verdict, "cold", "Exercise the Ring of Spell Power with a phase exclusion in the Guide")
 end
 
+local function ownedRingTooltip()
+    atPreRaidReference("Paladin", "Protection", "Human", 1, "Alliance")
+    local link = "item:22334"
+    local context, candidate = exact("item:11669", link, 12, {[11]="item:274642"},
+        {"item:20505", "item:12548"}, {link})
+    local held = assert(context.storageCopies["6:1"])
+    local result = assert(rating:GetHeldComparison(context, held))
+    local threat = visible(result, "threat")
+    local survival = visible(result, "survival")
+    local margin = assert(threat.result.ownedAlternative, "Best owned needs a withheld-copy comparison")
+    assert(threat.verdict == "Best owned" and threat.comparisonBasis == "owned")
+    assert(margin.retained[1].facts.id == 12548 and margin.replacements[1].facts.id == 20505)
+    local function greatest(model, without, requireBand)
+        local choices = {false}
+        for _, piece in ipairs(model.ownedCopies) do
+            if piece ~= without and piece.facts.slot == "Ring" then choices[#choices + 1] = piece end
+        end
+        local gear, best = {}, -math.huge
+        for key, piece in pairs(model.equipmentFacts) do gear[key] = piece end
+        for _, left in ipairs(choices) do
+            for _, right in ipairs(choices) do
+                if (not left or left ~= right) and (not requireBand or left == held or right == held) then
+                    gear.Finger0, gear.Finger1 = left or nil, right or nil
+                    best = math.max(best, (rating:ReferenceLoadout(model, gear)))
+                end
+            end
+        end
+        return best
+    end
+    local model = margin.comparisonTrace.context
+    assert(math.abs(margin.delta - (greatest(model) - greatest(model, held))) < 0.000001 and margin.delta > 0)
+    local defense = survival.result.comparisonTrace.context
+    assert(math.abs(survival.result.delta - (greatest(defense, nil, true) - greatest(defense))) < 0.000001)
+    local worn = wornSwap(context, candidate, 12, "Ring")
+    local wornThreat = visible(worn, "threat")
+    assert(wornThreat.result.replacements[1].facts.id == 11669 and wornThreat.comparisonBasis == "equipped")
+    assert(math.abs(wornThreat.result.delta - margin.delta) > 1, "The test must distinguish the two references")
+    rating:GetSwapExplanation(result)
+    local alt = table.concat(widgets:PurposeExplanationLines(threat), "\n")
+    assert(alt:find("Keep Magni's Will", 1, true) and alt:find("Band of Mending replaces Chivalrous Signet", 1, true), alt)
+    assert(not alt:find("vs Equipped", 1, true) and not alt:find("Naglering", 1, true), alt)
+    assert(not alt:find("+12.04", 1, true), alt)
+    local defensiveAlt = table.concat(widgets:PurposeExplanationLines(survival), "\n")
+    assert(defensiveAlt:find("Blood Ritual Ring", 1, true) and defensiveAlt:find("Naglering", 1, true), defensiveAlt)
+    local offer = rating:CompareTooltipItem(context, candidate, false, nil, true, {live=true, skipPlacement=true})
+    local offered = visible(offer, "threat")
+    assert(offered.verdict ~= "Best owned", "A new reward must not remove the banked copy from the baseline")
+    log("mechanic", "best-owned-ring-tooltip", "threat", "item:20505", link, margin.delta, threat.verdict, "cold",
+        alt .. " | Worn delta " .. wornThreat.result.delta .. " | " .. defensiveAlt)
+end
+
 local function badges()
     local widgetUpdate, widgetInit
     Baganator = {Constants={RefreshReason={ItemWidgets="widgets"}}, API={
@@ -606,7 +662,8 @@ local function badges()
                 H.settle()
                 assert(widgetUpdate(widget, button.BGR), "the bag item lost its situation badge (" .. build .. ")")
             end
-            assert(widget.visualKey and widget.visualKey:find("\031build\031", 1, true), "the named build cue did not render")
+            assert(widget.visualKey and widget.visualKey:find("\031build\031", 1, true),
+                "the named build cue did not render for " .. build .. " " .. stage .. ": " .. tostring(widget.visualKey))
             local ungraded = widget.visualKey:sub(-4) == "true"
             if ungraded ~= (build ~= "fire-imp") then
                 local held = rating:GetHeldComparison(context, context.storageCopies["0:1"])
@@ -683,6 +740,7 @@ if mode == "normal" then
     run("school-item-paths", schoolItemFacts)
     run("school-owned-baseline", schoolOwnedBaseline)
     run("holy-only-rotation", holyOnlyRotation)
+    run("best-owned-ring-tooltip", ownedRingTooltip)
     run("badges", badges)
     for _, case in ipairs(fixture.qualifications) do run(case.id, qualificationCase, case) end
     for _, gap in ipairs(fixture.no_mixed_pairs or {}) do

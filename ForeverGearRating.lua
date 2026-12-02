@@ -1986,40 +1986,20 @@ local function effectChanges(before, after, beforeApplied, afterApplied)
     return changes, unknown, oldWithout, newWithout
 end
 
-local function sameLoadout(first, second)
-    if not first or not second then return false end
-    for slot, piece in pairs(first) do
-        local other = second[slot]
-        if piece ~= other and (not other or piece.facts ~= other.facts or piece.item_link ~= other.item_link) then return false end
-    end
-    for slot in pairs(second) do if not first[slot] then return false end end
-    return true
-end
-
-function rating:GetSecondaryEquippedComparison(result)
-    local equipped = result and (result.equipSwap or result.equippedComparison)
-    if not equipped or not finite(equipped.delta) or equipped.delta == 0 then return end
-    local ownedTrace, wornTrace = result.comparisonTrace, equipped.comparisonTrace
-    if ownedTrace and wornTrace and ownedTrace.context == wornTrace.context and finite(result.delta)
-        and math.abs(result.delta - equipped.delta) < 0.000001
-        and sameLoadout(ownedTrace.before, wornTrace.before) and sameLoadout(ownedTrace.after, wornTrace.after) then return end
-    return equipped
-end
-
 local function explainedResult(swap)
     local result = swap and (swap.forecast or swap)
-    if result and result.status ~= "best_owned" and result.status ~= "equipped" then return result end
+    if not result then return end
+    if result.status == "best_owned" then return result.ownedAlternative end
+    if result.status ~= "equipped" then return result end
 end
 
--- Prepare both comparisons for Alt. A ready-only read returns evidence for
--- the requested verdict so the renderer can label each comparison correctly.
+-- Prepare the traces used by the displayed verdicts.
 function rating:GetSwapExplanation(swap, readyOnly)
     local evaluated = swap and (swap.forecast or swap)
     if evaluated and not readyOnly then
         for _, purpose in ipairs(evaluated.purposes or {}) do self:GetSwapExplanation(purpose.result) end
+        for _, build in ipairs(evaluated.buildOutcomes or {}) do self:GetSwapExplanation(build.result) end
         if evaluated.threatAdvice then self:GetSwapExplanation(evaluated.threatAdvice) end
-        local equipped = self:GetSecondaryEquippedComparison(evaluated)
-        if equipped then self:GetSwapExplanation(equipped) end
     end
     local result = explainedResult(swap)
     local trace = result and result.comparisonTrace
@@ -2028,7 +2008,10 @@ function rating:GetSwapExplanation(swap, readyOnly)
     local before, after = comparisonLoadouts(trace)
     local scoreGear = comparisonScore(trace)
     local oldEvidence, newEvidence = {sets = {}, caps = {}, derived = {}}, {sets = {}, caps = {}, derived = {}}
+    local checkpoint = self:GetWorkCheckpoint()
+    if checkpoint then checkpoint() end
     local oldScore, _, oldApplied, _, oldPoints = scoreGear(before, true, oldEvidence)
+    if checkpoint then checkpoint() end
     local newScore, _, newApplied, _, newPoints = scoreGear(after, true, newEvidence)
     if math.abs(newScore - oldScore - result.delta) > 0.000001 then
         trace.explanation = false
@@ -2078,8 +2061,10 @@ function rating:SwapExplanationPending(swap, effects)
         for _, purpose in ipairs(evaluated.purposes or {}) do
             if self:SwapExplanationPending(purpose.result, effects) then return true end
         end
+        for _, build in ipairs(evaluated.buildOutcomes or {}) do
+            if self:SwapExplanationPending(build.result, effects) then return true end
+        end
         if self:SwapExplanationPending(evaluated.threatAdvice, effects) then return true end
-        if self:SwapExplanationPending(self:GetSecondaryEquippedComparison(evaluated), false) then return true end
     end
     local result = explainedResult(swap)
     local trace = result and result.comparisonTrace
@@ -3336,8 +3321,9 @@ local function evaluatePurposes(contexts, evaluate)
     return result
 end
 
-local function buildOutcome(result)
-    local decision = result and result.status == "best_owned" and (result.equipSwap or result.equippedComparison) or result
+local function buildOutcome(result, equipAdvice)
+    local decision = equipAdvice and result and result.status == "best_owned"
+        and (result.equipSwap or result.equippedComparison) or result
     local relation = decision and decision.status
     if decision and finite(decision.delta) and relation ~= "best_owned" then
         relation = decision.delta > 0.000001 and "upgrade" or decision.delta < -0.000001 and "downgrade" or "tie"
@@ -3346,16 +3332,23 @@ local function buildOutcome(result)
     return (relation ~= "empty" and relation or "unavailable"), decision
 end
 
-function rating:ComparePublishedBuilds(context, compare)
+function rating:ComparePublishedBuilds(context, compare, equipAdvice)
     local builds = context.referenceScenario.published_builds
     if not builds or context.purpose and context.purpose.id ~= context.referenceScenario.published_build_purpose then
         return compare(context)
     end
     local active = context.activeBuild and context.activeBuild.publishedBuild
     local outcomes, primary, estimated, activeResult, split, anyGain = {}, nil, nil, nil, false, false
+    local firstEquip, equipSplit, equipGain
     for _, build in ipairs(builds) do
         local swap = compare(self:GetPublishedBuildContext(context, build.id))
-        local relation, decision = buildOutcome(swap)
+        local relation, decision = buildOutcome(swap, equipAdvice)
+        if not equipAdvice and swap and swap.ownership then
+            local action = buildOutcome(swap, true)
+            if #outcomes == 0 then firstEquip = action
+            else equipSplit = equipSplit or action ~= firstEquip end
+            equipGain = equipGain or action == "upgrade"
+        end
         local conditional = decision and not not decision.conditional or false
         local first = outcomes[1]
         split = split or first and relation ~= first.relation or false
@@ -3369,6 +3362,10 @@ function rating:ComparePublishedBuilds(context, compare)
     if not primary then return end
     local result = copy(activeResult or (not split and estimated) or primary)
     result.namedBuildsCompared = true
+    if not equipAdvice and result.ownership then
+        result.equipBuildCue = equipSplit and (equipGain or not activeResult) or false
+        result.equipBuildUnknownSplit = equipSplit and not activeResult or false
+    end
     if split then
         result.buildOutcomes, result.activeGuideBuild = outcomes, activeResult and active
         result.buildCue, result.buildUnknownSplit = anyGain or not activeResult, not activeResult
@@ -3763,29 +3760,55 @@ local function betterLoadout(proposal, best)
     return proposal.score > best.score or proposal.score == best.score and proposal.preference > best.preference
 end
 
-local function bestLoadout(firstChoices, secondChoices, value)
+local function groupHas(choices, instance)
+    return choices[1].instance == instance or choices[2].instance == instance
+end
+
+local function bestLoadout(firstChoices, secondChoices, value, trackAlternatives, without)
     local checkpoint = rating:GetWorkCheckpoint()
-    local best
+    local best, alternatives = nil, trackAlternatives and {} or nil
     for _, first in ipairs(firstChoices) do
         if not value and best and first.score + secondChoices[1].score < best.score then break end
         for _, second in ipairs(secondChoices) do
             if checkpoint then checkpoint() end
             local total = first.score + second.score
             if not value and best and total < best.score then break end
-            if compatiblePair(first, second) then
+            if (not without or first.instance ~= without and second.instance ~= without) and compatiblePair(first, second) then
                 local conditional, protected, gear
                 if value then total, conditional, protected, gear = value(first, second) end
                 local preference = (first.preference or 0) + (second.preference or 0)
                 if total then
                     local proposal = {first, second, score = total, conditional = conditional, preference = preference,
                         protected = protected, gear = gear}
-                    if betterLoadout(proposal, best) then best = proposal end
+                    if betterLoadout(proposal, best) then
+                        if alternatives then
+                            -- Each current winner keeps the best pair it does not occupy.
+                            -- A newly selected copy can use the previous winner immediately.
+                            local previous = {}
+                            for _, option in ipairs(proposal) do
+                                local instance = option.instance
+                                if instance and best then
+                                    if groupHas(best, instance) then previous[instance] = alternatives[instance]
+                                    else previous[instance] = best end
+                                end
+                            end
+                            alternatives = previous
+                        end
+                        best = proposal
+                    elseif alternatives then
+                        for _, option in ipairs(best) do
+                            local instance = option.instance
+                            if instance and not groupHas(proposal, instance) and betterLoadout(proposal, alternatives[instance]) then
+                                alternatives[instance] = proposal
+                            end
+                        end
+                    end
                 end
                 if not value then break end
             end
         end
     end
-    return best
+    return best, alternatives
 end
 
 local function gearSet(facts, sets)
@@ -3861,6 +3884,7 @@ local function buildOwnedLoadout(context, group, revision, checkpoint, offered, 
                 and armorRecommended(context, instance.facts, instance.facts.slot) == nil then
                 markUnresolved(instance.status, instance.entry, instance.facts, "armor type")
             elseif option then
+                option.hasPoints = option.score ~= nil
                 if missingArmorFor(context, instance.facts) then
                     markUnresolved(instance.status, instance.entry, instance.facts, "Armor")
                 elseif option.score ~= nil then
@@ -3971,9 +3995,9 @@ local function buildOwnedLoadout(context, group, revision, checkpoint, offered, 
             return total, conditional, (rating:DefenseReference(context, gear))
         end
     end
+    local baseline, alternatives = bestLoadout(options[1], options[2], value, value and not peer and not offered)
     local state = { outside = outside, options = options, unresolved = unresolved, value = value, revision = revision,
-        blocker = blocker, pending = pending,
-        baseline = bestLoadout(options[1], options[2], value) }
+        blocker = blocker, pending = pending, alternatives = alternatives or {}, baseline = baseline }
     return state
 end
 
@@ -4062,15 +4086,44 @@ local function ownedWeightReversal(context, group, instance, quantity, delta, mo
     end
 end
 
-local function groupHas(choices, instance)
-    return choices[1].instance == instance or choices[2].instance == instance
-end
-
 local function groupGear(group, state, choices)
     if choices.gear then return copy(choices.gear) end
     local gear = copy(state.outside)
     for index, definition in ipairs(group.definitions) do gear[definition.key] = choices[index].instance end
     return gear
+end
+
+local function ownedAlternative(context, group, state, held, winningGear)
+    local alternative = state.alternatives[held]
+    if alternative == nil then
+        alternative = not state.value and bestLoadout(state.options[1], state.options[2], nil, nil, held) or false
+        state.alternatives[held] = alternative
+    end
+    if not alternative then return end
+    local before = groupGear(group, state, alternative)
+    local result = {delta = state.baseline.score - alternative.score, replacements = {}, retained = {}, incoming = {},
+        conditional = alternative.conditional, candidate = referenceItem(held)}
+    local previous, current = {}, {}
+    for key, piece in pairs(before) do previous[piece] = key end
+    for key, piece in pairs(winningGear) do current[piece] = key end
+    for _, definition in ipairs(addon.equipmentSlots) do
+        local key = definition.key
+        local old, new = before[key], winningGear[key]
+        if old and not current[old] then result.replacements[#result.replacements + 1] = referenceItem(old, definition.label) end
+        if new and not previous[new] then result.incoming[#result.incoming + 1] = referenceItem(new, definition.label) end
+    end
+    for index, definition in ipairs(group.definitions) do
+        local winner, previousChoice = state.baseline[index], alternative[index]
+        if not state.value then result.conditional = result.conditional or previousChoice.conditional end
+        if winner.instance and previous[winner.instance] then
+            result.retained[#result.retained + 1] = referenceItem(winner.instance, definition.label)
+        end
+    end
+    traceComparison(context, result, before, winningGear, held.facts, "owned")
+    qualifyProcSwap(result)
+    qualifyShieldBlock(result)
+    qualifyAttackStats(result)
+    return result
 end
 
 local function findOwnedCopy(context, candidate)
@@ -4187,9 +4240,16 @@ local function singlePurposeSwap(context, group, candidate, quantity, held, badg
     local situations = #group.definitions == 2 and rating:GetPublishedSituations(context.class,
         context.spec, context.phase, candidate.facts.id, candidate.item_link)
     local alternatives = situations and #situations.rows > 0 and {} or nil
-    local best, chosen, chosenIndex = ownedProposal(context, group, state, instance, quantity, alternatives)
-    if not best then return nil end
     local baseline = state.baseline
+    local winner = held and groupHas(baseline, held)
+    local best, chosen, chosenIndex
+    if winner and not alternatives then
+        best, chosenIndex = baseline, baseline[1].instance == held and 1 or 2
+        chosen = baseline[chosenIndex]
+    else
+        best, chosen, chosenIndex = ownedProposal(context, group, state, instance, quantity, alternatives)
+    end
+    if not best then return nil end
     local previousGear = state.baselineGear
     if not previousGear then previousGear = groupGear(group, state, baseline); state.baselineGear = previousGear end
     local retained = copy(previousGear)
@@ -4206,9 +4266,10 @@ local function singlePurposeSwap(context, group, candidate, quantity, held, badg
             result.conditional = result.conditional or baseline[index].conditional or best[index].conditional
         end
         if (previous and previous.state == "bank") or (other and other.state == "bank") then result.bank = true end
-        if group.weapons and previous then
-            result.weaponSetup = result.weaponSetup or {}
-            result.weaponSetup[#result.weaponSetup + 1] = referenceItem(previous, definition.label)
+        if #group.definitions == 2 and previous then
+            result.ownedSetup = result.ownedSetup or {}
+            result.ownedSetup[#result.ownedSetup + 1] = referenceItem(previous, definition.label)
+            if group.weapons then result.weaponSetup = result.ownedSetup end
         end
         if previous and not groupHas(best, previous) then
             retained[definition.key] = nil
@@ -4252,8 +4313,18 @@ local function singlePurposeSwap(context, group, candidate, quantity, held, badg
         result.blocker, result.pending = state.blocker, state.pending
     elseif (candidate.facts.unique_group or candidate.facts.unique_group_id) and next(context.owned.unreadableEquipmentSlots or {}) then
         result.delta, result.status, result.comparisonTrace = nil, "unavailable", nil
-    elseif not result.blocker and held and groupHas(baseline, held) then
+    elseif not result.blocker and winner then
         result.status = "best_owned"
+        if not badgeOnly and chosen.hasPoints then
+            local alternative = ownedAlternative(context, group, state, held, previousGear)
+            result.ownedAlternative = alternative
+            if alternative then
+                result.conditional = result.conditional or alternative.conditional
+                result.blockReversal = result.blockReversal or alternative.blockReversal
+                result.purposeUncertainty = result.purposeUncertainty or alternative.purposeUncertainty
+                result.attackUncertainty = result.attackUncertainty or alternative.attackUncertainty
+            end
+        end
         if held.state == "bag" or held.state == "bank" then
             local action = getEquipActions(context, group, state)[held]
             if rating:ReliableGain(action) then
@@ -4262,12 +4333,15 @@ local function singlePurposeSwap(context, group, candidate, quantity, held, badg
                     if partner.state == "bank" then result.equipNow = false end
                 end
             elseif action then
-                result.equippedComparison, result.conditional = action, true
-                result.blockReversal = action.blockReversal
-                result.purposeUncertainty = action.purposeUncertainty
-                result.attackUncertainty = action.attackUncertainty
-                result.weightReversal = action.weightReversal
-                if action.blocker then blockSwap(result, action) end
+                result.equippedComparison = action
+                if badgeOnly then
+                    result.conditional = true
+                    result.blockReversal = action.blockReversal
+                    result.purposeUncertainty = action.purposeUncertainty
+                    result.attackUncertainty = action.attackUncertainty
+                    result.weightReversal = action.weightReversal
+                    if action.blocker then blockSwap(result, action) end
+                end
             end
         end
     elseif not result.blocker and not result.replacements[1] then
@@ -4394,7 +4468,7 @@ local function ownedPurposeSwap(context, group, candidate, quantity, held, badge
             if instance then names[#names + 1] = referenceItem(instance, definition.label) end
         end
         return swap, names
-    end)
+    end, badgeOnly)
 end
 
 local function ownedSwap(context, group, candidate, quantity, held, badgeOnly)
@@ -4635,9 +4709,9 @@ function rating:CompareTooltipItem(context, candidate, useWorn, wornSlot, extraC
     end
     local result, savedContext, missing, key
     if self.ReadSavedOpportunity and not scope.badgeOnly and candidate.facts and candidate.status ~= "loading" then
-        local held = scope.ownedCopy
+        local held = scope.ownedCopy or (not useWorn and not extraCopy and findOwnedCopy(context, candidate))
         savedContext, missing = self:WithCharacterBuild(context, scope.live)
-        key = self:SavedInputKey("tooltip", candidate.item_link, candidate.key, useWorn, wornSlot, extraCopy,
+        key = self:SavedInputKey(held and "tooltip-withheld" or "tooltip", candidate.item_link, candidate.key, useWorn, wornSlot, extraCopy,
             scope.live, scope.physical, scope.slot, scope.lookahead, scope.skipPlacement, scope.quantity, scope.quest,
             held and held.state, held and held.entry and held.entry.sourceId)
         result = self:ReadSavedOpportunity(savedContext, candidate.facts, key, missing)
@@ -5251,7 +5325,7 @@ function rating:GetGearPurpose(context, item, swap, note)
 end
 
 -- Membership, points, and the named comparison travel together into every Guide view.
-function rating:GetGuideTargetVerdict(row, guide, player, owned, inspecting)
+function rating:GetGuideTargetVerdict(row, guide, player, owned)
     local evaluated = math.max(guide.level, row.guide_route_level or 0, player and player.level or 0)
     local item, pending = self:GetRowItem(row)
     local note = item and self:GetReviewedGuideEffect(guide, item)
@@ -5264,7 +5338,7 @@ function rating:GetGuideTargetVerdict(row, guide, player, owned, inspecting)
     local personal = owned and self:GetContext(guide.class, guide.spec, evaluated >= 60 and "PR" or "LEVELING", evaluated, owned)
     local swap, status
     if personal and item then
-        local instance = inspecting and findOwnedCopy(personal, { key = item.key, entry = {item_id = item.id},
+        local instance = findOwnedCopy(personal, { key = item.key, entry = {item_id = item.id},
             item_link = row.item_link })
         if instance then
             swap = self:GetHeldComparison(personal, instance)

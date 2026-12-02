@@ -93,7 +93,7 @@ end
 assert(completed, "Higher-priority arrivals starved the oldest visible comparison")
 ''')
 
-    def test_exact_tooltip_publishes_to_a_waiting_badge_before_the_dispatcher(self):
+    def test_exact_tooltip_and_waiting_badges_share_dispatcher_work(self):
         script = acquisition.FIXTURE.replace('H.load("forever")', 'H.load("forever", true)') + r'''
 local contents = {link(901002), link(901006), link(901007)}
 local panel, native = bagView(contents)
@@ -129,9 +129,12 @@ function rating:GetStorageComparison(context, candidate, position, guid, verdict
     return compare(self, context, candidate, position, guid, verdictOnly)
 end
 GameTooltip:SetOwner(button, "ANCHOR_RIGHT"); GameTooltip:SetBagItem(0, 1)
+assert(repeated == 0 and not mark(native[1], 901002), "The cold tooltip scored a copy in the native callback")
+H.settle()
 assert(mark(native[1], 901002), "Ready tooltip left the same native copy pending")
 assert(plugin.update(badge, button.BGR) == true and badge.icon:GetTexture() == 135893)
-assert(repeated == 0)
+assert(repeated <= 1)
+local completed = repeated
 GameTooltip:Hide()
 for _ = 1, 90 do
     H.now = H.now + 1/60
@@ -139,7 +142,7 @@ for _ = 1, 90 do
     H.tick()
 end
 assert(not ui:IsWindowRequested() and mark(native[3], 901007), "Unhovered visible work stalled under pressure")
-assert(repeated == 0, "Visible job rescored the tooltip's completed copy")
+assert(repeated == completed, "Visible job rescored the tooltip's completed copy")
 assert(#H.errors == 0, table.concat(H.errors, "\n"))
 '''
         run = subprocess.run([self.lua, "-"], input=script, cwd=acquisition.ADDON_DIR,

@@ -227,8 +227,8 @@ function UI:BuildPackedGuideModel(context, filters, title, query, reach)
     if #empty > 0 then
         local section = #empty > 1 and model.rowCount > 0 and self:AddListSection(model, "Other slots", nil, true, "guide-empty-slots")
         if section then section.count = #empty end
-        if not section or not section.collapsed then
-            for _, notice in ipairs(empty) do self:AddListRenderEntry(model, {kind = "note", text = notice, height = 28}) end
+        for _, notice in ipairs(empty) do
+            self:AddListRenderEntry(model, {kind = "note", text = notice, height = 28, sectionKey = section and section.sectionKey})
         end
         model.activeSection = nil
     end
@@ -259,17 +259,19 @@ function UI:BuildPackedGuideModel(context, filters, title, query, reach)
         end
         return found
     end
-    model.locate = function(navigation)
+    model.locate = function(navigation, display)
         local slot, key = parse(navigation.anchorKey)
-        local market = marketSpans[slot]
-        local span = market and market.bucket.positions[key] and market or spans[slot]
+        local visible = display and display.visibleSpans
+        local spanBySlot = visible or spans
+        local market = visible and slot and visible["market:" .. slot] or not visible and marketSpans[slot]
+        local span = market and market.bucket.positions[key] and market or spanBySlot[slot]
         if not span and slot then
             local first
             for index, name in ipairs(addon.slotOrder) do if name == slot then first = index; break end end
             for distance = 1, first and #addon.slotOrder or 0 do
-                span = spans[addon.slotOrder[first + distance]]
+                span = spanBySlot[addon.slotOrder[first + distance]]
                 if span then return locateAt(span, 1) end
-                span = spans[addon.slotOrder[first - distance]]
+                span = spanBySlot[addon.slotOrder[first - distance]]
                 if span then return locateAt(span, span.count) end
             end
         end
@@ -826,7 +828,7 @@ local function exactLookup(context, slot, ordinal, key, search, filters, player,
     end
     if wornLink or id then row.item_link = wornLink or search end
     row.exactLookup = true
-    row.targetVerdict = rating:GetGuideTargetVerdict(row, context, player, owned, true)
+    row.targetVerdict = rating:GetGuideTargetVerdict(row, context, player, owned)
     lookup._guideTarget, lookup._guideMarket = true, filters._guideMarket
     lookup.level = row.guide_route_level or context.level
     local display = addon:GetRowAcquisitionDisplay(row, lookup, "LEVELING", true, true)
@@ -1034,7 +1036,7 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
     if not prepare and not request.preview and not self.pendingNavigation and self.guideDisplay and self.renderModel
         and self.renderModel.endgame and self.renderModel.contextKey == self:GetNavigationContextKey()
         and self.guideDisplay.intent == (self.guideRequestSerial or 0) then
-        request.preview = self.renderModel
+        request.preview = self.renderModel.sourceModel or self.renderModel
     end
     local checkSaved = not request.cacheChecked and rating:HasSavedViews()
     if not request.preview and not request.model and not prepare and not checkSaved then
@@ -1077,7 +1079,9 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
     end
     if request.job and request.job.cancelled then request.job = nil end
     -- Give the first clickable page the whole interaction frame before ranking starts.
-    if not request.model and not request.job and not request.error and (prepare or checkSaved or request.preview == self.renderModel) then
+    local active = self.renderModel
+    local activeSource = active and (active.sourceModel or active)
+    if not request.model and not request.job and not request.error and (prepare or checkSaved or request.preview == activeSource) then
         local function build(checkpoint)
             local owned = filters.ownedItems
             local key = self:PreparedViewKey("endgame-" .. mode, selection, selection.phase, 60, filters, owned, nil, target)
@@ -1142,7 +1146,10 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
                 or "No recommendations match this phase and filters."
         end
     end
-    if model and model ~= self.renderModel and not (self.guideStage and self.guideStage.model == model) then self:RenderListModel(model) end
+    local staged = self.guideStage and self.guideStage.model
+    if model and model ~= activeSource and model ~= (staged and (staged.sourceModel or staged)) then
+        self:RenderListModel(model)
+    end
     return true
 end
 
@@ -1749,11 +1756,11 @@ local function entryLayout(ui, display, entry)
     return display.layout
 end
 
-local function bindGuideFrame(ui, host, entry, layout, identityOnly)
+local function bindGuideFrame(ui, host, entry, layout, identityOnly, cachedOnly)
     local kind = entry.nextAction and "planner-action" or entry.kind
     if kind == "row" then kind = kind .. ":" .. entry.mode .. (layout.compact and ":compact" or ":wide") end
     local reuse = ui:AcquireRenderFrame(kind)
-    local ok, frame = pcall(ui.BindListEntry, ui, host, entry, reuse, layout, identityOnly)
+    local ok, frame = pcall(ui.BindListEntry, ui, host, entry, reuse, layout, identityOnly, cachedOnly)
     if (not ok or not frame) and reuse then
         reuse:Hide()
         reuse:ClearAllPoints()
@@ -1805,9 +1812,22 @@ local function collectGuideFrames(ui, display)
     ui.activeRenderFrames = frames
 end
 
+local function sameDisplayedEntry(first, second)
+    if first == second then return true end
+    if first.kind ~= second.kind or first.height ~= second.height then return false end
+    if first.data then return first.data == second.data and first.mode == second.mode end
+    if first.kind == "section" then
+        return first.sectionKey == second.sectionKey and first.title == second.title
+            and first.collapsed == second.collapsed and first.count == second.count
+            and first.compareSlot == second.compareSlot and first.openComparison == second.openComparison
+    end
+    if first.kind == "note" then return first.text == second.text and first.tooltip == second.tooltip end
+    return first.activate == second.activate and first.detail == second.detail and first.title == second.title
+end
+
 -- Native movement applies to every retained frame. Bind the new visible
 -- identities on this draw, then fill cells and the offscreen buffer in slices.
-function UI:UpdateGuideViewport()
+function UI:UpdateGuideViewport(cachedOnly)
     if self.slotComparison or self.settingsSelection then return end
     local display, model = self.guideDisplay, self.renderModel
     if display and display.model == model then
@@ -1825,7 +1845,7 @@ function UI:UpdateGuideViewport()
                 for _, entry in ipairs(entries) do
                     local frame = released[entry.top]
                     if frame and layout.signature == display.layout.signature
-                        and frame.__bigBisBoundRenderEntry.data == entry.data then
+                        and sameDisplayedEntry(frame.__bigBisBoundRenderEntry, entry) then
                         keep[entry.top], released[entry.top] = frame, nil
                     end
                 end
@@ -1840,17 +1860,22 @@ function UI:UpdateGuideViewport()
                         local frame = keep[entry.top]
                         if entry.bottom > offset and entry.top < bottom then
                             if not frame then
-                                frame = bindGuideFrame(self, self.contentListLayer, entry, entryLayout(self, display, entry), true)
-                                if frame then trackGuideFrame(self, display, frame, entry) end
+                                frame = bindGuideFrame(self, self.contentListLayer, entry, entryLayout(self, display, entry),
+                                    not cachedOnly, cachedOnly)
                             end
+                            if frame then trackGuideFrame(self, display, frame, entry) end
                             if frame and frame.guideIdentityOnly then visible[#visible + 1] = entry end
-                        elseif not frame or frame.guideIdentityOnly then buffered[#buffered + 1] = entry end
+                        else
+                            if frame then trackGuideFrame(self, display, frame, entry) end
+                            if not frame or frame.guideIdentityOnly then buffered[#buffered + 1] = entry end
+                        end
                     end
                 end)
                 collectGuideFrames(self, display)
                 if not ok then error(message, 0) end
                 for _, entry in ipairs(buffered) do visible[#visible + 1] = entry end
                 display.buffered, display.fill, display.fillIndex = true, #visible > 0 and visible or nil, 1
+                display.fillCachedOnly = cachedOnly
             end)
         end
         if display.selected ~= self.selectedRowKey then
@@ -1872,7 +1897,7 @@ function UI:FillGuideViewport()
         local frame = display.byTop[entry.top]
         if not frame then
             entry = withGuideRowUpdate(display.model, entry)
-            frame = bindGuideFrame(self, self.contentListLayer, entry, entryLayout(self, display, entry), true)
+            frame = bindGuideFrame(self, self.contentListLayer, entry, entryLayout(self, display, entry), true, display.fillCachedOnly)
             if frame then
                 trackGuideFrame(self, display, frame, entry)
                 realized = realized + 1
@@ -1889,6 +1914,7 @@ function UI:FillGuideViewport()
 end
 
 local function currentGuidePage(ui, model)
+    model = model.sourceModel or model
     local query = model.targetQuery
     if model.workspaceKey then
         local target = ui.currentWorkspaceTarget
@@ -1907,11 +1933,13 @@ local function currentGuidePage(ui, model)
 end
 
 function UI:QueueGuidePage(model, apply)
+    model = model.sourceModel or model
     local query = model.targetQuery
     if query and model.guideFactRevision == nil then
         model.guideFactRevision, model.guideComplete = query.factRevision, query.done
     end
     if not currentGuidePage(self, model) then return end
+    model = self:ProjectListSections(model)
     local old, display = self.renderModel, self.guideDisplay
     local contextKey = self:GetNavigationContextKey()
     local intent = self.guideRequestSerial or 0
@@ -2008,6 +2036,9 @@ function UI:PaintGuideSlice()
         self:UpdateStatusBar()
         return
     end
+    if self:ProjectListSections(page.model) ~= page.model then
+        return self:QueueGuidePage(page.model, page.apply)
+    end
     self:CountPerformance("guidePaintSlices")
     local scroll = self.contentScroll
     local offset = scroll:GetVerticalScroll() or 0
@@ -2037,13 +2068,8 @@ function UI:PaintGuideSlice()
         local prior = display and display.byTop[entry.top]
         local reused = prior and prior.__bigBisBoundRenderEntry
         if reused then
-            local same = reused == entry or entry.data and (reused.data == entry.data
-                or page.updateFacts and pageEntryKey(reused) == pageEntryKey(entry))
-                or entry.kind == "note" and entry.text == reused.text and entry.tooltip == reused.tooltip
-                or entry.kind == "section" and entry.sectionKey == reused.sectionKey
-                    and reused.collapsed == entry.collapsed and reused.count == entry.count
-                    and reused.compareSlot == entry.compareSlot and reused.openComparison == entry.openComparison
-                or entry.activityName and entry.activityName == reused.activityName and entry.detail == reused.detail
+            local same = sameDisplayedEntry(reused, entry)
+                or entry.data and page.updateFacts and pageEntryKey(reused) == pageEntryKey(entry)
             if page.claimed[prior] or not same or display.layout.signature ~= page.layout.signature
                 or reused.height ~= entry.height or prior.guideIdentityOnly then prior = nil end
         end

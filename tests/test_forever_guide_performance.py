@@ -1188,6 +1188,110 @@ end)
 assert(tail and ui.guideDisplay.byTop[tail.top].iconButton.itemId == tail.data.item_id)
 ''')
 
+    def test_group_toggles_keep_ready_pages_and_skip_data_work(self):
+        self.lua_run(r'''
+level = 60
+addon:RefreshTooltipPlayerContext()
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin", "Retribution", "PR", "By Slot")
+for _, id in ipairs({12587, 12640, 15411, 226969}) do addon:GetCharacterDB().wishlist[tostring(id)] = true end
+ui:GetViewState("Wishlist").groupBy = "activity"
+ui.upgradesView = "list"
+ui:Open(); H.settle()
+local calls = {}
+local function count(object, name)
+    local original = assert(object[name], name)
+    calls[name] = 0
+    object[name] = function(self, ...)
+        calls[name] = calls[name] + 1
+        return original(self, ...)
+    end
+end
+count(rating, "StartPreparation"); count(rating, "SavePreparedPage")
+count(rating, "CompareTooltipItem"); count(rating, "GetGuideTargetPage")
+count(addon, "GetPhaseRows"); count(addon, "GetWishlistRows"); count(addon, "GetPlannerRows")
+count(addon.ForeverScoring, "ScoreLoadout"); count(ui, "GetItemInfo")
+local function grouped()
+    local display = assert(ui.renderModel)
+    local model = assert(display.sourceModel, ui:GetViewKey() .. " must show a grouped page")
+    local byTop = assert(ui.guideDisplay).byTop
+    local section
+    for _, entry in ipairs(display.entries) do
+        if entry.kind == "section" and not entry.collapsed and entry.count > 0 and byTop[entry.top] then section = entry; break end
+    end
+    assert(section, ui:GetViewKey() .. " must have an open section")
+    local previous = {}
+    for name, n in pairs(calls) do previous[name] = n end
+    local rowCount, cursor = display.rowCount, display.cursor
+    local request = ui.currentWorkspaceTarget and ui.currentWorkspaceTarget.request
+    local selected = ui.selectedRowKey
+    local function verify()
+        assert(ui.renderModel.sourceModel == model and ui.renderModel.rowCount == rowCount)
+        assert(ui.selectedRowKey == selected)
+        if request then assert(ui.currentWorkspaceTarget.request == request) end
+    end
+    byTop[section.top].toggle:Click()
+    verify()
+    local header = ui.renderModel.visibleSections[section.sectionKey]
+    assert(header.collapsed and ui.renderModel.cursor < cursor and header.count == section.count)
+    local button = assert(ui.guideDisplay.byTop[header.top])
+    assert(button.compareSlot == section.compareSlot and button.openComparison == section.openComparison)
+    button.toggle:Click()
+    verify()
+    assert(ui.renderModel.cursor == cursor)
+    ui:SelectGrouping("collapse")
+    verify()
+    for _, entry in ipairs(ui.renderModel.entries) do
+        if entry.kind == "section" then assert(entry.collapsed) end
+    end
+    ui:SelectGrouping("expand")
+    verify()
+    for _, entry in ipairs(ui.renderModel.entries) do
+        if entry.kind == "section" then assert(not entry.collapsed) end
+    end
+    H.settle()
+    for name, n in pairs(previous) do
+        assert(calls[name] == n, ui:GetViewKey() .. " expanded/collapsed by calling " .. name)
+    end
+    print(ui:GetViewKey(), "retained model", rowCount, "zero data work across four toggles")
+end
+grouped()
+ui:SetTab("Upgrades"); H.settle(); grouped()
+ui:SetTab("Wishlist"); H.settle(); grouped()
+level = 59
+addon:RefreshTooltipPlayerContext()
+ui:SetContentMode("leveling")
+ui:SetTab("Gear Guide")
+ui:SetFilter("search", "Eye of Rend")
+H.settle()
+grouped()
+local model = ui.renderModel.sourceModel
+local start, preparing, proceed = rating.StartPreparation
+function rating:StartPreparation(request, key, build, ...)
+    if request.search == "Mark of Fordring" then
+        local prepare = build
+        build = function(...)
+            preparing = request
+            while not proceed do coroutine.yield() end
+            return prepare(...)
+        end
+    end
+    return start(self, request, key, build, ...)
+end
+ui:SetFilter("search", "Mark of Fordring")
+for _ = 1, 24 do
+    H.now = H.now + 1/60; H.tick()
+    if preparing then break end
+end
+assert(preparing and preparing.job and not preparing.job.finished, "The real Guide build did not start")
+local job, preparations = preparing.job, calls.StartPreparation
+ui:SelectGrouping("collapse")
+assert(preparing.job == job and not job.cancelled and calls.StartPreparation == preparations)
+proceed = true
+H.settle()
+assert(ui.renderModel.sourceModel ~= model and ui.activePackedGuide.search == "Mark of Fordring")
+''')
+
     def test_forever_comparison_recovers_and_returns_to_the_drawn_position(self):
         self.lua_run(r'''
 level = 60
@@ -2330,7 +2434,9 @@ rating:GetSwapExplanation(swap)
 local evidence = table.concat(widgets:PurposeExplanationLines(primary), "\n")
 assert(evidence:find("vs Best owned\nFlameslash Crescent (bags)\n-106.4 points", 1, true), evidence)
 local mainHand, offHand = rating:GetPublishedFacts("11902"), rating:GetPublishedFacts("1203")
-assert(evidence:find("vs Equipped\n" .. mainHand.name .. "\n" .. offHand.name .. "\n+", 1, true), evidence)
+assert(not evidence:find("vs Equipped", 1, true), evidence)
+local equip = table.concat(widgets:SwapExplanationLines(swap.equippedComparison, "equipped", true), "\n")
+assert(equip:find("vs Equipped\n" .. mainHand.name .. "\n" .. offHand.name .. "\n+135.3 points", 1, true), equip)
 assert(row.stat_rank == placement and row.slotRank == 1)
 
 active = "Retribution"

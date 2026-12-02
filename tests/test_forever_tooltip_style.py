@@ -201,12 +201,11 @@ assert(not section:IsShown() and not section:GetPoint() and tip.__bigBisTextSect
 tip:Hide()
 assert(not section:GetPoint() and not tip.__bigBisTextSection)
 tip.IsAnchoringRestricted = function() return true end
-showNative(tip, "item:900003")
+showNative(tip, "item:900003"); H.settle()
 local block = assert(tip.__bigBisTextSection)
 local index = tip:NumLines()
 tip:AddLine("Auction footer"); tip:Show()
-includes(tip, "Damage upgrade"); excludes(tip, "Pre-Raid at 60")
-H.settle()
+includes(tip, "Damage upgrade")
 includes(tip, "Pre-Raid at 60 (est.) downgrade")
 local function alt(down)
     H.modifiers.alt = down

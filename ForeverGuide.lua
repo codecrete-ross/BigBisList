@@ -823,11 +823,12 @@ function rating:SavedInputKey(...)
     return stableValue({...})
 end
 
--- The rebuilt Guide has identical rank data. Its compiler fingerprint changed
--- when personal comparison code moved to explicit comparison bases.
+-- These compiler changes left every packed catalog and class byte-for-byte intact.
 local compatibleCacheGenerations = {
     ["36f9820796fff7d7ba61fb68a808eb921af5d1dafdd3b46aa60d7025383834ab"] =
         "ece6b0eae91c98bc21291586dd83084960f88f4968e67f5586321aa1a7362482",
+    ["1f2eaff23fcde2f4397c33fc746823acd67347f151a1ffac8d1dcddd09cceadc"] =
+        "ef224fcd746a7702d3ab9a9f4bde9714ec74f6cac5bbebea22acdbdab8230b38",
 }
 
 local function generation()
@@ -1696,7 +1697,7 @@ function rating:QueuePreparedPage(owned, key, value, inputs, current)
 end
 
 -- Settled display records use the same bounded graph format as personal comparisons.
-rating.adviceFormatVersion = 4
+rating.adviceFormatVersion = 5
 
 function rating:AdviceScope(owned, player)
     if not (owned and player and source and source.guide_signature) or owned.equippedOnly or owned.inventoryIncomplete
@@ -1800,7 +1801,7 @@ function rating:ReadSavedOpportunity(context, item, key, missing)
     local entry = index and index[identity]
     if not entry then return end
     local decode, valid = decodeRecord(entry.record, context.owned)
-    local result = decode and decode(entry.record.root)
+    local result = decode and decode(entry.record.root, self:GetWorkCheckpoint())
     if type(result) == "table" and valid() then touch(cache, entry); return result end
     removeEntry(cache, entry)
 end
@@ -1825,6 +1826,6 @@ function rating:SaveOpportunity(context, item, key, result, missing)
     if not result or not resolvedComparison(result) then return end
     local scope, identity = comparisonScope(context, missing), comparisonIdentity(item, key)
     local cache = identity and scope and savedCache()
-    local record = cache and encodeRecord(result, context.owned, identity)
+    local record = cache and encodeRecord(result, context.owned, identity, nil, self:GetWorkCheckpoint())
     if record then storeRecord(cache, "comparisons", identity, record, scope) end
 end

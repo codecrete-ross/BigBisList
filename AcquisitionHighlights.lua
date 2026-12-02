@@ -28,7 +28,6 @@ local nativeItems = setmetatable({}, { __mode = "k" })
 local visibleSources, pendingButtons = {}, {}
 local storageCache = {}
 local storageContext
-local tooltipJobs = {}
 local BAGANATOR_WIDGET_ID = "big_bis_list"
 local lootSlotsCleared = {}
 local hooked = {}
@@ -599,7 +598,10 @@ local function upgradeStrength(result)
 end
 
 local function strongestGain(result, storage)
-    if not result or result.buildUnknownSplit or result.blocker or result.defenseWarning
+    if not result then return end
+    local unknownBuild = result.buildUnknownSplit
+    if storage and result.equipBuildUnknownSplit ~= nil then unknownBuild = result.equipBuildUnknownSplit end
+    if unknownBuild or result.blocker or result.defenseWarning
         or (not storage and result.conditional) then return end
     local best, strength
     local function consider(swap)
@@ -791,7 +793,8 @@ local function considerStorage(verdict, spec, result, verdictOnly, entry, contex
     local gain = strongestGain(result, true)
     local assessment = {spec = spec, result = result, badgeOnly = verdictOnly, storageAction = gain}
     local advice = context and rating:GetPublishedSituations(context.class, spec.name, context.phase, entry.itemId, entry.link, result)
-    assessment.situation = advice and advice.cue
+    local comparison = result.forecast or result
+    assessment.situation = comparison.equipBuildCue and "build" or advice and advice.cue
     verdict.assessments[#verdict.assessments + 1] = assessment
     local _, futureLevel = rating:GetLevelingCue(result)
     assessment.situationOnly = assessment.situation ~= nil and not (gain or futureLevel)
@@ -2126,12 +2129,15 @@ function highlights:GetWarmTooltip(id, link, owner, info, offer)
         if state.active and state.bag and state.slot and state.details == owner.BGR then sourceId = state.source end
     end
     local entry = sourceId and warm.entries[sourceId]
+    local working = warm.job and not warm.job.finished
+    local building = working and sourceId and warm.buildingSource == sourceId
     if not entry or not entry.tooltip then
-        if sourceId and warm.positions and warm.positions[sourceId] then
+        if working and sourceId and warm.positions and warm.positions[sourceId] then
             warm.nextSource = sourceId
             if warm.job then warm.job.priority = 0 end
+            return nil, true
         end
-        return
+        return nil, building
     end
     if not rating:SameExactItemLink(id, link, entry.link) then return end
     if offer and offer.remoteBank then
@@ -2145,7 +2151,7 @@ function highlights:GetWarmTooltip(id, link, owner, info, offer)
         entry.firstHover = true
         warm.progress.firstHovers = warm.progress.firstHovers + 1
     end
-    return entry.tooltip
+    return entry.tooltip, building
 end
 
 function highlights:BindWarmStorage(panel, kind)
@@ -2395,6 +2401,7 @@ function highlights:WarmOwnedAdvice(owned, retained)
             end
             local entry = roster[index]
             warm.positions[entry.sourceId], warm.nextSource = nil, nil
+            warm.buildingSource = entry.sourceId
             warm.job.priority = promoted and -1 or 2
             local result = prepared[entry] or resolve(entry)
             local key, inputs, mark, ready = result.key, result.inputs, result.mark, result.ready
@@ -2432,7 +2439,8 @@ function highlights:WarmOwnedAdvice(owned, retained)
                 warm.progress.unavailable = warm.progress.unavailable + 1
                 ui:CountPerformance("adviceUnavailable")
             end
-            if entry.tooltip then addon:ScheduleItemTooltipRefresh(entry.itemId) end
+            warm.buildingSource = nil
+            addon:ScheduleItemTooltipRefresh(entry.itemId)
             ui:QueueStatLoads(batch.pending)
         end
         warm.positions, warm.settled = nil, true
@@ -3036,11 +3044,6 @@ local function refresh()
     for row, mark in pairs(results) do
         if checkOffer(mark.entry) then display(mark, settings.animate ~= false) end
     end
-    for tooltip, work in pairs(tooltipJobs) do
-        checkpoint()
-        work()
-        if tooltipJobs[tooltip] == work then tooltipJobs[tooltip] = nil end
-    end
     if highlights.tooltipDirty then
         highlights.tooltipDirty = nil
         addon:ScheduleItemTooltipRefresh()
@@ -3104,7 +3107,7 @@ function highlights:HasVisibleBindings()
 end
 
 function highlights:HasRefreshConsumer()
-    if self:HasVisibleBindings() or next(tooltipJobs) or ui.pendingPersonalBankScan and ui.personalBankOpen then return true end
+    if self:HasVisibleBindings() or ui.pendingPersonalBankScan and ui.personalBankOpen then return true end
     -- Offer and bank frames may be created just before their first update event.
     if shown(MerchantFrame) or shown(LootFrame) or shown(TradeFrame) or shown(OpenMailFrame)
         or shown(AuctionHouseFrame and AuctionHouseFrame.ItemBuyFrame) or shown(craftingForm())
@@ -3200,20 +3203,21 @@ function highlights:InvalidateStorage(itemId, statsChanged, observed)
     else self:OwnershipChanged() end
 end
 
-function highlights:ShouldDeferStorageTooltip(owner, getter)
-    if BigBiSListData.guide_index then return false end
-    if not self.eventFrame or (ui.currentOwned and not self.worker and not self.queued) then return false end
-    return getter == "GetBagItem" or (owner and (baganatorItems[owner]
-        or type(owner.GetBagID) == "function" or type(owner.GetBankTabID) == "function"))
-end
-
 function highlights:IsStorageTooltipCurrent(owner, itemId, link, getter, args)
-    local bag, slot
+    local bag, slot, guid
     local state = owner and baganatorItems[owner]
     if state and state.cached then
+        local details = shown(owner) and read(owner.BGR, "table")
+        if not details or not rating:SameExactItemLink(itemId, link, read(details.itemLink, "string")) then return false end
+        local copies = addon.BaganatorBank:Locate(owner, details)
+        if not copies or not copies[1] then return false end
         local entry = offers[owner]
-        return entry and entry.remoteBank and entry.itemId == itemId and rating:SameExactItemLink(itemId, entry.link, link)
-            and entry.decision == decisionFor(entry) and liveStorageEntry(entry, addon:GetAccountDB().profile.gearHighlights)
+        if entry and entry.remoteBank and entry.itemId == itemId then
+            for _, copy in ipairs(copies) do
+                if copy.source == entry.sourceId then return true, copy.source, entry.guid end
+            end
+        end
+        return true, copies[1].source
     end
     if state then
         local details = shown(owner) and read(owner.BGR, "table")
@@ -3221,7 +3225,8 @@ function highlights:IsStorageTooltipCurrent(owner, itemId, link, getter, args)
         if not details or not (expected and rating:SameExactItemLink(itemId, link, expected)
             or not expected and state.live and read(details.itemID, "number") == itemId) then return false end
         bag, slot = managedPosition(owner, state, details)
-        if not bag or not slot or not liveGUIDMatches(read(details.guid, "string"), ui:GetStorageItemGUID(bag, slot)) then return false end
+        guid = read(details.guid, "string")
+        if not bag or not slot or not liveGUIDMatches(guid, ui:GetStorageItemGUID(bag, slot)) then return false end
     elseif owner and type(owner.GetBagID) == "function" then
         if not shown(owner) then return false end
         bag, slot = storagePosition(owner, "bags")
@@ -3234,12 +3239,9 @@ function highlights:IsStorageTooltipCurrent(owner, itemId, link, getter, args)
         bag, slot = read(args[1], "number"), read(args[2], "number")
         if not bag or not slot then return false end
     end
-    return not bag or not slot or rating:SameExactItemLink(itemId, link, storageLink(bag, slot))
-end
-
-function highlights:QueueStorageTooltip(tooltip, work)
-    tooltipJobs[tooltip] = work
-    self:ScheduleRefresh()
+    if not bag or not slot then return true end
+    if not rating:SameExactItemLink(itemId, link, storageLink(bag, slot)) then return false end
+    return true, bag .. ":" .. slot, guid
 end
 
 function highlights:GetTooltipOffer(owner, itemId, link)

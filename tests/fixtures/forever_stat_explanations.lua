@@ -244,7 +244,7 @@ for _, setup in ipairs({"default", "verified"}) do
     for _, line in ipairs(widgets:PurposeRows(held)) do observed[line.id] = line end
     local survival = assert(observed.survival)
     local threat = assert(observed.threat)
-    local action = assert(rating:GetSecondaryEquippedComparison(survival.result))
+    local action = assert(survival.result.equipSwap or survival.result.equippedComparison)
     check(action.delta, 59 * .08 * (setup == "verified" and 1.1 or 1) - 2, "Tidemistress Armor and Stamina")
     assert(survival.verdict == "Best owned" and survival.uncertain and threat.verdict == "Possible downgrade")
     assert(threat.result.delta < 0 and action.replacements[1].facts.id == 12465)

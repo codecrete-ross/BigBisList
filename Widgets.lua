@@ -442,7 +442,8 @@ function Widgets:ClearTooltipSection(tooltip, nativeCleared)
     local plain = tooltip.__bigBisTextSection
     local line = accessible and plain and sectionSlot(tooltip, plain)
     if line then changed = pcall(line.SetText, line, "") or changed end
-    tooltip.__bigBisTextSection, tooltip.__bigBisSectionRefresh = nil, nil
+    tooltip.__bigBisTextSection = nil
+    if not nativeCleared then tooltip.__bigBisSectionRefresh = nil end
     if changed and tooltipValue(tooltip, "IsShown") then tooltip:Show() end
 end
 
@@ -605,6 +606,7 @@ local function useTooltipFallback(tooltip, lines, signature, identity)
         tooltip.__bigBisTextSection = plain
     end
     plain.slotText, plain.identity, plain.signature = text, identity, signature
+    plain.lines = lines
     plain.publishedAt = GetTime and GetTime() or 0
     if tooltipValue(tooltip, "IsShown") then tooltip:Show() end
 end
@@ -698,15 +700,24 @@ local function setTooltipSection(self, tooltip, lines, signature, expanded, iden
     local shown = tooltipValue(section, "IsShown")
     local path, size, flags = tooltipBodyFont(tooltip)
     if shown == nil or not path then return useTooltipFallback(tooltip, lines, signature, identity) end
-    if unchanged and shown and accessibleAnchor(sectionSlot(tooltip, section))
-        and section.fontPath == path and section.fontSize == size and section.fontFlags == flags then return end
+    local maximum = math.min(expanded and 440 or 340, screenWidth * screenScale / tooltipScale - 40)
+    if unchanged and section.fontPath == path and section.fontSize == size and section.fontFlags == flags
+        and section.maximumWidth == maximum and section.layoutHeight then
+        if shown and accessibleAnchor(sectionSlot(tooltip, section)) then return end
+        if restoring then
+            section.layouting = true
+            local attached = attachSection(tooltip, section)
+            section.layouting = nil
+            if not attached then useTooltipFallback(tooltip, lines, signature, identity) end
+            return
+        end
+    end
     -- A pooled section can inherit restrictions through its previous native spacer.
     -- Measure while detached. Only a verified reservation may anchor it again.
     section:ClearAllPoints()
     section.expanded, section.lines, section.signature, section.identity = expanded, lines, signature, identity
-    section.fontPath, section.fontSize, section.fontFlags = path, size, flags
+    section.fontPath, section.fontSize, section.fontFlags, section.maximumWidth = path, size, flags, maximum
     if not unchanged then section.publishedAt = GetTime and GetTime() or 0 end
-    local maximum = math.min(expanded and 440 or 340, screenWidth * screenScale / tooltipScale - 40)
     local width = math.min(180, maximum)
     for index, line in ipairs(lines) do
         local row = section.rows[index]
@@ -1267,7 +1278,8 @@ function Widgets:SwapExplanationLines(swap, basis, detail, baseline, rarityColor
         return rendered .. (item.state == "bank" and " (bank)" or item.state == "bag" and " (bags)" or "")
     end
     local function add(decision, reference, label, baseline)
-        if decision.status == "best_owned" or decision.status == "equipped" then
+        local alternative = reference == "owned" and decision.ownedAlternative
+        if decision.status == "equipped" or decision.status == "best_owned" and not alternative then
             if decision.weaponSetup and #decision.weaponSetup > 0 then
                 lines[#lines + 1] = "Weapon setup"
                 for _, item in ipairs(decision.weaponSetup) do
@@ -1278,22 +1290,44 @@ function Widgets:SwapExplanationLines(swap, basis, detail, baseline, rarityColor
             return
         end
         if label then lines[#lines + 1] = label end
+        local estimated = decision.conditional
+        if alternative then decision = alternative end
         if decision.delta == nil then
             lines[#lines + 1] = "Stats unavailable"
             if detail then appendSetChanges(lines, decision) end
             return
         end
         local trace = decision.comparisonTrace
-        lines[#lines + 1] = reference == "selected" and "vs Selected" or reference == "equipped" and "vs Equipped" or "vs Best owned"
-        local names = decision.weaponSetup or decision.replacements
-        if not names or #names == 0 then names = baseline or {} end
-        for _, item in ipairs(names) do
-            lines[#lines + 1] = name(item)
-            lines.wrap[#lines] = true
+        if alternative then
+            for _, item in ipairs(decision.retained) do
+                lines[#lines + 1] = "Keep " .. name(item)
+                lines.wrap[#lines] = true
+            end
+            if #decision.incoming == 1 and #decision.replacements == 1 then
+                lines[#lines + 1] = decision.candidate.name .. " replaces " .. name(decision.replacements[1])
+                lines.wrap[#lines] = true
+            else
+                for _, item in ipairs(decision.incoming) do
+                    lines[#lines + 1] = "Use " .. name(item)
+                    lines.wrap[#lines] = true
+                end
+                for _, item in ipairs(decision.replacements) do
+                    lines[#lines + 1] = "Replaces " .. name(item)
+                    lines.wrap[#lines] = true
+                end
+            end
+        else
+            lines[#lines + 1] = reference == "selected" and "vs Selected" or reference == "equipped" and "vs Equipped" or "vs Best owned"
+            local names = reference == "owned" and decision.ownedSetup or decision.weaponSetup or decision.replacements
+            if not names or #names == 0 then names = baseline or {} end
+            for _, item in ipairs(names) do
+                lines[#lines + 1] = name(item)
+                lines.wrap[#lines] = true
+            end
+            if #names == 0 then lines[#lines + 1] = "Empty slot" end
         end
-        if #names == 0 then lines[#lines + 1] = "Empty slot" end
-        if decision.delta then lines[#lines + 1] = numberText(decision.delta, true) .. " points" end
-        if detail and decision.status ~= "best_owned" then
+        lines[#lines + 1] = numberText(decision.delta, true) .. (alternative and estimated and " estimated points" or " points")
+        if detail then
             if trace and trace.context and trace.context.referenceScenario.enemy_level_delta == 2 then
                 lines[#lines + 1] = "Target 2 levels higher"
             end
@@ -1325,8 +1359,6 @@ function Widgets:SwapExplanationLines(swap, basis, detail, baseline, rarityColor
     local function addComparison(decision, label, baseline)
         local reference = basis == true and "selected" or basis or comparisonBasis(decision)
         add(decision, reference, label, baseline)
-        local equipped = reference == "owned" and BigBiSList.ForeverGearRating:GetSecondaryEquippedComparison(decision)
-        if equipped then add(equipped, "equipped") end
     end
     if result.purposes and #result.purposes > 0 then
         for _, purpose in ipairs(result.purposes) do

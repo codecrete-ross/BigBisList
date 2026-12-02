@@ -122,7 +122,7 @@ return function(H, highlights, ui, root, variant)
     end)
     panel.liveItemButtonPool = buttonPool
     CreateFrame = function(kind, name, parent, template)
-        local frame = originalCreate(kind, name, parent)
+        local frame = originalCreate(kind, name, parent, template)
         if template == "BaganatorLiveCategoryLayoutTemplate" or template == "BaganatorCachedCategoryLayoutTemplate" then
             local definition = assert(xml:match('<Frame name="'..template..'"[^>]+>'))
             local array = assert(definition:match('parentArray="([^"]+)"'))

@@ -3346,8 +3346,7 @@ function UI:GetWorkspaceTarget(tab, mode)
     local level = mode == "leveling" and filters.level or 60
     local key = mode .. "/" .. tab
     local density = self:GetDensityMetrics()
-    local presentation = {groupBy = state.groupBy, sort = state.sort, sortDirection = state.sortDirection,
-        collapsedGroups = tab ~= "Gear Guide" and state.collapsedGroups or nil, activitySort = state.activitySort}
+    local presentation = {groupBy = state.groupBy, sort = state.sort, sortDirection = state.sortDirection, activitySort = state.activitySort}
     local scorer = BigBiSList.ForeverScoring
     local talents, defense = scorer.talentSignature, self.defenseSignature
     local player = BigBiSList:GetTooltipPlayerContext()
@@ -3459,8 +3458,8 @@ function UI:PreparedViewKey(kind, selection, phase, level, filters, owned, scope
     for id, state in pairs(owned) do if type(id) == "number" then items[id] = state end end
     local density = target and target.density or self:GetDensityMetrics()
     local state = target and target.state or self:GetViewState()
-    return rating:SavedInputKey(kind, selection.class, selection.spec, phase, level, filters, scope,
-        state.groupBy, state.sort, state.sortDirection, state.activitySort, state.collapsedGroups,
+    return rating:SavedInputKey(kind, "complete-sections", selection.class, selection.spec, phase, level, filters, scope,
+        state.groupBy, state.sort, state.sortDirection, state.activitySort,
         target and target.upgradesView or (not target and self.upgradesView), density, target and target.mode or selection.mode, self:GetProgressionCacheKey(), self:GetDefenseSignature(),
         scorer and scorer:GetPlayerTalentSignature(), player and player.spec, player and player.level,
         access.playerRace, access.playerSide, access.professions, BigBiSList:GetGuideMarket(access.playerSide),
@@ -3994,15 +3993,14 @@ end
 
 function UI:SelectGrouping(value)
     if value == "expand" or value == "collapse" then
-        if self.ResetGuidePublication then self:ResetGuidePublication() end
-        local state = self:GetViewState()
-        state.collapsedGroups = {}
-        for _, entry in ipairs(self.renderModel and self.renderModel.entries or {}) do
-            if entry.kind == "section" and (value == "collapse" or entry.defaultCollapsed) then
-                state.collapsedGroups[entry.sectionKey] = value == "collapse"
-            end
+        if not self.renderModel or self.renderModel.viewKey ~= self:GetViewKey() then return end
+        local groups = {}
+        local model = self.renderModel and (self.renderModel.sourceModel or self.renderModel)
+        for _, entry in ipairs(model and model.entries or {}) do
+            if entry.kind == "section" then groups[entry.sectionKey] = value == "collapse" end
         end
-        self:Invalidate("presentation", "group-collapse"); self:ScheduleRefresh(nil, "group-collapse")
+        self:GetViewState().collapsedGroups = groups
+        self:RefreshListSections()
     elseif string.sub(value, 1, 5) == "jump:" then
         local key = string.sub(value, 6)
         for _, entry in ipairs(self.renderModel and self.renderModel.entries or {}) do
@@ -4091,6 +4089,7 @@ function UI:CaptureNavigationState()
         if not state.anchorKey and entry.activityName then state.anchorKey = "activity/" .. entry.activityName end
         state.anchorOffset = state.scroll - entry.top
         state.anchorSpan, state.anchorIndex = entry.span, entry.spanIndex
+        state.anchorSection = entry.sectionKey
     end
     local reading, viewport = nil, scroll and scroll:GetHeight() or 0
     for _, frame in ipairs(self.activeRenderFrames or {}) do
@@ -4131,8 +4130,11 @@ end
 function UI:GetNavigationOffset(model, state, viewport)
     local offset = state and state.scroll or 0
     if model and model.packed and offset == 0 then return 0 end
-    local anchor = model and model.locate and state and model.locate(state)
-    if anchor then
+    local hidden = model and model.hiddenSections and state and model.hiddenSections[state.anchorSection]
+    local anchor = not hidden and model and model.locate and state and model.locate(state, model)
+    if hidden then
+        offset = model.visibleSections[hidden].top
+    elseif anchor then
         offset = anchor.top + (state.anchorOffset or 0)
     elseif state and state.anchorKey and not (model and model.locate) then
         for _, entry in ipairs(model and model.entries or {}) do
@@ -4186,6 +4188,7 @@ function UI:OpenSettings(section)
         self.settingsReturnLabel = self.slotComparison and (self.slotComparison.detailsOpen and "Details" or "comparison")
             or self.selectedItemId and self:IsInspectorVisible() and "Details" or self:GetWorkspaceLabel()
         self.settingsSelection = setmetatable({tab = "Settings"}, {__index = selection})
+        self:SyncSearchBox()
         self:SetSlotPickerOpen(false)
         BigBiSList.Widgets:CloseDropdownMenus()
         if self.settingsScroll then self.settingsScroll:SetVerticalScroll(0) end
@@ -4200,6 +4203,7 @@ function UI:ReturnFromSettings()
         return
     end
     self.settingsSelection = nil
+    self:SyncSearchBox()
     if self.settingsPanel then self.settingsPanel:Hide() end
     self.bodyLayoutSignature = nil
     self:Invalidate("presentation", "settings-return")
@@ -4381,18 +4385,18 @@ function UI:SetTab(tabName, reason)
 end
 
 function UI:SetFilter(key, value)
+    if key == "search" then
+        local filters = self:GetFilters()
+        filters.searchText = value ~= "" and value or nil
+        self:ApplySearchDraft(filters)
+        self:SyncSearchBox(true)
+        if self.searchBox and not filters.searchText then self.searchBox:ClearFocus() end
+        return
+    end
     self:BeginNavigationChange("filter")
     if key == "slots" and self:GetViewKey() == "gearGuide" then self.levelingSlotReference = nil end
     local filters = self:GetFilters()
-    if key == "search" and BigBiSList.isForever then
-        filters.searchText = nil
-        value = trim(value or "")
-    end
     filters[key] = value
-    if key == "search" and self.searchBox then
-        self:SyncSearchBox()
-        if value == "" then self.searchBox:ClearFocus() end
-    end
     self:Invalidate("query", "filter")
     self:ScheduleRefresh(nil, "filter")
 end
@@ -4452,6 +4456,7 @@ end
 
 function UI:ClearFilters()
     self:BeginNavigationChange("filter")
+    self.searchSerial = (self.searchSerial or 0) + 1
     local filters = self:GetFilters()
     filters.search, filters.searchText = "", nil
     filters.sourceType = "all"
@@ -4489,7 +4494,7 @@ function UI:ClearFilters()
     end
 
     if self.searchBox then
-        self:SyncSearchBox()
+        self:SyncSearchBox(true)
         self.searchBox:ClearFocus()
     end
 
@@ -4683,7 +4688,7 @@ function UI:ResetEntityButton(button, nameText, fallbackName)
     if nameText then nameText.fullText = button.boundFallbackName end
 end
 
-function UI:SetItemButton(button, itemId, nameText, fallbackName, fallbackQuality, detailData, detailMode)
+function UI:SetItemButton(button, itemId, nameText, fallbackName, fallbackQuality, detailData, detailMode, cachedOnly)
     detachItemPresentation(button)
     button.itemBindToken = (button.itemBindToken or 0) + 1
     local bindToken = button.itemBindToken
@@ -4717,6 +4722,15 @@ function UI:SetItemButton(button, itemId, nameText, fallbackName, fallbackQualit
     local cached = self.itemPresentationCache[itemId]
     if cached and cached.loaded then
         applyItemPresentation(button, itemId, bindToken, cached)
+        return
+    end
+
+    if cachedOnly then
+        local pending = self.pendingItemLoads[itemId]
+        if pending then
+            pending.subscribers[button] = bindToken
+            button.__bigBisItemLoad = pending
+        end
         return
     end
 
@@ -6192,7 +6206,7 @@ local function layoutDataRowName(row, iconSize, maxLines, hasSubText)
     BigBiSList.Widgets:SetCellText(name, name.fullText or "", nameLines, 14, name.cellWidth)
 end
 
-function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainIdentity, preparedLayout, identityOnly)
+function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainIdentity, preparedLayout, identityOnly, cachedOnly)
     local widgets = BigBiSList.Widgets
     local densityHeight, iconSize, maxLines = self:GetDensityMetrics()
     local rowHeight = fixedHeight or densityHeight
@@ -6268,7 +6282,7 @@ function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainI
     elseif retainIdentity and icon.itemId == data.item_id and icon.itemLink == data.item_link then
         icon.detailData, icon.detailMode = data, mode
     else
-        self:SetItemButton(icon, data.item_id, name, data.name, data.quality or (data.item and data.item.quality), data, mode)
+        self:SetItemButton(icon, data.item_id, name, data.name, data.quality or (data.item and data.item.quality), data, mode, cachedOnly)
     end
     row.guideIdentityOnly = identityOnly or nil
     if identityOnly then
@@ -6276,7 +6290,7 @@ function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainI
         row.subText:Hide()
         layoutDataRowName(row, iconSize, maxLines, false)
         bindWishlistAction(self, row, data)
-    else self:FillDataRow(row) end
+    else self:FillDataRow(row, cachedOnly) end
     return row, rowHeight
 end
 
@@ -6457,12 +6471,11 @@ function UI:CreateVirtualSectionHeader(parent, yOffset, text, header, entry)
         header.label:SetPoint("LEFT", header, "LEFT", 28, 0)
         header.label:SetPoint("RIGHT", header, "RIGHT", -8, 0)
         local function toggleGroup(button)
-            if not UI:IsCurrentRenderFrame(button) then return end
+            if not UI:IsCurrentRenderFrame(button) or UI.renderModel.viewKey ~= UI:GetViewKey() then return end
             local state = UI:GetViewState()
-            state.collapsedGroups = state.collapsedGroups or {}
+            state.collapsedGroups = copyStateValues(state.collapsedGroups)
             state.collapsedGroups[button.sectionKey] = not button.__bigBisBoundRenderEntry.collapsed
-            if UI.ResetGuidePublication then UI:ResetGuidePublication() end
-            UI:Invalidate("presentation", "section-toggle"); UI:ScheduleRefresh(nil, "section-toggle")
+            UI:RefreshListSections()
         end
         header:SetScript("OnClick", function(button)
             if button.openComparison and UI:IsCurrentRenderFrame(button) then
@@ -6756,13 +6769,12 @@ function UI:AddListRenderEntry(model, entry)
     model.cursor = entry.bottom
 end
 
-function UI:AddListSection(model, title, mode, defaultCollapsed, savedTitle, viewState)
+function UI:AddListSection(model, title, mode, defaultCollapsed, savedTitle, parent)
     model.columnMode = model.columnMode or mode
     local key = (mode or "list") .. ":" .. (savedTitle or title)
-    local collapsed = ((viewState or self:GetViewState()).collapsedGroups or {})[key]
-    if collapsed == nil then collapsed = defaultCollapsed end
     local entry = { kind = "section", title = title, sectionKey = key, count = 0, height = 28,
-        collapsed = collapsed == true, defaultCollapsed = defaultCollapsed }
+        defaultCollapsed = defaultCollapsed, parentSection = parent and parent.sectionKey }
+    model.hasSections = true
     model.activeSection = entry
     self:AddListRenderEntry(model, entry)
     return entry
@@ -6773,7 +6785,6 @@ function UI:AddListRow(model, data, mode, rowHeight)
     model.rowCount = (model.rowCount or 0) + 1
     if model.activeSection then
         model.activeSection.count = model.activeSection.count + 1
-        if model.activeSection.collapsed then return end
     end
     model.columnMode = model.columnMode or mode
     self:AddListRenderEntry(model, {
@@ -6787,13 +6798,70 @@ function UI:AddListSpan(model, span, count)
     model.rowCount = model.rowCount + count
     if model.activeSection then
         model.activeSection.count = model.activeSection.count + count
-        if model.activeSection.collapsed then return end
     end
     local height = self:GetDensityMetrics()
     span.kind, span.count, span.rowHeight, span.height = "span", count, height, count * height
     span.sectionKey = model.activeSection and model.activeSection.sectionKey
     model.columnMode = model.columnMode or "leveling"
     self:AddListRenderEntry(model, span)
+end
+
+function UI:ProjectListSections(model)
+    local source = model.sourceModel or model
+    if not source.hasSections then return source end
+    local groups = self:GetViewState().collapsedGroups
+    self.sectionProjections = self.sectionProjections or setmetatable({}, {__mode = "kv"})
+    local previous = self.sectionProjections[source]
+    if previous and previous.sectionState == groups then return previous end
+    local display = {}
+    for key, value in pairs(source) do display[key] = value end
+    display.sourceModel, display.sectionState = source, groups
+    display.entries, display.cursor = {}, 2
+    display.hiddenSections, display.visibleSections, display.visibleSpans = {}, {}, {}
+    for _, entry in ipairs(source.entries) do
+        local header = entry.kind == "section"
+        local key = entry.sectionKey
+        local hidden = display.hiddenSections[header and entry.parentSection or not header and key or nil]
+        if header and hidden then display.hiddenSections[key] = hidden end
+        if not hidden then
+            local collapsed = header and groups and groups[key]
+            if header and (not groups or groups[key] == nil) then collapsed = entry.defaultCollapsed end
+            local visible = entry
+            if display.cursor ~= entry.top or header then
+                visible = {}
+                for name, value in pairs(entry) do visible[name] = value end
+                if header then visible.collapsed = collapsed == true end
+            end
+            if visible == entry then
+                display.entries[#display.entries + 1], display.cursor = visible, visible.bottom
+            else self:AddListRenderEntry(display, visible) end
+            if header then
+                display.visibleSections[key] = visible
+                if collapsed then display.hiddenSections[key] = key end
+            elseif visible.kind == "span" then display.visibleSpans[visible.key] = visible end
+        end
+    end
+    self.sectionProjections[source] = display
+    return display
+end
+
+function UI:RefreshListSections()
+    local active = self.renderModel
+    if not active or not active.hasSections then return end
+    local model = self:ProjectListSections(active)
+    if model == active then return end
+    local navigation = self:CaptureNavigationState()
+    self:RunRenderTransaction(function()
+        self.renderModel, model.contextKey, model.viewKey = model, active.contextKey, active.viewKey
+        self.renderModelSerial = (self.renderModelSerial or 0) + 1
+        if self.guideDisplay and self.guideDisplay.model == active then
+            self.guideDisplay.model = model
+            self.guideDisplay.buffered = nil
+        end
+        self:SetContentHeight(-(model.cursor + 30))
+        self:ApplyNavigationState(model, navigation)
+    end, true)
+    self:UpdateVirtualList(true, true)
 end
 
 function UI:VisitListEntries(model, low, high, visit, lazy)
@@ -6830,6 +6898,7 @@ function UI:AddGuideEquippedRows(model, slot, target)
     for _, data in ipairs(equipped) do
         if data.item_id then
             self:AddListRenderEntry(model, { kind = "item-action", item = data, title = data.name,
+                sectionKey = model.activeSection and model.activeSection.sectionKey,
                 detail = "Equipped · " .. data.slot, height = 36, equippedComparison = true,
                 activate = function() self:OpenSlotComparison(data, "gear", true) end })
         end
@@ -6855,7 +6924,7 @@ function UI:AddGearGuideRows(model, rows, scope)
     for _, row in ipairs(rows) do
         if row.guide_alternate then alternates[#alternates + 1] = row end
     end
-    if #alternates == 0 or #alternates == #rows or (filters.search or "") ~= "" or (parent and parent.collapsed) then
+    if #alternates == 0 or #alternates == #rows or (filters.search or "") ~= "" then
         for _, row in ipairs(rows) do self:AddListRow(model, row, "leveling") end
         return
     end
@@ -6863,7 +6932,7 @@ function UI:AddGearGuideRows(model, rows, scope)
         if not row.guide_alternate then self:AddListRow(model, row, "leveling") end
     end
     if parent then parent.count = parent.count + #alternates end
-    self:AddListSection(model, "More options", "leveling", true, "more:" .. scope)
+    self:AddListSection(model, "More options", "leveling", true, "more:" .. scope, parent)
     for _, row in ipairs(alternates) do self:AddListRow(model, row, "leveling") end
     model.activeSection = parent
 end
@@ -6953,14 +7022,13 @@ function UI:BuildGroupedModel(rows, mode, groupBy, defaultTitle, notes, target, 
         for _, title in ipairs(order) do
             if checkpoint then checkpoint() end
             local displayed = groupBy == "priority" and BigBiSList.isForever and FOREVER_PLANNER_SECTION_TITLES[title] or title
-            self:AddListSection(model, displayed, mode, nil, title, state)
+            self:AddListSection(model, displayed, mode, nil, title)
             if groupBy == "slot" and mode ~= "leveling" then
                 groups[title] = groups[title] or {}
                 model.activeSection.compareSlot = groups[title][1] and groups[title][1].slot or title
                 model.activeSection.openComparison = shortlist
             end
-            if BigBiSList.isForever and groupBy == "slot" and not model.activeSection.collapsed
-                and mode == "leveling" then
+            if BigBiSList.isForever and groupBy == "slot" and mode == "leveling" then
                 self:AddGuideEquippedRows(model, groups[title][1].slot, target)
             end
             local reviewedSlotOrder = guideBacked or BigBiSList.isForever and groupBy == "slot" and mode == "phase"
@@ -7096,6 +7164,7 @@ end
 function UI:RenderListModel(model)
     local prepared = self.publishingGuide
     if model.packed and self.QueueGuidePage and not prepared then return self:QueueGuidePage(model) end
+    model = self:ProjectListSections(model)
     self:RunRenderTransaction(function()
         for _, button in ipairs(self.emptyActions or {}) do button:Hide() end
         local contextKey = self:GetNavigationContextKey()
@@ -7123,10 +7192,10 @@ function UI:RenderListModel(model)
         self.renderedContextKey = contextKey
         if not model.packed then self:ReleaseRenderFrames() end
         self.renderModel = model
-        model.contextKey = contextKey
+        model.contextKey, model.viewKey = contextKey, self:GetViewKey()
         if model.endgame and self:GetViewKey() == "upgrades" and self.groupDropdown then self.groupDropdown:Refresh() end
         self.hasRenderedContent = true
-        self:RebindSelectedRowFromModel(model)
+        self:RebindSelectedRowFromModel(model.sourceModel or model)
         self.renderModelSerial = (self.renderModelSerial or 0) + 1
         if self.contentStaticLayer then self.contentStaticLayer:Hide() end
         if self.emptyLabel then self.emptyLabel:Hide() end
@@ -7148,18 +7217,18 @@ function UI:RenderListModel(model)
     end)
 end
 
-function UI:BindListEntry(parent, entry, frame, layout, identityOnly)
+function UI:BindListEntry(parent, entry, frame, layout, identityOnly, cachedOnly)
     local rating = BigBiSList.ForeverGearRating
     if rating and rating.HydrateSavedRow and (entry.data or entry.item)
         and not rating:HydrateSavedRow(entry.data or entry.item) then return end
     if entry.nextAction then return self:CreateNextUpgradeCard(parent, -entry.top, entry.nextAction, frame, entry.rowHeight, identityOnly)
-    elseif entry.kind == "row" then return self:CreateDataRow(parent, -entry.top, entry.data, entry.mode, frame, entry.rowHeight, false, layout, identityOnly)
+    elseif entry.kind == "row" then return self:CreateDataRow(parent, -entry.top, entry.data, entry.mode, frame, entry.rowHeight, false, layout, identityOnly, cachedOnly)
     elseif entry.kind == "section" then return self:CreateVirtualSectionHeader(parent, -entry.top, entry.title, frame, entry)
     elseif entry.kind == "note" then return self:CreateVirtualNote(parent, -entry.top, entry.text, frame, entry.height, entry.tooltip)
-    elseif entry.kind == "action" or entry.kind == "item-action" then return self:CreateVirtualListAction(parent, -entry.top, entry, frame) end
+    elseif entry.kind == "action" or entry.kind == "item-action" then return self:CreateVirtualListAction(parent, -entry.top, entry, frame, cachedOnly) end
 end
 
-function UI:UpdateVirtualList(force)
+function UI:UpdateVirtualList(force, cachedOnly)
     if self.publishingGuide then return end
     if (self.renderTransactionDepth or 0) > 0 then
         self.virtualListUpdatePending = true
@@ -7171,7 +7240,7 @@ function UI:UpdateVirtualList(force)
     self.virtualListForcePending = nil
     local model = self.renderModel
     if self.UpdateGuideViewport and (self.guideStage or model and model.packed) then
-        self:UpdateGuideViewport()
+        self:UpdateGuideViewport(cachedOnly)
         return
     end
     local scroll = self.contentScroll
@@ -7223,7 +7292,7 @@ function UI:UpdateVirtualList(force)
                     if alreadyTracked then
                         self:TrackRenderFrame(poolKind, frame)
                     end
-                    frame = self:BindListEntry(child, entry, frame)
+                    frame = self:BindListEntry(child, entry, frame, nil, nil, cachedOnly)
                     if frame then
                         if not alreadyTracked then
                             self:TrackRenderFrame(poolKind, frame)
@@ -7642,25 +7711,23 @@ function UI:AddWithinReach(model, rows, scope, prepared)
             local section = self:AddListSection(model, titles[index], nil, added == true, "reach:" .. scope .. ":" .. index)
             section.count = #items
             added = true
-            if not section.collapsed then
-                table.sort(items, function(a, b)
-                    if a.swap.delta ~= b.swap.delta then return a.swap.delta > b.swap.delta end
-                    if a.row.name ~= b.row.name then return a.row.name < b.row.name end
-                    return (a.row.copyIdentity or a.row.stat_identity) < (b.row.copyIdentity or b.row.stat_identity)
-                end)
-                for _, item in ipairs(items) do
-                    local row, swap, quest = item.row, item.swap, item.quest
-                    local detail = quest and self:GetQuestStepText(quest) or row.equipReason or swap.definition.label
-                    if item.choiceReward then
-                        detail = (detail or row.slot) .. " · Choice reward"
-                            .. (item.bestPurposes and (" for " .. table.concat(item.bestPurposes, " and "):lower()) or "")
-                    end
-                    if quest then detail = (detail or row.slot) .. " · " .. BigBiSList.ForeverGearRating:EstimateSwapPoints(swap.delta) end
-                    self:AddListRenderEntry(model, { kind = "item-action", item = row, title = row.name, height = row.equipReason and 46 or 36, detail = detail,
-                        activate = function()
-                            self:ShowInspectorFor(row.item_id, row, self:IsLevelingMode() and "leveling" or "phase")
-                        end })
+            table.sort(items, function(a, b)
+                if a.swap.delta ~= b.swap.delta then return a.swap.delta > b.swap.delta end
+                if a.row.name ~= b.row.name then return a.row.name < b.row.name end
+                return (a.row.copyIdentity or a.row.stat_identity) < (b.row.copyIdentity or b.row.stat_identity)
+            end)
+            for _, item in ipairs(items) do
+                local row, swap, quest = item.row, item.swap, item.quest
+                local detail = quest and self:GetQuestStepText(quest) or row.equipReason or swap.definition.label
+                if item.choiceReward then
+                    detail = (detail or row.slot) .. " · Choice reward"
+                        .. (item.bestPurposes and (" for " .. table.concat(item.bestPurposes, " and "):lower()) or "")
                 end
+                if quest then detail = (detail or row.slot) .. " · " .. BigBiSList.ForeverGearRating:EstimateSwapPoints(swap.delta) end
+                self:AddListRenderEntry(model, { kind = "item-action", item = row, title = row.name, sectionKey = section.sectionKey, height = row.equipReason and 46 or 36, detail = detail,
+                    activate = function()
+                        self:ShowInspectorFor(row.item_id, row, self:IsLevelingMode() and "leveling" or "phase")
+                    end })
             end
         end
     end
@@ -7989,12 +8056,10 @@ function UI:RenderLevelingActivities(groups, selection, level, filters, emptyTex
         self:AddListGap(model)
         local section = self:AddListSection(model, "Next levels", nil, true, "Coming up")
         section.count = #activity.upcoming
-        if not section.collapsed then
-            for _, preview in ipairs(activity.upcoming) do
-                local row = preview.row
-                self:AddListRenderEntry(model, {kind = "note", height = 32,
-                    text = "Level " .. preview.level .. " · " .. row.name .. " · " .. self:GetRowSlotDisplay(row)})
-            end
+        for _, preview in ipairs(activity.upcoming) do
+            local row = preview.row
+            self:AddListRenderEntry(model, {kind = "note", height = 32, sectionKey = section.sectionKey,
+                text = "Level " .. preview.level .. " · " .. row.name .. " · " .. self:GetRowSlotDisplay(row)})
         end
     end
     self:RenderListModel(model)
@@ -9412,7 +9477,7 @@ function UI:RenderWishlistTab()
             or "No saved items match the current filters.")
         return
     end
-    if self.renderModel ~= model then self:RenderListModel(model) end
+    if not self.renderModel or (self.renderModel.sourceModel or self.renderModel) ~= model then self:RenderListModel(model) end
 end
 
 function UI:BeginSettingsRender()
@@ -9493,7 +9558,7 @@ function UI:CreateVirtualNote(parent, yOffset, text, frame, height, tooltip)
     return frame, height
 end
 
-function UI:CreateVirtualListAction(parent, yOffset, entry, button)
+function UI:CreateVirtualListAction(parent, yOffset, entry, button, cachedOnly)
     local widgets = BigBiSList.Widgets
     if not button then
         local function activate(owner)
@@ -9541,7 +9606,7 @@ function UI:CreateVirtualListAction(parent, yOffset, entry, button)
     button.detail:SetText(entry.detail or "")
     if entry.item then
         self:SetItemButton(button.iconButton, entry.item.item_id, button.label, entry.title,
-            entry.item.quality, entry.item, self:IsLevelingMode() and "leveling" or "phase")
+            entry.item.quality, entry.item, self:IsLevelingMode() and "leveling" or "phase", cachedOnly)
     elseif entry.itemQuality then button.label:SetTextColor(itemQualityColor({quality = entry.itemQuality}))
     else button.label:SetTextColor(1, 0.87, 0.48) end
     local detailWidth = entry.detail and math.min(width * 0.48, math.ceil(button.detail:GetStringWidth()) + 4) or 0
@@ -11067,20 +11132,44 @@ function UI:GetSearchQuery(text)
     return trim(text)
 end
 
-function UI:SyncSearchBox()
+function UI:ApplySearchDraft(filters)
+    self.searchSerial = (self.searchSerial or 0) + 1
+    local query = self:GetSearchQuery(filters.searchText)
+    if query == (filters.search or "") then return end
+    self:BeginNavigationChange("filter")
+    filters.search = query
+    self:Invalidate("query", "search")
+    self:ScheduleRefresh(nil, "search")
+end
+
+function UI:ScheduleSearch(filters)
+    local serial, view = (self.searchSerial or 0) + 1, self:GetViewKey()
+    self.searchSerial = serial
+    local function apply()
+        if serial == self.searchSerial and view == self:GetViewKey() and filters == self:GetFilters() then
+            self:ApplySearchDraft(filters)
+        end
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(SEARCH_DEBOUNCE_SECONDS, apply) else apply() end
+end
+
+function UI:SyncSearchBox(force)
     local input = self.searchBox
     if not input then return end
-    local filters = self:GetFilters()
-    local search = filters.search or ""
-    local draft = BigBiSList.isForever and filters.searchText
-    if draft and self:GetSearchQuery(draft) == search then search = draft end
-    if self.searchFilters ~= filters then
-        self.searchFilters = filters
+    local filters, view = self:GetFilters(), self:GetViewKey()
+    local switched = self.searchFilters ~= filters or self.searchView ~= view
+    if switched then
+        self.searchFilters, self.searchView = filters, view
+        self.searchSerial = (self.searchSerial or 0) + 1
         if input:HasFocus() then input:ClearFocus() end
     end
-    if input:GetText() ~= search then input:SetText(search) end
-    self.searchPlaceholder:SetShown(search == "")
-    self.searchClearButton:SetShown(search ~= "")
+    local draft = filters.searchText or filters.search or ""
+    if force or switched or not input:HasFocus() then
+        if input:GetText() ~= draft then input:SetText(draft) end
+    end
+    if switched and view ~= "settings" and self:GetSearchQuery(draft) ~= (filters.search or "") then
+        self:ScheduleSearch(filters)
+    end
 end
 
 function UI:RefreshControls()
@@ -11092,10 +11181,7 @@ function UI:RefreshControls()
         checkpoint()
         if control and control.Refresh then control:Refresh() end
     end
-    if self.searchPlaceholder then
-        self:SyncSearchBox()
-        self.searchPlaceholder:SetText(self:GetSelection().tab == "Enhance" and "Search enhancements" or "Search items or sources")
-    end
+    self:SyncSearchBox()
     local r, g, b = classColor(selection.class)
     if self.accentBar then self.accentBar:SetColorTexture(r, g, b, 0.8) end
     self.summaryText:SetText(settings and "Settings" or "")
@@ -11728,46 +11814,28 @@ function UI:CreateListToolbar(parent)
     toolbar:SetHeight(TOOLBAR_HEIGHT)
     toolbar:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
     toolbar:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, 0)
-    local search = widgets:CreatePanel(nil, toolbar)
-    search:SetSize(172, 28)
-    search:SetPoint("LEFT", toolbar, "LEFT", 4, 0)
-    self.searchFrame = search
-    local icon = search:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(14, 14); icon:SetPoint("LEFT", search, "LEFT", 8, 0)
-    widgets:SetIcon(icon, "search")
-    local input = CreateFrame("EditBox", "BigBiSListSearchBox", search)
-    input:SetPoint("LEFT", search, "LEFT", 30, 0)
-    input:SetPoint("RIGHT", search, "RIGHT", -30, 0)
-    input:SetHeight(24); input:SetAutoFocus(false); input:SetMaxLetters(BigBiSList.isForever and 512 or 96)
-    input:SetFontObject("GameFontHighlightSmall")
-    self.searchBox = input
-    self.searchPlaceholder = widgets:CreateLabel(search, "Search items or sources")
-    self.searchPlaceholder:SetPoint("LEFT", input, "LEFT", 0, 0)
-    self.searchPlaceholder:SetTextColor(0.56, 0.56, 0.60)
-    self.searchPlaceholder:SetWidth(135)
+    local input = CreateFrame("EditBox", "BigBiSListSearchBox", toolbar, "SearchBoxTemplate")
+    input:SetSize(172, 22)
+    input:SetPoint("LEFT", toolbar, "LEFT", 4, 0)
+    input:SetAutoFocus(false)
+    input:SetMaxLetters(BigBiSList.isForever and 512 or 96)
+    self.searchFrame, self.searchBox = input, input
     local function clearSearch() self:SetFilter("search", "") end
-    self.searchClearButton = widgets:CreateUtilityButton(search, "clear", 28, clearSearch, "Clear search")
-    self.searchClearButton:SetPoint("RIGHT", search, "RIGHT", 0, 0)
-    input:SetScript("OnTextChanged", function(edit, user)
-        local raw = edit:GetText()
-        self.searchPlaceholder:SetShown(raw == "")
-        self.searchClearButton:SetShown(raw ~= "")
-        if user then
+    input.clearButton:HookScript("OnClick", clearSearch)
+    input:HookScript("OnTextChanged", function(edit, user)
+        if user and not (edit.IsInIMECompositionMode and edit:IsInIMECompositionMode()) then
             local filters = self:GetFilters()
-            local query = self:GetSearchQuery(raw)
-            if BigBiSList.isForever then
-                self.searchFilters, filters.searchText = filters, raw
-                if query == (filters.search or "") then return end
-            end
-            self:BeginNavigationChange("filter")
-            filters.search = query
-            self:Invalidate("query", "search"); self:ScheduleRefresh(SEARCH_DEBOUNCE_SECONDS, "search")
+            filters.searchText = edit:GetText()
+            self:ScheduleSearch(filters)
         end
     end)
-    input:SetScript("OnEscapePressed", clearSearch)
-    input:SetScript("OnEnterPressed", function(edit) edit:ClearFocus() end)
+    input:HookScript("OnEscapePressed", clearSearch)
+    input:HookScript("OnEnterPressed", function(edit)
+        self:ApplySearchDraft(self:GetFilters())
+        edit:ClearFocus()
+    end)
     self.filterToggleButton = widgets:CreateTextButton(toolbar, "Filters", 86, 28, function() self:SetFilterDrawerOpen(not self.filterDrawerOpen) end)
-    self.filterToggleButton:SetPoint("LEFT", search, "RIGHT", 6, 0)
+    self.filterToggleButton:SetPoint("LEFT", input, "RIGHT", 6, 0)
     self.sortDropdown = widgets:CreateDropdown("BigBiSListSortDropdown", toolbar, 104,
         function() return self:GetSortDropdownText() end, function() return self:GetSortDropdownItems() end,
         function(value) self:SelectSort(value) end)

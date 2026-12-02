@@ -109,7 +109,7 @@ return function(H, highlights, ui, host, registry, settings, root)
     local f=assert(io.open(root.."/Baganator/ItemViewCommon/Layouts.xml","r"))
     local xml=f:read("*a");f:close()
     CreateFrame=function(kind,name,parent,template)
-        local frame=create(kind,name,parent)
+        local frame=create(kind,name,parent,template)
         if template=="BaganatorLiveCategoryLayoutTemplate" or template=="BaganatorCachedCategoryLayoutTemplate" then
             local def=assert(xml:match('<Frame name="'..template..'"[^>]+>'))
             table.insert(parent[assert(def:match('parentArray="([^"]+)"'))],frame)
@@ -157,6 +157,22 @@ return function(H, highlights, ui, host, registry, settings, root)
     assert(offer and offer.remoteBank and offer.sourceId=="6:1","winner lost held-copy tooltip identity")
     local addon, rating = BigBiSList, BigBiSList.ForeverGearRating
     local scorer, settingsProfile = addon.ForeverScoring, addon:GetAccountDB().profile
+    local original, checks = rating.GetStorageComparison, 0
+    function rating:GetStorageComparison(context, candidate, position, ...)
+        if candidate.entry.item_id == 901004 and position == "6:1" then checks = checks + 1 end
+        return original(self, context, candidate, position, ...)
+    end
+    IsModifiedClick, ResetCursor = noop, noop
+    local row = current(901004)
+    H.modifiers.alt = true
+    BaganatorRetailCachedItemButtonMixin.UpdateTooltip(row)
+    H.settle()
+    assert(checks > 0 and H.tooltipText(GameTooltip):lower():find("best owned", 1, true), H.tooltipText(GameTooltip))
+    local firstDraw, preparedChecks = H.tooltipText(GameTooltip), checks
+    for _ = 1, 10 do BaganatorRetailCachedItemButtonMixin.UpdateTooltip(row); H.settle() end
+    assert(checks == preparedChecks and H.tooltipText(GameTooltip) == firstDraw, "Cached bank redraw rescored the same copy")
+    GameTooltip:Hide()
+    H.modifiers.alt, rating.GetStorageComparison = false, original
     local tooltip = {normal = {lines = {"Prepared bank comparison"}}}
     highlights.warm = {owned = ui.currentOwned, player = addon:GetTooltipPlayerContext(), revision = scorer.revision,
         modelRevision = scorer.adviceModelRevision, talents = scorer.talentSignature, defense = ui.defenseSignature,

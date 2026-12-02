@@ -304,30 +304,39 @@ assert(not rating:HasSavedViews(), "Presentation from the old format remained el
 if not scoreTest then
     ui:ClearFilters()
     settle()
-    local input, setText = ui.searchBox, ui.searchBox.SetText
-    function input:SetText(text)
-        setText(self, text)
-        self.cursor, self.selection = #text, nil
+    local input = ui.searchBox
+    assert(input:IsVisible() and input.clearButton and input.Instructions)
+    local resets, reset = 0, ui.ResetGuidePublication
+    function ui:ResetGuidePublication(...)
+        resets = resets + 1
+        return reset(self, ...)
     end
-    local function edit(text, cursor, selection)
-        input:SetText(text)
-        input.cursor, input.selection = cursor or #text, selection
-        input:GetScript("OnTextChanged")(input, true)
+    local function replace(text)
+        input:HighlightText()
+        input:Insert(text)
     end
     local function waitForSearch(text, cursor, selection)
         H.now = H.now + 0.13
         settle()
-        assert(input:GetText() == text and input:HasFocus() and input.cursor == (cursor or #text)
+        assert(input:GetText() == text and input:HasFocus() and input:GetCursorPosition() == (cursor or #text)
             and input.selection == selection, "Refresh changed the draft editor state")
     end
     local function typeSlowly(text)
         input:SetFocus()
+        input:HighlightText()
+        local before, applied = resets, ui:GetFilters().search
         for count = 1, #text do
             local draft = text:sub(1, count)
-            edit(draft)
-            if draft:sub(-1) == " " then waitForSearch(draft) end
+            local key = text:sub(count, count)
+            input:Insert(key)
+            assert(resets == before and ui:GetFilters().search == applied, "An edit rebuilt the list before the search delay")
+            if key == " " or count == #text then
+                local query = ui:GetSearchQuery(draft)
+                waitForSearch(draft)
+                assert(resets == before + (query ~= applied and 1 or 0), "The editor did not apply exactly one query")
+                before, applied = resets, query
+            end
         end
-        waitForSearch(text)
     end
     local function findItem(id)
         local found
@@ -342,10 +351,14 @@ if not scoreTest then
     end
     typeSlowly("Eye of Rend")
     assert(findItem(12587))
-    edit("Eye of Rned", 8, {7, 11})
+    input:SetCursorPosition(8)
+    input:HighlightText(7, 11)
+    input:Insert("Rned")
+    input:SetCursorPosition(8)
+    input:HighlightText(7, 11)
     local selected = input.selection
     waitForSearch("Eye of Rned", 8, selected)
-    edit("Eye of Rend", 11)
+    input:Insert("Rend")
     waitForSearch("Eye of Rend", 11)
     input:GetScript("OnEnterPressed")(input)
     assert(not input:HasFocus() and input:GetText() == "Eye of Rend")
@@ -394,14 +407,15 @@ if not scoreTest then
     end
 
     input:SetFocus()
-    edit("|cff0070dd|Hitem:12587|h[Eye of Rend]|h|r")
+    replace("|cff0070dd|Hitem:12587|h[Eye of Rend]|h|r")
     waitForSearch(input:GetText())
     assert(findItem(12587))
-    edit("Eye of Ren")
-    edit("Eye of Rend")
+    replace("Eye of Rend")
+    input:Backspace()
+    input:Insert("d")
     waitForSearch("Eye of Rend")
     assert(findItem(12587))
-    edit("Mark of ")
+    replace("Mark of ")
     ui:SetContentMode("leveling")
     ui:SetTab("Gear Guide")
     settle()
@@ -417,6 +431,18 @@ if not scoreTest then
     ui:SetTab("By Slot")
     settle()
     assert(input:GetText() == "Mark of ", "Returning to BiS List lost the in-progress text")
+    input:SetFocus()
+    input:SetCursorPosition(#input:GetText())
+    local before = resets
+    local owner = CreateFrame("Frame", nil, UIParent)
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    GameTooltip:SetHyperlink("item:12587"); GameTooltip:Show()
+    input:Insert("Fordring")
+    ui:SelectGrouping("collapse"); ui:SelectGrouping("expand")
+    assert(resets == before and input:HasFocus() and input:GetCursorPosition() == #"Mark of Fordring")
+    waitForSearch("Mark of Fordring")
+    assert(findItem(15411) and resets == before + 1)
+    GameTooltip:Hide()
     typeSlowly("Mark of Fordring")
     local cleared
     for _, chip in ipairs(ui:GetActiveFilterChips()) do
@@ -424,7 +450,7 @@ if not scoreTest then
     end
     assert(cleared and input:GetText() == "")
     typeSlowly("Eye of Rend")
-    ui.searchClearButton:GetScript("OnClick")(ui.searchClearButton, "LeftButton")
+    input.clearButton:Click()
     assert(input:GetText() == "")
     typeSlowly("Eye of Rend")
     ui:ClearFilters()

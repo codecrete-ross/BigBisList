@@ -8,6 +8,8 @@ local function optional(value) if value ~= "-" then return value end end
 local private, reload, save = optional(arg[2]), optional(arg[3]), optional(arg[4])
 local fps = tonumber(arg[5])
 local duration = tonumber(arg[6]) or 600
+local hoverHost = os.getenv("BBL_HOVER_HOST")
+local hoverCache = os.getenv("BBL_HOVER_CACHE") or "cold"
 local clock = os.clock
 debugprofilestop = function() return clock() * 1000 end
 GetTimePreciseSec = function() return H.now end
@@ -19,9 +21,9 @@ UnitFactionGroup = function() return "Alliance" end
 UnitLevel = function() return 60 end
 NUM_TOTAL_BAG_FRAMES = 5
 
-local function saved(name)
+local function saved(name, override)
     local values = {}
-    setfenv(assert(loadfile(private .. "/" .. name)), values)()
+    setfenv(assert(loadfile(override or private .. "/" .. name)), values)()
     return values
 end
 
@@ -29,12 +31,12 @@ local fixture = dofile(suite .. "/fixtures/forever_ret59_gear.lua")
 local equipment, bags, hostConfig = {}, {}
 if private then
     BigBiSListDB = saved("0-BigBiSList.lua").BigBiSListDB
-    BigBiSListCharDB = saved("4-BigBiSList.lua").BigBiSListCharDB
+    BigBiSListCharDB = saved("4-BigBiSList.lua", os.getenv("BBL_CAPTURE_CHARACTER")).BigBiSListCharDB
     local hostProfiles = saved("6-Baganator.lua").BAGANATOR_CONFIG.Profiles
     local profileName = saved("9-Baganator.lua").BAGANATOR_CURRENT_PROFILE or "DEFAULT"
     hostConfig = assert(hostProfiles[profileName], "The saved Baganator profile is unavailable")
     local player
-    for _, group in pairs(saved("7-Syndicator.lua").SYNDICATOR_DATA) do
+    for _, group in pairs(saved("7-Syndicator.lua", os.getenv("BBL_CAPTURE_SYNDICATOR")).SYNDICATOR_DATA) do
         for _, row in pairs(type(group) == "table" and group or {}) do
             local details = type(row) == "table" and row.details
             if details and details.className == "PALADIN" and details.faction == "Alliance"
@@ -50,7 +52,8 @@ if private then
             return {id = row.itemID, link = row.itemLink, count = row.itemCount or 1, quality = row.quality}
         end
     end
-    for slot, row in pairs(player.equipped) do equipment[slot] = item(row) end
+    -- Syndicator stores equipment at the client inventory slot plus one.
+    for slot, row in pairs(player.equipped) do equipment[slot - 1] = item(row) end
     for index, rows in ipairs(player.bags) do
         -- Syndicator records backpack, four worn bags, reagents, then keyring.
         if index <= 6 then
@@ -177,27 +180,30 @@ function rating:QueueWork(priority, build, current, ready, first, finished)
     local callsite = (caller.short_src:match("([^/]+)$") or caller.short_src) .. ":" .. caller.currentline
     return enqueue(self, priority, build, current, ready, first, function(job)
         local key = job.owner or callsite
-        local record = completed[key] or {count = 0, cpu = 0, slices = 0, progress = 0}
+        local record = completed[key] or {count = 0, cpu = 0, slices = 0, progress = 0, peak = 0, cancelled = 0}
         completed[key] = record
         record.count, record.cpu = record.count + 1, record.cpu + (job.cpuMs or 0)
         record.slices, record.progress = record.slices + (job.slices or 0), record.progress + (job.progress or 0)
+        record.peak = math.max(record.peak, job.maxSliceMs or 0)
+        if job.cancelled then record.cancelled = record.cancelled + 1 end
         if finished then finished(job) end
     end)
 end
 local function workSnapshot()
     local values = {}
     for key, row in pairs(completed) do
-        values[key] = {count = row.count, cpu = row.cpu, slices = row.slices, progress = row.progress}
+        values[key] = {count = row.count, cpu = row.cpu, slices = row.slices, progress = row.progress, cancelled = row.cancelled}
     end
     return values
 end
 local function printWork(label, prior)
     local lines = {}
     for key, row in pairs(completed) do
-        local old = prior[key] or {count = 0, cpu = 0, slices = 0, progress = 0}
+        local old = prior[key] or {count = 0, cpu = 0, slices = 0, progress = 0, cancelled = 0}
         if row.count > old.count then
-            lines[#lines + 1] = ("%s %s jobs=%d slices=%d cpu_ms=%.3f progress=%d"):format(label, key,
-                row.count - old.count, row.slices - old.slices, row.cpu - old.cpu, row.progress - old.progress)
+            lines[#lines + 1] = ("%s %s jobs=%d slices=%d cpu_ms=%.3f progress=%d peak_slice_so_far_ms=%.3f cancelled=%d"):format(label, key,
+                row.count - old.count, row.slices - old.slices, row.cpu - old.cpu, row.progress - old.progress,
+                row.peak, row.cancelled - old.cancelled)
         end
     end
     table.sort(lines)
@@ -222,9 +228,9 @@ local function tick(rate)
     H.tick()
     assert(#H.errors == 0, table.concat(H.errors, "\n"))
 end
-local function drain()
+local function drain(rate)
     for _ = 1, 30000 do
-        tick(60)
+        tick(rate or 60)
         local work, timers = rating.workScheduled, #H.timers
         if not work and timers == 0 and not observer.scheduled then return end
     end
@@ -300,6 +306,11 @@ dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
         scene.host.ItemButtonUtil.UpdateSettings()
         addon:InitUIEvents()
         addon:RefreshTooltipPlayerContext()
+        if hoverHost then
+            return dofile(suite .. "/replay_forever_hover.lua")({harness = H, scene = scene, host = hoverHost,
+                cache = hoverCache, fps = fps or 60, baseline = baseline, tick = tick, drain = drain, count = count,
+                read = tally, cpu = function() return callbackMs end, work = workSnapshot, printWork = printWork})
+        end
         H.fireEvent("PLAYER_LOGIN")
         ui:PrepareRememberedWorkspace()
         local warm, warmWork = tally(), workSnapshot()

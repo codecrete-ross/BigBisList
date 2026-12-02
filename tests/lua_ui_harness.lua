@@ -123,6 +123,7 @@ function methods:GetRegions() return unpack(self.regions) end
 function methods:SetText(text)
     local different = self.text ~= tostring(text or "")
     self.text = tostring(text or ""); changed()
+    if self.kind == "EditBox" then self.cursor, self.selection = #self.text, nil end
     if self.tooltip and self.tooltip.lines then self.tooltip.lines[self.tooltipIndex] = self.text end
     if different and self.scripts.OnTextChanged then self.scripts.OnTextChanged(self, false) end
 end
@@ -189,6 +190,26 @@ function methods:RegisterEvent(event)
     self.events = self.events or {}
     self.events[event] = true
 end
+function methods:GetCursorPosition() return self.cursor or 0 end
+function methods:SetCursorPosition(position) self.cursor, self.selection = position, nil end
+function methods:HighlightText(first, last) self.selection = {first or 0, last or #self:GetText()} end
+function methods:Insert(text)
+    assert(self:HasFocus() and self:IsVisible(), "User input needs a visible, focused edit box")
+    local first, last = self:GetCursorPosition(), self:GetCursorPosition()
+    if self.selection then first, last = unpack(self.selection) end
+    local old = self:GetText()
+    self.text = old:sub(1, first) .. text .. old:sub(last + 1)
+    self.cursor, self.selection = first + #text, nil
+    changed()
+    if self.text ~= old and self.scripts.OnTextChanged then self.scripts.OnTextChanged(self, true) end
+end
+function methods:Backspace()
+    if not self.selection then
+        local pos = self:GetCursorPosition()
+        self:HighlightText(math.max(0, pos - 1), pos)
+    end
+    self:Insert("")
+end
 function methods:UnregisterEvent(event)
     if self.events then self.events[event] = nil end
 end
@@ -209,6 +230,19 @@ function H.fireEvent(event, ...)
 end
 CreateFrame = function(kind, name, parent, template)
     local node = make(kind, name, parent)
+    if template == "SearchBoxTemplate" then
+        node.Instructions = node:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        node.clearButton = make("Button", nil, node)
+        node.clearButton:Hide()
+        node:SetScript("OnTextChanged", function(edit)
+            local empty = edit:GetText() == ""
+            edit.Instructions:SetShown(empty)
+            edit.clearButton:SetShown(not empty)
+        end)
+        node.clearButton:SetScript("OnClick", function() node:SetText(""); node:ClearFocus() end)
+        node:SetScript("OnEscapePressed", methods.ClearFocus)
+        node:SetScript("OnEnterPressed", methods.ClearFocus)
+    end
     if template == "UIPanelButtonTemplate" then
         node.Text = node:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         function node:GetFontString() return self.Text end

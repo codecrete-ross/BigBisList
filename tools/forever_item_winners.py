@@ -27,7 +27,7 @@ REVIEWED_BANDS = {("leveling", 1, 9), ("leveling", 10, 19), ("leveling", 20, 39)
 MECHANICS = {"exact-copy-tie", "cross-spell-hit-cap", "necropile-set-threshold", "necropile-owned-setup",
              "enchanted-two-hand-reversal", "separate-owned-baselines", "bag-build-badge", "owned-rotation-baselines",
              "survival-agility-ap", "personal-outside-guide", "matching-school-talent", "school-score-generation",
-             "holy-only-rotation", "school-item-paths", "school-best-owned-baseline"}
+             "holy-only-rotation", "school-item-paths", "school-best-owned-baseline", "best-owned-ring-tooltip"}
 
 
 def package_inputs(root: Path) -> list[str]:

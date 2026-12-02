@@ -753,7 +753,7 @@ class AddonUIStaticTests(unittest.TestCase):
         ui = self.read_lua("UI.lua")
 
         self.require_tokens(self.ui_function("CreateDataRow"), [
-            "self:SetItemButton(icon, data.item_id, name, data.name, data.quality or (data.item and data.item.quality), data, mode)",
+            "self:SetItemButton(icon, data.item_id, name, data.name, data.quality or (data.item and data.item.quality), data, mode, cachedOnly)",
         ])
         self.assertIn("local titleQualityItem = item or (detailData and detailData.quality and { quality = detailData.quality }) or nil", ui)
         self.assertIn("local r, g, b = itemQualityColor(titleQualityItem)", ui)
@@ -810,9 +810,10 @@ class AddonUIStaticTests(unittest.TestCase):
             "function UI:ScheduleRefresh(",
             "C_Timer.After",
             "local SEARCH_DEBOUNCE_SECONDS = 0.12",
-            "self:ScheduleRefresh(SEARCH_DEBOUNCE_SECONDS",
+            "C_Timer.After(SEARCH_DEBOUNCE_SECONDS, apply)",
+            '"SearchBoxTemplate"',
             "function UI:RenderListModel(model)",
-            "function UI:UpdateVirtualList(force)",
+            "function UI:UpdateVirtualList(force, cachedOnly)",
             "function UI:ReleaseRenderFrames()",
             "self.renderPools",
             "self:AddListRow(model",
@@ -1220,11 +1221,11 @@ class AddonUIStaticTests(unittest.TestCase):
             "self:GetGroupedLevelingTooltipMatches",
             "self:GetTooltipMatches",
             "self:GetGroupedTooltipMatches",
-            "showExpanded = self.isForever and settings.compact == false or (settings.showAllOnAlt and IsAltKeyDown",
+            "if showExpanded == nil then showExpanded = tooltipExpanded(self, settings) end",
             "matches = groupedMatches",
             "rawDiffersFromGrouped",
             "itemLinkFromTooltip(tooltip, nil, itemId, info) ~= state.link",
-            "tooltip.__bigBisListState ~= state",
+            "tooltip.__bigBisListState == state",
         ]:
             self.assertIn(token, tooltip)
         self.assertNotIn("local PLAYER_CLASS_NAMES", tooltip)
