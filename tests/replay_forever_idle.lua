@@ -400,6 +400,7 @@ dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
         ui:SetFilter("search", "a")
         tick(60)
         tick(60)
+        if not baseline then ui:ScheduleLayoutRefresh("Guide geometry changed") end
         local closed, closedWork = tally(), workSnapshot()
         ui:Close()
         drain()
@@ -407,7 +408,7 @@ dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
         printWork("post-close-guide-work", closedWork)
         if not baseline then
             assert(afterClose.resumes == closed.resumes and afterClose.scores == closed.scores,
-                "The interrupted Guide search kept scoring after close")
+                "The interrupted Guide search resumed addon work after close")
         end
         idle("closed-after-tooltip", duration, fps or 60)
         if not baseline then

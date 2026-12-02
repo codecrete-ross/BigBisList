@@ -11251,8 +11251,9 @@ function UI:ScheduleLayoutRefresh(reason)
     end
     local service = BigBiSList.ForeverGearRating
     if service then
-        service:QueueWork(0, layoutNow, function() return self.frame ~= nil end, nil, false,
+        local job = service:QueueWork(0, layoutNow, function() return self.frame and self.frame:IsShown() end, nil, false,
             function() self.layoutScheduled = false end)
+        service:TagWork(job, "view layout", reason or "geometry changed", self:GetViewKey())
     elseif C_Timer and C_Timer.After then C_Timer.After(0, layoutNow)
     else layoutNow() end
 end
