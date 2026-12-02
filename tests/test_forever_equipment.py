@@ -48,6 +48,17 @@ class ForeverEquipmentTests(unittest.TestCase):
         packed = {"item_fields": ["id", "stats"], "items": {"60": [60, {}]}}
         self.assertTrue(any(f["field"] == "armor" for f in fidelity_errors(report, [], packed)))
 
+    def test_fidelity_uses_verified_target_build_name(self):
+        archived = {"items": [{"id": 272432, "name": "Totem of the Storm", "stats": {}}]}
+        packed = {"item_fields": ["id", "name", "stats"],
+                  "items": {"272432": [272432, "Totem of the Maelstrom", {}]}}
+        self.assertEqual(fidelity_errors(archived, [], packed), [])
+
+        packed["items"]["272432"][1] = "Totem of the Storm"
+        self.assertEqual(fidelity_errors(archived, [], packed), [
+            {"id": 272432, "field": "name", "expected": "Totem of the Maelstrom", "generated": "Totem of the Storm"},
+        ])
+
     def test_weapon_range_is_independent_of_attributes_and_build(self):
         url = "https://raw.githubusercontent.com/wowsims/gamedata/example/items/items.txt"
         row = _wowsims_item(9418, "Stoneslayer", {"item": "rare, Sword, two-hand", "level": "ilvl 49, requires level 44",

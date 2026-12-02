@@ -6,6 +6,7 @@ from datetime import timedelta
 from tools.forever import digest, read_snapshots
 from tools.forever_comparison import (ARMOR_SLOTS, DPS_STATS, WEAPON_SLOTS, WEAPON_STATS, comparison_document, comparison_facts, compile_comparison_data,
                                      merge_comparison_facts)
+from tools.forever_compatibility import target_item_updates
 from tools.forever_item_effects import unresolved_lines
 from tools.forever_refresh_http import timestamp
 from tools.forever_sources import WOWHEAD_ROOT, route_leads
@@ -36,11 +37,14 @@ def published_rank_matches(packed: dict, path=FOREVER_OUTPUT_PATH) -> bool:
 def fidelity_errors(document: dict, reviewed_stats: list[dict], packed: dict) -> list[dict]:
     items = unpack(packed)
     reviewed = {row["id"]: row for row in reviewed_stats}
+    client_updates = target_item_updates()
     errors = []
     for evidence in document["items"]:
         identifier = evidence["id"]
         approval = comparison_facts(reviewed.get(identifier, {}), allow_empty=True)
         expected = merge_comparison_facts(approval, evidence) if approval else evidence
+        # The shipped catalog applies the verified target-build facts last.
+        expected = {**expected, **client_updates.get(str(identifier), {})}
         actual = items.get(str(identifier))
         if not actual:
             errors.append({"id": identifier, "field": "identity"})
