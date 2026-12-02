@@ -193,6 +193,7 @@ local function workSnapshot()
     local values = {}
     for key, row in pairs(completed) do
         values[key] = {count = row.count, cpu = row.cpu, slices = row.slices, progress = row.progress, cancelled = row.cancelled}
+        row.peak = 0
     end
     return values
 end
@@ -201,7 +202,7 @@ local function printWork(label, prior)
     for key, row in pairs(completed) do
         local old = prior[key] or {count = 0, cpu = 0, slices = 0, progress = 0, cancelled = 0}
         if row.count > old.count then
-            lines[#lines + 1] = ("%s %s jobs=%d slices=%d cpu_ms=%.3f progress=%d peak_slice_so_far_ms=%.3f cancelled=%d"):format(label, key,
+            lines[#lines + 1] = ("%s %s jobs=%d slices=%d cpu_ms=%.3f progress=%d peak_slice_ms=%.3f cancelled=%d"):format(label, key,
                 row.count - old.count, row.slices - old.slices, row.cpu - old.cpu, row.progress - old.progress,
                 row.peak, row.cancelled - old.cancelled)
         end

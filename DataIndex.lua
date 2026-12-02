@@ -9086,8 +9086,8 @@ function BigBiSList:GetTooltipMatches(itemId, selectedClass, selectedSpec, selec
     return matches
 end
 
-function BigBiSList:GetGroupedLevelingTooltipMatches(itemId, selectedClass, selectedSpec, level, selectedSpecFirst, specFilters, priorityContext, expanded, itemLink)
-    local rawMatches = self:GetLevelingTooltipMatches(itemId, selectedClass, selectedSpec, level, selectedSpecFirst, specFilters, priorityContext, itemLink)
+function BigBiSList:GetGroupedLevelingTooltipMatches(itemId, selectedClass, selectedSpec, level, selectedSpecFirst, specFilters, priorityContext, expanded, itemLink, rawMatches)
+    rawMatches = rawMatches or self:GetLevelingTooltipMatches(itemId, selectedClass, selectedSpec, level, selectedSpecFirst, specFilters, priorityContext, itemLink)
     local groups = {}
     local groupedMatches = {}
 
@@ -9122,8 +9122,10 @@ function BigBiSList:GetGroupedLevelingTooltipMatches(itemId, selectedClass, sele
     return groupedMatches
 end
 
-function BigBiSList:GetGroupedTooltipMatches(itemId, selectedClass, selectedSpec, selectedSpecFirst, specFilters, priorityContext, expanded)
-    local rawMatches = self:GetTooltipMatches(itemId, selectedClass, selectedSpec, selectedSpecFirst, specFilters, priorityContext)
+function BigBiSList:GetGroupedTooltipMatches(itemId, selectedClass, selectedSpec, selectedSpecFirst, specFilters, priorityContext, expanded, rawMatches)
+    rawMatches = rawMatches or self:GetTooltipMatches(itemId, selectedClass, selectedSpec, selectedSpecFirst, specFilters, priorityContext)
+    local rating = self.ForeverGearRating
+    local step = rating and rating.work and rating.work.stepReserveMs and rating:GetWorkCheckpoint()
     local groups = {}
     local groupedMatches = {}
 
@@ -9148,6 +9150,7 @@ function BigBiSList:GetGroupedTooltipMatches(itemId, selectedClass, selectedSpec
     end
 
     for _, group in ipairs(groupedMatches) do
+        if step then step(.11) end
         group.slot = buildTooltipGroupSlotLabel(group)
         local historyItem = group.uses[1] and group.uses[1].item_id or itemId
         group.recommendation_history = self:GetRecommendationHistory(historyItem, group.class, group.spec,

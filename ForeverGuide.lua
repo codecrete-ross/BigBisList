@@ -829,6 +829,8 @@ local compatibleCacheGenerations = {
         "ece6b0eae91c98bc21291586dd83084960f88f4968e67f5586321aa1a7362482",
     ["1f2eaff23fcde2f4397c33fc746823acd67347f151a1ffac8d1dcddd09cceadc"] =
         "ef224fcd746a7702d3ab9a9f4bde9714ec74f6cac5bbebea22acdbdab8230b38",
+    ["c89b3f3f53f9ca79f5ab4ef9f2e58cdc5b1c645c0cf09743d73326062a7f664a"] =
+        "ef224fcd746a7702d3ab9a9f4bde9714ec74f6cac5bbebea22acdbdab8230b38",
 }
 
 local function generation()
@@ -1271,10 +1273,16 @@ end
 
 function rating:SavedGearKey(owned)
     if not owned.sessionGearKey then
+        local checkpoint = self:GetWorkCheckpoint()
         local links, equipment = {}, {}
         for slot, item in pairs(owned.equippedSlots or {}) do equipment[slot] = item.item_link or false end
-        for index, item in ipairs(owned.gearCopies or {}) do links[index] = item.item_link or false end
-        owned.sessionGearKey = self:SavedInputKey(self:GetGearSnapshotKey(owned), equipment, links, owned.bankRecordsKey)
+        for index, item in ipairs(owned.gearCopies or {}) do
+            if checkpoint then checkpoint() end
+            links[index] = item.item_link or false
+        end
+        local snapshot = self:GetGearSnapshotKey(owned)
+        if checkpoint then checkpoint(.14) end
+        owned.sessionGearKey = owned.sessionGearKey or self:SavedInputKey(snapshot, equipment, links, owned.bankRecordsKey)
     end
     return owned.sessionGearKey
 end
@@ -1312,6 +1320,8 @@ function rating:BuildBadgeInputs(owned, player)
     if not owned or not player or not player.spec or owned.equippedOnly then return end
     local inventory = self:ResolveOwnedInventory(owned)
     if not inventory then return end
+    local checkpoint = self:GetWorkCheckpoint()
+    local observed = inventory.catalog.observedVersion
     local global, wornGroups, groups, waiting, positions = {}, {}, {}, {}, {}
     local ordinals, copyCounts = {}, {}
     local sets = (BigBiSListData.character_scoring or {}).item_sets or {}
@@ -1319,24 +1329,26 @@ function rating:BuildBadgeInputs(owned, player)
         groups[group] = groups[group] or {}
         groups[group][#groups[group] + 1] = value
     end
-    local function identity(instance)
-        local entry, facts = instance.entry, instance.facts
-        local exact = self:GetOwnedCopyKey(entry.item_id, entry.item_link) or tostring(entry.item_id)
+    local function identity(instance, copyKey)
+        local entry = instance.entry
+        local exact = copyKey or tostring(entry.item_id)
         local native = inventory.nativeInputs and inventory.nativeInputs[entry.item_link]
         return self:SavedInputKey(exact, instance.state, native, instance.status), exact
     end
     for slot, instance in pairs(inventory.equipment) do
-        global[slot] = identity(instance)
+        if checkpoint then checkpoint() end
+        global[slot] = identity(instance, self:GetOwnedCopyKey(instance.entry.item_id, instance.entry.item_link))
         wornGroups[slot] = self:GetComparisonGroup(instance.facts)
         if instance.status or not instance.facts then waiting.all = true end
     end
     if next(owned.unreadableEquipmentSlots or {}) or owned.equippedOnly then waiting.all = true end
     for _, instance in ipairs(inventory.copies) do
+        if checkpoint then checkpoint() end
         local group = self:GetComparisonGroup(instance.facts)
         local copyKey = self:GetOwnedCopyKey(instance.entry.item_id, instance.entry.item_link)
         if copyKey then copyCounts[copyKey] = (copyCounts[copyKey] or 0) + 1 end
         if group and instance.state ~= "equipped" then
-            local value, exact = identity(instance)
+            local value, exact = identity(instance, copyKey)
             local entry, facts = instance.entry, instance.facts
             append(group, value)
             ordinals[value] = (ordinals[value] or 0) + 1
@@ -1352,16 +1364,19 @@ function rating:BuildBadgeInputs(owned, player)
         end
     end
     for _, unresolved in ipairs(inventory.unresolvedCopies) do
+        if checkpoint then checkpoint() end
         local group = self:GetComparisonGroup(unresolved.item)
         waiting[group or "all"] = true
         append(group or "*", self:SavedInputKey("pending", unresolved.entry.item_id, unresolved.entry.item_link, unresolved.state))
     end
     if owned.bagsIncomplete and #inventory.unresolvedCopies == 0 then waiting.all = true end
     for key, item in pairs(inventory.catalog.observed) do
+        if checkpoint then checkpoint() end
         local group = self:GetComparisonGroup(item)
         if group then append(group, self:SavedInputKey(key, nativeValue(item.nativeFacts or item))) end
     end
     for group, values in pairs(groups) do
+        if checkpoint then checkpoint() end
         table.sort(values)
         groups[group] = table.concat(values, "\030")
     end
@@ -1377,7 +1392,7 @@ function rating:BuildBadgeInputs(owned, player)
         addon:GetPlayerFactionName(), addon:GetAvailabilityPhaseIndex(player.phase), owned.equippedTwoHand)
     local inputs = {owned = owned, player = player, legacyCommon = common, characterKey = characterKey, groups = groups, waiting = waiting, positions = positions,
         worn = global, wornGroups = wornGroups, changedGroups = {}, copyCounts = copyCounts,
-        scopes = {}, inventory = inventory, observed = inventory.catalog.observedVersion, talents = scorer.talentSignature,
+        scopes = {}, inventory = inventory, observed = observed, talents = scorer.talentSignature,
         modelRevision = scorer.adviceModelRevision,
         defense = addon.UI.defenseSignature, data = BigBiSListData.stat_rank, encounter = encounter}
     addon.BadgeDependencies:WornProjection(inputs)
@@ -1795,13 +1810,15 @@ end
 
 function rating:ReadSavedOpportunity(context, item, key, missing)
     if self.work and self.work.visibleBadge then return end
+    local checkpoint = self:GetWorkCheckpoint()
+    if checkpoint then checkpoint(.14) end
     local scope, identity = comparisonScope(context, missing), comparisonIdentity(item, key)
     local cache = identity and scope and savedCache()
     local index = cache and cache.comparisons[scope]
     local entry = index and index[identity]
     if not entry then return end
     local decode, valid = decodeRecord(entry.record, context.owned)
-    local result = decode and decode(entry.record.root, self:GetWorkCheckpoint())
+    local result = decode and decode(entry.record.root, checkpoint)
     if type(result) == "table" and valid() then touch(cache, entry); return result end
     removeEntry(cache, entry)
 end
@@ -1824,8 +1841,10 @@ end
 function rating:SaveOpportunity(context, item, key, result, missing)
     if self.work and self.work.visibleBadge then return end
     if not result or not resolvedComparison(result) then return end
+    local checkpoint = self:GetWorkCheckpoint()
+    if checkpoint then checkpoint(.14) end
     local scope, identity = comparisonScope(context, missing), comparisonIdentity(item, key)
     local cache = identity and scope and savedCache()
-    local record = cache and encodeRecord(result, context.owned, identity, nil, self:GetWorkCheckpoint())
+    local record = cache and encodeRecord(result, context.owned, identity, nil, checkpoint)
     if record then storeRecord(cache, "comparisons", identity, record, scope) end
 end

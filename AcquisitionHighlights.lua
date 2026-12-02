@@ -1478,7 +1478,9 @@ end
 local function prepareInputs()
     local owned = ui:GetOwnedSnapshot()
     local inputs = rating:BuildBadgeInputs(owned, addon:GetTooltipPlayerContext())
-    if inputs and owned == ui.currentOwned then
+    local step = rating:GetWorkCheckpoint()
+    if step then step() end
+    if inputs and owned == ui.currentOwned and inputsCurrent(inputs) then
         local _, cacheStatus = rating:PrepareBadgeCache(inputs)
         inputs.cachePending = cacheStatus
         rating:GetGearSnapshotKey(owned)
@@ -2052,6 +2054,7 @@ refreshDecisionBindings = function()
         end
         if bindOffers then for kind in pairs(collectors) do bindOffers(kind) end end
     end, false, function() highlights.inputJob = nil end)
+    highlights.inputJob.stepReserveMs = .10
     rating:TagWork(highlights.inputJob, "badge inputs", "gear or source changed", "owned inputs")
     highlights:ConfigureBadgeJob(highlights.inputJob, "inputs")
 end

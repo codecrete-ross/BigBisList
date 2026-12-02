@@ -196,7 +196,7 @@ local function scaleSchoolDamage(coefficients, schools, multiplier)
     if (coefficients.spell_power or 0) ~= 0 then coefficients.spell_power = coefficients.spell_power + change end
 end
 
-local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level, bonusStats, breakdown, evidence)
+local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level, bonusStats, breakdown, evidence, step)
     local stats, sets, explanations = {}, {}, {}
     local derived = evidence and evidence.derived and {}
     local tooltipSets
@@ -208,6 +208,7 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
     level = level or 60
     local intellectCritRate = scenario.intellect_crit and scenario.intellect_crit[level] / 10000 or 0
     local spellShare = intellectCritRate ~= 0 and (scenario.crit_shares.spell or 0) or 0
+    if step then step(.08) end
     for _, item in pairs(loadout) do
         if item.normalizedStats then addStats(stats, item.normalizedStats)
         else addNormalizedStats(stats, item.stats) end
@@ -225,6 +226,7 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
             addStats(stats, proc.stats, math.min(1, rate * proc.duration / 60))
         end
     end
+    if step then step(.08) end
     stats.dps = (stats.dps or 0) - offhandDps * (1 - offhandFactor)
     stats.weapon_speed = mainHand and mainHand.stats.weapon_speed or 0
     addStats(stats, bonusStats)
@@ -385,6 +387,7 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
         local referenced = referenceRank > 0 and level >= (operation.min_level or 1)
             and level <= (operation.max_level or 60)
         if active or referenced then
+            if step then step(.075) end
             local factor = active and operation.factors[rank] or 0
             local reference = referenced and operation.factors[referenceRank] or 0
             local before = value()
@@ -431,6 +434,7 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
             else entry.points = entry.priced * weight end
         end
     end
+    if step then step(.065) end
     return value(breakdown), explanations, sets, derived
 end
 
@@ -720,6 +724,7 @@ end
 function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, raceId, level, includeBreakdown, evidence)
     local rating = BigBiSList.ForeverGearRating
     local checkpoint = rating and rating:GetWorkCheckpoint()
+    local step = rating and rating.work and rating.work.stepReserveMs and checkpoint
     if checkpoint then checkpoint() end
     local applied = setCoverage(loadout, scenario)
     local breakdown = includeBreakdown and {} or nil
@@ -734,8 +739,9 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
     end
     if not hasRules or not (scenario.effect_expectations or scenario.effect_benchmark) then
         local points, explanations, sets, derived = baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level,
-            nil, breakdown, evidence)
+            nil, breakdown, evidence, step)
         if derived then evidence.derived = derived end
+        if step then step(.09) end
         return points, explanations, applied, sets, breakdown
     end
     local flat, timed, timedKeys = {}, {}, {}
@@ -754,6 +760,7 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
         local item = loadout[position]
         local expectations = item and byId(scenario.effect_expectations, item.key or item.variant_id or item.id)
         for _, rule in ipairs(item and item.effect_rules or {}) do
+            if step then step(.08) end
             local observation = expectations and expectations[rule.key]
                 or benchmarkObservation(rule, scenario, position, 1 / math.max(1, budget), level, loadout)
             local stats, uptime = itemEffect(rule, observation, loadout, position, scenario)
@@ -780,7 +787,7 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
         end
     end
     local total, explanations, sets, derived = baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level,
-        flat, breakdown, evidence)
+        flat, breakdown, evidence, step)
     if derived then blendDerived(evidence.derived, derived, 1) end
     local states
     if #timedKeys == 1 and allScoped then
@@ -799,7 +806,7 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
             for _, key in ipairs(state.active) do addStats(stats, timed[key].stats) end
             local activeBreakdown = breakdown and {}
             local active, activeExplanations, _, activeDerived = baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level, stats,
-                activeBreakdown, evidence)
+                activeBreakdown, evidence, step)
             total = total + (active - baseline) * state.fraction
             for id, value in pairs(activeExplanations) do
                 explanations[id] = (explanations[id] or 0) + (value - (baselineExplanations[id] or 0)) * state.fraction
@@ -820,6 +827,7 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
             end
         end
     end
+    if step then step(.09) end
     return total, explanations, applied, sets, breakdown
 end
 

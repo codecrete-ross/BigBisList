@@ -261,9 +261,10 @@ function Widgets:AddSituationRows(tooltip, decision, expanded)
     end
 end
 
-function Widgets:AddPurposeRows(tooltip, result, view, expanded, advisory)
+function Widgets:AddPurposeRows(tooltip, result, view, expanded, advisory, step)
     local rows, qualification = self:PurposeRows(result, view, advisory, expanded)
     for _, row in ipairs(rows) do
+        if step then step() end
         local r, g, b = self:PurposeColor(row)
         local line = "  " .. row.purpose .. " " .. row.verdict:lower()
         if tooltip.StyleLast then tooltip:AddLine(line, .93, .93, .96, false)
@@ -405,10 +406,12 @@ local function sectionSlot(tooltip, section)
     if not section.slotText then return end
     local count = tooltipNumber(tooltip, "NumLines")
     if not count then return nil, true end
+    local name = tooltipValue(tooltip, "GetName")
+    if type(name) ~= "string" then return nil, true end
     local restricted, match = false, nil
     -- Track the actual line, including addons which move appended text on Show.
     for index = 1, count do
-        local line = nativeTooltipLine(tooltip, index)
+        local line = _G[name .. "TextLeft" .. index]
         if line then
             local text = tooltipValue(line, "GetText")
             if text == nil then restricted = true
@@ -443,7 +446,7 @@ function Widgets:ClearTooltipSection(tooltip, nativeCleared)
     local line = accessible and plain and sectionSlot(tooltip, plain)
     if line then changed = pcall(line.SetText, line, "") or changed end
     tooltip.__bigBisTextSection = nil
-    if not nativeCleared then tooltip.__bigBisSectionRefresh = nil end
+    if not nativeCleared then tooltip.__bigBisSectionRefresh, tooltip.__bigBisSectionBuild = nil, nil end
     if changed and tooltipValue(tooltip, "IsShown") then tooltip:Show() end
 end
 
@@ -478,12 +481,14 @@ local function sectionGroup(section, index)
     return group
 end
 
-local function layoutSection(section, width)
+local function layoutSection(section, width, step)
     section:SetWidth(width)
     local y, used, active = 6, 0, nil
     for index, line in ipairs(section.lines) do
+        if step and not step() then return false end
         local row, style = section.rows[index], line.style or {}
         if style.kind == "purpose" then
+            if active then active:SetHeight(y - active.y + 2) end
             y, used = y + 6, used + 1
             active = sectionGroup(section, used)
             active.key, active.purpose = style.group, style.purpose
@@ -493,7 +498,7 @@ local function layoutSection(section, width)
             active:ClearAllPoints(); active:SetPoint("TOPLEFT", section, "TOPLEFT", 3, -y + 3)
             active:SetWidth(width - 6); active.y = y - 3; active:Show()
         elseif not active or active.key ~= style.group then
-            if active then y = y + 5 end
+            if active then active:SetHeight(y - active.y + 2); y = y + 5 end
             active = nil
             if style.kind == "spec" then y = y + 4 end
         end
@@ -510,9 +515,12 @@ local function layoutSection(section, width)
         local height = tooltipNumber(row, "GetStringHeight")
         if not height then return false end
         y = y + math.max(1, height) + 2
-        if active then active:SetHeight(y - active.y + 2) end
     end
-    for i = used + 1, #section.groups do section.groups[i]:Hide() end
+    if active then active:SetHeight(y - active.y + 2) end
+    for i = used + 1, #section.groups do
+        if step and not step() then return false end
+        section.groups[i]:Hide()
+    end
     section.layoutWidth, section.layoutHeight = width, y + 5
     section:SetHeight(section.layoutHeight)
     return true
@@ -536,7 +544,7 @@ local function anchorReservation(tooltip, section)
     return true
 end
 
-local function attachSection(tooltip, section)
+local function attachSection(tooltip, section, preparedLayout)
     local slot, restricted = sectionSlot(tooltip, section)
     if restricted then return false end
     local text = reservation(section)
@@ -555,6 +563,7 @@ local function attachSection(tooltip, section)
     if shown then tooltip:Show() end
     if not anchorReservation(tooltip, section) then return false end
     section:Show()
+    if preparedLayout then return true end
     local tooltipWidth = tooltipNumber(tooltip, "GetWidth")
     if not tooltipWidth then return false end
     local width = math.max(section.minimumWidth, tooltipWidth - 20)
@@ -572,20 +581,10 @@ local function attachSection(tooltip, section)
     return true
 end
 
--- One multiline FontString can grow or shrink around a later addon's footer.
--- Check its exact colored text before each write, even when an addon moves it.
-local function useTooltipFallback(tooltip, lines, signature, identity)
-    local section = tooltip.__bigBisSection
-    if section then
-        local slot = sectionSlot(tooltip, section)
-        detachSection(section)
-        section.signature = nil
-        if slot then pcall(slot.SetText, slot, "") end
-    end
-    local plain = tooltip.__bigBisTextSection
-    if plain and plain.signature == signature and plain.identity == identity then return end
+local function tooltipFallbackText(lines, checkpoint)
     local parts = {}
     for _, line in ipairs(lines) do
+        if checkpoint then checkpoint() end
         local v, style = line.values, line.style
         if line.method == "AddDoubleLine" then
             parts[#parts + 1] = Widgets:ColorText(v[1], v[3] or 1, v[4] or 1, v[5] or 1) .. " "
@@ -596,7 +595,22 @@ local function useTooltipFallback(tooltip, lines, signature, identity)
             parts[#parts + 1] = Widgets:ColorText(v[1], r, g, b)
         end
     end
-    local text = table.concat(parts, "\n")
+    return table.concat(parts, "\n")
+end
+
+-- One multiline FontString can grow or shrink around a later addon's footer.
+-- Check its exact colored text before each write, even when an addon moves it.
+local function useTooltipFallback(tooltip, lines, signature, identity, preparedText)
+    local section = tooltip.__bigBisSection
+    if section then
+        local slot = sectionSlot(tooltip, section)
+        detachSection(section)
+        section.signature = nil
+        if slot then pcall(slot.SetText, slot, "") end
+    end
+    local plain = tooltip.__bigBisTextSection
+    if plain and plain.signature == signature and plain.identity == identity then return end
+    local text = preparedText or tooltipFallbackText(lines)
     if plain then
         local line = sectionSlot(tooltip, plain)
         if not line or not pcall(line.SetText, line, text) or tooltipValue(line, "GetText") ~= text then return end
@@ -653,10 +667,7 @@ function Widgets:IsTooltipSectionCurrent(tooltip, identity, signature)
         and tooltipValue(section.slot, "GetText") == section.slotText
 end
 
-local function setTooltipSection(self, tooltip, lines, signature, expanded, identity, restoring)
-    if not tooltipAccessible(tooltip) or lines.unreadable then return end
-    if tooltip.IsShown and tooltipValue(tooltip, "IsShown") == nil then return end
-    if not restoring then tooltip.__bigBisSectionRefresh = nil end
+local function hookTooltipSection(self, tooltip)
     if not tooltip.__bigBisSectionHooked and tooltip.HookScript then
         tooltip:HookScript("OnHide", function() self:ClearTooltipSection(tooltip) end)
         if not tooltip.HasScript or tooltipValue(tooltip, "HasScript", "OnTooltipCleared") then
@@ -664,62 +675,50 @@ local function setTooltipSection(self, tooltip, lines, signature, expanded, iden
         end
         tooltip.__bigBisSectionHooked = true
     end
-    local section = tooltip.__bigBisSection
-    local plain = tooltip.__bigBisTextSection
-    if plain then
-        if plain.identity == identity then return useTooltipFallback(tooltip, lines, signature, identity) end
-        local old = sectionSlot(tooltip, plain)
-        if not old or not pcall(old.SetText, old, "") then return end
-        tooltip.__bigBisTextSection = nil
-    end
+end
+
+local function tooltipLayout(tooltip, expanded)
     local name = tooltipValue(tooltip, "GetName")
     local lineCount = tooltipNumber(tooltip, "NumLines")
     local screenWidth, screenScale = tooltipNumber(UIParent, "GetWidth"), tooltipNumber(UIParent, "GetEffectiveScale")
     local tooltipScale, tooltipWidth = tooltipNumber(tooltip, "GetEffectiveScale"), tooltipNumber(tooltip, "GetWidth")
     if not (tooltip.CreateFontString and type(name) == "string" and lineCount and screenWidth and screenScale
-        and tooltipScale and tooltipScale > 0 and tooltipWidth and accessibleAnchor(tooltip)) then
-        useTooltipFallback(tooltip, lines, signature, identity)
-        return
-    end
-    if not section then
-        local strata, level = tooltipValue(tooltip, "GetFrameStrata"), tooltipNumber(tooltip, "GetFrameLevel")
-        if type(strata) ~= "string" or not level then return useTooltipFallback(tooltip, lines, signature, identity) end
-        section = CreateFrame("Frame", nil, tooltip)
-        tooltip.__bigBisSection = section
-        section:EnableMouse(false)
-        section:SetFrameStrata(strata)
-        section:SetFrameLevel(level + 2)
-        section.groupLevel = level + 1
-        section.background = section:CreateTexture(nil, "BACKGROUND")
-        section.background:SetAllPoints(); section.background:SetColorTexture(1, 1, 1, .025)
-        section.rows, section.groups = {}, {}
+        and tooltipScale and tooltipScale > 0 and tooltipWidth and accessibleAnchor(tooltip)) then return end
+    local path, size, flags = tooltipBodyFont(tooltip)
+    if not path then return end
+    return {path = path, size = size, flags = flags, width = tooltipWidth,
+        maximum = math.min(expanded and 440 or 340, screenWidth * screenScale / tooltipScale - 40)}
+end
+
+local function createTooltipSection(tooltip)
+    local strata, level = tooltipValue(tooltip, "GetFrameStrata"), tooltipNumber(tooltip, "GetFrameLevel")
+    if type(strata) ~= "string" or not level then return end
+    local section = CreateFrame("Frame", nil, tooltip)
+    section:EnableMouse(false)
+    section:SetFrameStrata(strata)
+    section:SetFrameLevel(level + 2)
+    section.groupLevel = level + 1
+    section.background = section:CreateTexture(nil, "BACKGROUND")
+    section.background:SetAllPoints(); section.background:SetColorTexture(1, 1, 1, .025)
+    section.rows, section.groups = {}, {}
+    if not tooltip.__bigBisSectionPositionHooked then
         tooltip:HookScript("OnSizeChanged", function() Widgets:PositionTooltipSection(tooltip) end)
         if hooksecurefunc then hooksecurefunc(tooltip, "Show", function() Widgets:PositionTooltipSection(tooltip) end) end
+        tooltip.__bigBisSectionPositionHooked = true
     end
-    local unchanged = section.signature == signature and section.identity == identity
-    local shown = tooltipValue(section, "IsShown")
-    local path, size, flags = tooltipBodyFont(tooltip)
-    if shown == nil or not path then return useTooltipFallback(tooltip, lines, signature, identity) end
-    local maximum = math.min(expanded and 440 or 340, screenWidth * screenScale / tooltipScale - 40)
-    if unchanged and section.fontPath == path and section.fontSize == size and section.fontFlags == flags
-        and section.maximumWidth == maximum and section.layoutHeight then
-        if shown and accessibleAnchor(sectionSlot(tooltip, section)) then return end
-        if restoring then
-            section.layouting = true
-            local attached = attachSection(tooltip, section)
-            section.layouting = nil
-            if not attached then useTooltipFallback(tooltip, lines, signature, identity) end
-            return
-        end
-    end
+    return section
+end
+
+local function fillTooltipSection(self, section, lines, signature, expanded, identity, layout, step)
     -- A pooled section can inherit restrictions through its previous native spacer.
     -- Measure while detached. Only a verified reservation may anchor it again.
     section:ClearAllPoints()
     section.expanded, section.lines, section.signature, section.identity = expanded, lines, signature, identity
+    local path, size, flags, maximum = layout.path, layout.size, layout.flags, layout.maximum
     section.fontPath, section.fontSize, section.fontFlags, section.maximumWidth = path, size, flags, maximum
-    if not unchanged then section.publishedAt = GetTime and GetTime() or 0 end
     local width = math.min(180, maximum)
     for index, line in ipairs(lines) do
+        if step and not step() then return end
         local row = section.rows[index]
         if not row then
             row = section:CreateFontString(nil, "OVERLAY", "GameTooltipText")
@@ -738,14 +737,70 @@ local function setTooltipSection(self, tooltip, lines, signature, expanded, iden
         if style.indent then text = text:gsub("^ +", "") end
         if tooltipValue(row, "GetText") ~= text then row:SetText(text) end
         local measuredWidth = tooltipNumber(row, "GetStringWidth")
-        if not measuredWidth then return useTooltipFallback(tooltip, lines, signature, identity) end
+        if not measuredWidth then return end
         width = math.max(width, math.min(maximum, measuredWidth + (style.indent or 4) + 6 + (style.icon and size + 4 or 0)))
         row:Show()
     end
     for index = #lines + 1, #section.rows do
+        if step and not step() then return end
         section.rows[index]:Hide()
         if section.rows[index].icon then section.rows[index].icon:Hide() end
     end
+    return width
+end
+
+local function commitTooltipSection(tooltip, section, lines, signature, identity)
+    local prior = tooltip.__bigBisSection
+    if prior then
+        section.slot, section.slotText = prior.slot, prior.slotText
+        detachSection(prior)
+    end
+    tooltip.__bigBisSection, tooltip.__bigBisSpareSection = section, prior
+    section.publishedAt = GetTime and GetTime() or 0
+    section.layouting = true
+    local valid = attachSection(tooltip, section, true)
+    section.layouting = nil
+    if not valid then useTooltipFallback(tooltip, lines, signature, identity) end
+end
+
+local function setTooltipSection(self, tooltip, lines, signature, expanded, identity, restoring, prepared)
+    if not tooltipAccessible(tooltip) or lines.unreadable then return end
+    if tooltip.IsShown and tooltipValue(tooltip, "IsShown") == nil then return end
+    if not restoring then
+        tooltip.__bigBisSectionRefresh, tooltip.__bigBisSectionBuild = nil, nil
+    end
+    if type(prepared) == "string" then return useTooltipFallback(tooltip, lines, signature, identity, prepared) end
+    if prepared then return commitTooltipSection(tooltip, prepared, lines, signature, identity) end
+    hookTooltipSection(self, tooltip)
+    local section = tooltip.__bigBisSection
+    local plain = tooltip.__bigBisTextSection
+    if plain then
+        if plain.identity == identity then return useTooltipFallback(tooltip, lines, signature, identity) end
+        local old = sectionSlot(tooltip, plain)
+        if not old or not pcall(old.SetText, old, "") then return end
+        tooltip.__bigBisTextSection = nil
+    end
+    local layout = tooltipLayout(tooltip, expanded)
+    section = layout and (section or createTooltipSection(tooltip))
+    if not section then return useTooltipFallback(tooltip, lines, signature, identity) end
+    tooltip.__bigBisSection = section
+    local unchanged = section.signature == signature and section.identity == identity
+    local shown = tooltipValue(section, "IsShown")
+    if shown == nil then return useTooltipFallback(tooltip, lines, signature, identity) end
+    if unchanged and section.fontPath == layout.path and section.fontSize == layout.size and section.fontFlags == layout.flags
+        and section.maximumWidth == layout.maximum and section.layoutHeight then
+        if shown and accessibleAnchor(sectionSlot(tooltip, section)) then return end
+        if restoring then
+            section.layouting = true
+            local attached = attachSection(tooltip, section)
+            section.layouting = nil
+            if not attached then useTooltipFallback(tooltip, lines, signature, identity) end
+            return
+        end
+    end
+    local width = fillTooltipSection(self, section, lines, signature, expanded, identity, layout)
+    if not width then return useTooltipFallback(tooltip, lines, signature, identity) end
+    if not unchanged then section.publishedAt = GetTime and GetTime() or 0 end
     section.minimumWidth = width
     section.layouting = true
     local valid = layoutSection(section, width) and attachSection(tooltip, section)
@@ -753,11 +808,52 @@ local function setTooltipSection(self, tooltip, lines, signature, expanded, iden
     if not valid then useTooltipFallback(tooltip, lines, signature, identity) end
 end
 
+-- Prepare native rows while hidden. Only the current complete section can
+-- take over the spacer, even if the client clears and refills the same item.
+function Widgets:PaintTooltipSection(tooltip, lines, signature, expanded, identity, checkpoint, current)
+    if lines.unreadable or not current() then return end
+    hookTooltipSection(self, tooltip)
+    local layout = tooltipLayout(tooltip, expanded)
+    local section = layout and (tooltip.__bigBisSpareSection or createTooltipSection(tooltip))
+    local function paintFallback()
+        local text = tooltipFallbackText(lines, checkpoint)
+        checkpoint(.14)
+        if current() then self:SetTooltipSection(tooltip, lines, signature, expanded, identity, nil, text) end
+    end
+    if not section or tooltip.__bigBisTextSection then
+        return paintFallback()
+    end
+    section:Hide()
+    local token = {}
+    tooltip.__bigBisSpareSection, tooltip.__bigBisSectionBuild = section, token
+    local function step()
+        checkpoint()
+        return tooltip.__bigBisSectionBuild == token
+    end
+    local width = fillTooltipSection(self, section, lines, signature, expanded, identity, layout, step)
+    local ready
+    if width then
+        section.minimumWidth = math.max(width, layout.width - 20)
+        ready = layoutSection(section, section.minimumWidth, step)
+    end
+    checkpoint(.14)
+    if tooltip.__bigBisSectionBuild ~= token or not current() then return end
+    if not ready then return paintFallback() end
+    self:SetTooltipSection(tooltip, lines, signature, expanded, identity, nil, section)
+end
+
 function Widgets:SetTooltipSection(...)
     return runTooltipWork("tooltip publication", setTooltipSection, self, ...)
 end
 
-function Widgets:QueueTooltipSection(tooltip, lines, signature, expanded, identity, current)
+function Widgets:QueueTooltipWork(build, current, ready, finished)
+    local rating = BigBiSList.ForeverGearRating
+    local job = rating:QueueWork(0, build, current, ready, false, finished)
+    job.stepReserveMs = .065
+    return job
+end
+
+function Widgets:QueueTooltipSection(tooltip, lines, signature, expanded, identity, current, cooperative, firstDraw)
     if lines.unreadable then return end
     if not C_Timer or not C_Timer.After or not GetTime then
         local ok, valid = pcall(current)
@@ -779,37 +875,56 @@ function Widgets:QueueTooltipSection(tooltip, lines, signature, expanded, identi
     if not queued or queued.identity ~= identity then queued = {first = now}; tooltip.__bigBisSectionRefresh = queued end
     queued.lines, queued.signature, queued.expanded, queued.identity, queued.current = lines, signature, expanded, identity, current
     local published = plain or section
-    queued.due = math.max(math.min(now + .2, queued.first + 1.5),
+    queued.due = firstDraw and now or math.max(math.min(now + .2, queued.first + 1.5),
         published and published.identity == identity and (published.publishedAt or 0) + .8 or 0)
     if queued.scheduled then return end
     queued.scheduled = true
     local enqueue
-    local function publish()
-        if tooltip.__bigBisSectionRefresh ~= queued then return end
-        if not tooltipAccessible(tooltip) or not tooltipValue(tooltip, "IsShown") then
-            tooltip.__bigBisSectionRefresh = nil
-            return
-        end
+    local function stillQueued()
+        if tooltip.__bigBisSectionRefresh ~= queued or not tooltipAccessible(tooltip)
+            or not tooltipValue(tooltip, "IsShown") then return false end
         local ok, valid = pcall(queued.current)
-        if not ok or not BigBiSList.IsReadableValue(valid) or not valid then
-            tooltip.__bigBisSectionRefresh = nil
-            if not ok and geterrorhandler then pcall(geterrorhandler(), valid) end
+        if not ok and geterrorhandler then pcall(geterrorhandler(), valid) end
+        return ok and BigBiSList.IsReadableValue(valid) and valid
+    end
+    local function publish(checkpoint)
+        if not stillQueued() then
+            if tooltip.__bigBisSectionRefresh == queued then tooltip.__bigBisSectionRefresh = nil end
             return
         end
         local remaining = queued.due - GetTime()
         if remaining > .001 then C_Timer.After(remaining, enqueue); return end
-        self:SetTooltipSection(tooltip, queued.lines, queued.signature, queued.expanded, queued.identity)
+        if not checkpoint then return self:SetTooltipSection(tooltip, queued.lines, queued.signature, queued.expanded, queued.identity) end
+        local signature = queued.signature
+        self:PaintTooltipSection(tooltip, queued.lines, signature, queued.expanded, queued.identity, checkpoint,
+            function() return queued.signature == signature and stillQueued() end)
+        if tooltip.__bigBisSectionRefresh == queued then
+            if queued.signature ~= signature then C_Timer.After(math.max(.001, queued.due - GetTime()), enqueue)
+            else tooltip.__bigBisSectionRefresh = nil end
+        end
     end
     enqueue = function()
         if tooltip.__bigBisSectionRefresh ~= queued then return end
         local rating = BigBiSList.ForeverGearRating
         if BigBiSList.isForever and rating and rating.QueueWork then
-            rating:QueueWork(0, function() end, function() return tooltip.__bigBisSectionRefresh == queued end, publish)
+            local function pending() return tooltip.__bigBisSectionRefresh == queued end
+            if cooperative then
+                local finished
+                local job = self:QueueTooltipWork(function(checkpoint)
+                    publish(checkpoint)
+                    finished = true
+                end, function() return finished or stillQueued() end, nil, function(work)
+                    if work.cancelled and pending() then
+                        tooltip.__bigBisSectionRefresh, tooltip.__bigBisSectionBuild = nil, nil
+                    end
+                end)
+                rating:TagWork(job, "tooltip publication", "prepared section", nil)
+            else rating:QueueWork(0, function() end, pending, function() publish() end) end
         else
             runTooltipWork("tooltip publication", publish)
         end
     end
-    C_Timer.After(math.max(.001, queued.due - now), enqueue)
+    if firstDraw then enqueue() else C_Timer.After(math.max(.001, queued.due - now), enqueue) end
 end
 
 function Widgets:RefreshTooltipSection(tooltip, immediate)

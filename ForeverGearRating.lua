@@ -422,11 +422,20 @@ function rating:QueueWork(priority, build, isCurrent, onReady, firstSlice, onFin
         self.endReason = reason or "superseded"
         finishWork(self, "cancelled")
     end
-    job.checkpoint = function()
+    job.checkpoint = function(reserve)
+        local now = job.started and debugprofilestop()
+        local required = job.stepReserveMs and (reserve or job.stepReserveMs)
+        while now and required and now + required >= job.deadline do
+            -- Keep the dispatcher's fallback for a profiler whose first read
+            -- already used a full slice. Work never stalls on that clock.
+            if job.steps == 0 and now - job.started >= 0.5 then break end
+            if now + required >= job.frameDeadline then job.notBeforeFrame = GetTime() end
+            coroutine.yield()
+            now = job.started and debugprofilestop()
+        end
         job.steps = job.steps + 1
         job.progress = (job.progress or 0) + 1
-        if job.steps >= (job.started and 4096 or 128)
-            or (job.started and debugprofilestop() >= job.deadline) then coroutine.yield() end
+        if job.steps >= (now and 4096 or 128) or (now and now >= job.deadline) then coroutine.yield() end
     end
     self.workQueue = self.workQueue or {}
     self.workQueue[#self.workQueue + 1] = job
@@ -4027,7 +4036,7 @@ local function ownedLoadout(context, group)
             context.ownedLoadouts[group.key] = result
             return result
         end
-        if checkpoint then checkpoint() end
+        if checkpoint then checkpoint(result) end
         revision = addon.ForeverScoring and addon.ForeverScoring.revision
     end
 end
@@ -4658,6 +4667,8 @@ local function assessTooltipItem(context, candidate, useWorn, wornSlot, extraCop
         result = ownedSwap(build, group, candidate, quantity, held, scope.badgeOnly)
         applyMissingBuild(result, missing)
     end
+    local step = rating.work and rating.work.stepReserveMs and rating:GetWorkCheckpoint()
+    if step then step(.11) end
     if not result then
         if scope.skipPlacement then return { placement = { status = "blocked" } } end
         if outside then return {placement = outside, status = "blocked"} end
@@ -4671,6 +4682,7 @@ local function assessTooltipItem(context, candidate, useWorn, wornSlot, extraCop
     else
         result.placement, result.rankScope = referencePlacement(context, item, result.slot)
     end
+    if step then step(.11) end
     explainBlockEffect(context, result, item)
     result.effectNote = rating:GetReviewedGuideEffect(context, item)
         or (result.conditional and not result.estimatedEffects and hasUnscoredEffect(item) and "Some item effects have an unverified value")
@@ -5006,6 +5018,8 @@ function rating:GetAdvisoryComparisons(context, candidate, scope)
         local prior = cache.values[key]
         if prior and prior.facts == item then return prior.rows end
     end
+    local step = self.work and self.work.stepReserveMs and self:GetWorkCheckpoint()
+    if step then step(.12) end
     local contexts = self:GetAdvisoryContexts(context, scope.live, scope.rewards, not not preRaid)
     local held = scope.ownedCopy or (not scope.worn and not scope.extraCopy and findOwnedCopy(context, candidate))
     local group = groupFor(item)
@@ -5029,6 +5043,7 @@ function rating:GetAdvisoryComparisons(context, candidate, scope)
                 result = ownedSwap(projected, group, candidate, scope.extraCopy and scope.quantity, held)
             end
         end
+        if step then step(.12) end
         if not result and item.level <= projected.level then
             if armorRecommended(projected, item, item.slot) == nil then
                 result = {status = candidate.status or "unavailable"}

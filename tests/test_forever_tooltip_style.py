@@ -502,6 +502,66 @@ for i=1,5 do enqueue();H.settle() end
 assert(section.publishedAt==updatedAt and (tip.rebuilds or 0)==0)
 ''')
 
+    def test_cold_style_is_staged_offscreen_and_cancels_on_close(self):
+        self.lua_run(r'''
+local widgets, tip = addon.Widgets, GameTooltip
+H.settle()
+local clock, measures = 0, 0
+debugprofilestop = function() return clock end
+InCombatLockdown = function() return true end
+local function open()
+    tip:SetOwner(owner); tip:AddLine("Native item"); tip:Show()
+    local initial = widgets:TooltipPresentation()
+    initial:AddLine("Previous advice")
+    widgets:SetTooltipSection(tip, initial.lines, initial:Signature(), false, "staged")
+end
+open()
+local create = CreateFrame
+CreateFrame = function(kind, name, parent, ...)
+    local frame = create(kind, name, parent, ...)
+    if parent == tip then
+        local font = frame.CreateFontString
+        function frame:CreateFontString(...)
+            local row = font(self, ...)
+            for _, method in ipairs({"GetStringWidth", "GetStringHeight"}) do
+                local original = row[method]
+                row[method] = function(...)
+                    clock, measures = clock + .04, measures + 1
+                    return original(...)
+                end
+            end
+            return row
+        end
+    end
+    return frame
+end
+local full = widgets:TooltipPresentation()
+full:AddLine("Big BiS List")
+for i = 1, 27 do full:AddLine("New advice line " .. i) end
+local function queue()
+    widgets:QueueTooltipSection(tip, full.lines, full:Signature(), true, "staged", function()
+        return tip:IsShown()
+    end, true, true)
+end
+local function advance()
+    local before = clock
+    H.now = H.now + 1/60; H.tick()
+    assert(clock - before <= .5001, "Styled rows consumed too much of one frame")
+end
+queue(); advance()
+assert(measures > 0 and measures < 27)
+includes(tip, "Previous advice"); excludes(tip, "New advice line")
+tip:Hide()
+local count = measures
+advance()
+assert(measures == count and not rating.workScheduled and not tip.__bigBisSectionRefresh)
+open(); queue()
+for _ = 1, 30 do advance() end
+includes(tip, "New advice line 27"); excludes(tip, "Previous advice")
+oneSection(tip)
+assert(not rating.workScheduled and not tip.__bigBisSectionRefresh)
+''')
+
     def test_reservation_atlas_cell_is_transparent(self):
         with Image.open(Path(__file__).resolve().parents[1] / "assets/ui-icons.tga") as atlas:
             self.assertEqual(atlas.size, (256, 256))

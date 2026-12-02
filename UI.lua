@@ -1590,11 +1590,12 @@ end
 -- enchant, but only an instance ID or a simultaneous count proves a second copy.
 function UI:AddForeverBankItems(owned, bank, addEnhancedItem, checkpoint)
     local rating = BigBiSList.ForeverGearRating
-    local byGUID, counts, entries = {}, {}, {}
+    local byGUID, bankItems, counts, entries = {}, {}, {}, {}
     for index, link in ipairs(bank.links or {}) do
         if checkpoint then checkpoint() end
         local id = type(link) == "string" and tonumber(link:match("item:(%d+)"))
         if id then
+            bankItems[id] = true
             local key = rating:GetOwnedCopyKey(id, link)
             counts[key] = counts[key] or {total = 0, anonymous = 0, moved = 0}
             entries[#entries + 1] = {item_id = id, item_link = link, state = "bank", key = key,
@@ -1603,15 +1604,23 @@ function UI:AddForeverBankItems(owned, bank, addEnhancedItem, checkpoint)
     end
     local function carried(entry)
         if entry.guid then byGUID[entry.guid] = true end
-        local count = entry.item_link and counts[rating:GetOwnedCopyKey(entry.item_id, entry.item_link)]
+        local count = bankItems[entry.item_id] and entry.item_link
+            and counts[rating:GetOwnedCopyKey(entry.item_id, entry.item_link)]
         if count then
             count.total = count.total + 1
             if not entry.guid then count.anonymous = count.anonymous + 1 end
         end
     end
-    for _, entry in pairs(owned.equippedSlots) do carried(entry) end
-    for _, entry in ipairs(owned.gearCopies) do carried(entry) end
+    for _, entry in pairs(owned.equippedSlots) do
+        if checkpoint then checkpoint() end
+        carried(entry)
+    end
+    for _, entry in ipairs(owned.gearCopies) do
+        if checkpoint then checkpoint() end
+        carried(entry)
+    end
     for _, entry in ipairs(entries) do
+        if checkpoint then checkpoint() end
         if entry.guid and byGUID[entry.guid] then
             entry.withdrawn = true
             counts[entry.key].moved = counts[entry.key].moved + 1

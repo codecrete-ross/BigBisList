@@ -2,10 +2,12 @@
 return function(evidence)
     local H, scene, rate = evidence.harness, evidence.scene, evidence.fps
     local addon, tooltip = BigBiSList, GameTooltip
+    local ui = addon.UI
     local rating, clock = addon.ForeverGearRating, os.clock
     local counts = {compares = 0, explanations = 0, builds = 0, callbacks = 0}
     local peak, inputCpu = 0, 0
     local window = os.getenv("BBL_HOVER_WINDOW") or "closed"
+    local pauseGC = os.getenv("BBL_HOVER_PAUSE_GC") == "1"
     local compare, explain, add = rating.CompareTooltipItem, rating.GetSwapExplanation, addon.AddTooltipInfo
     function rating:CompareTooltipItem(...)
         counts.compares = counts.compares + 1
@@ -37,18 +39,33 @@ return function(evidence)
         tooltip:SetOwner(owner, "ANCHOR_RIGHT")
         tooltip:SetHyperlink(link)
         tooltip:Show()
-        addon:AddTooltipInfo(tooltip, tooltip.replayData)
+        ui:RunTimed("tooltip", addon.AddTooltipInfo, addon, tooltip, tooltip.replayData)
     end
     local function visible()
         local text = H.tooltipText(tooltip):lower()
         return text:find(" upgrade", 1, true) or text:find(" downgrade", 1, true)
             or text:find(" best owned", 1, true) or text:find(" similar", 1, true)
     end
+    local frames
+    local function recordFrame()
+        local stats = ui:GetPerformanceStats()
+        if stats.timingFrame == H.now then frames[H.now] = stats.frameTime end
+    end
+    local tick = evidence.tick
+    evidence.tick = function(rate)
+        if frames then recordFrame() end
+        tick(rate)
+        if frames then recordFrame() end
+    end
     local function phase(label, input, settle, unchanged)
+        if pauseGC then
+            collectgarbage("collect")
+            collectgarbage("stop")
+        end
         local before, work = evidence.read(), evidence.work()
         local start, cpu, inputStarted = H.now, evidence.cpu(), inputCpu
         local compares, explanations, builds, callbacks = counts.compares, counts.explanations, counts.builds, counts.callbacks
-        peak = 0
+        peak, frames = 0, {}
         input()
         local first = visible() and 0
         if settle then
@@ -59,16 +76,26 @@ return function(evidence)
                 if first and not (state and state.job or tooltip.__bigBisSectionRefresh or rating.workScheduled) then break end
             end
         end
+        recordFrame()
+        local framePeak, overBudget = 0, 0
+        local budget = rating:GetFrameBudget()
+        for _, ms in pairs(frames) do
+            framePeak = math.max(framePeak, ms)
+            if ms > budget then overBudget = overBudget + 1 end
+        end
+        frames = nil
         local after = evidence.read()
         print(('%s/%s/%s/%dfps %s first_ms=%s callback_max_ms=%.3f total_addon_cpu_ms=%.3f callbacks=%d compares=%d explanations=%d builds=%d scores=%d scans=%d'):format(
             evidence.host, evidence.cache, window, rate, label, first and ('%.2f'):format(first) or '-',
             peak, evidence.cpu() - cpu + inputCpu - inputStarted, counts.callbacks-callbacks, counts.compares-compares,
             counts.explanations-explanations, counts.builds-builds, after.scores-before.scores, after.scans-before.scans))
+        print(("%s frame_max_ms=%.3f frame_budget_ms=%.3f over_budget_frames=%d"):format(label, framePeak, budget, overBudget))
         evidence.printWork(label .. "-work", work)
         if unchanged and not evidence.baseline then
             assert(counts.compares == compares and counts.explanations == explanations and after.scans == before.scans,
                 label .. " restarted settled tooltip work")
         end
+        if pauseGC then collectgarbage("restart") end
         return first
     end
 
@@ -105,6 +132,11 @@ return function(evidence)
     local function link(id)
         local exact = "item:" .. id
         show(linkOwner, exact, "GetHyperlink", {exact})
+    end
+    if os.getenv("BBL_HOVER_BAND_FIRST") == "1" then
+        assert(phase("band-only-first-hover", function() link(22334) end, true), "No useful Band advice")
+        evidence.drain(rate)
+        return
     end
     local first = phase("storage-first-hover", bag, true, evidence.cache == "cached")
     assert(first, "No useful gear advice")

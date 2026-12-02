@@ -308,6 +308,40 @@ ui.ownershipUpdating=nil; ui:RestoreOwnershipAdvice(); H.settle()
 assert(text(GameTooltip)==initial and paints==2)
 ''')
 
+    def test_tooltip_checkpoints_wait_for_room_in_the_shared_frame(self):
+        self.lua_run(r'''
+H.settle()
+local clock, open, combat = 0, false, false
+debugprofilestop = function() return clock end
+InCombatLockdown = function() return combat end
+ui.IsWindowRequested = function() return open end
+local stats = ui:GetPerformanceStats()
+local function frame(spent)
+    H.now = H.now + 1/60
+    stats.timingFrame, stats.frameTime = H.now, spent
+    H.tick()
+    assert(stats.frameTime <= rating:GetFrameBudget() + .0001, "Tooltip exceeded the shared frame budget")
+end
+for _, mode in ipairs({"closed", "combat", "open"}) do
+    open, combat = mode ~= "closed", mode == "combat"
+    local completed = 0
+    addon.Widgets:QueueTooltipWork(function(checkpoint)
+        for _ = 1, 23 do
+            checkpoint(.11)
+            clock, completed = clock + .10, completed + 1
+        end
+    end, function() return true end)
+    local budget = rating:GetFrameBudget()
+    frame(budget - .04)
+    frame(budget - .04)
+    assert(completed == 0, "A resumed step bypassed the remaining portion of the frame")
+    frame(.15)
+    assert(completed > (open and not combat and 5 or 0), "Available slices did not advance the hover")
+    for _ = 1, 20 do frame(0) end
+    assert(completed == 23 and not rating.workScheduled)
+end
+''')
+
     def test_row_explanation_completion_cannot_update_a_recycled_exact_variant(self):
         self.lua_run(r'''
 local data={item_id=900003,item_link="item:900003:1",stat_identity="900003:1"}
