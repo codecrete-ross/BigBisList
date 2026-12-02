@@ -489,9 +489,11 @@ assert(#H.errors == 0, table.concat(H.errors, "\n"))
         for toc, flavor in manifests:
             for collector in ("none", "before", "after"):
                 with self.subTest(flavor=flavor, collector=collector):
+                    # The cold manifest and slash-command smoke test load the full packed Guide.
+                    # Frame timing has its own controlled scheduler tests.
                     result = subprocess.run(
                         [lua, "-", toc, flavor, collector], cwd=ADDON_DIR, input=script, text=True,
-                        capture_output=True, timeout=30,
+                        capture_output=True, timeout=90,
                     )
                     self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 

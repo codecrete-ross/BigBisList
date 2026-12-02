@@ -1478,7 +1478,7 @@ local function reviewedSchoolTradeoff(result, changes, weights, scenario)
     return school and (result.delta > 0 and low > 0 or result.delta < 0 and high < 0)
 end
 
-local function unboundedStatTradeoff(result, changes, weights, scenario)
+local function unboundedStatTradeoff(result, changes, weights, scenario, oldLoadout, newLoadout)
     if result.conditional or not finite(result.delta) then return end
     local trace = result.comparisonTrace
     local active = trace.active or trace.context.activeBuild
@@ -1494,7 +1494,7 @@ local function unboundedStatTradeoff(result, changes, weights, scenario)
 
     local points = result.contributions
     if not points then
-        local before, after = comparisonLoadouts(trace)
+        local before, after = comparisonLoadouts(trace, oldLoadout, newLoadout)
         local score = comparisonScore(trace)
         local _, _, _, _, oldPoints = score(before, true)
         local _, _, _, _, newPoints = score(after, true)
@@ -1530,7 +1530,7 @@ local function rotationStatsChanged(changes, alternatives)
     end
 end
 
-local function qualifyAttackStats(result)
+local function qualifyAttackStats(result, oldLoadout, newLoadout)
     local trace = result and result.comparisonTrace
     if not trace then return end
     local scenario = trace.active and trace.active.scenario or trace.context.referenceScenario
@@ -1546,6 +1546,8 @@ local function qualifyAttackStats(result)
     local unbounded = scenario.provisional_weights or scenario.unbounded_attack_tradeoffs
     if not (crit or ranged or hybrid or calibratedAgility or sensitivity or spellDamageSensitivity
         or uncertainStats or unbounded) then return end
+    local step = rating.work and rating.work.stepReserveMs and rating:GetWorkCheckpoint()
+    if step then step(.16) end
     local changes = {}
     local function accumulate(gear, other, sign)
         for slot, instance in pairs(gear) do
@@ -1603,7 +1605,7 @@ local function qualifyAttackStats(result)
     end
     if spellDamageSensitivity and trace.reference ~= "owned" and finite(result.delta)
         and rotationStatsChanged(changes, spellDamageSensitivity) then
-        local before, after = comparisonLoadouts(trace)
+        local before, after = comparisonLoadouts(trace, oldLoadout, newLoadout)
         local active = trace.active or trace.context.activeBuild
         local variants = copy(scenario)
         variants.weight_alternatives = spellDamageSensitivity
@@ -1620,7 +1622,8 @@ local function qualifyAttackStats(result)
             result.attackUncertainty = reason
         end
     end
-    if not result.attackUncertainty and unbounded and unboundedStatTradeoff(result, changes, weights, scenario)
+    if not result.attackUncertainty and unbounded
+        and unboundedStatTradeoff(result, changes, weights, scenario, oldLoadout, newLoadout)
         and not reviewedSchoolTradeoff(result, changes, weights, scenario) then
         result.attackUncertainty = trace.context.leveling and "Leveling stat weights uncertain" or "Pre-Raid stat weights uncertain"
     end
@@ -1647,10 +1650,11 @@ local function applyMissingBuild(result, missing)
     end
 end
 
-local function loadoutItem(scorer, instance)
+local function loadoutItem(scorer, instance, step)
     local facts, link = instance.facts, instance.item_link
     local known = instance.referenceItem
     if known and known.facts == facts and known.link == link and known.revision == scorer.revision then return known.item end
+    if step then step(.08) end
     local stats, unknown = swapStats(facts, link)
     if not stats then return end
     local item = scorer:ReferenceItem(facts, stats)
@@ -1662,11 +1666,12 @@ end
 
 local function scoringLoadout(scorer, gear)
     local loadout, uncertain = {}, {}
+    local step = rating.work and rating.work.stepReserveMs and rating:GetWorkCheckpoint()
     for _, definition in ipairs(addon:GetEquipmentSlotDefinitions()) do
         local instance = gear[definition.key]
         if instance and instance.facts then
             local position = definition.inventorySlotId
-            loadout[position], uncertain[position] = loadoutItem(scorer, instance)
+            loadout[position], uncertain[position] = loadoutItem(scorer, instance, step)
         end
     end
     return loadout, uncertain
@@ -1750,11 +1755,10 @@ comparisonScore = function(trace, scenario)
     end
 end
 
-comparisonLoadouts = function(trace)
+comparisonLoadouts = function(trace, before, after)
     local scorer = addon.ForeverScoring
-    local before = trace.scoredBefore or scoringLoadout(scorer, trace.before)
-    local after = trace.scoredAfter or scoringLoadout(scorer, trace.after)
-    return before, after
+    return before or trace.scoredBefore or scoringLoadout(scorer, trace.before),
+        after or trace.scoredAfter or scoringLoadout(scorer, trace.after)
 end
 
 local function blockStats(gear)
@@ -4156,8 +4160,8 @@ local function equipSwap(context, group, state, worn, proposal, index)
         local choice = proposal[position]
         if choice.instance and not legalSwap(context, choice.instance.facts, definition.key, choice.slot, proposed) then return end
     end
-    local oldValue, oldUncertain = rating:ReferenceLoadout(context, previous)
-    local newValue, newUncertain = rating:ReferenceLoadout(context, proposed)
+    local oldValue, oldUncertain, oldLoadout = rating:ReferenceLoadout(context, previous)
+    local newValue, newUncertain, newLoadout = rating:ReferenceLoadout(context, proposed)
     if oldValue == nil or newValue == nil or newValue <= oldValue then return nil end
     local result = { delta = newValue - oldValue, definition = group.definitions[index], incoming = {}, replacements = {},
         basis = context.activeBuild and "active" or "reference" }
@@ -4181,9 +4185,11 @@ local function equipSwap(context, group, state, worn, proposal, index)
     traceComparison(context, result, previous, proposed, proposal[index].instance.facts, "equipped")
     result.weightReversal = weightReversal(result.comparisonTrace, result.delta)
     result.conditional = result.conditional or result.weightReversal ~= nil
+    local step = rating.work and rating.work.stepReserveMs and rating:GetWorkCheckpoint()
+    if step then step(.10) end
     qualifyProcSwap(result)
     qualifyShieldBlock(result)
-    qualifyAttackStats(result)
+    qualifyAttackStats(result, oldLoadout, newLoadout)
     local protected = rating:DefenseReference(context, previous)
     local safe, _, requirement = rating:DefenseReference(context, proposed)
     if protected and safe == false then
@@ -4730,6 +4736,8 @@ function rating:CompareTooltipItem(context, candidate, useWorn, wornSlot, extraC
     end
     if not result then
         result = assessTooltipItem(context, candidate, useWorn, wornSlot, extraCopy, scope)
+        local step = self.work and self.work.stepReserveMs and self:GetWorkCheckpoint()
+        if step then step(.14) end
         local owned = scope.ownedCopy or context.ownedFacts[candidate.key]
         result.ownership = result.ownership or (owned and owned.state)
         result.bis = approvedBiS(context, candidate, result.slot)
