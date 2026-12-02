@@ -25,7 +25,9 @@ automation agents, not addon users.
 ## Change Decisions
 
 - For UI/runtime behavior, edit the smallest responsible Lua module and add or
-  adjust static tests when behavior can be asserted without a WoW client.
+  adjust a replay of the player interaction. Use the exact-build declarations,
+  Blizzard UI code and host fixtures in the [Forever API reference](forever-api.md)
+  to check the harness assumptions. Static checks can supplement a replay.
 - For data correctness, prefer source snapshots and importer changes over
   hand-editing large canonical files. Use overrides only for reviewed
   exceptions.
@@ -52,7 +54,8 @@ automation agents, not addon users.
 
 ## Review Checklist
 
-- The change preserves TBC Anniversary targeting and root addon packaging.
+- The change preserves the Forever target and root addon packaging. Anniversary
+  review requires explicit player direction.
 - User-facing docs, addon text, slash commands, saved variables, and globals are
   unchanged unless explicitly requested.
 - Data lineage remains traceable through manifest entries, snapshots,
@@ -65,7 +68,9 @@ automation agents, not addon users.
   its result is recorded.
 - Official Blizzard content schedules were reviewed against canonical phase
   metadata when timing could have changed.
-- Runtime, UI, or migration changes have dated in-game smoke-test evidence.
+- Runtime and UI reports identify offline verification and the player's dated
+  in-game observations separately. Mark gameplay acceptance pending until
+  the player supplies a result.
 - Any skipped check records the reason, risk, owner, and follow-up rather than
   being silently omitted.
 

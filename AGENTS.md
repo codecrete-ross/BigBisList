@@ -132,6 +132,27 @@ the addon. Avoid new globals. Keep Lua compatible with the target WoW client and
 guard optional game APIs with capability checks or `pcall` where the surrounding
 code already does so.
 
+## Forever client APIs and runtime quality
+
+- Use the [build-pinned Forever API reference](docs/internal/forever-api.md) for
+  changes to client calls, events, templates, tooltip hooks and host integrations.
+  Use `python -m tools.forever_api hydrate` in a fresh checkout. Run
+  `python -m tools.forever_api check-client` before API-sensitive work or after
+  a client patch. Use `status` for offline verification of the recorded pin.
+  Cite the exact live source declaration or Blizzard UI consumer and the addon
+  call site. Check return shapes, nil/secret values, restrictions and event
+  timing. Exercise the actual failure path with native and applicable host
+  fixtures. Report what requires player verification.
+- Keep the installed build and each verified preview independently usable.
+  Upcoming API work needs results for both builds. The live client determines
+  deployment eligibility. Record announced changes awaiting an export in the
+  [API reference](docs/internal/forever-api.md#announcements-awaiting-an-export).
+- Apply the [runtime quality review](docs/internal/adr/2026-12-02-forever-runtime-quality.md)
+  when changing shared data, filters or item presentation. Verify the exact
+  player example and controls through their normal entry points. Measure cold,
+  cached, invalidated and idle behavior, including callbacks and jobs a user
+  action starts. Keep reported symptoms, reproduced causes and acceptance distinct.
+
 ## Agent Safety
 
 - Check `git status --short --branch` before editing and preserve unrelated
