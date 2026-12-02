@@ -878,8 +878,10 @@ refreshed.targetVerdict = {kind="upgrade", swap=rating:GetOwnedOpportunity(ctx, 
 ui:UpdateGuideRowAdvice(first, refreshed); H.settle()
 assert(first.bindToken == token and first:GetTop() == top and first.iconButton.itemId == templar.id)
 assert(GameTooltip:GetOwner() == first.iconButton)
-expect(H.tooltipText(GameTooltip), "Survivability upgrade")
-expect(first.subText.fullText, "Survivability upgrade")
+local refreshedHover = H.tooltipText(GameTooltip)
+expect(refreshedHover, "Survivability possible upgrade")
+expect(refreshedHover, "Leveling stat weights uncertain")
+expect(first.subText.fullText, "Survivability possible upgrade")
 first.iconButton:GetScript("OnLeave")(first.iconButton)
 first.iconButton:Click(); H.settle()
 assert(ui.selectedItemId == templar.id and ui:IsInspectorVisible())
@@ -894,7 +896,7 @@ local function visibleDetails()
     end
     return table.concat(lines, "\n")
 end
-expect(visibleDetails(), "Survivability upgrade")
+expect(visibleDetails(), "Survivability possible upgrade")
 local section = "calculation:" .. templar.key
 local getExpanded = ui.IsDetailsSectionExpanded
 function ui:IsDetailsSectionExpanded(key, default)
