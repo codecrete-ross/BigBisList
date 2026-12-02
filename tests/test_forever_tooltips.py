@@ -431,14 +431,18 @@ function rating:CompareTooltipItem(context, ...)
     return compare(self, context, ...)
 end
 local tip = GameTooltip
+local function binding() return {itemID=900003, itemLink="item:900003", guid="same-copy"} end
+owner.BGR = binding()
 showNative(tip, "item:900003")
 assert(comparisons == 0)
 includes(tip, "Native name"); excludes(tip, "Protection")
 local first = assert(tip.__bigBisListState.job)
+owner.BGR = binding()
 showNative(tip, "item:900003", nil, nil, true)
 assert(tip.__bigBisListState.job == first, "Double clear replaced in-flight work")
 H.settle()
 includes(tip, "Protection\n  Damage upgrade"); includes(tip, "Retribution"); oneSection(tip)
+owner.BGR = nil
 showNative(tip, "item:900005")
 local obsolete = assert(tip.__bigBisListState.job)
 showNative(tip, "item:900004")

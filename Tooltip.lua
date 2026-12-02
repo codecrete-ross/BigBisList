@@ -566,12 +566,21 @@ local function tooltipSource(info)
     return getter
 end
 
+local function managedBinding(owner)
+    local item = owner and readable(owner.BGR)
+    if type(item) ~= "table" then return end
+    local location = readable(item.itemLocation)
+    local bag, slot
+    if type(location) == "table" then bag, slot = readable(location.bagID), readable(location.slotIndex) end
+    return table.concat({tostring(readable(item.itemID)), tostring(readable(item.itemLink)), tostring(readable(item.guid)),
+        tostring(bag), tostring(slot)}, "/")
+end
+
 local function hoverOwnerMatches(tooltip, state)
-    local item = state.owner and readable(state.owner.BGR)
     return tooltip.__bigBisListState == state
         and readable(call(tooltip.GetOwner, tooltip)) == state.owner
         and (not state.owner or state.owner.__bigBisTooltipGeneration == state.generation
-            and item == state.managedItem and (type(item) ~= "table" or readable(item.guid) == state.managedGUID))
+            and managedBinding(state.owner) == state.managedBinding)
 end
 
 local function tooltipStillMatches(tooltip, state)
@@ -588,9 +597,11 @@ local function tooltipStillMatches(tooltip, state)
         if not offer or offer.kind ~= state.offer.kind or offer.sourceId ~= state.offer.sourceId
             or offer.quantity ~= state.offer.quantity then return end
     end
-    if highlights and (state.bag ~= nil or state.storageOffer or state.managedItem)
-        and not highlights:IsStorageTooltipCurrent(state.owner, itemId, state.link, info and readable(info.getterName),
-            info and readable(info.getterArgs)) then return end
+    if highlights and (state.bag ~= nil or state.storageOffer or state.managedBinding) then
+        local current, source = highlights:IsStorageTooltipCurrent(state.owner, itemId, state.link,
+            info and readable(info.getterName), info and readable(info.getterArgs))
+        if not current or source and state.bag ~= nil and source ~= state.bag .. ":" .. state.bagSlot then return end
+    end
     return true, info
 end
 
@@ -1070,8 +1081,7 @@ function BigBiSList:AddTooltipInfo(tooltip, tooltipData)
     end
     local previous = tooltip.__bigBisPreviousState
     local state = tooltip.__bigBisListState or previous
-    local generation, managed = owner and owner.__bigBisTooltipGeneration, owner and readable(owner.BGR)
-    local managedGUID = type(managed) == "table" and readable(managed.guid) or nil
+    local generation, managed = owner and owner.__bigBisTooltipGeneration, managedBinding(owner)
     local source = tooltipSource(info)
     local args = info and readable(info.getterArgs)
     local bag, bagSlot, guid
@@ -1082,8 +1092,7 @@ function BigBiSList:AddTooltipInfo(tooltip, tooltipData)
     tooltip.__bigBisPreviousState = nil
     local function isSame(bound)
         return bound and bound.itemId == itemId and bound.link == itemLink and bound.source == source
-            and bound.owner == owner and bound.generation == generation and bound.managedItem == managed
-            and bound.nativeGUID == guid and bound.managedGUID == managedGUID
+            and bound.owner == owner and bound.generation == generation and bound.managedBinding == managed and bound.nativeGUID == guid
     end
     if isSame(state) then
         tooltip.__bigBisListState = state
@@ -1113,11 +1122,11 @@ function BigBiSList:AddTooltipInfo(tooltip, tooltipData)
         refreshForeverTooltip(self, tooltip, cached, info, tooltipData, settings, nil, true)
         return
     end
-    state = {itemId = itemId, link = itemLink, owner = owner, generation = generation, managedItem = managed, stats = itemLink ~= nil,
+    state = {itemId = itemId, link = itemLink, owner = owner, generation = generation, managedBinding = managed, stats = itemLink ~= nil,
         source = source, pending = {}, expanded = tooltipExpanded(self, settings), bag = bag, bagSlot = bagSlot,
-        nativeGUID = guid, managedGUID = managedGUID}
+        nativeGUID = guid}
     state.sectionKey = table.concat({tostring(owner), tostring(itemLink), tostring(generation), tostring(source),
-        tostring(managed), tostring(managedGUID or guid)}, "/")
+        tostring(managed), tostring(guid)}, "/")
     tooltip.__bigBisListState = state
     refreshForeverTooltip(self, tooltip, state, info, tooltipData, settings)
 end
