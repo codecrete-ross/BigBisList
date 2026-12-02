@@ -817,7 +817,7 @@ function Widgets:PaintTooltipSection(tooltip, lines, signature, expanded, identi
     local section = layout and (tooltip.__bigBisSpareSection or createTooltipSection(tooltip))
     local function paintFallback()
         local text = tooltipFallbackText(lines, checkpoint)
-        checkpoint(.14)
+        checkpoint(.2)
         if current() then self:SetTooltipSection(tooltip, lines, signature, expanded, identity, nil, text) end
     end
     if not section or tooltip.__bigBisTextSection then
@@ -836,7 +836,7 @@ function Widgets:PaintTooltipSection(tooltip, lines, signature, expanded, identi
         section.minimumWidth = math.max(width, layout.width - 20)
         ready = layoutSection(section, section.minimumWidth, step)
     end
-    checkpoint(.14)
+    checkpoint(.2)
     if tooltip.__bigBisSectionBuild ~= token or not current() then return end
     if not ready then return paintFallback() end
     self:SetTooltipSection(tooltip, lines, signature, expanded, identity, nil, section)
@@ -848,8 +848,10 @@ end
 
 function Widgets:QueueTooltipWork(build, current, ready, finished)
     local rating = BigBiSList.ForeverGearRating
-    local job = rating:QueueWork(0, build, current, ready, false, finished)
-    job.stepReserveMs = .065
+    -- Combat shares one budget with badge workers. Resolve the held pointer first.
+    local priority = InCombatLockdown and InCombatLockdown() and -5 or 0
+    local job = rating:QueueWork(priority, build, current, ready, false, finished)
+    job.stepReserveMs = .10
     return job
 end
 
@@ -2226,6 +2228,10 @@ function Widgets:CreateDropdown(name, parent, width, getText, getItems, onSelect
     UIDropDownMenu_SetWidth(frame, width or 120)
 
     local function refresh()
+        local list = _G and _G.DropDownList1
+        if frame.hasMultiSelect and list and list.dropdown == frame and list:IsShown() and UIDropDownMenu_Refresh then
+            UIDropDownMenu_Refresh(frame, false, 1)
+        end
         UIDropDownMenu_SetText(frame, getText and getText() or "Select")
     end
 
@@ -2234,13 +2240,18 @@ function Widgets:CreateDropdown(name, parent, width, getText, getItems, onSelect
     UIDropDownMenu_Initialize(frame, function(_, level)
         if installing then return end
         local items = getItems and getItems() or {}
+        frame.hasMultiSelect = false
         for _, item in ipairs(items) do
             local info = UIDropDownMenu_CreateInfo()
             info.text = item.text
             info.value = item.value
-            info.checked = item.checked
+            info.checked = item.isChecked or item.checked
             info.isNotRadio = item.isNotRadio
             info.keepShownOnClick = item.keepShownOnClick
+            if item.keepShownOnClick then frame.hasMultiSelect = true end
+            if item.isChecked then
+                info.ignoreAsMenuSelection = true
+            end
             info.notCheckable = item.notCheckable
             info.disabled = item.disabled
             info.func = function()
@@ -2294,6 +2305,7 @@ function Widgets:CreateDropdown(name, parent, width, getText, getItems, onSelect
     function frame:RefreshOpenMenu()
         local list = _G and _G.DropDownList1
         if _G and _G.UIDROPDOWNMENU_OPEN_MENU == self and list and list:IsShown() and ToggleDropDownMenu then
+            if self.hasMultiSelect then refresh(); return end
             ToggleDropDownMenu(1, nil, self)
             ToggleDropDownMenu(1, nil, self)
             prepareDropdownLists(self)

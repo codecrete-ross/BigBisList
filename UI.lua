@@ -13,10 +13,11 @@ end
 
 local LEVELING_PHASE_KEY = BigBiSList.levelingPhaseKey or "LEVELING"
 local MAX_LEVELING_LEVEL = BigBiSList.maxLevelingLevel or 69
-local ENDGAME_TAB_NAMES = BigBiSList.isForever and { "Upgrades", "By Slot", "Equipped", "Wishlist" }
+local ENDGAME_TAB_NAMES = BigBiSList.isForever and { "By Slot", "Equipped", "Wishlist" }
     or { "Upgrades", "By Slot", "Equipped", "Enhance", "Wishlist" }
 local LEVELING_TAB_NAMES = { "Gear Guide", "Equipped", "Wishlist" }
-local TAB_NAMES = { "Upgrades", "By Slot", "Gear Guide", "Equipped", "Enhance", "Wishlist", "Settings" }
+local TAB_NAMES = BigBiSList.isForever and { "By Slot", "Gear Guide", "Equipped", "Wishlist" }
+    or { "Upgrades", "By Slot", "Gear Guide", "Equipped", "Enhance", "Wishlist", "Settings" }
 local TAB_NAME_ALIASES = {
     Phase = "By Slot",
     ["BiS List"] = "By Slot",
@@ -28,6 +29,7 @@ local TAB_NAME_ALIASES = {
 }
 local TAB_DISPLAY_LABELS = {
     ["By Slot"] = "BiS List",
+    ["Gear Guide"] = BigBiSList.isForever and "BiS List" or "Gear Guide",
     Equipped = "My Gear",
     Enhance = "Enhancements",
 }
@@ -1354,8 +1356,28 @@ end
 
 function UI:GetBisPurpose(selection)
     local purposes = self:GetViewState("By Slot").purposes or {}
-    return BigBiSList.ForeverGearRating:GetEndgamePurpose(selection.class, selection.spec,
+    local rating = BigBiSList.ForeverGearRating
+    if not rating then return "damage", "Damage" end
+    return rating:GetEndgamePurpose(selection.class, selection.spec,
         purposes[tostring(selection.class) .. "/" .. tostring(selection.spec)])
+end
+
+function UI:GetBrowsePurposes(selection)
+    local state = self:GetViewState(selection.tab)
+    local key = selection.class .. "/" .. selection.spec
+    state.comparisonPurposes = state.comparisonPurposes or {}
+    state.comparisonPurposes[key] = state.comparisonPurposes[key] or {}
+    return state.comparisonPurposes[key]
+end
+
+function UI:SetBrowsePurpose(value)
+    local selected = self:GetBrowsePurposes(self:GetSelection())
+    if value == "__clear" then
+        for id in pairs(selected) do selected[id] = nil end
+    elseif value ~= "__empty" then
+        selected[value] = not selected[value] or nil
+    end
+    self:RefreshListChoice("comparison purposes")
 end
 
 function UI:SetBisPurpose(id)
@@ -1438,6 +1460,7 @@ end
 
 function UI:GetViewKey(tabName)
     tabName = normalizeTabName(tabName or (self:GetSelection() or {}).tab)
+    if BigBiSList.isForever and tabName == "Upgrades" then return "bisList" end
     if tabName == "Upgrades" then
         return "upgrades"
     elseif tabName == "By Slot" then
@@ -3287,6 +3310,7 @@ function UI:CreateFilterPayload(tab, selection, mode, owned, snapshot)
         rankGroup = filters.rankGroup,
         rankGroups = filters.rankGroups,
         ownedState = filters.ownedState,
+        hideWorseThanOwned = filters.hideWorseThanOwned,
         upgradeMode = filters.upgradeMode,
         includeEarlier = filters.includeEarlier,
         binding = filters.binding,
@@ -3303,6 +3327,9 @@ function UI:CreateFilterPayload(tab, selection, mode, owned, snapshot)
         wishlistItems = char.wishlist,
         endgamePhase = selection.phase,
     }
+    if BigBiSList.isForever and (tab == "By Slot" or tab == "Gear Guide") then
+        payload.purposes = self:GetBrowsePurposes(selection)
+    end
     if BigBiSList.isForever and mode ~= "leveling" and tab == "By Slot" then
         payload.shortlist = true
         payload.purpose = self:GetBisPurpose(selection)
@@ -3328,6 +3355,58 @@ function UI:CreateFilterPayload(tab, selection, mode, owned, snapshot)
     return self:SanitizeFilterPayloadForView(payload, tab)
 end
 
+function UI:IsPreparedBisList(tab)
+    tab = tab or self:GetSelection().tab
+    return BigBiSList.isForever and (tab == "By Slot" or tab == "Gear Guide")
+        and self.HasIndexedGear and self:HasIndexedGear()
+end
+
+function UI:ScheduleBrowseDisplay(reason)
+    if not self:IsPreparedBisList() then return false end
+    local target = self.currentWorkspaceTarget
+    if target and self:IsWorkspaceTargetActive(target) then
+        self.currentFilterPayload = self:CreateFilterPayload(target.tab, target.selection, target.mode, target.owned)
+    else
+        self.currentFilterPayload = nil
+    end
+    self.browseDisplayRevision = (self.browseDisplayRevision or 0) + 1
+    self:CountPerformance("browseDisplayChanges", 1, reason)
+    if self.browseDisplayPending or not self:IsWindowRequested() then return true end
+    self.browseDisplayPending = true
+    local function redraw()
+        self.browseDisplayPending = false
+        if not (self:IsWindowRequested() and self:IsPreparedBisList() and self.currentFilterPayload) then return end
+        local active = self.currentWorkspaceTarget
+        if not active or not self:IsWorkspaceTargetActive(active) then return end
+        local count = self:GetActiveFilterCount()
+        if self.filterToggleButton then
+            self.filterToggleButton.label:SetText(count > 0 and ("Filters (" .. count .. ")") or "Filters")
+            self.filterToggleButton:SetSelected(count > 0)
+        end
+        if self.sortDropdown then self.sortDropdown:Refresh() end
+        self.preparedControls = self.currentFilterPayload
+        self.drawingBrowseDisplay = true
+        local ok, err = pcall(function()
+            self:ApplyBodyLayout()
+            if active.request then
+                if active.mode == "leveling" then self:RenderLevelingTab() else self:RenderPhaseTab() end
+            end
+        end)
+        self.drawingBrowseDisplay = nil
+        if not ok then self:ReportGearWorkFailure(err) end
+    end
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0, function() self:RunTimed("list display", redraw) end)
+    else redraw() end
+    return true
+end
+
+function UI:RefreshListChoice(reason, domains)
+    if self:ScheduleBrowseDisplay(reason) then return end
+    self:Invalidate(domains or "query", reason)
+    self:ScheduleRefresh(nil, reason)
+end
+
 function UI:BuildFilterPayload()
     local selection = self:GetSelection()
     self.currentCharacterDB = BigBiSList:GetCharacterDB()
@@ -3342,7 +3421,7 @@ function UI:BuildFilterPayload()
 end
 
 function UI:GetWorkspaceTarget(tab, mode)
-    if tab ~= "Gear Guide" and tab ~= "Equipped" and tab ~= "Wishlist" and tab ~= "Upgrades" and tab ~= "By Slot" then return end
+    if tab ~= "Gear Guide" and tab ~= "Equipped" and tab ~= "Wishlist" and tab ~= "By Slot" then return end
     local char, service = BigBiSList:GetCharacterDB(), BigBiSList.ForeverGearRating
     local current = self:GetSelection()
     local owned = self:GetOwnedSnapshot()
@@ -3357,16 +3436,23 @@ function UI:GetWorkspaceTarget(tab, mode)
     local density = self:GetDensityMetrics()
     local presentation = {groupBy = state.groupBy, sort = state.sort, sortDirection = state.sortDirection, activitySort = state.activitySort}
     local scorer = BigBiSList.ForeverScoring
+    self.defenseSignature = self.defenseSignature or self:GetDefenseSignature()
     local talents, defense = scorer.talentSignature, self.defenseSignature
     local player = BigBiSList:GetTooltipPlayerContext()
-    local questRevision = tab == "Upgrades" and (self.questRevision or 0) or nil
+    local unified = self:IsPreparedBisList(tab)
+    local questRevision = tab == "By Slot" and (self.questRevision or 0) or nil
+    if unified then
+        filters = {ownedItems = owned, faction = filters.faction, race = filters.race, class = filters.class,
+            level = filters.level, _leveling = filters._leveling, endgamePhase = filters.endgamePhase,
+            shortlist = filters.shortlist, purpose = filters.purpose}
+        presentation = {groupBy = "slot", sort = "stat_rank", sortDirection = "asc"}
+    end
     local target = {key = key, tab = tab, mode = mode, selection = selection, phase = phase, level = level, owned = owned,
-        filters = filters, access = access, state = presentation, density = density,
-        upgradesView = tab == "Upgrades" and self.upgradesView or nil}
-    target.referenceSlot = tab == "Gear Guide" and self:GetLevelingReferenceSlot(target) or nil
-    target.activity = tab == "Gear Guide" and presentation.groupBy == "activity"
+        filters = filters, access = access, state = presentation, density = density, unified = unified}
+    target.referenceSlot = not unified and tab == "Gear Guide" and self:GetLevelingReferenceSlot(target) or nil
+    target.activity = tab == "Gear Guide" and (unified or presentation.groupBy == "activity")
     local signature = service:SavedInputKey(selection, level, filters, presentation, density, target.upgradesView,
-        target.referenceSlot, self:GetProgressionCacheKey(), self:GetDefenseSignature(), talents, questRevision,
+        target.referenceSlot, self:GetProgressionCacheKey(), defense, talents, questRevision,
         player and player.spec, player and player.level)
     self.workspaceTargets = self.workspaceTargets or {}
     local prior = self.workspaceTargets[key]
@@ -3400,7 +3486,7 @@ end
 
 function UI:WorkspaceRequestFinished(target, reason)
     local request = target.request
-    if request and request.state == "ready" and self:CanPrepareWorkspaceTarget(target) then
+    if request and request.state == "ready" and not request.validatedRestore and self:CanPrepareWorkspaceTarget(target) then
         local function current() return self:CanPrepareWorkspaceTarget(target) and target.request == request end
         if target.tab == "Equipped" then
             for _, row in ipairs(request.rows or {}) do self:PrepareRowTooltip(row, "gear", current, true, target) end
@@ -3478,10 +3564,10 @@ function UI:PreparedViewKey(kind, selection, phase, level, filters, owned, scope
 end
 
 function UI:RequestViewQuery(key, build)
-    if not BigBiSList.isForever then return self:GetCachedViewQuery(key, build) end
+    local rating = BigBiSList.ForeverGearRating
+    if not rating then return self:GetCachedViewQuery(key, build) end
     local cache = self:GetCachedViewQuery("prepared/" .. key, function() return {} end)
     local filters = self.currentFilterPayload
-    local rating = BigBiSList.ForeverGearRating
     local selection, owned, phase = self:GetSelection(), self.currentOwned, self:GetEffectivePhaseKey()
     local function current() return self.currentFilterPayload == filters and self:IsPreparationRequested() end
     local request = rating:RequestPreparation(cache, key, function(checkpoint, progress)
@@ -3658,11 +3744,12 @@ end
 
 function UI:GetFacetDropdownItems(values, labels, selectedValues, clearText, emptyText)
     local items = {}
-    if tableHasAnyEnabled(selectedValues) then
+    if BigBiSList.isForever or tableHasAnyEnabled(selectedValues) then
         table.insert(items, {
             value = "__clear",
             text = clearText or "Clear",
             notCheckable = true,
+            keepShownOnClick = BigBiSList.isForever,
         })
     end
 
@@ -3681,6 +3768,7 @@ function UI:GetFacetDropdownItems(values, labels, selectedValues, clearText, emp
             value = value,
             text = labels[value] or value,
             checked = type(selectedValues) == "table" and selectedValues[value] == true,
+            isChecked = BigBiSList.isForever and function() return selectedValues and selectedValues[value] == true end,
             isNotRadio = true,
             keepShownOnClick = true,
         })
@@ -3889,13 +3977,13 @@ end
 
 function UI:IsPublishedGuideRow(data, mode)
     if not (BigBiSList.isForever and BigBiSListData.published_gear and data and data.item_id) then return false end
-    return data.published_pick ~= nil or mode == "phase" and self:IsPublishedBisList()
+    return data.published_pick ~= nil or mode == "phase" and self:IsPublishedBisList() and not data.catalogOnly
         or mode == "comparison" and self.slotComparison and self.slotComparison.compact
 end
 
 function UI:GetSortOptions()
     local viewKey = self:GetViewKey()
-    if self:IsPublishedBisList() then return { "stat_rank" } end
+    if self:IsPublishedBisList() then return { "stat_rank", "best_upgrade", "slot", "item", "source", "location", "owned" } end
     if self:IsLevelingActivityView() and not self.levelingActivity then return { "most_loot", "best_upgrade", "most_upgrades" } end
     if viewKey == "upgrades" then
         if BigBiSList.isForever then return { "priority", "best_upgrade", "slot", "item", "source", "location", "owned" } end
@@ -3916,13 +4004,12 @@ function UI:GetSortOptions()
 end
 
 function UI:GetSortDropdownItems()
-    if self:IsPublishedBisList() then return {{text = "Guide order", value = "stat_rank", checked = true}} end
     local overview = self:IsLevelingActivityView() and not self.levelingActivity
     local selected = overview and (self:GetViewState().activitySort or "most_loot") or self:GetViewState().sort or self:GetSortOptions()[1]
     local items = {}
     for _, value in ipairs(self:GetSortOptions()) do
         table.insert(items, {
-            text = SORT_LABELS[value] or value,
+            text = self:GetSortLabel(value),
             value = value,
             checked = selected == value,
         })
@@ -3933,12 +4020,16 @@ function UI:GetSortDropdownItems()
     return items
 end
 
+function UI:GetSortLabel(key)
+    if key == "stat_rank" and self:IsPublishedBisList() then return "Guide order" end
+    return SORT_LABELS[key] or key
+end
+
 function UI:GetSortDropdownText()
-    if self:IsPublishedBisList() then return "Guide order" end
     local state = self:GetViewState()
     if self:IsLevelingActivityView() and not self.levelingActivity then return SORT_LABELS[state.activitySort] or "Most loot" end
     local sortKey = state.sort or self:GetSortOptions()[1]
-    return SORT_LABELS[sortKey] or sortKey
+    return self:GetSortLabel(sortKey)
 end
 
 function UI:GetDefaultSortDirection(sortKey)
@@ -3953,18 +4044,17 @@ function UI:SelectSort(sortKey)
     local state = self:GetViewState()
     if self:IsLevelingActivityView() and not self.levelingActivity then
         state.activitySort = sortKey
-        self:Invalidate("presentation", "activity-sort"); self:ScheduleRefresh(nil, "activity-sort"); return
+        self:RefreshListChoice("activity-sort", "presentation"); return
     end
     if sortKey == "__direction" then
         state.sortDirection = state.sortDirection == "asc" and "desc" or "asc"
-        self:Invalidate("presentation", "sort"); self:ScheduleRefresh(nil, "sort"); return
+        self:RefreshListChoice("sort", "presentation"); return
     end
     if state.sort ~= sortKey then
         state.sort = sortKey
         state.sortDirection = self:GetDefaultSortDirection(sortKey)
     end
-    self:Invalidate("presentation", "sort")
-    self:ScheduleRefresh(nil, "sort")
+    self:RefreshListChoice("sort", "presentation")
 end
 
 function UI:IsLevelingActivityView()
@@ -3989,6 +4079,7 @@ function UI:GetGroupingDropdownItems()
     if tab == "Upgrades" and BigBiSList.isForever then
         values = referenceOnly and { "slot", "activity", "none" } or { "priority", "slot", "activity", "none" }
     end
+    if tab == "By Slot" and BigBiSList.isForever then values = { "slot", "priority", "activity", "none" } end
     local items = filterDropdownItems(values, { priority = "By priority", activity = "By activity", slot = "By slot", none = "Ungrouped" },
         self:GetListGrouping(tab, state, referenceOnly))
     if self:IsLevelingActivityView() and not self.levelingActivity then return items end
@@ -4227,8 +4318,7 @@ function UI:SetViewStateValue(viewName, key, value)
     else
         self:GetViewState(viewName)[key] = value
     end
-    self:Invalidate(key == "groupBy" and "presentation" or "query", "view-state")
-    self:ScheduleRefresh(nil, "view-state")
+    self:RefreshListChoice("view-state", key == "groupBy" and "presentation" or "query")
 end
 
 function UI:SetContentMode(mode)
@@ -4364,11 +4454,23 @@ end
 function UI:SetTab(tabName, reason)
     if BigBiSList.isForever and tabName == "Settings" then self:OpenSettings(); return end
     if self.settingsSelection then self:ReturnFromSettings() end
+    local requested = tabName
+    if BigBiSList.isForever then
+        tabName = BigBiSList:NormalizeWorkspaceTab(tabName, self:IsLevelingMode() and "leveling" or "endgame")
+    end
     if normalizeTabName(tabName) == normalizeTabName(self:GetSelection().tab) then
         if BigBiSList.isForever then
             if self.slotComparison then self:CloseSlotComparison() end
             if self.selectedItemId and self:IsInspectorVisible() then self:SetInspectorVisible(false) end
             if self:IsLevelingActivityView() and self.levelingActivity then self:SetLevelingActivity(nil) end
+            if tabName == "By Slot" and requested ~= "BiS List" then
+                local state = self:GetViewState()
+                local available = normalizeTabName(requested) == "Upgrades"
+                if (state.availableNow == true) ~= available then
+                    state.availableNow = available
+                    self:RefreshListChoice("available-now")
+                end
+            end
         end
         return
     end
@@ -4384,7 +4486,7 @@ function UI:SetTab(tabName, reason)
         if normalizeTabName(tabName) == "Settings" then self.settingsReturnTab = self.lastWorkspaceTab end
     end
     self:BeginNavigationChange(reason or "tab")
-    BigBiSList:SetSelection(nil, nil, nil, normalizeTabName(tabName))
+    BigBiSList:SetSelection(nil, nil, nil, BigBiSList.isForever and requested or normalizeTabName(tabName))
     if BigBiSList.isForever then self:SyncSearchBox() end
     if BigBiSList.Widgets.CloseDropdownMenus then
         BigBiSList.Widgets:CloseDropdownMenus()
@@ -4406,8 +4508,7 @@ function UI:SetFilter(key, value)
     if key == "slots" and self:GetViewKey() == "gearGuide" then self.levelingSlotReference = nil end
     local filters = self:GetFilters()
     filters[key] = value
-    self:Invalidate("query", "filter")
-    self:ScheduleRefresh(nil, "filter")
+    self:RefreshListChoice("filter")
 end
 
 function UI:ToggleFacetFilter(tableKey, value, scalarKey)
@@ -4425,19 +4526,17 @@ function UI:ToggleFacetFilter(tableKey, value, scalarKey)
     if scalarKey then
         filters[scalarKey] = "all"
     end
-    self:Invalidate("query", "filter-facet")
-    self:ScheduleRefresh(nil, "filter-facet")
+    self:RefreshListChoice("filter-facet")
 end
 
 function UI:ClearFacetFilter(tableKey, scalarKey)
     self:BeginNavigationChange("filter")
     local filters = self:GetFilters()
-    filters[tableKey] = {}
+    for key in pairs(filters[tableKey] or {}) do filters[tableKey][key] = nil end
     if scalarKey then
         filters[scalarKey] = "all"
     end
-    self:Invalidate("query", "filter-facet-clear")
-    self:ScheduleRefresh(nil, "filter-facet-clear")
+    self:RefreshListChoice("filter-facet-clear")
 end
 
 function UI:ClearFacetValue(tableKey, value, scalarKey)
@@ -4449,8 +4548,7 @@ function UI:ClearFacetValue(tableKey, value, scalarKey)
     if scalarKey then
         filters[scalarKey] = "all"
     end
-    self:Invalidate("query", "filter-chip")
-    self:ScheduleRefresh(nil, "filter-chip")
+    self:RefreshListChoice("filter-chip")
 end
 
 function UI:ToggleSlot(slotName)
@@ -4459,8 +4557,7 @@ function UI:ToggleSlot(slotName)
     local filters = self:GetFilters()
     filters.slots = filters.slots or {}
     filters.slots[slotName] = not filters.slots[slotName] or nil
-    self:Invalidate("query", "slot-filter")
-    self:ScheduleRefresh(nil, "slot-filter")
+    self:RefreshListChoice("slot-filter")
 end
 
 function UI:ClearFilters()
@@ -4481,6 +4578,7 @@ function UI:ClearFilters()
     filters.rankGroup = "all"
     filters.rankGroups = {}
     filters.ownedState = "all"
+    filters.hideWorseThanOwned = false
     filters.upgradeMode = "candidates"
     filters.includeEarlier = self:GetViewKey() == "upgrades"
     filters.binding = "all"
@@ -4508,8 +4606,7 @@ function UI:ClearFilters()
     end
 
     self:SetFilterDrawerOpen(false)
-    self:Invalidate("query", "clear-filters")
-    self:ScheduleRefresh(nil, "clear-filters")
+    self:RefreshListChoice("clear-filters")
 end
 
 function UI:SetItemCollectionState(collectionName, itemId, value, message, reason, key, displayName)
@@ -4948,7 +5045,10 @@ function UI:PublishItemStatChanges(itemId, exactKeys, reason, observed)
         end
         rating:InvalidateItem(itemId, true)
     end
-    if self.HasIndexedGear and self:HasIndexedGear() then self:RefreshPreparedItem(itemId, exactKeys) end
+    if self.HasIndexedGear and self:HasIndexedGear() then
+        self:RefreshPreparedItem(itemId, exactKeys)
+        if self:GetViewKey() == "myGear" then return end
+    end
     if not (self.RefreshPackedRows and self:RefreshPackedRows(itemId, nil, exactKeys)) then
         self:Invalidate("query", reason)
         self:ScheduleRefresh(nil, reason)
@@ -5966,7 +6066,7 @@ function UI:QueueGearAdvisory(data, mode, swap, expanded, isCurrent, onReady, to
     if cached and tooltipView and cached.display then return cached.advisory, cached.display end
     local prior = cached and cached.advisory
     local pending = not prior
-    if expanded then
+    if expanded and not (cached and cached.preparedExpanded) then
         for _, projection in ipairs(prior or {}) do pending = pending or rating:SwapExplanationPending(projection.result) end
     end
     if not pending then return prior end
@@ -5976,7 +6076,7 @@ function UI:QueueGearAdvisory(data, mode, swap, expanded, isCurrent, onReady, to
         return isCurrent() and revision == BigBiSList.ForeverScoring.revision and not self.ownershipUpdating
             and inventory == (self.domainVersions and self.domainVersions.ownership) and samePlayer(BigBiSList:GetTooltipPlayerContext())
     end
-    if tooltipView and cached and cached.pending and not cached.pending.finished then
+    if cached and cached.pending and not cached.pending.finished then
         if not background then cached.pending.priority = 0 end
         if onReady then cached.notify = function() if isCurrent() then onReady() end end end
         return prior
@@ -6054,6 +6154,7 @@ function UI:QueueGearAdvisory(data, mode, swap, expanded, isCurrent, onReady, to
     request.pending = rating:QueueWork(background and 2 or 0, work, current, function(result)
         if not current() then return end
         request.advisory, request.display, request.pending = result.advisory, result.display or request.display, nil
+        request.preparedExpanded = request.preparedExpanded or expanded
         if result.display or #(result.advisory or {}) > 0 then
             if onReady then onReady() end
             if request.notify then request.notify(); request.notify = nil end
@@ -6665,7 +6766,7 @@ function UI:GetActiveFilterChips()
 
     if filters.search and filters.search ~= "" then
         table.insert(chips, {
-            label = "Search: " .. filters.search,
+            label = "Search: " .. (filters.search:match("|h%[(.-)%]|h") or filters.search),
             clear = function() self:SetFilter("search", "") end,
         })
     end
@@ -6674,6 +6775,9 @@ function UI:GetActiveFilterChips()
     local supportsItems = tabName == "Upgrades" or tabName == "By Slot" or tabName == "Wishlist"
     local supportsOwned = supportsItems or tabName == "Gear Guide"
     local supportsAcquisition = self:ViewSupportsFilters(tabName)
+    if supportsOwned and filters.hideWorseThanOwned then
+        chips[#chips + 1] = {label = "Hide worse than owned", clear = function() self:SetFilter("hideWorseThanOwned", false) end}
+    end
 
     if supportsOwned and filters.ownedState and filters.ownedState ~= "all" then
         table.insert(chips, { label = "Owned: " .. ownedFilterLabel(filters.ownedState), clear = function() self:SetFilter("ownedState", "all") end })
@@ -6954,13 +7058,13 @@ function UI:BuildGroupedModel(rows, mode, groupBy, defaultTitle, notes, target, 
     local filter = target and target.filters or self.currentFilterPayload
     local guideBacked = BigBiSList.isForever and mode == "phase" and filter and filter.shortlist
         and BigBiSListData.published_gear ~= nil
-    if guideBacked then groupBy = "slot" end
+    if guideBacked and not (target and target.displayOnly) then groupBy = "slot" end
     local checkpoint = previewCheckpoint or BigBiSList.ForeverGearRating and BigBiSList.ForeverGearRating:GetWorkCheckpoint()
     local model = self:NewListRenderModel()
     local guide = BigBiSList.isForever and mode == "leveling"
     local state = target and target.state or self:GetViewState()
-    local opportunities
-    if state.sort == "best_upgrade" and not previewCheckpoint then
+    local opportunities = target and target.opportunities
+    if state.sort == "best_upgrade" and not previewCheckpoint and not (target and target.displayOnly) then
         local level = target and target.level or self:IsLevelingMode() and BigBiSList:GetSelectedLevelingLevel() or 60
         opportunities = self:RequestGearOpportunities(rows, target and target.selection or self:GetSelection(),
             level, mode, nil, checkpoint, target)
@@ -7040,7 +7144,7 @@ function UI:BuildGroupedModel(rows, mode, groupBy, defaultTitle, notes, target, 
             if BigBiSList.isForever and groupBy == "slot" and mode == "leveling" then
                 self:AddGuideEquippedRows(model, groups[title][1].slot, target)
             end
-            local reviewedSlotOrder = guideBacked or BigBiSList.isForever and groupBy == "slot" and mode == "phase"
+            local reviewedSlotOrder = guideBacked and not (target and target.displayOnly) or BigBiSList.isForever and groupBy == "slot" and mode == "phase"
                 and (state.sort == "rank" or state.sort == "stat_rank") and state.sortDirection ~= "desc"
             local sorted = reviewedSlotOrder and groups[title] or self:SortDisplayRows(groups[title], mode, target, opportunities)
             if guide then self:AddGearGuideRows(model, sorted, "slot:" .. title)
@@ -7937,8 +8041,7 @@ function UI:SetLevelingActivity(name)
     if not self:IsLevelingActivityView() or self.levelingActivity == name then return end
     self:BeginNavigationChange(name and "activity" or "activity-overview")
     self.levelingActivity = name
-    self:Invalidate("presentation", "leveling-activity")
-    self:ScheduleRefresh(nil, "leveling-activity")
+    self:RefreshListChoice("leveling-activity", "presentation")
 end
 
 function UI:RenderLevelingActivities(groups, selection, level, filters, emptyText, title, journeyReady, packedActivities, reach, query, factRevision)
@@ -7953,6 +8056,8 @@ function UI:RenderLevelingActivities(groups, selection, level, filters, emptyTex
     local model = self:NewListRenderModel()
     if packedActivities and packedActivities.context then
         model.packed, model.guideContext, model.guideFilters, model.targetQuery = true, packedActivities.context, filters, query
+        model.guideActivities = packedActivities
+        model.cachedOnly = self.drawingBrowseDisplay == true or query and query.validatedRestore == true
         if query then
             model.guideFactRevision, model.guideComplete = factRevision, query.done
             model.guideSlots = query.slots
@@ -8042,7 +8147,21 @@ function UI:RenderLevelingActivities(groups, selection, level, filters, emptyTex
         else self.itemOpportunities = self:RequestGearOpportunities(activity.rows, selection, level, "activity:" .. activity.name) end
     end
     local rows = self:SortDisplayRows(activity.rows, "leveling")
-    if not activities.pending then self:AddWithinReach(model, rows, "activity:" .. activity.name) end
+    if not activities.pending then
+        if packedActivities then
+            if reach then
+                local visible, actions = {}, {}
+                for _, row in ipairs(rows) do visible[row.stat_identity] = true end
+                for index, group in ipairs(reach) do
+                    actions[index] = {}
+                    for _, action in ipairs(group) do
+                        if visible[action.row.stat_identity] then actions[index][#actions[index] + 1] = action end
+                    end
+                end
+                self:AddWithinReach(model, nil, "activity:" .. activity.name, actions)
+            end
+        else self:AddWithinReach(model, rows, "activity:" .. activity.name) end
+    end
     if activities.pending or activity.comparisonDetail then
         self:AddListRenderEntry(model, {kind = "note", height = 22,
             text = activities.pending and "Comparing gear…" or activity.comparisonDetail})
@@ -8380,6 +8499,12 @@ end
 
 function UI:ToggleUpgradesView()
     self:BeginNavigationChange("filter")
+    if self:IsPreparedBisList() then
+        local state = self:GetViewState()
+        state.availableNow = not state.availableNow
+        self:RefreshListChoice("available-now", "presentation")
+        return
+    end
     self.upgradesView = self.upgradesView == "list" and "actions" or "list"
     self:Invalidate("presentation", "upgrade-view")
     self:ScheduleRefresh(nil, "upgrade-view")
@@ -8524,6 +8649,26 @@ function UI:CreateSlotPicker()
         end
     end
     overlay.popup = popup
+    if BigBiSList.isForever then
+        overlay:SetScript("OnShow", function(frame) frame:RegisterEvent("GLOBAL_MOUSE_DOWN") end)
+        overlay:SetScript("OnHide", function(frame)
+            frame:UnregisterEvent("GLOBAL_MOUSE_DOWN")
+            self.slotPickerButton:SetSelected(false)
+        end)
+        overlay:SetScript("OnEvent", function(_, _, button)
+            local opener = self.slotPickerButton
+            if (button == "LeftButton" or button == "RightButton")
+                and not (opener.IsMouseOver and opener:IsMouseOver())
+                and not (popup.IsMouseOver and popup:IsMouseOver()) then self:SetSlotPickerOpen(false) end
+        end)
+        if RegisterGameMenuEscHandler and GameMenuEscPriority then
+            RegisterGameMenuEscHandler(GameMenuEscPriority.Menu, function()
+                if not overlay:IsVisible() then return end
+                self:SetSlotPickerOpen(false)
+                return true
+            end)
+        end
+    end
     overlay:Hide()
     self.slotPickerOverlay = overlay
 end
@@ -8649,7 +8794,7 @@ function UI:RefreshSlotContext()
             item:SetPoint("LEFT", frame, "LEFT", labelWidth + (index - 1) * itemWidth, 0)
             item.iconButton:SetShown(data.item_id ~= nil)
             if data.item_id then
-                self:SetItemButton(item.iconButton, data.item_id, item.name, data.name, nil, data, "gear")
+                self:SetItemButton(item.iconButton, data.item_id, item.name, data.name, nil, data, "gear", self.drawingBrowseDisplay)
             else
                 self:ResetEntityButton(item.iconButton, item.name, data.name)
                 item.name:SetTextColor(0.76, 0.76, 0.80)
@@ -8667,8 +8812,13 @@ function UI:FindGearSlotUpgrades(data)
     local slot = PAPER_DOLL.filters[data.slotKey] or data.slotKey
     if target == "Upgrades" then
         self.upgradesView = "list"
+        if BigBiSList.isForever then
+            target = "By Slot"
+            self:GetViewState(target).availableNow = false
+        end
     elseif BigBiSList.isForever then
         self.levelingActivity = nil
+        self:GetViewState(target).availableNow = false
         self.levelingSlotReference = {slotKey = data.slotKey, character = BigBiSList:GetCharacterDB()}
     end
     self:GetFilters(target).slots = { [slot] = true }
@@ -9212,6 +9362,7 @@ function UI:RequestGearAdvice(selection, phase, level, owned, priority, target)
         local saved, savedInputs = service:GetSavedPreparedPage(owned, key, checkpoint)
         if saved and type(saved.rows) == "table" and saved.scoreResolved and self:CanPublishOwned(owned) then
             request.savedInputs = savedInputs
+            request.validatedRestore = true
             return saved
         end
         local inputs = service:GetSavedInputs()
@@ -9353,7 +9504,9 @@ function UI:RenderGearTab()
                 BigBiSList.Widgets:SetEquippedBiS(button, data.equipped_bis)
                 if data.item_id then
                     self:SetItemButton(button.iconButton, data.item_id, button.itemName, data.name, data.item and data.item.quality, data, "gear")
-                    self:PrepareRowTooltip(data, "gear", function() return button.gearData == data end)
+                    if not request or not request.validatedRestore then
+                        self:PrepareRowTooltip(data, "gear", function() return button.gearData == data end)
+                    end
                     appearance[#appearance + 1] = data.slotKey .. "/" .. (data.item_link or data.item_id)
                 else
                     self:ResetEntityButton(button.iconButton, button.itemName, data.slot)
@@ -9448,6 +9601,7 @@ function UI:RequestWishlist(target)
         local saved, savedInputs = service:GetSavedPreparedPage(owned, key, checkpoint)
         if saved and self:CanPublishOwned(owned) then
             request.savedInputs = savedInputs
+            request.validatedRestore, saved.cachedOnly = true, true
             for _, entry in ipairs(saved.entries) do
                 if entry.data and entry.data.item_id then request.items[entry.data.item_id] = true end
             end
@@ -9753,6 +9907,7 @@ function UI:SetTooltipSpecFilter(className, specName, enabled)
 
     filters[className] = filters[className] or {}
     filters[className][specName] = enabled and true or false
+    if BigBiSList.ScheduleItemTooltipRefresh then BigBiSList:ScheduleItemTooltipRefresh() end
 end
 
 function UI:SetTooltipClassSpecFilters(className, enabled)
@@ -9768,6 +9923,7 @@ function UI:SetTooltipClassSpecFilters(className, enabled)
             filters[className][spec.name] = enabled and true or false
         end
     end
+    if BigBiSList.ScheduleItemTooltipRefresh then BigBiSList:ScheduleItemTooltipRefresh() end
 end
 
 function UI:SetAllTooltipSpecFilters(enabled)
@@ -10031,7 +10187,10 @@ function UI:RenderSettingsTab()
         tooltipSettings[#tooltipSettings + 1] = {"Hold Alt for detailed rankings", "showAllOnAlt"}
         for _, option in ipairs(tooltipSettings) do
             local key = option[2]
-            toggle(option[1], function() return profile.tooltips[key] end, function(value) profile.tooltips[key] = value end)
+            toggle(option[1], function() return profile.tooltips[key] end, function(value)
+                profile.tooltips[key] = value
+                if BigBiSList.ScheduleItemTooltipRefresh then BigBiSList:ScheduleItemTooltipRefresh() end
+            end)
         end
         local _, height = self:CreateTooltipSpecsHeader(parent, y); y = y - height - 8
         for _, classData in ipairs(BigBiSList:GetClassSpecIndex().classes or {}) do
@@ -11134,7 +11293,7 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
 end
 
 function UI:GetSearchQuery(text)
-    if BigBiSList.isForever then
+    if BigBiSList.isForever and not self:IsPreparedBisList() then
         local itemName = text and text:match("|Hitem:%d+[^|]*|h%[(.-)%]|h")
         if itemName then return trim(itemName) end
     end
@@ -11147,8 +11306,7 @@ function UI:ApplySearchDraft(filters)
     if query == (filters.search or "") then return end
     self:BeginNavigationChange("filter")
     filters.search = query
-    self:Invalidate("query", "search")
-    self:ScheduleRefresh(nil, "search")
+    self:RefreshListChoice("search")
 end
 
 function UI:ScheduleSearch(filters)
@@ -11784,8 +11942,9 @@ function UI:CreateTabBar(frame)
     for _, tabName in ipairs(TAB_NAMES) do
         if tabName ~= "Settings" then
             local name = tabName
-            local button = widgets:CreateTextButton(bar, TAB_DISPLAY_LABELS[name] or name, name == "Enhance" and 124 or 104, 28,
-                function() self:SetTab(name) end)
+            local label = TAB_DISPLAY_LABELS[name] or name
+            local button = widgets:CreateTextButton(bar, label, name == "Enhance" and 124 or 104, 28,
+                function() self:SetTab(label == "BiS List" and label or name) end)
             if BigBiSList.isForever then widgets:UseSelectionUnderline(button)
             else button.tabUnderline = widgets:CreateSelectionUnderline(button) end
             self.tabButtons[name] = button
@@ -11860,11 +12019,28 @@ function UI:CreateListToolbar(parent)
         self.bisPurposeDropdown = widgets:CreateDropdown("BigBiSListPurposeDropdown", toolbar, 126,
             function()
                 local selection = self:GetSelection()
+                if self:IsPreparedBisList() then
+                    local selected = self:GetBrowsePurposes(selection)
+                    local labels = {}
+                    for _, item in ipairs(self:GetPurposeMenuItems(selection)) do labels[item.value] = item.text end
+                    return self:GetFacetDropdownText("All purposes", "Purposes", selected, labels)
+                end
                 local _, label = self:GetBisPurpose(selection)
                 return label
             end,
-            function() return self:GetPurposeMenuItems(self:GetSelection(), self:GetBisPurpose(self:GetSelection())) end,
-            function(value) self:SetBisPurpose(value) end)
+            function()
+                local selection = self:GetSelection()
+                local items = self:GetPurposeMenuItems(selection, self:GetBisPurpose(selection))
+                if not self:IsPreparedBisList() then return items end
+                local values, labels = {}, {}
+                for _, item in ipairs(items) do
+                    values[#values + 1], labels[item.value] = item.value, item.text
+                end
+                return self:GetFacetDropdownItems(values, labels, self:GetBrowsePurposes(selection), "All purposes", "No purposes")
+            end,
+            function(value)
+                if self:IsPreparedBisList() then self:SetBrowsePurpose(value) else self:SetBisPurpose(value) end
+            end)
         self.bisPurposeDropdown:Hide()
     end
     self.upgradeModeDropdown = widgets:CreateDropdown("BigBiSListUpgradeModeDropdown", toolbar, 132,
@@ -11911,14 +12087,19 @@ function UI:LayoutPrimaryControls()
     for _, control in ipairs(controls) do control:Hide() end
     if self.earlierCheckbox then self.earlierCheckbox:Hide() end
     for _, button in ipairs(self.enhancementSwitchButtons or {}) do button:Hide() end
-    local switchUpgradesView = tab == "Upgrades" and self.hasNextUpgradeActions
-    local showingActions = switchUpgradesView and self.upgradesView ~= "list"
+    local browse = self:IsPreparedBisList(tab)
+    local search = self:GetFilters().search
+    local switchUpgradesView = (tab == "Upgrades" or browse and (not search or search == "")) and self.hasNextUpgradeActions
+    local showingActions = switchUpgradesView and (browse and self:GetViewState().availableNow == true
+        or not browse and self.upgradesView ~= "list")
     local sortVisible = not showingActions
-    local groupVisible = (tab == "Upgrades" and not showingActions) or tab == "By Slot" or tab == "Wishlist" or tab == "Gear Guide"
+    local groupVisible = not showingActions and (tab == "Upgrades" or tab == "By Slot" or tab == "Wishlist" or tab == "Gear Guide")
     local primary = tab == "Upgrades" and self.upgradeModeDropdown or (tab == "Wishlist" and self.wishlistRelevanceDropdown)
     if self.bisPurposeDropdown then
         self.bisPurposeDropdown:Hide()
-        if tab == "By Slot" and self:GetEffectivePhaseKey() == "PR" then primary = self.bisPurposeDropdown end
+        if tab == "By Slot" and self:GetEffectivePhaseKey() == "PR" or browse and tab == "Gear Guide" then
+            primary = self.bisPurposeDropdown
+        end
     end
     local rowHeight, rowGap, gap = TOOLBAR_HEIGHT, 2, 8
     local width = self.contentRegion:GetWidth() or 720
@@ -11938,7 +12119,7 @@ function UI:LayoutPrimaryControls()
     end
     self.upgradesViewButton:SetShown(switchUpgradesView)
     if switchUpgradesView then
-        self.upgradesViewButton.label:SetText(self.upgradesView == "list" and "Available now" or "Browse items")
+        self.upgradesViewButton.label:SetText(showingActions and "Browse items" or "Available now")
         place(self.upgradesViewButton, x, 0)
         x = x + self.upgradesViewButton:GetWidth() + gap
     end
@@ -12106,9 +12287,19 @@ function UI:CreateFilterDrawer(parent)
         function() return self:GetEnhancementAppliedDropdownItems() end,
         function(value) self:SetViewStateValue("Enhance", "appliedState", value) end)
 
+    if BigBiSList.isForever then
+        self.hideWorseCheckbox = widgets:CreateCheckbox(drawer, "Hide worse than owned", 270, function(value)
+            self:SetFilter("hideWorseThanOwned", value)
+        end)
+        function self.hideWorseCheckbox:Refresh()
+            self:SetChecked(UI:GetFilters().hideWorseThanOwned == true)
+        end
+    end
+
     self.filterDrawerControls = {
         upgrade = self.upgradeModeDropdown,
         owned = self.ownedDropdown,
+        hideWorse = self.hideWorseCheckbox,
         rank = self.rankDropdown,
         usefulness = self.longevityDropdown,
         boe = self.boeDropdown,
@@ -12138,10 +12329,13 @@ function UI:GetVisibleFilterControlKeys()
         return { "upgrade", "owned", "rank", "usefulness", "boe", "slot", "source", "cost", "vendor", "zone", "reputation" }
     elseif tabName == "By Slot" then
         if BigBiSList.isForever and BigBiSListData.published_gear then
-            return { "situation", "owned", "rank", "boe", "slot", "source", "cost", "vendor", "zone", "reputation" }
+            return { "situation", "owned", "hideWorse", "rank", "boe", "slot", "source", "cost", "vendor", "zone", "reputation" }
         end
         return { "owned", "rank", "boe", "slot", "source", "cost", "vendor", "zone", "reputation" }
     elseif tabName == "Gear Guide" then
+        if BigBiSList.isForever then
+            return { "group", "recommendationCategory", "owned", "hideWorse", "boe", "slot", "source", "cost", "vendor", "zone", "reputation" }
+        end
         return { "group", "recommendationCategory", "owned", "boe", "slot", "source", "cost", "vendor", "zone", "reputation" }
     elseif tabName == "Enhance" then
         return { "enhancementType", "enhancementApplied", "source", "cost", "vendor", "zone", "reputation" }
@@ -12187,7 +12381,7 @@ function UI:RefreshFilterDrawer(forceLayout)
             local control = self.filterDrawerControls[key]
             control:SetParent(host); control:ClearAllPoints()
             control:SetPoint("TOPLEFT", host, "TOPLEFT", -6, -y - (index-1)*36)
-            if UIDropDownMenu_SetWidth then UIDropDownMenu_SetWidth(control, 270) end
+            if control.__bigBisListDropdown and UIDropDownMenu_SetWidth then UIDropDownMenu_SetWidth(control, 270) end
             control:Show(); control:Refresh()
         end
         y = y + #group*36 + 12
@@ -12651,6 +12845,10 @@ function UI:CreateMainFrame(hidden, deferred)
 
     frame:HookScript("OnHide", function()
         self.workspaceRequested = nil
+        if self.workspacePlan then
+            self.workspaceSettled = true
+            if self.workspacePreparation then self.workspacePreparation:Cancel("window closed") end
+        end
         if self.openingGuide then self.viewportStarted, self.firstRowsStarted = nil, nil end
         self:ClearGuideOpen()
         self.refreshDebounceSerial = (self.refreshDebounceSerial or 0) + 1
@@ -12703,8 +12901,8 @@ function UI:StartFrameConstruction()
 end
 
 function UI:PrepareRememberedWorkspace()
-    self.workspaceRequested = true
     if self.workspacePlan then return true end
+    self.workspaceRequested = true
     self.workspaceStartedAt = self.workspaceStartedAt or GetTime()
     self:ValidateSelection()
     local selection = self:GetSelection()
@@ -12753,7 +12951,10 @@ function UI:ScheduleWorkspacePreparation()
             end
             if request.state == "waiting" then settled = false end
         end
-        if settled then self.workspaceSettled = true end
+        if settled then
+            self.workspaceSettled = true
+            if not self:IsWindowRequested() then self.workspaceRequested = nil end
+        end
         local highlights = BigBiSList.AcquisitionHighlights
         if highlights and highlights.WarmOwnedAdvice then highlights:WarmOwnedAdvice(owned) end
         if not self.frame then self:CreateMainFrame(true, true) end
@@ -12767,7 +12968,7 @@ function UI:ScheduleWorkspacePreparation()
         end
     end)
     self.workspacePreparation.workspaceBackground = true
-    service:TagWork(self.workspacePreparation, "workspace warmup", "login or qualified input changed", "seven views")
+    service:TagWork(self.workspacePreparation, "workspace warmup", "login or qualified input changed", "remembered views")
 end
 
 function UI:PrepareWorkspaceTarget(target)
@@ -12931,6 +13132,7 @@ local function openWindow(self)
     local activeRequest = self.currentWorkspaceTarget and self.currentWorkspaceTarget.request
     local needsRefresh = not self.hasRenderedContent or dataDirty or self.resumeGuideRefresh
         or activeRequest and (activeRequest.job ~= nil or activeRequest.state == "cancelled")
+    if warm and needsRefresh and self:IsPreparedBisList() then self:ResetGuidePublication() end
     if guide and (not self.hasRenderedContent or not self.frame:IsShown()) and (needsRefresh or waitingForGear) then
         local request = self.openingGuide or {}
         request.useCached = not needsRefresh
@@ -13296,6 +13498,7 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
         end
         self:UpdateStatusBar()
     end)
+    self.ownershipCheck.stepReserveMs = .08
     rating:TagWork(self.ownershipCheck, "ownership", reason,
         reason == "PLAYER_EQUIPMENT_CHANGED" and "equipment slot" or type(self.ownershipDirty.bags) == "table" and "reported bags" or "carried inventory")
     self.ownershipCheck.updateProgress = progress
@@ -13334,6 +13537,7 @@ function BigBiSList:InitUIEvents()
     registerEventSafe("SPELLS_CHANGED")
     if self.isForever then
         registerEventSafe("ITEM_DATA_LOAD_RESULT")
+        registerEventSafe("GET_ITEM_INFO_RECEIVED")
         registerEventSafe("QUEST_LOG_UPDATE")
         registerEventSafe("BANKFRAME_CLOSED")
         registerEventSafe("BANK_TABS_CHANGED")
@@ -13356,7 +13560,7 @@ function BigBiSList:InitUIEvents()
             end
             return
         end
-        if event == "ITEM_DATA_LOAD_RESULT" then
+        if event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED" then
             -- An event has no request generation. Failures are authoritative
             -- only in the registered callback (or after its bounded timeout).
             if self.IsReadableValue(interaction) and type(interaction) == "number"
@@ -13366,7 +13570,9 @@ function BigBiSList:InitUIEvents()
         if event == "QUEST_LOG_UPDATE" then
             if self.UI.QuestStateChanged and not self.UI:QuestStateChanged() then return end
             self.UI.questRevision = (self.UI.questRevision or 0) + 1
-            if self.UI:GetViewKey() == "upgrades" then self.UI.currentFilterPayload = nil end
+            if self.UI:GetViewKey() == "bisList" then
+                self.UI.currentFilterPayload, self.UI.currentWorkspaceTarget = nil, nil
+            end
             self.UI:ScheduleWorkspacePreparation()
             self.UI.currentAccessEvaluationCache = nil
             if self.UI.RefreshPackedRows and self.UI:RefreshPackedRows(nil, true) then return end

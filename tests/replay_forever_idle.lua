@@ -10,6 +10,8 @@ local fps = tonumber(arg[5])
 local duration = tonumber(arg[6]) or 600
 local hoverHost = os.getenv("BBL_HOVER_HOST")
 local hoverCache = os.getenv("BBL_HOVER_CACHE") or "cold"
+local native = hoverHost and os.getenv("BBL_NATIVE_REPLAY") == "1"
+    and dofile(suite .. "/forever_native_tooltip.lua")(H)
 local clock = os.clock
 debugprofilestop = function() return clock() * 1000 end
 GetTimePreciseSec = function() return H.now end
@@ -168,6 +170,8 @@ count(ui, "OwnedLocationsMatch", "checks")
 count(ui, "BuildOwnedItems", "scans")
 count(addon.ForeverScoring, "ScoreLoadout", "scores")
 count(observer, "RecordFrameCost", "recorder")
+totals.pages, names[#names + 1] = 0, "pages"
+count(rating, "QueuePreparedPage", "pages")
 local dispatch = rating.DispatchWork
 function rating:DispatchWork()
     local before = ui:GetPerformanceStats().workSlices or 0
@@ -227,6 +231,14 @@ end
 local function tick(rate)
     H.now = H.now + 1 / rate
     H.tick()
+    if #H.errors > 0 then
+        for _, job in ipairs(rating.recentWork or {}) do
+            if job.state == "failed" then
+                print(("failed-work %s slices=%s progress=%s reason=%s"):format(
+                    job.kind or "unknown", job.slices, job.progress, job.reason or "unknown"))
+            end
+        end
+    end
     assert(#H.errors == 0, table.concat(H.errors, "\n"))
 end
 local function drain(rate)
@@ -308,9 +320,14 @@ dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
         addon:InitUIEvents()
         addon:RefreshTooltipPlayerContext()
         if hoverHost then
+            local function invalidateEquipment()
+                equipment[11] = nil
+                H.fireEvent("PLAYER_EQUIPMENT_CHANGED", 11)
+            end
             return dofile(suite .. "/replay_forever_hover.lua")({harness = H, scene = scene, host = hoverHost,
                 cache = hoverCache, fps = fps or 60, baseline = baseline, tick = tick, drain = drain, count = count,
-                read = tally, cpu = function() return callbackMs end, work = workSnapshot, printWork = printWork})
+                read = tally, cpu = function() return callbackMs end, work = workSnapshot, printWork = printWork,
+                native = native, idle = idle, duration = duration, invalidate = invalidateEquipment})
         end
         H.fireEvent("PLAYER_LOGIN")
         ui:PrepareRememberedWorkspace()
@@ -323,7 +340,7 @@ dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
             if target.request and (target.request.state == "ready" or target.request.state == "waiting") then ready = ready + 1 end
         end
         print("prepared_views=" .. ready .. " saved_page_hits=" .. savedViewHits)
-        assert(ready >= 7, "The seven remembered workspace views did not prepare")
+        assert(ready == #ui.workspacePlan, "The remembered workspace views did not prepare")
         if reload then assert(savedViewHits > 0, "Reload did not use any saved workspace pages") end
         if save then
             local function lua(value)
@@ -426,8 +443,10 @@ dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
         if not baseline then
             ui:Open()
             drain()
-            local query = ui.renderModel and ui.renderModel.targetQuery
-            assert(query and query.done and query.search == "a", "Reopening did not resume the interrupted search")
+            local target = ui.currentWorkspaceTarget
+            assert(target and target.request and target.request.done
+                and target.search and target.search.text == "a" and target.search.rows,
+                "Reopening did not resume the interrupted search")
             ui:Close()
             drain()
         end

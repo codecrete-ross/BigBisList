@@ -147,6 +147,11 @@ local function handleSlashCommand(input)
         return
     end
 
+    if input == "tooltip" and BigBiSList.isForever then
+        BigBiSList:ShowTooltipDiagnostic()
+        return
+    end
+
     if input == "settings" or input == "config" then
         BigBiSList:SetSelection(nil, nil, nil, "Settings")
         BigBiSList:OpenMainFrame()

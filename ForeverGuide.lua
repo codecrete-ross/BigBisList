@@ -1087,6 +1087,12 @@ local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice
         if type(value.context) == "table" and value.context.packedSummary == value then
             return external(value, "summary", encode(value.context))
         end
+        if value.ordinal and value.ranked and value.ranked[1] and not value.ranked[1].firstEntry
+            and value.leading and value.recommended and value.item and value.data and value.data.indices
+            and type(value.context) == "table" and value.context.guide then
+            -- These ranges are immutable in the build-pinned packed index.
+            return external(value, "journey", encode(value.context), value.slot, value.item.key)
+        end
         if catalog and value.key and value.stats and rawget(catalog.items, value.key) == value then
             return external(value, "item", value.key)
         end
@@ -1120,6 +1126,63 @@ local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice
     local root, dependencies = encode(value), encode(inputs)
     if invalid or not root or bytes > VIEW_CACHE_BYTES then return end
     return {nodes = nodes, root = root, dependencies = dependencies, bytes = bytes, nodeCount = #nodes, copies = hasCopies or nil}
+end
+
+function rating:IsWorseThanOwned(row, filters)
+    local claim = row.published_pick
+    if claim and (claim.condition or #(claim.situations or {}) > 0) then return false end
+    for _, alternative in ipairs(row.published_claims or {}) do
+        if alternative.condition or #(alternative.situations or {}) > 0 then return false end
+    end
+    local verdict = row.targetVerdict
+    if verdict and (verdict.kind == "situational" or verdict.kind == "utility") then return false end
+    local selected = filters.purposes or {}
+    local hasSelection
+    for _, enabled in pairs(selected) do if enabled then hasSelection = true; break end end
+    if row.preparedLoss then
+        if not hasSelection then return row.preparedLoss.all == true end
+        for id, enabled in pairs(selected) do
+            if enabled and not row.preparedLoss[id] then return false end
+        end
+        return true
+    end
+    local function loses(result)
+        if not result or result.forecast or result.blocker or result.pending and next(result.pending)
+            or result.status == "loading" or result.status == "unavailable" or result.status == "blocked"
+            or result.conditional or result.threatAdvice or result.buildUnavailable or result.status == "best_owned" then
+            return false
+        end
+        if result.buildOutcomes then
+            for _, build in ipairs(result.buildOutcomes) do
+                if build.conditional or not loses(build.swap or build.result) then return false end
+            end
+            return #result.buildOutcomes > 0
+        end
+        if result.purposes then
+            local found
+            for _, purpose in ipairs(result.purposes) do
+                if not hasSelection or selected[purpose.id] then
+                    if not loses(purpose.result) then return false end
+                    found = true
+                end
+            end
+            return found == true
+        end
+        return (not hasSelection or not result.purpose or selected[result.purpose.id])
+            and (self:RoundedGain(result.delta) or 0) < 0
+    end
+    return loses(row.ownedComparison or verdict and verdict.swap)
+end
+
+function rating:PreparedOwnedLoss(row, verdict)
+    local candidate = {targetVerdict = verdict}
+    local loss = {all = self:IsWorseThanOwned(candidate, {})}
+    for _, id in ipairs({"damage", "survival", "threat", "sustained", "throughput"}) do
+        if self:GetEndgamePurpose(row.class, row.spec, id) == id then
+            loss[id] = self:IsWorseThanOwned(candidate, {purposes = {[id] = true}})
+        end
+    end
+    return loss
 end
 
 function rating:HydrateSavedRow(row)
@@ -1216,6 +1279,11 @@ local function decodeRecord(record, owned, onDamagedRow)
             end
             if out and node[12] then out = rating:GetPublishedBuildContext(out, node[12]) end
         elseif tag == "item" and type(node[2]) == "string" then out = rating:GetPublishedFacts(node[2])
+        elseif tag == "journey" and type(node[3]) == "string" and type(node[4]) == "string" then
+            local context = decode(node[2], checkpoint)
+            if type(context) == "table" and context.guide then
+                out = rating:GetPackedLevelingRecord(context, node[3], node[4], true)
+            end
         elseif tag == "ranks" or tag == "summary" then
             local context = decode(node[2], checkpoint)
             if type(context) == "table" and context.guide then

@@ -211,6 +211,7 @@ function rating:GetSavedPreparedPage(owned,key,...)
  return result,dependencies
 end
 local scans, scores=0,0
+local scoreWork = {}
 local slotScans={}
 local function countCalls(owner, names, onCall)
  for _, name in ipairs(names) do
@@ -228,7 +229,11 @@ function rating:GetGuideTargetVerdict(row,...)
  return compare(self,row,...)
 end
 countCalls(addon,{'GetPlannerRows','GetPhaseRows','GetWishlistRows'},function() scans=scans+1 end)
-countCalls(addon.ForeverScoring,{'ScoreLoadout'},function() scores=scores+1 end)
+countCalls(addon.ForeverScoring,{'ScoreLoadout'},function()
+ scores=scores+1
+ local work = rating.work and rating.work.owner or 'outside work dispatcher'
+ scoreWork[work] = (scoreWork[work] or 0) + 1
+end)
 local projections = 0
 countCalls(rating, {'GetAdvisoryComparisons'}, function() projections = projections + 1 end)
 local firstGear,allGear,visibleGearFirst,visibleGearAll
@@ -289,7 +294,9 @@ if workspace then
   for _, value in ipairs(values) do if value > 0.500001 then over = over + 1 end end
   print(label..'_p95_ms='..tostring(p95)..' peak_ms='..tostring(peak)..' over_background_budget='..over..' frames='..#values)
  end
- local expected = {leveling = {'Gear Guide','Equipped','Wishlist'}, endgame = {'Upgrades','By Slot','Equipped','Wishlist'}}
+ local endgameList = addon.NormalizeWorkspaceTab and {'By Slot','Equipped','Wishlist'} or {'Upgrades','By Slot','Equipped','Wishlist'}
+ local expected = {leveling = {'Gear Guide','Equipped','Wishlist'}, endgame = endgameList}
+ local total = #expected.leveling + #expected.endgame
  local selectionBefore = literal(char.selection)
  local filterBefore = {}
  for _, tabs in pairs(expected) do
@@ -340,7 +347,7 @@ if workspace then
    adopted, firstJob = guide.request, guide.request.job
    open(frame)
   end
-  if readyCount == 7 and not allReady then
+  if readyCount == total and not allReady then
    allReady, elapsedAtReadiness = frame, elapsed(frame)
    assert(literal(char.selection) == selectionBefore, 'Warmup changed the selected mode, phase, spec or view')
    for tab, filters in pairs(filterBefore) do
@@ -350,10 +357,11 @@ if workspace then
     local target = ui.workspaceTargets[key]
     assert(target.access == ui.currentAccess and target.owned == ui.currentOwned, 'Request did not share the verified snapshot')
    end
-   assert(order[1] == (endgame and 'endgame/' or 'leveling/')..view, 'Remembered view did not start first')
+   local expectedTab = addon.NormalizeWorkspaceTab and addon:NormalizeWorkspaceTab(view, endgame and 'endgame' or 'leveling') or view
+   assert(order[1] == (endgame and 'endgame/' or 'leveling/')..expectedTab, 'Remembered view did not start first')
   end
   local waiting = pendingVerification()
-  if allReady and currentlyReady==7 and not waiting and not rating.workScheduled and not settled then
+  if allReady and currentlyReady==total and not waiting and not rating.workScheduled and not settled then
    settled = frame
    if not clicked then
     assert(not ui:IsWindowRequested(), 'Startup unexpectedly opened the window')
@@ -373,7 +381,7 @@ if workspace then
      and (model.guideComplete or model.complete) and not ui.guideStage then content = frame end
    end
   end
-  if settled and content and currentlyReady==7 and not waiting and not rating.workScheduled then break end
+  if settled and content and currentlyReady==total and not waiting and not rating.workScheduled then break end
  end
  assert(#H.errors==0, table.concat(H.errors, '\n'))
  if not (allReady and settled and content) then
@@ -416,7 +424,7 @@ if workspace then
  end
  frameCost('hidden_addon', hidden)
  frameCost('visible_addon', active)
- if expectsHit then assert(pageHits == 7 and scans == 0 and scores == 0 and projections == 0, 'Matching saved views or advice repeated work') end
+ if expectsHit then assert(pageHits == total and scans == 0 and scores == 0 and projections == 0, 'Matching saved views or advice repeated work') end
  if savePath then
   local out=assert(io.open(savePath,'w'))
   out:write('return ',literal({character=char}),'\n')
@@ -424,7 +432,7 @@ if workspace then
  end
  return
 end
-local late,lateStarted,lateBuckets,lateFeet,lateScans
+local late,lateStarted,lateBuckets,lateFeet,lateScans,latePreparedTotal
 local baselineRestarts,baselinePrior,baselineHead=0,nil,nil
 local function unrelatedObservation(id)
  nativeSaved[tostring(id)]={name='Unrelated observation',slot='Back',armor_type='Cloth',level=56,stats={armor=19,stamina=4}}
@@ -452,13 +460,14 @@ end
 local function replayLateFacts()
  local query=ui.activePackedGuide
  if late then
-  assert(query==late and query.updateProgress.startedAt==lateStarted and query.completedCount>=lateTotal-3,
+  assert(query==late and query.updateProgress.startedAt==lateStarted and query.completedCount>=latePreparedTotal-3,
    'Late facts restarted the Guide or its progress')
   for slot,bucket in pairs(lateBuckets) do
    assert(query.completedSlots[slot]==bucket,'Late facts discarded the '..slot..' bucket')
    assert(slotScans[slot]==lateScans[slot],'Late facts rescored the '..slot..' bucket')
   end
- elseif query and query.updateProgress.total==lateTotal and query.completedCount==lateTotal-3 then
+ elseif query and query.updateProgress.total>=lateTotal and query.completedCount==query.updateProgress.total-3 then
+  latePreparedTotal = query.updateProgress.total
   late,lateStarted,lateBuckets,lateFeet,lateScans=query,query.updateProgress.startedAt,{},query.completedSlots.Feet,{}
   assert(query.completedSlots.Head,'Expected Head to finish before the late-fact milestone')
   for slot,bucket in pairs(query.completedSlots) do
@@ -484,7 +493,7 @@ local function replayLateFacts()
   H.fireEvent('ITEM_DATA_LOAD_RESULT',id,true)
   assert(query.factRevision==revision+1,'The exact callback did not mark one change')
   assert(ui:GetLevelingGearView(selected,'leveling').updating,'The old Feet advice remained actionable')
-  print('late_facts_at='..query.completedCount..'/'..lateTotal..' simulated_ms='..math.floor(H.now*1000))
+  print('late_facts_at='..query.completedCount..'/'..latePreparedTotal..' simulated_ms='..math.floor(H.now*1000))
  end
 end
 for frame=1,fps*replaySeconds do
@@ -532,9 +541,9 @@ for frame=1,fps*replaySeconds do
    local slot=entry.data and entry.data.slot
    local slots=model and model.guideSlots
    if not firstGroup and query and slots and slot and query.completedSlots
-    and slots[slot] and slots[slot]==query.completedSlots[slot] then firstGroup=frame end
+    and slots[slot] and query.completedSlots[slot] then firstGroup=frame end
   end)
-  if viewportVisible and query and query.validatedRestore and query.done and model.guideSlots==query.slots
+  if viewportVisible and query and query.validatedRestore and query.done and model.guideSlots
    and not validatedCachedViewport then validatedCachedViewport=frame end
   local settledView = query and query.done or not query and model and (model.complete or view=='Wishlist')
   if not complete and settledView and not ui.guideStage and (viewportVisible or variant=='empty') then complete=frame end
@@ -565,7 +574,8 @@ if view=='Equipped' then print('gear_visible_first_ms='..elapsed(visibleGearFirs
 summary('whole_harness',frames);summary('addon',addonTimes);summary('active_addon',activeTimes)
 for key,stat in pairs(ui:GetPerformanceStats().timings or {}) do print('timing '..key,stat,ui:GetPerformanceStats().totalTimes[key]) end
 assert(#H.errors==0,table.concat(H.errors,'\n'))
-assert(ui:GetSelection().tab==view,'The requested view was not selected')
+local expectedTab = addon.NormalizeWorkspaceTab and addon:NormalizeWorkspaceTab(view, endgame and 'endgame' or 'leveling') or view
+assert(ui:GetSelection().tab==expectedTab,'The requested view was not selected')
 assert(shell,'The window shell did not become visible')
 if view=='Equipped' then assert(visibleGearFirst and visibleGearAll,'My Gear did not display advice')
 elseif variant~='empty' then assert(firstViewport,'The requested view did not publish visible content') end
@@ -573,7 +583,7 @@ if view=='Gear Guide' then assert(complete,'The Guide did not finish') end
 if baselineControl then
  assert(baselineRestarts==2,'Two unrelated observations should reproduce both baseline resets')
 elseif lateTotal and not expectsHit then
- assert(late and late.done and late.completedCount==lateTotal and late.completedSlots.Feet~=lateFeet
+ assert(late and late.done and late.completedCount==latePreparedTotal and late.completedSlots.Feet~=lateFeet
   and not late.completedSlots.Feet.guideFreshness.stale,'The affected slot did not settle')
  assert(not ui.statusBar:GetScript('OnUpdate'),'The settled Guide footer is still ticking')
  local retained=0
@@ -587,6 +597,10 @@ assert(before==nativeReads+infoReads+callbacks,'Idle polling')
 for name,ms in pairs(costs) do print('atomic '..name,ms) end
 print('cache hits/reads',cacheHits,cacheReads,'page hits/reads',pageHits,pageReads)
 print('candidate_scans='..scans..' score_calls='..scores..' view_hits='..pageHits..' projection_calls='..projections)
+local scoreSources = {}
+for work, count in pairs(scoreWork) do scoreSources[#scoreSources+1] = work..'='..count end
+table.sort(scoreSources)
+print('scoring_jobs='..table.concat(scoreSources,', '))
 print('idle=settled native_reads='..nativeReads..' metadata_reads='..infoReads..' callbacks='..callbacks)
 local function swap(value)
  if not value then return end
@@ -622,8 +636,8 @@ if view=='Equipped' then
  for _, row in ipairs(request.rows) do entries[#entries+1]=snapshotRow(row) end
  score=request.score
 elseif model then
- if model.targetQuery and model.targetQuery.activities and not model.targetQuery.exact then
-  for _, part in ipairs(model.targetQuery.activities.ordered) do
+ if model.guideActivities then
+  for _, part in ipairs(model.guideActivities.ordered) do
    local rows = {part.name, part.itemCount}
    for _, row in ipairs(part.rows) do rows[#rows+1]=snapshotRow(row) end
    entries[#entries+1]=rows

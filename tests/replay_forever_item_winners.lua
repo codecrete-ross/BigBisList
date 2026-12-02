@@ -593,6 +593,8 @@ local function ownedRingTooltip()
     local threat = visible(result, "threat")
     local survival = visible(result, "survival")
     local margin = assert(threat.result.ownedAlternative, "Best owned needs a withheld-copy comparison")
+    assert(not rating:IsWorseThanOwned({ownedComparison = result}, {purposes = {threat = true, survival = true}}),
+        "The Band must remain in the list when Protection has both purposes selected")
     assert(threat.verdict == "Best owned" and threat.comparisonBasis == "owned")
     assert(margin.retained[1].facts.id == 12548 and margin.replacements[1].facts.id == 20505)
     local function greatest(model, without, requireBand)

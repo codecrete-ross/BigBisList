@@ -105,19 +105,23 @@ H.settle()
 assert(not ui.ownershipCheck)
 ''')
 
-    def test_hidden_equipment_change_prepares_replacement(self):
+    def test_hidden_equipment_change_updates_inventory_then_prepares_when_opened(self):
         self.lua_run(r'''
 addon:InitUIEvents()
 ui:PrepareRememberedWorkspace(); H.settle()
 assert(not ui.frame:IsShown())
-local previous, priorQuery = ui.currentOwned, ui.activePackedGuide
+local previous = ui.currentOwned
+local target = ui.workspaceTargets['leveling/Gear Guide']
+local priorQuery = target.request
 worn = 9479
 H.fireEvent('PLAYER_EQUIPMENT_CHANGED', 1)
 H.settle()
 assert(ui.currentOwned ~= previous and ui.currentOwned.equippedSlots.Head.item_id == worn)
-assert(ui.workspaceTargets['leveling/Gear Guide'].request ~= priorQuery, 'No replacement prepared while hidden')
-assert(ui.renderModel and ui.renderModel.targetQuery and ui.renderModel.targetQuery.done)
-assert(not ui.frame:IsShown(), 'Background preparation opened the window')
+assert(ui.workspaceTargets['leveling/Gear Guide'].request == priorQuery and not rating.workScheduled)
+assert(not ui.frame:IsShown())
+ui:Open(); H.settle()
+local replacement = ui.renderModel.targetQuery
+assert(replacement ~= priorQuery and replacement.done and replacement.owned == ui.currentOwned)
 ''')
 
     def test_direct_refresh_only_queues_expensive_preparation(self):
@@ -314,16 +318,20 @@ for _,entry in ipairs({{'By Slot','GetPhaseRows'},{'Wishlist','GetWishlistRows'}
   if broken then error('fixture '..tab..' failure') end
   return build(self,...)
  end
- local target = ui.workspaceTargets["endgame/" .. tab]
+ local canonical = addon:NormalizeWorkspaceTab(tab, 'endgame')
+ local target = ui.workspaceTargets["endgame/" .. canonical]
  if target then target.stale = true end
- ui:SetTab(tab);H.settle()
+ local read = rating.GetSavedPreparedPage
+ function rating:GetSavedPreparedPage(...) if not broken then return read(self, ...) end end
+ ui:Invalidate('query', 'fixture ' .. tab)
+ ui:SetTab(tab);ui:Refresh();H.settle()
  assert(ui.gearWorkError and #H.errors==1,tab)
  assert(not rating.workScheduled,tab..' retried a failed job without input')
  H.errors={};broken=false
  ui:Close();ui:Open();H.settle()
  assert(not ui.gearWorkError and ui.renderModel.rowCount>0,tab..' did not recover')
  assert(not rating.workScheduled)
- addon[name]=build
+ addon[name], rating.GetSavedPreparedPage = build, read
 end
 ''')
 
@@ -368,12 +376,13 @@ function rating:ReadNative(id, ...)
     return native(self, id, ...)
 end
 addon:InitUIEvents(); ui:Open()
-local active, started, unaffected, unaffectedCount, affected, firstSeen, recheckSeen
+local active, started, unaffected, unaffectedCount, affected, firstSeen, recheckSeen, preparedTotal
 for _ = 1, 2400 do
     H.now = H.now + 1/60; H.tick()
     local query = ui.statusRequest or ui.renderModel and ui.renderModel.targetQuery
     if query and not active and query.completedCount == trigger then
-        assert(query.updateProgress.total == total, query.updateProgress.total)
+        preparedTotal = query.updateProgress.total
+        assert(preparedTotal >= total, preparedTotal)
         active, started = query, query.updateProgress.startedAt
         unaffected, unaffectedCount = query.completedSlots.Head, counts.Head
         local feet = assert(query.completedSlots.Feet)
@@ -389,7 +398,7 @@ for _ = 1, 2400 do
         rating.pendingStatLinks[changedItem] = {[key]=link}
         observed = {id=changedItem, name=row.name, slot='Feet', level=49, stats={strength=11,stamina=12}}
         ui:UpdateStatusBar()
-        firstSeen = ui.statusText:GetText():find(trigger..'/'..total..' slots',1,true)
+        firstSeen = ui.statusText:GetText():find(trigger..'/'..preparedTotal..' slots',1,true)
         local revision = query.factRevision
         rating:GetExactBaseFacts(999909, 'item:999909')
         assert(query.factRevision == revision, 'An unrelated native observation dirtied the Guide')
@@ -412,7 +421,7 @@ assert(active and active.done and changedRow, 'Guide did not correct the affecte
 assert(active.completedSlots.Feet ~= affected and not active.completedSlots.Feet.guideFreshness.stale,
     'Guide published obsolete evidence for the affected slot')
 assert(firstSeen and recheckSeen, 'Footer omitted first-pass or recheck progress')
-assert(active.completedCount == total and ui.renderModel.targetQuery == active)
+assert(active.completedCount == preparedTotal and ui.renderModel.targetQuery == active)
 assert(not rating.workScheduled and not ui.statusBar:GetScript('OnUpdate'))
 ''')
 
@@ -465,13 +474,13 @@ end
 ui:Open()
 for _=1,600 do if paused then break end; H.now=H.now+1/60; H.tick() end
 local query = assert(ui.activePackedGuide)
-assert(paused and query.scoringSlot=='Feet' and query.completedCount==1)
+assert(paused and query.scoringSlot=='Feet' and query.completedSlots.Head and not query.done)
 local head, headCount = query.completedSlots.Head, headScored
 completed = true
 H.fireEvent('QUEST_LOG_UPDATE')
 assert(query.dirtySlots.Feet and not query.dirtySlots.Head)
 H.settle()
-assert(ui.activePackedGuide==query and query.done and query.completedCount==2 and not next(query.dirtySlots))
+assert(ui.activePackedGuide==query and query.done and query.completedCount==query.updateProgress.total and not next(query.dirtySlots))
 assert(query.completedSlots.Head==head and headScored==headCount, 'Quest update reran Head comparisons')
 assert(bootsScored==1 and not query.slots.Feet.positions[tostring(bootsId)], 'Obsolete quest advice reached the final slot')
 assert(obsolete.guideFreshness.stale and not ui.statusBar:GetScript('OnUpdate'))
@@ -483,7 +492,7 @@ local function unexpected() error('A matching repaired Guide recalculated candid
 rating.GetGuideTargetPage, rating.GetGuideTargetVerdict, addon.ForeverScoring.ScoreLoadout = unexpected, unexpected, unexpected
 ui:Open(); H.settle()
 local query = ui.renderModel.targetQuery
-assert(query.done and query.validatedRestore and query.completedCount==2)
+assert(query.done and query.validatedRestore and query.completedCount==query.updateProgress.total)
 assert(not query.slots.Feet.positions[tostring(bootsId)] and not rating.workScheduled)
 ''')
 
@@ -538,7 +547,7 @@ if staged then
 end
 H.settle()
 assert(ui.activePackedGuide==query and query.done and query.updateProgress.startedAt==started)
-assert(query.completedCount==2 and presentations==1 and not query.validatedRestore)
+assert(query.completedCount==query.updateProgress.total and presentations==1 and not query.validatedRestore)
 assert(not head or query.completedSlots.Head==head, 'First-paint repair discarded a valid slot')
 assert(cache.views[key] and cache.views[key]~=previous, 'The finished replacement was not saved')
 assert(not rating.workScheduled and not ui.statusBar:GetScript('OnUpdate'))
@@ -711,9 +720,10 @@ local text
 for _ = 1, 120 do
     H.now = H.now + 1/60; H.tick()
     text = ui.statusText and ui.statusText:GetText() or ''
-    if text:match('0/1 slot.*Feet %d+/%d+') then break end
+    if text:match('%d+/%d+ slots.*Feet %d+/%d+') then break end
 end
-assert(text:match('0/1 slot.*Feet %d+/[1-9]%d*') and not ui.statusText.wordWrap, text)
+assert(text:match('%d+/%d+ slots.*Feet %d+/[1-9]%d*') and not ui.statusText.wordWrap, text)
+assert(ui.activePackedGuide.scopeSlots.Head and ui.activePackedGuide.scopeSlots.Feet)
 ui:Close()
 assert(not ui.statusBar:GetScript('OnUpdate'), 'Hidden footer still ticks')
 ui:Open()
@@ -1224,12 +1234,13 @@ assert(pageKey("phase") == priorRanks, "A formatting revision invalidated the sh
         self.lua_run(r'''
 level=60
 addon:RefreshTooltipPlayerContext()
-addon:SetContentMode('endgame');addon:SetSelection('Paladin','Retribution','PR','Upgrades')
+addon:SetContentMode('endgame');addon:SetSelection('Paladin','Retribution','PR','By Slot')
 addon:GetCharacterDB().wishlist['9479']=true
 addon:InitUIEvents();ui:Open();H.settle()
-for _,tab in ipairs({'Upgrades','By Slot','Wishlist'}) do
+for _,tab in ipairs({'Planner','By Slot','Wishlist'}) do
  ui:SetTab(tab);H.settle()
- assert(ui:GetSelection().tab==tab,tab..' was not selected')
+ assert(ui:GetSelection().tab==(tab=='Planner' and 'By Slot' or tab),tab..' was not selected')
+ if tab=='Planner' then assert(ui:GetViewState().availableNow and ui:GetWorkspaceLabel()=='BiS List') end
  assert(ui.renderModel and ui.renderModel.rowCount>0,tab..' has no populated model')
  assert(#ui.activeRenderFrames>0,tab..' has no rendered rows')
  ui:Close();worn=worn==7719 and 9479 or 7719
@@ -1314,16 +1325,26 @@ assert(addon:GetSelection().tab == "By Slot", "Endgame did not open By Slot")
 ui:Open(); H.settle()
 assert(cold and complete, "Cold entry must publish a slot preview and a complete page")
 assert(checkSlots(ui.renderModel, leaders).Legs)
+local function checkGrouping(expected)
+    local groups, rows = 0, 0
+    for _, entry in ipairs(ui.renderModel.entries) do
+        if entry.kind == "section" then
+            assert(not entry.compareSlot, "A display grouping kept the slot headings")
+            groups = groups + 1
+        elseif entry.kind == "row" then rows = rows + 1 end
+    end
+    assert(rows > 0 and (expected == "activity" and groups > 0 or expected == "none" and groups <= 1))
+end
 ui:SelectGrouping("none"); H.settle()
-assert(checkSlots(ui.renderModel, leaders).Legs)
+checkGrouping("none")
 ui:SelectGrouping("activity"); H.settle()
-assert(checkSlots(ui.renderModel, leaders).Legs)
+checkGrouping("activity")
 ui:SelectGrouping("slot"); H.settle()
 ui:SetFilter("slots", {Legs=true}); H.settle()
 assert(checkSlots(ui.renderModel, leaders, "Legs").Legs)
 ui:SetTab("Upgrades"); H.settle()
-assert(ui:GetSelection().tab == "Upgrades" and ui.renderModel.complete and ui.renderModel.rowCount > 0)
-if level == 58 then assert(ui.renderModel.referenceOnly); checkSlots(ui.renderModel) end
+assert(ui:GetSelection().tab == "By Slot" and ui:GetViewState().availableNow and ui.renderModel.complete)
+if level == 58 then checkSlots(ui.renderModel, leaders, "Legs") end
 assert(next(addon:GetCharacterDB().guideComparisons.views), "The completed views were not saved")
 addon:GetCharacterDB().viewState.bisList.groupBy = "invalid save"
 ''' + SERIALIZE.replace("addon:GetCharacterDB().guideComparisons", "BigBiSListCharDB"))
@@ -1335,7 +1356,7 @@ addon:GetCharacterDB().viewState.bisList.groupBy = "invalid save"
                 restored_setup = restored_setup.replace('local ui = H.load("forever", true)',
                     f'BigBiSListCharDB = dofile({json.dumps(saved.as_posix())})\nlocal ui = H.load("forever", true)')
                 self.lua_run(model_checks + r'''
-assert(addon:GetContentMode() == "endgame" and addon:GetSelection().tab == "Upgrades")
+assert(addon:GetContentMode() == "endgame" and addon:GetSelection().tab == "By Slot" and ui:GetViewState().availableNow)
 assert(ui:GetViewState("By Slot").groupBy == "slot", "Invalid saved grouping was retained")
 local cacheHits = {}
 local restore = rating.GetSavedPreparedPage
@@ -1345,12 +1366,11 @@ function rating:GetSavedPreparedPage(...)
     return page, inputs
 end
 ui:PrepareRememberedWorkspace(); H.settle()
-assert(ui.workspaceTargets["endgame/Upgrades"].request.model.complete)
-assert(ui.workspaceTargets["endgame/By Slot"].request.model.complete)
+assert(not ui.workspaceTargets["endgame/Upgrades"] and ui.workspaceTargets["endgame/By Slot"].request.state == "ready")
 assert(ui.workspaceTargets["leveling/Gear Guide"].request.done)
 assert(cacheHits["endgame/By Slot"], "Startup rebuilt the saved By Slot page")
 ui:Open(); H.settle()
-assert(ui:GetSelection().tab == "Upgrades" and ui.renderModel.complete)
+assert(ui:GetSelection().tab == "By Slot" and ui.renderModel.complete)
 ui:SetTab("By Slot"); H.settle()
 assert(checkSlots(ui.renderModel, reviewed, "Legs").Legs)
 ui:SetContentMode("leveling"); H.settle()
@@ -1362,12 +1382,12 @@ assert(ui:GetSelection().tab == "By Slot" and checkSlots(ui.renderModel, nil, "L
     def test_all_views_finish_after_rapid_navigation_and_hidden_updates(self):
         self.lua_run(r'''
 addon:InitUIEvents();ui:Open();H.settle()
-for _,tab in ipairs({'Equipped','Gear Guide','Upgrades','By Slot','Wishlist'}) do
- local endgame=tab=='Upgrades' or tab=='By Slot'
+for _,tab in ipairs({'Equipped','Gear Guide','Planner','By Slot','Wishlist'}) do
+ local endgame=tab=='Planner' or tab=='By Slot'
  level=endgame and 60 or 49;addon:RefreshTooltipPlayerContext()
  ui:SetContentMode(endgame and 'endgame' or 'leveling')
  ui:SetTab(tab);H.now=H.now+1/60;H.tick()
- assert(ui:GetSelection().tab==tab,tab..' was not selected')
+ assert(ui:GetSelection().tab==(tab=='Planner' and 'By Slot' or tab),tab..' was not selected')
  ui:Close();worn=worn==7719 and 9479 or 7719
  H.fireEvent('PLAYER_EQUIPMENT_CHANGED',1);H.settle()
  assert(not ui.frame:IsShown())

@@ -26,8 +26,92 @@ local function filtered(filters)
 end
 
 local function slotSelected(filters, slot)
-    return not any(filters.slots) or filters.slots[slot]
-        or slot == "Two Hand" and filters.slots["Main Hand"]
+    if not any(filters.slots) or filters.slots[slot] or slot == "Two Hand" and filters.slots["Main Hand"] then
+        return true
+    end
+    for _, filter in ipairs(addon:GetDisplaySlotFilters()) do
+        if filters.slots[filter.key] then
+            for _, member in ipairs(filter.slots) do if member == slot then return true end end
+        end
+    end
+    return false
+end
+
+local function gearIdentity(row)
+    return row.stat_identity or row.variant_id or tostring(row.item_id)
+end
+
+local function projectRows(rows, filters, phase)
+    local search = filters.search or ""
+    local linkId = tonumber(search:match("item:(%d+)"))
+    local id = linkId or tonumber(search:match("^(%d+)$"))
+    local link = linkId and search:match("(item:%d+[^|%s]*)")
+    local exact = link and rating:NormalizeLink(linkId, link)
+    local scope = {}
+    for key, value in pairs(filters) do scope[key] = value end
+    if id then scope.search = nil end
+    scope.slots = nil
+    local routeFilter
+    for _, name in ipairs({"sourceType", "zone", "cost", "vendor", "reputation"}) do
+        routeFilter = routeFilter or scope[name] and scope[name] ~= "all"
+    end
+    for _, name in ipairs({"sourceTypes", "zones", "costs", "vendors", "reputations"}) do
+        routeFilter = routeFilter or any(scope[name])
+    end
+    local restrictive = filtered(scope)
+    local slotMask
+    if any(filters.slots) then
+        slotMask = {}
+        for _, choice in ipairs(addon:GetDisplaySlotFilters()) do
+            if filters.slots[choice.key] then
+                for _, slot in ipairs(choice.slots) do slotMask[slot] = true end
+            end
+        end
+        for slot, enabled in pairs(filters.slots) do if enabled then slotMask[slot] = true end end
+    end
+    local situation, results, claims = filters.situation, {}, {}
+    local nameQuery = search ~= "" and search:lower()
+    for _, row in ipairs(rows or {}) do
+        local claim, identity = row.published_pick, gearIdentity(row)
+        local rowScope = scope
+        if row.leveling and row.guide_route_level and scope.level and row.guide_route_level > scope.level then
+            rowScope = setmetatable({level = row.guide_route_level}, {__index = scope})
+        end
+        local relevant = not situation or situation == "all"
+        if not relevant and claim then
+            for _, condition in ipairs(claim.situations or {}) do
+                if condition == situation then relevant = true; break end
+            end
+        end
+        local explicit = id or nameQuery and (row.catalogOnly or row.exactLookup) and row.name:lower() == nameQuery
+        if relevant and (not id or row.item_id == id and (not exact or exact == identity))
+            and (not slotMask or slotMask[row.slot] or row.slot == "One Hand" and slotMask["Main Hand"] or explicit)
+            and not (filters.hideWorseThanOwned and rating:IsWorseThanOwned(row, filters))
+            and (not restrictive or addon:RowMatchesFilters(row, rowScope, not row.catalogOnly and phase or nil)) then
+            local displayRow = row
+            if routeFilter or scope.search and scope.search ~= "" and not row.name:lower():find(nameQuery, 1, true) then
+                displayRow = {}
+                for key, value in pairs(row) do displayRow[key] = value end
+                local route = addon:GetRowAcquisitionDisplay(row, rowScope, phase, row.catalogOnly or row.future_phase ~= nil, claim)
+                displayRow.acquisition_display, displayRow.matched_access_option = route, route.option
+            end
+            if claim then
+                local key = row.slot .. "/" .. identity
+                local priority = claim.kind == "ranked" and ((not claim.condition or situation and situation ~= "all") and 1 or 2)
+                    or claim.kind == "alternative" and 3 or 4
+                local prior = claims[key]
+                if not prior then
+                    results[#results + 1] = displayRow
+                    claims[key] = {index = #results, priority = priority}
+                elseif priority < prior.priority then
+                    results[prior.index], prior.priority = displayRow, priority
+                end
+            else
+                results[#results + 1] = displayRow
+            end
+        end
+    end
+    return results
 end
 
 local function focusedRoute(filters)
@@ -247,7 +331,7 @@ function UI:BuildPackedGuideModel(context, filters, title, query, reach)
         local found = bucket and bucket.rows[bucket.positions[identity]]
         local market = bucket and bucket.market
         found = found or market and market.rows[market.positions[identity]]
-        if not found and self.selectedItemData and self:IsInspectorVisible() and query.owned == self.currentOwned
+        if not found and not query.displayProjection and self.selectedItemData and self:IsInspectorVisible() and query.owned == self.currentOwned
             and self.selectedItemData.targetVerdict and self.selectedItemData.stat_identity == identity then
             local stamp = bucket and bucket.guideFreshness or self.selectedItemData.guideFreshness
             if stamp and (stamp.stale or stamp == self.selectedItemData.guideFreshness) then return self.selectedItemData end
@@ -319,6 +403,12 @@ function UI:MarkGuideFactsChanged(itemId, exactKey, quest)
     local query = target and target.request or self.activePackedGuide
     if not (query and query.matches and query.matches()) then return false end
     local changed, bundle = {}, BigBiSListData.guide_index
+    local search = target and target.search
+    local refreshSearch = search and (quest or itemId and (search.items[itemId] or search.waitingFor[itemId]))
+    if refreshSearch then
+        target.search = nil
+        if search.job then search.job:Cancel("search inputs changed") end
+    end
     local lookupChange = itemId and query.lookupId == itemId
     local keys = type(exactKey) == "table" and exactKey or {}
     if itemId and type(exactKey) ~= "table" then keys[exactKey or tostring(itemId)] = true end
@@ -364,6 +454,13 @@ function UI:MarkGuideFactsChanged(itemId, exactKey, quest)
             query.dirtySlots[slot], marked = true, true
         end
     end
+    local reach = query.reachRequest or self.packedReach
+    if quest or ownedChange or itemId and (query.validatedRestore
+        or reach and usesNativeInput(reach.savedInputs, itemId, exactKey and keys)) then
+        if self.packedReach == reach then self.packedReach = nil end
+        query.reachRequest, query.reach = nil, nil
+        if quest then query.validatedRestore = nil end
+    end
     if marked then
         local restored = query.restoredInputs
         if restored then
@@ -375,12 +472,6 @@ function UI:MarkGuideFactsChanged(itemId, exactKey, quest)
                     end
                 end
             end
-        end
-        local reach = query.reachRequest or self.packedReach
-        if quest or ownedChange or itemId and (query.validatedRestore
-            or reach and usesNativeInput(reach.savedInputs, itemId, exactKey and keys)) then
-            if self.packedReach == reach then self.packedReach = nil end
-            query.reachRequest, query.reach = nil, nil
         end
         query.repairing, query.validatedRestore = true, nil
         query.factRevision = query.factRevision + 1
@@ -410,7 +501,7 @@ function UI:MarkGuideFactsChanged(itemId, exactKey, quest)
     end
     query.questRevision, query.catalogRevision = self.questRevision, query.context.catalog.observedVersion
     if quest and target then target.accessEvaluations = nil end
-    if (marked or quest) and (not target or self:IsWorkspaceTargetActive(target)) then
+    if (marked or quest or refreshSearch) and (not target or self:IsWorkspaceTargetActive(target)) then
         local reason = quest and "quest targets" or "item stats ready"
         self:Invalidate({"availability", "details"}, reason)
         self:ScheduleRefresh(nil, reason)
@@ -420,8 +511,9 @@ end
 
 function UI:RefreshPackedRows(itemId, quest, exactKeys)
     local guide = self:MarkGuideFactsChanged(itemId, exactKeys, quest)
-    if guide and self:GetViewKey() == "gearGuide" then return true end
-    if quest and self:GetViewKey() == "upgrades" then
+    local view = self:GetViewKey()
+    if guide and view == "gearGuide" then return true end
+    if quest and (view == "upgrades" or view == "bisList") then
         self:ScheduleRefresh(nil, "quest targets")
         return true
     end
@@ -685,11 +777,37 @@ local function activityLoot(dest, key)
     if not dest.items[key] then dest.items[key], dest.itemCount = true, dest.itemCount + 1 end
 end
 
+local function summarizeActivities(activities, playerLevel, spec, checkpoint)
+    local batch = {totals = {}, playerLevel = playerLevel, spec = spec}
+    local kept = {}
+    for _, dest in ipairs(activities.ordered) do
+        if #dest.rows > 0 or dest.comparisonDetail then
+            kept[#kept + 1] = dest
+            local total = {upgrades = 0, bestGain = 0, situational = 0, comparisonDetail = dest.comparisonDetail}
+            for _, row in ipairs(dest.rows) do
+                if checkpoint then checkpoint() end
+                local verdict = row.targetVerdict or {}
+                local gain = verdict.gain
+                if gain then
+                    total.upgrades = total.upgrades + 1
+                    UI:AddActivityPurposeGain(total, row, gain, verdict.purpose)
+                elseif verdict.kind == "utility" or verdict.kind == "situational" then
+                    total.situational = total.situational + 1
+                end
+            end
+            total.unconfirmed = total.upgrades == 0
+            batch.totals[dest] = total
+        else activities.byName[dest.name] = nil end
+    end
+    activities.ordered, activities.batch = kept, batch
+    return activities
+end
+
 local function finishActivities(query, player, context, checkpoint)
-    local activities = {ordered = {}, byName = {}, context = context, targets = true}
+    local activities = {ordered = {}, byName = {}, context = context, targets = true, reference = query.reference}
     for _, slot in ipairs(addon.slotOrder) do
         local bucket = query.slots[slot]
-        for _, part in ipairs(bucket and bucket.activities.ordered or {}) do
+        for _, part in ipairs(bucket and bucket.activities and bucket.activities.ordered or {}) do
             local dest = activityEntry(activities, part.name)
             for _, row in ipairs(part.rows) do
                 checkpoint()
@@ -700,39 +818,19 @@ local function finishActivities(query, player, context, checkpoint)
             dest.comparisonDetail = dest.comparisonDetail or part.comparisonDetail
         end
     end
-    local batch = {totals = {}, playerLevel = player and player.level, spec = context.spec}
-    local kept = {}
-    for _, dest in ipairs(activities.ordered) do
-        if #dest.rows > 0 or dest.comparisonDetail then
-            kept[#kept + 1] = dest
-            local total = {upgrades = 0, bestGain = 0, situational = 0, comparisonDetail = dest.comparisonDetail}
-            for _, row in ipairs(dest.rows) do
-                checkpoint()
-                local gain = row.targetVerdict.gain
-                if gain then
-                    total.upgrades = total.upgrades + 1
-                    UI:AddActivityPurposeGain(total, row, gain, row.targetVerdict.purpose)
-                elseif row.targetVerdict.kind == "utility" or row.targetVerdict.kind == "situational" then
-                    total.situational = total.situational + 1
-                end
-            end
-            total.unconfirmed = total.upgrades == 0
-            batch.totals[dest] = total
-        else activities.byName[dest.name] = nil end
-    end
-    activities.ordered, activities.batch = kept, batch
-    activities.reference = query.reference
-    return activities
+    return summarizeActivities(activities, player and player.level, context.spec, checkpoint)
 end
 
 local function targetSort(ui, rows, state, checkpoint, target)
     local sort, direction = state.sort, state.sortDirection
     return rating:SortInWork(rows, function(a, b)
-        if a.guide_route_level ~= b.guide_route_level then return a.guide_route_level < b.guide_route_level end
+        local levelA, levelB = a.guide_route_level or math.huge, b.guide_route_level or math.huge
+        if levelA ~= levelB then return levelA < levelB end
         if sort == "best_upgrade" then
-            local left, right = a.targetVerdict.gain, b.targetVerdict.gain
+            local leftAdvice, rightAdvice = a.targetVerdict or {}, b.targetVerdict or {}
+            local left, right = leftAdvice.gain, rightAdvice.gain
             if (left == nil) ~= (right == nil) then return left ~= nil end
-            local ap, bp = a.targetVerdict.purpose or "", b.targetVerdict.purpose or ""
+            local ap, bp = leftAdvice.purpose or "", rightAdvice.purpose or ""
             if ap ~= bp then return ap < bp end
             if left ~= right then
                 if not left or not right then return left ~= nil end
@@ -746,7 +844,8 @@ local function targetSort(ui, rows, state, checkpoint, target)
                 return left < right
             end
         end
-        local left, right = a.stat_rank.rank or math.huge, b.stat_rank.rank or math.huge
+        local left = a.stat_rank and a.stat_rank.rank or math.huge
+        local right = b.stat_rank and b.stat_rank.rank or math.huge
         if left ~= right then
             if (sort == "priority" or sort == "stat_rank") and direction == "desc" then return left > right end
             return left < right
@@ -996,6 +1095,342 @@ end
 
 -- Show routed Pre-Raid reference picks while the unchanged personal queries finish.
 -- A preview never claims a gain before the comparison has actually run.
+local function searchIdentity(text)
+    local link = text:match("(item:%d+[^|%s]*)")
+    return link and tonumber(link:match("item:(%d+)")) or tonumber(text:match("^(%d+)$")), link
+end
+
+local function catalogRows(context, search, checkpoint)
+    local catalog = context.catalog
+    local id, link = searchIdentity(search)
+    local lower = search:lower()
+    local rows = {}
+    local function add(key, exactLink)
+        local item = catalog.items[key]
+        if item and item.name and item.slot then
+            local metadata = addon:GetItemData(item.id)
+            local row = {class = context.class, spec = context.spec, item_id = item.id, slot = item.slot,
+                name = item.name, item_link = exactLink or item.variant_link or ("item:" .. item.id),
+                stat_identity = item.key, variant_id = item.variant_id, catalogOnly = true,
+                required_level = item.level, leveling = context.leveling or nil,
+                binding = metadata and metadata.binding, boe = metadata and metadata.boe,
+                quality = metadata and metadata.quality}
+            local scope = {race = context.race, faction = context.faction, class = context.class,
+                level = math.max(context.level, item.level or 0), _leveling = context.leveling}
+            row.acquisition_display = addon:GetRowAcquisitionDisplay(row, scope, context.phase, true)
+            row.matched_access_option = row.acquisition_display.option
+            rows[#rows + 1] = row
+        end
+    end
+    if id then
+        local key = link and rating:NormalizeLink(id, link) or tostring(id)
+        if key then add(key, link) end
+        return rows
+    end
+    local fields, nameIndex, rolls = catalog.data.item_fields, nil, {}
+    for index, field in ipairs(fields) do if field == "name" then nameIndex = index; break end end
+    for suffix, template in pairs(catalog.data.roll_templates or {}) do
+        local ending = " " .. template[1]:lower()
+        if #lower > #ending and lower:sub(-#ending) == ending then
+            rolls[#rolls + 1] = {suffix = suffix, name = lower:sub(1, -#ending - 1)}
+        end
+    end
+    if nameIndex then
+        for key, item in pairs(catalog.data.items) do
+            checkpoint()
+            local name = item[nameIndex]:lower()
+            if name:find(lower, 1, true) then add(key) end
+            for _, roll in ipairs(rolls) do
+                if name:find(roll.name, 1, true) then add(key .. ":0:0:0:1:" .. roll.suffix) end
+            end
+        end
+    end
+    return rating:SortInWork(rows, function(a, b)
+        if a.name ~= b.name then return a.name < b.name end
+        return a.stat_identity < b.stat_identity
+    end, checkpoint)
+end
+
+local function authoredVariants(row, context, filters)
+    local variants = {row}
+    for _, claim in ipairs(row.published_claims or {}) do
+        if claim ~= row.published_pick then
+            local alternate = {}
+            for key, value in pairs(row) do alternate[key] = value end
+            alternate.published_pick, alternate.item_link = claim, claim.link
+            alternate.rank, alternate.rank_group, alternate.rank_label = claim.order, claim.rank_group, claim.grade
+            alternate.faction, alternate.guide_bis = claim.faction, claim.rank_group == "bis"
+            alternate.source_note = claim.family
+            alternate.source_url = BigBiSListData.published_gear.sources[claim.source].url
+            local display = addon:GetRowAcquisitionDisplay(alternate, filters, context.phase, false, claim)
+            if not display.option then display.source_label = "Unverified acquisition" end
+            alternate.acquisition_display, alternate.matched_access_option = display, display.option
+            variants[#variants + 1] = alternate
+        end
+    end
+    return variants
+end
+
+function UI:GetBrowseSearchRows(target, context, search)
+    local previous = target.search
+    if previous and previous.text == search then return previous.rows, previous.exact end
+    if previous and previous.job then previous.job:Cancel("search changed") end
+    target.search = nil
+    if search == "" then return end
+    local request = {text = search, items = {}, waitingFor = {}}
+    target.search = request
+    local function current()
+        return self:IsWorkspaceTargetActive(target) and self:IsWindowRequested() and target.search == request
+            and (self.currentFilterPayload and self.currentFilterPayload.search) == search
+    end
+    local function build(checkpoint)
+        local key = self:PreparedViewKey("bis-list-search", target.selection, target.phase, target.level, target.filters,
+            target.owned, search, target)
+        local restored = rating:GetSavedPreparedPage(target.owned, key, checkpoint)
+        if restored and type(restored.rows) == "table" and type(restored.exact) == "table" then
+            for _, rows in ipairs({restored.rows, restored.exact}) do
+                for _, row in ipairs(rows) do checkpoint(); request.items[row.item_id] = true end
+            end
+            return restored
+        end
+        local inputs = rating:GetSavedInputs()
+        local rows = catalogRows(context, search, checkpoint)
+        for _, row in ipairs(rows) do checkpoint(); request.items[row.item_id] = true end
+        local exact = {}
+        if context.leveling then
+            local packed = rating:GetPackedGuide(context)
+            local id, link = searchIdentity(search)
+            local text = link or id and ("item:" .. id) or search
+            local player = addon:GetTooltipPlayerContext()
+            local scope = {race = context.race, faction = context.faction, _guideMarket = addon:GetGuideMarket(context.faction),
+                _questAvailable = player and player.class == context.class and questAvailable or nil}
+            local seen = {}
+            local function add(slot, ordinal, key, query, worn)
+                if not key or seen[key] then return end
+                seen[key] = true
+                local row = exactLookup(context, slot, ordinal, key, query, scope, player, target.owned, worn)
+                if row then
+                    exact[#exact + 1] = row
+                    request.items[row.item_id] = true
+                    for itemId in pairs(row.targetVerdict and row.targetVerdict.pending or {}) do request.waitingFor[itemId] = true end
+                end
+            end
+            for _, slot in ipairs(addon.slotOrder) do
+                checkpoint()
+                local data = packed and packed[slot]
+                if data then
+                    local ordinal, key, worn = rating:FindGuideItem(context, data.indices, text, target.owned, slot)
+                    local item = key and context.catalog.items[key]
+                    if ordinal or item and (item.slot == slot or item.slot == "One Hand" and slot == "Main Hand") then
+                        add(slot, ordinal, key, text, worn)
+                    end
+                end
+            end
+            if not id and #rows <= 32 then
+                for _, candidate in ipairs(rows) do
+                    checkpoint()
+                    local slot = candidate.slot == "One Hand" and "Main Hand" or candidate.slot
+                    local data = packed and packed[slot]
+                    local ordinal = data and data.indices.lookup[candidate.stat_identity]
+                    if data and candidate.required_level and candidate.required_level > context.level then
+                        add(slot, ordinal, candidate.stat_identity, candidate.name)
+                    end
+                end
+            end
+            if not id and #rows == 0 and #search >= 3 then
+                scope.search, scope._guideTarget = search, true
+                for _, slot in ipairs(addon.slotOrder) do
+                    checkpoint()
+                    local data = packed and packed[slot]
+                    if data then
+                        visitTargets(context, data, scope, search, player, target.owned, checkpoint, function(row)
+                            local key = row.stat_identity
+                            if not seen[key] and visible(row.targetVerdict, search) then
+                                exact[#exact + 1], seen[key] = row, true
+                                request.items[row.item_id] = true
+                            end
+                            for id in pairs(row.targetVerdict.pending or {}) do request.waitingFor[id] = true end
+                        end)
+                    end
+                end
+            end
+        end
+        self:QueueStatLoads(request.waitingFor)
+        local result = {rows = rows, exact = exact}
+        if key and not next(request.waitingFor) and self:CanPublishOwned(target.owned) then
+            rating:QueuePreparedPage(target.owned, key, result, inputs, current)
+        end
+        return result
+    end
+    request.job = rating:TagWork(rating:QueueWork(1, build, current, function(result)
+        request.rows, request.exact = result.rows, result.exact
+        self:ScheduleBrowseDisplay("catalog search ready")
+    end, false, function(job)
+        request.job = nil
+        if job.cancelled and target.search == request then target.search = nil end
+        if job.state == "failed" then self:ReportGearWorkFailure(job.error) end
+    end), "equipment catalog search", "search changed", target.mode)
+end
+
+local function includeCatalogResults(rows, catalog, exact)
+    local seen = {}
+    for _, row in ipairs(rows) do seen[row.stat_identity or row.variant_id or tostring(row.item_id)] = true end
+    for _, source in ipairs({exact or {}, catalog or {}}) do
+        for _, row in ipairs(source) do
+            if not seen[row.stat_identity] then
+                rows[#rows + 1], seen[row.stat_identity] = row, true
+            end
+        end
+    end
+    return rows
+end
+
+function UI:RenderPreparedEndgame(target, context, prepare)
+    local request = target.request
+    if not request or request.state == "cancelled" then
+        if self.drawingBrowseDisplay then return true end
+        request = {workspaceTarget = target, owner = "BiS List rows",
+            updateProgress = self:NewUpdateProgress("steps", 2)}
+        target.request = request
+        local filters, selection, owned = target.filters, target.selection, target.owned
+        local function current() return self:CanPrepareWorkspaceTarget(target) and target.request == request end
+        local function build(checkpoint)
+            local key = self:PreparedViewKey("bis-list-rows", selection, target.phase, target.level, filters, owned, nil, target)
+            local restored, savedInputs = rating:GetSavedPreparedPage(owned, key, checkpoint)
+            if restored and type(restored.rows) == "table" and type(restored.actions) == "table" and self:CanPublishOwned(owned) then
+                for _, action in ipairs(restored.actions) do
+                    checkpoint()
+                    local row = action.data
+                    if not row.acquisition_display then
+                        row.item = addon:GetItemData(row.item_id)
+                        local display = addon:GetRowAcquisitionDisplay(row, filters, target.phase, row.future_phase ~= nil, true)
+                        row.acquisition_display, row.matched_access_option = display, display.option
+                    end
+                end
+                request.savedInputs = savedInputs
+                request.validatedRestore = true
+                request.updateProgress.completed = 2
+                return restored
+            end
+            local rows, visited, gains, pending = {}, {}, {}, {}
+            local player = addon:GetTooltipPlayerContext()
+            request.savedInputs = rating:GetSavedInputs()
+            local scoped = {}
+            for field, value in pairs(filters) do scoped[field] = value end
+            for _, slot in ipairs(addon.slotOrder) do
+                checkpoint()
+                scoped.slots = {[slot] = true}
+                for _, group in ipairs(addon:GetPhaseRows(selection.class, selection.spec, selection.phase, scoped)) do
+                    for _, row in ipairs(group.items) do
+                        checkpoint()
+                        if player and player.class == context.class and row.stat_rank and row.stat_rank.item
+                            and row.stat_rank.item.stats then
+                            local verdict = rating:GetGuideTargetVerdict(row, context, player, owned)
+                            row.preparedLoss = rating:PreparedOwnedLoss(row, verdict)
+                            gains[row.stat_identity] = verdict.gain
+                            for id in pairs(verdict.pending or {}) do pending[id] = true end
+                        end
+                        for _, variant in ipairs(authoredVariants(row, context, scoped)) do rows[#rows + 1] = variant end
+                    end
+                end
+                visited[slot] = true
+                request.partial = {rows = rows, count = #rows, visited = visited, gains = gains}
+                if self:IsWorkspaceTargetActive(target) and self:IsWindowRequested() then
+                    self:ScheduleRefresh(nil, "endgame preview")
+                    coroutine.yield()
+                end
+            end
+            request.updateProgress.completed = 1
+            local actions = {}
+            if player and player.class == context.class and player.level == context.level then
+                scoped.slots, scoped.shortlist = nil, nil
+                scoped.includeEarlier, scoped.upgradeMode = true, "candidates"
+                local candidates = addon:GetPlannerRows(selection.class, selection.spec, selection.phase, scoped)
+                for id in pairs(candidates.statsPending or {}) do pending[id] = true end
+                actions = self:GetNextUpgradeActions(candidates, target)
+            end
+            request.waitingFor = pending
+            self:QueueStatLoads(pending)
+            local result = {rows = rows, actions = actions, gains = gains, workspaceKey = target.key}
+            request.updateProgress.completed = 2
+            if key and not next(pending) then
+                local savedActions = {}
+                local omitted = {item = true, acquisition_display = true, matched_access_option = true, access_options = true}
+                for index, action in ipairs(actions) do
+                    checkpoint()
+                    local saved = {data = {}}
+                    for field, value in pairs(action) do if field ~= "data" then saved[field] = value end end
+                    for field, value in pairs(action.data) do if not omitted[field] then saved.data[field] = value end end
+                    savedActions[index] = saved
+                end
+                rating:QueuePreparedPage(owned, key, {rows = rows, actions = savedActions, gains = gains, workspaceKey = target.key},
+                    request.savedInputs,
+                    function() return target.current() and target.request == request end)
+            end
+            return result
+        end
+        rating:StartPreparation(request, context.key .. "/bis-list", build, current, function(result)
+            request.data = result
+            request.partial = nil
+        end, prepare and 2 or 1)
+    end
+    if prepare then return true end
+    self:PromoteWorkspaceRequest(request)
+    self:TrackViewUpdate(request, self.currentFilterPayload)
+    local data = request.data or request.partial
+    if not data then return true end
+    local filters = self.currentFilterPayload or target.filters
+    local search = filters.search or ""
+    local catalog = self:GetBrowseSearchRows(target, context, search)
+    local displayRevision = self.browseDisplayRevision or 0
+    if request.drawnData == data and request.drawnRevision == displayRevision
+        and request.drawnCatalog == catalog and not self.pendingNavigation and self.renderModel then return true end
+    request.drawnData, request.drawnRevision, request.drawnCatalog = data, displayRevision, catalog
+    local state = self:GetViewState(target.tab)
+    local actionsAvailable = data.actions and #data.actions > 0 or false
+    local presentation = {selection = target.selection, filters = filters, state = state, density = self:GetDensityMetrics(),
+        opportunities = {gains = data.gains}, displayOnly = true, owned = target.owned, level = target.level, phase = target.phase}
+    local model
+    if state.availableNow and data.actions and #data.actions > 0 and search == "" then
+        local rows, visible = {}, {}
+        for index, action in ipairs(data.actions) do rows[index] = action.data end
+        for _, row in ipairs(projectRows(rows, filters, target.phase)) do
+            visible[row.stat_identity or row.variant_id or tostring(row.item_id)] = row
+        end
+        local actions = {}
+        for _, action in ipairs(data.actions) do
+            local row = visible[action.data.stat_identity or action.key]
+            if row then
+                local filtered = {}
+                for key, value in pairs(action) do filtered[key] = value end
+                filtered.data = row
+                local route = row.acquisition_display and row.acquisition_display.option
+                if action.priority > 1 and row ~= action.data and route then filtered.source = self:GetAccessOptionDisplayText(route) end
+                actions[#actions + 1] = filtered
+            end
+        end
+        if #actions > 0 then
+            presentation.upgradesView = "actions"
+            model = self:BuildPlannerModel(rows, actions, presentation)
+        else
+            model = self:NewListRenderModel()
+            model.emptyMessage = "No available upgrades match your filters."
+        end
+    else
+        local rows = projectRows(data.rows, filters, target.phase)
+        if catalog then includeCatalogResults(rows, projectRows(catalog, filters, target.phase)) end
+        model = self:BuildGroupedModel(rows, "phase", state.groupBy or "slot", "BiS List", nil, presentation, nil, data.visited)
+        if #rows == 0 then model.emptyMessage = search ~= "" and "No matching equipment." or "No recommendations match your filters." end
+    end
+    model.workspaceKey, model.packed, model.endgame, model.complete, model.preparedOwned =
+        target.key, true, true, request.data ~= nil, target.owned
+    model.actionsAvailable = actionsAvailable
+    model.cachedOnly, model.unified = self.drawingBrowseDisplay == true or request.validatedRestore == true, true
+    request.model = model
+    self:RenderListModel(model)
+    return true
+end
+
 function UI:RenderEndgamePage(mode, selection, filters, prepare)
     local target = prepare or self.currentWorkspaceTarget
     if target then selection, filters = target.selection, target.filters end
@@ -1003,6 +1438,7 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
     local context = rating:GetGuideContext(selection.class, selection.spec, selection.phase, 60,
         filters.race or addon:GetPlayerRaceName(), filters.faction or addon:GetPlayerFactionName())
     if not context then return false end
+    if target and target.unified then return self:RenderPreparedEndgame(target, context, prepare) end
     local request
     if target then
         request = target.request
@@ -1251,7 +1687,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
         if target then return self:CanPrepareWorkspaceTarget(target) end
         return self:IsPreparationRequested()
     end
-    query.owner = "Gear Guide rows"
+    query.owner = target and target.unified and "BiS List leveling rows" or "Gear Guide rows"
     query.matches = matches
     local function usesObservation(key, item)
         if query.lookupId == item.id or usesOwnedFact(query, item.id, {[key] = true}) then return true end
@@ -1297,14 +1733,18 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
             current = function() return current() and revision == query.factRevision end,
             usesObservation = usesObservation,
         })
+        local activities = saved and saved.activities
+        if saved and activity and not saved.exact and not activities and type(saved.slots) == "table" then
+            activities = finishActivities({slots = saved.slots, reference = query.reference}, player, context, checkpoint)
+        end
         query.restoring, query.cacheChecked = nil, true
         if not saved or type(saved.slots) ~= "table" or type(saved.completedCount) ~= "number"
-            or activity and not saved.exact and type(saved.activities) ~= "table"
-            or next(query.dirtySlots) or not current() or not self:CanPublishOwned(owned) then return end
+            or activity and not saved.exact and type(activities) ~= "table"
+            or next(query.dirtySlots) or revision ~= query.factRevision or not current() or not self:CanPublishOwned(owned) then return end
         query.restoredInputs, query.lookupDone = inputs, true
         query.slots, query.completedSlots, query.validatedRestore = saved.slots, saved.slots, true
         query.lookupReason, query.comparisonDetail, query.exact = saved.lookupReason, saved.comparisonDetail, saved.exact
-        query.activities, query.completedCount, query.reach = saved.activities, saved.completedCount, saved.reach
+        query.activities, query.completedCount, query.reach = activities, saved.completedCount, saved.reach
         query.catalogRevision = context.catalog.observedVersion
         for slot, bucket in pairs(query.slots) do
             if not bucket.guideFreshness then
@@ -1409,7 +1849,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
         end
         self:QueueStatLoads(bucket.pending)
         for _, dest in ipairs(bucket.activities and bucket.activities.ordered or {}) do selectTargets(dest, true, context, checkpoint) end
-        if not activity and not query.reference and not query.search and not bucket.rows[1] then
+        if (not activity or target and target.unified) and not query.reference and not query.search and not bucket.rows[1] then
             local level = math.max(context.level, player.level)
             local personal = rating:GetContext(context.class, context.spec, level == 60 and "PR" or "LEVELING", level, owned)
             bucket.best = rating:GetGuideOwnedNames(personal, slot, level == player.level)
@@ -1449,24 +1889,24 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
         local activities = activity and not query.exact and finishActivities(query, player, context, checkpoint)
         if not valid() then return false end
         query.activities, query.waitingFor, query.comparisonDetail = activities, waiting, detail
+        local reachInputs
+        if not query.search and not query.reference and player.level == context.level then
+            self:RequestPackedReach(context, filters, target and query or nil)
+            local reach = target and query.reachRequest or self.packedReach
+            local work, priority = rating.work, rating.work.priority
+            work.priority = 4
+            while reach and reach.job and not reach.job.cancelled do
+                checkpoint()
+                coroutine.yield()
+            end
+            work.priority = priority
+            if reach and reach.done and reach.savedInputs then
+                reachInputs, query.reach = reach.savedInputs, reach.result
+            end
+        end
+        if not valid() then return false end
         local identity = not query.missingSavedInputs and not next(waiting) and pageKey()
         if identity then
-            local reachInputs
-            if not query.search and not query.reference and player.level == context.level then
-                self:RequestPackedReach(context, filters, target and query or nil)
-                local reach = target and query.reachRequest or self.packedReach
-                local work, priority = rating.work, rating.work.priority
-                work.priority = 4
-                while reach and reach.job and not reach.job.cancelled do
-                    checkpoint()
-                    coroutine.yield()
-                end
-                work.priority = priority
-                if reach and reach.done and reach.savedInputs then
-                    reachInputs, query.reach = reach.savedInputs, reach.result
-                end
-            end
-            if not valid() then return false end
             -- Each accepted slot owns its evidence. A repair replaces that
             -- evidence before we build the single saved-view record.
             rating:MergeSavedInputs(inputs, query.restoredInputs, checkpoint)
@@ -1480,8 +1920,22 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
             end
             if not valid() then return false end
             if self:CanPublishOwned(owned) then
+                local savedSlots = {}
+                for slot, bucket in pairs(query.slots) do
+                    checkpoint()
+                    local saved = {}
+                    for field, value in pairs(bucket) do saved[field] = value end
+                    if bucket.activities then
+                        local shelves = {}
+                        for index, part in ipairs(bucket.activities.ordered) do
+                            shelves[index] = {name = part.name, rows = part.rows, comparisonDetail = part.comparisonDetail}
+                        end
+                        saved.activities = {ordered = shelves}
+                    end
+                    savedSlots[slot] = saved
+                end
                 rating:QueuePreparedPage(owned, identity,
-                    {slots = query.slots, completedCount = query.completedCount, activities = activities, lookupReason = query.lookupReason,
+                    {slots = savedSlots, completedCount = query.completedCount, lookupReason = query.lookupReason,
                         comparisonDetail = detail, exact = query.exact, reach = query.reach}, inputs, target and preparedCurrent or valid)
             end
         end
@@ -1530,7 +1984,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
             if not query.scored[slot] then
                 local bucket = scoreAndAccept(slot, progress, checkpoint)
                 query.state = "partial"
-                if bucket and viewVisible() and not activity and not query.search and not query.reference
+                if bucket and viewVisible() and (not activity or target and target.unified) and not query.search and not query.reference
                     and (#bucket.rows > 0 or bucket.market and #bucket.market.rows > 0 or query.completedCount >= 3)
                     and current() then
                     query.first = true
@@ -1557,7 +2011,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
         query.questRevision, query.catalogRevision = self.questRevision, context.catalog.observedVersion
         query.awaitingPaint = viewVisible() and true or nil
         query.result = query.slots
-        if not filtered(filters) and not query.reference and not activity then
+        if not filtered(filters) and not query.reference and (not activity or target and target.unified) then
             self.lastGuideSelection = query
             if not any(filters.slots) then self.lastUnfilteredGuide = query end
         end
@@ -1934,6 +2388,7 @@ end
 
 function UI:QueueGuidePage(model, apply)
     model = model.sourceModel or model
+    apply = apply or model.cachedOnly
     local query = model.targetQuery
     if query and model.guideFactRevision == nil then
         model.guideFactRevision, model.guideComplete = query.factRevision, query.done
@@ -2077,7 +2532,7 @@ function UI:PaintGuideSlice()
         if prior then
             page.claimed[prior] = true
         else
-            frame = bindGuideFrame(self, host, entry, entryLayout(self, page, entry))
+            frame = bindGuideFrame(self, host, entry, entryLayout(self, page, entry), nil, page.model.cachedOnly)
             if not frame then self:CancelGuideStage(); return end
             page.prepared[#page.prepared + 1] = frame
         end
@@ -2102,7 +2557,8 @@ end
 function UI:PublishGuidePage(page)
     local query = page.model.targetQuery
     local owned = query and query.owned or page.model.preparedOwned
-    if not currentGuidePage(self, page.model) or owned and not self:CanPublishOwned(owned) then
+    local unchanged = page.model.cachedOnly and owned == self.currentOwned and not self.ownershipCheck
+    if not currentGuidePage(self, page.model) or owned and not unchanged and not self:CanPublishOwned(owned) then
         self:CancelGuideStage()
         self:UpdateStatusBar()
         return
@@ -2118,6 +2574,7 @@ function UI:PublishGuidePage(page)
     self.guideStage = nil
     local pointed, oldEntry = hoveredGuideEntry(self)
     local model, old = page.model, self.activeRenderFrames or {}
+    if model.actionsAvailable ~= nil then self:SetUpgradeActionsAvailable(model.actionsAvailable) end
     self:RenderListModel(model)
     self.renderActiveMembership, page.byTop = {}, {}
     for index, frame in ipairs(page.frames) do
@@ -2130,7 +2587,8 @@ function UI:PublishGuidePage(page)
             and pointed.__bigBisListRenderKind == frame.__bigBisListRenderKind then
             frame:Hide()
             self:PoolRenderFrame(frame.__bigBisListRenderKind, frame)
-            frame = self:CreateDataRow(self.contentListLayer, -entry.top, entry.data, entry.mode, pointed, entry.rowHeight, true, page.layout)
+            frame = self:CreateDataRow(self.contentListLayer, -entry.top, entry.data, entry.mode, pointed,
+                entry.rowHeight, true, page.layout, nil, model.cachedOnly)
             page.frames[index] = frame
         elseif frame:GetParent() ~= self.contentListLayer then frame:SetParent(self.contentListLayer) end
         trackGuideFrame(self, page, frame, entry)
@@ -2154,21 +2612,144 @@ function UI:PublishGuidePage(page)
         self.viewportStarted, self.firstRowsStarted = nil, nil
     end
     self:CountPerformance("realizedEntries", #self.activeRenderFrames)
-    self:UpdateGuideViewport()
-    if model.endgame and not model.complete then
+    self:UpdateGuideViewport(model.cachedOnly)
+    if model.endgame and not model.complete and not model.unified then
         self:ScheduleRefresh(nil, "endgame preview")
     end
 end
 
+local function projectGuideBuckets(ui, query, filters, target, catalog, exact)
+    local initial = query.previewSlots or (query.done and query.slots or query.completedSlots) or {}
+    local projected, seen, lookup = {}, {}, {}
+    for _, row in ipairs(exact or {}) do lookup[row.stat_identity] = row end
+    local state = ui:GetViewState(target.tab)
+    for _, slot in ipairs(addon.slotOrder) do
+        local bucket = initial[slot]
+        if bucket then
+            local projectedBucket = newBucket()
+            projectedBucket.pending, projectedBucket.guideFreshness = bucket.pending, bucket.guideFreshness
+            projectedBucket.exclusions = bucket.exclusions
+            projected[slot] = projectedBucket
+            local added = {}
+            local function add(row, destination)
+                local identity = row.stat_identity
+                if added[identity] then return end
+                local searched = lookup[identity]
+                if searched then
+                    local matched = {}
+                    for key, value in pairs(searched) do matched[key] = value end
+                    matched.acquisition_display = row.acquisition_display
+                    matched.matched_access_option = row.matched_access_option
+                    row = matched
+                end
+                append(destination, row)
+                added[identity], seen[identity] = true, true
+            end
+            for _, row in ipairs(projectRows(bucket.rows, filters, target.phase)) do
+                add(row, projectedBucket)
+            end
+            if bucket.market then
+                local market = newBucket()
+                for _, row in ipairs(projectRows(bucket.market.rows, filters, target.phase)) do
+                    add(row, market)
+                end
+                projectedBucket.market = market
+            end
+            if focusedRoute(filters) or any(filters.sourceTypes) or filters.sourceType and filters.sourceType ~= "all" then
+                for _, activity in ipairs(bucket.activities and bucket.activities.ordered or {}) do
+                    for _, row in ipairs(projectRows(activity.rows, filters, target.phase)) do
+                        add(row, projectedBucket)
+                    end
+                end
+            end
+            if (filters.search or "") == "" then
+                projectedBucket.best, projectedBucket.comparisonDetail = bucket.best, bucket.comparisonDetail
+            end
+            if not slotSelected(filters, slot) and #projectedBucket.rows == 0
+                and not (projectedBucket.market and #projectedBucket.market.rows > 0) then projected[slot] = nil end
+        end
+    end
+    if catalog or exact then
+        for _, row in ipairs(projectRows(includeCatalogResults({}, catalog, exact), filters, target.phase)) do
+            if not seen[row.stat_identity] then
+                local slot = row.slot == "One Hand" and "Main Hand" or row.slot
+                projected[slot] = projected[slot] or newBucket()
+                append(projected[slot], row)
+                seen[row.stat_identity] = true
+            end
+        end
+    end
+    local function sortBucket(bucket)
+        if state.sort == "stat_rank" and state.sortDirection ~= "desc" then return end
+        bucket.rows = targetSort(ui, bucket.rows, state, nil, target)
+        for index, row in ipairs(bucket.rows) do bucket.positions[row.stat_identity] = index end
+    end
+    for _, bucket in pairs(projected) do
+        sortBucket(bucket)
+        if bucket.market then sortBucket(bucket.market) end
+    end
+    return setmetatable({slots = projected, completedSlots = projected, previewSlots = query.previewSlots and projected or false,
+        displayProjection = true, search = filters.search ~= "" and filters.search or false,
+        lookupReason = exact and #exact == 1 and exact[1].lookupReason or query.lookupReason}, {__index = query})
+end
+
+local function projectActivities(source, context, filters, phase)
+    local activities = {ordered = {}, byName = {}, context = context, targets = true,
+        reference = source.reference, pending = source.pending}
+    for _, prior in ipairs(source.ordered) do
+        local rows = projectRows(prior.rows, filters, phase)
+        if #rows > 0 or prior.comparisonDetail and not (filtered(filters) or any(filters.slots)) then
+            local dest = activityEntry(activities, prior.name)
+            dest.comparisonDetail = prior.comparisonDetail
+            for _, row in ipairs(rows) do
+                append(dest, row)
+                activityLoot(dest, rewardKey(row, context))
+            end
+        end
+    end
+    return summarizeActivities(activities, source.batch and source.batch.playerLevel, context.spec)
+end
+
+local function projectReach(source, filters)
+    if not source then return end
+    local groups = {}
+    local hasActions
+    for index, prior in ipairs(source) do
+        local actions, rows = {}, {}
+        groups[index] = actions
+        for _, action in ipairs(prior) do rows[#rows + 1] = action.row end
+        local visible = {}
+        for _, row in ipairs(projectRows(rows, filters, "LEVELING")) do
+            visible[row.copyIdentity or gearIdentity(row)] = true
+        end
+        for _, action in ipairs(prior) do
+            if visible[action.row.copyIdentity or gearIdentity(action.row)] then
+                actions[#actions + 1] = action
+                hasActions = true
+            end
+        end
+    end
+    return hasActions and groups or nil
+end
+
 function UI:RenderPackedGuide(context, filters, title, prepare, target)
     local activity = target and target.activity or not target and self:IsLevelingActivityView() == true
+    local unified = target and target.unified
+    if unified and self.drawingBrowseDisplay and (not target.request or target.request.state == "cancelled") then return end
     local query = self:RequestPackedGuideRows(context, filters, activity, prepare, target)
     if prepare then return end
+    if unified then activity = self:IsLevelingActivityView() end
     self:TrackViewUpdate(query, self.currentFilterPayload)
     if query.previewThread then return end
+    local catalog, exact
+    if unified then
+        filters = self.currentFilterPayload or filters
+        catalog, exact = self:GetBrowseSearchRows(target, context, filters.search or "")
+        if filters.search and filters.search ~= "" then activity = false end
+    end
     local reach = query.reach
-    if query.done and query.cacheChecked and not query.validatedRestore and not query.search and not reach then
-        reach = self:RequestPackedReach(context, filters, target and query or nil)
+    if not self.drawingBrowseDisplay and query.done and query.cacheChecked and not query.validatedRestore and not query.search and not reach then
+        reach = self:RequestPackedReach(context, target and target.filters or filters, target and query or nil)
     end
     if not query.done and not query.previewSlots and not query.first
         and not (self:IsWindowRequested() and (query.completedCount or 0) > 0 and not activity and not query.search) then return end
@@ -2181,16 +2762,38 @@ function UI:RenderPackedGuide(context, filters, title, prepare, target)
     end
     local density = self:GetDensityMetrics()
     local last = self.lastGuideRender
+    local displayRevision = self.browseDisplayRevision or 0
     local completedGroups, factRevision, complete = query.completedCount or 0, query.factRevision, query.done
     if last and last.query == query and last.done == query.done and last.completedGroups == completedGroups
         and last.contentRevision == query.contentRevision and last.factRevision == query.factRevision
-        and last.reach == reach and last.density == density then return end
+        and last.reach == reach and last.density == density
+        and (not unified or last.displayRevision == displayRevision) then return end
     self.lastGuideRender = {query = query, done = query.done, completedGroups = completedGroups, reach = reach, density = density,
-        contentRevision = query.contentRevision, factRevision = query.factRevision}
+        contentRevision = query.contentRevision, factRevision = query.factRevision, displayRevision = displayRevision}
+    if unified then
+        local available = reach and (#(reach[1] or {}) + #(reach[2] or {}) + #(reach[3] or {}) > 0)
+        self:SetUpgradeActionsAvailable(available == true)
+        if not filters.search or filters.search == "" then
+            reach = projectReach(reach, filters)
+            if available and self:GetViewState(target.tab).availableNow then
+                local model = self:NewListRenderModel()
+                model.packed, model.guideContext, model.guideFilters = true, context, filters
+                model.targetQuery, model.guideComplete = query, query.done
+                model.cachedOnly = self.drawingBrowseDisplay == true or query.validatedRestore == true
+                if reach then self:AddWithinReach(model, nil, "guide", reach)
+                else model.emptyMessage = "No available upgrades match your filters." end
+                self:RenderListModel(model)
+                return
+            end
+        else reach = nil end
+    end
     if query.exact then title = title .. " · Exact item lookup" end
     if not query.exact then title = title .. ((query.previewSlots or query.reference) and " · Guide picks for " or " · Targets for ") .. context.spec end
     if activity and not query.exact then
         local activities = query.done and query.activities or query.preview
+        if unified and activities and #activities.ordered > 0 then
+            activities = projectActivities(activities, context, filters, target.phase)
+        end
         if activities and #activities.ordered > 0 then
             self:RenderLevelingActivities({}, self:GetSelection(), context.level, filters, "No activities offer an upgrade at this level.",
                 title, true, activities, reach, query, factRevision)
@@ -2208,15 +2811,21 @@ function UI:RenderPackedGuide(context, filters, title, prepare, target)
         end
         return
     end
-    local model = self:BuildPackedGuideModel(context, filters, title, query, reach)
+    local projection = unified and projectGuideBuckets(self, query, filters, target, catalog, exact) or query
+    local model = self:BuildPackedGuideModel(context, filters, title, projection, reach)
     model.targetQuery, model.completedGroups = query, completedGroups
+    model.exactSearch = exact ~= nil and #exact > 0
     model.guideFactRevision, model.guideComplete = factRevision, complete
+    model.cachedOnly = self.drawingBrowseDisplay == true or query.validatedRestore == true
     self:RenderListModel(model)
 end
 
 function UI:GetPackedFilterAvailability(selection, phase, filters)
-    local context = self:GetNavigationContextKey()
-    local inputs = self.currentFilterPayload
+    local target = self.currentWorkspaceTarget
+    if not (target and target.unified) then target = nil end
+    local context = target and target.signature or self:GetNavigationContextKey()
+    local inputs = target or self.currentFilterPayload
+    if target then filters = target.filters end
     local cached = self.lastPackedFacetContext == context and self.lastPackedFilterAvailability
         or {sourceTypes = {}, zones = {}, costs = {}, vendors = {}, reputations = {}, costLabels = {}, vendorLabels = {}}
     local version = self.domainVersions and self.domainVersions.availability
@@ -2227,8 +2836,10 @@ function UI:GetPackedFilterAvailability(selection, phase, filters)
     request = {inputs = inputs, filters = filters, context = context, version = version, lastValid = cached, owner = "Guide filters"}
     self.facetPreparation = request
     local function current()
+        local matches = target and self:IsWorkspaceTargetActive(target)
+            or not target and self.currentFilterPayload == inputs and self:GetNavigationContextKey() == context
         return self.facetPreparation == request and self.frame and self.frame:IsShown() and self.filterDrawerOpen
-            and self.currentFilterPayload == inputs and self:GetNavigationContextKey() == context
+            and matches
             and (self.domainVersions and self.domainVersions.availability) == version
     end
     rating:StartPreparation(request, context .. "/" .. tostring(version), function(checkpoint)
@@ -2246,7 +2857,13 @@ function UI:GetPackedFilterAvailability(selection, phase, filters)
         local function visit(base, collect)
             local search = base.search and base.search ~= "" and base.search
             for _, slot in ipairs(addon.slotOrder) do
-                if slotSelected(base, slot) and slots[slot] then
+                local prepared = target and target.request and target.request.done and target.request.slots[slot]
+                if prepared then
+                    for _, row in ipairs(prepared.rows) do checkpoint(); collect(row, row.guide_route_level) end
+                    for _, row in ipairs(prepared.market and prepared.market.rows or {}) do
+                        checkpoint(); collect(row, row.guide_route_level)
+                    end
+                elseif slotSelected(base, slot) and slots[slot] then
                     visitTargets(guide, slots[slot], base, search, player, self.currentOwned, checkpoint, function(row, level)
                         if visible(row.targetVerdict) then collect(row, level) end
                     end)

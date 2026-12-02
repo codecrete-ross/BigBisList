@@ -484,6 +484,7 @@ function addon:GetWishlistRows(...)
     if broken then error("one-time Wishlist preparation failure") end
     return original(self,...)
 end
+addon:GetCharacterDB().wishlist["7719"] = true
 ui:Invalidate("query","fixture refresh")
 ui:ScheduleRefresh(nil,"fixture refresh")
 H.settle()

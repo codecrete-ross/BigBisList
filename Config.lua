@@ -43,7 +43,7 @@ if version == nil or version == "" or version == "@project-version@" then
 end
 BigBiSList.version = version
 
-local DEFAULTS_VERSION = 19
+local DEFAULTS_VERSION = BigBiSList.isForever and 20 or 19
 local DEFAULT_SELECTED_CLASS = "Druid"
 local DEFAULT_SELECTED_SPEC = "Feral dps"
 local MAX_LEVELING_LEVEL = BigBiSList.maxLevelingLevel
@@ -79,7 +79,7 @@ local MODE_DEFAULT_TABS = {
 
 local MODE_TABS = {
     endgame = {
-        Upgrades = true,
+        Upgrades = not BigBiSList.isForever,
         ["By Slot"] = true,
         Equipped = true,
         Enhance = not BigBiSList.isForever,
@@ -126,6 +126,16 @@ local function normalizeTabName(tabName)
     return TAB_NAME_ALIASES[tabName] or tabName
 end
 
+function BigBiSList:NormalizeWorkspaceTab(tabName, mode)
+    local tab = normalizeTabName(tabName)
+    if self.isForever and (tab == "Upgrades" or tab == "By Slot" or tab == "Gear Guide") then
+        local char = not mode and activeCharacterDB()
+        return MODE_DEFAULT_TABS[mode or char and char.selection and char.selection.mode]
+            or MODE_DEFAULT_TABS[DEFAULT_CONTENT_MODE]
+    end
+    return tab
+end
+
 local function normalizeContentMode(mode)
     if CONTENT_MODES[mode] then
         return mode
@@ -139,12 +149,12 @@ end
 
 local function tabIsValidForMode(tabName, mode)
     local normalizedMode = normalizeContentMode(mode)
-    local normalizedTab = normalizeTabName(tabName)
+    local normalizedTab = BigBiSList:NormalizeWorkspaceTab(tabName, normalizedMode)
     return MODE_TABS[normalizedMode][normalizedTab] == true
 end
 
 local function levelingTabFromLegacyTab(tabName)
-    local normalizedTab = normalizeTabName(tabName)
+    local normalizedTab = BigBiSList:NormalizeWorkspaceTab(tabName, "leveling")
     if tabIsValidForMode(normalizedTab, "leveling") then
         return normalizedTab
     end
@@ -245,6 +255,7 @@ BigBiSList.defaults = {
             rankGroup = "all",
             rankGroups = {},
             ownedState = "all",
+            hideWorseThanOwned = false,
             upgradeMode = "candidates",
             includeEarlier = false,
             binding = "all",
@@ -353,7 +364,7 @@ local function normalizeContentModeState(char)
     local selection = char.selection
     local legacyLevelingPhase = selection.phase == LEVELING_PHASE_KEY or char.selectedPhase == LEVELING_PHASE_KEY
     local mode = normalizeContentMode(legacyLevelingPhase and "leveling" or selection.mode)
-    local activeTab = normalizeTabName(selection.tab or char.selectedTab)
+    local activeTab = BigBiSList:NormalizeWorkspaceTab(selection.tab or char.selectedTab, mode)
 
     if BigBiSList.isForever and activeTab == "Home" then activeTab = MODE_DEFAULT_TABS[mode] end
 
@@ -361,7 +372,7 @@ local function normalizeContentModeState(char)
         selection.lastTabs = {}
     end
 
-    local endgameTab = normalizeTabName(selection.lastTabs.endgame)
+    local endgameTab = BigBiSList:NormalizeWorkspaceTab(selection.lastTabs.endgame, "endgame")
     if not tabIsValidForMode(endgameTab, "endgame") then
         endgameTab = MODE_DEFAULT_TABS.endgame
     end
@@ -409,7 +420,8 @@ end
 
 local function copyFilterValues(values)
     local result = {}
-    for key, value in pairs(values or {}) do
+    if type(values) ~= "table" then return result end
+    for key, value in pairs(values) do
         result[key] = type(value) == "table" and copyFilterValues(value) or value
     end
     return result
@@ -437,7 +449,7 @@ local function migrateWorkspaceFilters(char, previousVersion)
                 if state.filters.upgradeMode == "actual" then
                     state.filters.upgradeMode = "candidates"
                 end
-            else
+            elseif not BigBiSList.isForever or viewKey ~= "bisList" then
                 state.filters.upgradeMode = "all"
                 state.filters.longevity = "all"
             end
@@ -453,6 +465,35 @@ local function migrateWorkspaceFilters(char, previousVersion)
             end
         end
     end
+end
+
+local function migrateForeverGearViews(char, previousVersion, lastEndgame, priorStates)
+    local states = char.viewState
+    if not previousVersion or previousVersion < 20 then
+        local preferUpgrades = lastEndgame == "Upgrades"
+        local primaryKey = preferUpgrades and "upgrades" or "bisList"
+        local secondaryKey = preferUpgrades and "bisList" or "upgrades"
+        local primary = states[primaryKey]
+        local merged = copyFilterValues(priorStates[primaryKey])
+        local secondary = priorStates[secondaryKey] or {}
+        if type(merged.filters) ~= "table" then merged.filters = {} end
+        for key, value in pairs(secondary) do
+            if key ~= "filters" and merged[key] == nil then
+                merged[key] = type(value) == "table" and copyFilterValues(value) or value
+            end
+        end
+        for key, value in pairs(type(secondary.filters) == "table" and secondary.filters or {}) do
+            if merged.filters[key] == nil then
+                merged.filters[key] = type(value) == "table" and copyFilterValues(value) or value
+            end
+        end
+        applyDefaults(merged, primary)
+        if merged.sort == "rank" then merged.sort = "stat_rank" end
+        if merged.groupBy == "source" then merged.groupBy = "activity" end
+        if preferUpgrades then merged.availableNow = true end
+        states.bisList = merged
+    end
+    states.upgrades = nil
 end
 
 local function migrateLegacyDefaults(char, previousVersion)
@@ -1014,9 +1055,6 @@ local function setContentModeOnChar(char, requestedMode)
     end
 
     selection.mode = targetMode
-    if BigBiSList.isForever and currentMode == "leveling" and targetMode == "endgame" then
-        selection.lastTabs.endgame = MODE_DEFAULT_TABS.endgame
-    end
     selection.tab = selection.lastTabs[targetMode] or MODE_DEFAULT_TABS[targetMode]
 end
 
@@ -1200,6 +1238,7 @@ function BigBiSList:GetViewState(viewName)
         viewName = activeCharacterDB().selection.tab
     end
     local viewKey = normalizeViewStateKey(viewName)
+    if self.isForever and viewKey == "upgrades" then viewKey = "bisList" end
     return viewKey and activeCharacterDB().viewState[viewKey] or nil
 end
 
@@ -1235,10 +1274,13 @@ function BigBiSList:SetSelection(className, specName, phaseKey, tabName)
         end
     end
     if tabName then
-        local normalizedTab = normalizeTabName(tabName)
+        local normalizedTab = self:NormalizeWorkspaceTab(tabName, selection.mode)
         if tabIsValidForMode(normalizedTab, selection.mode) then
             selection.tab = normalizedTab
             selection.lastTabs[selection.mode] = normalizedTab
+            if self.isForever and selection.mode == "endgame" and normalizeTabName(tabName) == "Upgrades" then
+                activeCharacterDB().viewState.bisList.availableNow = true
+            end
         end
     end
 
@@ -1318,6 +1360,14 @@ function BigBiSList:EnsureDatabase()
     local charPreviousVersion = characterDB.defaultsVersion
 
     migrateSelection(characterDB)
+    local previousSelection = characterDB.selection
+    local priorStates = self.isForever and (not charPreviousVersion or charPreviousVersion < 20)
+        and copyFilterValues(characterDB.viewState) or nil
+    local lastEndgame = normalizeTabName(previousSelection.lastTabs and previousSelection.lastTabs.endgame)
+    if previousSelection.mode ~= "leveling" and previousSelection.phase ~= LEVELING_PHASE_KEY then
+        local active = normalizeTabName(previousSelection.tab)
+        if active == "Upgrades" or active == "By Slot" then lastEndgame = active end
+    end
     migrateMinimapSettings(accountDB)
     applyDefaults(accountDB.profile, self.defaults.profile)
     applyDefaults(characterDB, self.defaults.char)
@@ -1328,7 +1378,7 @@ function BigBiSList:EnsureDatabase()
     if self.isForever then
         local bis, upgrades = characterDB.viewState.bisList, characterDB.viewState.upgrades
         if bis.groupBy == "source" then bis.groupBy = "activity" end
-        if bis.groupBy ~= "activity" and bis.groupBy ~= "none" then bis.groupBy = "slot" end
+        if bis.groupBy ~= "activity" and bis.groupBy ~= "none" and bis.groupBy ~= "priority" then bis.groupBy = "slot" end
         if upgrades.groupBy == "source" then upgrades.groupBy = "activity" end
         if upgrades.groupBy ~= "activity" and upgrades.groupBy ~= "none"
             and upgrades.groupBy ~= "slot" and upgrades.groupBy ~= "priority" then upgrades.groupBy = nil end
@@ -1347,6 +1397,7 @@ function BigBiSList:EnsureDatabase()
     migrateSplitDropSourceFilter(characterDB, charPreviousVersion)
     migrateFacetedFilters(characterDB, charPreviousVersion)
     migrateWorkspaceFilters(characterDB, charPreviousVersion)
+    if self.isForever then migrateForeverGearViews(characterDB, charPreviousVersion, lastEndgame, priorStates) end
     migrateLevelingLevel(characterDB)
     if self.isForever and self.supportsLeveling and not characterDB.foreverLevelingMigrated then
         local ok, level = pcall(UnitLevel or function() return nil end, "player")

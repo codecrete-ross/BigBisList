@@ -108,8 +108,11 @@ class ForeverPipelineTests(unittest.TestCase):
             {"type": "quest", "side": "Horde", "eligibility": {"min_level": 30, "classes": ["Shaman"]}},
         ]}]}
         lists = {"lists": [{"class": "Warrior", "spec": "Protection", "slot": "Ring", "items": [{"item_id": 71}]}]}
+        stats = {"item_stats": [{"id": 71, "slot": "Ring", "stats": {"stamina": 5}, "sources": items["items"][0]["sources"]}]}
         with patch.object(forever, "scoring_profiles", return_value={"profiles": [profile]}), patch.object(
-            forever, "dataset_json", side_effect=lambda flavor, name: {"items": items, "bis_lists": lists}[name]
+            forever, "dataset_json", side_effect=lambda flavor, name: {
+                "items": items, "bis_lists": lists, "item_stats": stats,
+            }[name]
         ):
             report = forever.coverage()
         self.assertFalse(report["ok"])
@@ -143,7 +146,7 @@ class ForeverPipelineTests(unittest.TestCase):
                 self.assertEqual(forever.score(item, {stat: 5, "agility": 1}), 102)
 
     def test_one_handed_training_does_not_allow_two_handed_weapons(self):
-        profile={"class":"Mage","weapon_types":["Dagger","Sword","Staff","Wand"],
+        profile={"class":"Mage","spec":"Frost","weapon_types":["Dagger","Sword","Staff","Wand"],
                  "two_hand_weapon_types":["Staff"],"armor_types":["Cloth"]}
         claymore={"slot":"Two Hand","weapon_subtype":"Sword"}
         staff={"slot":"Two Hand","weapon_subtype":"Staff"}
@@ -530,7 +533,8 @@ assert(not char.wishlist[123] and #addon:GetPhaseOrder() == 1 and addon:GetPhase
 assert(addon:SetContentMode("leveling"))
 assert(addon:GetContentMode() == "leveling")
 addon:SetContentMode("endgame")
-assert(table.concat(ui:GetActiveTabNames(), "/") == "Upgrades/By Slot/Equipped/Wishlist")
+assert(table.concat(ui:GetActiveTabNames(), "/") == "By Slot/Equipped/Wishlist")
+assert(ui:GetWorkspaceLabel() == "BiS List")
 assert(addon:GetCurrentPhaseKey() == "PR")
 local talentPoints = { {traitNodeGroupID = 11670, currencyInfos = {{spent = 16}}} }
 C_ClassTalents = {GetActiveConfigID = function() return 7 end}

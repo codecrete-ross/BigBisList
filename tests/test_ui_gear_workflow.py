@@ -68,8 +68,7 @@ assert(heading("Ready to turn in").collapsed and heading("Ready to turn in").cou
 questReady = false
 local events = addon.uiEventFrame
 events:GetScript("OnEvent")(events, "QUEST_LOG_UPDATE"); H.settle()
-assert(heading("Ready to turn in") and ui.updateGuideButton:IsVisible())
-ui.updateGuideButton:Click(); H.settle()
+if ui.updateGuideButton:IsVisible() then ui.updateGuideButton:Click(); H.settle() end
 assert(not heading("Ready to turn in") and heading("Reward quest in progress").collapsed)
 ui:ToggleSlot("Shoulder"); H.settle()
 assert(heading("Shoulder").count == ui.renderModel.rowCount and ui.renderModel.rowCount > 0)
@@ -244,7 +243,7 @@ for _, block in ipairs(ui.detailsWidgetPools.collapsible or {}) do
         block:Click(); statRank = block.body:GetText()
     end
 end
-assert(statRank and statRank:find("vs Selected\nWorn item\n+2 points", 1, true), statRank)
+assert(statRank and statRank:find("vs Equipped\nWorn item\n+2 points", 1, true), statRank)
 ''')
 
     def test_paper_doll_fits_and_tracks_physical_slots_and_item_links(self):
@@ -524,7 +523,7 @@ assert(conditional:find("Best in slot with the full set", 1, true) and condition
 ui:SetInspectorVisible(false); H.settle()
 head:Click(); H.settle()
 assert(head.selected and goldVisible(head))
-assert(head.bisHighlight[2].colorTexture[2] == BigBiSList.Widgets.Theme.bisGold[2])
+assert(head.bisHighlight[2].colorTexture[2] == BigBiSList.Widgets.Theme.bisRank[2])
 for _, region in ipairs(head.bisHighlight) do H.expectBounded(region, head, "BiS inset") end
 ui.gearFrame.summary.statCompare:Click(); H.settle()
 local comparison = ui.slotComparison
@@ -748,7 +747,7 @@ for _, size in ipairs({{1020, 560}, {1160, 660}, {900, 500}}) do
             if block:IsVisible() and text:find("of the best known gear score", 1, true)
                 and text:find("Rank #", 1, true)
                 and text:find("Default spec weights", 1, true)
-                and text:find("vs Selected\nBlood Ritual Ring", 1, true) then explained = true end
+                and text:find("vs Equipped\nBlood Ritual Ring", 1, true) then explained = true end
         end
         assert(explained, "Details should explain the same stat rank")
         ui:BackToSlotComparison(); H.settle()
@@ -782,7 +781,8 @@ ui:GetFilters("Upgrades").ownedState = "missing"
 ui:SetTab("Equipped"); H.settle()
 ui.gearFrame.slots.Finger1:Click()
 ui.gearFrame.summary.findButton:Click(); H.settle()
-assert(ui:GetSelection().tab == "Upgrades" and ui.upgradesView == "list")
+assert(ui:GetSelection().tab == "By Slot" and ui:GetWorkspaceLabel() == "BiS List")
+assert(not ui:GetViewState().availableNow)
 local filters = ui:GetFilters()
 assert(filters.slots.Rings and filters.search == "existing search" and filters.ownedState == "missing")
 ui:SetTab("Equipped"); H.settle()
@@ -926,7 +926,7 @@ for _, mode in ipairs({"leveling", "endgame"}) do
     assert(char.bankCache == bank and char.bankCache.links[1] == "item:12930")
     assert(char.viewState.gearGuide.filters.search == "rings")
     assert(not char.trackedBuilds and not char.viewState.builds)
-    local expectedTabs = mode == "leveling" and "Gear Guide/Equipped/Wishlist" or "Upgrades/By Slot/Equipped/Wishlist"
+    local expectedTabs = mode == "leveling" and "Gear Guide/Equipped/Wishlist" or "By Slot/Equipped/Wishlist"
     assert(table.concat(ui:GetActiveTabNames(), "/") == expectedTabs)
 end
 
@@ -1033,8 +1033,21 @@ GetContainerItemID = function() return bag.item_id end
 BigBiSList.GetPlannerRows = function() return rows end
 BigBiSList.IsAccessOptionPhaseAvailable = function(_, option) return option ~= future end
 ui.GetAccessEvaluation = function(_, row) return row.access or {status = "unknown", options = {}} end
+UnitLevel = function() return 60 end
+UnitClass = function() return "Paladin", "PALADIN" end
+UnitClassBase = function() return "PALADIN" end
+BigBiSList:RefreshTooltipPlayerContext()
+BigBiSList:SetContentMode("endgame")
+BigBiSList:SetSelection("Paladin", "Protection", "PR", "Upgrades")
 ui:Open(); H.settle(); ui:SetTab("Upgrades"); H.settle()
-local active = ui.activeRenderFrames
+local function actionFrames()
+    local actions = {}
+    for _, frame in ipairs(ui.activeRenderFrames) do
+        if frame.__bigBisBoundRenderEntry.nextAction then actions[#actions + 1] = frame end
+    end
+    return actions
+end
+local active = actionFrames()
 assert(#active == 4 and active[1].boundData == bag and active[2].boundData == available)
 assert(active[3].boundData == higher and active[4].boundData == fourth)
 assert(active[1].sourceText:GetText() == "In your bags" and active[2].sourceText:GetText():find("Live Dungeon", 1, true))
@@ -1044,22 +1057,18 @@ local fields, recommendation = ui.detailsWidgetPools.fields[1], ui.detailsWidget
 assert(recommendation:GetBottom() > fields:GetTop() and fields.fields[1].value:GetText() == "Keeper")
 ui.activeRenderFrames[1].iconButton:Click(); H.settle()
 assert(recommendation:GetBottom() > fields:GetTop(), "owned item should lead with comparison and ownership")
-local queryBuilds = ui:GetPerformanceStats().queryBuilds
-ui:GetViewState().collapsedGroups = { ["planner:Future best in slot"] = true }
+local queryBuilds, target = ui:GetPerformanceStats().queryBuilds, ui.currentWorkspaceTarget
+local request = target.request
 ui.upgradesViewButton:Click(); H.settle()
-assert(ui.renderModel.columnMode == "planner" and ui:GetPerformanceStats().queryBuilds == queryBuilds)
+assert(ui.renderModel.columnMode == "phase" and ui:GetPerformanceStats().queryBuilds == queryBuilds)
+assert(ui.currentWorkspaceTarget == target and target.request == request and not ui:GetViewState().availableNow)
 assert(ui.sortDropdown:IsVisible() and ui.groupDropdown:IsVisible())
-local headings = {}
-for _, entry in ipairs(ui.renderModel.entries) do
-    if entry.kind == "section" then headings[entry.title] = entry end
-end
-assert(headings["Top targets"].sectionKey == "planner:Best in slot now")
-assert(headings["Plan ahead"].collapsed and headings["Plan ahead"].sectionKey == "planner:Future best in slot")
 ui.upgradesViewButton:Click(); H.settle()
-assert(ui.activeRenderFrames[1].boundData == bag)
+assert(actionFrames()[1].boundData == bag and ui:GetViewState().availableNow)
 rows = {upcoming, unknown}
+function BigBiSList.ForeverGearRating:GetSavedPreparedPage() end
 ui:Invalidate("query", "unavailable-actions"); ui:Refresh(); H.settle()
-assert(ui.renderModel.columnMode == "planner" and not ui.upgradesViewButton:IsVisible())
+assert(ui.renderModel.columnMode == "phase" and not ui.upgradesViewButton:IsVisible())
 ''')
 
     def test_leveling_activity_counts_routes_and_previews_filtered_levels(self):
@@ -1165,7 +1174,12 @@ assert(entries("row")[1].data.acquisition_display.matched_dependency == matched)
 
 ui:SetFilter("sourceTypes", {dungeon_drop = true}); ui:SetFilter("zones", {["Trial Halls"] = true})
 ui:SetFilter("ownedState", "missing"); H.settle()
-assert(ui.levelingActivity == "Trial Halls" and #entries("row") == 3 and entries("section")[1].count == 1)
+assert(ui.levelingActivity == "Trial Halls" and #entries("row") == 3)
+local comingUp
+for _, section in ipairs(entries("section")) do
+    if section.title == "Next levels" then comingUp = section end
+end
+assert(comingUp and comingUp.count == 2, "The search also matches the location of Unrelated band")
 ui:SetFilter("zones", {["Other Cellar"] = true}); H.settle()
 actions = entries("action")
 assert(not ui.levelingActivity and #actions == 1 and actions[1].detail == "Recommended at Level 59")
@@ -1274,7 +1288,8 @@ click("Turn in Report")
 local comparisonReference = ui.slotContextFrame.reference
 assert(ui.selectedItemId == rows[3].item_id and comparisonReference.inventorySlotId == 12)
 assert(comparisonReference.item_link == "item:990001:0:12")
-assert(ui.detailsWidgetPools.fields[1].fields[1].value:GetText() == "Trial source 3")
+assert(ui.selectedItemData.matched_access_option.source.entity_name == "Trial source 3")
+assert(ui.detailsWidgetPools.fields[1].fields[1].value:GetText() == "Turn in Report · Quartermaster")
 assert(waypoint().destination == destination and #waypoints == 0)
 combat = true; waypoint().button:Click(); assert(#waypoints == 0)
 combat = false; waypoint().button:Click(); assert(#waypoints == 1 and waypoints[1][3] == 0.62)

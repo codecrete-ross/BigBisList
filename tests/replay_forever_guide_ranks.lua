@@ -425,7 +425,8 @@ if not scoreTest then
     typeSlowly("Mark of Fordring")
     assert(findItem(15411), "Gear Guide did not match the quest reward name")
     typeSlowly("Warchief Rend Blackhand")
-    assert(ui.activePackedGuide.done and ui.activePackedGuide.search == "Warchief Rend Blackhand")
+    local target = ui.currentWorkspaceTarget
+    assert(target.request.done and target.search.text == "Warchief Rend Blackhand" and not target.search.job)
     assert(not findItem(12587), "The level-59 Gear Guide offered the level-60 boss route")
     ui:SetContentMode("endgame")
     ui:SetTab("By Slot")

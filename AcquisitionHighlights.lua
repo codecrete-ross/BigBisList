@@ -14,6 +14,7 @@ addon.AcquisitionHighlights = highlights
 highlights.visibleBudgetMs = 1.5
 function highlights:ConfigureBadgeJob(job, phase)
     job.badgePhase = phase
+    job.stepReserveMs = math.max(job.stepReserveMs or 0, .10)
 end
 
 local marks = {}
@@ -1728,6 +1729,7 @@ requestDecision = function(entry, binding, publish)
                 local mark, ready
                 if item.owned then mark, ready = rankStorage(batch, item, step, true, decision)
                 else mark, ready = rankOffers(batch, item, true) end
+                step(.17)
                 if decisionFor(item) == decision then
                     if ready then publishDecision(decision, item, mark)
                     else
@@ -2041,20 +2043,26 @@ end
 
 refreshDecisionBindings = function()
     if highlights.inputJob then return end
-    highlights.inputJob = rating:QueueWork(-4, function()
+    highlights.inputJob = rating:QueueWork(-4, function(step)
         if not inputsCurrent(badgeInputs) then prepareInputs() end
-    end, function() return true end, function()
+        local visible = {}
         for _, bindings in pairs(visibleSources) do
-            for row, state in pairs(bindings) do
-                if shown(row) then retryVisible(row, state) end
-            end
+            for row, state in pairs(bindings) do visible[row] = state end
         end
         for row, state in pairs(baganatorItems) do
-            if state.cached and state.active and not state.source and shown(row) then retryVisible(row, state) end
+            if state.cached and state.active and not state.source then visible[row] = state end
         end
-        if bindOffers then for kind in pairs(collectors) do bindOffers(kind) end end
-    end, false, function() highlights.inputJob = nil end)
-    highlights.inputJob.stepReserveMs = .10
+        for row, state in pairs(visible) do
+            step(.17)
+            if shown(row) and (nativeItems[row] == state or baganatorItems[row] == state) then retryVisible(row, state) end
+        end
+        if bindOffers then
+            for kind in pairs(collectors) do
+                step(.17)
+                bindOffers(kind)
+            end
+        end
+    end, function() return true end, nil, false, function() highlights.inputJob = nil end)
     rating:TagWork(highlights.inputJob, "badge inputs", "gear or source changed", "owned inputs")
     highlights:ConfigureBadgeJob(highlights.inputJob, "inputs")
 end
@@ -2274,6 +2282,11 @@ function highlights:WarmOwnedAdvice(owned, retained)
     if not player or not player.spec then return end
     local settings = warmSettings()
     if adviceCurrent(self.warm) and self.warm.settings == settings then return end
+    if InCombatLockdown and InCombatLockdown() then
+        self.warmAfterCombat = {owned = owned, retained = retained}
+        return
+    end
+    self.warmAfterCombat = nil
     local warm = {owned = owned, player = player, revision = addon.ForeverScoring.revision,
         modelRevision = addon.ForeverScoring.adviceModelRevision,
         talents = addon.ForeverScoring.talentSignature, defense = ui.defenseSignature,
@@ -2456,6 +2469,7 @@ function highlights:WarmOwnedAdvice(owned, retained)
     end)
     rating:TagWork(warm.job, "owned badge and tooltip advice", "verified inventory changed or login", "owned equipment, bags and bank")
     warm.job.adviceBackground = true
+    warm.job.stepReserveMs = .08
 end
 
 local function evaluateQuest(request, batch, publish, checkpoint)
@@ -3699,6 +3713,11 @@ function highlights:Initialize()
             self:ScheduleRefresh(true, true)
             return
         elseif event == "PLAYER_REGEN_ENABLED" then
+            local deferred = self.warmAfterCombat
+            self.warmAfterCombat = nil
+            if deferred and deferred.owned == ui.currentOwned then
+                self:WarmOwnedAdvice(deferred.owned, deferred.retained)
+            end
             if not storageContext or not storageContext.unavailable then return end
             self:InvalidateStorage()
         end
