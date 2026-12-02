@@ -597,7 +597,7 @@ local function tooltipStillMatches(tooltip, state)
         if not offer or offer.kind ~= state.offer.kind or offer.sourceId ~= state.offer.sourceId
             or offer.quantity ~= state.offer.quantity then return end
     end
-    if highlights and (state.bag ~= nil or state.storageOffer or state.managedBinding) then
+    if highlights and (state.bag ~= nil or state.storageOffer or state.managedBinding or state.nativeStorageRow) then
         local current, source = highlights:IsStorageTooltipCurrent(state.owner, itemId, state.link,
             info and readable(info.getterName), info and readable(info.getterArgs))
         if not current or source and state.bag ~= nil and source ~= state.bag .. ":" .. state.bagSlot then return end
@@ -959,6 +959,7 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
     local function queue(block)
         local job = rating:QueueWork(0, function(checkpoint)
             checkpoint()
+            if not tooltipStillMatches(tooltip, state) then return end
             return prepare(checkpoint, block)
         end, current, function(result)
             if not tooltipStillMatches(tooltip, state) then return end
@@ -1030,10 +1031,11 @@ function BigBiSList:ScheduleItemTooltipRefresh(itemId)
         for tooltip, request in pairs(queued) do
             local state = request.state
             local matches, info = tooltipStillMatches(tooltip, state)
-            if matches then
-                if settings.enabled ~= false then refreshForeverTooltip(self, tooltip, state, info, nil, settings, request.changedItem)
+            if tooltip.__bigBisListState == state then
+                if matches and settings.enabled ~= false then
+                    refreshForeverTooltip(self, tooltip, state, info, nil, settings, request.changedItem)
                 else
-                    stopTooltipWork(state, "tooltip advice disabled")
+                    stopTooltipWork(state, matches and "tooltip advice disabled" or "hover binding changed")
                     self.Widgets:ClearTooltipSection(tooltip)
                     tooltip.__bigBisListState = nil
                 end
@@ -1124,6 +1126,7 @@ function BigBiSList:AddTooltipInfo(tooltip, tooltipData)
     end
     state = {itemId = itemId, link = itemLink, owner = owner, generation = generation, managedBinding = managed, stats = itemLink ~= nil,
         source = source, pending = {}, expanded = tooltipExpanded(self, settings), bag = bag, bagSlot = bagSlot,
+        nativeStorageRow = owner and (type(owner.GetBagID) == "function" or type(owner.GetBankTabID) == "function"),
         nativeGUID = guid}
     state.sectionKey = table.concat({tostring(owner), tostring(itemLink), tostring(generation), tostring(source),
         tostring(managed), tostring(guid)}, "/")

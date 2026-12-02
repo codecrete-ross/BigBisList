@@ -485,7 +485,9 @@ bank.scanned, bank.links, bank.locations = true, {"item:9479"}, {"20:1"}
 H.fireEvent("BAG_UPDATE_DELAYED"); H.settle()
 assert(ui.pendingGuideModel and ui.updateGuideButton:IsVisible(), "An automatic swap displaced the pointer")
 assert(ui.guideDisplay == visible and picked:IsVisible() and picked.hovered and picked.bindToken == token)
-assert(picked.boundData.stat_identity == key and picked.boundData.targetVerdict.swap.delta == -2)
+local held = picked.boundData.targetVerdict.swap
+assert(picked.boundData.stat_identity == key and key == "9479" and held.status == "best_owned" and held.ownership == "bank")
+assert(math.abs(held.ownedAlternative.delta - 17.06219) < .001)
 picked.iconButton:Click()
 assert(ui.selectedItemData.stat_identity == key and ui:GetSourceNextStep(ui.selectedItemData))
 applyListUpdate()

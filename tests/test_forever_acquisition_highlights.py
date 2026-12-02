@@ -151,11 +151,15 @@ local function bestSwap(row, item)
     local advice = mark(row, item)
     return advice and advice.result.equipSwap
 end
-local function showTip(row, item)
+local function startTip(row, item)
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
     GameTooltip:SetHyperlink(item)
     GameTooltip:Show()
-    if H.tooltipText(GameTooltip):find("Big BiS List", 1, true) then H.settle() end
+    return H.tooltipText(GameTooltip)
+end
+local function showTip(row, item)
+    startTip(row, item)
+    H.settle()
     return H.tooltipText(GameTooltip)
 end
 '''
@@ -192,7 +196,8 @@ for _, child in ipairs(rows[1].children) do if child.background then badge = chi
 assert(badge)
 H.expectBadgeArt(badge, badge.icon, 135893, {.65, .68, .72})
 local text = showTip(rows[1], link(901002))
-assert(text:find("Damage best owned\n    vs Equipped", 1, true) and text:find("Client model unverified", 1, true), text)
+assert(text:find("Damage best owned\n    Fixture gear 901002 replaces Fixture gear 901001\n    +4 estimated points", 1, true)
+    and text:find("Client model unverified", 1, true), text)
 ''')
 
     def test_situation_refreshes_a_cached_negative_and_fits_a_managed_corner(self):
@@ -356,7 +361,7 @@ highlights:Initialize(); H.settle()
 assert(comparisons == 0 and not addon.dataIndex, "hidden bags do no cold indexing or scoring")
 
 panel:Show()
-assert(not showTip(rows[1], contents[1]):find("Big BiS List", 1, true), "a cold hover returns the native tooltip")
+assert(not startTip(rows[1], contents[1]):find("Big BiS List", 1, true), "a cold hover returns the native tooltip")
 assert(H.tick() and (highlights.queued or rating.workScheduled), "cold bag comparisons yield before publishing")
 assert(comparisons <= 2, "item lookup can finish on the first frame within the scoring budget")
 local syncIndex = addon:GetDataIndex()
@@ -405,7 +410,8 @@ addon:InitUIEvents()
 panel:Hide()
 highlights:Initialize(); H.settle()
 panel:Show()
-assert(not showTip(rows[1], contents[1]):find("Big BiS List", 1, true))
+assert(not startTip(rows[1], contents[1]):find("Big BiS List", 1, true))
+local obsolete = assert(GameTooltip.__bigBisListState)
 assert(H.tick() and highlights.queued)
 
 contents[1], contents[2] = link(901004), link(901002)
@@ -413,13 +419,13 @@ panel:UpdateItems()
 local inventory = addon.uiEventFrame
 inventory:GetScript("OnEvent")(inventory, "BAG_UPDATE_DELAYED")
 event("BAG_UPDATE_DELAYED")
-assert(not H.tooltipText(GameTooltip):find("Big BiS List", 1, true), "a tooltip for the old slot item stays unannotated")
+assert(not GameTooltip.__bigBisListState and not obsolete.job
+    and not H.tooltipText(GameTooltip):find("Big BiS List", 1, true), "a tooltip for the old slot item stays unannotated")
 assert(not mark(rows[1], 901002) and not mark(rows[2], 901002), "the older snapshot may not publish a winner")
 assert(bestSwap(rows[1], 901004).delta == 6)
 local tip = showTip(rows[1], contents[1])
 local protection = tip:match("\nProtection\n(.-)\nHoly\n")
-assert(protection and protection:find("Damage best owned", 1, true) and protection:find("vs Equipped", 1, true)
-    and not protection:find("points vs", 1, true), tip)
+assert(protection and protection:find("Damage best owned\n    Fixture gear 901004 replaces Fixture gear 901002 (bags)\n    +2 points", 1, true), tip)
 ''')
 
     def test_bags_and_personal_bank_mark_owned_upgrades_and_refresh_reused_slots(self):
@@ -471,7 +477,7 @@ H.expectBounded(badge, bankItem, "bank badge")
 H.expectBadgeArt(badge, badge.icon, 135893)
 assert(mark(second, 901005).spec.name == "Holy", "The best Holy helm is a different physical item")
 local tip = showTip(first, link(901002))
-assert(tip:find("vs Equipped\n    Fixture gear 901001\n    +4 points", 1, true), tip)
+assert(tip:find("vs Best owned\n    Fixture gear 901004 (bank)\n    -2 points", 1, true), tip)
 assert(tip:find("Includes bank gear", 1, true) and not tip:find("Equip now", 1, true), tip)
 ui.personalBankOpen = false
 event("BANKFRAME_CLOSED")
@@ -548,10 +554,15 @@ assert(best.spec.name == "Protection" and best.result.status == "best_owned" and
 assert(not mark(rows[2], 901033) and not mark(rows[3], 901034))
 local inferior = showTip(rows[2], link(901033))
 assert(inferior:find("Protection\n  Damage downgrade\n    vs Best owned\n    Fixture gear 901032 (bags)\n    -3 points", 1, true), inferior)
-assert(inferior:find("vs Equipped\n    Fixture gear 901031\n    +5 points", 1, true), inferior)
 local near = showTip(rows[3], link(901034))
 assert(near:find("Protection\n  Damage downgrade\n    vs Best owned\n    Fixture gear 901032 (bags)\n    -1 points", 1, true), near)
-assert(near:find("vs Equipped\n    Fixture gear 901031\n    +7 points", 1, true) and not near:find("Equip now", 1, true), near)
+assert(not inferior:find("vs Equipped", 1, true) and not near:find("vs Equipped", 1, true), near)
+local context = rating:GetContext("Paladin", "Protection", "LEVELING", level, ui:GetOwnedSnapshot())
+for _, expected in ipairs({{901033, 5}, {901034, 7}}) do
+    local candidate = assert(rating:GetTooltipItem(expected[1], link(expected[1])))
+    local wornSwap = rating:CompareTooltipItem(context, candidate, true, nil, false, {live = true})
+    assert(wornSwap.delta == expected[2] and wornSwap.replacements[1].name == "Fixture gear 901031")
+end
 
 panel:Hide(); highlights:ScheduleRefresh(); H.settle(); panel:Show()
 assert(mark(rows[1], 901032).result == best.result, "An unchanged native bag reopens with the same recommendation")
@@ -600,8 +611,7 @@ assert(weakerTip:find("Fixture gear 901032 (bags)\n    -5 points", 1, true), wea
 assert(weakerTip:find("Fixture gear 901033 (bags)\n    -20 points", 1, true), weakerTip)
 assert(showTip(stronger.Item, link(901035)):find("Fixture gear 901032 (bags)\n    +5 points", 1, true))
 local winnerTip = showTip(bags[1], link(901032))
-assert(winnerTip:find("Protection\n  Damage best owned\n    vs Equipped", 1, true), winnerTip)
-assert(not winnerTip:find("\n    0.0 points", 1, true), winnerTip)
+assert(winnerTip:find("Protection\n  Damage best owned\n    Fixture gear 901032 replaces Fixture gear 901031\n    +10 points", 1, true), winnerTip)
 
 ItemRefTooltip:SetOwner(UIParent)
 ItemRefTooltip:SetHyperlink(link(901034))
@@ -729,6 +739,10 @@ local function checkChampion()
     local survival=winner.result.purposes[1].result
     local evidence=assert(rating:GetSwapExplanation(survival.equipSwap))
     assert(evidence.raw.defense==5 and math.abs(evidence.points.defense-6.25)<.001, "Include the five Defense exactly once in survival")
+    assert(math.abs(survival.equipSwap.delta - 46.5) < 0.06 and survival.equipSwap.replacements[1].name == "Embossed Plate Armor of the Gorilla")
+    for _, purpose in ipairs(winner.result.purposes) do
+        if purpose.label == "Solo" then assert(math.abs(purpose.result.equipSwap.delta - 36.1) < 0.06) end
+    end
     assert(not mark(rows[2], golem))
     assert(bestSwap(rows[1], champion))
 end
@@ -736,11 +750,12 @@ checkChampion()
 assert(rating:GetExactBaseFacts(10128, champion).stats.defense == 5)
 local plain = champion:match("item:[%d:]+"):gsub(":49:1486:", ":50:1486:")
 local tip = showTip(rows[1], plain)
-assert(tip:find("Survivability best owned\n    vs Equipped\n    Embossed Plate Armor of the Gorilla\n    +46.5 points", 1, true), tip)
-assert(tip:find("Solo best owned\n    vs Equipped\n    Embossed Plate Armor of the Gorilla\n    +36.1 points", 1, true), tip)
+local replacement = "\n    Revenant Chestplate of the Champion replaces Dark Golem Breastplate (bags)\n    "
+assert(tip:find("Survivability best owned" .. replacement .. "+15.8 estimated points", 1, true), tip)
+assert(tip:find("Solo best owned" .. replacement .. "+19 estimated points", 1, true), tip)
 assert(not tip:find("Equip now", 1, true), tip)
 tip = showTip(rows[2], (golem:match("item:[%d:]+"):gsub("::1::1:", "::1:0:1:")))
-assert(tip:find("Survivability", 1, true) and tip:find("vs Equipped\n    Embossed Plate Armor of the Gorilla", 1, true), tip)
+assert(tip:find("Survivability possible downgrade\n    vs Best owned\n    Revenant Chestplate of the Champion (bags)\n    -15.8 points", 1, true), tip)
 assert(not highlights:GetTooltipOffer(rows[1], 10128, plain:gsub("12753", "12723")))
 assert(not highlights:GetTooltipOffer(rows[1], 10128, plain:gsub("item:10128::", "item:10128:1900:")))
 assert(not highlights:GetTooltipOffer(rows[1], 10128, plain:gsub("item:10128:::", "item:10128::4001:")))
@@ -761,8 +776,7 @@ bank.links[1] = bankUpgrade
 refresh()
 assert(not mark(rows[1], champion))
 tip = showTip(rows[1], plain)
-assert(tip:find("Survivability possible downgrade\n    vs Best owned", 1, true)
-    and tip:find("vs Equipped\n    Embossed Plate Armor of the Gorilla", 1, true)
+assert(tip:find("Survivability possible downgrade\n    vs Best owned\n    Bank upgrade (bank)\n    -20.1 points", 1, true)
     and tip:find("Includes bank gear", 1, true), tip)
 bank.links[1] = mail
 fixtures[10128].lines[2] = "Use: Unleash a burst of Holy damage. (5 Min Cooldown)"
@@ -815,7 +829,8 @@ assert(showTip(rows[3], link(901043)):find("similar", 1, true))
 assert(mark(rows[4], 901045) and mark(rows[5], 901046), "A legal pair may fill both trinket slots")
 assert(not mark(rows[8], 901001), "An equipped copy wins a tie")
 assert(bestSwap(rows[6], 901052).delta == 14 and bestSwap(rows[7], 901053).delta == 14)
-assert(showTip(rows[7], link(901053)):find("Fixture gear 901051\n    +14 points", 1, true))
+local weaponTip = showTip(rows[7], link(901053))
+assert(weaponTip:find("Damage best owned\n    Keep Fixture gear 901052 (bags)\n    Use Fixture gear 901053 (bags)\n    +10 points", 1, true), weaponTip)
 
 links[1], links[2] = link(901044), link(901044)
 ui:Invalidate("ownership", "unique-ring"); panel:UpdateItems(); H.settle()
@@ -823,7 +838,8 @@ assert(bestSwap(rows[1], 901044) and not bestSwap(rows[2], 901044) and bestSwap(
 links[2], links[3] = link(901047), link(901047)
 ui:Invalidate("ownership", "independent-cutoff"); panel:UpdateItems(); H.settle()
 assert(bestSwap(rows[1], 901044) and bestSwap(rows[2], 901047) and not bestSwap(rows[3], 901047))
-assert(showTip(rows[2], link(901047)):find("vs Equipped", 1, true))
+local ringTip = showTip(rows[2], link(901047))
+assert(ringTip:find("Damage best owned\n    Keep Fixture gear 901044 (bags)\n    Fixture gear 901047 replaces Fixture gear 901047 (bags)\n    0 points", 1, true), ringTip)
 ''')
 
     def test_storage_and_guide_use_the_same_ranking_outdoors_and_in_dungeons(self):
@@ -868,7 +884,7 @@ local function observe()
     assert(reach[1][1].swap.delta == main.result.equipSwap.delta)
     showTip(rows[1], link(901031)); H.settle()
     local tip = H.tooltipText(GameTooltip)
-    assert(tip:find("Damage best owned\n    vs Equipped", 1, true), tip)
+    assert(tip:find("Damage best owned\n    Fixture gear 901031 replaces Fixture gear 901032 (bags)\n    +4 points", 1, true), tip)
     local head = ui.gearFrame.slots.Head
     head:Click()
     local view = ui:GetLevelingGearView(head.gearData, "gear")
