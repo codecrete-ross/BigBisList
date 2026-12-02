@@ -727,8 +727,9 @@ def corroborated_archive_routes(records, npcs, quest_facts, races):
                 source["costs"] = costs
         elif edge["relation"] in {"reward_choice", "rewards"} and edge["subject_type"] == "quest":
             names, zones = quest_facts.get(identifier, (set(), set()))
-            if len(names) != 1 or not edge.get("race_mask") or not edge.get("quest_min_level"):
+            if not edge.get("race_mask") or not edge.get("quest_min_level"):
                 continue
+            name = next(iter(names)) if len(names) == 1 else None
             mask = int(edge["race_mask"], 16)
             eligible = [race for race in races if mask & (1 << {95: 32, 96: 33}.get(race["id"], race["id"] - 1))]
             sides = {race["faction"] for race in eligible}
@@ -736,8 +737,10 @@ def corroborated_archive_routes(records, npcs, quest_facts, races):
                 branch = {"min_level": edge["quest_min_level"],
                           "races": sorted({race["name"] for race in eligible if race["faction"] == side})}
                 route = {**source, "type": "quest", "quest_id": identifier, "entity_type": "quest",
-                         "entity_name": next(iter(names)), "side": side, "eligibility": branch,
-                         "guide_note": "Reward listed in the archive. Quest pickup and prerequisites are unverified."}
+                         "entity_name": name or f"Quest #{identifier}", "side": side, "eligibility": branch,
+                         "reward_type": "choice" if edge["relation"] == "reward_choice" else "guaranteed",
+                         "guide_note": ("Quest pickup and prerequisites are unverified." if name
+                                        else "Quest name, pickup and prerequisites are unverified.")}
                 if len(zones) == 1:
                     route["zone"] = next(iter(zones))
                 yield edge["object_id"], route
@@ -775,6 +778,16 @@ def archived_acquisition(root: Path, item_ids: set[int], claims: list[dict]) -> 
         if edge.get("confidence") == "eg_link_observation" and edge["object_type"] == "item" and edge["object_id"] in item_ids
     ]
     npc_ids.update(edge["subject_id"] for edge in game_records if edge["subject_type"] == "npc")
+    quest_ids = {edge["subject_id"] for edge in game_records if edge["subject_type"] == "quest"}
+    for path in sorted((root / "data/raw/forever/ahledger").glob("*llms-full-txt*.json")):
+        for quest in load_json(path).get("records", []):
+            if quest.get("quest_id") not in quest_ids:
+                continue
+            names, zones = quest_facts.setdefault(quest["quest_id"], (set(), set()))
+            if not names and quest.get("name"):
+                names.add(quest["name"])
+            if quest.get("zone"):
+                zones.add(quest["zone"])
     for path in sorted(questie.glob("*gear-guide-route-context-*.json")):
         context = load_json(path)
         for ident, (name, zone, side, _) in context["npcs"].items():

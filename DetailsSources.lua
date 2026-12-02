@@ -517,7 +517,7 @@ function UI:GetAcquisitionRouteFields(data, option, access)
         elseif source.guide_quest_reference then
             evidence = "Guide-linked quest. Exact reward and eligibility unverified."
         elseif source.type == "quest" and not source.quest_steps then
-            evidence = "Quest prerequisites unverified."
+            evidence = source.guide_note or "Quest prerequisites unverified."
         elseif option.vendor_details_missing and #option.vendor_details_missing > 0 then
             local labels = {vendor = "seller", cost = "cost", area = "location"}
             local missing = {}
@@ -532,7 +532,7 @@ function UI:GetAcquisitionRouteFields(data, option, access)
     if source.guide_base_item or publishedVariant and source.guide_variant ~= data.stat_identity then
         fields[#fields + 1] = {key = "roll", label = "Item variant", value = "The source is for the base item. Exact roll availability is unverified."}
     end
-    if source.guide_note and source.type ~= "crafted" then
+    if source.guide_note and source.type ~= "crafted" and (source.type ~= "quest" or source.quest_steps) then
         fields[#fields + 1] = {key = "guide_note", label = "Route note", value = source.guide_note}
     end
     if source.type == "crafted" then

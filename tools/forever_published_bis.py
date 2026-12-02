@@ -223,6 +223,11 @@ def committed_acquisition_evidence(root: Path, playable: dict, relevant: set[int
     linked_quests = {link["id"]: link["name"] for page in document["sources"] if page["publisher"] == PUBLISHED_GUIDE
                      for claim in page["claims"] for link in claim.get("acquisition", {}).get("links", [])
                      if link["kind"] == "quest" and link["name"]}
+    for file in sorted((root / "data/raw/forever/ahledger").glob("*llms-full-txt*.json")):
+        for record in load_json(file).get("records", []):
+            if record.get("quest_id") and record.get("name"):
+                linked_quests.setdefault(record["quest_id"], record["name"])
+    personas = load_json(root / CANONICAL / "leveling_rules.json")["races"]
     for file in sorted((root / "data/raw/forever/eg_link").glob("*.json")):
         for record in load_json(file).get("relationships", []):
             item, identifier = record["object_id"], record["subject_id"]
@@ -232,9 +237,14 @@ def committed_acquisition_evidence(root: Path, playable: dict, relevant: set[int
                 evidence[item].append({"basis": "recorded stock", "method": "vendor", "name": actor[0], "zone": actor[1],
                                        "faction": {"A": "Alliance", "H": "Horde"}.get(actor[2]),
                                        "entity": identifier, "url": record["source_url"]})
-            if record["relation"] in {"rewards", "reward_choice"} and identifier in linked_quests and record.get("race_mask"):
-                evidence[item].append({"basis": "recorded quest reward", "method": "quest", "name": linked_quests[identifier],
-                                       "entity": identifier, "url": record["source_url"]})
+            if record["relation"] in {"rewards", "reward_choice"} and record.get("race_mask") and record.get("quest_min_level"):
+                mask = int(record["race_mask"], 16)
+                sides = {persona["faction"] for persona in personas
+                         if mask & 1 << ({95: 32, 96: 33}.get(persona["id"], persona["id"] - 1))}
+                for faction in sorted(sides):
+                    evidence[item].append({"basis": "recorded quest reward", "method": "quest",
+                                           "name": linked_quests.get(identifier), "faction": faction,
+                                           "entity": identifier, "url": record["source_url"]})
     return evidence
 
 
@@ -265,6 +275,8 @@ def check_acquisition(receipt: dict, cells: list[dict], expected_item: list[dict
             return [], f"Archived routes list the other faction's source for {faction}"
         if expected_item:
             return [], "Archived relationships lack a confirmed named source, location, or faction"
+        if ":" in receipt["identity"] or "/family/" in receipt["identity"]:
+            return [], "No acquisition evidence for this exact suffix or its base item"
         return [], "No exact guide cell or committed game route"
 
     problems = []
