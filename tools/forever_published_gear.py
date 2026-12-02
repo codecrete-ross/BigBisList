@@ -1167,7 +1167,7 @@ def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
                    for cases in review["advice"].values() for case in cases
                    if case.get("set_name") and case.get("publisher", PUBLISHED_GUIDE) == PUBLISHED_GUIDE}
     packed = {"profiles": profiles, "sources": evidence, "set_bonuses": set_bonuses,
-              "acquisition": acquisition,
+              "acquisition": acquisition, "reviewed_acquisition": reviewed_routes,
               "situations": {key: {name: value for name, value in row.items() if name != "matches"}
                              for key, row in situations.items()}}
     return {"signature": digest(packed), **packed}

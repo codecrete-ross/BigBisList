@@ -1944,8 +1944,10 @@ local function buildRowAccessOptions(index, row)
         item = getIndexedItemFallback(index, row.item_id)
     end
     local published = BigBiSListData.published_gear
-    local extra = published and published.acquisition
-        and published.acquisition[row.stat_identity or row.variant_id or tostring(row.item_id)]
+    -- Authored leads belong to the published list. Ordinary gear views use
+    -- canonical routes and the separately reviewed exact-item corrections.
+    local supplemental = published and (row.published_pick and published.acquisition or published.reviewed_acquisition)
+    local extra = supplemental and supplemental[row.stat_identity or row.variant_id or tostring(row.item_id)]
     local sourceRecords = context.sourceRecords
     if extra then
         local combined = {{sources = extra}}
@@ -4298,7 +4300,7 @@ function BigBiSList:GetRowAcquisitionDisplay(row, filters, phaseKey, includeFutu
         acquisition_phase_index = phaseIndex(acquisitionPhase),
         available = available,
         future = future,
-        status = available and (option.source_type ~= "unknown" and FILTER_FACETS.optionIsCompleteRoute(option)
+        status = available and (FILTER_FACETS.optionIsCompleteRoute(option)
             and (not option.source or not option.source.guide_reported) and "ready" or "unknown")
             or (future and "future" or "unavailable"),
     }

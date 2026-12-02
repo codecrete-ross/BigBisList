@@ -379,6 +379,10 @@ if not mutation or mutation == "" then
             local _, count = body:gsub(term, "")
             assert(count == 1, "The helm inspector omitted or repeated " .. term)
         end
+        local ordinary = {item_id = 18718, stat_identity = "18718"}
+        for _, route in ipairs(addon:GetRowAccessOptions(ordinary) or {}) do
+            assert(not route.source or not route.source.guide_reported, "Published evidence leaked into an ordinary item")
+        end
         local other = {item_id = 228545, stat_identity = "228545", name = "Grand Crusader's Helm"}
         for _, route in ipairs(addon:GetRowAccessOptions(other) or {}) do
             local source = route.source

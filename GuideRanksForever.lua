@@ -1,5 +1,5 @@
--- Generated Forever Guide b0775cce46b8ad57f92bc61d37478b8740f43e8889c4e7628dc01a1149eda05d 751b3fc672fe546a2000dd785f7b31e29a023a78117df786305aa7c0cf0e81e7
-if BigBiSListData.guide_index and BigBiSListData.guide_index.generation == "b0775cce46b8ad57f92bc61d37478b8740f43e8889c4e7628dc01a1149eda05d" then
+-- Generated Forever Guide ef224fcd746a7702d3ab9a9f4bde9714ec74f6cac5bbebea22acdbdab8230b38 f98d6f18ef672af8ed57c11b36a73f145dfc28241dc02af621c8e9484ecdbfab
+if BigBiSListData.guide_index and BigBiSListData.guide_index.generation == "ef224fcd746a7702d3ab9a9f4bde9714ec74f6cac5bbebea22acdbdab8230b38" then
 do
 local archive={strings={},profiles={}}
 BigBiSListData.guide_index.classes["Priest"]=archive
