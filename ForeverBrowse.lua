@@ -70,6 +70,7 @@ local function projectRows(rows, filters, phase)
         for slot, enabled in pairs(filters.slots) do if enabled then slotMask[slot] = true end end
     end
     local situation, results, claims = filters.situation, {}, {}
+    local replaced
     local nameQuery = search ~= "" and search:lower()
     for _, row in ipairs(rows or {}) do
         local claim, identity = row.published_pick, gearIdentity(row)
@@ -100,16 +101,25 @@ local function projectRows(rows, filters, phase)
                 local priority = claim.kind == "ranked" and ((not claim.condition or situation and situation ~= "all") and 1 or 2)
                     or claim.kind == "alternative" and 3 or 4
                 local prior = claims[key]
-                if not prior then
+                if not prior or priority < prior.priority then
+                    if prior then results[prior.index], replaced = false, true end
                     results[#results + 1] = displayRow
                     claims[key] = {index = #results, priority = priority}
-                elseif priority < prior.priority then
-                    results[prior.index], prior.priority = displayRow, priority
                 end
             else
                 results[#results + 1] = displayRow
             end
         end
+    end
+    if replaced then
+        local count = 0
+        for _, row in ipairs(results) do
+            if row then
+                count = count + 1
+                results[count] = row
+            end
+        end
+        for index = count + 1, #results do results[index] = nil end
     end
     return results
 end
@@ -1337,20 +1347,37 @@ function UI:RenderPreparedEndgame(target, context, prepare)
             request.savedInputs = rating:GetSavedInputs()
             local scoped = {}
             for field, value in pairs(filters) do scoped[field] = value end
+            local published = addon:GetPublishedGear(selection.class, selection.spec, selection.phase)
             for _, slot in ipairs(addon.slotOrder) do
                 checkpoint()
                 scoped.slots = {[slot] = true}
                 for _, group in ipairs(addon:GetPhaseRows(selection.class, selection.spec, selection.phase, scoped)) do
-                    for _, row in ipairs(group.items) do
-                        checkpoint()
-                        if player and player.class == context.class and row.stat_rank and row.stat_rank.item
-                            and row.stat_rank.item.stats then
-                            local verdict = rating:GetGuideTargetVerdict(row, context, player, owned)
-                            row.preparedLoss = rating:PreparedOwnedLoss(row, verdict)
-                            gains[row.stat_identity] = verdict.gain
-                            for id in pairs(verdict.pending or {}) do pending[id] = true end
+                    -- A display choice such as Main Hand can return more than one equipment slot.
+                    if group.slot == slot then
+                        local authored, alternatives = {}, {}
+                        for _, row in ipairs(group.items) do
+                            checkpoint()
+                            if player and player.class == context.class and row.stat_rank and row.stat_rank.item
+                                and row.stat_rank.item.stats then
+                                local verdict = rating:GetGuideTargetVerdict(row, context, player, owned)
+                                row.preparedLoss = rating:PreparedOwnedLoss(row, verdict)
+                                gains[row.stat_identity] = verdict.gain
+                                for id in pairs(verdict.pending or {}) do pending[id] = true end
+                            end
+                            if row.published_pick then
+                                for _, variant in ipairs(authoredVariants(row, context, scoped)) do
+                                    authored[variant.published_pick] = variant
+                                end
+                            else alternatives[#alternatives + 1] = row end
                         end
-                        for _, variant in ipairs(authoredVariants(row, context, scoped)) do rows[#rows + 1] = variant end
+                        for index, claim in ipairs(published and published[slot] or {}) do
+                            local row = authored[claim]
+                            if row then
+                                row.slotRank = index
+                                rows[#rows + 1] = row
+                            end
+                        end
+                        for _, row in ipairs(alternatives) do rows[#rows + 1] = row end
                     end
                 end
                 visited[slot] = true

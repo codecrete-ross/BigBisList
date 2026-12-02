@@ -39,20 +39,17 @@ elseif mutation == "same-name" then
         end
     end
 elseif mutation == "situation" then
-    local getRows = addon.GetPhaseRows
-    function addon:GetPhaseRows(class, spec, phase, filters)
-        local groups = getRows(self, class, spec, phase, filters)
-        if class == "Hunter" and spec == "Beast mastery" and filters.situation == "multiple-targets" then
-            for _, group in ipairs(groups) do
-                for index = #group.items, 1, -1 do
-                    local row = group.items[index]
-                    if row.item_id == 19107 and row.published_pick and row.published_pick.kind == "ranked" then
-                        table.remove(group.items, index)
-                    end
+    local buildModel = ui.BuildGroupedModel
+    function ui:BuildGroupedModel(rows, mode, group, title, notes, target, ...)
+        if mode == "phase" and target and target.filters.situation == "multiple-targets" then
+            for index = #rows, 1, -1 do
+                local row = rows[index]
+                if row.item_id == 19107 and row.published_pick and row.published_pick.kind == "ranked" then
+                    table.remove(rows, index)
                 end
             end
         end
-        return groups
+        return buildModel(self, rows, mode, group, title, notes, target, ...)
     end
 elseif mutation == "planner" then
     for _, claims in pairs(gear.Druid.Balance.PR) do
@@ -95,37 +92,36 @@ elseif mutation == "conditional-grade" then
             claim.guide_rank, claim.guide_rank_tone = "Good", "good"
         end
     end
-elseif mutation == "duplicate" or mutation == "merge-variants" then
+elseif mutation == "duplicate" then
+    local buildModel = ui.BuildGroupedModel
+    function ui:BuildGroupedModel(rows, mode, ...)
+        if mode == "phase" then
+            for index, row in ipairs(rows) do
+                if row.item_id == 12640 and row.published_pick then
+                    table.insert(rows, index + 1, row)
+                    break
+                end
+            end
+        end
+        return buildModel(self, rows, mode, ...)
+    end
+elseif mutation == "merge-variants" then
     local getRows = addon.GetPhaseRows
     function addon:GetPhaseRows(...)
         local groups = getRows(self, ...)
         for _, group in ipairs(groups) do
-            if mutation == "duplicate" then
-                for _, row in ipairs(group.items) do
-                    if row.item_id == 12640 and row.published_pick then
-                        group.items[#group.items + 1] = row
-                        return groups
-                    end
-                end
-            else
-                local seen
-                for index = #group.items, 1, -1 do
-                    local row = group.items[index]
-                    if row.item_id == 13258 and row.published_pick then
-                        if seen then table.remove(group.items, index) else seen = true end
-                    end
+            local seen
+            for index = #group.items, 1, -1 do
+                local row = group.items[index]
+                if row.item_id == 13258 and row.published_pick then
+                    if seen then table.remove(group.items, index) else seen = true end
                 end
             end
         end
         return groups
     end
 end
-local restored, getSaved = 0, rating.GetSavedPreparedPage
-function rating:GetSavedPreparedPage(...)
-    local page, inputs = getSaved(self, ...)
-    if page and page.endgame then restored = restored + 1 end
-    return page, inputs
-end
+local restored = 0
 
 -- Exercise the bound rank-cell callback with scoring unavailable. Published
 -- evidence must be complete even for an item the model cannot compare.
@@ -161,10 +157,13 @@ local function observeHover(frame)
     return table.concat(shown, "\031")
 end
 
-local function settle()
+local function settle(allowEmpty)
     H.settle()
     assert(#H.errors == 0, table.concat(H.errors, "\n"))
-    assert(ui.renderModel and ui.renderModel.endgame and ui.renderModel.complete, "BiS List never finished")
+    local model = ui.renderModel
+    local target = ui.currentWorkspaceTarget
+    assert(model and model.endgame and model.complete or allowEmpty and not model
+        and target and target.request and target.request.state == "ready" and ui.emptyLabel:IsShown(), "BiS List never finished")
 end
 
 local function acquisitionEvidence(row, option, access, class, phase)
@@ -205,7 +204,7 @@ local function acquisitionEvidence(row, option, access, class, phase)
         source.guide_reported and "yes" or "", source.guide_text or ""}
 end
 
-local function exported(case, stage, situation, selectedSlot)
+local function exported(case, stage, situation)
     local class, spec, phase = unpack(case)
     local model, scroll = ui.renderModel, ui.contentScroll
     local originalOffset, limit, height = scroll:GetVerticalScroll(), scroll:GetVerticalScrollRange(), scroll:GetHeight()
@@ -245,12 +244,12 @@ local function exported(case, stage, situation, selectedSlot)
     local rankBySlot, identities = {}, {}
     for _, entry in ipairs(model.entries) do
         local data = entry.kind == "row" and entry.data
-        if data and data.item_id and not mutation then
+        if data and data.item_id and (not mutation or mutation == "") then
             local key = data.slot .. "/" .. (data.stat_identity or data.variant_id or tostring(data.item_id))
             assert(not identities[key], "The visible list contains duplicate item " .. key)
             identities[key] = true
         end
-        if data and data.published_pick and (not selectedSlot or data.slot == selectedSlot) then
+        if data and data.published_pick then
             if not observed[entry] then capture(math.min(limit, entry.top)) end
             local rendered = assert(observed[entry], "Published item was unreachable in the BiS List: " .. entry.data.published_pick.id)
             local row, claim = rendered.row, rendered.row.published_pick
@@ -293,33 +292,19 @@ for _, case in ipairs(cases) do
     settle()
     assert(ui.renderModel == current, "The unchanged BiS List did not use its cached page")
     exported(case, "cached", "all")
-    local before = restored
+    local before = ui.currentWorkspaceTarget.request
     ui:Invalidate("query", "published saved replay")
     ui:ScheduleRefresh(nil, "published saved replay")
     settle()
-    if restored > before then
-        exported(case, "saved", "all")
-    else
-        -- The bounded cache can reject a page with thousands of generated
-        -- alternatives. Verify every published row using savable slot views.
-        for _, slot in ipairs(addon.slotOrder) do
-            if gear[class][spec][phase][slot] then
-                ui:SetFilter("slots", {[slot] = true})
-                settle()
-                before = restored
-                ui:Invalidate("query", "published saved slot replay")
-                ui:ScheduleRefresh(nil, "published saved slot replay")
-                settle()
-                assert(restored > before, "BiS List did not restore its saved view for " .. class .. "/" .. spec .. "/" .. slot)
-                exported(case, "saved", "all", slot)
-            end
-        end
-        ui:SetFilter("slots", {})
-    end
+    local request = ui.currentWorkspaceTarget.request
+    assert(request ~= before and request.validatedRestore,
+        "BiS List did not restore its saved view for " .. class .. "/" .. spec)
+    restored = restored + 1
+    exported(case, "saved", "all")
     for _, situation in ipairs(situations) do
         ui:SetFilter("situation", situation)
-        settle()
-        exported(case, "filtered", situation)
+        settle(true)
+        if ui.renderModel then exported(case, "filtered", situation) end
     end
     output:flush()
 end
@@ -340,7 +325,7 @@ if not mutation or mutation == "" then
         return true
     end
     local function findItem(item)
-        for _, entry in ipairs(ui.renderModel.entries) do
+        for _, entry in ipairs(ui.renderModel and ui.renderModel.entries or {}) do
             if entry.data and entry.data.item_id == item and entry.data.published_pick then return entry.data end
         end
     end
@@ -350,7 +335,8 @@ if not mutation or mutation == "" then
         input:SetText(value)
         input:GetScript("OnTextChanged")(input, true)
         H.now = H.now + 0.13
-        settle()
+        settle(true)
+        assert(ui:GetFilters().search == value, "The native search did not apply " .. value)
     end
 
     if selectProfile("Paladin", "Protection") then
@@ -408,7 +394,7 @@ if not mutation or mutation == "" then
         local zoneRoute, verdict = ui:GetSelectedAcquisitionRoute(zoneOnly)
         assert(zoneRoute and zoneRoute.zone == "Dire Maul" and verdict.status == "unknown")
         ui:SetFilter("sourceTypes", {drop = true})
-        settle()
+        settle(true)
         assert(not findItem(23197), "A location-only route appeared as a verified drop")
     end
 end

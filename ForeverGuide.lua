@@ -1018,9 +1018,27 @@ local function fieldBytes(value)
     return type(value) == "number" and 25 or 5
 end
 
-local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice)
+local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice, compactView)
     local nodes, indexes = {}, {}
     local bytes, invalid, hasCopies = fieldBytes(key) + 180, false, false
+    local strings, stringIds
+    if compactView then
+        strings, stringIds = {}, {}
+        bytes = bytes + 64
+    end
+    -- Large endgame views repeat the same keys and scalar values across thousands of rows.
+    local function atom(value)
+        if type(value) == "number" then return "n" .. ("%.17g"):format(value) .. ";" end
+        if type(value) == "boolean" then return value and "t" or "f" end
+        if value:sub(1, 1) == reference and value:sub(2, 2) ~= reference then return "r" .. value:sub(2) .. ";" end
+        local id = stringIds[value]
+        if not id then
+            id = #strings + 1
+            strings[id], stringIds[value] = value, id
+            bytes = bytes + 24 + fieldBytes(value)
+        end
+        return "s" .. id .. ";"
+    end
     local encode
     local inventory = rating.snapshot == owned and rating.inventory
     local instances = inventory and inventory.savedCopyReferences
@@ -1098,8 +1116,9 @@ local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice
         end
         local id, code = #nodes + 1, reference .. (#nodes + 1)
         local fields = {}
-        nodes[id], indexes[value] = {value.item_id and value.name and "row" or "table", fields}, code
-        bytes = bytes + 80
+        local row = value.item_id and value.name
+        nodes[id], indexes[value] = {row and "row" or "table", fields}, code
+        if not compactView then bytes = bytes + 80 end
         for field, data in pairs(value) do
             local encodedKey = encode(field)
             local encoded
@@ -1117,15 +1136,25 @@ local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice
             else encoded = encode(data) end
             if invalid then break end
             if encodedKey ~= nil and encoded ~= nil then
-                fields[encodedKey] = encoded
-                bytes = bytes + 24 + fieldBytes(encodedKey) + fieldBytes(encoded)
+                if compactView then
+                    fields[#fields + 1], fields[#fields + 2] = atom(encodedKey), atom(encoded)
+                else
+                    fields[encodedKey] = encoded
+                    bytes = bytes + 24 + fieldBytes(encodedKey) + fieldBytes(encoded)
+                end
             end
+        end
+        if compactView then
+            local packed = (row and "r" or "t") .. table.concat(fields)
+            nodes[id] = packed
+            bytes = bytes + 24 + fieldBytes(packed)
         end
         return code
     end
     local root, dependencies = encode(value), encode(inputs)
     if invalid or not root or bytes > VIEW_CACHE_BYTES then return end
-    return {nodes = nodes, root = root, dependencies = dependencies, bytes = bytes, nodeCount = #nodes, copies = hasCopies or nil}
+    return {nodes = nodes, root = root, dependencies = dependencies, bytes = bytes, nodeCount = #nodes,
+        copies = hasCopies or nil, strings = strings}
 end
 
 function rating:IsWorseThanOwned(row, filters)
@@ -1193,6 +1222,37 @@ end
 
 local rowKeys = {"item_id", "item_link", "stat_identity", "variant_id", "slot", "slotKey"}
 
+local function unpackFields(packed, strings, checkpoint)
+    local fields, key, position = {}, nil, 2
+    while position <= #packed do
+        if checkpoint then checkpoint() end
+        local tag, value = packed:sub(position, position)
+        position = position + 1
+        if tag == "t" or tag == "f" then
+            value = tag == "t"
+        else
+            local last = packed:find(";", position, true)
+            if not last then return end
+            local token = packed:sub(position, last - 1)
+            if tag == "n" then
+                value = tonumber(token)
+                if not (value and value > -math.huge and value < math.huge) then return end
+            elseif tag == "s" then
+                value = strings[tonumber(token) or 0]
+                if type(value) ~= "string" then return end
+            elseif tag == "r" then
+                if token ~= "+" and token ~= "-" and not token:match("^%d+$") then return end
+                value = reference .. token
+            else return end
+            position = last + 1
+        end
+        if key == nil then key = value
+        elseif fields[key] == nil then fields[key], key = value, nil
+        else return end
+    end
+    if key == nil then return fields end
+end
+
 local function decodeRecord(record, owned, onDamagedRow)
     if type(record.nodeCount) ~= "number" or #record.nodes ~= record.nodeCount or type(record.root) ~= "string" then return end
     local nodes, decoded, bad = record.nodes, {}, false
@@ -1221,10 +1281,20 @@ local function decodeRecord(record, owned, onDamagedRow)
         if not index or index < 1 or index ~= math.floor(index) then bad = true; return end
         if decoded[index] ~= nil then return decoded[index] end
         local node = nodes[index]
-        if type(node) ~= "table" then bad = true; return end
-        local tag = node[1]
-        if (tag == "table" or tag == "row") and type(node[2]) == "table" then
-            local out, fields = {}, node[2]
+        local tag, fields
+        if type(node) == "table" then
+            tag, fields = node[1], node[2]
+        elseif type(node) == "string" and type(record.strings) == "table" then
+            local kind = node:sub(1, 1)
+            if kind == "r" or kind == "t" then
+                tag = kind == "r" and "row" or "table"
+                fields = unpackFields(node, record.strings, checkpoint)
+            end
+        end
+        if not tag then bad = true; return end
+        if tag == "table" or tag == "row" then
+            if type(fields) ~= "table" then bad = true; return end
+            local out = {}
             decoded[index] = out
             if onDamagedRow and tag == "row" then
                 for _, key in ipairs(rowKeys) do out[key] = decode(fields[key]) end
@@ -1764,7 +1834,8 @@ end
 function rating:SavePreparedPage(owned, key, value, inputs, current, checkpoint)
     if not key or not inputs or inputs.changed or not current() then return end
     local cache = savedCache()
-    local record = cache and encodeRecord(value, owned, key, inputs, checkpoint)
+    local compact = value.workspaceKey == "endgame/By Slot" and type(value.rows) == "table"
+    local record = cache and encodeRecord(value, owned, key, inputs, checkpoint, false, compact)
     if record and cache == savedCache() and current() then storeRecord(cache, "views", key, record) end
 end
 

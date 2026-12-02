@@ -1185,6 +1185,26 @@ local cache=rating.savedResults
 assert(cache.bytes.comparisons <= 4*1024*1024 and cache.bytes.views <= 12*1024*1024)
 ''')
 
+    def test_compact_endgame_page_preserves_exact_values_and_rejects_damage(self):
+        self.lua_run(r'''
+local owned, key = ui:GetOwnedSnapshot(), 'compact-endgame'
+local inputs = {progression=ui:GetProgressionCacheKey(), quests={}, recipes={}, standings={}, native={}, observed={}}
+local shared = {delta=0.12345678901234567, [false]=true, upper=math.huge}
+shared.self = shared
+local name = '\001item;"\n'
+local value = {workspaceKey='endgame/By Slot', rows={{item_id=10, name=name, shared=shared}}, actions={shared}}
+rating:SavePreparedPage(owned,key,value,inputs,function() return true end)
+local record = assert(addon:GetCharacterDB().guideComparisons.views[key])
+local restored = assert(rating:GetSavedPreparedPage(owned,key))
+local row = assert(rating:HydrateSavedRow(restored.rows[1]))
+assert(row.name==name and row.shared==restored.actions[1] and row.shared.self==row.shared)
+assert(row.shared.delta==shared.delta and row.shared.upper==math.huge and row.shared[false]==true)
+local root = tonumber(record.root:sub(2))
+assert(type(record.strings)=='table' and type(record.nodes[root])=='string')
+record.nodes[root] = 'ts0;f'
+assert(not rating:GetSavedPreparedPage(owned,key) and not addon:GetCharacterDB().guideComparisons.views[key])
+''')
+
     def test_formatted_advice_and_wishlist_keys_advance_independently(self):
         self.lua_run(r'''
 worn = 7719
