@@ -1167,7 +1167,7 @@ local function newOverlay(row)
     overlay.bis = overlay:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     overlay.bis:SetPoint("TOPLEFT", corner, "BOTTOMLEFT", 0, -1)
     overlay.bis:SetText("BiS")
-    overlay.bis:SetTextColor(unpack(widgets.Theme.bisGold))
+    overlay.bis:SetTextColor(unpack(widgets.Theme.bisRank))
     overlay.edges = {}
     for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
         local edge = overlay:CreateTexture(nil, "OVERLAY")
@@ -1397,7 +1397,7 @@ local function releaseStorageRow(row, state)
     pendingButtons[row] = nil
     state.active, state.pendingDraw, state.bankCopies = false, nil, nil
     state.awaiting, state.owned, state.details = nil, nil, nil
-    state.expected, state.expectedGUID, state.bag, state.slot, state.link, state.guid = nil, nil, nil, nil, nil, nil
+    state.expected, state.expectedGUID, state.bag, state.slot = nil, nil, nil, nil
     state.waitingForLink, state.waitingItem = nil, nil
     if observer then observer:Release(row, "hidden") end
     clearMark(row, false, true)
@@ -3105,6 +3105,10 @@ end
 
 function highlights:HasRefreshConsumer()
     if self:HasVisibleBindings() or next(tooltipJobs) or ui.pendingPersonalBankScan and ui.personalBankOpen then return true end
+    -- Offer and bank frames may be created just before their first update event.
+    if shown(MerchantFrame) or shown(LootFrame) or shown(TradeFrame) or shown(OpenMailFrame)
+        or shown(AuctionHouseFrame and AuctionHouseFrame.ItemBuyFrame) or shown(craftingForm())
+        or next(rollCards) or ui.personalBankOpen and shown(BankFrame and BankFrame.BankPanel or BankPanel) then return true end
     for panel in pairs(watchedFrames) do if shown(panel) then return true end end
     for panel in pairs(storagePanels) do if shown(panel) then return true end end
     return false

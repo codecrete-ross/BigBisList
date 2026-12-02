@@ -1119,7 +1119,8 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
             model.packed, model.endgame, model.complete, model.preparedOwned = true, true, true, owned
             request.updateProgress.completed = 2
             if not rows.statsPending or not next(rows.statsPending) then
-                rating:QueuePreparedPage(owned, key, model, inputs, current)
+                local function preparedCurrent() return target.current() and target.request == request end
+                rating:QueuePreparedPage(owned, key, model, inputs, target and preparedCurrent or current)
             end
             return model
         end
@@ -1428,6 +1429,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
     local function finish(checkpoint)
         local revision = query.factRevision
         local function valid() return current() and revision == query.factRevision end
+        local function preparedCurrent() return matches() and revision == query.factRevision end
         local inputs = rating:BeginSavedInputCollection()
         local waiting, detail = {}, nil
         for _, slot in ipairs(addon.slotOrder) do
@@ -1473,7 +1475,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
             if self:CanPublishOwned(owned) then
                 rating:QueuePreparedPage(owned, identity,
                     {slots = query.slots, completedCount = query.completedCount, activities = activities, lookupReason = query.lookupReason,
-                        comparisonDetail = detail, exact = query.exact, reach = query.reach}, inputs, valid)
+                        comparisonDetail = detail, exact = query.exact, reach = query.reach}, inputs, target and preparedCurrent or valid)
             end
         end
         return true

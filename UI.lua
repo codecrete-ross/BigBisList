@@ -3355,7 +3355,7 @@ function UI:IsWorkspaceTargetActive(target)
 end
 
 function UI:CanPrepareWorkspaceTarget(target)
-    return target.current() and (not self.workspaceSettled or self:IsWindowRequested() and self:IsWorkspaceTargetActive(target))
+    return target.current() and (not self.workspaceSettled or self:IsPreparationRequested() and self:IsWorkspaceTargetActive(target))
 end
 
 function UI:PromoteWorkspaceRequest(request)
@@ -3369,7 +3369,8 @@ function UI:WorkspaceRequestFinished(target, reason)
         local function current() return self:CanPrepareWorkspaceTarget(target) and target.request == request end
         if target.tab == "Equipped" then
             for _, row in ipairs(request.rows or {}) do self:PrepareRowTooltip(row, "gear", current, true, target) end
-        elseif target.tab ~= "Gear Guide" then
+        elseif target.tab ~= "Gear Guide" and target.tab ~= "By Slot" then
+            -- BiS List prepares personal advice when the actual viewport is bound.
             local model = request.model or request.result
             if model and model.entries then
                 local state = self:GetViewState(target.tab)
@@ -8183,10 +8184,10 @@ function UI:PrepareRowTooltip(data, mode, current, background, target)
     end
     local revision = BigBiSList.ForeverScoring.revision
     local state = {spec = selection.spec, purpose = data.purposeLabel, recommendation = recommendation}
-    local rowCurrent = target and target.current or current
     data.referenceTooltip = state
     state.current = function()
-        return rowCurrent() and self.currentOwned == owned and not self.ownershipUpdating and data.referenceTooltip == state
+        return self:IsPreparationRequested() and current() and (not target or target.current())
+            and self.currentOwned == owned and not self.ownershipUpdating and data.referenceTooltip == state
             and data.published_pick == recommendation and revision == BigBiSList.ForeverScoring.revision
     end
     state.job = rating:QueueWork(background and 2 or 0, function(step)
@@ -9121,7 +9122,7 @@ function UI:RequestGearAdvice(selection, phase, level, owned, priority, target)
                 result.score = service:GetGearScore(result.context, BigBiSList:GetEquipmentSlotDefinitions())
             end
             result.scoreResolved = true
-            service:QueuePreparedPage(owned, key, result, inputs, current)
+            service:QueuePreparedPage(owned, key, result, inputs, target and target.current or current)
         end
         return result
     end, current, function(result, progress)
@@ -11154,7 +11155,7 @@ function UI:SetStatusMessage(message, undoAction)
 end
 
 function UI:IsPreparationRequested()
-    return self:IsWindowRequested()
+    return self.workspaceRequested or self:IsWindowRequested()
 end
 
 function UI:IsWindowRequested()
@@ -11166,7 +11167,7 @@ function UI:ScheduleRefresh(delay, reason)
     if not self.frame then
         return
     end
-    if BigBiSList.isForever and not self:IsWindowRequested() then return end
+    if BigBiSList.isForever and not self:IsPreparationRequested() then return end
     delay = tonumber(delay) or 0
 
     if delay > 0 then
@@ -11233,7 +11234,7 @@ end
 
 function UI:ScheduleLayoutRefresh(reason)
     if self.framePreparing then return end
-    if not self.frame or self.layoutScheduled or BigBiSList.isForever and not self:IsWindowRequested() then
+    if not self.frame or self.layoutScheduled or BigBiSList.isForever and not self:IsPreparationRequested() then
         return
     end
     if self.refreshInProgress or self.refreshScheduled then
@@ -12538,6 +12539,7 @@ function UI:CreateMainFrame(hidden, deferred)
     else construct(function() end) end
 
     frame:HookScript("OnHide", function()
+        self.workspaceRequested = nil
         if self.openingGuide then self.viewportStarted, self.firstRowsStarted = nil, nil end
         self:ClearGuideOpen()
         self.refreshDebounceSerial = (self.refreshDebounceSerial or 0) + 1
@@ -12590,6 +12592,7 @@ function UI:StartFrameConstruction()
 end
 
 function UI:PrepareRememberedWorkspace()
+    self.workspaceRequested = true
     if self.workspacePlan then return true end
     self.workspaceStartedAt = self.workspaceStartedAt or GetTime()
     self:ValidateSelection()
@@ -12784,6 +12787,7 @@ function UI:GuideOpenFailed(message)
 end
 
 local function openWindow(self)
+    self.workspaceRequested = true
     if self.frameConstruction and not self.framePreparing then self:StartFrameConstruction() end
     local guide = self.HasIndexedGear and self:HasIndexedGear() and self:GetViewKey() == "gearGuide"
     if BigBiSList.isForever and self.gearWorkError and self.frame then self:RetryGuideOpen() end
@@ -12815,7 +12819,7 @@ local function openWindow(self)
     local waitingForGear = guide and self.ownershipCheck and self.ownershipCheckReason ~= "PLAYER_ENTERING_WORLD"
     local activeRequest = self.currentWorkspaceTarget and self.currentWorkspaceTarget.request
     local needsRefresh = not self.hasRenderedContent or dataDirty or self.resumeGuideRefresh
-        or activeRequest and activeRequest.job ~= nil
+        or activeRequest and (activeRequest.job ~= nil or activeRequest.state == "cancelled")
     if guide and (not self.hasRenderedContent or not self.frame:IsShown()) and (needsRefresh or waitingForGear) then
         local request = self.openingGuide or {}
         request.useCached = not needsRefresh
@@ -12859,6 +12863,7 @@ end
 
 function UI:Close()
     if self.frame then
+        self.workspaceRequested = nil
         if self.openingGuide and not self.frame:IsShown() then
             self:ClearGuideOpen()
             self:ResetGuidePublication()
@@ -13156,8 +13161,6 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
         end
         self:Invalidate(result.gearChanged and "ownership" or "inventory", self.ownershipCheckReason)
         self.currentOwned = owned
-        local highlights = BigBiSList.AcquisitionHighlights
-        if highlights and highlights.WarmOwnedAdvice then highlights:WarmOwnedAdvice(owned) end
         self.targetRetry = result.retry
         if not result.gearChanged and self:GetViewKey() == "myGear" then
             return

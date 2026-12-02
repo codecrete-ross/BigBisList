@@ -1481,6 +1481,9 @@ local warmup = rating:QueueWork(2, function()
     for _ = 1, 30 do coroutine.yield() end
 end, function() return true end)
 highlights:Initialize()
+assert(not highlights.packedWork, "Closed storage should not schedule a refresh")
+MerchantFrame = CreateFrame("Frame", "MerchantFrame", UIParent)
+H.fireEvent("MERCHANT_SHOW")
 local storage = assert(highlights.packedWork)
 local scores, compare = 0, rating.CompareTooltipItem
 function rating:CompareTooltipItem(...)

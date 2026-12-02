@@ -403,9 +403,21 @@ dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
         local closed, closedWork = tally(), workSnapshot()
         ui:Close()
         drain()
-        printDelta("post-close-guide-search", closed)
+        local afterClose = printDelta("post-close-guide-search", closed)
         printWork("post-close-guide-work", closedWork)
+        if not baseline then
+            assert(afterClose.resumes == closed.resumes and afterClose.scores == closed.scores,
+                "The interrupted Guide search kept scoring after close")
+        end
         idle("closed-after-tooltip", duration, fps or 60)
+        if not baseline then
+            ui:Open()
+            drain()
+            local query = ui.renderModel and ui.renderModel.targetQuery
+            assert(query and query.done and query.search == "a", "Reopening did not resume the interrupted search")
+            ui:Close()
+            drain()
+        end
         local character = addon:GetCharacterDB()
         ui:SavePerformanceDiagnostics()
         local d = character.runtimeDiagnostics

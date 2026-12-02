@@ -120,7 +120,7 @@ highlights:Initialize()
 H.fireEvent("PLAYER_LOGIN")
 H.fireEvent("PLAYER_ENTERING_WORLD", false, true)
 local badge = plugin.init(button)
-assert(plugin.update(badge, button.BGR) == nil)
+assert(plugin.update(badge, button.BGR) == false, "Baganator must park a pending decision until the addon publishes it")
 panel:Show()
 assert(not mark(native[1], 901002) and not badge:IsShown())
 local compare, repeated = rating.GetStorageComparison, 0
