@@ -372,6 +372,27 @@ if not scoreTest then
     local _, zone = body:gsub("Upper Blackrock Spire", "")
     assert(boss == 1 and zone == 1, "Eye of Rend route repeats or omits the boss or dungeon")
 
+    for _, example in ipairs({
+        {13404, 10516, "The Unforgiven", "Stratholme", "The Unforgiven"},
+        {11726, 9027, "Gorosh the Dervish", "Blackrock Depths", "Blackrock Depths"},
+        {23125, 14684, "Balzaphon", "Stratholme", "Balzaphon"},
+    }) do
+        local id, npc, name, location, search = unpack(example)
+        typeSlowly(search)
+        local item = assert(findItem(id), "A supported acquisition search did not find " .. id)
+        local route, access = ui:GetSelectedAcquisitionRoute(item)
+        assert(route and route.source.type == "drop" and route.source.entity_id == npc)
+        assert(access.status == "unknown", "Archived route availability must remain qualified")
+        local ordinary, where = ui:GetSourceNextStep(item)
+        assert(ordinary == "Drops from " .. name and where == location)
+        routeFields = nil
+        ui:ShowInspectorFor(id, item, "phase")
+        settle()
+        local fields = {}
+        for _, field in ipairs(assert(routeFields)) do fields[field.label] = field.value end
+        assert(fields.Source == ordinary and fields["Where to go"] == where and fields["Source evidence"])
+    end
+
     input:SetFocus()
     edit("|cff0070dd|Hitem:12587|h[Eye of Rend]|h|r")
     waitForSearch(input:GetText())
@@ -429,5 +450,43 @@ if not scoreTest then
     settle()
     assert(not rating.workScheduled and not ui:IsWindowRequested(), "Closing the BiS List left work active")
 end
+
+local function sampleOption(kind, name, zone, attributes)
+    local source = {type = kind, entity_name = name, zone = zone}
+    for key, value in pairs(attributes or {}) do source[key] = value end
+    return {source_type = kind, source = source, zone = zone, vendor_label = name,
+        cost_summary = source.cost_summary, acquisition_phase = "PR", acquisitionPhaseIndex = 1}
+end
+for _, sample in ipairs({
+    {"drop", "Dungeon boss", "Dungeon", "Drops from Dungeon boss"},
+    {"world_drop", nil, "Continent", "World drop"},
+    {"container", "Reward chest", "Dungeon", "Open Reward chest"},
+    {"quest", "Reward quest", "Town", "Quest reward · Reward quest"},
+    {"vendor", "Vendor", "Town", "Buy from Vendor · 3 Gold", {cost_summary = "3 Gold"}},
+    {"pvp", "Quartermaster", "City", "Buy from Quartermaster"},
+    {"token_turnin", "Token keeper", "City", "Turn in to Token keeper"},
+    {"trade", "Auction House", nil, "Check Auction House"},
+    {"crafted", "Forged item", "Plans: Forged Item", "Have it crafted · Blacksmithing 250",
+        {profession = "Blacksmithing", recipe_skill = 250, recipe_name = "Plans: Forged Item"}},
+    {"unknown", "Named source", "Area", "Guide lists Named source", {guide_reported = true, guide_text = "Named source in Area"}},
+}) do
+    local kind, name, zone, action, fields = unpack(sample, 1, 5)
+    local option = sampleOption(kind, name, zone, fields)
+    local text, where = ui:DescribeAcquisitionRoute({}, option)
+    assert(text == action and where == zone, "Unexpected wording for " .. kind)
+    assert(ui:GetAcquisitionRouteFields({}, option)[1].value == text)
+end
+local partial = sampleOption("unknown", "Named source", "Area", {guide_reported = true, guide_text = "Named source in Area"})
+local gateRow = {class = "Paladin", item_id = 13404, published_pick = true, access_options = {partial}}
+local function scoped(filters) return addon:GetRowAcquisitionDisplay(gateRow, filters, "PR", false, true).option end
+assert(scoped({faction = "Alliance", zone = "Area"}) == partial)
+assert(scoped({faction = "Alliance", sourceTypes = {unknown = true}}) == partial)
+assert(not scoped({faction = "Alliance", sourceTypes = {drop = true}}))
+partial.source.side = "Horde"
+assert(not scoped({faction = "Alliance"}))
+partial.source.side, partial.source.available_until_phase = "Both", "PR"
+assert(not scoped({faction = "Alliance"}))
+partial.source.available_until_phase, partial.source.zone = nil, "Molten Core"
+assert(not scoped({faction = "Alliance"}))
 assert(#H.errors == 0, table.concat(H.errors, "\n"))
 print(("Verified guide ranks, exact hovers, inspector and Compare in %s density (%s)"):format(density, scoreTest or "normal"))

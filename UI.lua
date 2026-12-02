@@ -2239,7 +2239,7 @@ function UI:EvaluateAccessOption(option, accessState)
         }) then return {status = "unavailable", option = option} end
         local source = option and option.source
         local quest = source and (source.quest_id or (source.entity_type == "quest" and source.entity_id))
-        if quest and source.type == "quest" and source.repeatable ~= true and self.GetAcquisitionQuestState
+        if quest and source.type == "quest" and not source.guide_quest_reference and source.repeatable ~= true and self.GetAcquisitionQuestState
             and self:GetAcquisitionQuestState(quest) == "Completed" then
             return {status = "quest_completed", option = option}
         end
@@ -2276,6 +2276,7 @@ function UI:GetAccessEvaluation(data, target)
     local preferredOption = data and (data.matched_access_option or (data.acquisition_display and data.acquisition_display.option))
     local sourceLevel = data and data.leveling and BigBiSList:GetLevelingSourceGate(data.acquisition_display)
     local liveLevel = sourceLevel and BigBiSList:GetDetectedPlayerLevel()
+    local published = BigBiSList.isForever and data and data.published_pick
 
     if options and #options > 0 then
         local optionEvaluations = {}
@@ -2305,21 +2306,32 @@ function UI:GetAccessEvaluation(data, target)
                     end
                     evaluation.status = nextPhase and "future" or "unavailable"
                 end
-                table.insert(optionEvaluations, evaluation)
-                if preferredOption == option and evaluation.status == "ready"
+                local preRaidEligible = phaseKey ~= "PR" or not BigBiSList.IsPreRaidAccessOption
+                    or BigBiSList:IsPreRaidAccessOption(option, selectedPhaseIndex)
+                local guideMatch, applicable
+                if published and evaluation.status ~= "unavailable" then
+                    guideMatch = BigBiSList:GetAccessOptionFilterMatch(option, filters, phaseKey, true, data.class)
+                    applicable = guideMatch or BigBiSList:GetAccessOptionFilterMatch(option,
+                        {faction = accessState.playerSide, race = accessState.playerRace}, phaseKey, true, data.class)
+                end
+                if not published or applicable then table.insert(optionEvaluations, evaluation) end
+
+                local partial = isReportedOnlyAccessOption(option) or option.is_inferred_trade_option
+                    or option.source and option.source.guide_reported
+                if published and partial and evaluation.status == "ready" then
+                    evaluation.status = "unknown"
+                elseif not published and preferredOption == option and evaluation.status == "ready"
                     and data.acquisition_display and data.acquisition_display.status == "unknown" then
                     evaluation.status = "unknown"
                     preferredEvaluation = evaluation
                 end
-
-                local preRaidEligible = phaseKey ~= "PR" or not BigBiSList.IsPreRaidAccessOption
-                    or BigBiSList:IsPreRaidAccessOption(option, selectedPhaseIndex)
-                if not reportedEvaluation and BigBiSList.isForever and data.published_pick and preRaidEligible
-                    and evaluation.status == "ready" and isReportedOnlyAccessOption(option)
-                    and BigBiSList:GetAccessOptionFilterMatch(option, filters, phaseKey) then
-                    reportedEvaluation = evaluation
+                if published and guideMatch and partial then
+                    reportedEvaluation = reportedEvaluation or evaluation
+                    if preferredOption == option then preferredEvaluation = evaluation end
                 end
-                if not isReportedOnlyAccessOption(option) and evaluation.status ~= "unavailable" and preRaidEligible then
+                if (published and guideMatch and not partial
+                    or not published and not isReportedOnlyAccessOption(option) and preRaidEligible)
+                    and evaluation.status ~= "unavailable" then
                     firstEvaluation = firstEvaluation or evaluation
                     if option.is_primary and not primaryEvaluation then
                         primaryEvaluation = evaluation
@@ -2340,11 +2352,12 @@ function UI:GetAccessEvaluation(data, target)
             end
         end
 
-        local selectedEvaluation = primaryEvaluation or firstEvaluation
+        local selectedEvaluation = primaryEvaluation or firstEvaluation or reportedEvaluation
         local status = selectedEvaluation and selectedEvaluation.status or "unknown"
         local contextMatched = false
 
-        if preferredEvaluation then
+        if preferredEvaluation and (not published or not firstReadyEvaluation or preferredEvaluation.status == "ready"
+            or data.acquisition_display and data.acquisition_display.search_match) then
             selectedEvaluation = preferredEvaluation
             status = preferredEvaluation.status
             contextMatched = true
@@ -2366,7 +2379,7 @@ function UI:GetAccessEvaluation(data, target)
             if firstReadyEvaluation then
                 selectedEvaluation, status, contextMatched = firstReadyEvaluation, "ready_alternate", false
             elseif reportedEvaluation then
-                selectedEvaluation, status, contextMatched = reportedEvaluation, "unknown", false
+                selectedEvaluation, status, contextMatched = reportedEvaluation, reportedEvaluation.status, false
             end
         end
 
@@ -2517,7 +2530,14 @@ function UI:GetRowSellerDisplayGroups(data, selectedOption, target)
     local groups
     if BigBiSList.GetRowSellerGroups then
         local phaseKey = target and target.phase or data and data.expansion_summary and data.content_phase or self:GetEffectivePhaseKey()
-        groups = BigBiSList:GetRowSellerGroups(data, selectedOption, phaseKey)
+        local applicable
+        if data and data.published_pick then
+            applicable = {}
+            for _, entry in ipairs(self:GetAccessEvaluation(data, target).options or {}) do
+                applicable[entry.option] = true
+            end
+        end
+        groups = BigBiSList:GetRowSellerGroups(data, selectedOption, phaseKey, applicable)
     end
     groups = groups or {}
 
@@ -2580,6 +2600,13 @@ function UI:AddSelectedRouteTooltipLines(tooltip, data, evaluation)
     if action then
         tooltip:AddLine(action, 0.62, 0.78, 0.94, true)
         if location and location ~= "" then tooltip:AddLine(location, 0.62, 0.78, 0.94, true) end
+        if displayOption.source and displayOption.source.guide_reported then
+            for _, field in ipairs(self:GetAcquisitionRouteFields(data or {}, displayOption, evaluation)) do
+                if field.key == "evidence" or field.key == "roll" then
+                    tooltip:AddLine(field.value, 0.62, 0.62, 0.66, true)
+                end
+            end
+        end
     elseif sellerLines then
         for _, line in ipairs(sellerLines) do
             tooltip:AddLine(line, 0.62, 0.78, 0.94, true)
@@ -10884,7 +10911,7 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         if trim(displayOption.zone) ~= "" then table.insert(routeFields, { label = "Location", value = displayOption.zone }) end
         if trim(displayOption.cost_summary) ~= "" then table.insert(routeFields, { label = "Cost", value = displayOption.cost_summary }) end
     elseif #routeFields == 0 then
-        local source = trim(accessData.source_summary)
+        local source = accessData.published_pick and "Acquisition route unverified for this character and phase." or trim(accessData.source_summary)
         if source ~= "" or not gearSlot then
             table.insert(routeFields, { label = "Source", value = source ~= "" and source or "Source details are not recorded." })
         end
@@ -10904,7 +10931,9 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     if prerequisitesText and prerequisitesText ~= "" then
         table.insert(routeFields, { label = "Requires", value = prerequisitesText })
     end
-    if (not gearSlot or #routeFields > 0) and accessEvaluation.status ~= "ready" and accessEvaluation.status ~= "ready_alternate" then
+    local reported = displayOption and displayOption.source and displayOption.source.guide_reported
+    if (not gearSlot or #routeFields > 0) and accessEvaluation.status ~= "ready" and accessEvaluation.status ~= "ready_alternate"
+        and not (reported and accessEvaluation.status == "unknown") then
         table.insert(routeFields, { label = "Access", value = self:GetAccessBadgeLabel(accessEvaluation.status, accessData) })
     end
     if #routeFields > 0 then
@@ -10963,6 +10992,10 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
             local hasCards = self.GetDetailsSourceItems and #self:GetDetailsSourceItems(alternative.option, sourceContext) > 0
             local lines = self:GetSellerDetailLines(alternative.option, hasCards)
             local route = lines and table.concat(lines, "\n") or self:GetAccessOptionDisplayText(alternative.option)
+            if BigBiSList.isForever and self.DescribeAcquisitionRoute then
+                local action, location = self:DescribeAcquisitionRoute(accessData, alternative.option, alternative)
+                if action then route = action .. (location and location ~= "" and ("\n" .. location) or "") end
+            end
             if route and route ~= "" then
                 if #(alternative.option.requirements or {}) > 0 then
                     route = route .. "\n" .. self:FormatAccessOptionRequirements(alternative)

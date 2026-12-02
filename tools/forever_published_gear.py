@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
+from tools.forever_guide_routes import ZONE_NAMES
 from tools.forever_guide_sources import CANONICAL, PUBLISHED_GUIDE, PUBLISHERS, REVIEW, SNAPSHOT, publisher_directory, sources
 from tools.forever_refresh_http import RefreshHTTP, Unavailable, write_json
 from tools.project import ROOT, load_json
@@ -68,6 +69,16 @@ PLANNER_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01234567
 PLANNER_EXTRAS = {0: "Quiver", 4: "Shirt", 19: "Tabard", 24: "Ammo"}
 PROFESSION = re.compile(r"\b(Blacksmithing|Leatherworking|Tailoring|Engineering|Enchanting|Alchemy|Jewelcrafting)\b", re.I)
 RECIPE_ITEM = re.compile(r"^(Plans|Pattern|Recipe|Design|Schematic|Formula):", re.I)
+NO_ACQUISITION = {"", "-", "—", "n/a", "unknown"}
+ARCHIVE_SIDES = {"A": "Alliance", "H": "Horde", "AH": "Both"}
+ARCHIVE_METHODS = {"drops": "drop", "sells": "vendor", "rewards": "quest", "reward_choice": "quest",
+                   "contains": "container", "creates": "crafted"}
+GUIDE_ZONE_NAMES = {"ubrs": "Upper Blackrock Spire", "lbrs": "Lower Blackrock Spire", "brd": "Blackrock Depths",
+                    "strat live": "Stratholme", "strat undead": "Stratholme", "dm west": "Dire Maul West",
+                    "dm east": "Dire Maul East", "dm north": "Dire Maul North", "aq20": "Ruins of Ahn'Qiraj",
+                    "aq40": "Ahn'Qiraj", "bwl": "Blackwing Lair", "mc": "Molten Core", "zg": "Zul'Gurub"}
+STRATHOLME_WING = re.compile(r"\b(?:stratholme|strat)\s*[(/–-]?\s*(live|living|undead)\b"
+                             r"|\b(live|living|undead)\s+(?:(?:side|wing)\s+of\s+)?(?:stratholme|strat)\b", re.I)
 
 
 def text(node) -> str:
@@ -82,7 +93,8 @@ def acquisition_evidence(cell, url: str) -> dict:
         match = ACQUISITION_LINK.match(parsed.path)
         if match and parsed.hostname in {"www.wowhead.com", "wowhead.com"}:
             kind, entity_id = match[1], int(match[2])
-            links.setdefault((kind, entity_id), {"kind": kind, "id": entity_id, "name": text(anchor), "url": target})
+            name = text(anchor) or anchor.get("aria-label") or anchor.get("title") or ""
+            links.setdefault((kind, entity_id), {"kind": kind, "id": entity_id, "name": name, "url": target})
     return {"text": text(cell), "links": list(links.values())}
 
 
@@ -693,26 +705,182 @@ def reviewed_advice(cases: list[dict], claim: dict, publisher: str, item: int) -
             and case.get("kind", "ranked") == claim["kind"] and case.get("grade", claim["grade"]) == claim["grade"]]
 
 
-def acquisition_routes(cell: dict, item_name: str, npc_kinds: dict, guide_url: str) -> list[dict]:
+def corroborated_archive_routes(records, npcs, quest_facts, races):
+    """Recover exact reward and stock relationships with recorded eligibility."""
+    for edge in records:
+        identifier = edge["subject_id"]
+        source = {"source_url": edge["source_url"], "entity_id": identifier}
+        if edge["relation"] == "sells" and edge["subject_type"] == "npc":
+            actor, stock = npcs.get(identifier, {}), edge.get("stock", {})
+            if not actor.get("name") or not actor.get("zone") or not actor.get("side"):
+                continue
+            source.update(type="vendor", entity_type="npc", entity_name=actor["name"], zone=actor["zone"], side=actor["side"])
+            costs = []
+            for cost in stock.get("costItems", []):
+                if cost.get("amount", 0) <= 0 or not cost.get("name"):
+                    continue
+                currency, item = cost.get("currencyId"), cost.get("itemId")
+                if currency or item:
+                    costs.append({"amount": cost["amount"], "name": cost["name"],
+                                  **({"currency_id": currency} if currency else {"item_id": item})})
+            if costs:
+                source["costs"] = costs
+        elif edge["relation"] in {"reward_choice", "rewards"} and edge["subject_type"] == "quest":
+            names, zones = quest_facts.get(identifier, (set(), set()))
+            if len(names) != 1 or not edge.get("race_mask") or not edge.get("quest_min_level"):
+                continue
+            mask = int(edge["race_mask"], 16)
+            eligible = [race for race in races if mask & (1 << {95: 32, 96: 33}.get(race["id"], race["id"] - 1))]
+            sides = {race["faction"] for race in eligible}
+            for side in sorted(sides):
+                branch = {"min_level": edge["quest_min_level"],
+                          "races": sorted({race["name"] for race in eligible if race["faction"] == side})}
+                route = {**source, "type": "quest", "quest_id": identifier, "entity_type": "quest",
+                         "entity_name": next(iter(names)), "side": side, "eligibility": branch,
+                         "guide_note": "Reward listed in the archive. Quest pickup and prerequisites are unverified."}
+                if len(zones) == 1:
+                    route["zone"] = next(iter(zones))
+                yield edge["object_id"], route
+            continue
+        else:
+            continue
+        yield edge["object_id"], source
+
+
+def archived_acquisition(root: Path, item_ids: set[int], claims: list[dict]) -> tuple[dict, dict, dict]:
+    """Read committed exact-item observations and the matching NPC and game edges."""
+    items, npcs, edges, access = defaultdict(list), {}, defaultdict(dict), {}
+    npc_ids, quest_facts = set(), {}
+    for claim in claims:
+        links = claim.get("acquisition", {}).get("links", [])
+        npc_ids.update(link["id"] for link in links if link["kind"] == "npc")
+        places = {link["name"] for link in links if link["kind"] == "zone" and link["name"]}
+        for link in links:
+            if link["kind"] == "quest" and link["name"]:
+                names, zones = quest_facts.setdefault(link["id"], (set(), set()))
+                names.add(link["name"])
+                if len(places) == 1:
+                    zones.update(places)
+    questie = root / "data/raw/forever/questiedb"
+    for path in sorted(questie.glob("*foreveritemdb-*.json")):
+        for edge in load_json(path).get("relationships", []):
+            method, item = ARCHIVE_METHODS.get(edge["relation"]), edge["object_id"]
+            if method and item in item_ids and edge["object_type"] == "item":
+                edges[item, edge["subject_type"], edge["subject_id"]][method] = edge["source_url"]
+                if edge["subject_type"] == "npc":
+                    npc_ids.add(edge["subject_id"])
+    game_records = [
+        edge for path in sorted((root / "data/raw/forever/eg_link").glob("*.json"))
+        for edge in load_json(path).get("relationships", [])
+        if edge.get("confidence") == "eg_link_observation" and edge["object_type"] == "item" and edge["object_id"] in item_ids
+    ]
+    npc_ids.update(edge["subject_id"] for edge in game_records if edge["subject_type"] == "npc")
+    for path in sorted(questie.glob("*gear-guide-route-context-*.json")):
+        context = load_json(path)
+        for ident, (name, zone, side, _) in context["npcs"].items():
+            if int(ident) in npc_ids:
+                npcs[int(ident)] = {"name": name, "zone": ZONE_NAMES.get(zone, zone), "side": ARCHIVE_SIDES.get(side)}
+        access.update((int(item), dict(zip(context["item_access_fields"], data)))
+                      for item, data in context["item_access"].items() if int(item) in item_ids)
+    for path in sorted((root / "data/raw/wowhead/forever").glob("*.json")):
+        match = re.search(r"-forever-(item|npc)-(\d+)-", path.name)
+        if not match:
+            continue
+        kind, identifier = match[1], int(match[2])
+        if kind == "item" and identifier in item_ids:
+            snapshot = load_json(path)
+            if snapshot.get("item_id") == identifier:
+                items[identifier].extend(source for source in snapshot.get("normalized_sources", [])
+                                         if source.get("type") != "unknown")
+        elif kind == "npc" and identifier in npc_ids:
+            snapshot = load_json(path)
+            if snapshot.get("entity_id") == identifier:
+                facts = npcs.setdefault(identifier, {"name": snapshot.get("name")})
+                facts["zone_id"] = snapshot.get("map_observation", {}).get("zone")
+    for path in sorted((root / "data/raw/forever/playfulls").glob("*.json")):
+        archive = load_json(path)
+        for name, loot in archive.get("groups", {}).items():
+            for item in item_ids.intersection(loot):
+                zone = archive["zone"]
+                items[item].append({"type": "drop", "zone": ZONE_NAMES.get(zone, zone), "content_type": "dungeon",
+                                    "entity_name": "Trash mobs" if name == "Trash" else name, "source_url": archive["url"]})
+        for recipe in archive.get("recipes", []):
+            if recipe["item"] not in item_ids:
+                continue
+            entry = {"type": "crafted", "spell_id": recipe["spell"], "profession": archive["profession"],
+                     "recipe_skill": recipe["skill"], "source_url": archive["url"]}
+            if access.get(recipe["item"], {}).get("bonding") == 1:
+                entry["guide_self_craft"] = True
+            if len(recipe["patterns"]) == 1:
+                entry["recipe_item_id"] = recipe["patterns"][0]
+            if recipe["learn"] == "drop":
+                entry["guide_note"] = "The recipe is listed as a drop. Its source is unverified."
+            elif recipe["learn"] == "merchant_favor":
+                entry["guide_note"] = "The recipe requires merchant favor. The seller and cost are unverified."
+            items[recipe["item"]].append(entry)
+    races = load_json(root / CANONICAL / "leveling_rules.json")["races"]
+    for item, route in corroborated_archive_routes(game_records, npcs, quest_facts, races):
+        if route not in items[item]:
+            items[item].append(route)
+    return items, npcs, edges
+
+
+def acquisition_routes(cell: dict, item_name: str, item_sources: list, edges: dict, item_id: int,
+                       npcs: dict, zone_names: dict, zone_content: dict, guide_url: str, side: str) -> list[dict]:
     """Extract only what the publisher's cell supports. Item facts remain separate."""
     wording = cell["text"]
-    if wording.casefold() in {"-", "—", "drop", "vendor:", "quest", "n/a"}:
+    if wording.casefold() in NO_ACQUISITION and not cell["links"]:
         return []
     links = defaultdict(list)
     for link in cell["links"]:
-        if link["name"]:
+        if link["name"] or link["kind"] in {"item", "zone"}:
             links[link["kind"]].append(link)
     zones = links["zone"]
-    zone = zones[0]["name"] if len(zones) == 1 else None
-    common = {"guide_text": wording, "guide_reported": True, "side": "Both", "source_url": guide_url}
+    locations = {name.casefold(): name for name in zone_names.values()}
+    locations.update(GUIDE_ZONE_NAMES)
+    def location(name):
+        return locations.get(name.casefold().strip())
+
+    zone = zones[0]["name"] if len(zones) == 1 else location(wording)
+    if not zone and not zones:
+        zone = next((found for area in re.findall(r"\(([^()]+)\)", wording) if (found := location(area))), None)
+    common = {"guide_text": wording, "guide_reported": True, "side": side or "Both", "source_url": guide_url}
     if zone:
-        common.update(zone=zone, zone_id=zones[0]["id"])
+        common["zone"] = zone
+    if len(zones) == 1:
+        common["zone_id"] = zones[0]["id"]
+    wings = {"Undead side" if (match[1] or match[2]).casefold() == "undead" else "Live side"
+             for match in STRATHOLME_WING.finditer(wording)}
+    if wings and re.search(r"\b(?:live|living)\s*(?:/|or|and)\s*undead\b", wording, re.I):
+        wings.clear()
 
     def route(kind, entity=None, **fields):
         result = {**common, "type": kind, **fields}
         if entity:
-            result.update(entity_name=entity["name"], entity_id=entity["id"], source_url=entity["url"])
+            result.update(entity_type=entity["kind"], entity_id=entity["id"], source_url=entity["url"])
+            if entity["name"]:
+                result["entity_name"] = entity["name"]
+        if result.get("zone") in zone_content:
+            result.setdefault("content_type", zone_content[result["zone"]])
+        if result.get("zone") == "Stratholme" and len(wings) == 1 and len(links["npc"]) <= 1:
+            result["guide_wing"] = next(iter(wings))
         return result
+
+    # Identically named faction quests have different IDs. Associate the
+    # authored clauses with their links in the order the cell presents them.
+    named_routes = defaultdict(list)
+    for link in links["quest"] + links["npc"]:
+        named_routes[link["name"]].append(link["id"])
+    branches = {}
+    for name, identifiers in named_routes.items():
+        matches = list(re.finditer(re.escape(name) + r"\s*\((Alliance|Horde)\)(?:\s*\(\s*([^()]+?)\s*\))?", wording, re.I))
+        if len(matches) != len(identifiers):
+            continue
+        for identifier, match in zip(identifiers, matches):
+            facts = {"side": match[1].title(), "guide_text": match[0]}
+            if match[2] and (area := location(match[2])):
+                facts["zone"] = area
+            branches[identifier] = facts
 
     profession = PROFESSION.search(wording)
     if profession:
@@ -723,26 +891,53 @@ def acquisition_routes(cell: dict, item_name: str, npc_kinds: dict, guide_url: s
         recipe = next((link for link in links["item"] if RECIPE_ITEM.match(link["name"])), None)
         if recipe:
             craft.update(recipe_name=recipe["name"], recipe_item_id=recipe["id"], recipe_url=recipe["url"])
+        elif len(links["item"]) == 1 and not links["item"][0]["name"]:
+            recipe = links["item"][0]
+            craft.update(recipe_item_id=recipe["id"], recipe_url=recipe["url"],
+                         guide_note="The guide links this recipe. Its acquisition is unverified.")
         return [craft]
 
     results = []
     for quest in links["quest"]:
-        # A spelling match alone cannot establish eligibility for a same-name quest.
-        side = re.search(re.escape(quest["name"]) + r"\s*\((Alliance|Horde)\)", wording, re.I)
-        results.append(route("quest", quest, quest_id=quest["id"], side=side[1].title() if side else "Both"))
+        fields = {"quest_id": quest["id"], **branches.get(quest["id"], {})}
+        exact = [origin for origin in item_sources
+                 if origin.get("type") == "quest" and origin.get("quest_id", origin.get("entity_id")) == quest["id"]]
+        if exact:
+            clause_side = fields.get("side") or side
+            for origin in exact:
+                if not clause_side or origin.get("side") in {None, "Both", clause_side}:
+                    scope = {**fields, **origin}
+                    if clause_side:
+                        scope["side"] = clause_side
+                    results.append(route("quest", quest, **scope))
+        else:
+            if "quest" not in edges.get((item_id, "quest", quest["id"]), ()):
+                fields["guide_quest_reference"] = True
+            results.append(route("quest", quest, **fields))
     for obj in links["object"]:
-        results.append(route("container", obj, entity_type="object"))
-    vendor_wording = re.search(r"\b(?:vendor|sold by|buy from|exalted|revered|honored)\b", wording, re.I)
+        proven = re.search(r"\b(?:open|contained in|loot)\b", wording, re.I) or "container" in edges.get(
+            (item_id, "object", obj["id"]), {}) or any(
+            origin.get("type") in {"drop", "container"} and origin.get("entity_id") == obj["id"]
+            and origin.get("entity_type") in {"object", "gameobject"} for origin in item_sources)
+        results.append(route("container" if proven else "unknown", obj, entity_type="object"))
+    vendor_wording = re.search(r"\b(?:vendor|sold by|buy from)\b", wording, re.I)
     reputation = re.match(r"^(Exalted|Revered|Honored|Friendly) with ([^(:]+)", wording, re.I)
+    if not reputation:
+        named_reputation = re.search(r"[,;]\s*([^,;():]+?)\s*(?:\((Exalted|Revered|Honored|Friendly)\)|:\s*Requires\s+(Exalted|Revered|Honored|Friendly))", wording, re.I)
+    else:
+        named_reputation = None
     vendor_fields = {}
-    if reputation:
-        standing, faction = reputation[1].title(), reputation[2].strip()
-        factions = re.split(r"\s+(?:/|or)\s+", faction)
+    if reputation or named_reputation:
+        standing, faction = ((reputation[1], reputation[2]) if reputation else
+                             (named_reputation[2] or named_reputation[3], named_reputation[1]))
+        factions = re.split(r"\s+(?:/|or)\s+", faction.strip())
         requirement = {"type": "faction_choice", "choices": factions} if len(factions) > 1 else {
-            "type": "reputation", "reputation": faction}
-        vendor_fields["requirements"] = [{**requirement, "standing": standing}]
+            "type": "reputation", "reputation": factions[0]}
+        vendor_fields["requirements"] = [{**requirement, "standing": standing.title()}]
     costs = []
     for link in links["currency"] + links["item"]:
+        if not link["name"]:
+            continue
         pattern = re.escape(link["name"])
         amount = re.search(r"\b(\d+)\s*(?:x\s*)?" + pattern, wording, re.I)
         if amount and int(amount[1]) > 0:
@@ -750,26 +945,51 @@ def acquisition_routes(cell: dict, item_name: str, npc_kinds: dict, guide_url: s
     if costs:
         vendor_fields["costs"] = costs
     for npc in links["npc"]:
-        kinds = npc_kinds.get(npc["id"], set())
-        kind = ("vendor" if vendor_wording or costs or kinds == {"vendor"} else
-                "drop" if kinds == {"drop"} or re.search(r"\bdrops?\s+from\b", wording, re.I) else "unknown")
-        if kind == "unknown" and results:
-            continue
-        fields = vendor_fields.copy() if kind == "vendor" else {}
+        exact = [origin for origin in item_sources if origin.get("type") in {"drop", "vendor", "pvp", "token_turnin"}
+                 and origin.get("entity_type") not in {"object", "gameobject"}
+                 and (origin.get("entity_id") == npc["id"] or not origin.get("entity_id")
+                      and (origin.get("entity_name") or "").casefold() == npc["name"].casefold())]
+        kinds = {origin["type"] for origin in exact} or set(edges.get((item_id, "npc", npc["id"]), {}))
+        kind = (next(iter(kinds)) if len(kinds) == 1 else "vendor" if vendor_wording and not links["quest"] else
+                "drop" if re.search(r"\bdrops?\s+from\b", wording, re.I) else "unknown")
+        facts = npcs.get(npc["id"], {})
+        fields = {**vendor_fields, **branches.get(npc["id"], {})} if kind != "drop" else branches.get(npc["id"], {}).copy()
+        if facts.get("side") in {"Alliance", "Horde"}:
+            fields.setdefault("side", facts["side"])
+        if kind == "drop" and kinds == {"drop"}:
+            fields["guide_confirmed_drop"] = True
+        if len(exact) == 1 and exact[0]["type"] == kind:
+            origin = exact[0]
+            for key in ("side", "eligibility", "available_from_phase", "available_until_phase", "requirements",
+                        "content_type", "zone", "costs", "price_copper", "destination", "token_sources", "drop_percent"):
+                if origin.get(key) is not None:
+                    if key == "side" and origin[key] == "Both":
+                        continue
+                    fields[key] = origin[key]
         if not zone and len(links["npc"]) == 1:
             parenthetical = re.search(re.escape(npc["name"]) + r"\s*\(\s*([^()]\S.*?[^()]|[^()])\s*\)", wording, re.I)
             if parenthetical and parenthetical[1].strip() not in {"Alliance", "Horde"} and not links["quest"]:
-                fields["zone"] = parenthetical[1].strip()
+                area = location(parenthetical[1])
+                if area:
+                    fields.setdefault("zone", area)
+        area = facts.get("zone") or zone_names.get(facts.get("zone_id"))
+        if area and not zone:
+            fields.setdefault("zone", area)
         results.append(route(kind, npc, **fields))
     if results:
         return results
     if re.search(r"\bworld (?:boe|drops?)\b|\bworld drop\b", wording, re.I):
         return [route("drop", world_drop=True, entity_name="World drop")]
+    if re.match(r"^trash drops?\b", wording, re.I):
+        return [route("drop", entity_name="Trash mobs")]
     if re.search(r"\bzone drop\b", wording, re.I) and zone:
         return [route("drop")]
-    if vendor_fields or vendor_wording:
-        return [route("vendor", **vendor_fields)]
-    return [route("unknown")]
+    if vendor_wording:
+        return [route("pvp" if re.search(r"\bpvp\b", wording, re.I) else "vendor", **vendor_fields)]
+    if wording.casefold() == "drop":
+        return [route("drop")]
+    subjects = [link for key in ("spell", "item", "currency") for link in links[key]]
+    return [route("unknown", subjects[0] if len(subjects) == 1 else None, **vendor_fields)]
 
 
 def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
@@ -782,15 +1002,65 @@ def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
     names.update((int(item), name) for item, name in review.get("item_names", {}).items())
     factions = bind_factions(items, review)
     known = {row["id"]: row.get("sources", []) for row in items}
-    npc_kinds = defaultdict(set)
+    claims = [claim for source in document["sources"] if source["publisher"] == PUBLISHED_GUIDE for claim in source["claims"]]
+    item_ids = {claim["item"] for claim in claims} | {row["item"] for row in identities.values()}
+    links = [link for claim in claims for link in claim.get("acquisition", {}).get("links", [])]
+    archived, npcs, edges = archived_acquisition(root, item_ids, claims)
+    zone_names = {link["id"]: link["name"] for link in links if link["kind"] == "zone" and link["name"]}
+    zone_kinds = defaultdict(set)
     for routes in known.values():
         for route in routes:
-            if route["type"] in {"drop", "vendor"} and route.get("entity_id") and route.get("entity_type") not in {"object", "gameobject"}:
-                npc_kinds[route["entity_id"]].add(route["type"])
+            if route.get("zone") and route.get("content_type") in {"raid", "dungeon", "heroic_dungeon"}:
+                zone_kinds[route["zone"]].add(route["content_type"])
+    zone_content = {zone: next(iter(kinds)) for zone, kinds in zone_kinds.items() if len(kinds) == 1}
+    # Raw game relationships are weaker than the scoped guide or indexed
+    # routes. Retain a named lead only when the archive supplies its location
+    # and any seller faction. Never use it as an actionable scorer route.
+    archived_leads = defaultdict(list)
+    for (item, subject, identifier), methods in edges.items():
+        if subject != "npc" or not (facts := npcs.get(identifier)) or not facts.get("name"):
+            continue
+        zone = facts.get("zone") or zone_names.get(facts.get("zone_id"))
+        if not zone or not set(methods).intersection({"drop", "vendor"}):
+            continue
+        if "vendor" in methods and not facts.get("side"):
+            continue
+        method = next(iter(methods)) if len(methods) == 1 else "unknown"
+        archived_leads[item].append({"type": method, "entity_type": "npc", "entity_id": identifier,
+            "entity_name": facts["name"], "zone": zone, "side": facts.get("side") or "Both",
+            "source_url": next(iter(methods.values())), "guide_text": facts["name"],
+            "guide_note": ("Archived records list different acquisition methods for this source." if method == "unknown"
+                           else "Current availability has not been verified against the archived listing.")})
     reviewed_routes = review.get("acquisition_routes", {})
     acquisition = {}
+    scope_items = {}
     profiles = {}
     evidence = {}
+
+    def store_route(key, item, candidate):
+        def same_origin(a, b):
+            if a["type"] != b["type"]:
+                return False
+            for field in ("quest_id", "spell_id", "entity_id", "entity_name"):
+                if a.get(field) is not None and b.get(field) is not None:
+                    return str(a[field]).casefold() == str(b[field]).casefold()
+            return a.get("guide_text") == b.get("guide_text") and a.get("zone") == b.get("zone")
+
+        for origin in known.get(item, []):
+            if same_origin(origin, candidate) and ((origin.get("zone") or origin.get("location_area")) or not candidate.get("zone")):
+                if not candidate.get("guide_wing") or (origin.get("location_area") or origin.get("zone")) != candidate.get("zone"):
+                    return
+                candidate = {**origin, "guide_wing": candidate["guide_wing"]}
+                break
+        routes = acquisition.setdefault(key, [])
+        qualifiers = ("side", "available_from_phase", "available_until_phase", "profession", "recipe_item_id")
+        for index, prior in enumerate(routes):
+            if not same_origin(prior, candidate) or any(prior.get(name) != candidate.get(name) for name in qualifiers):
+                continue
+            if not prior.get("zone") or not candidate.get("zone") or prior["zone"] == candidate["zone"]:
+                routes[index] = {**candidate, **prior}
+                return
+        routes.append(candidate)
     for source in document["sources"]:
         publisher, profile = source["publisher"], source["profile"]
         if publisher != PUBLISHED_GUIDE:
@@ -841,22 +1111,17 @@ def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
             grade = claim["grade"]
             rank_group = next((name for name, pattern in RANK_GROUP if re.search(pattern, grade, re.I)), "option")
             outfit = source["outfits"][claim["outfit"] - 1] if claim["kind"] == "planner" else {}
+            side = faction_for(claim, factions)
+            scope_items[key] = item, label
             if item_review := reviewed_routes.get(str(item)):
                 acquisition.setdefault(key, item_review)
-            elif cell := claim.get("acquisition"):
-                for route in acquisition_routes(cell, label, npc_kinds, source["url"]):
-                    kind = route["type"]
-                    entity_id = route.get("quest_id") or route.get("spell_id") or route.get("entity_id")
-                    if entity_id and any(origin["type"] == kind and entity_id ==
-                            (origin.get("quest_id") or origin.get("spell_id") or origin.get("entity_id"))
-                            for origin in known.get(item, [])):
-                        continue
-                    routes = acquisition.setdefault(key, [])
-                    identity = (kind, entity_id, route.get("side"), route.get("zone"), route.get("profession"))
-                    if not any(identity == (other["type"], other.get("quest_id") or other.get("spell_id")
-                               or other.get("entity_id"), other.get("side"), other.get("zone"), other.get("profession"))
-                               for other in routes):
-                        routes.append(route)
+            elif item == claim["item"] and (cell := claim.get("acquisition")):
+                item_sources = known.get(item, []) + archived.get(item, [])
+                for route in acquisition_routes(cell, label, item_sources, edges, item,
+                                                npcs, zone_names, zone_content, source["url"], side):
+                    if key != str(item):
+                        route["guide_variant"] = key
+                    store_route(key, item, route)
             row = {"id": f"{provider_key}:{claim['order']}", "item": item, "slot": slot, "name": label,
                    "identity": key, "link": link, "positions": claim["positions"] or slot_positions(slot, slot),
                    "source": source_key,
@@ -865,9 +1130,26 @@ def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
                    "situations": situation_keys, "situation_labels": situation_labels or None,
                    "advice": matched, "tabs": claim.get("tabs", []),
                    "outfit": claim.get("outfit"), "outfit_url": outfit.get("url"), "outfit_race": outfit.get("race"),
-                   "family": claim.get("family"), "faction": faction_for(claim, factions)}
+                   "family": claim.get("family"), "faction": side}
             phase = profiles.setdefault(cls, {}).setdefault(spec, {}).setdefault(claim["phase"], {})
             phase.setdefault(slot, []).append({key: value for key, value in row.items() if value is not None and value != []})
+    # Exact item records can supply a route for pieces cited only by a planner.
+    # An authored route for a different roll is never used as substitute evidence.
+    for key, (item, label) in scope_items.items():
+        if str(item) in reviewed_routes or any(source["type"] != "unknown" for source in known.get(item, [])):
+            continue
+        for origin in archived.get(item, []) or (archived_leads[item] if key not in acquisition else []):
+            if not (origin.get("entity_name") or origin.get("zone") or origin.get("spell_id") or origin.get("world_drop")):
+                continue
+            origin = {"side": factions.get(item, "Both"), **origin, "guide_reported": True}
+            if origin["type"] == "crafted":
+                origin.setdefault("entity_name", label)
+                pattern = names.get(origin.get("recipe_item_id"))
+                if pattern:
+                    origin.setdefault("recipe_name", pattern)
+            if key != str(item):
+                origin["guide_base_item"] = item
+            store_route(key, item, origin)
     set_bonuses = {case["set_name"]: {"members": case["set_pieces"], "thresholds": case["set_counts"]}
                    for cases in review["advice"].values() for case in cases
                    if case.get("set_name") and case.get("publisher", PUBLISHED_GUIDE) == PUBLISHED_GUIDE}

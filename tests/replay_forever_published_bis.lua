@@ -73,6 +73,22 @@ elseif mutation == "removed-source" then
     local item = assert(addon:GetItemData(12587))
     item.sources, item.primary_source, item.source_summary = {}, nil, nil
     BigBiSListData.published_gear.acquisition["12587"] = nil
+elseif mutation == "lost-location" or mutation == "lost-dungeon-wing" then
+    local describe = ui.DescribeAcquisitionRoute
+    function ui:DescribeAcquisitionRoute(row, option, access)
+        local action, location = describe(self, row, option, access)
+        local source = option and option.source
+        if mutation == "lost-location" and row.item_id == 11726 and source and source.entity_id == 9027 then
+            location = nil
+        elseif mutation == "lost-dungeon-wing" and row.item_id == 18718 and source and source.entity_id == 10813 and location then
+            location = location:gsub(" %(Live side%)", "")
+        end
+        return action, location
+    end
+elseif mutation == "lost-partial" then
+    BigBiSListData.published_gear.acquisition["23197"] = nil
+elseif mutation == "lost-outfit-route" then
+    BigBiSListData.published_gear.acquisition["12654"] = nil
 elseif mutation == "conditional-grade" then
     for _, claim in ipairs(gear.Mage.Fire.PR.Trinket) do
         if claim.item == 12930 and claim.guide_rank == "BiS" then
@@ -151,6 +167,44 @@ local function settle()
     assert(ui.renderModel and ui.renderModel.endgame and ui.renderModel.complete, "BiS List never finished")
 end
 
+local function acquisitionEvidence(row, option, access, class, phase)
+    local source = option and option.source or {}
+    local function entityId(facts) return facts.quest_id or facts.spell_id or facts.entity_id or "" end
+    local function record(part)
+        local fields = {}
+        for _, field in ipairs(ui:GetAcquisitionRouteFields(row, part, part == option and access or nil)) do
+            fields[#fields + 1] = field.value
+        end
+        return table.concat(fields, " / "):gsub("[\t\n\r]", " ")
+    end
+    local alternatives, unavailable, available = {}, {}, {}
+    for _, evaluation in ipairs(access.options or {}) do
+        available[evaluation.option] = true
+        if evaluation.option ~= option then alternatives[#alternatives + 1] = record(evaluation.option) end
+    end
+    for _, candidate in ipairs(addon:GetRowAccessOptions(row) or {}) do
+        if not available[candidate] then
+            local facts = candidate.source or {}
+            local reason = "outside the current source context"
+            if not addon:AccessOptionMatchesCharacter(candidate, {faction=faction, race=race, class=class}) then
+                reason = (facts.side == "Alliance" or facts.side == "Horde") and facts.side ~= faction
+                    and "other faction" or "class, race or dependency eligibility"
+            elseif not addon:IsAccessOptionPhaseAvailable(candidate, addon:GetAvailabilityPhaseIndex(phase)) then
+                reason = "outside the current phase"
+            elseif phase == "PR" and candidate.source_type ~= "unknown"
+                and not addon:IsPreRaidAccessOption(candidate, addon:GetAvailabilityPhaseIndex(phase)) then
+                reason = "outside Pre-Raid"
+            end
+            unavailable[#unavailable + 1] = table.concat({facts.type or "", entityId(facts), facts.entity_name or "",
+                candidate.zone or "", facts.side or "", facts.available_from_phase or "", facts.available_until_phase or "",
+                reason}, "\030")
+        end
+    end
+    return {record(option), table.concat(alternatives, "\031"), table.concat(unavailable, "\031"), access.status or "",
+        source.entity_name or "", option and option.zone or "", source.profession or "", source.recipe_name or "",
+        source.guide_reported and "yes" or "", source.guide_text or ""}
+end
+
 local function exported(case, stage, situation, selectedSlot)
     local class, spec, phase = unpack(case)
     local model, scroll = ui.renderModel, ui.contentScroll
@@ -171,15 +225,16 @@ local function exported(case, stage, situation, selectedSlot)
                     assert(grade and grade:IsVisible(), "The guide rank was missing on a visible item")
                     local r, g, b = unpack(grade.textColor)
                     local route = frame.cells.acquisition
-                    local option = ui:GetSelectedAcquisitionRoute(row)
+                    local option, access = ui:GetSelectedAcquisitionRoute(row)
                     local source = option and option.source or {}
                     observed[entry] = {row = row, item = button.itemId, link = button.itemLink, grade = grade:GetText(),
                         color = ("%f,%f,%f"):format(r, g, b),
                         condition = frame.subText:IsShown() and frame.subText.fullText or "",
-                        acquisitionStatus = row.acquisition_display and (row.acquisition_display.option
-                            and row.acquisition_display.status or "missing") or "missing",
+                        acquisitionStatus = option and ((access.status == "ready" or access.status == "ready_alternate")
+                            and "ready" or "unknown") or "missing",
                         routeKind = source.type or "", routeID = source.quest_id or source.spell_id or source.entity_id or "",
                         acquisition = route and (route.fullText or route:GetText()):gsub("\n", " / ") or "",
+                        sourceEvidence = acquisitionEvidence(row, option, access, class, phase),
                         hover = stage == "cold" and (row.published_pick.kind == "ranked" or row.published_pick.advice)
                             and observeHover(frame) or ""}
                 end
@@ -211,6 +266,7 @@ local function exported(case, stage, situation, selectedSlot)
                 claim.id, rendered.item, rendered.link, row.stat_identity, table.concat(claim.positions or {}, ","),
                 row.rank_label, rendered.grade, rendered.color, rendered.condition, rendered.hover,
                 table.concat(alternatives, "\031"), rendered.acquisitionStatus, rendered.routeKind, rendered.routeID, rendered.acquisition}
+            for _, fact in ipairs(rendered.sourceEvidence) do columns[#columns + 1] = fact end
             output:write(table.concat(columns, "\t"), "\n")
         end
     end
@@ -266,6 +322,91 @@ for _, case in ipairs(cases) do
         exported(case, "filtered", situation)
     end
     output:flush()
+end
+
+if not mutation or mutation == "" then
+    local function selectProfile(class, spec)
+        local covered
+        for _, case in ipairs(cases) do
+            if case[1] == class and case[2] == spec and case[3] == "PR" then covered = true; break end
+        end
+        if not covered then return false end
+        activeClass, activeSpec = class, spec
+        addon.tooltipPlayerContext = nil
+        ui:SetClass(activeClass)
+        ui:SetSpec(activeSpec)
+        ui:SetPhase("PR")
+        ui:SetFilter("situation", "all")
+        return true
+    end
+    local function findItem(item)
+        for _, entry in ipairs(ui.renderModel.entries) do
+            if entry.data and entry.data.item_id == item and entry.data.published_pick then return entry.data end
+        end
+    end
+    local function searchFor(value)
+        local input = ui.searchBox
+        input:SetFocus()
+        input:SetText(value)
+        input:GetScript("OnTextChanged")(input, true)
+        H.now = H.now + 0.13
+        settle()
+    end
+
+    if selectProfile("Paladin", "Protection") then
+        for _, query in ipairs({"Balnazzar", "Stratholme"}) do
+            searchFor(query)
+            local row = assert(findItem(18718), "The boss or dungeon search lost Grand Crusader's Helm")
+            assert(row.stat_identity == "18718")
+            local route = assert(ui:GetSelectedAcquisitionRoute(row))
+            assert(route.source.entity_id == 10813 and route.source.type == "drop")
+            local action, place = ui:GetSourceNextStep(row)
+            assert(action == "Drops from Balnazzar" and place == "Stratholme (Live side)")
+        end
+        local how, createFields = nil, ui.CreateDetailsFields
+        function ui:CreateDetailsFields(parent, anchor, heading, fields)
+            if heading == "How to get it" then how = fields end
+            return createFields(self, parent, anchor, heading, fields)
+        end
+        ui:ShowInspectorFor(18718, assert(findItem(18718)), "phase")
+        settle()
+        ui.CreateDetailsFields = createFields
+        local body = {}
+        for _, field in ipairs(assert(how)) do body[#body + 1] = field.value end
+        body = table.concat(body, "\n")
+        assert(body:find("Drops from Balnazzar\nStratholme (Live side)\nDrop rate unverified.", 1, true))
+        for _, term in ipairs({"Balnazzar", "Stratholme", "Live side"}) do
+            local _, count = body:gsub(term, "")
+            assert(count == 1, "The helm inspector omitted or repeated " .. term)
+        end
+        local other = {item_id = 228545, stat_identity = "228545", name = "Grand Crusader's Helm"}
+        for _, route in ipairs(addon:GetRowAccessOptions(other) or {}) do
+            local source = route.source
+            assert(not source or source.entity_id ~= 10813 and source.entity_name ~= "Balnazzar",
+                "A same-name item inherited Balnazzar")
+        end
+    end
+
+    if selectProfile("Druid", "Balance") then
+        local reporter = faction == "Alliance" and "Deliana" or "Mokvar"
+        local opposing = faction == "Alliance" and "Mokvar" or "Deliana"
+        searchFor(reporter)
+        local setPiece = assert(findItem(226773), "The applicable faction source did not match")
+        local reported = assert(ui:GetSelectedAcquisitionRoute(setPiece))
+        assert(reported.source.entity_name == reporter and reported.source.side == faction)
+        searchFor(opposing)
+        assert(not findItem(226773), "An opposite-faction source matched a published row")
+        searchFor("Dire Maul")
+        ui:SetFilter("sourceTypes", {unknown = true})
+        ui:SetFilter("zones", {["Dire Maul"] = true})
+        settle()
+        local zoneOnly = assert(findItem(23197), "An eligible location-only route was filtered out")
+        local zoneRoute, verdict = ui:GetSelectedAcquisitionRoute(zoneOnly)
+        assert(zoneRoute and zoneRoute.zone == "Dire Maul" and verdict.status == "unknown")
+        ui:SetFilter("sourceTypes", {drop = true})
+        settle()
+        assert(not findItem(23197), "A location-only route appeared as a verified drop")
+    end
 end
 output:close()
 print(faction .. " published BiS saved view restorations: " .. restored)

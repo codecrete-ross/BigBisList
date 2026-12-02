@@ -21,7 +21,9 @@ FACTIONS = ("Alliance", "Horde")
 MUTATIONS = {"remove": "Mage/Arcane", "same-name": "Rogue/Combat", "situation": "Hunter/Beast mastery",
              "planner": "Druid/Balance", "outfit-condition": "Paladin/Retribution",
              "removed-source": "Paladin/Retribution", "duplicate": "Paladin/Retribution",
-             "conditional-grade": "Mage/Fire", "merge-variants": "Druid/Feral tank"}
+             "conditional-grade": "Mage/Fire", "merge-variants": "Druid/Feral tank",
+             "lost-location": "Paladin/Retribution", "lost-partial": "Druid/Balance",
+             "lost-outfit-route": "Hunter/Beast mastery", "lost-dungeon-wing": "Paladin/Protection"}
 GUIDE_COLORS = {
     "bis": (1, 128 / 255, 0), "near": tuple(value / 255 for value in (163, 53, 238)),
     "great": tuple(value / 255 for value in (0, 112, 221)),
@@ -154,17 +156,171 @@ def link_stats(link: str) -> tuple[int, tuple[int, ...], int]:
     return field(0), tuple(field(offset) for offset in range(13, 13 + field(12))), field(6)
 
 
-def verify_rows(path: Path, expected: dict, templates: dict, faction: str) -> tuple[list[str], int, dict, set]:
+def acquisition_cells(document: dict, expected: dict) -> dict:
+    """Index independently captured cells for the displayed exact identities, including planner pieces."""
+    cells = defaultdict(dict)
+    pages = {source["profile"]: source for source in document["sources"] if source["publisher"] == PUBLISHED_GUIDE}
+    for (profile, _), cases in expected.items():
+        for identifier, facts in cases["all"].items():
+            source = pages[profile]
+            order = int(identifier.split(":")[1])
+            claim = source["claims"][order - 1]
+            assert claim["order"] == order
+            cell = claim.get("acquisition") or {}
+            wording = cell.get("text", "").strip()
+            if claim["item"] != facts[1] or (not cell.get("links") and wording.casefold() in {"", "-", "—", "n/a", "unknown"}):
+                continue
+            cells[facts[-1]][digest(cell)] = {**cell, "profile": profile, "order": order, "url": source["url"]}
+    return {identity: list(records.values()) for identity, records in cells.items()}
+
+
+def committed_acquisition_evidence(root: Path, playable: dict, relevant: set[int], document: dict) -> dict:
+    """Read route facts from the committed sources without the published compiler."""
+    evidence = defaultdict(list)
+    for item, routes in playable.items():
+        for route in routes:
+            if route.get("type") != "unknown":
+                evidence[item].append({
+                    "basis": "indexed route", "method": route["type"], "name": route.get("entity_name"),
+                    "entity": route.get("quest_id") or route.get("spell_id") or route.get("entity_id"),
+                    "zone": route.get("zone"), "faction": route.get("side"), "url": route.get("source_url"),
+                })
+    for file in sorted((root / "data/raw/wowhead/forever").glob("*-forever-item-*.json")):
+        identity = int(re.search(r"-item-(\d+)-", file.name)[1])
+        if identity not in relevant:
+            continue
+        archived = load_json(file)
+        assert archived["item_id"] == identity
+        for route in archived.get("normalized_sources", []):
+            if route.get("entity_name") or route.get("zone") or route.get("world_drop"):
+                evidence[identity].append({"basis": "item archive", "method": route["type"],
+                                           "name": route.get("entity_name"), "zone": route.get("zone"), "url": archived["url"]})
+    for file in sorted((root / "data/raw/forever/playfulls").glob("*.json")):
+        archive = load_json(file)
+        dungeon = archive.get("zone")
+        for item in relevant.intersection(archive.get("equipment_ids", [])):
+            if any(item in pool for pool in archive["groups"].values()):
+                evidence[item].append({"basis": "dungeon loot table", "method": "drop", "zone": dungeon, "url": archive["url"]})
+        for recipe in archive.get("recipes", []):
+            if recipe["item"] in relevant:
+                evidence[recipe["item"]].append({"basis": "recipe table", "method": "crafted", "entity": recipe["spell"],
+                                                "profession": archive["profession"], "url": archive["url"]})
+    questie = root / "data/raw/forever/questiedb"
+    actors = {}
+    for file in sorted(questie.glob("*gear-guide-route-context-*.json")):
+        actors.update(load_json(file)["npcs"])
+    for file in sorted(questie.glob("*foreveritemdb-*.json")):
+        for record in load_json(file).get("relationships", []):
+            item = record["object_id"]
+            if item not in relevant or record["object_type"] != "item":
+                continue
+            actor = actors.get(str(record["subject_id"])) if record["subject_type"] == "npc" else None
+            entry = {"basis": "game relationship", "name": actor and actor[0], "zone": actor and actor[1],
+                     "faction": actor and {"A": "Alliance", "H": "Horde"}.get(actor[2]), "entity": record["subject_id"],
+                     "method": record["relation"], "url": record["source_url"]}
+            if entry not in evidence[item]:
+                evidence[item].append(entry)
+    linked_quests = {link["id"]: link["name"] for page in document["sources"] if page["publisher"] == PUBLISHED_GUIDE
+                     for claim in page["claims"] for link in claim.get("acquisition", {}).get("links", [])
+                     if link["kind"] == "quest" and link["name"]}
+    for file in sorted((root / "data/raw/forever/eg_link").glob("*.json")):
+        for record in load_json(file).get("relationships", []):
+            item, identifier = record["object_id"], record["subject_id"]
+            if item not in relevant or record.get("confidence") != "eg_link_observation" or record["object_type"] != "item":
+                continue
+            if record["relation"] == "sells" and (actor := actors.get(str(identifier))) and actor[1] and actor[2]:
+                evidence[item].append({"basis": "recorded stock", "method": "vendor", "name": actor[0], "zone": actor[1],
+                                       "faction": {"A": "Alliance", "H": "Horde"}.get(actor[2]),
+                                       "entity": identifier, "url": record["source_url"]})
+            if record["relation"] in {"rewards", "reward_choice"} and identifier in linked_quests and record.get("race_mask"):
+                evidence[item].append({"basis": "recorded quest reward", "method": "quest", "name": linked_quests[identifier],
+                                       "entity": identifier, "url": record["source_url"]})
+    return evidence
+
+
+def read_options(values: str) -> list[dict]:
+    fields = ("method", "entity", "name", "zone", "faction", "first_phase", "last_phase", "reason")
+    return [dict(zip(fields, entry.split("\x1e"))) for entry in values.split("\x1f") if entry]
+
+
+def check_acquisition(receipt: dict, cells: list[dict], expected_item: list[dict], faction: str) -> tuple[list[str], str]:
+    """Compare independently captured evidence with rendered cells and inspector fields."""
+    list_text = receipt["display"].casefold()
+    details = receipt["details"].casefold()
+    method, name, zone = receipt["method"], receipt["name"], receipt["zone"]
+    if receipt["status"] == "missing":
+        excluded = receipt["inapplicable"]
+        blocked_ids = {option["entity"] for option in excluded if option["entity"] and option["reason"]}
+        expected_links = {str(link["id"]) for cell in cells for link in cell["links"]
+                          if link["name"] and link["kind"] in {"npc", "quest", "object", "spell"}}
+        expected_playable = [route for route in expected_item if route.get("faction") in {None, "Both", faction}
+                             and (route["basis"] != "game relationship" or route["name"] and route["zone"]
+                                  and (route["method"] == "drops" or route["method"] == "sells" and route["faction"]))]
+        if excluded and expected_links and expected_links <= blocked_ids and not any(
+                route.get("entity") and str(route["entity"]) not in blocked_ids for route in expected_playable):
+            return [], ", ".join(sorted({option["reason"] for option in excluded}))
+        if cells or expected_playable:
+            return ["supported acquisition evidence has no rendered route"], "Evidence needs reconciliation"
+        if expected_item and all(route.get("faction") not in {None, "Both", faction} for route in expected_item):
+            return [], f"Archived routes list the other faction's source for {faction}"
+        if expected_item:
+            return [], "Archived relationships lack a confirmed named source, location, or faction"
+        return [], "No exact guide cell or committed game route"
+
+    problems = []
+    if not list_text or "unverified acquisition" in list_text or not details:
+        problems.append("selected acquisition evidence did not render")
+    if method in {"drop", "world_drop", "container", "unknown", "vendor", "pvp", "token_turnin"}:
+        for field, value in (("source name", name), ("location", zone)):
+            if value and (value.casefold() not in list_text or value.casefold() not in details):
+                problems.append(f"supported {field} absent from list or details: {value}")
+    if method == "crafted":
+        for field in ("profession", "recipe"):
+            value = receipt[field]
+            if value and (value.casefold() not in list_text or value.casefold() not in details):
+                problems.append(f"supported {field} absent from list or details: {value}")
+    if receipt["guide_reported"] and not any(term in details for term in ("unverified", "unconfirmed", "archived drop rate")):
+        problems.append("guide-reported evidence lost its qualification")
+    if method == "drop" and zone == "Stratholme" and name:
+        linked_wings = {wing for cell in cells for wing in ("live", "undead")
+                        if f"strat {wing})" in cell["text"].casefold()
+                        and any(str(link["id"]) == receipt["entity"] and link["kind"] == "npc" for link in cell["links"])}
+        if len(linked_wings) == 1:
+            wing = next(iter(linked_wings)) + " side"
+            if list_text.count(wing) != 1 or details.count(wing) != 1:
+                problems.append(f"authored Stratholme wing absent or duplicated: {wing}")
+    if receipt["guide_reported"] and method == "drop" and not (name or zone):
+        known_drops = [route["name"] for route in expected_item if route["basis"] == "item archive"
+                       and route["method"] == "drop" and route.get("name")]
+        disclosed = " ".join([details, *receipt["alternates"]]).casefold()
+        if known_drops and not any(boss.casefold() in disclosed for boss in known_drops):
+            problems.append("exact item archive named a drop source that is absent from the rendered routes")
+    known_areas = {link["name"] for cell in cells for link in cell["links"] if link["kind"] == "zone" and link["name"]
+                   and name and any(other["name"].casefold() == name.casefold() and other["kind"] in {"npc", "object"}
+                                    for other in cell["links"])}
+    if receipt["guide_reported"] and not zone and len(known_areas) == 1:
+        quoted_area = next(iter(known_areas))
+        if quoted_area.casefold() not in list_text or quoted_area.casefold() not in details:
+            problems.append(f"archived location missing from the selected named source: {quoted_area}")
+    reason = receipt["eligibility"]
+    if receipt["guide_reported"]:
+        reason = "Method unconfirmed" if method == "unknown" else "Guide or archived exact-item route with incomplete availability details"
+    return problems, reason
+
+
+def verify_rows(path: Path, expected: dict, templates: dict, faction: str, cells: dict,
+                item_routes: dict) -> tuple[list[str], int, dict, set]:
     errors, seen, order = [], set(), {}
     last_slot, visited_slots = {}, set()
     visible = {key: row_groups(cases) for key, cases in expected.items()}
-    acquisition = defaultdict(dict)
+    acquisition, cold_routes = defaultdict(dict), {}
     rendered_items = set()
     top_picks = set()
     with path.open(encoding="utf-8", newline="") as stream:
         for values in csv.reader(stream, delimiter="\t"):
             (cls, spec, phase, stage, situation, slot, _, claim, item, link, identity, positions, grade,
-             label, color, condition, hover, available_claims, acquisition_status, route_kind, route_id, displayed_source) = values
+             label, color, condition, hover, available_claims, acquisition_status, route_kind, route_id, displayed_source,
+             details, other_routes, unavailable, eligibility, name, zone, profession, recipe, guide_reported, guide_text) = values
             profile = f"{cls}/{spec}"
             key = ((profile, phase), situation)
             case = expected.get(key[0], {}).get(situation, {})
@@ -212,9 +368,31 @@ def verify_rows(path: Path, expected: dict, templates: dict, faction: str) -> tu
                 errors.append(f"{profile} {stage} {situation} {claim}: visible condition differs: {condition}")
             if stage == "cold" and Counter(filter(None, hover.split("\x1f"))) != Counter(expected_hover):
                 errors.append(f"{profile} {stage} {situation} {claim}: hover conditions differ: {hover.replace(chr(31), ' · ')}")
+            receipt = {"identity": identity, "slot": slot, "status": acquisition_status, "method": route_kind,
+                       "entity": route_id, "display": displayed_source, "details": details, "name": name,
+                       "zone": zone, "profession": profession, "recipe": recipe, "guide_reported": bool(guide_reported),
+                       "eligibility": eligibility, "guide_text": guide_text,
+                       "alternates": list(filter(None, other_routes.split("\x1f"))),
+                       "inapplicable": read_options(unavailable)}
+            evidence = cells.get(identity, [])
+            issues, receipt["reason"] = check_acquisition(receipt, evidence, item_routes.get(resolved, []), faction)
+            route_key = (profile, phase, slot, identity)
+            visible_route = (route_kind, route_id, displayed_source, details, other_routes)
+            if stage == "cold":
+                cold_routes[route_key] = visible_route
+            elif stage in {"cached", "saved"} and cold_routes.get(route_key) != visible_route:
+                issues.append("acquisition differs from the cold view")
+            if profile == "Paladin/Protection" and phase == "PR" and identity == "18718":
+                if receipt["display"] != "Drops from Balnazzar / Stratholme (Live side)" or receipt["entity"] != "10813":
+                    issues.append("Grand Crusader's Helm lost its exact boss or two-line dungeon directions")
+                for subject in ("Balnazzar", "Stratholme", "Live side"):
+                    if receipt["details"].count(subject) != 1:
+                        issues.append(f"Grand Crusader's Helm details omitted or repeated {subject}")
+            errors.extend(f"{profile} {phase} {stage} {claim} item {identity}: {issue}" for issue in issues)
             if stage == "cold" and situation == "all":
-                receipt = {"identity": identity, "slot": slot, "status": acquisition_status, "method": route_kind,
-                           "entity": route_id, "display": displayed_source}
+                if receipt["status"] != "ready":
+                    receipt["source_cells"] = evidence
+                    receipt["archive_evidence"] = item_routes.get(resolved, [])
                 acquisition[profile].setdefault(phase, []).append(receipt)
                 if profile == "Paladin/Retribution" and phase == "PR":
                     source = {
@@ -290,12 +468,18 @@ def audit(root: Path, lua: str, *, mutation: str = "", profile: str | None = Non
     from tools.generate_lua import forever_items
     items, _ = forever_items(load_json(root / CANONICAL / "items.json")["items"], [])
     equipment = load_json(root / CANONICAL / "guide_equipment.json")
-    by_faction = expected_rows(document, review, bind_factions(items, review), equipment,
-                               profile_only=profile or MUTATIONS.get(mutation))
+    by_faction = expected_rows(document, review, bind_factions(items, review), equipment)
+    item_routes = committed_acquisition_evidence(root, {item["id"]: item.get("sources", []) for item in items},
+                                                {entry[1] for expected in by_faction.values() for cases in expected.values()
+                                                 for entry in cases["all"].values()}, document)
+    selected_profile = profile or MUTATIONS.get(mutation)
     receipts, total, acquisition, top_picks = [], 0, {}, set()
     with TemporaryDirectory(dir=root / "build") as directory:
         stage = Path(directory)
         for faction, expected in by_faction.items():
+            cells = acquisition_cells(document, expected)
+            if selected_profile:
+                expected = {key: value for key, value in expected.items() if key[0] == selected_profile}
             cases = [[*key[0].split("/"), key[1], sorted(set(value) - {"all"})] for key, value in sorted(expected.items())]
             case_file, export = stage / "cases.lua", stage / "rendered.tsv"
             write_text(case_file, "return " + lua_value(cases) + "\n")
@@ -305,7 +489,8 @@ def audit(root: Path, lua: str, *, mutation: str = "", profile: str | None = Non
                 errors.append(f"{faction}: render replay failed: {run.stdout}{run.stderr}")
                 continue
             receipts.append(run.stdout.strip())
-            differences, row_count, acquisition[faction], top = verify_rows(export, expected, equipment["templates"], faction)
+            differences, row_count, acquisition[faction], top = verify_rows(export, expected, equipment["templates"], faction,
+                                                                              cells, item_routes)
             total += row_count
             top_picks.update(top)
             errors.extend(f"{faction}: {error}" for error in differences)
@@ -335,6 +520,10 @@ def main() -> int:
             "duplicate": r"Paladin/Retribution cold all 1:\d+: duplicate item row",
             "conditional-grade": r"Mage/Fire filtered .*visible guide rank or color differs",
             "merge-variants": r"Druid/Feral tank PR cold all 1:\d+: published pick absent",
+            "lost-location": r"Paladin/Retribution PR cold 1:\d+ item 11726: supported location absent",
+            "lost-partial": r"Druid/Balance PR cold 1:\d+ item 23197: supported acquisition evidence has no rendered route",
+            "lost-outfit-route": r"Hunter/Beast mastery PR cold 1:\d+ item 12654: supported acquisition evidence has no rendered route",
+            "lost-dungeon-wing": r"Paladin/Protection PR cold 1:\d+ item 18718: authored Stratholme wing absent",
         }
         for mutation in MUTATIONS:
             result = audit(ROOT, lua, mutation=mutation)

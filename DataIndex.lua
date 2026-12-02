@@ -3476,8 +3476,8 @@ function FILTER_FACETS.optionMatchesAnySelectedCost(option, selectedCosts, selec
     return false
 end
 
-function FILTER_FACETS.optionHasVendor(option, vendorKey, selectedPhaseIndex)
-    if FILTER_FACETS.optionIsReportedOnly(option)
+function FILTER_FACETS.optionHasVendor(option, vendorKey, selectedPhaseIndex, allowGuideEvidence)
+    if FILTER_FACETS.optionIsReportedOnly(option) and not allowGuideEvidence
         or not accessOptionIsPhaseAvailable(option, selectedPhaseIndex)
         or not vendorKey
         or vendorKey == "" then
@@ -3486,20 +3486,20 @@ function FILTER_FACETS.optionHasVendor(option, vendorKey, selectedPhaseIndex)
     return option.vendor_key == vendorKey
 end
 
-function FILTER_FACETS.optionMatchesVendorFilter(option, vendorKey, selectedPhaseIndex)
+function FILTER_FACETS.optionMatchesVendorFilter(option, vendorKey, selectedPhaseIndex, allowGuideEvidence)
     if not vendorKey or vendorKey == "all" then
         return accessOptionIsPhaseAvailable(option, selectedPhaseIndex)
     end
-    return FILTER_FACETS.optionHasVendor(option, vendorKey, selectedPhaseIndex)
+    return FILTER_FACETS.optionHasVendor(option, vendorKey, selectedPhaseIndex, allowGuideEvidence)
 end
 
-function FILTER_FACETS.optionMatchesAnySelectedVendor(option, selectedVendors, selectedPhaseIndex)
+function FILTER_FACETS.optionMatchesAnySelectedVendor(option, selectedVendors, selectedPhaseIndex, allowGuideEvidence)
     if not tableHasAnyEnabled(selectedVendors) then
         return accessOptionIsPhaseAvailable(option, selectedPhaseIndex)
     end
 
     for vendorKey, selected in pairs(selectedVendors or {}) do
-        if selected and FILTER_FACETS.optionHasVendor(option, vendorKey, selectedPhaseIndex) then
+        if selected and FILTER_FACETS.optionHasVendor(option, vendorKey, selectedPhaseIndex, allowGuideEvidence) then
             return true
         end
     end
@@ -3684,7 +3684,7 @@ function FILTER_FACETS.optionPathContext(option, selectedPhaseIndex)
     return context
 end
 
-function FILTER_FACETS.accessOptionFilterMatches(option, filters, selectedPhaseIndex)
+function FILTER_FACETS.accessOptionFilterMatches(option, filters, selectedPhaseIndex, allowGuideEvidence)
     if not accessOptionIsPhaseAvailable(option, selectedPhaseIndex) then return {} end
     filters = filters or {}
     if not BigBiSList:AccessOptionMatchesCharacter(option, filters) then return {} end
@@ -3707,7 +3707,7 @@ function FILTER_FACETS.accessOptionFilterMatches(option, filters, selectedPhaseI
         end
         local function sourceMatches(value)
             if not value or value == "all" then return true end
-            if FILTER_FACETS.optionIsReportedOnly(option) then return false end
+            if FILTER_FACETS.optionIsReportedOnly(option) and not allowGuideEvidence then return false end
             return value == option.source_type or value == candidate.source_filter_key
                 or (path.source and value == path.source.type)
         end
@@ -3715,15 +3715,17 @@ function FILTER_FACETS.accessOptionFilterMatches(option, filters, selectedPhaseI
         for key, selected in pairs(filters.sourceTypes or {}) do
             if selected and sourceMatches(key) then sourceTypesMatch = true; break end
         end
+        local partial = filters._pre_raid and allowGuideEvidence and candidate.source_type == "unknown" and candidate.source
+            and candidate.source.guide_reported and not FILTER_FACETS.sourceRequiresRaid(candidate.source, selectedPhaseIndex)
         if prepared.available and eligiblePath and sourceMatches(filters.sourceType) and sourceTypesMatch
-            and (not filters._pre_raid or FILTER_FACETS.optionIsPreRaid(candidate, selectedPhaseIndex))
+            and (not filters._pre_raid or partial or FILTER_FACETS.optionIsPreRaid(candidate, selectedPhaseIndex))
             and FILTER_FACETS.optionMatchesFaction(candidate, filters.faction)
             and optionMatchesZoneFilter(candidate, filters.zone, selectedPhaseIndex)
             and optionMatchesAnySelectedZone(candidate, filters.zones, selectedPhaseIndex)
             and FILTER_FACETS.optionMatchesCostFilter(candidate, filters.cost, selectedPhaseIndex)
             and FILTER_FACETS.optionMatchesAnySelectedCost(candidate, filters.costs, selectedPhaseIndex)
-            and FILTER_FACETS.optionMatchesVendorFilter(candidate, filters.vendor, selectedPhaseIndex)
-            and FILTER_FACETS.optionMatchesAnySelectedVendor(candidate, filters.vendors, selectedPhaseIndex)
+            and FILTER_FACETS.optionMatchesVendorFilter(candidate, filters.vendor, selectedPhaseIndex, allowGuideEvidence)
+            and FILTER_FACETS.optionMatchesAnySelectedVendor(candidate, filters.vendors, selectedPhaseIndex, allowGuideEvidence)
             and FILTER_FACETS.optionMatchesReputationFilter(candidate, filters.reputation, selectedPhaseIndex)
             and FILTER_FACETS.optionMatchesAnySelectedReputation(candidate, filters.reputations, selectedPhaseIndex) then
             local matchedZone
@@ -3738,8 +3740,8 @@ function FILTER_FACETS.accessOptionFilterMatches(option, filters, selectedPhaseI
     return matches
 end
 
-local function optionMatchesSourceContext(option, filters, selectedPhaseIndex)
-    return FILTER_FACETS.accessOptionFilterMatches(option, filters, selectedPhaseIndex)[1] ~= nil
+local function optionMatchesSourceContext(option, filters, selectedPhaseIndex, allowGuideEvidence)
+    return FILTER_FACETS.accessOptionFilterMatches(option, filters, selectedPhaseIndex, allowGuideEvidence)[1] ~= nil
 end
 
 local function rowHasAccessOptionMatchingFilterContext(row, filters, selectedPhaseIndex)
@@ -3748,7 +3750,7 @@ local function rowHasAccessOptionMatchingFilterContext(row, filters, selectedPha
     end
 
     for _, option in ipairs(buildRowAccessOptions(BigBiSList:GetDataIndex(), row) or {}) do
-        if optionMatchesSourceContext(option, filters, selectedPhaseIndex) then
+        if optionMatchesSourceContext(option, filters, selectedPhaseIndex, row.published_pick ~= nil) then
             return true
         end
     end
@@ -3851,7 +3853,7 @@ function FILTER_FACETS.rowHasVendor(row, vendorKey, selectedPhaseIndex)
     end
 
     for _, option in ipairs(buildRowAccessOptions(BigBiSList:GetDataIndex(), row) or {}) do
-        if FILTER_FACETS.optionHasVendor(option, vendorKey, selectedPhaseIndex) then
+        if FILTER_FACETS.optionHasVendor(option, vendorKey, selectedPhaseIndex, row.published_pick ~= nil) then
             return true
         end
     end
@@ -3900,32 +3902,31 @@ local function rowMatchesFactionFilter(row, faction)
     return not hasSide
 end
 
-function FILTER_FACETS.rowAccessOptionsContainText(row, search)
-    if not search or search == "" then
+function FILTER_FACETS.accessOptionContainsText(option, search)
+    if containsText(option.label, search)
+        or containsText(option.source_summary, search)
+        or containsText(option.source_filter_label, search)
+        or containsText(option.cost_summary, search)
+        or containsText(option.zone, search)
+        or containsText(option.source and option.source.guide_text, search)
+        or containsText(option.vendor_label, search) then
         return true
     end
+    for _, costLabel in ipairs(option.cost_labels or {}) do
+        if containsText(costLabel, search) then return true end
+    end
+    for _, reputation in ipairs(option.reputations or {}) do
+        if containsText(reputation, search) then return true end
+    end
+    return false
+end
 
+function FILTER_FACETS.rowAccessOptionsContainText(row, search, filters, selectedPhaseIndex)
+    if not search or search == "" then return true end
     for _, option in ipairs(buildRowAccessOptions(BigBiSList:GetDataIndex(), row) or {}) do
-        if containsText(option.label, search)
-            or containsText(option.source_summary, search)
-            or containsText(option.source_filter_label, search)
-            or containsText(option.cost_summary, search)
-            or containsText(option.zone, search)
-            or containsText(option.source and option.source.guide_text, search)
-            or containsText(option.vendor_label, search) then
+        if FILTER_FACETS.accessOptionContainsText(option, search)
+            and (not row.published_pick or optionMatchesSourceContext(option, filters, selectedPhaseIndex, true)) then
             return true
-        end
-
-        for _, costLabel in ipairs(option.cost_labels or {}) do
-            if containsText(costLabel, search) then
-                return true
-            end
-        end
-
-        for _, reputation in ipairs(option.reputations or {}) do
-            if containsText(reputation, search) then
-                return true
-            end
         end
     end
 
@@ -3969,7 +3970,7 @@ local function includeByFilter(row, filters, selectedPhaseIndex)
             or containsText(row.slot, filters.search)
             or containsText(row.slot_label, filters.search)
             or containsText(row.detail, filters.search)
-            or containsText(row.source_summary, filters.search)
+            or (not row.published_pick and containsText(row.source_summary, filters.search))
             or containsText(row.rank_label, filters.search)
             or containsText(row.ranking_search_text, filters.search)
             or containsText(row.source_note, filters.search)
@@ -3979,7 +3980,7 @@ local function includeByFilter(row, filters, selectedPhaseIndex)
             or containsText(row.category_label, filters.search)
             or containsText(row.recommendation_summary, filters.search)
             or containsText(row.ready_access_label, filters.search)
-            or FILTER_FACETS.rowAccessOptionsContainText(row, filters.search)
+            or FILTER_FACETS.rowAccessOptionsContainText(row, filters.search, filters, selectedPhaseIndex)
         if not found then
             return false
         end
@@ -4235,14 +4236,27 @@ function BigBiSList:GetRowAcquisitionDisplay(row, filters, phaseKey, includeFutu
         option = self:GetMatchingRowAccessOption(row, filters, phaseKey, true, true)
     end
     local selectedPhaseIndex = phaseKey and self:GetAvailabilityPhaseIndex(phaseKey) or nil
-    if not option and row and row.published_pick then
-        local scopedFilters = FILTER_FACETS.progressionFilters(filters, phaseKey, row.class)
-        for _, candidate in ipairs(buildRowAccessOptions(self:GetDataIndex(), row) or {}) do
-            if candidate.source and (candidate.source.guide_reported or FILTER_FACETS.optionIsReportedOnly(candidate))
-                and optionMatchesSourceContext(candidate, scopedFilters, selectedPhaseIndex)
-                and (not option or option.source_type == "unknown" and candidate.source_type ~= "unknown") then
-                option = candidate
+    local searchMatch
+    if row and row.published_pick then
+        local search = filters and filters.search
+        searchMatch = search and search ~= "" and option and FILTER_FACETS.accessOptionContainsText(option, search)
+        local findSearchMatch = search and search ~= "" and not searchMatch
+        if not option or findSearchMatch then
+            local scopedFilters = FILTER_FACETS.progressionFilters(filters, phaseKey, row.class)
+            local fallback
+            for _, candidate in ipairs(buildRowAccessOptions(self:GetDataIndex(), row) or {}) do
+                if findSearchMatch and FILTER_FACETS.accessOptionContainsText(candidate, search)
+                    and optionMatchesSourceContext(candidate, scopedFilters, selectedPhaseIndex, true) then
+                    option, searchMatch = candidate, true
+                    break
+                end
+                if not option and candidate.source and (candidate.source.guide_reported or FILTER_FACETS.optionIsReportedOnly(candidate))
+                    and (not fallback or fallback.source_type == "unknown" and candidate.source_type ~= "unknown")
+                    and optionMatchesSourceContext(candidate, scopedFilters, selectedPhaseIndex, true) then
+                    fallback = candidate
+                end
             end
+            option = option or fallback
         end
     end
     if not option and not verifiedOnly and not hasActiveSourceContextFilter(filters) then
@@ -4264,10 +4278,12 @@ function BigBiSList:GetRowAcquisitionDisplay(row, filters, phaseKey, includeFutu
     local future = nextPhaseIndex ~= nil and selectedPhaseIndex ~= nil and nextPhaseIndex > selectedPhaseIndex
     if future then acquisitionPhase = PHASE_ORDER[nextPhaseIndex] end
     local sourceMatch = option and FILTER_FACETS.accessOptionFilterMatches(option,
-        FILTER_FACETS.progressionFilters(filters, phaseKey, row and row.class), future and nextPhaseIndex or selectedPhaseIndex)[1]
+        FILTER_FACETS.progressionFilters(filters, phaseKey, row and row.class), future and nextPhaseIndex or selectedPhaseIndex,
+        row and row.published_pick ~= nil)[1]
 
     return {
         option = option,
+        search_match = searchMatch or nil,
         source_match = sourceMatch,
         matched_dependency = sourceMatch and sourceMatch.dependency,
         activity_zone = sourceMatch and sourceMatch.activity_zone,
@@ -4282,7 +4298,7 @@ function BigBiSList:GetRowAcquisitionDisplay(row, filters, phaseKey, includeFutu
         acquisition_phase_index = phaseIndex(acquisitionPhase),
         available = available,
         future = future,
-        status = available and (FILTER_FACETS.optionIsCompleteRoute(option)
+        status = available and (option.source_type ~= "unknown" and FILTER_FACETS.optionIsCompleteRoute(option)
             and (not option.source or not option.source.guide_reported) and "ready" or "unknown")
             or (future and "future" or "unavailable"),
     }
@@ -4565,9 +4581,10 @@ function BigBiSList:IsAccessOptionPhaseAvailable(option, selectedPhaseIndex)
     return accessOptionIsPhaseAvailable(option, selectedPhaseIndex)
 end
 
-function BigBiSList:GetAccessOptionFilterMatch(option, filters, phaseKey)
+function BigBiSList:GetAccessOptionFilterMatch(option, filters, phaseKey, allowGuideEvidence, className)
     local selectedIndex = phaseKey and self:GetAvailabilityPhaseIndex(phaseKey) or nil
-    return FILTER_FACETS.accessOptionFilterMatches(option, FILTER_FACETS.progressionFilters(filters, phaseKey), selectedIndex)[1]
+    return FILTER_FACETS.accessOptionFilterMatches(option, FILTER_FACETS.progressionFilters(filters, phaseKey, className),
+        selectedIndex, allowGuideEvidence)[1]
 end
 
 function BigBiSList:GetAccessOptionNextAvailablePhase(option, selectedPhaseIndex)
@@ -5206,7 +5223,7 @@ function FILTER_FACETS.sameAccessOption(a, b)
         and a.cost_summary == b.cost_summary
 end
 
-function BigBiSList:GetRowSellerGroups(row, selectedOption, phaseKey)
+function BigBiSList:GetRowSellerGroups(row, selectedOption, phaseKey, applicable)
     local groups = {
         selected = nil,
         alternatives = {},
@@ -5216,7 +5233,7 @@ function BigBiSList:GetRowSellerGroups(row, selectedOption, phaseKey)
     local selectedPhaseIndex = phaseKey and self:GetAvailabilityPhaseIndex(phaseKey) or nil
 
     for _, option in ipairs(self:GetRowAccessOptions(row) or {}) do
-        if option.is_vendor_purchase
+        if option.is_vendor_purchase and (not applicable or applicable[option])
             and (not phaseKey or (accessOptionIsPhaseAvailable(option, selectedPhaseIndex)
                 and (phaseKey ~= "PR" or FILTER_FACETS.optionIsPreRaid(option, selectedPhaseIndex)))
                 or FILTER_FACETS.sameAccessOption(option, selectedOption)) then
@@ -5231,7 +5248,7 @@ function BigBiSList:GetRowSellerGroups(row, selectedOption, phaseKey)
         end
     end
 
-    if not selectedOption and not groups.selected then
+    if not applicable and not selectedOption and not groups.selected then
         for _, option in ipairs(complete) do
             if option.is_primary then
                 groups.selected = option

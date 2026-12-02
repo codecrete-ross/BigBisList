@@ -431,7 +431,8 @@ end
 function UI:DescribeAcquisitionRoute(data, option, access)
     if not option then return end
     local source, where = option.source or {}, option.zone
-    if access and access.blockingRequirement and access.blockingRequirement.type == "reputation" then
+    if where and source.guide_wing then where = where .. " (" .. source.guide_wing .. ")" end
+    if not data.published_pick and access and access.blockingRequirement and access.blockingRequirement.type == "reputation" then
         return self:GetAccessBlockingReason(access), where
     end
     local kind, who = source.type, source.entity_name
@@ -439,7 +440,7 @@ function UI:DescribeAcquisitionRoute(data, option, access)
         return "Check AH" .. (data.targetRoll and (" · " .. data.targetRoll) or "")
     elseif kind == "crafted" then
         local profession = source.profession or "the required profession"
-        local selfCraft = (data.binding or (data.item and data.item.binding)) == "bind_on_pickup"
+        local selfCraft = (data.binding or (data.item and data.item.binding)) == "bind_on_pickup" or source.guide_self_craft
         local recipe = source.recipe_name or who
         local action = (selfCraft and "Craft it yourself · " or "Have it crafted · ") .. profession
         if source.recipe_skill then action = action .. " " .. source.recipe_skill end
@@ -451,15 +452,16 @@ function UI:DescribeAcquisitionRoute(data, option, access)
             end
         end
         return action, recipe
-    elseif kind == "drop" then
-        if source.world_drop then return "World drop", where end
-        if not who then return where and "Zone drop", where end
+    elseif kind == "drop" or kind == "world_drop" then
+        if source.world_drop or kind == "world_drop" then return "World drop", where end
+        if not who then return where and "Zone drop" or "Drop source unlisted", where end
         if source.entity_type == "gameobject" or source.entity_type == "object"
             or source.source_url and source.source_url:find("/object=", 1, true) then return "Loot " .. who, where end
         return "Drops from " .. who, where
     elseif kind == "container" and who then
         return "Open " .. who, where
     elseif kind == "quest" and who then
+        if source.guide_quest_reference then return "Guide quest · " .. who, where end
         local quest = self:GetAcquisitionQuestProgress(source)
         if quest and quest.state ~= "Unknown" then
             local destination = quest.destination
@@ -472,10 +474,15 @@ function UI:DescribeAcquisitionRoute(data, option, access)
         local action = who and ((kind == "token_turnin" and "Turn in to " or "Buy from ") .. who)
             or (kind == "token_turnin" and "Token exchange" or "Vendor purchase")
         return action .. (option.cost_summary and option.cost_summary ~= "" and (" · " .. option.cost_summary) or ""), where
+    elseif kind == "trade" or option.is_trade_option then
+        return who == "Auction House" and "Check Auction House" or "Trade or Auction House", where
     elseif source.guide_text then
-        return "Guide lists " .. source.guide_text
-    elseif option.is_trade_option then
-        return "Trade or Auction House"
+        if who and who ~= "" then
+            local cost = option.cost_summary
+            return "Guide lists " .. who .. (cost and cost ~= "" and (" · " .. cost) or ""), where
+        end
+        if where and source.guide_text == where then return "Guide lists this location", where end
+        return "Guide lists " .. source.guide_text, where
     end
 end
 
@@ -496,6 +503,38 @@ function UI:GetAcquisitionRouteFields(data, option, access)
     if where and where ~= "" and not action:lower():find(where:lower(), 1, true) then
         fields[#fields + 1] = {key = "location", label = source.type == "crafted" and "Recipe" or "Where to go", value = where}
     end
+    if source.guide_reported then
+        local evidence = "Current availability unverified."
+        if source.type == "unknown" then
+            evidence = "Reported source. Acquisition method unconfirmed."
+        elseif source.guide_confirmed_drop then
+            evidence = source.drop_percent and ("Archived drop rate · " .. tostring(source.drop_percent) .. "%")
+                or "Drop rate unverified."
+        elseif source.type == "drop" and not source.entity_name then
+            evidence = "Exact drop source unverified."
+        elseif source.type == "drop" and not where then
+            evidence = "Drop location unverified."
+        elseif source.guide_quest_reference then
+            evidence = "Guide-linked quest. Exact reward and eligibility unverified."
+        elseif source.type == "quest" and not source.quest_steps then
+            evidence = "Quest prerequisites unverified."
+        elseif option.vendor_details_missing and #option.vendor_details_missing > 0 then
+            local labels = {vendor = "seller", cost = "cost", area = "location"}
+            local missing = {}
+            for _, key in ipairs(option.vendor_details_missing) do missing[#missing + 1] = labels[key] or key end
+            evidence = "Unverified " .. table.concat(missing, ", ") .. "."
+        elseif source.type == "crafted" and not source.recipe_sources then
+            evidence = "Recipe acquisition unverified."
+        end
+        fields[#fields + 1] = {key = "evidence", label = "Source evidence", value = evidence}
+    end
+    local publishedVariant = data.published_pick and data.stat_identity and data.stat_identity ~= tostring(data.item_id)
+    if source.guide_base_item or publishedVariant and source.guide_variant ~= data.stat_identity then
+        fields[#fields + 1] = {key = "roll", label = "Item variant", value = "The source is for the base item. Exact roll availability is unverified."}
+    end
+    if source.guide_note and source.type ~= "crafted" then
+        fields[#fields + 1] = {key = "guide_note", label = "Route note", value = source.guide_note}
+    end
     if source.type == "crafted" then
         local recipeSource
         for _, field in ipairs(BigBiSList:GetAccessOptionDetailFields(option)) do
@@ -505,9 +544,9 @@ function UI:GetAcquisitionRouteFields(data, option, access)
                     value = field.value, note = field.note}
             end
         end
-        if not recipeSource and source.recipe_item_id then
+        if not recipeSource and (source.recipe_item_id or source.guide_note) then
             fields[#fields + 1] = {key = "recipe_item", label = "How to get the recipe",
-                value = "Source details are not recorded for this recipe."}
+                value = source.guide_note or "Recipe source unverified."}
         end
     end
     if source.reward_container then
@@ -517,7 +556,9 @@ function UI:GetAcquisitionRouteFields(data, option, access)
     for sentence in (option.location_note or ""):gmatch("[^.!?]+[.!?]*") do
         local name = source.entity_name
         local line = sentence:lower()
-        if (not name or not line:find(name:lower(), 1, true)) and (not where or not line:find(where:lower(), 1, true)) then
+        local repeatsPlace = option.zone and line:find(option.zone:lower(), 1, true)
+        local repeatsWing = source.guide_wing and line:find(source.guide_wing:lower(), 1, true)
+        if (not name or not line:find(name:lower(), 1, true)) and not repeatsPlace and not repeatsWing then
             directions[#directions + 1] = sentence:match("^%s*(.-)%s*$")
         end
     end
