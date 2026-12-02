@@ -514,7 +514,10 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
             if expanded then
                 local placement = row.result.placement
                 if not guideRank then
-                    if row.result.bis then tooltip:AddLine(placement.phase == "PR" and "Pre-Raid BiS" or "BiS", 1, 0.82, 0.32, false) end
+                    if row.result.bis then
+                        local color = widgets.Theme.bisRank
+                        tooltip:AddLine(placement.phase == "PR" and "Pre-Raid BiS" or "BiS", color[1], color[2], color[3], false)
+                    end
                     if row.view and row.view.compact and not row.view.compact:match("points$") then
                         tooltip:AddLine(row.view.compact:gsub("–", "-"), 0.76, 0.8, 0.86, false)
                     end
@@ -540,7 +543,8 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
             for _, match in ipairs(row.matches) do
                 if not guideRank or match.leveling then
                     local _, summary = lineForTooltipMatch(match)
-                    tooltip:AddLine((match.leveling and "Guide: " or "BiS: ") .. summary, 0.76, 0.8, 0.86, false)
+                    local color = match.leveling and {0.76, 0.8, 0.86} or widgets.Theme.bisRank
+                    tooltip:AddLine((match.leveling and "Guide: " or "BiS: ") .. summary, color[1], color[2], color[3], false)
                 end
             end
         end
@@ -684,8 +688,11 @@ function BigBiSList:ScheduleItemTooltipRefresh(itemId)
         local rating = self.isForever and self.ForeverGearRating
         for tooltip, state in pairs(queued) do
             if rating and rating.QueueWork then
-                rating:QueueWork(0, function() end, function() return tooltip.__bigBisListState == state end,
+                local job = rating:QueueWork(0, function() end, function()
+                    return tooltip:IsShown() and tooltip.__bigBisListState == state
+                end,
                     function() rebuildTooltip(tooltip, state) end)
+                rating:TagWork(job, "item tooltip refresh", "item or comparison data changed", state.itemId)
             elseif self.UI and self.UI.RunTimed then
                 self.UI:RunTimed("tooltip refresh", rebuildTooltip, tooltip, state)
             else
@@ -936,7 +943,7 @@ continueItemTooltip = function(self, tooltip, prepared)
             return false
         end
         if finish or pending then
-            rating:QueueWork(0, function(checkpoint)
+            local job = rating:QueueWork(0, function(checkpoint)
                 if finish then
                     finish(checkpoint)
                     statBlock.finishSpecs = nil
@@ -963,6 +970,7 @@ continueItemTooltip = function(self, tooltip, prepared)
                     tooltip.__bigBisPrepared = nil
                 end
             end)
+            rating:TagWork(job, "item tooltip advice", "hover", state.itemId)
         end
         local function rangesReady()
             if not current() or waitingForRanges() then return end

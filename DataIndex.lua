@@ -1336,6 +1336,7 @@ function FILTER_FACETS.optionIsVerifiedGuideRoute(option)
     -- Forever's recorded trade sources carry the faction and market evidence.
     -- The generic trade option only describes the item's binding.
     return FILTER_FACETS.optionIsCompleteRoute(option) and option.source_type ~= "unknown"
+        and not (option.source and option.source.guide_reported)
         and not option.is_inferred_trade_option and (not BigBiSList.isForever or not option.is_trade_option)
 end
 
@@ -1942,17 +1943,26 @@ local function buildRowAccessOptions(index, row)
     if not item and row.item_id then
         item = getIndexedItemFallback(index, row.item_id)
     end
-    if not item and not context.sourceRecords then
+    local published = BigBiSListData.published_gear
+    local extra = published and published.acquisition
+        and published.acquisition[row.stat_identity or row.variant_id or tostring(row.item_id)]
+    local sourceRecords = context.sourceRecords
+    if extra then
+        local combined = {{sources = extra}}
+        for _, record in ipairs(normalizeSourceRecords(sourceRecords)) do combined[#combined + 1] = record end
+        sourceRecords = combined
+    end
+    if not item and not sourceRecords then
         return nil
     end
 
     index.rowAccessCache = index.rowAccessCache or {}
     index.rowAccessCacheOrder = index.rowAccessCacheOrder or {}
 
-    local sourceRecords = context.sourceRecords
     local requirements = context.requirements
     local options = context.options or { entityType = row.entity_type or "item" }
     local key = accessOptionsCacheKey(row, item, sourceRecords, requirements, options)
+    if extra then key = key .. "\031guide\031" .. (row.stat_identity or row.variant_id or tostring(row.item_id)) end
     local cached = index.rowAccessCache[key]
     if cached then
         row.access_options = cached
@@ -3900,6 +3910,8 @@ function FILTER_FACETS.rowAccessOptionsContainText(row, search)
             or containsText(option.source_summary, search)
             or containsText(option.source_filter_label, search)
             or containsText(option.cost_summary, search)
+            or containsText(option.zone, search)
+            or containsText(option.source and option.source.guide_text, search)
             or containsText(option.vendor_label, search) then
             return true
         end
@@ -4223,6 +4235,16 @@ function BigBiSList:GetRowAcquisitionDisplay(row, filters, phaseKey, includeFutu
         option = self:GetMatchingRowAccessOption(row, filters, phaseKey, true, true)
     end
     local selectedPhaseIndex = phaseKey and self:GetAvailabilityPhaseIndex(phaseKey) or nil
+    if not option and row and row.published_pick then
+        local scopedFilters = FILTER_FACETS.progressionFilters(filters, phaseKey, row.class)
+        for _, candidate in ipairs(buildRowAccessOptions(self:GetDataIndex(), row) or {}) do
+            if candidate.source and (candidate.source.guide_reported or FILTER_FACETS.optionIsReportedOnly(candidate))
+                and optionMatchesSourceContext(candidate, scopedFilters, selectedPhaseIndex)
+                and (not option or option.source_type == "unknown" and candidate.source_type ~= "unknown") then
+                option = candidate
+            end
+        end
+    end
     if not option and not verifiedOnly and not hasActiveSourceContextFilter(filters) then
         local scopedFilters = FILTER_FACETS.progressionFilters(filters, phaseKey, row and row.class)
         for _, candidate in ipairs(buildRowAccessOptions(self:GetDataIndex(), row) or {}) do
@@ -4260,7 +4282,8 @@ function BigBiSList:GetRowAcquisitionDisplay(row, filters, phaseKey, includeFutu
         acquisition_phase_index = phaseIndex(acquisitionPhase),
         available = available,
         future = future,
-        status = available and (FILTER_FACETS.optionIsCompleteRoute(option) and "ready" or "unknown")
+        status = available and (FILTER_FACETS.optionIsCompleteRoute(option)
+            and (not option.source or not option.source.guide_reported) and "ready" or "unknown")
             or (future and "future" or "unavailable"),
     }
 end
@@ -6530,7 +6553,30 @@ function BigBiSList:GetStatRankComparisonRows(className, specName, phase, level,
             if group.slot == slotName then
                 for _, row in ipairs(group.items) do
                     local claim = row.published_pick
-                    if not claim or slotListContains(claim.positions, definition.inventorySlotId) then
+                    if claim then
+                        local candidate
+                        local situation = options.filters and options.filters.situation
+                        for _, entry in ipairs(row.published_claims or {claim}) do
+                            if slotListContains(entry.positions, definition.inventorySlotId)
+                                and (not situation or situation == "all" or slotListContains(entry.situations, situation)) then
+                                if focused and entry.source == focused.source and entry.id == focused.id then
+                                    candidate = entry
+                                    break
+                                elseif entry == claim or not candidate
+                                    or FILTER_FACETS.publishedPriority(entry, situation) < FILTER_FACETS.publishedPriority(candidate, situation) then
+                                    candidate = entry
+                                end
+                            end
+                        end
+                        if candidate and candidate ~= claim then
+                            local selected = {}
+                            for key, value in pairs(row) do selected[key] = value end
+                            selected.published_pick = candidate
+                            row = selected
+                        end
+                        claim = candidate
+                    end
+                    if not row.published_pick or claim then
                         local key = row.stat_identity or row.variant_id or tostring(row.item_id)
                         if not shortlist[key] then
                             orderedShortlist[#orderedShortlist+1], shortlist[key] = key, row
@@ -7382,6 +7428,15 @@ function LEVELING_HELPERS.publishedGearRow(addon, index, context, claim, rank)
     return row
 end
 
+function FILTER_FACETS.publishedPriority(claim, situation)
+    if claim.kind == "ranked" then
+        if not claim.condition or situation and situation ~= "all" then return 1 end
+        return 2
+    end
+    if claim.kind == "alternative" then return 3 end
+    return 4
+end
+
 function LEVELING_HELPERS.shortlistRows(addon, class, spec, phase, filters, preview, limit)
     local rating = addon.ForeverGearRating
     local base = LEVELING_HELPERS.statGuideContext(addon, class, spec, phase, 60, filters)
@@ -7442,18 +7497,41 @@ function LEVELING_HELPERS.shortlistRows(addon, class, spec, phase, filters, prev
     for _, slot in ipairs(requested) do
         if not cache.slots[slot] then prepare({slot}) end
         visited[slot] = true
-        local items = {}
+        local items, eligible, groups = {}, {}, {}
+        local situation, faction = filters.situation, scoped.faction
         for _, original in ipairs(cache.slots[slot]) do
             if checkpoint then checkpoint() end
-            local situation = filters.situation
-            local situationMatches = not situation or situation == "all"
-                or original.published_pick and slotListContains(original.published_pick.situations, situation)
-            if situationMatches and includeByFilter(original, scoped, context.phaseIndex) then
+            local claim = original.published_pick
+            local matches = (not situation or situation == "all" or claim and slotListContains(claim.situations, situation))
+                and includeByFilter(original, scoped, context.phaseIndex)
+            if claim and (not claim.faction or not faction or faction == "all" or claim.faction == "Both" or claim.faction == faction) then
+                local group = groups[claim.identity]
+                if not group then
+                    group = {claims = {}}
+                    groups[claim.identity] = group
+                end
+                group.claims[#group.claims + 1] = claim
+                if matches then
+                    local priority = FILTER_FACETS.publishedPriority(claim, situation)
+                    if not group.priority or priority < group.priority then
+                        group.priority, group.selected = priority, original
+                    end
+                end
+            elseif not claim and matches then
+                eligible[original] = true
+            end
+        end
+        for _, original in ipairs(cache.slots[slot]) do
+            if checkpoint then checkpoint() end
+            local claim = original.published_pick
+            local group = claim and groups[claim.identity]
+            if eligible[original] or group and group.selected == original then
                 local row = {}
                 for key, value in pairs(original) do row[key] = value end
+                row.published_claims = group and group.claims
                 local display = addon:GetRowAcquisitionDisplay(row, scoped, phase, false,
                     row.published_pick or row.phase_reference_only)
-                if row.published_pick and (not display.option or display.status ~= "ready") then
+                if row.published_pick and not display.option then
                     display.source_label = "Unverified acquisition"
                 end
                 row.acquisition_display, row.matched_access_option = display, display.option

@@ -1,4 +1,105 @@
 {
+  "acquisition_routes": {
+    "12640": [
+      {
+        "type": "crafted",
+        "entity_name": "Lionheart Helm",
+        "side": "Both",
+        "profession": "Blacksmithing",
+        "spell_id": 16729,
+        "recipe_name": "Plans: Lionheart Helm",
+        "recipe_item_id": 12717,
+        "recipe_skill": 300,
+        "source_url": "https://www.wowhead.com/forever/spell=16729/lionheart-helm",
+        "recipe_url": "https://www.wowhead.com/forever/item=12717/plans-lionheart-helm"
+      }
+    ],
+    "15411": [
+      {
+        "type": "quest",
+        "entity_name": "In Dreams",
+        "quest_id": 5944,
+        "zone": "Western Plaguelands",
+        "side": "Both",
+        "eligibility": {"min_level": 52},
+        "source_url": "https://www.wowhead.com/forever/quest=5944/in-dreams",
+        "quest_steps": [
+          {
+            "quest_id": 5944,
+            "name": "In Dreams",
+            "kind": "reward",
+            "start": {"name": "Highlord Taelan Fordring", "zone": "Western Plaguelands"},
+            "finish": {"name": "Tirion Fordring", "zone": "Western Plaguelands"}
+          }
+        ]
+      }
+    ],
+    "226969": [
+      {
+        "type": "quest",
+        "entity_name": "Anthion's Parting Words",
+        "quest_id": 84182,
+        "zone": "Ironforge",
+        "side": "Alliance",
+        "eligibility": {"classes": ["Paladin"], "min_level": 58},
+        "source_url": "https://www.wowhead.com/forever/quest=84182/anthions-parting-words",
+        "reward_container": "Radiant Boots, Legs, and Shoulders Set",
+        "reward_container_id": 227369,
+        "quest_steps": [
+          {
+            "quest_id": 84182,
+            "name": "Anthion's Parting Words",
+            "kind": "reward",
+            "start": {"name": "Anthion Harmon", "zone": "Eastern Plaguelands"},
+            "finish": {"name": "Deliana", "zone": "Ironforge"}
+          },
+          {
+            "quest_id": 8954,
+            "name": "Anthion's Parting Words",
+            "kind": "alternative",
+            "source_url": "https://www.wowhead.com/forever/quest=8954/anthions-parting-words",
+            "guide_note": "The guide also links this Alliance quest ID. Its reward page lists the older Soulforge Spaulders (22093)."
+          }
+        ]
+      },
+      {
+        "type": "quest",
+        "entity_name": "Anthion's Parting Words",
+        "quest_id": 97413,
+        "zone": "Orgrimmar",
+        "side": "Horde",
+        "eligibility": {"classes": ["Paladin"], "min_level": 58},
+        "source_url": "https://www.wowhead.com/forever/quest=97413/anthions-parting-words",
+        "reward_container": "Radiant Boots, Legs, and Shoulders Set",
+        "reward_container_id": 227369,
+        "quest_steps": [
+          {
+            "quest_id": 97413,
+            "name": "Anthion's Parting Words",
+            "kind": "reward",
+            "start": {"name": "Anthion Harmon", "zone": "Eastern Plaguelands"},
+            "finish": {"name": "Mokvar", "zone": "Orgrimmar"}
+          }
+        ]
+      },
+      {
+        "type": "vendor",
+        "entity_name": "Deliana",
+        "entity_id": 16013,
+        "zone": "Ironforge",
+        "side": "Alliance",
+        "source_url": "https://www.wowhead.com/forever/item=226969/soulforge-spaulders"
+      },
+      {
+        "type": "vendor",
+        "entity_name": "Mokvar",
+        "entity_id": 230317,
+        "zone": "Orgrimmar",
+        "side": "Horde",
+        "source_url": "https://www.wowhead.com/forever/item=226969/soulforge-spaulders"
+      }
+    ]
+  },
   "situations": {
     "multiple-targets": {
       "label": "Multiple targets",

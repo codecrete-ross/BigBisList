@@ -3,7 +3,7 @@ local addon = BigBiSList
 local function wallTime()
     return GetServerTime and GetServerTime() or time and time()
 end
-local observer = {panels = {}, rows = {}, watched = setmetatable({}, {__mode = "k"}), openings = {}, totals = {},
+local observer = {panels = {}, rows = {}, pendingProbes = {}, watched = setmetatable({}, {__mode = "k"}), openings = {}, totals = {},
     serial = 0, frames = 0, cpuMs = 0, startedAt = wallTime()}
 addon.BadgeDiagnostics = observer
 local function now()
@@ -47,8 +47,10 @@ local function bucket(ms)
     return 8
 end
 function observer:RecordFrameCost(frame, duration)
+    local sampled
     for _, opening in pairs(self.panels) do
         if opening.outstanding > 0 or opening.lastExposureFrame == frame then
+            sampled = true
             local cpu = opening.summary.frameCpu
             if opening.costFrame ~= frame then
                 opening.costFrame, opening.frameMs = frame, 0
@@ -64,6 +66,9 @@ function observer:RecordFrameCost(frame, duration)
             cpu.peakMs = math.max(cpu.peakMs, opening.frameMs)
         end
     end
+    if sampled and self.lastSample ~= frame then
+        self.lastSample, self.frames = frame, self.frames + 1
+    end
 end
 local function settleExposure(row)
     if not row.outstanding then return end
@@ -71,6 +76,11 @@ local function settleExposure(row)
     local panel = row.panel
     panel.outstanding = panel.outstanding - 1
     panel.lastExposureFrame = GetTime()
+end
+
+local function sampledFrame()
+    -- A present/paint event can occur before the timing sample for that same frame.
+    return observer.frames + (observer.lastSample ~= GetTime() and 1 or 0)
 end
 local function bounds(frame)
     if read(frame, "IsRectValid") == false then return end
@@ -131,21 +141,12 @@ function observer:Open(panel, kind, viewport)
         lastExposureFrame = GetTime(), summary = {kind = kind, host = host, rows = 0,
             frameCpu = {frames = 0, totalMs = 0, peakMs = 0, histogram = {}}}, details = {}}
     self.panels[panel] = current
-    if not self.intervalFrame then self.intervalFrame = CreateFrame("Frame") end
-    if not self.intervalFrame:GetScript("OnUpdate") then
-        self.intervalFrame:SetScript("OnUpdate", function(_, elapsed)
-            self.frames = self.frames + 1
-            self:RecordFrameCost(GetTime(), 0)
-            self.maxIntervalMs = math.max(self.maxIntervalMs or 0, elapsed * 1000)
-        end)
-    end
     if not self.watched[panel] and panel.HookScript then
         self.watched[panel] = true
         panel:HookScript("OnHide", function() self:Close(panel) end)
         panel:HookScript("OnShow", function()
             local pane = kind == "bank" and panel.currentTab or panel
             self:Open(panel, kind, pane and pane.ScrollBox)
-            self:Schedule()
         end)
     end
     count(current, "opened")
@@ -155,7 +156,10 @@ local function detail(panel, row)
     local d = row.data
     local kind = panel.summary.kind
     if kind == "bags" or kind == "bank" then
-        if d.eligible ~= false then panel.details[#panel.details + 1] = d end
+        if d.eligible ~= false then
+            if #panel.details < 160 then panel.details[#panel.details + 1] = d
+            else count(panel, "detailsTruncated") end
+        end
     elseif #panel.details < 10 or not d.shownMs and d.outcome ~= "negative" and #panel.details < 30 then
         panel.details[#panel.details + 1] = d
     end
@@ -184,6 +188,7 @@ function observer:Release(button, reason)
     stopWait(d, "queueStart", "queueWaitMs", d.endedMs)
     detail(panel, row)
     panel.rows[button], self.rows[button] = nil, nil
+    self:ClearProbe(button)
 end
 function observer:Close(panel, reason)
     local current = self.panels[panel]
@@ -206,7 +211,6 @@ function observer:Close(panel, reason)
     end
     self.openings[#self.openings + 1] = opening
     self.panels[panel] = nil
-    if not next(self.panels) and self.intervalFrame then self.intervalFrame:SetScript("OnUpdate", nil) end
 end
 function observer:Present(panel, kind, button, source, link, guid, viewport, dependency)
     local current = self:Open(panel, kind, viewport)
@@ -222,7 +226,7 @@ function observer:Present(panel, kind, button, source, link, guid, viewport, dep
     self.serial = self.serial + 1
     row = {panel = current, source = source, link = link, guid = guid, dependency = dependency, data = {id = self.serial,
         source = tostring(source or "?"):sub(1, 40), item = link and tonumber(link:match("item:(%d+)")),
-        presentedMs = now() - current.start, presentedFrame = self.frames, expectedGlyph = false, actualGlyph = false}}
+        presentedMs = now() - current.start, presentedFrame = sampledFrame(), expectedGlyph = false, actualGlyph = false}}
     self.rows[button], current.rows[button] = row, row
     row.outstanding, current.outstanding = true, current.outstanding + 1
     count(current, "rows")
@@ -253,7 +257,9 @@ function observer:Stage(button, stage, value)
     elseif stage == "client" then
         stopWait(d, "queueStart", "queueWaitMs", elapsed)
         d.waitStart = d.waitStart or elapsed
-    elseif stage == "requested" then d.requestMs = d.requestMs or elapsed
+    elseif stage == "requested" then
+        d.requestMs = d.requestMs or elapsed
+        if not d.shownMs then self.pendingProbes[button] = row end
     elseif stage == "queued" then
         stopWait(d, "waitStart", "clientWaitMs", elapsed)
         d.queuedMs, d.queueStart = d.queuedMs or elapsed, d.queueStart or elapsed
@@ -266,12 +272,19 @@ function observer:Stage(button, stage, value)
     elseif stage == "verdict" then
         if not d.verdictMs then
             count(panel, value and "earned" or "negatives")
-            if value then d.outcome = "hostDrawPending" end
+            if value then
+                d.outcome = "hostDrawPending"
+                self.pendingProbes[button] = row
+            end
         end
         stopWait(d, "waitStart", "clientWaitMs", elapsed)
         stopWait(d, "queueStart", "queueWaitMs", elapsed)
         d.verdictMs, d.earned = d.verdictMs or elapsed, value or false
-        if not value then d.outcome = "negative"; settleExposure(row) end
+        if not value then
+            d.outcome = "negative"
+            self:ClearProbe(button)
+            settleExposure(row)
+        end
     end
 end
 function observer:Probe(button, art, mark, competitor)
@@ -285,24 +298,39 @@ function observer:Probe(button, art, mark, competitor)
     if result == "hidden" and competitor then result = "otherCorner" end
     d.outcome, d.actualGlyph = result, actual or false
     if result == "shown" and not d.shownMs then
+        self:ClearProbe(button)
         settleExposure(row)
-        d.shownMs, d.shownFrame = now() - panel.start, self.frames
+        d.shownMs, d.shownFrame = now() - panel.start, sampledFrame()
         d.fromDrawMs = math.max(0, d.shownMs - d.presentedMs)
         count(panel, "shown")
         panel.summary.firstBadgeMs = math.min(panel.summary.firstBadgeMs or d.shownMs, d.shownMs)
         panel.summary.lastBadgeMs = math.max(panel.summary.lastBadgeMs or d.shownMs, d.shownMs)
     end
 end
+function observer:RequestProbe(button)
+    if self.rows[button] then self.pendingProbes[button] = self.rows[button] end
+end
+
+function observer:ClearProbe(button)
+    self.pendingProbes[button] = nil
+    if self.scheduled and not next(self.pendingProbes) then
+        self.frame:SetScript("OnUpdate", nil)
+        self.scheduled = nil
+    end
+end
+
 function observer:Schedule()
-    if self.scheduled or not GetTimePreciseSec then return end
+    if self.scheduled or not GetTimePreciseSec or not next(self.pendingProbes) then return end
     self.scheduled = true
     if not self.frame then self.frame = CreateFrame("Frame") end
     self.frame:SetScript("OnUpdate", function(frame)
         frame:SetScript("OnUpdate", nil)
         self.scheduled = nil
+        local pending = self.pendingProbes
+        self.pendingProbes = {}
         local start = debugprofilestop and debugprofilestop()
         self.probes = (self.probes or 0) + 1
-        if self.probeRows then self:Measure(self.probeRows) end
+        if self.probeRows then self:Measure(self.probeRows, pending) end
         if start then
             local cost = debugprofilestop() - start
             self.cpuMs = self.cpuMs + cost
@@ -311,7 +339,7 @@ function observer:Schedule()
 end
 function observer:Save(db)
     if not GetTimePreciseSec then return end
-    if self.probeRows then self.probeRows() end
+    if self.probeRows then self.probeRows(self.pendingProbes) end
     for panel in pairs(self.panels) do self:Close(panel, "logout") end
     local history = db.badgeDiagnostics
     if type(history) ~= "table" or history.version ~= 1 or type(history.sessions) ~= "table" then
@@ -325,12 +353,11 @@ function observer:Save(db)
     history.sessions = {sessions[#sessions - 1], sessions[#sessions],
         {totals = self.totals, openings = self.openings, observedFrames = self.frames, probes = self.probes,
             probeMs = self.cpuMs, traceMs = self.traceMs,
-            schema = 2, addonVersion = addon.version, modelRevision = addon.ForeverScoring.adviceModelRevision,
+            schema = 3, addonVersion = addon.version, modelRevision = addon.ForeverScoring.adviceModelRevision,
             modelVersion = model.version, modelBuild = model.build,
             clientVersion = clientVersion, clientBuild = clientBuild, interface = interface,
             startedAt = self.startedAt, endedAt = wallTime(), uptimeMs = now(),
-            badgeBudgetMs = BigBiSList.AcquisitionHighlights and BigBiSList.AcquisitionHighlights.visibleBudgetMs,
-            maxFrameIntervalMs = self.maxIntervalMs}}
+            badgeBudgetMs = BigBiSList.AcquisitionHighlights and BigBiSList.AcquisitionHighlights.visibleBudgetMs}}
     local compact = {}
     for i = 1, 3 do if type(history.sessions[i]) == "table" then compact[#compact + 1] = history.sessions[i] end end
     history.sessions = compact

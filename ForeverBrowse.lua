@@ -110,7 +110,8 @@ function UI:RequestPackedReach(context, filters, query)
     local function current()
         if self.questRevision ~= request.questRevision or addon.ForeverScoring.revision ~= revision or filters.purpose ~= purpose then return false end
         if (target and target.owned or self.currentOwned) ~= owned then return false end
-        if query then return query.reachRequest == request and query.matches() end
+        if query then return query.reachRequest == request and query.matches()
+            and (not target or self:CanPrepareWorkspaceTarget(target)) end
         return self.packedReach == request and self:IsPreparationRequested() and self.currentFilterPayload == filters
             and self:GetViewKey() == "gearGuide"
     end
@@ -153,6 +154,7 @@ function UI:RequestPackedReach(context, filters, query)
         end
         return self:GetWithinReach(rows, target, purpose) or {}
     end
+    request.owner = "Gear within reach"
     local job = rating:StartPreparation(request, context.key, build, current, function(result)
         request.result, request.done = result, true
         -- A new request has a new inventory, quest or scoring context. An
@@ -397,10 +399,11 @@ function UI:MarkGuideFactsChanged(itemId, exactKey, quest)
         local hovered = advice and advice.owner and advice.owner.detailData
         if hovered and hovered.guideFreshness and hovered.guideFreshness.stale and not query.refreshingHover then
             query.refreshingHover = true
-            rating:QueueWork(0, function()
+            local job = rating:QueueWork(0, function()
                 addon.Widgets:RefreshTooltipSection(tooltip)
-            end, function() return tooltip.__bigBisGearAdvice == advice end, nil, false,
+            end, function() return tooltip:IsShown() and tooltip.__bigBisGearAdvice == advice end, nil, false,
                 function() query.refreshingHover = nil end)
+            rating:TagWork(job, "Guide tooltip refresh", "item facts changed", itemId)
         end
     end
     query.questRevision, query.catalogRevision = self.questRevision, query.context.catalog.observedVersion
@@ -421,7 +424,7 @@ function UI:RefreshPackedRows(itemId, quest, exactKeys)
         return true
     end
     local model = self.pendingGuideModel or self.renderModel
-    if not (model and model.packed and self.frame and self.frame:IsShown()) or model.endgame then return guide end
+    if not (model and model.packed and self.frame and self.frame:IsShown()) or model.endgame and not quest then return guide end
     local pending = {}
     for _, frame in ipairs(self.activeRenderFrames or {}) do
         local entry = frame.__bigBisBoundRenderEntry
@@ -434,7 +437,7 @@ function UI:RefreshPackedRows(itemId, quest, exactKeys)
     local details = self:IsInspectorVisible() and (quest or self.selectedItemId == itemId)
     if #pending == 0 and not details and not quest then return true end
     local function current() return self.renderModel == model and self.frame:IsShown() end
-    rating:QueueWork(1, function(checkpoint)
+    local job = rating:QueueWork(1, function(checkpoint)
         for _, row in ipairs(pending) do
             checkpoint()
             if row.frame.bindToken == row.token and self:IsCurrentRenderFrame(row.frame) then
@@ -446,7 +449,8 @@ function UI:RefreshPackedRows(itemId, quest, exactKeys)
             self:RefreshDetails(self.selectedItemId, self.selectedItemData, self.selectedItemMode)
         end
     end, current)
-    if quest and self.currentFilterPayload == model.guideFilters then
+    rating:TagWork(job, "visible row updates", quest and "quest progress" or "item facts changed", itemId or #pending)
+    if not model.endgame and quest and self.currentFilterPayload == model.guideFilters then
         self:RequestPackedReach(model.guideContext, model.guideFilters)
     end
     return true
@@ -1007,8 +1011,9 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
     else request = self:GetCachedViewQuery("endgame-" .. mode, function() return {} end) end
     local presentation = self.domainVersions and self.domainVersions.presentation or 0
     local view = mode == "planner" and "upgrades" or "bisList"
+    request.owner = mode == "planner" and "Upgrades rows" or "BiS List rows"
     local function current()
-        if target then return target.current() and target.request == request end
+        if target then return self:CanPrepareWorkspaceTarget(target) and target.request == request end
         return self.currentFilterPayload == filters and self:IsPreparationRequested() and not self.settingsSelection
             and self:GetViewKey() == view
             and (self.domainVersions.presentation or 0) == presentation and not self.slotComparison
@@ -1233,7 +1238,12 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
             and self:GetViewKey() == "gearGuide" and self:IsLevelingActivityView() == activity
             and state.sort == query.sort and state.sortDirection == query.direction
     end
-    local function current() return matches() and self:IsPreparationRequested() end
+    local function current()
+        if not matches() then return false end
+        if target then return self:CanPrepareWorkspaceTarget(target) end
+        return self:IsPreparationRequested()
+    end
+    query.owner = "Gear Guide rows"
     query.matches = matches
     local function usesObservation(key, item)
         if query.lookupId == item.id or usesOwnedFact(query, item.id, {[key] = true}) then return true end
@@ -1616,8 +1626,7 @@ function UI:UpdateGuideRowAdvice(frame, data)
     if rank then addon.Widgets:SetCellText(rank, view.strength or self:GetRowRecommendationText(data, "leveling") or "", 2, 13, rank:GetWidth()) end
     local route = frame.cells.acquisition
     if route then
-        local step = self:GetSourceNextStep(data)
-        local zone = data.matched_access_option and data.matched_access_option.zone
+        local step, zone = self:GetSourceNextStep(data)
         if step and zone and zone ~= "" and not step:find(zone, 1, true) then step = step .. "\n" .. zone end
         addon.Widgets:SetCellText(route, step or view.acquisition or "", 2, 13, route:GetWidth())
     end
@@ -1643,10 +1652,10 @@ local function holdGuidePage(ui, model)
     if model.endgame then return end
     local display = ui.renderModel
     local function current()
-        return ui.pendingGuideModel == model and ui.renderModel == display
+        return ui:IsWindowRequested() and ui.pendingGuideModel == model and ui.renderModel == display
             and (not query or query.matches() and query.factRevision == model.guideFactRevision)
     end
-    rating:QueueWork(1, function(checkpoint)
+    local job = rating:QueueWork(1, function(checkpoint)
         local overrides = {}
         display.rowUpdates = overrides
         ui:VisitListEntries(display, 0, math.huge, function(entry)
@@ -1679,6 +1688,7 @@ local function holdGuidePage(ui, model)
             end
         end)
     end, current)
+    rating:TagWork(job, "Gear Guide advice update", "page changed under hover", "visible rows")
 end
 
 local function hoveredGuideEntry(ui)
@@ -1945,7 +1955,7 @@ end
 function UI:ScheduleGuidePaint()
     if self.packedPaintPending then return end
     self.packedPaintPending = true
-    rating:QueueWork(0, function()
+    local job = rating:QueueWork(0, function()
         self.packedPaintPending = nil
         self:PaintGuidePage()
     end, function() return self:IsPreparationRequested() end, nil, false, function(job)
@@ -1954,6 +1964,7 @@ function UI:ScheduleGuidePaint()
             if job.state == "failed" then self:ReportGearWorkFailure(job.error) end
         end
     end)
+    rating:TagWork(job, "Guide painting", "page ready", self:GetViewKey())
 end
 
 function UI:PaintGuidePage()
@@ -2185,7 +2196,7 @@ function UI:GetPackedFilterAvailability(selection, phase, filters)
     if request and request.inputs == inputs and request.context == context and request.version == version
         and request.state ~= "cancelled" then return request.result or cached end
     if not self.filterDrawerOpen then return cached end
-    request = {inputs = inputs, filters = filters, context = context, version = version, lastValid = cached}
+    request = {inputs = inputs, filters = filters, context = context, version = version, lastValid = cached, owner = "Guide filters"}
     self.facetPreparation = request
     local function current()
         return self.facetPreparation == request and self.frame and self.frame:IsShown() and self.filterDrawerOpen

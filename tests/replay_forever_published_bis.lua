@@ -19,6 +19,7 @@ UnitFactionGroup = function() return faction end
 GetBuildInfo = function() return "1.60.1", "71139", "2026-11-30", 16001 end
 local ui = H.load("forever", true)
 local addon, rating = BigBiSList, BigBiSList.ForeverGearRating
+local widgets = addon.Widgets
 GetItemQualityColor = nil
 addon.DetectPlayerSpec = function() return activeSpec end
 local mutation = arg[4]
@@ -68,6 +69,40 @@ elseif mutation == "outfit-condition" then
         if recommendation and recommendation.id == "1:1" and item == 12640 then recommendation = nil end
         return situations(self, class, spec, phase, item, link, result, recommendation, slot, position)
     end
+elseif mutation == "removed-source" then
+    local item = assert(addon:GetItemData(12587))
+    item.sources, item.primary_source, item.source_summary = {}, nil, nil
+    BigBiSListData.published_gear.acquisition["12587"] = nil
+elseif mutation == "conditional-grade" then
+    for _, claim in ipairs(gear.Mage.Fire.PR.Trinket) do
+        if claim.item == 12930 and claim.guide_rank == "BiS" then
+            claim.guide_rank, claim.guide_rank_tone = "Good", "good"
+        end
+    end
+elseif mutation == "duplicate" or mutation == "merge-variants" then
+    local getRows = addon.GetPhaseRows
+    function addon:GetPhaseRows(...)
+        local groups = getRows(self, ...)
+        for _, group in ipairs(groups) do
+            if mutation == "duplicate" then
+                for _, row in ipairs(group.items) do
+                    if row.item_id == 12640 and row.published_pick then
+                        group.items[#group.items + 1] = row
+                        return groups
+                    end
+                end
+            else
+                local seen
+                for index = #group.items, 1, -1 do
+                    local row = group.items[index]
+                    if row.item_id == 13258 and row.published_pick then
+                        if seen then table.remove(group.items, index) else seen = true end
+                    end
+                end
+            end
+        end
+        return groups
+    end
 end
 local restored, getSaved = 0, rating.GetSavedPreparedPage
 function rating:GetSavedPreparedPage(...)
@@ -116,7 +151,7 @@ local function settle()
     assert(ui.renderModel and ui.renderModel.endgame and ui.renderModel.complete, "BiS List never finished")
 end
 
-local function exported(case, stage, situation)
+local function exported(case, stage, situation, selectedSlot)
     local class, spec, phase = unpack(case)
     local model, scroll = ui.renderModel, ui.contentScroll
     local originalOffset, limit, height = scroll:GetVerticalScroll(), scroll:GetVerticalScrollRange(), scroll:GetHeight()
@@ -135,9 +170,16 @@ local function exported(case, stage, situation)
                 if not observed[entry] then
                     assert(grade and grade:IsVisible(), "The guide rank was missing on a visible item")
                     local r, g, b = unpack(grade.textColor)
+                    local route = frame.cells.acquisition
+                    local option = ui:GetSelectedAcquisitionRoute(row)
+                    local source = option and option.source or {}
                     observed[entry] = {row = row, item = button.itemId, link = button.itemLink, grade = grade:GetText(),
                         color = ("%f,%f,%f"):format(r, g, b),
                         condition = frame.subText:IsShown() and frame.subText.fullText or "",
+                        acquisitionStatus = row.acquisition_display and (row.acquisition_display.option
+                            and row.acquisition_display.status or "missing") or "missing",
+                        routeKind = source.type or "", routeID = source.quest_id or source.spell_id or source.entity_id or "",
+                        acquisition = route and (route.fullText or route:GetText()):gsub("\n", " / ") or "",
                         hover = stage == "cold" and (row.published_pick.kind == "ranked" or row.published_pick.advice)
                             and observeHover(frame) or ""}
                 end
@@ -145,17 +187,30 @@ local function exported(case, stage, situation)
         end
     end
     capture(0)
-    local rankBySlot = {}
+    local rankBySlot, identities = {}, {}
     for _, entry in ipairs(model.entries) do
-        if entry.kind == "row" and entry.data and entry.data.published_pick then
+        local data = entry.kind == "row" and entry.data
+        if data and data.item_id and not mutation then
+            local key = data.slot .. "/" .. (data.stat_identity or data.variant_id or tostring(data.item_id))
+            assert(not identities[key], "The visible list contains duplicate item " .. key)
+            identities[key] = true
+        end
+        if data and data.published_pick and (not selectedSlot or data.slot == selectedSlot) then
             if not observed[entry] then capture(math.min(limit, entry.top)) end
             local rendered = assert(observed[entry], "Published item was unreachable in the BiS List: " .. entry.data.published_pick.id)
             local row, claim = rendered.row, rendered.row.published_pick
+            local alternatives = {}
+            for _, member in ipairs(row.published_claims or {}) do
+                local rank, r, g, b = widgets:PublishedGuideRank(member)
+                alternatives[#alternatives + 1] = table.concat({member.id, table.concat(member.positions or {}, ","),
+                    member.identity, widgets:ColorText(rank, r, g, b), member.condition or ""}, "=")
+            end
             local index = (rankBySlot[row.slot] or 0) + 1
             rankBySlot[row.slot] = index
             local columns = {class, spec, phase, stage, situation, row.slot, index,
                 claim.id, rendered.item, rendered.link, row.stat_identity, table.concat(claim.positions or {}, ","),
-                row.rank_label, rendered.grade, rendered.color, rendered.condition, rendered.hover}
+                row.rank_label, rendered.grade, rendered.color, rendered.condition, rendered.hover,
+                table.concat(alternatives, "\031"), rendered.acquisitionStatus, rendered.routeKind, rendered.routeID, rendered.acquisition}
             output:write(table.concat(columns, "\t"), "\n")
         end
     end
@@ -183,12 +238,27 @@ for _, case in ipairs(cases) do
     assert(ui.renderModel == current, "The unchanged BiS List did not use its cached page")
     exported(case, "cached", "all")
     local before = restored
-    if spec == "Balance" or spec == "Arcane" or spec == "Beast mastery" then
-        ui:Invalidate("query", "published saved replay")
-        ui:ScheduleRefresh(nil, "published saved replay")
-        settle()
-        assert(restored > before, "BiS List did not restore its saved view for " .. class .. "/" .. spec)
+    ui:Invalidate("query", "published saved replay")
+    ui:ScheduleRefresh(nil, "published saved replay")
+    settle()
+    if restored > before then
         exported(case, "saved", "all")
+    else
+        -- The bounded cache can reject a page with thousands of generated
+        -- alternatives. Verify every published row using savable slot views.
+        for _, slot in ipairs(addon.slotOrder) do
+            if gear[class][spec][phase][slot] then
+                ui:SetFilter("slots", {[slot] = true})
+                settle()
+                before = restored
+                ui:Invalidate("query", "published saved slot replay")
+                ui:ScheduleRefresh(nil, "published saved slot replay")
+                settle()
+                assert(restored > before, "BiS List did not restore its saved view for " .. class .. "/" .. spec .. "/" .. slot)
+                exported(case, "saved", "all", slot)
+            end
+        end
+        ui:SetFilter("slots", {})
     end
     for _, situation in ipairs(situations) do
         ui:SetFilter("situation", situation)

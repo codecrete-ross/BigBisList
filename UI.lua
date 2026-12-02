@@ -2282,6 +2282,7 @@ function UI:GetAccessEvaluation(data, target)
         local primaryEvaluation
         local firstEvaluation
         local firstReadyEvaluation
+        local reportedEvaluation
         local contextEvaluation
         local preferredEvaluation
         local market = data.targetVerdict and BigBiSList:GetGuideMarket(accessState.playerSide)
@@ -2305,13 +2306,19 @@ function UI:GetAccessEvaluation(data, target)
                     evaluation.status = nextPhase and "future" or "unavailable"
                 end
                 table.insert(optionEvaluations, evaluation)
-                if preferredOption == option and data.acquisition_display and data.acquisition_display.status == "unknown" then
+                if preferredOption == option and evaluation.status == "ready"
+                    and data.acquisition_display and data.acquisition_display.status == "unknown" then
                     evaluation.status = "unknown"
                     preferredEvaluation = evaluation
                 end
 
                 local preRaidEligible = phaseKey ~= "PR" or not BigBiSList.IsPreRaidAccessOption
                     or BigBiSList:IsPreRaidAccessOption(option, selectedPhaseIndex)
+                if not reportedEvaluation and BigBiSList.isForever and data.published_pick and preRaidEligible
+                    and evaluation.status == "ready" and isReportedOnlyAccessOption(option)
+                    and BigBiSList:GetAccessOptionFilterMatch(option, filters, phaseKey) then
+                    reportedEvaluation = evaluation
+                end
                 if not isReportedOnlyAccessOption(option) and evaluation.status ~= "unavailable" and preRaidEligible then
                     firstEvaluation = firstEvaluation or evaluation
                     if option.is_primary and not primaryEvaluation then
@@ -2355,8 +2362,12 @@ function UI:GetAccessEvaluation(data, target)
             selectedEvaluation = firstReadyEvaluation
             status = (firstReadyEvaluation.option and firstReadyEvaluation.option.is_primary) and "ready" or "ready_alternate"
         end
-        if status == "quest_completed" and firstReadyEvaluation then
-            selectedEvaluation, status, contextMatched = firstReadyEvaluation, "ready_alternate", false
+        if status == "quest_completed" then
+            if firstReadyEvaluation then
+                selectedEvaluation, status, contextMatched = firstReadyEvaluation, "ready_alternate", false
+            elseif reportedEvaluation then
+                selectedEvaluation, status, contextMatched = reportedEvaluation, "unknown", false
+            end
         end
 
         local future = preferredEvaluation and selectedEvaluation == preferredEvaluation
@@ -2519,7 +2530,7 @@ function UI:GetRowSellerDisplayGroups(data, selectedOption, target)
     end
 
     local seen = {}
-    local selectedKey = sellerDetailKey(selected)
+    local selectedKey = sellerDetailKey(selected or selectedOption)
     if selectedKey then
         seen[selectedKey] = true
     end
@@ -2561,8 +2572,15 @@ function UI:AddSelectedRouteTooltipLines(tooltip, data, evaluation)
     local displayOption = sellerGroups.selected or selectedOption
 
     tooltip:AddLine("Selected route", 1, 0.82, 0.28)
+    local action, location
+    if BigBiSList.isForever and self.DescribeAcquisitionRoute then
+        action, location = self:DescribeAcquisitionRoute(data or {}, displayOption, evaluation)
+    end
     local sellerLines = self:GetSellerDetailLines(displayOption)
-    if sellerLines then
+    if action then
+        tooltip:AddLine(action, 0.62, 0.78, 0.94, true)
+        if location and location ~= "" then tooltip:AddLine(location, 0.62, 0.78, 0.94, true) end
+    elseif sellerLines then
         for _, line in ipairs(sellerLines) do
             tooltip:AddLine(line, 0.62, 0.78, 0.94, true)
         end
@@ -2892,8 +2910,9 @@ function UI:SavePerformanceDiagnostics()
         local kind = job == self.ownershipCheck and "ownership"
             or BigBiSList.AcquisitionHighlights and job == BigBiSList.AcquisitionHighlights.packedWork and "highlights"
             or labels[job] or "view or tooltip"
-        jobs[index] = {kind = kind, priority = job.priority, state = job.state, slices = job.slices,
-            cpuMs = job.cpuMs, age = job.queuedAt and GetTime and GetTime() - job.queuedAt}
+        local detail = rating.DescribeWork and rating:DescribeWork(job) or {}
+        detail.kind = detail.kind or kind
+        jobs[index] = detail
     end
     local build
     if GetBuildInfo then local _, clientBuild = GetBuildInfo(); build = clientBuild end
@@ -2930,13 +2949,15 @@ function UI:SavePerformanceDiagnostics()
         end
     end
     BigBiSList:GetCharacterDB().runtimeDiagnostics = {
-        version = 2, profilerMs = profiler, menuRecentCPUPercent = menuPercent,
+        version = 3, profilerMs = profiler, menuRecentCPUPercent = menuPercent,
         build = build, guideGeneration = (BigBiSListData.guide_index or {}).generation,
         stats = bounded(self:GetPerformanceStats(), 3), view = self:GetViewKey(),
         shown = self.frame and self.frame:IsShown() or false, opening = self.openingGuide ~= nil,
         rendered = self.hasRenderedContent == true, queryDone = query and query.done or false,
         paintIndex = stage and stage.index, paintEntries = stage and #stage.entries,
-        queuedJobs = #queue, jobs = jobs, itemStates = itemStates,
+        queuedJobs = #queue, jobs = jobs, recentWork = bounded(rating.recentWork, 3), itemStates = itemStates,
+        storageVisibility = BigBiSList.AcquisitionHighlights and BigBiSList.AcquisitionHighlights.GetStorageVisibility
+            and BigBiSList.AcquisitionHighlights:GetStorageVisibility(),
         advice = bounded(BigBiSList.AcquisitionHighlights and BigBiSList.AcquisitionHighlights.adviceProgress, 2),
         rewards = bounded(BigBiSList.AcquisitionHighlights and BigBiSList.AcquisitionHighlights.questProgress, 2),
         lastInvalidation = self.lastInvalidationReason, observedVersion = rating.catalog and rating.catalog.observedVersion,
@@ -3333,6 +3354,10 @@ function UI:IsWorkspaceTargetActive(target)
         and target.current()
 end
 
+function UI:CanPrepareWorkspaceTarget(target)
+    return target.current() and (not self.workspaceSettled or self:IsWindowRequested() and self:IsWorkspaceTargetActive(target))
+end
+
 function UI:PromoteWorkspaceRequest(request)
     if request and request.job and self:IsWindowRequested() then request.job.priority = 0 end
     return request
@@ -3340,8 +3365,8 @@ end
 
 function UI:WorkspaceRequestFinished(target, reason)
     local request = target.request
-    if request and request.state == "ready" and target.current() then
-        local function current() return target.current() and target.request == request end
+    if request and request.state == "ready" and self:CanPrepareWorkspaceTarget(target) then
+        local function current() return self:CanPrepareWorkspaceTarget(target) and target.request == request end
         if target.tab == "Equipped" then
             for _, row in ipairs(request.rows or {}) do self:PrepareRowTooltip(row, "gear", current, true, target) end
         elseif target.tab ~= "Gear Guide" then
@@ -3436,6 +3461,7 @@ function UI:RequestViewQuery(key, build)
         return result
     end, current,
         function() self:ScheduleRefresh(nil, "view ready") end, 1)
+    if request.job then rating:TagWork(request.job, "view query", "visible request", key) end
     if request.state == "ready" then return request.result end
     if self:IsWindowRequested() and not self.hasRenderedContent then
         self:RenderEmpty(request.state == "failed" and "Unavailable" or "Loading")
@@ -4171,6 +4197,7 @@ function UI:SetContentMode(mode)
     else
         self:GetSelection().mode = mode
     end
+    if BigBiSList.isForever then self:SyncSearchBox() end
     if BigBiSList.Widgets.CloseDropdownMenus then
         BigBiSList.Widgets:CloseDropdownMenus()
     end
@@ -4317,6 +4344,7 @@ function UI:SetTab(tabName, reason)
     end
     self:BeginNavigationChange(reason or "tab")
     BigBiSList:SetSelection(nil, nil, nil, normalizeTabName(tabName))
+    if BigBiSList.isForever then self:SyncSearchBox() end
     if BigBiSList.Widgets.CloseDropdownMenus then
         BigBiSList.Widgets:CloseDropdownMenus()
     end
@@ -4328,7 +4356,15 @@ function UI:SetFilter(key, value)
     self:BeginNavigationChange("filter")
     if key == "slots" and self:GetViewKey() == "gearGuide" then self.levelingSlotReference = nil end
     local filters = self:GetFilters()
+    if key == "search" and BigBiSList.isForever then
+        filters.searchText = nil
+        value = trim(value or "")
+    end
     filters[key] = value
+    if key == "search" and self.searchBox then
+        self:SyncSearchBox()
+        if value == "" then self.searchBox:ClearFocus() end
+    end
     self:Invalidate("query", "filter")
     self:ScheduleRefresh(nil, "filter")
 end
@@ -4389,7 +4425,7 @@ end
 function UI:ClearFilters()
     self:BeginNavigationChange("filter")
     local filters = self:GetFilters()
-    filters.search = ""
+    filters.search, filters.searchText = "", nil
     filters.sourceType = "all"
     filters.sourceTypes = {}
     filters.zone = "all"
@@ -4425,7 +4461,7 @@ function UI:ClearFilters()
     end
 
     if self.searchBox then
-        self.searchBox:SetText("")
+        self:SyncSearchBox()
         self.searchBox:ClearFocus()
     end
 
@@ -5972,6 +6008,7 @@ function UI:QueueGearAdvisory(data, mode, swap, expanded, isCurrent, onReady, to
             if request.notify then request.notify(); request.notify = nil end
         end
     end)
+    rating:TagWork(request.pending, "row comparison explanation", background and "initial page preparation" or "hover", data.slot)
     if background then request.pending.adviceBackground = true end
     return prior
 end
@@ -6280,7 +6317,7 @@ function UI:FillDataRow(row, preparedOnly)
             hover:SetScript("OnLeave", function() row:SetHovered(false) end)
             widgets:BindTooltip(hover, function(frame, tooltip)
                 if frame.cellKey == "source" or frame.cellKey == "location" or frame.cellKey == "acquisition" then
-                    tooltip:AddLine(frame.label.fullText or "", 0.88, 0.88, 0.90, true)
+                    if not BigBiSList.isForever then tooltip:AddLine(frame.label.fullText or "", 0.88, 0.88, 0.90, true) end
                     UI:AddSelectedRouteTooltipLines(tooltip, row.boundData, UI:GetAccessEvaluation(row.boundData))
                 elseif frame.cellKey == "rank" then
                     tooltip:AddLine(frame.label.fullText or "", 0.88,0.88,0.90,true)
@@ -6313,7 +6350,7 @@ function UI:FillDataRow(row, preparedOnly)
         elseif mode == "phase" and data.slotRank and tier then
             local rank = (data.slotRankTie or "") .. "#" .. data.slotRank .. " · " .. data.purposeLabel
             bindCell("stat_rank", (data.guide_bis and "BiS · " or "") .. tier.label .. "\n" .. rank,
-                data.guide_bis and widgets.Theme.bisGold or {widgets:GetRankColor(tier.quality)}, 2)
+                data.guide_bis and widgets.Theme.bisRank or {widgets:GetRankColor(tier.quality)}, 2)
         elseif gearView then
             local strength = gearView.strength or self:GetRowRecommendationText(data, mode) or "Gear comparison unavailable"
             local range = gearView.range ~= strength and gearView.range
@@ -6321,7 +6358,7 @@ function UI:FillDataRow(row, preparedOnly)
             strength = position .. strength
             if data.guide_bis then strength = "BiS · " .. strength end
             if range then strength = strength .. "\n" .. range end
-            local color = data.guide_bis and widgets.Theme.bisGold or gearView.grade and gearView.grade > 0
+            local color = data.guide_bis and widgets.Theme.bisRank or gearView.grade and gearView.grade > 0
                 and { widgets:GetRankColor(gearView.grade) } or tier and { widgets:GetRankColor(tier.quality) }
             bindCell("stat_rank", strength, color, 2)
             if row.cells.stat_rank.isTruncated and gearView.compact then
@@ -6336,19 +6373,18 @@ function UI:FillDataRow(row, preparedOnly)
             local text = placement and BigBiSList.ForeverGearRating:Label(placement, "compact")
             text = text or self:GetRowRecommendationText(data, mode)
             bindCell("stat_rank", data.guide_bis and ("BiS · " .. text) or text,
-                data.guide_bis and {1, 0.82, 0.35} or tier and { widgets:GetRankColor(tier.quality) })
+                data.guide_bis and widgets.Theme.bisRank or tier and { widgets:GetRankColor(tier.quality) })
         end
     end
     if layout.expansion then bindCell("expansion", self:GetWishlistExpansionText(data)) end
     bindCell("source", source, {0.70,0.77,0.84})
     bindCell("location", location, {0.65,0.67,0.72})
-    local nextStep = layout.acquisition and BigBiSList.isForever and self.GetSourceNextStep and self:GetSourceNextStep(data)
+    local nextStep, where
+    if layout.acquisition and BigBiSList.isForever and self.GetSourceNextStep then
+        nextStep, where = self:GetSourceNextStep(data)
+    end
     if nextStep then
-        local option = data.matched_access_option
-        local zone = option and option.source_type ~= "trade" and option.zone
-        local detail = gearView and gearView.acquisition or (data.targetVerdict and zone or not data.targetVerdict and location)
-        if detail and detail ~= "" and not lower(nextStep):find(lower(detail), 1, true)
-            and not lower(detail):find(lower(nextStep), 1, true) then nextStep = nextStep .. "\n" .. detail end
+        if where and where ~= "" then nextStep = nextStep .. "\n" .. where end
         bindCell("acquisition", nextStep, {0.91,0.87,0.76}, 2)
     elseif gearView and gearView.acquisition then
         bindCell("acquisition", source .. "\n" .. gearView.acquisition, {0.70,0.77,0.84}, 2)
@@ -6580,13 +6616,7 @@ function UI:GetActiveFilterChips()
     if filters.search and filters.search ~= "" then
         table.insert(chips, {
             label = "Search: " .. filters.search,
-            clear = function()
-                self:SetFilter("search", "")
-                if self.searchBox then
-                    self.searchBox:SetText("")
-                    self.searchBox:ClearFocus()
-                end
-            end,
+            clear = function() self:SetFilter("search", "") end,
         })
     end
 
@@ -7950,6 +7980,7 @@ function UI:BuildGearRowsInSlices(job, build, isCurrent, onReady)
         if job.worker == work then job.worker = nil end
         if work.state == "failed" then self:ReportGearWorkFailure(work.error) end
     end)
+    BigBiSList.ForeverGearRating:TagWork(job.worker, "leveling rows", "Gear Guide query", "filtered slots")
 end
 
 function UI:GetLevelingBrowseGroups(selection, level, filters, summary)
@@ -8197,6 +8228,7 @@ function UI:PrepareRowTooltip(data, mode, current, background, target)
     end, state.current, function()
         if state.notify then state.notify() end
     end, false, function() state.job = nil end)
+    rating:TagWork(state.job, "reference row advice", background and "initial page preparation" or "hover", data.slot)
     if background then state.job.adviceBackground = true end
     return state
 end
@@ -8572,7 +8604,7 @@ local function layoutGearSlotText(button)
             if data.equipped_bis then
                 badge:SetPoint("RIGHT", button, "RIGHT", -4, nameY)
                 widgets:SetCellText(badge, "BiS", 1, 12, 22)
-                badge:SetTextColor(unpack(widgets.Theme.bisGold))
+                badge:SetTextColor(unpack(widgets.Theme.bisRank))
                 nameWidth = math.max(1, width - 28)
             end
         end
@@ -8602,7 +8634,7 @@ local function layoutGearSlotText(button)
             end
             badge:SetPoint("RIGHT", button, "RIGHT", -4, nameY)
             widgets:SetCellText(badge, text, 1, 12, math.min(badgeWidth, width))
-            local color = widgets.Theme.bisGold
+            local color = widgets.Theme.bisRank
             if not data.equipped_bis and rankColor then
                 badge:SetTextColor(rankColor[5], rankColor[6], rankColor[7])
             else
@@ -9024,10 +9056,11 @@ function UI:RequestGearNextStep(data)
         local target = self:FindBestGearGuideTarget(guide, data.dataSlots, player, owned, checkpoint, true)
         local source = target and self:GetSourceNextStep(target)
         return source and source ~= "" and (target.name .. "\n" .. source) or nil
-    end, function() return self.currentOwned == owned and self:GetNavigationContextKey() == navigation end, function(value)
+    end, function() return self:IsWindowRequested() and self.currentOwned == owned and self:GetNavigationContextKey() == navigation end, function(value)
         data.gearNextStep, data.gearNextStepReady = value, true
         if self:GetViewKey() == "myGear" then self:ScheduleRefresh(nil, "gear next step") end
     end, 3)
+    if data.nextStepRequest.job then service:TagWork(data.nextStepRequest.job, "gear next step", "visible equipment slot", data.slot) end
 end
 
 function UI:RequestGearAdvice(selection, phase, level, owned, priority, target)
@@ -9065,10 +9098,13 @@ function UI:RequestGearAdvice(selection, phase, level, owned, priority, target)
         return resolved
     end
     owner.preparations = owner.preparations or {}
-    local request = {workspaceTarget = target}
+    local request = {workspaceTarget = target, owner = "equipped advice"}
     owner.preparations.gear, owner.request = request, request
     local selected = {class = selection.class, spec = selection.spec}
-    local function current() return target and target.current() or not target and self.gearPreparation == owner and self.currentOwned == owned end
+    local function current()
+        if target then return self:CanPrepareWorkspaceTarget(target) end
+        return self:IsWindowRequested() and self.gearPreparation == owner and self.currentOwned == owned
+    end
     service:StartPreparation(request, owner.signature, function(checkpoint, progress)
         local key = self:PreparedViewKey("gear", selected, phase, level, nil, owned, nil, target)
         local saved, savedInputs = service:GetSavedPreparedPage(owned, key, checkpoint)
@@ -9302,7 +9338,7 @@ end
 function UI:RequestWishlist(target)
     if target.request and target.request.state ~= "cancelled" then return target.request end
     local service = BigBiSList.ForeverGearRating
-    local request = {workspaceTarget = target, items = {}}
+    local request = {workspaceTarget = target, items = {}, owner = "wishlist"}
     target.request = request
     service:StartPreparation(request, target.signature, function(checkpoint)
         local filters, owned = target.filters, target.owned
@@ -9320,7 +9356,7 @@ function UI:RequestWishlist(target)
         request.waitingFor = result.statsPending
         if not request.waitingFor then service:QueuePreparedPage(owned, key, result, request.savedInputs, target.current) end
         return result
-    end, target.current, nil, 2)
+    end, function() return self:CanPrepareWorkspaceTarget(target) end, nil, 2)
     return request
 end
 
@@ -10786,7 +10822,9 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         local guide = {widgets:ColorText(grade, gradeR, gradeG, gradeB)}
         if claim then
             appendText(guide, claim.condition)
-            if claim.tabs then appendText(guide, "Outfit · " .. table.concat(claim.tabs, " / ")) end
+            if claim.tabs and (claim.kind == "outfit" or claim.kind == "planner") then
+                appendText(guide, table.concat(claim.tabs, " / "))
+            end
         end
         for _, line in ipairs(recommendationLines) do guide[#guide + 1] = line end
         recommendationLines = guide
@@ -10795,6 +10833,30 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         table.concat(recommendationLines, "\n"), 0.94, 0.94, 0.9)
     contentHeight = contentHeight + anchor.contentHeight
 
+    if claim and detailData.published_claims then
+        local lines, seen = {}, {}
+        local paired = {[11] = "Ring 1", [12] = "Ring 2", [13] = "Trinket 1", [14] = "Trinket 2"}
+        for _, entry in ipairs(detailData.published_claims) do
+            if entry.id ~= claim.id or entry.source ~= claim.source then
+                local label, r, g, b = widgets:PublishedGuideRank(entry)
+                local outfit = (entry.kind == "outfit" or entry.kind == "planner") and table.concat(entry.tabs or {}, " / ")
+                local reason = outfit or entry.condition
+                local note = widgets:ColorText(label, r, g, b) .. (reason and reason ~= "" and (" · " .. reason) or "")
+                if entry.positions and #entry.positions == 1 then
+                    local position = paired[entry.positions[1]]
+                    if position then note = note .. " · " .. position end
+                end
+                if not seen[note] then lines[#lines + 1], seen[note] = note, true end
+            end
+        end
+        if #lines > 0 then
+            local key = "guide-entries:" .. tostring(detailData.stat_identity) .. ":" .. claim.source
+            anchor = self:CreateDetailsCollapsibleText(content, anchor, key, "Other guide recommendations",
+                table.concat(lines, "\n"), #lines, true)
+            contentHeight = contentHeight + anchor.contentHeight
+        end
+    end
+
     local sourceContext = { phase = self.slotComparison and self.slotComparison.phase or self:GetEffectivePhaseKey(), filters = self:GetItemContextFilters() }
     if BigBiSList.isForever and detailMode == "leveling" and self.currentFilterPayload then
         sourceContext.filters = self.currentFilterPayload
@@ -10802,7 +10864,9 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     local sourceItems = self.CreateDetailsSourceItems and BigBiSList.GetAccessOptionSourceItems
         and BigBiSList:GetAccessOptionSourceItems(displayOption, sourceContext) or {}
     local routeFields = {}
-    local fields = BigBiSList.GetAccessOptionDetailFields and BigBiSList:GetAccessOptionDetailFields(displayOption) or {}
+    local fields = BigBiSList.isForever and self.GetAcquisitionRouteFields
+        and self:GetAcquisitionRouteFields(accessData, displayOption, accessEvaluation)
+        or BigBiSList.GetAccessOptionDetailFields and BigBiSList:GetAccessOptionDetailFields(displayOption) or {}
     for _, field in ipairs(fields or {}) do
         local value = trim(field.value)
         if value ~= "" and not (#sourceItems > 0 and (field.key == "token_source" or field.key == "quest_starter_source")) then
@@ -10961,21 +11025,42 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     finish(contentHeight)
 end
 
+function UI:GetSearchQuery(text)
+    if BigBiSList.isForever then
+        local itemName = text and text:match("|Hitem:%d+[^|]*|h%[(.-)%]|h")
+        if itemName then return trim(itemName) end
+    end
+    return trim(text)
+end
+
+function UI:SyncSearchBox()
+    local input = self.searchBox
+    if not input then return end
+    local filters = self:GetFilters()
+    local search = filters.search or ""
+    local draft = BigBiSList.isForever and filters.searchText
+    if draft and self:GetSearchQuery(draft) == search then search = draft end
+    if self.searchFilters ~= filters then
+        self.searchFilters = filters
+        if input:HasFocus() then input:ClearFocus() end
+    end
+    if input:GetText() ~= search then input:SetText(search) end
+    self.searchPlaceholder:SetShown(search == "")
+    self.searchClearButton:SetShown(search ~= "")
+end
+
 function UI:RefreshControls()
     local checkpoint = BigBiSList.ForeverGearRating and BigBiSList.ForeverGearRating:GetWorkCheckpoint() or function() end
     local selection = self:GetSelection()
-    local filters = self:GetFilters()
     local leveling = self:IsLevelingMode()
     local settings = selection.tab == "Settings"
     for _, control in ipairs({ self.classDropdown, self.specDropdown, self.phaseSelector, self.sortDropdown, self.groupDropdown }) do
         checkpoint()
         if control and control.Refresh then control:Refresh() end
     end
-    if self.searchBox and self.searchBox:GetText() ~= (filters.search or "") then self.searchBox:SetText(filters.search or "") end
     if self.searchPlaceholder then
-        self.searchPlaceholder:SetText(selection.tab == "Enhance" and "Search enhancements" or "Search items or sources")
-        self.searchPlaceholder:SetShown((filters.search or "") == "")
-        self.searchClearButton:SetShown((filters.search or "") ~= "")
+        self:SyncSearchBox()
+        self.searchPlaceholder:SetText(self:GetSelection().tab == "Enhance" and "Search enhancements" or "Search items or sources")
     end
     local r, g, b = classColor(selection.class)
     if self.accentBar then self.accentBar:SetColorTexture(r, g, b, 0.8) end
@@ -11069,7 +11154,7 @@ function UI:SetStatusMessage(message, undoAction)
 end
 
 function UI:IsPreparationRequested()
-    return self.workspaceRequested or self:IsWindowRequested()
+    return self:IsWindowRequested()
 end
 
 function UI:IsWindowRequested()
@@ -11081,6 +11166,7 @@ function UI:ScheduleRefresh(delay, reason)
     if not self.frame then
         return
     end
+    if BigBiSList.isForever and not self:IsWindowRequested() then return end
     delay = tonumber(delay) or 0
 
     if delay > 0 then
@@ -11139,6 +11225,7 @@ function UI:ScheduleRefresh(delay, reason)
             if self.refreshJob == job then self.refreshJob, self.refreshScheduled = nil, false end
             if job.state == "failed" then self:ReportGearWorkFailure(job.error) end
         end)
+        service:TagWork(self.refreshJob, "view refresh", reason or "display changed", self:GetViewKey())
         self.refreshJob.notBeforeFrame = self.lastRefreshFrame
     elseif C_Timer and C_Timer.After then C_Timer.After(0, refreshNow)
     else refreshNow() end
@@ -11146,7 +11233,7 @@ end
 
 function UI:ScheduleLayoutRefresh(reason)
     if self.framePreparing then return end
-    if not self.frame or self.layoutScheduled then
+    if not self.frame or self.layoutScheduled or BigBiSList.isForever and not self:IsWindowRequested() then
         return
     end
     if self.refreshInProgress or self.refreshScheduled then
@@ -11623,20 +11710,22 @@ function UI:CreateListToolbar(parent)
     self.searchPlaceholder:SetPoint("LEFT", input, "LEFT", 0, 0)
     self.searchPlaceholder:SetTextColor(0.56, 0.56, 0.60)
     self.searchPlaceholder:SetWidth(135)
-    local function clearSearch()
-        self:BeginNavigationChange("filter")
-        self:GetFilters().search = ""
-        input:SetText(""); input:ClearFocus()
-        self:Invalidate("query", "search-clear"); self:ScheduleRefresh(nil, "search-clear")
-    end
+    local function clearSearch() self:SetFilter("search", "") end
     self.searchClearButton = widgets:CreateUtilityButton(search, "clear", 28, clearSearch, "Clear search")
     self.searchClearButton:SetPoint("RIGHT", search, "RIGHT", 0, 0)
     input:SetScript("OnTextChanged", function(edit, user)
-        self.searchPlaceholder:SetShown(edit:GetText() == "")
-        self.searchClearButton:SetShown(edit:GetText() ~= "")
+        local raw = edit:GetText()
+        self.searchPlaceholder:SetShown(raw == "")
+        self.searchClearButton:SetShown(raw ~= "")
         if user then
+            local filters = self:GetFilters()
+            local query = self:GetSearchQuery(raw)
+            if BigBiSList.isForever then
+                self.searchFilters, filters.searchText = filters, raw
+                if query == (filters.search or "") then return end
+            end
             self:BeginNavigationChange("filter")
-            self:GetFilters().search = trim(edit:GetText())
+            filters.search = query
             self:Invalidate("query", "search"); self:ScheduleRefresh(SEARCH_DEBOUNCE_SECONDS, "search")
         end
     end)
@@ -12337,7 +12426,8 @@ function UI:UpdateStatusBar()
     local text = message or (progress and updatingText(progress, tail)) or self:GetBankStatusText()
     if label:GetText() ~= text then label:SetText(text) end
     if not bar then return end
-    local tick = progress and GetTime and bar:IsVisible() and tickStatusBar or nil
+    local rating = BigBiSList.ForeverGearRating
+    local tick = progress and rating and rating.workScheduled and GetTime and bar:IsVisible() and tickStatusBar or nil
     if bar:GetScript("OnUpdate") ~= tick then
         bar.statusElapsed = 0
         bar:SetScript("OnUpdate", tick)
@@ -12450,6 +12540,7 @@ function UI:CreateMainFrame(hidden, deferred)
     frame:HookScript("OnHide", function()
         if self.openingGuide then self.viewportStarted, self.firstRowsStarted = nil, nil end
         self:ClearGuideOpen()
+        self.refreshDebounceSerial = (self.refreshDebounceSerial or 0) + 1
         self:UpdateStatusBar()
         self.resumeGuideRefresh = self.pendingGuideModel or self.guideStage or self.renderModel
             and (self.renderModel.targetQuery and not self.renderModel.targetQuery.done
@@ -12499,7 +12590,6 @@ function UI:StartFrameConstruction()
 end
 
 function UI:PrepareRememberedWorkspace()
-    self.workspaceRequested = true
     if self.workspacePlan then return true end
     self.workspaceStartedAt = self.workspaceStartedAt or GetTime()
     self:ValidateSelection()
@@ -12524,7 +12614,7 @@ function UI:PrepareRememberedWorkspace()
 end
 
 function UI:ScheduleWorkspacePreparation()
-    if not self.workspacePlan or self.workspacePreparation then return end
+    if not self.workspacePlan or self.workspacePreparation or self.workspaceSettled then return end
     local service = BigBiSList.ForeverGearRating
     local preparing
     self.workspacePreparation = service:QueueWork(2, function(checkpoint)
@@ -12534,18 +12624,22 @@ function UI:ScheduleWorkspacePreparation()
         if self.questLogSignature == nil and self.QuestStateChanged then self:QuestStateChanged() end
         -- Resolve exact owned facts before a saved page starts validating the same snapshot.
         service:ResolveOwnedInventory(owned)
+        local settled = true
         for _, location in ipairs(self.workspacePlan) do
             checkpoint()
             local target = self:GetWorkspaceTarget(location[1], location[2])
             local request = target.request
-            if request and request.job and not request.job.finished then break end
+            if request and request.job and not request.job.finished then settled = false; break end
             if not request or request.state == "cancelled" or request.repairing and not request.done then
+                settled = false
                 preparing = target
                 self:PrepareWorkspaceTarget(target)
                 preparing = nil
                 break
             end
+            if request.state == "waiting" then settled = false end
         end
+        if settled then self.workspaceSettled = true end
         local highlights = BigBiSList.AcquisitionHighlights
         if highlights and highlights.WarmOwnedAdvice then highlights:WarmOwnedAdvice(owned) end
         if not self.frame then self:CreateMainFrame(true, true) end
@@ -12559,6 +12653,7 @@ function UI:ScheduleWorkspacePreparation()
         end
     end)
     self.workspacePreparation.workspaceBackground = true
+    service:TagWork(self.workspacePreparation, "workspace warmup", "login or qualified input changed", "seven views")
 end
 
 function UI:PrepareWorkspaceTarget(target)
@@ -12575,7 +12670,8 @@ function UI:PrepareWorkspaceTarget(target)
     if not target.request then
         target.request = {state = "ready"}
         local service = BigBiSList.ForeverGearRating
-        service:QueueWork(2, function() self:ScheduleWorkspacePreparation() end, target.current)
+        service:TagWork(service:QueueWork(2, function() self:ScheduleWorkspacePreparation() end, target.current),
+            "workspace warmup", "next view", target.tab)
     end
 end
 
@@ -12688,7 +12784,6 @@ function UI:GuideOpenFailed(message)
 end
 
 local function openWindow(self)
-    self.workspaceRequested = true
     if self.frameConstruction and not self.framePreparing then self:StartFrameConstruction() end
     local guide = self.HasIndexedGear and self:HasIndexedGear() and self:GetViewKey() == "gearGuide"
     if BigBiSList.isForever and self.gearWorkError and self.frame then self:RetryGuideOpen() end
@@ -12992,11 +13087,15 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
     local started
     self.ownershipCheck = rating:QueueWork(priority, function()
         started = self.ownershipCheckRevision
+        self:CountPerformance("ownershipChecks")
         if self.pendingPersonalBankScan and self.personalBankOpen then
             self.pendingPersonalBankScan = nil
             self:ScanBankItems()
         end
-        if self.currentOwned and self:OwnedLocationsMatch(self.currentOwned) then return end
+        if self.currentOwned and self:OwnedLocationsMatch(self.currentOwned) then
+            self:CountPerformance("ownershipUnchanged")
+            return
+        end
         if self.currentOwned then self:MarkOwnershipUpdating() end
         local previous = self.currentOwned
         local owned = self:BuildOwnedItems(false, progress, previous, self.ownershipDirty)
@@ -13004,6 +13103,8 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
         -- discard a complete snapshot or prevent publication.
         while started ~= self.ownershipCheckRevision do
             started = self.ownershipCheckRevision
+            if self:OwnedLocationsMatch(owned) then break end
+            self:CountPerformance("ownershipConfirmations")
             local confirmed = self:BuildOwnedItems(false, progress, owned, self.ownershipDirty)
             local unchanged = ownershipKey(rating, owned) == ownershipKey(rating, confirmed)
             owned = confirmed
@@ -13055,6 +13156,8 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
         end
         self:Invalidate(result.gearChanged and "ownership" or "inventory", self.ownershipCheckReason)
         self.currentOwned = owned
+        local highlights = BigBiSList.AcquisitionHighlights
+        if highlights and highlights.WarmOwnedAdvice then highlights:WarmOwnedAdvice(owned) end
         self.targetRetry = result.retry
         if not result.gearChanged and self:GetViewKey() == "myGear" then
             return
@@ -13079,6 +13182,8 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
         end
         self:UpdateStatusBar()
     end)
+    rating:TagWork(self.ownershipCheck, "ownership", reason,
+        reason == "PLAYER_EQUIPMENT_CHANGED" and "equipment slot" or type(self.ownershipDirty.bags) == "table" and "reported bags" or "carried inventory")
     self.ownershipCheck.updateProgress = progress
     if highlights and highlights.ConfigureBadgeJob then
         highlights:ConfigureBadgeJob(self.ownershipCheck, "ownership")
@@ -13124,6 +13229,10 @@ function BigBiSList:InitUIEvents()
     self.UI.defenseSignature = self.UI:GetDefenseSignature()
     local function onEvent(_, event, interaction, success)
         if event == "BAG_UPDATE" then
+            if self.UI.personalBankOpen and type(interaction) == "number"
+                and interaction > self.UI:GetLastCarriedBagID() then
+                self.UI.pendingPersonalBankScan = true
+            end
             self.UI.ownershipCheckRevision = (self.UI.ownershipCheckRevision or 0) + 1
             self.UI.ownershipDirty = self.UI.ownershipDirty or {}
             local dirty = self.UI.ownershipDirty
@@ -13180,7 +13289,7 @@ function BigBiSList:InitUIEvents()
                 self.UI.freshBankSnapshot, self.UI.pendingPersonalBankScan = nil, nil
             end
             if self.UI.personalBankOpen and (event == "BANKFRAME_OPENED" or event == "PLAYERBANKSLOTS_CHANGED"
-                or event == "BAG_UPDATE_DELAYED" or event == "BANK_TABS_CHANGED") then
+                or event == "BANK_TABS_CHANGED") then
                 if self.UI.HasIndexedGear and self.UI:HasIndexedGear() or self.AcquisitionHighlights and self.AcquisitionHighlights.eventFrame then
                     self.UI.pendingPersonalBankScan = true
                 else

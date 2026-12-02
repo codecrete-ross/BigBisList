@@ -1689,9 +1689,10 @@ function rating:QueuePreparedPage(owned, key, value, inputs, current)
             inputs.observed[identity] = item
         end
     end
-    self:QueueWork(5, function(checkpoint)
+    local job = self:QueueWork(5, function(checkpoint)
         self:SavePreparedPage(owned, key, value, inputs, current, checkpoint)
     end, current)
+    self:TagWork(job, "saved view page", "view completed", value.workspaceKey or value.columnMode)
 end
 
 -- Settled display records use the same bounded graph format as personal comparisons.

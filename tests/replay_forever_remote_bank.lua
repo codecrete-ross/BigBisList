@@ -35,6 +35,8 @@ return function(H, highlights, ui, host, registry, settings, root)
     host.ItemButtonUtil.GetPaddingAndSize=function()return 0,37 end
     local bank=CreateFrame("Frame","Baganator_CategoryViewBankViewFrameTest",UIParent)
     bank:SetSize(400,300);bank:SetPoint("CENTER")
+    host.Skins.allFrames = {{regionType = "ButtonFrame", region = bank}}
+    host.Skins.skinListeners = {}
     local pane=CreateFrame("Frame",nil,bank);pane:SetAllPoints(bank)
     bank.Character,bank.currentTab,bank.liveBankActive=pane,pane,false
     pane.location,pane.lastCharacter,pane.liveCharacter="character_bank",own,own
@@ -205,4 +207,18 @@ return function(H, highlights, ui, host, registry, settings, root)
     pane.refreshState.ItemData=true;bank:UpdateView()
     ui:Invalidate("ownership","real-bank-reconciled");H.settle()
     assert(not current(901004) and shown(901003),"real bank revisit failed to reconcile")
+    local seconds = tonumber(os.getenv("BBL_IDLE_SECONDS")) or 0
+    if seconds > 0 then
+        local probes, frames = observer.probes, observer.frames
+        local requested, sliceCount = draws, ui:GetPerformanceStats().workSlices
+        for _, fps in ipairs({20, 60, 144}) do
+            for _ = 1, fps * seconds do
+                H.now = H.now + 1 / fps
+                assert(not H.tick(), "Static bank resumed work")
+            end
+            assert(observer.probes == probes and observer.frames == frames)
+            assert(draws == requested and ui:GetPerformanceStats().workSlices == sliceCount)
+            print(("static-open-bank seconds=%d fps=%d frames=0 timers=0 resumes=0 redraws=0 probes=0"):format(seconds, fps))
+        end
+    end
 end

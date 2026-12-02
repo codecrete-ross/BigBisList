@@ -400,13 +400,19 @@ function H.tick()
     local pending = H.timers
     H.timers = {}
     for _, timer in ipairs(pending) do
-        if timer.at <= H.now then timer.callback(); activity = true else table.insert(H.timers, timer) end
+        if timer.at <= H.now then
+            local done = H.onWork and H.onWork("timers", timer.callback)
+            timer.callback(); activity = true
+            if done then done() end
+        else table.insert(H.timers, timer) end
     end
     for _, node in ipairs(H.frames) do
         if node.scripts.OnUpdate and node:IsVisible() and node.lastUpdate ~= H.now then
             local elapsed = H.now - (node.lastUpdate or H.now - 1/60)
             node.lastUpdate = H.now
+            local done = H.onWork and H.onWork("frames", node.scripts.OnUpdate)
             node.scripts.OnUpdate(node, elapsed)
+            if done then done() end
             local observer = BigBiSList and BigBiSList.BadgeDiagnostics
             if not observer or node ~= observer.intervalFrame then activity = true end
         end

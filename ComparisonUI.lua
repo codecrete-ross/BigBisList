@@ -774,7 +774,7 @@ function UI:BindComparisonRow(row, entry, pinned)
         end
         row.metaText:SetPoint("LEFT", row, "LEFT", iconSize + 12, -8)
         if equippedBiS or caption == "BiS" then
-            row.metaText:SetTextColor(unpack(widgets.Theme.bisGold))
+            row.metaText:SetTextColor(unpack(widgets.Theme.bisRank))
         else
             row.metaText:SetTextColor(.72, .79, .88)
         end

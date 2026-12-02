@@ -242,6 +242,12 @@ local function finishWork(job, state, result)
     end
     if addon.UI and addon.UI.CountPerformance then addon.UI:CountPerformance("work_" .. job.state) end
     if job.error and geterrorhandler then pcall(geterrorhandler(), job.error) end
+    if job.owner then
+        local history = rating.recentWork or {}
+        if #history == 24 then table.remove(history, 1) end
+        history[#history + 1] = rating:DescribeWork(job)
+        rating.recentWork = history
+    end
 end
 
 local function workCurrent(job)
@@ -249,7 +255,11 @@ local function workCurrent(job)
     if job.cancelled then finishWork(job, "cancelled"); return false end
     local ok, current = pcall(job.isCurrent)
     if not ok then finishWork(job, "failed", current); return false end
-    if not current then finishWork(job, "cancelled"); return false end
+    if not current then
+        job.endReason = "inputs changed or consumer closed"
+        finishWork(job, "cancelled")
+        return false
+    end
     return true
 end
 
@@ -286,6 +296,7 @@ local function runWorkSlice(self, job, start, frameBudget, badgeBudget, backgrou
         if job.progress ~= job.lastProgress or not job.progressAt then
             job.lastProgress, job.progressAt = job.progress, now
         elseif now and now - job.progressAt >= 5 then
+            job.endReason = "no useful progress"
             finishWork(job, "failed", "Preparation stopped making progress")
             return
         end
@@ -407,7 +418,10 @@ function rating:QueueWork(priority, build, isCurrent, onReady, firstSlice, onFin
     local job = {priority = priority, thread = coroutine.create(build), isCurrent = isCurrent,
         onReady = onReady, onFinished = onFinished, state = "queued", queuedAt = GetTime and GetTime()}
     if addon.UI and addon.UI.CountPerformance then addon.UI:CountPerformance("workQueued") end
-    function job:Cancel() finishWork(self, "cancelled") end
+    function job:Cancel(reason)
+        self.endReason = reason or "superseded"
+        finishWork(self, "cancelled")
+    end
     job.checkpoint = function()
         job.steps = job.steps + 1
         job.progress = (job.progress or 0) + 1
@@ -421,6 +435,19 @@ function rating:QueueWork(priority, build, isCurrent, onReady, firstSlice, onFin
     self.workFrame:SetScript("OnUpdate", function() self:DispatchWork() end)
     self.workFrame:Show()
     return job
+end
+
+function rating:TagWork(job, owner, trigger, input)
+    job.owner, job.trigger, job.input = owner, trigger, input
+    return job
+end
+
+function rating:DescribeWork(job)
+    local at = GetTime and GetTime()
+    return {kind = job.owner, trigger = job.trigger, input = job.input, priority = job.priority,
+        state = job.state, slices = job.slices or 0, progress = job.progress or 0,
+        cpuMs = job.cpuMs or 0, maxSliceMs = job.maxSliceMs, reason = job.endReason,
+        waitedFor = job.waitedFor, age = at and job.queuedAt and at - job.queuedAt}
 end
 
 -- All prepared views share progress, publication checks and terminal cleanup.
@@ -448,7 +475,10 @@ function rating:StartPreparation(request, signature, build, current, ready, prio
         if request.result ~= nil then request.lastValid = request.result end
         for id in pairs(request.waitingFor or {}) do
             local state = addon.UI and addon.UI.statLoadStates and addon.UI.statLoadStates[id]
-            if not state or not (state.ready or state.exhausted) then request.state = "waiting"; break end
+            if not state or not (state.ready or state.exhausted) then
+                request.state, job.waitedFor = "waiting", "client item facts"
+                break
+            end
         end
     end, false, function(job)
         if request.generation ~= generation then return end
@@ -465,6 +495,9 @@ function rating:StartPreparation(request, signature, build, current, ready, prio
     end)
     request.job = job
     job.workspaceTarget = request.workspaceTarget
+    self:TagWork(job, request.owner or "prepared view",
+        request.workspaceTarget and "workspace preparation" or "visible request",
+        request.workspaceTarget and request.workspaceTarget.key)
     return job
 end
 
@@ -2060,12 +2093,13 @@ function rating:QueueSwapExplanation(swap, priority, isCurrent, onReady, effects
     local function current()
         return revision == addon.ForeverScoring.revision and isCurrent()
     end
-    return self:QueueWork(priority, function()
+    local job = self:QueueWork(priority, function()
         self:GetSwapExplanation(swap)
         if effects then self:EffectComparisonLines(swap) end
     end, current, function()
         if current() then onReady() end
     end)
+    return self:TagWork(job, "comparison explanation", "hover or inspector", effects and "effects" or "stats")
 end
 
 function rating:WithCharacterBuild(context, live)

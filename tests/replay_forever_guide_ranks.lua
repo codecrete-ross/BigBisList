@@ -52,7 +52,7 @@ assert(ui.stickyColumnHeader.columnLayout.stat_rank.label == "Guide rank")
 
 local setBonus = "Soulforge 4- or 6-piece bonus"
 local cases = {
-    {"1:1", 12640, "BiS", {1, .82, .32}, "Single target"},
+    {"1:1", 12640, "BiS", {1, 128/255, 0}, "Single target"},
     {"1:2", 250599, "Near BiS", {163/255, 53/255, 238/255}, "Multiple targets"},
     {"1:3", 226976, "Great", {0, 112/255, 221/255}, setBonus},
     {"1:4", 252605, "Great", {0, 112/255, 221/255}},
@@ -73,6 +73,20 @@ local function byClaim(id)
         if entry.data and entry.data.published_pick and entry.data.published_pick.id == id then return entry, index end
     end
     error("Missing guide row " .. id)
+end
+local function recommendation(id)
+    for _, entry in ipairs(ui.renderModel.entries) do
+        local row = entry.data
+        for _, member in ipairs(row and row.published_claims or {}) do
+            if member.id == id then
+                local copy = {}
+                for key, value in pairs(row) do copy[key] = value end
+                copy.published_pick = member
+                return copy
+            end
+        end
+    end
+    error("Missing original recommendation " .. id)
 end
 local function frameFor(entry)
     local scroll = ui.contentScroll
@@ -109,7 +123,8 @@ local function checkHover(text, case)
 end
 
 local previous = 0
-for _, case in ipairs(cases) do
+for number = 1, 6 do
+    local case = cases[number]
     local entry, index = byClaim(case[1])
     assert(index > previous and entry.data.item_id == case[2], "The author's item order changed")
     previous = index
@@ -117,6 +132,10 @@ for _, case in ipairs(cases) do
     local grade = assert(frame.cells.stat_rank)
     assert(grade:GetText() == case[3] and grade.fullText == case[3])
     checkColor(grade, case[4])
+    if case[2] == 12640 then
+        checkColor(frame.nameText, {163/255, 53/255, 238/255})
+        assert(#entry.data.published_claims >= 3)
+    end
     assert(frame.subText:IsShown() == (case[5] ~= nil))
     if case[5] then assert(frame.subText:GetText() == case[5]) end
     H.expectBounded(grade, frame, "Guide rank")
@@ -132,7 +151,7 @@ end
 -- A deferred callback must read the current recommendation even when the
 -- owner and exact item link stay the same.
 local ranked = byClaim("1:1").data
-local outfit = byClaim("1:142").data
+local outfit = recommendation("1:142")
 local owner = CreateFrame("Frame", nil, UIParent)
 owner.detailData = ranked
 GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
@@ -145,25 +164,37 @@ assert(not widgets:IsTooltipAdviceCurrent(GameTooltip, stale), "Same-item rebind
 ui:AddLevelingGearTooltip(GameTooltip, outfit, "phase", false, true)
 settle()
 checkHover(H.tooltipText(GameTooltip), cases[7])
+owner.detailData = recommendation("1:158")
+ui:AddLevelingGearTooltip(GameTooltip, owner.detailData, "phase", false, true)
+settle()
+checkHover(H.tooltipText(GameTooltip), cases[8])
 alt = true
 widgets:RefreshTooltipSection(GameTooltip, true)
 settle()
 assert(GameTooltip:GetOwner() == owner, "The stationary tooltip changed its owner")
-checkHover(H.tooltipText(GameTooltip), cases[7])
+checkHover(H.tooltipText(GameTooltip), cases[8])
 alt = false
 GameTooltip:Hide()
 
-local why
+local why, other
 local showDetails = ui.CreateDetailsText
 function ui:CreateDetailsText(parent, anchor, title, body, ...)
     if title == "Why this item" then why = body end
     return showDetails(self, parent, anchor, title, body, ...)
 end
+local showGroup = ui.CreateDetailsCollapsibleText
+function ui:CreateDetailsCollapsibleText(parent, anchor, key, title, body, ...)
+    if title == "Other guide recommendations" then other = body end
+    return showGroup(self, parent, anchor, key, title, body, ...)
+end
 ui:HandleEntityGesture(ranked, "phase", "LeftButton")
 settle()
-includes(assert(why), "|cffffd152BiS|r")
+includes(assert(why), "|cffff8000BiS|r")
 includes(why, "Single target")
 excludes(why, "Rank and calculation")
+includes(assert(other), "Outfit piece")
+includes(other, "4-set Soulforge")
+includes(other, "6-set Soulforge")
 
 assert(ui:OpenSlotComparison(outfit, "phase"))
 settle()
@@ -183,7 +214,7 @@ checkHover(hover(displayed.iconButton), cases[7])
 alt = false
 ui:ShowComparisonDetails(choice)
 settle()
-includes(why, "Outfit · 6-set Soulforge")
+includes(why, "6-set Soulforge")
 excludes(why, "Single target")
 assert(ui:BackToSlotComparison())
 ui:CloseSlotComparison()
@@ -209,7 +240,7 @@ if not scoreTest then
     settle()
     ui:SetFilter("slots", {Ring = true})
     settle()
-    local secondRing = byClaim("1:152").data
+    local secondRing = recommendation("1:152")
     assert(ui:OpenSlotComparison(secondRing, "phase"))
     settle()
     assert(ui.slotComparison.reference.slotKey == "Finger1", "An outfit's second ring opened the first slot")
@@ -268,5 +299,135 @@ local saved = addon:GetCharacterDB().guideComparisons
 assert(saved and saved.version == 11, "The stored guide still uses the previous format")
 saved.version = 10
 assert(not rating:HasSavedViews(), "Presentation from the old format remained eligible")
+
+-- Exercise the live editor, including a stale refresh and a real inspection.
+if not scoreTest then
+    ui:ClearFilters()
+    settle()
+    local input, setText = ui.searchBox, ui.searchBox.SetText
+    function input:SetText(text)
+        setText(self, text)
+        self.cursor, self.selection = #text, nil
+    end
+    local function edit(text, cursor, selection)
+        input:SetText(text)
+        input.cursor, input.selection = cursor or #text, selection
+        input:GetScript("OnTextChanged")(input, true)
+    end
+    local function waitForSearch(text, cursor, selection)
+        H.now = H.now + 0.13
+        settle()
+        assert(input:GetText() == text and input:HasFocus() and input.cursor == (cursor or #text)
+            and input.selection == selection, "Refresh changed the draft editor state")
+    end
+    local function typeSlowly(text)
+        input:SetFocus()
+        for count = 1, #text do
+            local draft = text:sub(1, count)
+            edit(draft)
+            if draft:sub(-1) == " " then waitForSearch(draft) end
+        end
+        waitForSearch(text)
+    end
+    local function findItem(id)
+        local found
+        ui:VisitListEntries(ui.renderModel, 0, math.huge, function(entry)
+            local item = entry.data
+            if item and item.item_id == id then
+                assert(not found, "Search returned the same gear item twice")
+                found = item
+            end
+        end)
+        return found
+    end
+    typeSlowly("Eye of Rend")
+    assert(findItem(12587))
+    edit("Eye of Rned", 8, {7, 11})
+    local selected = input.selection
+    waitForSearch("Eye of Rned", 8, selected)
+    edit("Eye of Rend", 11)
+    waitForSearch("Eye of Rend", 11)
+    input:GetScript("OnEnterPressed")(input)
+    assert(not input:HasFocus() and input:GetText() == "Eye of Rend")
+    typeSlowly("Mark of Fordring")
+    assert(findItem(15411))
+    input:GetScript("OnEscapePressed")(input)
+    settle()
+    assert(input:GetText() == "" and not input:HasFocus())
+
+    typeSlowly("Warchief Rend Blackhand")
+    local eye = assert(findItem(12587))
+    local routeFields
+    local createFields = ui.CreateDetailsFields
+    function ui:CreateDetailsFields(parent, anchor, title, fields, ...)
+        if title == "How to get it" then routeFields = fields end
+        return createFields(self, parent, anchor, title, fields, ...)
+    end
+    ui:ShowInspectorFor(12587, eye, "phase")
+    settle()
+    local body = {}
+    for _, field in ipairs(assert(routeFields)) do body[#body + 1] = field.value end
+    body = table.concat(body, "\n")
+    local _, boss = body:gsub("Warchief Rend Blackhand", "")
+    local _, zone = body:gsub("Upper Blackrock Spire", "")
+    assert(boss == 1 and zone == 1, "Eye of Rend route repeats or omits the boss or dungeon")
+
+    input:SetFocus()
+    edit("|cff0070dd|Hitem:12587|h[Eye of Rend]|h|r")
+    waitForSearch(input:GetText())
+    assert(findItem(12587))
+    edit("Eye of Ren")
+    edit("Eye of Rend")
+    waitForSearch("Eye of Rend")
+    assert(findItem(12587))
+    edit("Mark of ")
+    ui:SetContentMode("leveling")
+    ui:SetTab("Gear Guide")
+    settle()
+    assert(input:GetText() == "", "A queued BiS search replaced the Gear Guide's search")
+    typeSlowly("Eye of Rend")
+    assert(findItem(12587), "Gear Guide did not match the multiword item name")
+    typeSlowly("Mark of Fordring")
+    assert(findItem(15411), "Gear Guide did not match the quest reward name")
+    typeSlowly("Warchief Rend Blackhand")
+    assert(ui.activePackedGuide.done and ui.activePackedGuide.search == "Warchief Rend Blackhand")
+    assert(not findItem(12587), "The level-59 Gear Guide offered the level-60 boss route")
+    ui:SetContentMode("endgame")
+    ui:SetTab("By Slot")
+    settle()
+    assert(input:GetText() == "Mark of ", "Returning to BiS List lost the in-progress text")
+    typeSlowly("Mark of Fordring")
+    local cleared
+    for _, chip in ipairs(ui:GetActiveFilterChips()) do
+        if chip.label:find("Mark of Fordring", 1, true) then chip.clear(); cleared = true; break end
+    end
+    assert(cleared and input:GetText() == "")
+    typeSlowly("Eye of Rend")
+    ui.searchClearButton:GetScript("OnClick")(ui.searchClearButton, "LeftButton")
+    assert(input:GetText() == "")
+    typeSlowly("Eye of Rend")
+    ui:ClearFilters()
+    assert(input:GetText() == "")
+    ui:SetFilter("sourceTypes", {drop = true})
+    settle()
+    assert(findItem(12587) and not findItem(15411), "The source filter selected the wrong route")
+    ui:ClearFilters()
+    settle()
+    local shoulders = assert(findItem(226969))
+    local acquisition = assert(ui:GetSelectedAcquisitionRoute(shoulders))
+    assert(acquisition.source.quest_id == 84182 and acquisition.source.quest_steps[2].quest_id == 8954)
+    local questState = ui.GetAcquisitionQuestState
+    function ui:GetAcquisitionQuestState(id)
+        if id == 84182 then return "Completed" end
+        return questState(self, id)
+    end
+    ui.currentAccessEvaluationCache = nil
+    acquisition = assert(ui:GetSelectedAcquisitionRoute(shoulders))
+    assert(acquisition.source.type == "vendor" and acquisition.source.entity_name == "Deliana")
+    ui.GetAcquisitionQuestState = questState
+    ui:Close()
+    settle()
+    assert(not rating.workScheduled and not ui:IsWindowRequested(), "Closing the BiS List left work active")
+end
 assert(#H.errors == 0, table.concat(H.errors, "\n"))
 print(("Verified guide ranks, exact hovers, inspector and Compare in %s density (%s)"):format(density, scoreTest or "normal"))

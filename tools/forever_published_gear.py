@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import argparse
-from collections import Counter, deque
+from collections import Counter, defaultdict, deque
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -17,6 +17,7 @@ from tools.project import ROOT, load_json
 
 
 ITEM_LINK = re.compile(r"(?:/item[=/]|/items/)(\d+)(?=\D|$)")
+ACQUISITION_LINK = re.compile(r"/forever/(npc|quest|spell|item|zone|object|currency)=(\d+)(?:/|$)")
 POSITIONS = {
     1: "Head", 2: "Neck", 3: "Shoulder", 5: "Chest", 6: "Waist", 7: "Legs",
     8: "Feet", 9: "Wrist", 10: "Hands", 11: "Ring", 12: "Ring", 13: "Trinket",
@@ -65,10 +66,24 @@ GUIDE_GRADES = {
 }
 PLANNER_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 PLANNER_EXTRAS = {0: "Quiver", 4: "Shirt", 19: "Tabard", 24: "Ammo"}
+PROFESSION = re.compile(r"\b(Blacksmithing|Leatherworking|Tailoring|Engineering|Enchanting|Alchemy|Jewelcrafting)\b", re.I)
+RECIPE_ITEM = re.compile(r"^(Plans|Pattern|Recipe|Design|Schematic|Formula):", re.I)
 
 
 def text(node) -> str:
     return " ".join(node.get_text(" ", strip=True).split()) if node else ""
+
+
+def acquisition_evidence(cell, url: str) -> dict:
+    links = {}
+    for anchor in cell.find_all("a", href=True):
+        target = urljoin(url, anchor["href"])
+        parsed = urlsplit(target)
+        match = ACQUISITION_LINK.match(parsed.path)
+        if match and parsed.hostname in {"www.wowhead.com", "wowhead.com"}:
+            kind, entity_id = match[1], int(match[2])
+            links.setdefault((kind, entity_id), {"kind": kind, "id": entity_id, "name": text(anchor), "url": target})
+    return {"text": text(cell), "links": list(links.values())}
 
 
 def digest(value: object) -> str:
@@ -351,6 +366,7 @@ def wowhead_profile(html: bytes, profile: str, url: str, item_slots: dict[int, s
             continue
         taken = set()
         item_column = 0 if kind == "alternative" else 1
+        acquisition = acquisition_evidence(cells[item_column + 1], url) if len(cells) > item_column + 1 else None
         for item in item_links(cells[item_column], url):
             identity = (item["item"], tuple(item["bonuses"]), item["suffix"], item["suffix_name"])
             if identity in taken:
@@ -366,7 +382,9 @@ def wowhead_profile(html: bytes, profile: str, url: str, item_slots: dict[int, s
             claims.append({**item, "phase": phase, "slot": slot, "positions": positions, "kind": kind,
                            "grade": label if kind == "ranked" else "Alternative" if kind == "alternative" else "Outfit",
                            "section": section, "outfit": table_numbers.get(table_key),
-                           "acquisition_digest": digest(text(cells[item_column + 1])) if len(cells) > item_column + 1 else None})
+                           "acquisition_digest": digest(acquisition["text"]) if acquisition is not None else None})
+            if acquisition and acquisition["text"]:
+                claims[-1]["acquisition"] = acquisition
     if section:
         sections[section] = digest(section_text)
     if not any(row["kind"] == "ranked" for row in claims):
@@ -675,6 +693,85 @@ def reviewed_advice(cases: list[dict], claim: dict, publisher: str, item: int) -
             and case.get("kind", "ranked") == claim["kind"] and case.get("grade", claim["grade"]) == claim["grade"]]
 
 
+def acquisition_routes(cell: dict, item_name: str, npc_kinds: dict, guide_url: str) -> list[dict]:
+    """Extract only what the publisher's cell supports. Item facts remain separate."""
+    wording = cell["text"]
+    if wording.casefold() in {"-", "—", "drop", "vendor:", "quest", "n/a"}:
+        return []
+    links = defaultdict(list)
+    for link in cell["links"]:
+        if link["name"]:
+            links[link["kind"]].append(link)
+    zones = links["zone"]
+    zone = zones[0]["name"] if len(zones) == 1 else None
+    common = {"guide_text": wording, "guide_reported": True, "side": "Both", "source_url": guide_url}
+    if zone:
+        common.update(zone=zone, zone_id=zones[0]["id"])
+
+    def route(kind, entity=None, **fields):
+        result = {**common, "type": kind, **fields}
+        if entity:
+            result.update(entity_name=entity["name"], entity_id=entity["id"], source_url=entity["url"])
+        return result
+
+    profession = PROFESSION.search(wording)
+    if profession:
+        craft = route("crafted", profession=profession[0].title(), entity_name=item_name)
+        if len(links["spell"]) == 1:
+            spell = links["spell"][0]
+            craft.update(spell_id=spell["id"], source_url=spell["url"])
+        recipe = next((link for link in links["item"] if RECIPE_ITEM.match(link["name"])), None)
+        if recipe:
+            craft.update(recipe_name=recipe["name"], recipe_item_id=recipe["id"], recipe_url=recipe["url"])
+        return [craft]
+
+    results = []
+    for quest in links["quest"]:
+        # A spelling match alone cannot establish eligibility for a same-name quest.
+        side = re.search(re.escape(quest["name"]) + r"\s*\((Alliance|Horde)\)", wording, re.I)
+        results.append(route("quest", quest, quest_id=quest["id"], side=side[1].title() if side else "Both"))
+    for obj in links["object"]:
+        results.append(route("container", obj, entity_type="object"))
+    vendor_wording = re.search(r"\b(?:vendor|sold by|buy from|exalted|revered|honored)\b", wording, re.I)
+    reputation = re.match(r"^(Exalted|Revered|Honored|Friendly) with ([^(:]+)", wording, re.I)
+    vendor_fields = {}
+    if reputation:
+        standing, faction = reputation[1].title(), reputation[2].strip()
+        factions = re.split(r"\s+(?:/|or)\s+", faction)
+        requirement = {"type": "faction_choice", "choices": factions} if len(factions) > 1 else {
+            "type": "reputation", "reputation": faction}
+        vendor_fields["requirements"] = [{**requirement, "standing": standing}]
+    costs = []
+    for link in links["currency"] + links["item"]:
+        pattern = re.escape(link["name"])
+        amount = re.search(r"\b(\d+)\s*(?:x\s*)?" + pattern, wording, re.I)
+        if amount and int(amount[1]) > 0:
+            costs.append({"amount": int(amount[1]), "name": link["name"], link["kind"] + "_id": link["id"]})
+    if costs:
+        vendor_fields["costs"] = costs
+    for npc in links["npc"]:
+        kinds = npc_kinds.get(npc["id"], set())
+        kind = ("vendor" if vendor_wording or costs or kinds == {"vendor"} else
+                "drop" if kinds == {"drop"} or re.search(r"\bdrops?\s+from\b", wording, re.I) else "unknown")
+        if kind == "unknown" and results:
+            continue
+        fields = vendor_fields.copy() if kind == "vendor" else {}
+        if not zone and len(links["npc"]) == 1:
+            parenthetical = re.search(re.escape(npc["name"]) + r"\s*\(\s*([^()]\S.*?[^()]|[^()])\s*\)", wording, re.I)
+            if parenthetical and parenthetical[1].strip() not in {"Alliance", "Horde"} and not links["quest"]:
+                fields["zone"] = parenthetical[1].strip()
+        results.append(route(kind, npc, **fields))
+    if results:
+        return results
+    if re.search(r"\bworld (?:boe|drops?)\b|\bworld drop\b", wording, re.I):
+        return [route("drop", world_drop=True, entity_name="World drop")]
+    if re.search(r"\bzone drop\b", wording, re.I) and zone:
+        return [route("drop")]
+    if vendor_fields or vendor_wording:
+        return [route("vendor", **vendor_fields)]
+    return [route("unknown")]
+
+
 def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
     """Pack each reviewed or directly identified claim. Model availability is independent."""
     document = load_json(root / SNAPSHOT)
@@ -684,6 +781,14 @@ def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
     names = {row[0]: row[1] for row in load_json(root / CANONICAL / "guide_equipment.json")["items"]}
     names.update((int(item), name) for item, name in review.get("item_names", {}).items())
     factions = bind_factions(items, review)
+    known = {row["id"]: row.get("sources", []) for row in items}
+    npc_kinds = defaultdict(set)
+    for routes in known.values():
+        for route in routes:
+            if route["type"] in {"drop", "vendor"} and route.get("entity_id") and route.get("entity_type") not in {"object", "gameobject"}:
+                npc_kinds[route["entity_id"]].add(route["type"])
+    reviewed_routes = review.get("acquisition_routes", {})
+    acquisition = {}
     profiles = {}
     evidence = {}
     for source in document["sources"]:
@@ -736,6 +841,22 @@ def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
             grade = claim["grade"]
             rank_group = next((name for name, pattern in RANK_GROUP if re.search(pattern, grade, re.I)), "option")
             outfit = source["outfits"][claim["outfit"] - 1] if claim["kind"] == "planner" else {}
+            if item_review := reviewed_routes.get(str(item)):
+                acquisition.setdefault(key, item_review)
+            elif cell := claim.get("acquisition"):
+                for route in acquisition_routes(cell, label, npc_kinds, source["url"]):
+                    kind = route["type"]
+                    entity_id = route.get("quest_id") or route.get("spell_id") or route.get("entity_id")
+                    if entity_id and any(origin["type"] == kind and entity_id ==
+                            (origin.get("quest_id") or origin.get("spell_id") or origin.get("entity_id"))
+                            for origin in known.get(item, [])):
+                        continue
+                    routes = acquisition.setdefault(key, [])
+                    identity = (kind, entity_id, route.get("side"), route.get("zone"), route.get("profession"))
+                    if not any(identity == (other["type"], other.get("quest_id") or other.get("spell_id")
+                               or other.get("entity_id"), other.get("side"), other.get("zone"), other.get("profession"))
+                               for other in routes):
+                        routes.append(route)
             row = {"id": f"{provider_key}:{claim['order']}", "item": item, "slot": slot, "name": label,
                    "identity": key, "link": link, "positions": claim["positions"] or slot_positions(slot, slot),
                    "source": source_key,
@@ -751,6 +872,7 @@ def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
                    for cases in review["advice"].values() for case in cases
                    if case.get("set_name") and case.get("publisher", PUBLISHED_GUIDE) == PUBLISHED_GUIDE}
     packed = {"profiles": profiles, "sources": evidence, "set_bonuses": set_bonuses,
+              "acquisition": acquisition,
               "situations": {key: {name: value for name, value in row.items() if name != "matches"}
                              for key, row in situations.items()}}
     return {"signature": digest(packed), **packed}

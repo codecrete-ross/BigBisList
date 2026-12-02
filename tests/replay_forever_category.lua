@@ -144,10 +144,11 @@ return function(H, highlights, ui, root, variant)
     local function initCorner(b) return CreateFrame("Frame",nil,b) end
     Baganator.API.RegisterCornerWidget("Higher","first",function() return high end, initCorner, nil, true)
     Baganator.API.RegisterCornerWidget("Lower","last",function() return true end, initCorner, nil, true)
-    local scene = {panel=panel, manager=manager, cache=cache, contents=contents, registry=registry, host=host, bagIDs=bagIDs}
+    host.Skins.allFrames = {{regionType = "ButtonFrame", region = panel}}
+    host.Skins.skinListeners = {}
+    local scene = {panel=panel, manager=manager, cache=cache, contents=contents, registry=registry, host=host,
+        bagIDs=bagIDs, settings=settings, draws=function() return draws end}
     if variant and variant.before then variant.before(scene) end
-    local requestRefresh = Baganator.API.RequestItemButtonsRefresh
-    if not variant then Baganator.API.RequestItemButtonsRefresh = noop end
     highlights:Initialize()
     host.ItemButtonUtil.UpdateSettings()
     assert(host.API.IconCornerPlugins.big_bis_list.isFast, "Big BiS List must participate when the host is over budget")
@@ -180,9 +181,8 @@ return function(H, highlights, ui, root, variant)
     assert(elapsed >= 0.60 and ui:GetPerformanceStats().frameTime >= 0.60)
     local initialDraws = draws
     H.settle()
-    Baganator.API.RequestItemButtonsRefresh = requestRefresh
     local widget = button.cornerPlugins.big_bis_list
-    assert(draws == initialDraws and widget:IsVisible() and not button.cornerPlugins.last:IsVisible(),
+    assert(draws <= initialDraws + 2 and widget:IsVisible() and not button.cornerPlugins.last:IsVisible(),
         "host never drew completed badge; draws="..draws.." callbacks="..table.concat(history,",").." visual="..tostring(widget.visualKey).." errors="..table.concat(H.errors,"/"))
     local observer = BigBiSList.BadgeDiagnostics
     local presented = assert(observer.rows[button], "the host exposed a button missing from diagnostics")
@@ -190,10 +190,10 @@ return function(H, highlights, ui, root, variant)
         "the grouped badge was not observed in its viewport: " .. tostring(presented.data.outcome))
     local readLeft = widget.GetLeft
     widget.GetLeft = function() error("restricted geometry") end
-    observer:Schedule(); H.settle()
+    observer:RequestProbe(button); observer:Schedule(); H.settle()
     assert(presented.data.outcome == "unobservable")
     widget.GetLeft = readLeft
-    observer:Schedule(); H.settle()
+    observer:RequestProbe(button); observer:Schedule(); H.settle()
     assert(presented.data.outcome == "shown")
     manager.state.composed.details[1].section = {"gear-section"}
     settings.CATEGORY_SECTION_TOGGLED["gear-section"] = true

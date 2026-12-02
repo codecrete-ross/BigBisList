@@ -14,7 +14,7 @@ Widgets.Theme = {
     selected = { 0.18, 0.15, 0.075, 0.98 },
     border = { 0.26, 0.26, 0.29, 1 },
     accent = { 0.92, 0.76, 0.32, 1 },
-    bisGold = { 1, 0.82, 0.32, 1 },
+    bisRank = { 1, 0.82, 0.32, 1 },
     text = { 0.90, 0.90, 0.92, 1 },
     muted = { 0.68, 0.68, 0.72, 1 },
     status = { 0.62, 0.62, 0.66, 1 },
@@ -25,6 +25,7 @@ if BigBiSList.isForever then
     Widgets.Theme.muted = { 0.78, 0.81, 0.86, 1 }
     Widgets.Theme.status = Widgets.Theme.muted
     Widgets.Theme.accent = { 1, 0.82, 0.28, 1 }
+    Widgets.Theme.bisRank = { 1, 128 / 255, 0, 1 }
 end
 
 -- This order is shared with tools/generate_ui_icons.py. Each glyph occupies a
@@ -222,7 +223,7 @@ local guideRankQuality = {near = 4, great = 3, good = 2, option = 1}
 function Widgets:PublishedGuideRank(claim)
     local label = claim and claim.guide_rank or "Addon alternative"
     local tone = claim and claim.guide_rank_tone
-    if tone == "bis" then return label, unpack(self.Theme.bisGold) end
+    if tone == "bis" then return label, unpack(self.Theme.bisRank) end
     if guideRankQuality[tone] then return label, self:GetRankColor(guideRankQuality[tone]) end
     return label, unpack(self.Theme.muted)
 end
@@ -1721,11 +1722,11 @@ function Widgets:SetEquippedBiS(frame, active)
     local highlight = frame.bisHighlight
     if not highlight then
         if not active then return end
-        local gold = self.Theme.bisGold
+        local color = self.Theme.bisRank
         local fill = frame:CreateTexture(nil, "ARTWORK", nil, -2)
         fill:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -2)
         fill:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, 2)
-        fill:SetColorTexture(gold[1], gold[2], gold[3], 0.12)
+        fill:SetColorTexture(color[1], color[2], color[3], 0.12)
         highlight = { fill }
         for _, side in ipairs({ "TOP", "BOTTOM" }) do
             local y = side == "TOP" and -2 or 2
@@ -1733,7 +1734,7 @@ function Widgets:SetEquippedBiS(frame, active)
             edge:SetPoint(side .. "LEFT", frame, side .. "LEFT", 2, y)
             edge:SetPoint(side .. "RIGHT", frame, side .. "RIGHT", -2, y)
             edge:SetHeight(1)
-            edge:SetColorTexture(unpack(gold))
+            edge:SetColorTexture(unpack(color))
             highlight[#highlight + 1] = edge
         end
         for _, side in ipairs({ "LEFT", "RIGHT" }) do
@@ -1742,7 +1743,7 @@ function Widgets:SetEquippedBiS(frame, active)
             edge:SetPoint("TOP" .. side, frame, "TOP" .. side, x, -2)
             edge:SetPoint("BOTTOM" .. side, frame, "BOTTOM" .. side, x, 2)
             edge:SetWidth(1)
-            edge:SetColorTexture(unpack(gold))
+            edge:SetColorTexture(unpack(color))
             highlight[#highlight + 1] = edge
         end
         frame.bisHighlight = highlight

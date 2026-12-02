@@ -428,46 +428,103 @@ function UI:GetQuestStepText(quest)
     return quest.step.name .. " · " .. quest.state
 end
 
-function UI:GetSourceNextStep(data)
-    if data and data.previewNext then return data.previewNext end
-    local display = data and data.acquisition_display
-    local option = display and display.option
-    if not option or not display.source_match or display.status ~= "ready" then return end
-    local access = self:GetAccessEvaluation(data)
-    if access.blockingRequirement and access.blockingRequirement.type == "reputation" then
-        return self:GetAccessBlockingReason(access)
+function UI:DescribeAcquisitionRoute(data, option, access)
+    if not option then return end
+    local source, where = option.source or {}, option.zone
+    if access and access.blockingRequirement and access.blockingRequirement.type == "reputation" then
+        return self:GetAccessBlockingReason(access), where
     end
-    if option.source and option.source.type == "quest" and (access.status == "ready"
-        or access.status == "ready_alternate" or access.status == "check_prereq") then
-        local quest = self:GetAcquisitionQuestProgress(option.source)
-        if quest and quest.state ~= "Unknown" then return self:GetQuestStepText(quest) end
-    end
-    local source = option.source
-    if source then
-        if BigBiSList:IsGuideMarketRoute(option, BigBiSList:GetGuideMarket(BigBiSList:GetPlayerFactionName())) then
-            return "Check AH" .. (data.targetRoll and (" · " .. data.targetRoll) or "")
-        elseif source.type == "crafted" then
-            local profession = source.profession or "the required profession"
-            local selfCraft = (data.binding or (data.item and data.item.binding)) == "bind_on_pickup"
-            local text = selfCraft and ("Craft it yourself · " .. profession) or ("Have it crafted · " .. profession)
-            for _, requirement in ipairs(option.requirements or {}) do
-                if requirement.type == "profession" and requirement.scope == "equip_or_use" then
-                    text = text .. " · Requires " .. (requirement.profession or profession)
-                        .. (requirement.skill and (" (" .. requirement.skill .. ")") or "")
-                    break
-                end
+    local kind, who = source.type, source.entity_name
+    if BigBiSList:IsGuideMarketRoute(option, BigBiSList:GetGuideMarket(BigBiSList:GetPlayerFactionName())) then
+        return "Check AH" .. (data.targetRoll and (" · " .. data.targetRoll) or "")
+    elseif kind == "crafted" then
+        local profession = source.profession or "the required profession"
+        local selfCraft = (data.binding or (data.item and data.item.binding)) == "bind_on_pickup"
+        local recipe = source.recipe_name or who
+        local action = (selfCraft and "Craft it yourself · " or "Have it crafted · ") .. profession
+        if source.recipe_skill then action = action .. " " .. source.recipe_skill end
+        for _, requirement in ipairs(option.requirements or {}) do
+            if requirement.type == "profession" and requirement.scope == "equip_or_use" then
+                action = action .. " · Requires " .. (requirement.profession or profession)
+                    .. (requirement.skill and (" (" .. requirement.skill .. ")") or "")
+                break
             end
-            return text
-        elseif source.type == "drop" and source.entity_name then
-            if source.entity_type == "gameobject" or source.entity_type == "object"
-                or source.source_url and source.source_url:find("/object=", 1, true) then return "Loot " .. source.entity_name end
-            return "Drops from " .. source.entity_name
-        elseif source.type == "quest" and source.entity_name then return "Quest reward · " .. source.entity_name
-        elseif (source.type == "vendor" or source.type == "pvp" or source.type == "token_turnin") and source.entity_name then
-            local action = source.type == "token_turnin" and "Turn in to " or "Buy from "
-            return action .. source.entity_name .. (option.cost_summary and option.cost_summary ~= "" and (" · " .. option.cost_summary) or "")
+        end
+        return action, recipe
+    elseif kind == "drop" then
+        if source.world_drop then return "World drop", where end
+        if not who then return where and "Zone drop", where end
+        if source.entity_type == "gameobject" or source.entity_type == "object"
+            or source.source_url and source.source_url:find("/object=", 1, true) then return "Loot " .. who, where end
+        return "Drops from " .. who, where
+    elseif kind == "container" and who then
+        return "Open " .. who, where
+    elseif kind == "quest" and who then
+        local quest = self:GetAcquisitionQuestProgress(source)
+        if quest and quest.state ~= "Unknown" then
+            local destination = quest.destination
+            local step = self:GetQuestStepText(quest)
+            if destination and destination.name then step = step .. " · " .. destination.name end
+            return step, destination and destination.zone or where
+        end
+        return "Quest reward · " .. who, where
+    elseif kind == "vendor" or kind == "pvp" or kind == "token_turnin" then
+        local action = who and ((kind == "token_turnin" and "Turn in to " or "Buy from ") .. who)
+            or (kind == "token_turnin" and "Token exchange" or "Vendor purchase")
+        return action .. (option.cost_summary and option.cost_summary ~= "" and (" · " .. option.cost_summary) or ""), where
+    elseif source.guide_text then
+        return "Guide lists " .. source.guide_text
+    elseif option.is_trade_option then
+        return "Trade or Auction House"
+    end
+end
+
+function UI:GetSourceNextStep(data)
+    if not data then return end
+    if data.previewNext then return data.previewNext, data.previewWhere end
+    if not data.acquisition_display then return end
+    local option, access = self:GetSelectedAcquisitionRoute(data)
+    return self:DescribeAcquisitionRoute(data, option, access)
+end
+
+function UI:GetAcquisitionRouteFields(data, option, access)
+    if not option then return {} end
+    local action, where = self:DescribeAcquisitionRoute(data, option, access)
+    if not action then return BigBiSList:GetAccessOptionDetailFields(option) end
+    local source = option.source or {}
+    local fields = {{key = "route", label = "Source", value = action}}
+    if where and where ~= "" and not action:lower():find(where:lower(), 1, true) then
+        fields[#fields + 1] = {key = "location", label = source.type == "crafted" and "Recipe" or "Where to go", value = where}
+    end
+    if source.type == "crafted" then
+        local recipeSource
+        for _, field in ipairs(BigBiSList:GetAccessOptionDetailFields(option)) do
+            if field.key == "recipe_source" or field.key == "recipe_cost" or field.key == "recipe_reputation" then
+                if field.key == "recipe_source" then recipeSource = true end
+                fields[#fields + 1] = {key = field.key, label = field.key == "recipe_source" and "How to get the recipe" or field.label,
+                    value = field.value, note = field.note}
+            end
+        end
+        if not recipeSource and source.recipe_item_id then
+            fields[#fields + 1] = {key = "recipe_item", label = "How to get the recipe",
+                value = "Source details are not recorded for this recipe."}
         end
     end
+    if source.reward_container then
+        fields[#fields + 1] = {key = "container", label = "Reward container", value = source.reward_container}
+    end
+    local directions = {}
+    for sentence in (option.location_note or ""):gmatch("[^.!?]+[.!?]*") do
+        local name = source.entity_name
+        local line = sentence:lower()
+        if (not name or not line:find(name:lower(), 1, true)) and (not where or not line:find(where:lower(), 1, true)) then
+            directions[#directions + 1] = sentence:match("^%s*(.-)%s*$")
+        end
+    end
+    if #directions > 0 then
+        fields[#fields + 1] = {key = "directions", label = "Directions", value = table.concat(directions, " ")}
+    end
+    return fields
 end
 
 local function canSetWaypoint(destination)
@@ -498,6 +555,7 @@ function UI:CreateAcquisitionSteps(parent, anchor, option, accessStatus)
         local step = quest.step
         local prefix = step.kind == "alternative" and "Alternative: " or ""
         lines[#lines + 1] = prefix .. step.name .. " · " .. quest.state
+        if step.guide_note then lines[#lines + 1] = step.guide_note end
         if step.start and step.start.name then lines[#lines + 1] = "Start: " .. step.start.name end
         if step.finish and step.finish.name then lines[#lines + 1] = "Turn in: " .. step.finish.name end
     end

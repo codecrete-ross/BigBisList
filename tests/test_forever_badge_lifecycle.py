@@ -264,11 +264,11 @@ addon:InitUIEvents()
 highlights:Initialize(); H.settle()
 widget=plugin.init(button)
 button.BGR={itemID=901002}
-assert(draw()==nil,"a subscribed location must yield the corner while pending")
+assert(draw()==false,"a subscribed location must yield the corner without requesting a host retry")
 button.BGR.itemLocation=location
-assert(draw()==nil,"an occupied slot must yield the corner while waiting for its link")
+assert(draw()==false,"an occupied slot must park until its link is available")
 local before = reads
-for _ = 1, 20 do assert(draw() == nil) end
+for _ = 1, 20 do assert(draw() == false) end
 assert(reads == before, "Pending host retries kept querying the unreadable physical link")
 local owned=ui:GetOwnedSnapshot()
 assert(owned.bagsIncomplete and not owned.locationReadability["0:1"],"partial ownership was marked complete")
@@ -294,7 +294,7 @@ assert(draw()==false,"readable empty slots should settle")
 button.GetBagID=function() return 0 end
 button.BGR={itemID=901002}
 readable=false
-assert(draw()==nil)
+assert(draw()==false)
 readable,repair=true,true
 H.fireEvent("BAG_UPDATE_DELAYED")
 for i=1,50 do H.now=H.now+1/60;H.tick() end
