@@ -399,12 +399,26 @@ end
 -- Item facts can change while a bucket is suspended at a work checkpoint.
 -- Invalidate its evidence immediately, then let the same request repair it.
 function UI:MarkGuideFactsChanged(itemId, exactKey, quest)
+    local catalog = rating.catalog
+    local item = itemId and type(exactKey) == "string" and catalog and catalog.observed[exactKey]
+    -- A comparison can learn native facts before an item-data event arrives.
+    if item and self.workspaceObservedVersion ~= catalog.observedVersion then
+        self.workspaceObservedVersion = catalog.observedVersion
+        self:RefreshPreparedItem(itemId, {[exactKey] = true}, item)
+        local highlights = addon.AcquisitionHighlights
+        if highlights and highlights.warm then
+            highlights:InvalidateStorage(itemId, true, {[exactKey] = item})
+        end
+    end
     local target = self.workspaceTargets and self.workspaceTargets["leveling/Gear Guide"]
     local query = target and target.request or self.activePackedGuide
     if not (query and query.matches and query.matches()) then return false end
     local changed, bundle = {}, BigBiSListData.guide_index
     local search = target and target.search
-    local refreshSearch = search and (quest or itemId and (search.items[itemId] or search.waitingFor[itemId]))
+    local searchGroup = item and rating:GetComparisonGroup(item)
+    local refreshSearch = search and (not rating.work or search.job ~= rating.work)
+        and (quest or itemId and (search.items[itemId] or search.waitingFor[itemId])
+            or searchGroup and searchGroup == search.group)
     if refreshSearch then
         target.search = nil
         if search.job then search.job:Cancel("search inputs changed") end
@@ -1186,7 +1200,14 @@ function UI:GetBrowseSearchRows(target, context, search)
     local function build(checkpoint)
         local key = self:PreparedViewKey("bis-list-search", target.selection, target.phase, target.level, target.filters,
             target.owned, search, target)
-        local restored = rating:GetSavedPreparedPage(target.owned, key, checkpoint)
+        local id, link = searchIdentity(search)
+        local facts = id and rating:GetPublishedFacts(link and rating:NormalizeLink(id, link) or tostring(id))
+        local group = facts and rating:GetComparisonGroup(facts)
+        request.group = group
+        local options = id and {current = current, usesObservation = function(_, item)
+            return item.id == id or target.owned[item.id] or group and rating:GetComparisonGroup(item) == group
+        end}
+        local restored = rating:GetSavedPreparedPage(target.owned, key, checkpoint, options)
         if restored and type(restored.rows) == "table" and type(restored.exact) == "table" then
             for _, rows in ipairs({restored.rows, restored.exact}) do
                 for _, row in ipairs(rows) do checkpoint(); request.items[row.item_id] = true end
@@ -1199,7 +1220,6 @@ function UI:GetBrowseSearchRows(target, context, search)
         local exact = {}
         if context.leveling then
             local packed = rating:GetPackedGuide(context)
-            local id, link = searchIdentity(search)
             local text = link or id and ("item:" .. id) or search
             local player = addon:GetTooltipPlayerContext()
             local scope = {race = context.race, faction = context.faction, _guideMarket = addon:GetGuideMarket(context.faction),

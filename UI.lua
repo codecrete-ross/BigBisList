@@ -3508,14 +3508,19 @@ function UI:WorkspaceRequestFinished(target, reason)
     self:ScheduleWorkspacePreparation()
 end
 
-function UI:RefreshPreparedItem(itemId, exactKeys)
+function UI:RefreshPreparedItem(itemId, exactKeys, catalogItem)
     local rating = BigBiSList.ForeverGearRating
+    local group = catalogItem and rating:GetComparisonGroup(catalogItem)
     for _, target in pairs(self.workspaceTargets or {}) do
         local request = target.request
-        if target.tab ~= "Gear Guide" and target.current() and request then
+        if target.tab ~= "Gear Guide" and target.current() and request
+            and (not catalogItem or not rating.work or request.job ~= rating.work) then
             local inputs = request.job and request.job.savedInputs or request.savedInputs
             local affected = request.waitingFor and request.waitingFor[itemId]
                 or target.owned[itemId] or request.items and request.items[itemId]
+                -- My Gear benchmarks its worn score against the full outfit.
+                or catalogItem and target.tab == "Equipped"
+                or group and inputs and inputs.wishlistGroups and inputs.wishlistGroups[group]
             if not affected then
                 for link in pairs(inputs and inputs.native or {}) do
                     if tonumber(link:match("item:(%d+)")) == itemId
@@ -9573,7 +9578,11 @@ function UI:BuildWishlistModel(selection, filters, target, request)
         local checkpoint = BigBiSList.ForeverGearRating:GetWorkCheckpoint()
         for _, row in ipairs(rows) do
             if checkpoint then checkpoint() end
-            if request then request.items[row.item_id] = true end
+            if request then
+                request.items[row.item_id] = true
+                local group = BigBiSList.ForeverGearRating:GetComparisonGroup(row)
+                if group then request.savedInputs.wishlistGroups[group] = true end
+            end
             local view, summary, record, placement = self:GetLevelingGearView(row, "wishlist", nil, nil, nil, target, pending)
             row.preparedOwned = owned
             row.preparedGearView = {mode = "wishlist", view = view, summary = summary, record = record, placement = placement}
@@ -9595,10 +9604,19 @@ function UI:RequestWishlist(target)
     local service = BigBiSList.ForeverGearRating
     local request = {workspaceTarget = target, items = {}, owner = "wishlist"}
     target.request = request
+    local function current() return self:CanPrepareWorkspaceTarget(target) end
     service:StartPreparation(request, target.signature, function(checkpoint)
         local filters, owned = target.filters, target.owned
         local key = self:PreparedViewKey("wishlist", target.selection, target.phase, target.level, filters, owned, nil, target)
-        local saved, savedInputs = service:GetSavedPreparedPage(owned, key, checkpoint)
+        local saved, savedInputs = service:GetSavedPreparedPage(owned, key, checkpoint, {
+            current = current,
+            usesObservation = function(exactKey, item, inputs)
+                local group = service:GetComparisonGroup(item)
+                return owned[item.id] or self:IsWishlisted({item_id = item.id})
+                    or self:IsWishlisted({item_id = item.id, variant_id = exactKey})
+                    or not inputs.wishlistGroups or group and inputs.wishlistGroups[group]
+            end,
+        })
         if saved and self:CanPublishOwned(owned) then
             request.savedInputs = savedInputs
             request.validatedRestore, saved.cachedOnly = true, true
@@ -9608,11 +9626,12 @@ function UI:RequestWishlist(target)
             return saved
         end
         request.savedInputs = service:GetSavedInputs()
+        request.savedInputs.wishlistGroups = {}
         local result = self:BuildWishlistModel(target.selection, filters, target, request)
         request.waitingFor = result.statsPending
         if not request.waitingFor then service:QueuePreparedPage(owned, key, result, request.savedInputs, target.current) end
         return result
-    end, function() return self:CanPrepareWorkspaceTarget(target) end, nil, 2)
+    end, current, nil, 2)
     return request
 end
 
