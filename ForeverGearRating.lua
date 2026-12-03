@@ -296,6 +296,8 @@ local function runWorkSlice(self, job, start, frameBudget, badgeBudget, backgrou
         local now = GetTime and GetTime()
         if job.progress ~= job.lastProgress or not job.progressAt then
             job.lastProgress, job.progressAt = job.progress, now
+        elseif job.nextReserveMs then
+            job.progressAt = now
         elseif now and now - job.progressAt >= 5 then
             job.endReason = "no useful progress"
             finishWork(job, "failed", "Preparation stopped making progress")
@@ -328,7 +330,7 @@ function rating:GetRestoreFrameBudget()
     local ordinary, cadence = self:GetFrameBudget(), self.frameCadence
     if ordinary <= 0.5 or self.slowFrame == GetTime() or not cadence or cadence > .022 then return ordinary end
     if self.inputAt and GetTime() - self.inputAt <= .05 then return ordinary end
-    return math.max(ordinary, math.min(3.25, cadence * 195))
+    return math.max(ordinary, math.min(4, cadence * 240))
 end
 
 function rating:DispatchWork(elapsed)
@@ -379,6 +381,7 @@ function rating:DispatchWork(elapsed)
             local age = frame and (frame - (job.lastRun or job.queuedAt or frame)) or 0
             local order = job.priority < 0 and job.priority or math.max(0, job.priority - age * 2)
             local hidden = background(job)
+            local reserve = job.nextReserveMs or job.stepReserveMs
             local lane = hidden and (job.adviceBackground and "advice" or "workspace")
             if job.notBeforeFrame ~= frame then
                 if job.badgePhase and (badge or overdue) then
@@ -390,8 +393,7 @@ function rating:DispatchWork(elapsed)
                 elseif ordinary and not hidden then
                     if not best or order < best then first, best = index, order end
                 elseif ordinary and spare and backgroundSpent < 0.5
-                    and (not job.stepReserveMs
-                        or math.min(spareBudget, 0.5 - backgroundSpent) > job.stepReserveMs) then
+                    and (not reserve or math.min(spareBudget, 0.5 - backgroundSpent) > reserve) then
                     if not hiddenOrder or order < hiddenOrder then hiddenFirst, hiddenOrder = index, order end
                     if lane == (self.backgroundTurn or "workspace") and (not preferredOrder or order < preferredOrder) then
                         preferred, preferredOrder = index, order
@@ -469,10 +471,12 @@ function rating:QueueWork(priority, build, isCurrent, onReady, firstSlice, onFin
             -- Keep the dispatcher's fallback for a profiler whose first read
             -- already used a full slice. Work never stalls on that clock.
             if job.steps == 0 and now - job.started >= 0.5 then break end
+            job.nextReserveMs = required
             if now + required >= job.frameDeadline then job.notBeforeFrame = GetTime() end
             coroutine.yield()
             now = job.started and debugprofilestop()
         end
+        job.nextReserveMs = nil
         job.steps = job.steps + 1
         job.progress = (job.progress or 0) + 1
         if job.steps >= (now and 4096 or 128) or (now and now >= job.deadline) then coroutine.yield() end

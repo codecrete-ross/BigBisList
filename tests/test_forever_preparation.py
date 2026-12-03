@@ -814,6 +814,27 @@ H.settle()
 assert(finished and not rating.workScheduled, 'Clock/dispatcher overhead consumed every frame before work could start')
 ''')
 
+    def test_background_budget_wait_keeps_the_next_step_queued(self):
+        self.lua_run(r'''
+local ready = false
+debugprofilestop = function() return 0 end
+local stats = ui:GetPerformanceStats()
+local job = rating:QueueWork(5, function(checkpoint)
+    checkpoint(.22)
+    ready = true
+end, function() return true end)
+job.adviceBackground, job.stepReserveMs = true, .08
+for frame=1,360 do
+    H.now = H.now + 1/60
+    stats.timingFrame, stats.frameTime = H.now, .24
+    H.tick()
+end
+assert(not ready and job.state == 'queued' and job.slices == 1, 'The pending step should wait for a frame with room')
+H.now = H.now + 1/60
+H.settle()
+assert(ready and job.state == 'completed' and not rating.workScheduled, 'The background step did not resume and settle')
+''')
+
     def test_row_paint_includes_preparation_already_spent_in_the_same_frame(self):
         self.lua_run(r'''
 ui:Open();H.settle()

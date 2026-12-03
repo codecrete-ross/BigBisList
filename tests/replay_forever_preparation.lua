@@ -524,8 +524,18 @@ local function replayLateFacts()
   print('late_facts_at='..query.completedCount..'/'..latePreparedTotal..' simulated_ms='..math.floor(H.now*1000))
  end
 end
+local reportedErrors, failedJobs = 0, {}
 for frame=1,fps*replaySeconds do
  H.now=H.now+1/fps;local step=os.clock();H.tick()
+ if #H.errors>reportedErrors then
+  for _, job in ipairs(rating.recentWork or {}) do
+   if job.state=='failed' and not failedJobs[job] then
+    failedJobs[job]=true
+    print('failed_job',job.kind,job.reason,job.slices,job.progress)
+   end
+  end
+  reportedErrors=#H.errors
+ end
  if baselineControl then replayBaselineRestart()
  elseif lateTotal and not expectsHit then replayLateFacts() end
  frames[#frames+1]=(os.clock()-step)*1000

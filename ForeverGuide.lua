@@ -986,7 +986,7 @@ end
 -- bag slot is used only to order otherwise indistinguishable copies.
 local function comparisonCopies(inventory, checkpoint)
     if inventory.comparisonCopies then return inventory.comparisonCopies end
-    local ids, copies, stored = {}, {}, {}
+    local ids, copies, stored, groups = {}, {}, {}, {}
     for slot, instance in pairs(inventory.equipment) do
         ids[instance], copies[slot] = slot, instance
     end
@@ -1008,9 +1008,14 @@ local function comparisonCopies(inventory, checkpoint)
         for index, instance in ipairs(bucket) do
             local id = key .. "/" .. index
             ids[instance], copies[id], stored[id] = id, instance, instance
+            local group = rating:GetComparisonGroup(instance.facts)
+            if group then
+                local entries = groups[group] or {}
+                groups[group], entries[id] = entries, instance
+            end
         end
     end
-    local result = {ids = ids, copies = copies, stored = stored}
+    local result = {ids = ids, copies = copies, stored = stored, groups = groups}
     inventory.comparisonCopies = result
     return result
 end
@@ -2185,13 +2190,19 @@ local function comparisonInputs(self, context, inventory, copies, groups, checkp
         equipment[slot] = self:GetOwnedCopyKey(id, instance.item_link) or id
         trackExactFacts(slot, instance)
     end
-    for id, instance in pairs(copies.stored) do
-        if checkpoint then checkpoint() end
-        if not groups or groups[self:GetComparisonGroup(instance.facts)] then
+    local function useStored(entries)
+        for id, instance in pairs(entries) do
+            if checkpoint then checkpoint() end
             storage[id] = true
             trackExactFacts(id, instance)
         end
     end
+    if groups then
+        for group in pairs(groups) do
+            local entries = copies.groups[group]
+            if entries then useStored(entries) end
+        end
+    else useStored(copies.stored) end
     local inputs = {
         equipment = self:SavedInputKey(equipment, context.owned.equippedTwoHand),
         inventory = self:SavedInputKey(storage),
