@@ -2245,12 +2245,18 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
             self.lastGuideSelection = query
             if not any(filters.slots) then self.lastUnfilteredGuide = query end
         end
-        if not priming and not target then self:ScheduleRefresh(nil, "gear targets ready") end
+        if query.awaitingPaint and query.validatedRestore and target and self.currentWorkspaceTarget == target
+            and self.currentFilterPayload and not self.hasRenderedContent and not (InCombatLockdown and InCombatLockdown())
+            and rating:GetFrameSpent() < rating:GetRestoreFrameBudget() then
+            self:RenderLevelingTab()
+        elseif not priming and not target then self:ScheduleRefresh(nil, "gear targets ready") end
     end
     query.start = function()
         query.restoring, query.scoringLookup, query.scoringSlot, query.scoringBucket, query.scoringInputs = nil, nil, nil, nil, nil
-        local priority = target and (viewVisible() and 0 or 2) or rating:HasSavedViews() and 0 or 1
-        rating:StartPreparation(query, key, build, current, ready, priority)
+        local savedViews = rating:HasSavedViews()
+        local priority = target and (viewVisible() and 0 or 2) or savedViews and 0 or 1
+        local job = rating:StartPreparation(query, key, build, current, ready, priority)
+        job.restoringView = not query.restoredAttempted and savedViews
         priming = false
     end
     query.start()
