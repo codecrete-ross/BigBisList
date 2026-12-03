@@ -1724,7 +1724,7 @@ requestDecision = function(entry, binding, publish)
     end
     queue = {{entry, record}}
     inputs.requests[group] = queue
-    local job = rating:QueueWork(inputs.changedGroups[group] and -4 or -3, function(step)
+    local job = rating:QueueWork(not entry.owned and -5 or inputs.changedGroups[group] and -4 or -3, function(step)
         local batch = newBatch(inputs.player, inputs.owned)
         for _, request in ipairs(queue) do
             local item, decision = request[1], request[2]
@@ -1760,7 +1760,7 @@ requestDecision = function(entry, binding, publish)
             if request[2].queued == inputs then request[2].queued, request[2].dispatched = nil, nil end
         end
     end)
-    job.visibleBadge = true
+    job.visibleBadge, job.visibleOffer = true, not entry.owned
     rating:TagWork(job, "storage or offer decision", entry.kind, group)
     highlights:ConfigureBadgeJob(job, "comparison")
     return record

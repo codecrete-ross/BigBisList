@@ -330,7 +330,7 @@ function rating:GetRestoreFrameBudget()
     local ordinary, cadence = self:GetFrameBudget(), self.frameCadence
     if ordinary <= 0.5 or self.slowFrame == GetTime() or not cadence or cadence > .022 then return ordinary end
     if self.inputAt and GetTime() - self.inputAt <= .05 then return ordinary end
-    return math.max(ordinary, math.min(4, cadence * 240))
+    return math.max(ordinary, math.min(6.5, cadence * 390))
 end
 
 function rating:DispatchWork(elapsed)
@@ -354,6 +354,9 @@ function rating:DispatchWork(elapsed)
     local beforeDispatch = spent
     local mayStart = beforeDispatch < frameBudget
     local mayStartBadge = badgeBudget and spent < badgeBudget
+    local offerBudget = badgeBudget and spare and self.frameCadence
+        and math.max(badgeBudget, math.min(4.25, self.frameCadence * 340))
+    local mayStartOffer = offerBudget and spent < offerBudget
     self.dispatchStarted, self.dispatching = debugprofilestop and debugprofilestop(), true
     local queue, resumes, backgroundSpent = self.workQueue, 0, 0
     local ui = addon.UI
@@ -368,10 +371,11 @@ function rating:DispatchWork(elapsed)
         local ordinary = spent < frameBudget or resumes == 0 and mayStart
         local spareBudget = frameBudget - (resumes == 0 and beforeDispatch or spent)
         local badge = badgeBudget and (spent < badgeBudget or resumes == 0 and mayStartBadge)
+        local offer = offerBudget and (spent < offerBudget or resumes == 0 and mayStartOffer)
         -- A saturated frame can still give the oldest visible request one
         -- cooperative step at a bounded cadence. Charge its actual cost.
         local overdue = badgeBudget and resumes == 0 and (not self.lastBadgeSlice or frame - self.lastBadgeSlice >= 0.1)
-        if not (ordinary or badge or overdue) then break end
+        if not (ordinary or badge or offer or overdue) then break end
         local first, best, hiddenFirst, hiddenOrder, preferred, preferredOrder
         local badgeFirst, badgeOrder, oldestBadge, oldestAt, oldestOrder
         for index = #queue, 1, -1 do
@@ -384,7 +388,7 @@ function rating:DispatchWork(elapsed)
             local reserve = job.nextReserveMs or job.stepReserveMs
             local lane = hidden and (job.adviceBackground and "advice" or "workspace")
             if job.notBeforeFrame ~= frame then
-                if job.badgePhase and (badge or overdue) then
+                if job.badgePhase and (badge or overdue or job.visibleOffer and offer) then
                     local last = job.lastRun or job.queuedAt or frame
                     if not badgeOrder or order < badgeOrder then badgeFirst, badgeOrder = index, order end
                     if not oldestAt or last < oldestAt or last == oldestAt and order < oldestOrder then
@@ -407,7 +411,7 @@ function rating:DispatchWork(elapsed)
             -- Keep immediate dependencies ahead of ordinary visible work.
             -- Regularly grant the oldest request a turn even as new work arrives.
             local turns = self.badgePriorityTurns or 0
-            if not badge or turns >= 3 then
+            if not (badge or offer) or turns >= 3 then
                 badgeFirst, self.badgePriorityTurns = oldestBadge, 0
             else self.badgePriorityTurns = turns + 1 end
         end
@@ -422,7 +426,8 @@ function rating:DispatchWork(elapsed)
             and (job.workspaceTarget.tab == "By Slot" or job.workspaceTarget.tab == "Gear Guide")
             and not ui.hasRenderedContent
         local budget = visibleRestore and self:GetRestoreFrameBudget() - .08 or frameBudget
-        local pending = runWorkSlice(self, job, start, budget, badgeFirst and badge and badgeBudget,
+        local badgeAllowance = badgeFirst and (job.visibleOffer and offer and offerBudget or badge and badgeBudget)
+        local pending = runWorkSlice(self, job, start, budget, badgeAllowance,
             hidden and 0.5 - backgroundSpent or nil)
         if hidden and (job.adviceBackground or job.workspaceTarget) and self.lastBackgroundFrame ~= frame then
             self.lastBackgroundFrame = frame
