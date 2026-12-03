@@ -7,15 +7,25 @@
 -- Argument 13 selects a targeted replay, with the Ret level in argument 14
 -- for compare-slot. Use '-' to omit paths. Build defaults to the installed Forever build.
 -- Bag timing replays take fixed/variable cadence in argument 15 and an optional badge slice (ms) in 16.
+-- The private session replay reads BBL_SESSION_CHARACTER, BBL_SESSION_ACCOUNT and BBL_SESSION_SYNDICATOR.
 if hostClock then os.clock = hostClock end
 local H=dofile('tests/lua_ui_harness.lua')
 GetTimePreciseSec = function() return H.now end
 local bagReplay = arg[13] == 'bags'
 local compareReplay = arg[13] == 'compare-slot'
+local interrupt = arg[13] == 'session-interrupt'
+local cycleSpecs = arg[13] == 'session-cycle'
+local privateCharacter = os.getenv('BBL_SESSION_CHARACTER')
+local processStarted = os.clock()
 local recordedRet = bagReplay or compareReplay
 local compareLevel = compareReplay and assert(tonumber(arg[14]), 'Ret level required')
 local fixture=dofile(recordedRet and 'tests/fixtures/forever_ret59_gear.lua' or 'tests/fixtures/forever_level56_gear.lua')
-local playerSpec = recordedRet and 'Retribution' or 'Protection'
+if privateCharacter then
+ local native=dofile('tests/fixtures/forever_ret59_gear.lua').native
+ fixture=dofile('tests/fixtures/forever_private_session.lua')(privateCharacter,os.getenv('BBL_SESSION_ACCOUNT'),
+  os.getenv('BBL_SESSION_SYNDICATOR'),native)
+end
+local playerSpec = fixture.playerSpec or (recordedRet and 'Retribution' or 'Protection')
 local fps,view=tonumber(arg[1]) or 60,arg[2] or 'Gear Guide'
 local replaySeconds=tonumber(arg[6]) or 45
 local clientBuild=arg[7] and arg[7]~='-' and arg[7] or '71139'
@@ -41,7 +51,7 @@ UnitClass=function() return 'Paladin','PALADIN' end
 UnitClassBase=function() return 'PALADIN' end
 UnitRace=function() return 'Human','Human',1 end
 UnitFactionGroup=function() return 'Alliance' end
-UnitGUID=function(unit) if unit=='player' then return mode=='character' and 'Player-Offline-2' or 'Player-Offline-1' end end
+UnitGUID=function(unit) if unit=='player' then return mode=='character' and 'Player-Offline-2' or fixture.guid or 'Player-Offline-1' end end
 UnitLevel=function() return compareLevel or bagReplay and 59 or endgame and 60 or 56 end
 GetInventorySlotInfo=function(name) return slots[name:gsub('Slot$','')] end
 GetInventoryItemID=function(_,slot) return equipment[slot] and equipment[slot].id end
@@ -96,7 +106,7 @@ C_Item.GetItemInfo=function(link)
 end
 C_Item.GetItemInfoInstant=function(link)
  local f,id=facts(link)
- return id,'Armor','Plate',f and locations[f.slot] or (recordedRet and '' or 'INVTYPE_HEAD'),'icon',f and f.weapon_subtype and 2 or 4,f and (weapons[f.weapon_subtype] or armor[f.armor_type]) or 0
+ return id,'Armor','Plate',f and locations[f.slot] or ((recordedRet or privateCharacter) and '' or 'INVTYPE_HEAD'),'icon',f and f.weapon_subtype and 2 or 4,f and (weapons[f.weapon_subtype] or armor[f.armor_type]) or 0
 end
 C_Item.GetItemStats=function(link)
  nativeReads=nativeReads+1
@@ -116,8 +126,10 @@ C_TooltipInfo={GetHyperlink=function(link)
 end}
 Item={CreateFromItemID=function(_,id) return {ContinueOnItemLoad=function(_,cb) callbacks=callbacks+1;C_Timer.After(0,function() cold[id]=nil;cb();H.fireEvent('ITEM_DATA_LOAD_RESULT',id,true) end) end} end}
 addon.DetectPlayerSpec=function() return playerSpec end
-if verified then H.usePaladinReferenceTalents(playerSpec) end
+if verified then H.usePaladinReferenceTalents(playerSpec, fixture.talentRanks) end
+local saveReadStarted=os.clock()
 local saved=savedPath and dofile(savedPath)
+if savedPath then print(('saved_input_read_ms=%.3f lua_memory_kib=%.0f'):format((os.clock()-saveReadStarted)*1000,collectgarbage('count'))) end
 local original = saved and saved.character
 if mode=='gear' then equipment[1]=nil end
 if mode=='native' then
@@ -134,7 +146,8 @@ end
 if variant=='large' then
  equipment={}
 end
-local character = original or {guideComparisons=saved,bankCache={links=fixture.bank,scanned=true}}
+local character = original or fixture.character or {guideComparisons=saved,bankCache={links=fixture.bank,scanned=true}}
+if privateCharacter and not original and not os.getenv('BBL_SESSION_KEEP_HISTORY') then character.guideComparisons=nil end
 if mode=='character' then
  local isolated={}
  for k,v in pairs(character) do if k~='guideComparisons' then isolated[k]=v end end
@@ -145,11 +158,15 @@ elseif mode=='damaged' then
 end
 -- SavedVariables are present before ADDON_LOADED on both entry paths.
 BigBiSListCharDB={forever=character}
+BigBiSListDB=fixture.account or BigBiSListDB
 local replayBags = bagReplay and dofile('tests/replay_forever_bags.lua')(H, addon, fixture, mode)
+local loginAt
 for _,event in ipairs({'ADDON_LOADED','PLAYER_LOGIN','PLAYER_ENTERING_WORLD'}) do
  local before=os.clock()
- H.fireEvent(event,event=='ADDON_LOADED' and 'BigBiSList' or mode~='reload',mode=='reload')
- if event=='ADDON_LOADED' and not original then
+ if event=='PLAYER_LOGIN' then loginAt=H.now end
+ local reloading=mode=='reload' or mode=='recover'
+ H.fireEvent(event,event=='ADDON_LOADED' and 'BigBiSList' or not reloading,reloading)
+ if event=='ADDON_LOADED' and not original and not os.getenv('BBL_SESSION_KEEP_HISTORY') then
   addon:SetContentMode(endgame and 'endgame' or 'leveling')
   local class, spec = 'Paladin', playerSpec
   if variant=='reference' then class,spec='Warrior','Arms' end
@@ -543,10 +560,26 @@ for frame=1,fps*replaySeconds do
    if not firstGroup and query and slots and slot and query.completedSlots
     and slots[slot] and query.completedSlots[slot] then firstGroup=frame end
   end)
-  if viewportVisible and query and query.validatedRestore and query.done and model.guideSlots
+  local endgameRequest = model and model.endgameRequest
+  if viewportVisible and (query and query.validatedRestore and query.done and model.guideSlots
+   or endgameRequest and endgameRequest.validatedRestore and model.complete)
    and not validatedCachedViewport then validatedCachedViewport=frame end
   local settledView = query and query.done or not query and model and (model.complete or view=='Wishlist')
   if not complete and settledView and not ui.guideStage and (viewportVisible or variant=='empty') then complete=frame end
+ end
+ if interrupt and savePath then
+  local request = ui.currentWorkspaceTarget and ui.currentWorkspaceTarget.request
+  local current = ui:GetPerformanceStats()
+  if request and request.job and request.updateProgress.completed >= 2 and (current.comparisonSaved or 0) > 0 then
+   local out=assert(io.open(savePath,'w'))
+   local before=os.clock()
+   out:write('return ',literal({character=char}),'\n')
+   local bytes=out:seek()
+   out:close()
+   print(('interrupted_slots=%d interrupted_comparisons=%d save_bytes=%d save_ms=%.3f'):format(
+    request.updateProgress.completed,current.comparisonSaved,bytes,(os.clock()-before)*1000))
+   return
+  end
  end
  if (complete or visibleGearAll or variant=='empty' and ui.emptyLabel and ui.emptyLabel:IsVisible() and pageReads>0)
   and not pendingVerification() and not rating.workScheduled and not ui.refreshScheduled then break end
@@ -570,6 +603,9 @@ print('fps='..fps..' view='..view..' gear_first_ms='..elapsed(firstGear)..' gear
 print('shell_render_ms='..elapsed(shell)..' first_useful_viewport_ms='..elapsed(firstViewport or visibleGearFirst)
  ..' guide_first_completed_group_ms='..elapsed(firstGroup)
  ..' validated_cached_viewport_ms='..elapsed(validatedCachedViewport))
+if validatedCachedViewport then
+ print(('validated_since_login_ms=%.1f'):format((validatedCachedViewport/fps-loginAt)*1000))
+end
 if view=='Equipped' then print('gear_visible_first_ms='..elapsed(visibleGearFirst)..' gear_visible_all_ms='..elapsed(visibleGearAll)) end
 summary('whole_harness',frames);summary('addon',addonTimes);summary('active_addon',activeTimes)
 for key,stat in pairs(ui:GetPerformanceStats().timings or {}) do print('timing '..key,stat,ui:GetPerformanceStats().totalTimes[key]) end
@@ -653,21 +689,56 @@ elseif model then
 end
 local result = literal({entries=entries,score=score})
 print('completed_rows='..rowCount)
+local counters = ui:GetPerformanceStats()
+local comparisons = {}
+for key,value in pairs(counters) do
+ if key:match('^comparison') then comparisons[#comparisons+1]=key..'='..tostring(value) end
+end
+table.sort(comparisons)
+print('comparison_totals '..table.concat(comparisons,' '))
 if variant=='large' then assert(rowCount>100,'The large Guide fixture must exceed 100 rows') end
 if expectsHit then
  assert(pageHits>0 and scans==0 and scores==0 and projections==0,'A validated result repeated preparation work')
  assert(saved.result==result,'Saved ordering or advice changed')
- if view=='Gear Guide' and variant=='default' and fps==60 then
+ if (view=='Gear Guide' or view=='By Slot') and variant=='default' and fps==60 then
   assert(validatedCachedViewport, 'The saved viewport was never published')
   local withinTarget = validatedCachedViewport/fps <= .100001
   print('cached_viewport_target_met='..tostring(withinTarget))
   if os.getenv('BBL_REQUIRE_GUIDE_TARGET') then assert(withinTarget, 'Cached Guide missed the 100 ms viewport target') end
+  if endgame then assert(withinTarget, 'Cached BiS List missed the 100 ms viewport target') end
  end
 elseif expectsMiss then
  assert(inheritedHits==0 and scans>0,'Changed inputs reused an inherited page: '..inheritedHits)
+elseif mode=='recover' then
+ assert((counters.comparisonRestored or 0)>0,'An interrupted session restored no completed comparisons')
+end
+if cycleSpecs then
+ local originalSpec=playerSpec
+ local function selectSpec(spec, ranks)
+  playerSpec=spec
+  H.usePaladinReferenceTalents(spec,ranks)
+  H.fireEvent('TRAIT_CONFIG_UPDATED',1)
+  ui:SetSpec(spec)
+  for frame=1,replaySeconds*fps do
+   H.now=H.now+1/fps;H.tick()
+   local active=ui.currentWorkspaceTarget
+   if active and active.selection.spec==spec and active.request and active.request.state=='ready'
+    and not rating.workScheduled and not ui.guideStage and not pendingVerification() then return end
+  end
+  error('Changing specialization did not settle')
+ end
+ if originalSpec=='Protection' then selectSpec('Retribution') else selectSpec('Protection') end
+ local before=scores
+ selectSpec(originalSpec,fixture.talentRanks)
+ print('scores_after_restoring_original_spec='..(scores-before))
+ assert(scores==before, 'Returning to unchanged specialization repeated scoring')
 end
 if savePath then
  local out=assert(io.open(savePath,'w'))
+ local saveStarted=os.clock()
  out:write('return ',literal({character=char,result=result}),'\n')
+ local bytes=out:seek()
  out:close()
+ print(('replay_save_bytes=%d save_ms=%.3f lua_memory_kib=%.0f process_cpu_ms=%.3f'):format(
+  bytes,(os.clock()-saveStarted)*1000,collectgarbage('count'),(os.clock()-processStarted)*1000))
 end

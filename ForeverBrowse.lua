@@ -412,9 +412,10 @@ function UI:MarkGuideFactsChanged(itemId, exactKey, quest)
     local catalog = rating.catalog
     local item = itemId and type(exactKey) == "string" and catalog and catalog.observed[exactKey]
     -- A comparison can learn native facts before an item-data event arrives.
+    local endgame
     if item and self.workspaceObservedVersion ~= catalog.observedVersion then
         self.workspaceObservedVersion = catalog.observedVersion
-        self:RefreshPreparedItem(itemId, {[exactKey] = true}, item)
+        endgame = self:RefreshPreparedItem(itemId, {[exactKey] = true}, item)
         local highlights = addon.AcquisitionHighlights
         if highlights and highlights.warm then
             highlights:InvalidateStorage(itemId, true, {[exactKey] = item})
@@ -422,7 +423,7 @@ function UI:MarkGuideFactsChanged(itemId, exactKey, quest)
     end
     local target = self.workspaceTargets and self.workspaceTargets["leveling/Gear Guide"]
     local query = target and target.request or self.activePackedGuide
-    if not (query and query.matches and query.matches()) then return false end
+    if not (query and query.matches and query.matches()) then return endgame == true end
     local changed, bundle = {}, BigBiSListData.guide_index
     local search = target and target.search
     local searchGroup = item and rating:GetComparisonGroup(item)
@@ -1315,111 +1316,237 @@ local function includeCatalogResults(rows, catalog, exact)
     return rows
 end
 
+local function endgameRows(buckets, checkpoint)
+    local rows, visited, gains, waiting, items = {}, {}, {}, {}, {}
+    for _, slot in ipairs(addon.slotOrder) do
+        local bucket = buckets[slot]
+        if bucket then
+            visited[slot] = true
+            for _, row in ipairs(bucket.rows) do
+                if checkpoint then checkpoint() end
+                rows[#rows + 1] = row
+            end
+            for key, gain in pairs(bucket.gains) do gains[key] = gain end
+            for id in pairs(bucket.waiting) do waiting[id] = true end
+            for id in pairs(bucket.items) do
+                items[id] = items[id] or {}
+                items[id][slot] = true
+            end
+        end
+    end
+    return {rows = rows, visited = visited, gains = gains}, items, waiting
+end
+
 function UI:RenderPreparedEndgame(target, context, prepare)
     local request = target.request
     if not request or request.state == "cancelled" then
         if self.drawingBrowseDisplay then return true end
-        request = {workspaceTarget = target, owner = "BiS List rows",
-            updateProgress = self:NewUpdateProgress("steps", 2)}
+        request = {workspaceTarget = target, owner = "BiS List rows", buckets = {}, dirtySlots = {}, keepBackground = true,
+            changedFacts = {},
+            updateProgress = self:NewUpdateProgress("slots", #addon.slotOrder)}
         target.request = request
         local filters, selection, owned = target.filters, target.selection, target.owned
+        local progress = request.updateProgress
         local function current() return self:CanPrepareWorkspaceTarget(target) and target.request == request end
-        local function build(checkpoint)
-            local key = self:PreparedViewKey("bis-list-rows", selection, target.phase, target.level, filters, owned, nil, target)
-            local restored, savedInputs = rating:GetSavedPreparedPage(owned, key, checkpoint)
-            if restored and type(restored.rows) == "table" and type(restored.actions) == "table" and self:CanPublishOwned(owned) then
-                for _, action in ipairs(restored.actions) do
-                    checkpoint()
-                    local row = action.data
-                    if not row.acquisition_display then
-                        row.item = addon:GetItemData(row.item_id)
-                        local display = addon:GetRowAcquisitionDisplay(row, filters, target.phase, row.future_phase ~= nil, true)
-                        row.acquisition_display, row.matched_access_option = display, display.option
-                    end
-                end
-                request.savedInputs = savedInputs
-                request.validatedRestore = true
-                request.updateProgress.completed = 2
-                return restored
+        local function visible() return self:IsWorkspaceTargetActive(target) and self:IsWindowRequested() end
+        local function showPartial()
+            if visible() then
+                self:ScheduleRefresh(nil, "endgame preview")
+                coroutine.yield()
             end
-            local rows, visited, gains, pending = {}, {}, {}, {}
-            local player = addon:GetTooltipPlayerContext()
-            request.savedInputs = rating:GetSavedInputs()
+        end
+        local function prepareActions(scoped, checkpoint)
+            if not request.personal then return {}, {} end
+            progress.title = "Finishing display"
+            scoped.slots, scoped.shortlist = nil, nil
+            scoped.includeEarlier, scoped.upgradeMode = true, "candidates"
+            local candidates = addon:GetPlannerRows(selection.class, selection.spec, selection.phase, scoped)
+            local actions = self:GetNextUpgradeActions(candidates, target)
+            local saved = {}
+            local omitted = {item = true, acquisition_display = true, matched_access_option = true, access_options = true}
+            for index, action in ipairs(actions) do
+                checkpoint()
+                local value = {data = {}}
+                for field, data in pairs(action) do if field ~= "data" then value[field] = data end end
+                for field, data in pairs(action.data) do if not omitted[field] then value.data[field] = data end end
+                saved[index] = value
+            end
+            return actions, candidates.statsPending or {}, saved
+        end
+        local function prepareSlot(slot, scoped, checkpoint)
+            local bucket = {rows = {}, gains = {}, waiting = {}, items = {}, inputs = rating:BeginSavedInputCollection()}
+            request.scoringSlot, request.scoringBucket = slot, bucket
+            scoped.slots = {[slot] = true}
+            local published = addon:GetPublishedGear(selection.class, selection.spec, selection.phase)
+            for _, group in ipairs(addon:GetPhaseRows(selection.class, selection.spec, selection.phase, scoped)) do
+                -- A display choice such as Main Hand can return several equipment slots.
+                if group.slot == slot then
+                    local authored, alternatives = {}, {}
+                    progress.itemSlot, progress.itemsDone, progress.itemTotal = slot, 0, #group.items
+                    for _, row in ipairs(group.items) do
+                        checkpoint()
+                        bucket.items[row.item_id] = true
+                        if request.player and request.player.class == context.class and row.stat_rank and row.stat_rank.item
+                            and row.stat_rank.item.stats then
+                            local verdict = rating:GetGuideTargetVerdict(row, context, request.player, owned)
+                            row.preparedLoss = rating:PreparedOwnedLoss(row, verdict)
+                            bucket.gains[row.stat_identity] = verdict.gain
+                            for id in pairs(verdict.pending or {}) do bucket.waiting[id] = true end
+                        end
+                        if row.published_pick then
+                            for _, variant in ipairs(authoredVariants(row, context, scoped)) do
+                                authored[variant.published_pick] = variant
+                            end
+                        else alternatives[#alternatives + 1] = row end
+                        progress.itemsDone = progress.itemsDone + 1
+                    end
+                    for index, claim in ipairs(published and published[slot] or {}) do
+                        local row = authored[claim]
+                        if row then
+                            row.slotRank = index
+                            bucket.rows[#bucket.rows + 1] = row
+                        end
+                    end
+                    for _, row in ipairs(alternatives) do bucket.rows[#bucket.rows + 1] = row end
+                end
+            end
+            progress.itemTotal = nil
+            request.scoringSlot, request.scoringBucket = nil, nil
+            if not request.buckets[slot] then self:AdvanceUpdateProgress(progress) end
+            request.buckets[slot] = bucket
+        end
+        local function rememberRestored(result)
+            if next(request.buckets) then return end
+            for _, slot in ipairs(addon.slotOrder) do
+                request.buckets[slot] = {rows = {}, gains = {}, waiting = {}, items = {}}
+            end
+            for _, row in ipairs(result.rows) do
+                local bucket = request.buckets[row.slot]
+                if bucket then
+                    bucket.rows[#bucket.rows + 1], bucket.items[row.item_id] = row, true
+                    if row.stat_identity then bucket.gains[row.stat_identity] = result.gains and result.gains[row.stat_identity] end
+                    request.items[row.item_id] = request.items[row.item_id] or {}
+                    request.items[row.item_id][row.slot] = true
+                end
+            end
+        end
+        local function build(checkpoint)
+            request.player = addon:GetTooltipPlayerContext()
+            request.personal = request.player and request.player.class == context.class and request.player.level == context.level
+            local key = request.key or self:PreparedViewKey("bis-list-rows", selection, target.phase, target.level, filters, owned, nil, target)
+            request.key = key
+            if not request.cacheChecked then
+                request.cacheChecked, request.items = true, {}
+                progress.title = "Restoring results"
+                local restored, savedInputs = rating:GetSavedPreparedPage(owned, key, checkpoint, {
+                    current = current, usesObservation = function() return true end,
+                    damagedRow = function(row)
+                        if row.item_id then request.itemChanged(row.item_id)
+                        else self:Invalidate("query", "saved results unreadable") end
+                        self:ScheduleRefresh(nil, "saved results unreadable")
+                    end,
+                })
+                if restored and type(restored.rows) == "table" and self:CanPublishOwned(owned) then
+                    request.savedInputs, request.restoredInputs, request.validatedRestore = savedInputs, savedInputs, true
+                    progress.completed = progress.total
+                    request.partial = restored
+                    if not next(request.dirtySlots) then return restored end
+                    rememberRestored(restored)
+                end
+            end
             local scoped = {}
             for field, value in pairs(filters) do scoped[field] = value end
-            local published = addon:GetPublishedGear(selection.class, selection.spec, selection.phase)
-            for _, slot in ipairs(addon.slotOrder) do
-                checkpoint()
-                scoped.slots = {[slot] = true}
-                for _, group in ipairs(addon:GetPhaseRows(selection.class, selection.spec, selection.phase, scoped)) do
-                    -- A display choice such as Main Hand can return more than one equipment slot.
-                    if group.slot == slot then
-                        local authored, alternatives = {}, {}
-                        for _, row in ipairs(group.items) do
-                            checkpoint()
-                            if player and player.class == context.class and row.stat_rank and row.stat_rank.item
-                                and row.stat_rank.item.stats then
-                                local verdict = rating:GetGuideTargetVerdict(row, context, player, owned)
-                                row.preparedLoss = rating:PreparedOwnedLoss(row, verdict)
-                                gains[row.stat_identity] = verdict.gain
-                                for id in pairs(verdict.pending or {}) do pending[id] = true end
-                            end
-                            if row.published_pick then
-                                for _, variant in ipairs(authoredVariants(row, context, scoped)) do
-                                    authored[variant.published_pick] = variant
-                                end
-                            else alternatives[#alternatives + 1] = row end
+            repeat
+                progress.title = "Comparing gear"
+                for _, slot in ipairs(addon.slotOrder) do
+                    checkpoint()
+                    if request.dirtySlots[slot] or not request.buckets[slot] then
+                        request.dirtySlots[slot] = nil
+                        prepareSlot(slot, scoped, checkpoint)
+                        if not request.data and #request.buckets[slot].rows > 0 then
+                            request.partial, request.items, request.waitingFor = endgameRows(request.buckets, checkpoint)
+                            showPartial()
                         end
-                        for index, claim in ipairs(published and published[slot] or {}) do
-                            local row = authored[claim]
-                            if row then
-                                row.slotRank = index
-                                rows[#rows + 1] = row
-                            end
-                        end
-                        for _, row in ipairs(alternatives) do rows[#rows + 1] = row end
                     end
                 end
-                visited[slot] = true
-                request.partial = {rows = rows, count = #rows, visited = visited, gains = gains}
-                if self:IsWorkspaceTargetActive(target) and self:IsWindowRequested() then
-                    self:ScheduleRefresh(nil, "endgame preview")
-                    coroutine.yield()
+                local result, items, waiting = endgameRows(request.buckets, checkpoint)
+                request.items, request.waitingFor = items, waiting
+                local actionInputs = rating:BeginSavedInputCollection()
+                local actions, actionWaiting, savedActions = prepareActions(scoped, checkpoint)
+                for id in pairs(actionWaiting) do waiting[id] = true end
+                result.actions, result.workspaceKey = actions, target.key
+                if not next(request.dirtySlots) then
+                    self:QueueStatLoads(waiting)
+                    local inputs = rating:BeginSavedInputCollection()
+                    local inherited = request.restoredInputs
+                    if inherited then
+                        local previous = {quests = inherited.quests, recipes = inherited.recipes, standings = inherited.standings,
+                            progression = inherited.progression, native = {}, exactFacts = {}}
+                        for link, fingerprint in pairs(inherited.native) do
+                            local id = tonumber(link:match("item:(%d+)"))
+                            if not request.changedFacts[id] then
+                                previous.native[link] = fingerprint
+                                previous.exactFacts[link] = inherited.exactFacts and inherited.exactFacts[link]
+                            end
+                        end
+                        rating:MergeSavedInputs(inputs, previous, checkpoint)
+                    end
+                    for _, bucket in pairs(request.buckets) do rating:MergeSavedInputs(inputs, bucket.inputs, checkpoint) end
+                    rating:MergeSavedInputs(inputs, actionInputs, checkpoint)
+                    request.savedInputs = inputs
+                    if key and not next(waiting) then
+                        local revision = request.factsRevision
+                        rating:QueuePreparedPage(owned, key, {rows = result.rows, actions = savedActions or actions,
+                            gains = result.gains, workspaceKey = target.key}, inputs,
+                            function() return target.current() and target.request == request and request.factsRevision == revision end)
+                    end
+                    return result
                 end
-            end
-            request.updateProgress.completed = 1
-            local actions = {}
-            if player and player.class == context.class and player.level == context.level then
-                scoped.slots, scoped.shortlist = nil, nil
-                scoped.includeEarlier, scoped.upgradeMode = true, "candidates"
-                local candidates = addon:GetPlannerRows(selection.class, selection.spec, selection.phase, scoped)
-                for id in pairs(candidates.statsPending or {}) do pending[id] = true end
-                actions = self:GetNextUpgradeActions(candidates, target)
-            end
-            request.waitingFor = pending
-            self:QueueStatLoads(pending)
-            local result = {rows = rows, actions = actions, gains = gains, workspaceKey = target.key}
-            request.updateProgress.completed = 2
-            if key and not next(pending) then
-                local savedActions = {}
-                local omitted = {item = true, acquisition_display = true, matched_access_option = true, access_options = true}
-                for index, action in ipairs(actions) do
-                    checkpoint()
-                    local saved = {data = {}}
-                    for field, value in pairs(action) do if field ~= "data" then saved[field] = value end end
-                    for field, value in pairs(action.data) do if not omitted[field] then saved.data[field] = value end end
-                    savedActions[index] = saved
-                end
-                rating:QueuePreparedPage(owned, key, {rows = rows, actions = savedActions, gains = gains, workspaceKey = target.key},
-                    request.savedInputs,
-                    function() return target.current() and target.request == request end)
-            end
-            return result
+            until not current()
         end
-        rating:StartPreparation(request, context.key .. "/bis-list", build, current, function(result)
-            request.data = result
-            request.partial = nil
-        end, prepare and 2 or 1)
+        function request.start()
+            if request.job then return end
+            request.repairing = next(request.dirtySlots) ~= nil
+            if visible() then self.workspaceSettled = nil end
+            local job = rating:StartPreparation(request, context.key .. "/bis-list", build, current, function(result)
+                request.data, request.partial, request.repairing = result, nil, nil
+                request.awaitingPaint = visible() and result ~= nil
+                if request.awaitingPaint and request.validatedRestore and self.currentWorkspaceTarget == target
+                    and self.currentFilterPayload and rating:HasFrameBudget()
+                    and not (InCombatLockdown and InCombatLockdown()) then
+                    self:RenderPreparedEndgame(target, context)
+                end
+            end, visible() and 0 or 2)
+            job.stepReserveMs = .08
+        end
+        function request.itemChanged(id, keys, observed)
+            local item = observed or rating.catalog and rating.catalog.items[tostring(id)]
+            local group = item and rating:GetComparisonGroup(item)
+            local equipped
+            for _, entry in pairs(owned.equippedSlots or {}) do
+                if entry.item_id == id then equipped = true; break end
+            end
+            if request.validatedRestore and request.data then rememberRestored(request.data) end
+            local slots = request.items and request.items[id]
+            local active = request.scoringBucket
+            if not (equipped or owned[id] or slots or request.waitingFor and request.waitingFor[id]
+                or active and (active.items[id] or active.waiting[id])) then return end
+            local sets = BigBiSListData.character_scoring and BigBiSListData.character_scoring.item_sets or {}
+            local linked = owned[id] and (not item or item.set_id or item.set_key or item.effect_set or sets[tostring(id)]
+                or item.unique_group or item.unique_group_id)
+            for _, slot in ipairs(addon.slotOrder) do
+                local slotGroup = group and rating:GetComparisonGroup({slot = slot})
+                if equipped or linked or slots and slots[slot] or group and group == slotGroup
+                    or not group and request.waitingFor and request.waitingFor[id] then
+                    request.dirtySlots[slot] = true
+                end
+            end
+            if active and active.waiting[id] then request.dirtySlots[request.scoringSlot] = true end
+            request.changedFacts[id] = true
+            request.factsRevision = (request.factsRevision or 0) + 1
+            if next(request.dirtySlots) and not request.job then request.start() end
+        end
+        request.start()
     end
     if prepare then return true end
     self:PromoteWorkspaceRequest(request)
@@ -1434,18 +1561,21 @@ function UI:RenderPreparedEndgame(target, context, prepare)
         and request.drawnCatalog == catalog and not self.pendingNavigation and self.renderModel then return true end
     request.drawnData, request.drawnRevision, request.drawnCatalog = data, displayRevision, catalog
     local state = self:GetViewState(target.tab)
-    local actionsAvailable = data.actions and #data.actions > 0 or false
+    local actionsAvailable = data.hasActions
+    if actionsAvailable == nil then actionsAvailable = data.actions and #data.actions > 0 or false end
     local presentation = {selection = target.selection, filters = filters, state = state, density = self:GetDensityMetrics(),
-        opportunities = {gains = data.gains}, displayOnly = true, owned = target.owned, level = target.level, phase = target.phase}
+        opportunities = state.sort == "best_upgrade" and {gains = data.gains}, displayOnly = true,
+        owned = target.owned, level = target.level, phase = target.phase}
     local model
-    if state.availableNow and data.actions and #data.actions > 0 and search == "" then
+    if state.availableNow and actionsAvailable and search == "" then
+        local preparedActions = data.actions or {}
         local rows, visible = {}, {}
-        for index, action in ipairs(data.actions) do rows[index] = action.data end
+        for index, action in ipairs(preparedActions) do rows[index] = action.data end
         for _, row in ipairs(projectRows(rows, filters, target.phase)) do
             visible[row.stat_identity or row.variant_id or tostring(row.item_id)] = row
         end
         local actions = {}
-        for _, action in ipairs(data.actions) do
+        for _, action in ipairs(preparedActions) do
             local row = visible[action.data.stat_identity or action.key]
             if row then
                 local filtered = {}
@@ -1471,6 +1601,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
     end
     model.workspaceKey, model.packed, model.endgame, model.complete, model.preparedOwned =
         target.key, true, true, request.data ~= nil, target.owned
+    model.endgameRequest = request
     model.actionsAvailable = actionsAvailable
     model.cachedOnly, model.unified = self.drawingBrowseDisplay == true or request.validatedRestore == true, true
     request.model = model
@@ -2472,13 +2603,19 @@ function UI:QueueGuidePage(model, apply)
             or model.endgame and model.complete) and old ~= model and not apply,
         personal = personal, apply = apply, updateFacts = updateFacts}
     self:CancelGuideStage()
-    if page.automatic and wouldMovePointer(self, page) then holdGuidePage(self, model); return end
+    if page.automatic and wouldMovePointer(self, page) then
+        if model.endgameRequest then model.endgameRequest.awaitingPaint = nil end
+        holdGuidePage(self, model)
+        return
+    end
     self.pendingGuideModel = nil
     if self.updateGuideButton then self.updateGuideButton:Hide() end
     self.guideStage = page
     if not query then
-        page.updateProgress = self:NewUpdateProgress("rows", #page.entries)
-        page.updateProgress.title = "Showing results"
+        if not model.endgameRequest then
+            page.updateProgress = self:NewUpdateProgress("rows", #page.entries)
+            page.updateProgress.title = "Showing results"
+        end
     end
     if self.guidePainting then self:ScheduleGuidePaint() else self:PaintGuidePage() end
     if page.updateProgress or query then self:UpdateStatusBar() end
@@ -2563,7 +2700,8 @@ function UI:PaintGuideSlice()
     end
     -- Leave room for the refresh bookkeeping and the background work sharing
     -- this interaction frame; a paint can finish on the next frame.
-    local paintBudget = rating:GetFrameBudget()
+    local firstRestored = not display and page.model.endgameRequest and page.model.endgameRequest.validatedRestore
+    local paintBudget = firstRestored and rating:GetRestoreFrameBudget() or rating:GetFrameBudget()
     while page.index <= #page.entries do
         if C_Timer and C_Timer.After and start and spent + debugprofilestop() - start >= paintBudget then break end
         local entry = page.entries[page.index]
@@ -2613,6 +2751,7 @@ function UI:PublishGuidePage(page)
     if page.model.emptyMessage then
         self:CancelGuideStage()
         if query and page.model.guideComplete then query.awaitingPaint = nil end
+        if page.model.endgameRequest then page.model.endgameRequest.awaitingPaint = nil end
         self:RenderEmpty(page.model.emptyMessage)
         self:UpdateStatusBar()
         return
@@ -2621,6 +2760,7 @@ function UI:PublishGuidePage(page)
     self.guideStage = nil
     local pointed, oldEntry = hoveredGuideEntry(self)
     local model, old = page.model, self.activeRenderFrames or {}
+    if model.endgameRequest and model.complete then model.endgameRequest.awaitingPaint = nil end
     if model.actionsAvailable ~= nil then self:SetUpgradeActionsAvailable(model.actionsAvailable) end
     self:RenderListModel(model)
     self.renderActiveMembership, page.byTop = {}, {}

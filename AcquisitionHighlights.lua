@@ -3736,6 +3736,7 @@ function highlights:Initialize()
             self:ScheduleRefresh(true, true)
             return
         elseif event == "PLAYER_REGEN_ENABLED" then
+            rating:ResumeWork()
             local deferred = self.warmAfterCombat
             self.warmAfterCombat = nil
             if deferred and deferred.owned == ui.currentOwned then

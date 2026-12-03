@@ -3402,6 +3402,8 @@ function UI:ScheduleBrowseDisplay(reason)
 end
 
 function UI:RefreshListChoice(reason, domains)
+    local rating = BigBiSList.ForeverGearRating
+    if rating then rating.inputAt = GetTime() end
     if self:ScheduleBrowseDisplay(reason) then return end
     self:Invalidate(domains or "query", reason)
     self:ScheduleRefresh(nil, reason)
@@ -3476,7 +3478,9 @@ function UI:IsWorkspaceTargetActive(target)
 end
 
 function UI:CanPrepareWorkspaceTarget(target)
-    return target.current() and (not self.workspaceSettled or self:IsPreparationRequested() and self:IsWorkspaceTargetActive(target))
+    return target.current() and (not self.workspaceSettled
+        or target.request and target.request.keepBackground
+        or self:IsPreparationRequested() and self:IsWorkspaceTargetActive(target))
 end
 
 function UI:PromoteWorkspaceRequest(request)
@@ -3511,9 +3515,15 @@ end
 function UI:RefreshPreparedItem(itemId, exactKeys, catalogItem)
     local rating = BigBiSList.ForeverGearRating
     local group = catalogItem and rating:GetComparisonGroup(catalogItem)
+    local activeEndgame
     for _, target in pairs(self.workspaceTargets or {}) do
         local request = target.request
-        if target.tab ~= "Gear Guide" and target.current() and request
+        if request and request.itemChanged and target.current() then
+            activeEndgame = activeEndgame or self:IsWorkspaceTargetActive(target)
+            if not catalogItem or not rating.work or request.job ~= rating.work then
+                request.itemChanged(itemId, exactKeys, catalogItem)
+            end
+        elseif target.tab ~= "Gear Guide" and target.current() and request
             and (not catalogItem or not rating.work or request.job ~= rating.work) then
             local inputs = request.job and request.job.savedInputs or request.savedInputs
             local affected = request.waitingFor and request.waitingFor[itemId]
@@ -3538,6 +3548,7 @@ function UI:RefreshPreparedItem(itemId, exactKeys, catalogItem)
             end
         end
     end
+    return activeEndgame
 end
 
 function UI:GetProgressionCacheKey()
@@ -5051,8 +5062,12 @@ function UI:PublishItemStatChanges(itemId, exactKeys, reason, observed)
         rating:InvalidateItem(itemId, true)
     end
     if self.HasIndexedGear and self:HasIndexedGear() then
-        self:RefreshPreparedItem(itemId, exactKeys)
+        local handled = self:RefreshPreparedItem(itemId, exactKeys)
         if self:GetViewKey() == "myGear" then return end
+        if handled then
+            if self.RefreshPackedRows then self:RefreshPackedRows(itemId, nil, exactKeys) end
+            return
+        end
     end
     if not (self.RefreshPackedRows and self:RefreshPackedRows(itemId, nil, exactKeys)) then
         self:Invalidate("query", reason)
@@ -7339,7 +7354,15 @@ function UI:BindListEntry(parent, entry, frame, layout, identityOnly, cachedOnly
     local rating = BigBiSList.ForeverGearRating
     if rating and rating.HydrateSavedRow and (entry.data or entry.item)
         and not rating:HydrateSavedRow(entry.data or entry.item) then return end
-    if entry.nextAction then return self:CreateNextUpgradeCard(parent, -entry.top, entry.nextAction, frame, entry.rowHeight, identityOnly)
+    if entry.nextAction then
+        local row = entry.data
+        if BigBiSList.isForever and row and not row.item then
+            row.item = BigBiSList:GetItemData(row.item_id)
+            local filters = self.currentFilterPayload
+            local route = BigBiSList:GetRowAcquisitionDisplay(row, filters, self:GetEffectivePhaseKey(), row.future_phase ~= nil, true)
+            row.acquisition_display, row.matched_access_option = route, route.option
+        end
+        return self:CreateNextUpgradeCard(parent, -entry.top, entry.nextAction, frame, entry.rowHeight, identityOnly)
     elseif entry.kind == "row" then return self:CreateDataRow(parent, -entry.top, entry.data, entry.mode, frame, entry.rowHeight, false, layout, identityOnly, cachedOnly)
     elseif entry.kind == "section" then return self:CreateVirtualSectionHeader(parent, -entry.top, entry.title, frame, entry)
     elseif entry.kind == "note" then return self:CreateVirtualNote(parent, -entry.top, entry.text, frame, entry.height, entry.tooltip)
@@ -12694,10 +12717,13 @@ function UI:GetUpdateProgress()
             or request.matches and request.matches()
         if matches and self:GetViewKey() == self.statusView then
             local repairing = not request.error and next(request.dirtySlots or {})
-            if request.awaitingPaint then return request.updateProgress, "Showing results" end
+            if request.awaitingPaint then return request.updateProgress, "Finishing display" end
             if request.job and not request.job.finished or request.previewThread or repairing then
                 return request.updateProgress, repairing and request.updateProgress.completed == request.updateProgress.total
                     and "Rechecking slots" or nil
+            end
+            if request.itemChanged and request.state == "waiting" then
+                return request.updateProgress, "Waiting for item data"
             end
         end
         self.statusRequest, self.statusFilters, self.statusView = nil, nil, nil
@@ -13119,6 +13145,8 @@ end
 
 local function openWindow(self)
     self.workspaceRequested = true
+    local rating = BigBiSList.ForeverGearRating
+    if rating then rating:ResumeWork() end
     if self.frameConstruction and not self.framePreparing then self:StartFrameConstruction() end
     local guide = self.HasIndexedGear and self:HasIndexedGear() and self:GetViewKey() == "gearGuide"
     if BigBiSList.isForever and self.gearWorkError and self.frame then self:RetryGuideOpen() end

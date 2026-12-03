@@ -491,9 +491,19 @@ function H.settle()
     end
     error("UI geometry or refresh timers did not settle after 600 passes")
 end
-function H.usePaladinReferenceTalents(spec)
+function H.usePaladinReferenceTalents(spec, recorded)
     local model = BigBiSListData.character_scoring
-    local ranks = model.profiles["Paladin/" .. spec].scenarios.pre_raid.reference_ranks
+    local profile = model.profiles["Paladin/" .. spec]
+    local ranks = profile.scenarios.pre_raid.reference_ranks
+    if recorded then
+        ranks = {}
+        local index = 0
+        for rank in recorded:gmatch("%d+") do
+            index = index + 1
+            ranks[tostring(assert(profile.entries[index]))] = tonumber(rank)
+        end
+        assert(index == #profile.entries, "The captured talent ranks do not match the active profile")
+    end
     local nodes, definitions = {}, {}
     for entry, trait in pairs(model.traits) do
         nodes[trait.node_id], definitions[trait.definition_id] = tonumber(entry), trait.spell_id

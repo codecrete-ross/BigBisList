@@ -221,6 +221,7 @@ function rating:GetWorkCheckpoint()
     -- preparation must finish outside that C boundary.
     if addon.UI and (addon.UI.refreshInProgress or addon.UI.guidePainting) then return end
     if self.sharedLoadoutThread and coroutine.running() == self.sharedLoadoutThread then return coroutine.yield end
+    if self.sharedComparisonThread and coroutine.running() == self.sharedComparisonThread then return coroutine.yield end
     if self.work and coroutine.running() == self.work.thread then return self.work.checkpoint end
     if self.guideWorker and coroutine.running() == self.guideWorker then return self.guideCheckpoint end
     if self.opportunityWorker and coroutine.running() == self.opportunityWorker then return self.opportunityCheckpoint end
@@ -323,7 +324,14 @@ function rating:HasFrameBudget()
     return self:GetFrameSpent() < self:GetFrameBudget()
 end
 
-function rating:DispatchWork()
+function rating:GetRestoreFrameBudget()
+    local ordinary, cadence = self:GetFrameBudget(), self.frameCadence
+    if ordinary <= 0.5 or self.slowFrame == GetTime() or not cadence or cadence > .022 then return ordinary end
+    if self.inputAt and GetTime() - self.inputAt <= .05 then return ordinary end
+    return math.max(ordinary, math.min(3.25, cadence * 195))
+end
+
+function rating:DispatchWork(elapsed)
     local frame = GetTime and GetTime()
     if self.dispatchedFrame == frame then return end
     self.dispatchedFrame = frame
@@ -331,15 +339,22 @@ function rating:DispatchWork()
     -- coroutine bookkeeping, and publication after the final checkpoint.
     local frameBudget, spent = self:GetFrameBudget() - .08, self:GetFrameSpent()
     local highlights = addon.AcquisitionHighlights
+    local combat = InCombatLockdown and InCombatLockdown()
+    local slow = elapsed and self.frameCadence and elapsed > math.max(.022, self.frameCadence * 1.6)
+    self.slowFrame = slow and frame or nil
+    if elapsed and not slow then self.frameCadence = (self.frameCadence or elapsed) * .85 + elapsed * .15 end
+    local spare = not combat and not slow and (not self.inputAt or not frame or frame - self.inputAt > .05)
     local badgeBudget = highlights and highlights.visibleBudgetMs > 0.5 and highlights:HasVisibleBindings()
-        and not (InCombatLockdown and InCombatLockdown()) and highlights.visibleBudgetMs
+        and not combat and highlights.visibleBudgetMs
     local mayStart = spent < frameBudget
     local mayStartBadge = badgeBudget and spent < badgeBudget
     self.dispatchStarted, self.dispatching = debugprofilestop and debugprofilestop(), true
     local queue, resumes, backgroundSpent = self.workQueue, 0, 0
     local ui = addon.UI
     local function background(job)
-        return job.adviceBackground or job.workspaceBackground or job.workspaceTarget
+        return job.adviceBackground
+            or job.workspaceBackground and not (ui:IsWindowRequested() and not ui.hasRenderedContent)
+            or job.workspaceTarget
             and not (ui:IsWindowRequested() and ui:IsWorkspaceTargetActive(job.workspaceTarget))
     end
     while #queue > 0 and resumes < 8 do
@@ -369,7 +384,7 @@ function rating:DispatchWork()
                     end
                 elseif ordinary and not hidden then
                     if not best or order < best then first, best = index, order end
-                elseif ordinary and backgroundSpent < 0.5 then
+                elseif ordinary and spare and backgroundSpent < 0.5 then
                     if not hiddenOrder or order < hiddenOrder then hiddenFirst, hiddenOrder = index, order end
                     if lane == (self.backgroundTurn or "workspace") and (not preferredOrder or order < preferredOrder) then
                         preferred, preferredOrder = index, order
@@ -378,9 +393,7 @@ function rating:DispatchWork()
             end
         end
         hiddenFirst, hiddenOrder = preferred or hiddenFirst, preferredOrder or hiddenOrder
-        if hiddenFirst and (not best or hiddenOrder < best or hiddenOrder == best and hiddenFirst < first) then
-            first = hiddenFirst
-        end
+        first = first or hiddenFirst
         if badgeFirst then
             -- Keep immediate dependencies ahead of ordinary visible work.
             -- Regularly grant the oldest request a turn even as new work arrives.
@@ -396,7 +409,10 @@ function rating:DispatchWork()
         job.lastRun = frame
         local hidden = not badgeFirst and background(job)
         if badgeFirst then self.lastBadgeSlice = frame end
-        local pending = runWorkSlice(self, job, start, frameBudget, badgeFirst and badge and badgeBudget,
+        local visibleRestore = not hidden and job.restoringView and job.workspaceTarget
+            and job.workspaceTarget.key == "endgame/By Slot" and not ui.hasRenderedContent
+        local budget = visibleRestore and self:GetRestoreFrameBudget() - .08 or frameBudget
+        local pending = runWorkSlice(self, job, start, budget, badgeFirst and badge and badgeBudget,
             hidden and 0.5 - backgroundSpent or nil)
         if hidden and (job.adviceBackground or job.workspaceTarget) and self.lastBackgroundFrame ~= frame then
             self.lastBackgroundFrame = frame
@@ -409,11 +425,25 @@ function rating:DispatchWork()
     local duration = self.dispatchStarted and debugprofilestop() - self.dispatchStarted
     self.dispatchStarted, self.dispatching = nil, nil
     if duration and addon.UI then addon.UI:RecordAddonTime("dispatcher", duration) end
-    if #queue == 0 then
+    local pause = combat and #queue > 0
+    if pause then
+        for _, job in ipairs(queue) do
+            if not background(job) then pause = false; break end
+        end
+    end
+    if #queue == 0 or pause then
         self.workScheduled = nil
         self.workFrame:SetScript("OnUpdate", nil)
         self.workFrame:Hide()
     end
+end
+
+function rating:ResumeWork()
+    if self.workScheduled or not (self.workQueue and #self.workQueue > 0) then return end
+    if not self.workFrame then self.workFrame = CreateFrame("Frame") end
+    self.workScheduled = true
+    self.workFrame:SetScript("OnUpdate", function(_, elapsed) self:DispatchWork(elapsed) end)
+    self.workFrame:Show()
 end
 
 function rating:QueueWork(priority, build, isCurrent, onReady, firstSlice, onFinished)
@@ -441,10 +471,7 @@ function rating:QueueWork(priority, build, isCurrent, onReady, firstSlice, onFin
     end
     self.workQueue = self.workQueue or {}
     self.workQueue[#self.workQueue + 1] = job
-    if not self.workFrame then self.workFrame = CreateFrame("Frame") end
-    self.workScheduled = true
-    self.workFrame:SetScript("OnUpdate", function() self:DispatchWork() end)
-    self.workFrame:Show()
+    self:ResumeWork()
     return job
 end
 
@@ -3512,20 +3539,26 @@ end
 
 local function wornPurposeSwap(context, group, item, link, wornSlot, scope)
     local contexts = rating:GetPurposeContexts(context)
-    if #contexts == 0 then return singleWornSwap(context, group, item, link, wornSlot, scope) end
+    local key = rating:SavedInputKey("worn", wornSlot, scope.physical, scope.slot, scope.breakdown,
+        scope.live, scope.useContextBuild, scope.threatMail)
     local function evaluate(purposeContext)
-        local swap = singleWornSwap(purposeContext, group, item, link, wornSlot, scope)
-        if swap and swap.comparisonTrace then
-            local trace = swap.comparisonTrace
-            local protected = rating:DefenseReference(purposeContext, trace.before)
-            local safe, _, requirement = rating:DefenseReference(purposeContext, trace.after)
-            if protected and safe == false then
-                swap.conditional, swap.defenseWarning = true,
-                    "Drops below the " .. requirement.skill .. " Defense reference for raid bosses"
+        local result = rating:CompareOnce(purposeContext, item, link, key, nil, function()
+            local swap = singleWornSwap(purposeContext, group, item, link, wornSlot, scope)
+            if swap and swap.comparisonTrace and purposeContext.purpose then
+                local trace = swap.comparisonTrace
+                local protected = rating:DefenseReference(purposeContext, trace.before)
+                local safe, _, requirement = rating:DefenseReference(purposeContext, trace.after)
+                if protected and safe == false then
+                    swap.conditional, swap.defenseWarning = true,
+                        "Drops below the " .. requirement.skill .. " Defense reference for raid bosses"
+                end
             end
-        end
+            return swap
+        end, {})
+        local swap = result and copy(result)
         return swap, swap and swap.replacements or {}
     end
+    if #contexts == 0 then return (evaluate(context)) end
     if context.purpose then
         local result = evaluate(context)
         if result then result.purpose = context.purpose end
@@ -3601,6 +3634,7 @@ function rating:GetComparisonBaseline(context, selected, physical)
     local baseline = copy(context)
     baseline.owned, baseline.equipmentFacts, baseline.pools, baseline.ownedLoadouts = ownership, gear, {}, {}
     baseline.wornReference, baseline.loadoutMemo, baseline.unblockedBaselines = nil, nil, nil
+    baseline.comparisonBase = context
     return baseline
 end
 
@@ -4238,7 +4272,7 @@ local function getEquipActions(context, group, state)
     return actions
 end
 
-local function singlePurposeSwap(context, group, candidate, quantity, held, badgeOnly)
+local function singlePurposeSwap(context, group, candidate, quantity, held)
     if missingArmorFor(context, candidate.facts) then
         local status = candidate.status or (context.pending and context.pending[candidate.facts.id] and "loading")
         local missing = missingSwapStat(candidate.facts, "Armor", status)
@@ -4332,7 +4366,7 @@ local function singlePurposeSwap(context, group, candidate, quantity, held, badg
         result.delta, result.status, result.comparisonTrace = nil, "unavailable", nil
     elseif not result.blocker and winner then
         result.status = "best_owned"
-        if not badgeOnly and chosen.hasPoints then
+        if chosen.hasPoints then
             local alternative = ownedAlternative(context, group, state, held, previousGear)
             result.ownedAlternative = alternative
             if alternative then
@@ -4351,14 +4385,6 @@ local function singlePurposeSwap(context, group, candidate, quantity, held, badg
                 end
             elseif action then
                 result.equippedComparison = action
-                if badgeOnly then
-                    result.conditional = true
-                    result.blockReversal = action.blockReversal
-                    result.purposeUncertainty = action.purposeUncertainty
-                    result.attackUncertainty = action.attackUncertainty
-                    result.weightReversal = action.weightReversal
-                    if action.blocker then blockSwap(result, action) end
-                end
             end
         end
     elseif not result.blocker and not result.replacements[1] then
@@ -4374,7 +4400,7 @@ local function singlePurposeSwap(context, group, candidate, quantity, held, badg
             end
         end
     end
-    if not badgeOnly and held and (held.state == "bag" or held.state == "bank") and not result.equipSwap
+    if held and (held.state == "bag" or held.state == "bank") and not result.equipSwap
         and not result.equippedComparison then
         result.equippedComparison = singleWornSwap(context, group, candidate.facts, held.item_link, nil, {useContextBuild = true})
     end
@@ -4470,27 +4496,88 @@ function rating:ForPurpose(context, requested, live)
     end
 end
 
-local function ownedPurposeSwap(context, group, candidate, quantity, held, badgeOnly)
-    local contexts = rating:GetPurposeContexts(context)
-    if #contexts == 0 or context.purpose then
-        local result = singlePurposeSwap(context, group, candidate, quantity, held, badgeOnly)
-        if result then result.purpose = context.purpose end
-        return result
-    end
-    return evaluatePurposes(contexts, function(purposeContext)
-        local swap = singlePurposeSwap(purposeContext, group, candidate, quantity, held, badgeOnly)
-        local names, state = {}, ownedLoadout(purposeContext, group)
-        for i, definition in ipairs(group.definitions) do
-            local instance = state.baseline[i].instance
-            if instance then names[#names + 1] = referenceItem(instance, definition.label) end
+local function legacyPurposeResult(context, saved)
+    if not saved then return end
+    if context.publishedBuild and saved.namedBuildsCompared then
+        local trace = saved.comparisonTrace
+        local active = trace and trace.context and trace.context.publishedBuild
+        if active ~= context.publishedBuild then
+            local match
+            for _, outcome in ipairs(saved.buildOutcomes or {}) do
+                if outcome.id == context.publishedBuild then match = outcome.swap or outcome.result; break end
+            end
+            saved = match
         end
-        return swap, names
-    end, badgeOnly)
+    end
+    if not saved then return end
+    if context.purpose and saved.purposes then
+        for _, purpose in ipairs(saved.purposes) do
+            if purpose.id == context.purpose.id then
+                local result = copy(purpose.result)
+                result.baselineNames = purpose.baseline
+                return result
+            end
+        end
+    elseif not saved.purposes and (not context.purpose or saved.purpose and saved.purpose.id == context.purpose.id) then
+        return saved
+    end
 end
 
-local function ownedSwap(context, group, candidate, quantity, held, badgeOnly)
+local function ownedPurposeSwap(context, group, candidate, quantity, held, readLegacy)
+    local contexts = rating:GetPurposeContexts(context)
+    local key = quantity and quantity ~= 1 and ("owned/" .. quantity) or "owned"
+    local function evaluate(purposeContext)
+        local groups = {[rating:GetComparisonGroup(candidate.facts)] = true}
+        if purposeContext.publishedBuild then
+            local sets = BigBiSListData.character_scoring.item_sets or {}
+            local offered = not held and candidate.facts
+            if not (offered and (gearSet(offered, sets) or offered.unique_group_id or offered.unique_group)) then offered = nil end
+            local byGroup = purposeContext.comparisonGroups
+            if not byGroup or byGroup.context ~= purposeContext then
+                byGroup = {context = purposeContext, values = {}}
+                purposeContext.comparisonGroups = byGroup
+            end
+            local peers = not offered and byGroup.values[group.key]
+            if not peers then
+                peers = ownedPartners(purposeContext, group, offered)
+                if not offered then byGroup.values[group.key] = peers end
+            end
+            for _, peer in ipairs(peers) do
+                local slot = peer.definitions[1].slots[1]
+                groups[rating:GetComparisonGroup({slot = slot})] = true
+            end
+        end
+        local result = rating:CompareOnce(purposeContext, candidate.facts, candidate.item_link, key, held, function()
+            local swap = singlePurposeSwap(purposeContext, group, candidate, quantity, held)
+            if swap and purposeContext.purpose and not swap.blocker then
+                local names, state = {}, ownedLoadout(purposeContext, group)
+                for index, definition in ipairs(group.definitions) do
+                    local instance = state.baseline[index].instance
+                    if instance then names[#names + 1] = referenceItem(instance, definition.label) end
+                end
+                swap.baselineNames = names
+            end
+            return swap
+        end, groups, function()
+            if readLegacy then return legacyPurposeResult(purposeContext, readLegacy()) end
+        end)
+        if not result then return end
+        local swap = copy(result)
+        swap.purpose = purposeContext.purpose
+        return swap, result.baselineNames or {}
+    end
+    if #contexts == 0 or context.purpose then return (evaluate(context)) end
+    return evaluatePurposes(contexts, evaluate)
+end
+
+local function ownedSwap(context, group, candidate, quantity, held, legacy)
+    local attempted, restored
+    local function readLegacy()
+        if not attempted then attempted, restored = true, legacy() end
+        return restored
+    end
     return rating:ComparePublishedBuilds(context, function(variant)
-        return ownedPurposeSwap(variant, group, candidate, quantity, held, badgeOnly)
+        return ownedPurposeSwap(variant, group, candidate, quantity, held, legacy and readLegacy)
     end)
 end
 
@@ -4626,7 +4713,7 @@ local function previewTooltipItem(context, candidate, quantity, held, scope)
     local result = { placement = placement, rankScope = rankScope, preview = true }
     if preview then
         if context.guaranteedRewards then preview = rating:WithGuaranteedRewards(preview, context.guaranteedRewards) end
-        local comparison = ownedSwap(preview, groupFor(item), candidate, quantity, held, scope.badgeOnly)
+        local comparison = ownedSwap(preview, groupFor(item), candidate, quantity, held)
         result.forecast = comparison or { status = "blocked" }
         result.forecast.level, result.forecast.phase = preview.level, preview.phase
         explainBlockEffect(preview, result.forecast, item)
@@ -4672,7 +4759,7 @@ local function assessTooltipItem(context, candidate, useWorn, wornSlot, extraCop
         if shared and shared.status ~= "blocked" then result = copy(shared) end
     else
         local build, missing = rating:WithCharacterBuild(context, scope.live)
-        result = ownedSwap(build, group, candidate, quantity, held, scope.badgeOnly)
+        result = ownedSwap(build, group, candidate, quantity, held)
         applyMissingBuild(result, missing)
     end
     local step = rating.work and rating.work.stepReserveMs and rating:GetWorkCheckpoint()
@@ -4743,7 +4830,6 @@ function rating:CompareTooltipItem(context, candidate, useWorn, wornSlot, extraC
         local owned = scope.ownedCopy or context.ownedFacts[candidate.key]
         result.ownership = result.ownership or (owned and owned.state)
         result.bis = approvedBiS(context, candidate, result.slot)
-        if key then self:SaveOpportunity(savedContext, candidate.facts, key, result, missing) end
     end
     context.lastTooltip = { candidate = candidate, useWorn = useWorn, wornSlot = wornSlot, extraCopy = extraCopy,
         result = result, revision = revision, live = scope.live, physical = scope.physical, slot = scope.slot,
@@ -5280,13 +5366,11 @@ function rating:GetOwnedOpportunity(context, item, link, live)
     local key = self:GetOwnedOpportunityKey(item, link, missing)
     local result = build.opportunities[key]
     if not result then
-        result = self.ReadSavedOpportunity and self:ReadSavedOpportunity(build, item, key, missing)
-        if not result then
-            result = ownedSwap(build, group, {facts = item, key = item.key, entry = {item_id = item.id}, item_link = link})
-                or {status = "blocked"}
-            applyMissingBuild(result, missing)
-            if self.SaveOpportunity then self:SaveOpportunity(build, item, key, result, missing) end
-        end
+        local candidate = {facts = item, key = item.key, entry = {item_id = item.id}, item_link = link}
+        result = ownedSwap(build, group, candidate, nil, nil, function()
+            return self:ReadSavedOpportunity(build, item, key, missing)
+        end) or {status = "blocked"}
+        applyMissingBuild(result, missing)
         build.opportunities[key] = result
     end
     return result, result.status

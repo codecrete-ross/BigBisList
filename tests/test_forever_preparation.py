@@ -910,14 +910,15 @@ end
             "level": ('level=55\n', common.replace("'LEVELING',49,", "'LEVELING',55,")),
             "equipment": ('', common.replace('worn = 7719', 'worn = 6686')),
             "bank": ('local bank=addon:GetCharacterDB().bankCache; bank.scanned=true;bank.links={"item:9479"};bank.locations={"20:1"}\n', common),
-            "observed": ('', common.replace("local item = context.catalog.items['9479']", "context.catalog.observed['non-owned-fixture']={level=1,stats={stamina=1}}; context.catalog.observedVersion=1\nlocal item = context.catalog.items['9479']")),
+            "unrelated_observation": ('', common.replace("local item = context.catalog.items['9479']", "context.catalog.observed['non-owned-fixture']={level=1,stats={stamina=1}}; context.catalog.observedVersion=1\nlocal item = context.catalog.items['9479']")),
         }
         for name, (mutation, body) in variants.items():
             with self.subTest(changed=name):
                 body = body.replace('assert(result and result.conditional and result.buildUnavailable)', 'assert(result and result.conditional)')
                 body = body.replace('assert(cache and cache.version == 11 and next(cache.comparisons))', 'assert(cache and cache.version == 11)')
+                expected = int(name == "unrelated_observation")
                 changed = subprocess.run([self.lua, '-'], cwd=ADDON_DIR,
-                    input=setup + restore + mutation + body + "\nassert(calls == 0, 'Stale comparison reused')\n",
+                    input=setup + restore + mutation + body + f"\nassert(calls == {expected}, 'Incorrect comparison reuse')\n",
                     capture_output=True, encoding='utf-8', timeout=120)
                 self.assertEqual(changed.returncode, 0, changed.stderr or changed.stdout)
 
@@ -1009,8 +1010,11 @@ C_Traits.GetNodeInfo=function(...)
  return node
 end
 ''',
-            'exact_link': r'''
+            'provenance_only': r'''
 GetInventoryItemLink=function(_,slot) if slot==1 then return 'item:7719:0:0:0:0:0:0:123:60' end end
+''',
+            'enchant': r'''
+GetInventoryItemLink=function(_,slot) if slot==1 then return 'item:7719:1503:0:0:0:0:0:123:60' end end
 ''',
         }
         for name, mutation in variants.items():
@@ -1021,7 +1025,7 @@ function rating:ReadSavedOpportunity(...)
  local result=read(self,...);if result then calls=calls+1 end;return result
 end
 '''
-                expected = 1 if name == 'matching' else 0
+                expected = int(name in {"matching", "provenance_only"})
                 result = subprocess.run([self.lua, '-'], cwd=ADDON_DIR,
                     input=setup+restored+mutation+compare+f'\nassert(calls=={expected},"Incorrect cache reuse")',
                     capture_output=True, encoding='utf-8', timeout=120)
@@ -1039,7 +1043,7 @@ page.quests={};page.progression='old'
 assert(not ui:ValidatePreparedPageDependencies(page,function()end))
 ''')
 
-    def test_cached_comparisons_are_bounded_and_input_changes_miss(self):
+    def test_saved_comparisons_and_badges_survive_past_the_former_cutoff(self):
         setup = SETUP.replace('local ui = H.load', 'GetBuildInfo=function() return "Forever", "71091" end\nlocal ui = H.load')
         common = r'''
 worn=7719
@@ -1055,10 +1059,10 @@ for index=1,1024 do rating:SaveOpportunity(context,item,'fixture-'..index,{statu
 assert(rating:ReadSavedOpportunity(context,item,'fixture-1','build').status=='blocked')
 rating:SaveOpportunity(context,item,'new',{status='blocked'},'build')
 assert(rating:ReadSavedOpportunity(context,item,'fixture-1','build'))
-assert(not rating:ReadSavedOpportunity(context,item,'fixture-2','build'))
+assert(rating:ReadSavedOpportunity(context,item,'fixture-2','build').status=='blocked')
 local count=0
 for _, records in pairs(cache.comparisons) do for _ in pairs(records) do count=count+1 end end
-assert(count==1024 and cache.bytes<=4*1024*1024)
+assert(count==1026, "A valid historical comparison was dropped")
 local badgeScope = "badge/2/inventory"
 local winner = rating:SavedInputKey("bags", "winner", "Item-fixture-1", 1, 1)
 local loser = rating:SavedInputKey("bags", "loser", "Item-fixture-2", 1, 1)
@@ -1068,14 +1072,14 @@ rating:SaveBadge(badgeScope, loser, false)
 for index=1,80 do rating:SaveOpportunity(context,item,'churn-'..index,{status='blocked'},'build') end
 rating.savedResults = nil
 assert(rating:ReadBadge(badgeScope, winner).spec.icon == 135873 and rating:ReadBadge(badgeScope, loser) == false)
-assert(rating.savedResults.counts.comparisons == 1024 and rating.savedResults.counts.badges == 2,
-    "Guide comparisons and exact badge verdicts consumed the same cache budget")
+assert(rating.savedResults.counts.comparisons == 1106 and rating.savedResults.counts.badges == 2,
+    "Reopening the saved store dropped valid comparisons or exact badges")
 '''
         result = subprocess.run([self.lua, '-'], cwd=ADDON_DIR, input=setup + common,
                                 capture_output=True, encoding='utf-8', timeout=120)
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_view_writes_are_atomic_and_follow_lru(self):
+    def test_view_writes_are_atomic_without_an_age_cutoff(self):
         self.lua_run(r'''
 local owned=ui:GetOwnedSnapshot()
 local inputs={progression=ui:GetProgressionCacheKey(),quests={},recipes={},standings={},native={},observed={}}
@@ -1092,7 +1096,7 @@ end
 for i=1,32 do save('view-'..i,i) end
 assert(rating:GetSavedPreparedPage(owned,'view-1').rows[1]==1)
 save('view-new',33)
-assert(not rating:GetSavedPreparedPage(owned,'view-2'))
+assert(rating:GetSavedPreparedPage(owned,'view-2').rows[1]==2)
 assert(rating:GetSavedPreparedPage(owned,'view-1').rows[1]==1)
 local writing, valid = nil, true
 writing=coroutine.create(function()
@@ -1159,7 +1163,7 @@ first.values[1]='later draw'
 assert(rating:ReadAdvice(owned, scope, 'roundtrip', current).normal[1].values[1]=='Left')
 ''')
 
-    def test_saved_advice_is_atomic_and_cannot_evict_workspace_pages(self):
+    def test_saved_advice_is_atomic_and_survives_past_the_former_byte_limit(self):
         self.lua_run(r'''
 local owned, scope = ui:GetOwnedSnapshot(), 'advice/test'
 local inputs = {progression=ui:GetProgressionCacheKey(), quests={}, recipes={}, standings={}, native={}, observed={}}
@@ -1178,11 +1182,11 @@ while coroutine.status(job)~='dead' do assert(coroutine.resume(job)) end
 assert(rating:ReadAdvice(owned,scope,'same',current).mark==false)
 local payload=string.rep('a',600000)
 for i=1,9 do rating:SaveAdvice(owned,scope,'entry'..i,{tooltip=payload},inputs,current) end
-assert(not rating:ReadAdvice(owned,scope,'entry1',current))
+assert(rating:ReadAdvice(owned,scope,'entry1',current).tooltip==payload)
 assert(rating:ReadAdvice(owned,scope,'entry9',current).tooltip==payload)
 assert(rating:GetSavedPreparedPage(owned,'workspace').rows[1].name=='row')
 local cache=rating.savedResults
-assert(cache.bytes.comparisons <= 4*1024*1024 and cache.bytes.views <= 12*1024*1024)
+assert(cache.bytes.comparisons > 4*1024*1024)
 ''')
 
     def test_compact_endgame_page_preserves_exact_values_and_rejects_damage(self):
@@ -1270,6 +1274,102 @@ for _,tab in ipairs({'Planner','By Slot','Wishlist'}) do
  assert(ui.renderModel and ui.renderModel.rowCount>0,tab..' failed after hidden update')
  assert(not rating.workScheduled and not ui.ownershipCheck,tab..' did not settle')
 end
+''')
+
+    def test_endgame_item_result_keeps_the_clock_and_completed_slots(self):
+        self.lua_run(r'''
+level=60
+addon.DetectPlayerSpec=function() return 'Protection' end
+H.usePaladinReferenceTalents('Protection')
+addon:RefreshTooltipPlayerContext()
+addon:SetContentMode('endgame');addon:SetSelection('Paladin','Protection','PR','By Slot')
+addon:InitUIEvents();ui:Open()
+local request
+for frame=1,600 do
+ H.now=H.now+1/60;H.tick()
+ local target=ui.currentWorkspaceTarget
+ request=target and target.request
+ if request and request.job and request.partial and #request.partial.rows>0 and request.updateProgress.completed>2 then break end
+end
+assert(request and request.job and request.partial, 'No endgame slot was published while preparing')
+local progress=request.updateProgress
+assert(progress.unit=='slots' and progress.completed>2 and progress.completed<progress.total,
+ 'Endgame footer did not count completed slots')
+local first=request.partial.rows[1]
+local other
+for slot, bucket in pairs(request.buckets) do
+ if slot~=first.slot and #bucket.rows>0 then other=slot;break end
+end
+assert(other, 'The test needs an unrelated completed slot')
+local retained=request.buckets[other]
+local started,completed=progress.startedAt,progress.completed
+ui:PublishItemStatChanges(first.item_id,{[first.stat_identity]=true},'item stats available')
+assert(ui.currentWorkspaceTarget.request==request and request.dirtySlots[first.slot],
+ 'A late item result discarded the active endgame request')
+assert(progress.startedAt==started and progress.completed>=completed)
+ui:Close()
+for frame=1,24000 do
+ H.now=H.now+1/60;H.tick()
+ if not rating.workScheduled and not request.job then break end
+end
+assert(request.state=='ready' and request.data and request.buckets[other]==retained,
+ 'The closed window lost completed work or failed to repair its affected slot')
+assert(progress.startedAt==started and progress.completed==progress.total)
+assert(not rating.workScheduled and #rating.workQueue==0)
+ui:Open();H.settle()
+assert(ui.currentWorkspaceTarget.request==request and not ui.statusBar:GetScript('OnUpdate'),
+ 'The settled endgame footer kept ticking')
+''')
+
+    def test_list_badge_and_tooltip_share_the_held_answer_across_a_bag_move(self):
+        self.lua_run(r'''
+level=60
+addon.DetectPlayerSpec=function() return 'Protection' end
+H.usePaladinReferenceTalents('Protection')
+addon:RefreshTooltipPlayerContext()
+local bagSlot=1
+local itemId=250599
+C_Container={
+ GetContainerNumSlots=function(bag) return bag==0 and 2 or 0 end,
+ GetContainerItemInfo=function(bag,slot)
+  if bag==0 and slot==bagSlot then return {itemID=itemId,hyperlink='item:'..itemId} end
+ end,
+ GetContainerItemID=function(bag,slot) if bag==0 and slot==bagSlot then return itemId end end,
+ GetContainerItemLink=function(bag,slot) if bag==0 and slot==bagSlot then return 'item:'..itemId end end
+}
+local item = assert(rating:GetTooltipItem(itemId,'item:'..itemId))
+local guide = assert(rating:GetGuideContext('Paladin','Protection','PR',60,'Human','Alliance'))
+local function context()
+ return assert(rating:GetContext('Paladin','Protection','PR',60,ui:GetOwnedSnapshot()))
+end
+local first = context()
+local row = {item_id=itemId,item_link=item.item_link,stat_rank={item=item.facts},slot=item.facts.slot}
+local results = {}
+local function work(build)
+ local job = rating:QueueWork(1,build,function() return true end)
+ job.stepReserveMs=.15
+end
+work(function()
+ results.list=rating:GetGuideTargetVerdict(row,guide,addon:GetTooltipPlayerContext(),first.owned).swap
+end)
+work(function() results.badge=rating:GetStorageComparison(first,item,'0:1',nil,true) end)
+work(function() results.tooltip=rating:CompareTooltipItem(first,item,false,nil,false,{live=true,lookahead=true}) end)
+H.settle()
+assert(results.list and results.badge and results.tooltip)
+assert(results.list.delta==results.badge.delta and results.badge.delta==results.tooltip.delta)
+local stats=ui:GetPerformanceStats()
+local completed=assert(stats.comparisonSaved)
+local misses=0
+for key,value in pairs(stats) do if key:match('^comparisonMiss_') then misses=misses+value end end
+assert(completed==misses,'Concurrent consumers evaluated the same comparison more than once')
+bagSlot=2
+ui.currentOwned=nil
+local moved=context()
+assert(moved.storageCopies['0:2'] and not moved.storageCopies['0:1'])
+local recovered=assert(rating:GetStorageComparison(moved,item,'0:2',nil,true))
+assert(recovered.delta==results.badge.delta and recovered.status==results.badge.status)
+assert(ui:GetPerformanceStats().comparisonSaved==completed and ui:GetPerformanceStats().comparisonRestored>0,
+ 'Moving the same copy between bag slots discarded its result')
 ''')
 
     def test_published_guide_ranks_and_exact_helm_hovers(self):
