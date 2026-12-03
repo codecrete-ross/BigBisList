@@ -264,6 +264,54 @@ countCalls(addon.ForeverScoring,{'ScoreLoadout'},function()
 end)
 local projections = 0
 countCalls(rating, {'GetAdvisoryComparisons'}, function() projections = projections + 1 end)
+local adviceTrace = {}
+if os.getenv('BBL_TRACE_RESTORED_ADVICE') then
+ local function itemKey(key)
+  return key and key:match('item:(%d+)') or '-'
+ end
+ local function addTrace(kind,key,...)
+  local fields={kind,itemKey(key)}
+  for index=1,select('#',...) do fields[#fields+1]=tostring(select(index,...)) end
+  adviceTrace[#adviceTrace+1]=table.concat(fields,' ')
+ end
+ local function record(scope,key)
+  local cache=char.guideComparisons
+  local group=scope and cache and cache.comparisons[scope]
+  return group and group[key]
+ end
+ local read,save,validate=rating.ReadAdvice,rating.SaveAdvice,rating.ValidateSavedNative
+ function rating:ReadAdvice(owned,scope,key,...)
+  local work=self.work
+  if work then work.tracedAdvice=key end
+  local value,inputs=read(self,owned,scope,key,...)
+  if work then work.tracedAdvice=nil end
+  if expectsHit and not value then addTrace('read-miss',key,scope~=nil,record(scope,key)~=nil) end
+  return value,inputs
+ end
+ function rating:SaveAdvice(owned,scope,key,value,inputs,current,...)
+  save(self,owned,scope,key,value,inputs,current,...)
+  if not record(scope,key) then addTrace('save-miss',key,scope~=nil,inputs.changed,current()) end
+ end
+ function rating:ValidateSavedNative(inputs,checkpoint,options)
+  local valid=validate(self,inputs,checkpoint,options)
+  local item=self.work and self.work.tracedAdvice
+  if not valid and item then
+   addTrace('native-miss',item)
+   for key,observed in pairs(self.catalog.observed or {}) do
+    if not inputs.native[observed.statLink] and (not options or options.usesObservation(key,observed,inputs)) then
+     addTrace('new-observation',item,itemKey(observed.statLink),observed.slot)
+    end
+   end
+  end
+  return valid
+ end
+ local prepare=addon.PrepareAdviceTooltip
+ function addon:PrepareAdviceTooltip(entry,...)
+  local result=prepare(self,entry,...)
+  if not result then addTrace('tooltip-incomplete',entry.link,entry.unavailable) end
+  return result
+ end
+end
 local firstGear,allGear,visibleGearFirst,visibleGearAll
 local shell,firstViewport,firstGroup,validatedCachedViewport,complete
 local frames,addonTimes,activeTimes,activeFrames={},{},{},{}
@@ -718,6 +766,7 @@ for key,value in pairs(counters) do
 end
 table.sort(comparisons)
 print('comparison_totals '..table.concat(comparisons,' '))
+for _,line in ipairs(adviceTrace) do print('saved-advice '..line) end
 if variant=='large' then assert(rowCount>100,'The large Guide fixture must exceed 100 rows') end
 if expectsHit then
  assert(pageHits>0 and scans==0 and scores==0 and projections==0,'A validated result repeated preparation work')
