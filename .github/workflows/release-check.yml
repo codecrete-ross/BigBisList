@@ -98,6 +98,8 @@ jobs:
                   if ($LASTEXITCODE -ne 0) { $failed = $true }
               }
               & lua $replay 60 "Gear Guide" $bags - - 300 71139 - default chest-after - - bags
+              if ($LASTEXITCODE -ne 0) { $failed = $true }
+              & lua $replay 60 "Gear Guide" $bags - - 300 71139 - default chest-overlap - - bags
           }
           if ($failed -or $LASTEXITCODE -ne 0) { exit 1 }
 

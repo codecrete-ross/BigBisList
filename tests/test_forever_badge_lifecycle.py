@@ -163,7 +163,8 @@ assert(#H.errors == 0, table.concat(H.errors, "\n"))
 
             replay(60, "seed", "-", cache)
             for fps, mode in ((60, "login"), (60, "reload"), (20, "relog"), (144, "variable"),
-                              (60, "chest-control"), (20, "chest-change"), (60, "chest-change"), (60, "chest-after"), (60, "vendor-change"),
+                              (60, "chest-control"), (20, "chest-change"), (60, "chest-change"), (60, "chest-after"),
+                              (60, "chest-overlap"), (60, "vendor-change"),
                               (60, "mixed"), (60, "partial"), (60, "damaged-badges"), (144, "chest-change"),
                               (144, "mixed"), (144, "vendor-change")):
                 with self.subTest(fps=fps, mode=mode):

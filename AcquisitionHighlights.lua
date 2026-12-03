@@ -2070,8 +2070,12 @@ retryVisible = function(row, state)
     return bindButton(row, state, state.widget and row.BGR, false)
 end
 
-refreshDecisionBindings = function()
-    if highlights.inputJob then return end
+refreshDecisionBindings = function(inputsChanged)
+    local active = highlights.inputJob
+    if active then
+        if inputsChanged and active.slices then active.rebind = true end
+        return
+    end
     highlights.inputJob = rating:QueueWork(-4, function(step)
         if not inputsCurrent(badgeInputs) then prepareInputs() end
         local visible = {}
@@ -2091,7 +2095,11 @@ refreshDecisionBindings = function()
                 bindOffers(kind)
             end
         end
-    end, function() return true end, nil, false, function() highlights.inputJob = nil end)
+    end, function() return true end, nil, false, function(job)
+        highlights.inputJob = nil
+        -- An ownership or fact update may arrive after this job read its inputs.
+        if job.rebind and job.state == "completed" and highlights:HasRefreshConsumer() then refreshDecisionBindings() end
+    end)
     rating:TagWork(highlights.inputJob, "badge inputs", "gear or source changed", "owned inputs")
     highlights:ConfigureBadgeJob(highlights.inputJob, "inputs")
 end
@@ -3149,7 +3157,7 @@ function highlights:ScheduleRefresh(restart, skipQuest, trigger)
 end
 
 function highlights:OwnershipChanged()
-    if self.eventFrame then refreshDecisionBindings() end
+    if self.eventFrame then refreshDecisionBindings(true) end
     self:ScheduleQuestRefresh(true)
     self:ScheduleRefresh(true, true)
 end
@@ -3209,7 +3217,7 @@ function highlights:InvalidateStorage(itemId, statsChanged, observed)
             end
         end
     end
-    if self.eventFrame then refreshDecisionBindings() end
+    if self.eventFrame then refreshDecisionBindings(true) end
     local resumed = itemId and self:ResumeOwnedAdvice(itemId)
     if not resumed then
         local warm, retained = self.warm

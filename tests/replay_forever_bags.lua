@@ -433,7 +433,30 @@ return function(H, addon, fixture, mode)
                 end
             end
             addon.ForeverScoring.ScoreLoadout, rating.work = score, nil
-        elseif mode == "chest-change" or mode == "chest-after" then
+        elseif mode == "chest-change" or mode == "chest-after" or mode == "chest-overlap" then
+            local paused, released, previousOwned
+            local bank = addon.BaganatorBank
+            local prepareBank = bank.Prepare
+            if mode == "chest-overlap" then
+                function bank:Prepare(inputs)
+                    prepareBank(self, inputs)
+                    if not paused and rating.work == highlights.inputJob then
+                        paused = true
+                        while not released do
+                            rating.work.notBeforeFrame = GetTime()
+                            coroutine.yield()
+                        end
+                    end
+                end
+                highlights:InvalidateStorage()
+                for frame = 1, 120 do
+                    advance(frame)
+                    H.tick()
+                    if paused then break end
+                end
+                assert(paused, "Badge input job never paused with the old inventory")
+                previousOwned = ui.currentOwned
+            end
             local at, startScores = H.now, scores
             local retained, capChecks, repeated = {}, {}, 0
             local independent = {["0:3"]=true, ["0:6"]=true, ["1:2"]=true, ["2:10"]=true}
@@ -467,6 +490,10 @@ return function(H, addon, fixture, mode)
                 queued = false
                 if repaint and mode ~= "chest-after" then timing:hostPass(); for _, button in ipairs(managed) do draw(button) end end
                 H.tick()
+                if paused and not released and ui.currentOwned ~= previousOwned then
+                    local chest = ui.currentOwned.equippedSlots.Chest
+                    if not (chest and chest.item_id) then released = true end
+                end
                 if mode == "chest-after" and (repaint or queued) then
                     queued = false
                     timing:hostPass()
@@ -486,6 +513,7 @@ return function(H, addon, fixture, mode)
                 end
                 if earned == 2 then resultFrame, elapsed = frame, (H.now - at) * 1000; break end
             end
+            if paused then bank.Prepare = prepareBank end
             print(string.format("%s fps=%d first-complete-frame=%s elapsed_ms=%.2f addon_ms=%.2f peak_frame_ms=%.2f scores=%d",
                 mode, fps, tostring(resultFrame), elapsed, totalCost, peakCost, scores - startScores))
             timing:report("swap", fps)
