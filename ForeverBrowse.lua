@@ -1532,12 +1532,13 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                 request.data, request.partial, request.repairing = result, nil, nil
                 request.awaitingPaint = visible() and result ~= nil
                 if request.awaitingPaint and request.validatedRestore and self.currentWorkspaceTarget == target
-                    and self.currentFilterPayload and rating:HasFrameBudget()
+                    and self.currentFilterPayload and rating:GetFrameSpent() < rating:GetRestoreFrameBudget()
                     and not (InCombatLockdown and InCombatLockdown()) then
                     self:RenderPreparedEndgame(target, context)
                 end
             end, visible() and 0 or 2)
             job.stepReserveMs = .08
+            job.restoringView = not request.cacheChecked and rating:HasSavedViews()
         end
         function request.itemChanged(id, keys, observed)
             local item = observed or rating.catalog and rating.catalog.items[tostring(id)]
@@ -2761,6 +2762,7 @@ function UI:PaintGuideSlice()
         self:QueueGuidePage(page.model, page.apply)
     elseif page.index > #page.entries then
         if (display or page.model.endgame) and start and C_Timer and C_Timer.After
+            and (not firstRestored or paintBudget <= 0.5)
             and spent + debugprofilestop() - start >= paintBudget and not page.commitDeferred then
             page.commitDeferred = true
             self:ScheduleGuidePaint()

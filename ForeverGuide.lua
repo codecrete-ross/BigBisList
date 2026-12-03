@@ -902,11 +902,13 @@ local function savedCache()
     local saved = db.guideComparisons
     local cache = rating.savedResults
     if cache and cache.root == saved and saved.generation == current then return cache end
-    if type(saved) ~= "table" or saved.version ~= CACHE_VERSION or saved.generation ~= current
-        or type(saved.views) ~= "table" or type(saved.comparisons) ~= "table" then
+    if type(saved) ~= "table" or saved.version ~= CACHE_VERSION or saved.generation ~= current then
         saved = {version = CACHE_VERSION, generation = current, views = {}, comparisons = {}}
         db.guideComparisons = saved
     end
+    if type(saved.views) ~= "table" then saved.views = {} end
+    if type(saved.comparisons) ~= "table" then saved.comparisons = {} end
+    local shared = type(saved.shared) == "table" and saved.shared.inputs
     saved.bytes, saved.clock = 256 + 4 * #current, nil
     cache = {root = saved, views = {}, comparisons = {}, counts = {views = 0, comparisons = 0, badges = 0},
         bytes = {views = 0, comparisons = saved.bytes, badges = 0}}
@@ -925,7 +927,9 @@ local function savedCache()
     end
     load("views", saved.views, cache.views)
     for scope, store in pairs(saved.comparisons) do
-        if type(scope) == "string" and type(store) == "table" then
+        local input = type(scope) == "string" and tonumber(scope:match("^result/3/(%d+)$"))
+        if type(scope) == "string" and type(store) == "table"
+            and (not input or type(shared) == "table" and type(shared[input]) == "table") then
             local index = {}
             local kind = scope:sub(1, 6) == "badge/" and "badges" or "comparisons"
             load(kind, store, index, scope)
@@ -1013,25 +1017,32 @@ end
 
 local function sharedValue(cache, kind, value, checkpoint)
     local root = cache.root
-    root.shared = root.shared or {}
+    if type(root.shared) ~= "table" then root.shared = {} end
     local values = root.shared[kind]
     if type(values) ~= "table" then values = {}; root.shared[kind] = values end
     cache.sharedIndex = cache.sharedIndex or {}
     local index = cache.sharedIndex[kind]
     if not index then
         index = {}
-        for id, saved in ipairs(values) do
+        local last = 0
+        for id, saved in pairs(values) do
             if checkpoint then checkpoint() end
-            index[stableValue(saved)] = id
+            if type(id) == "number" and id > 0 and id == math.floor(id) then
+                last = math.max(last, id)
+                if type(saved) == "table" then index[stableValue(saved)] = id end
+            end
         end
-        index = cache.sharedIndex[kind] or index
-        cache.sharedIndex[kind] = index
+        if cache.sharedIndex[kind] then index = cache.sharedIndex[kind]
+        else
+            index.last = last
+            cache.sharedIndex[kind] = index
+        end
     end
     local key = stableValue(value)
     local id = index[key]
     if not id then
-        id = #values + 1
-        values[id], index[key] = value, id
+        id = index.last + 1
+        values[id], index[key], index.last = value, id, id
         root.bytes = root.bytes + fieldBytes(key)
     end
     return id
@@ -1448,7 +1459,7 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
         elseif tag == "owned" then out = owned
         elseif tag == "facts" and comparison then
             local pool = comparison.cache.root.shared
-            out = pool and pool.facts and pool.facts[node[2]]
+            out = pool and type(pool.facts) == "table" and pool.facts[node[2]]
             if type(out) ~= "table" or type(out.stats) ~= "table" or type(out.key) ~= "string" then out = nil end
         elseif tag == "comparisonContext" and comparison then out = comparison.context
         elseif (tag == "exactCopy" or tag == "layout") and comparison then
@@ -1457,7 +1468,7 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
             if copies and tag == "exactCopy" then out = copies[node[2]]
             elseif copies then
                 local pool = comparison.cache.root.shared
-                local layout = pool and pool.layouts and pool.layouts[node[2]]
+                local layout = pool and type(pool.layouts) == "table" and pool.layouts[node[2]]
                 if type(layout) == "table" then
                     out = {}
                     for slot, id in pairs(layout) do
@@ -1926,9 +1937,10 @@ end
 function rating:GetSavedPreparedPage(owned, key, checkpoint, options)
     local cache = key and savedCache()
     local entry = cache and cache.views[key]
-    if not entry then return end
     local job = self.work
-    if job then job.restoringView, job.deadline = true, job.frameDeadline end
+    if job then job.restoringView = entry ~= nil end
+    if not entry then return end
+    if job then job.deadline = job.frameDeadline end
     local function damagedRow(row)
         if cache.views[key] == entry then removeEntry(cache, entry) end
         if options and options.damagedRow then options.damagedRow(row)
@@ -2299,7 +2311,7 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
         local reason = damage and "damaged" or "new"
         if not damage and type(witness) == "table" then
             local old = cache.root.shared.inputs[witness[1]]
-            if old then
+            if type(old) == "table" then
                 for _, field in ipairs({"equipment", "inventory", "native", "talents", "purpose", "model", "defense", "encounter"}) do
                     if old[field] ~= inputs[field] then reason = field; break end
                 end

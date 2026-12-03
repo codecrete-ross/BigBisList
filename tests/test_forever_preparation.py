@@ -1060,6 +1060,9 @@ assert(rating:ReadSavedOpportunity(context,item,'fixture-1','build').status=='bl
 rating:SaveOpportunity(context,item,'new',{status='blocked'},'build')
 assert(rating:ReadSavedOpportunity(context,item,'fixture-1','build'))
 assert(rating:ReadSavedOpportunity(context,item,'fixture-2','build').status=='blocked')
+addon:GetCharacterDB().guideComparisons.views = nil
+rating.savedResults = nil
+assert(rating:ReadSavedOpportunity(context,item,'fixture-1','build'), 'An incomplete view store discarded comparisons')
 local count=0
 for _, records in pairs(cache.comparisons) do for _ in pairs(records) do count=count+1 end end
 assert(count==1026, "A valid historical comparison was dropped")

@@ -3545,12 +3545,17 @@ local function singleWornSwap(context, group, item, link, wornSlot, scope)
     return best
 end
 
+local function reuseComparison(context, item, link, key, held, compare, groups, readLegacy)
+    if rating.CompareOnce then return rating:CompareOnce(context, item, link, key, held, compare, groups, readLegacy) end
+    return compare()
+end
+
 local function wornPurposeSwap(context, group, item, link, wornSlot, scope)
     local contexts = rating:GetPurposeContexts(context)
-    local key = rating:SavedInputKey("worn", wornSlot, scope.physical, scope.slot, scope.breakdown,
+    local key = rating.SavedInputKey and rating:SavedInputKey("worn", wornSlot, scope.physical, scope.slot, scope.breakdown,
         scope.live, scope.useContextBuild, scope.threatMail)
     local function evaluate(purposeContext)
-        local result = rating:CompareOnce(purposeContext, item, link, key, nil, function()
+        local result = reuseComparison(purposeContext, item, link, key, nil, function()
             local swap = singleWornSwap(purposeContext, group, item, link, wornSlot, scope)
             if swap and swap.comparisonTrace and purposeContext.purpose then
                 local trace = swap.comparisonTrace
@@ -4534,7 +4539,7 @@ local function ownedPurposeSwap(context, group, candidate, quantity, held, readL
     local contexts = rating:GetPurposeContexts(context)
     local key = quantity and quantity ~= 1 and ("owned/" .. quantity) or "owned"
     local function evaluate(purposeContext)
-        local groups = {[rating:GetComparisonGroup(candidate.facts)] = true}
+        local groups = {[group.key] = true}
         if purposeContext.publishedBuild then
             local sets = BigBiSListData.character_scoring.item_sets or {}
             local offered = not held and candidate.facts
@@ -4549,12 +4554,9 @@ local function ownedPurposeSwap(context, group, candidate, quantity, held, readL
                 peers = ownedPartners(purposeContext, group, offered)
                 if not offered then byGroup.values[group.key] = peers end
             end
-            for _, peer in ipairs(peers) do
-                local slot = peer.definitions[1].slots[1]
-                groups[rating:GetComparisonGroup({slot = slot})] = true
-            end
+            for _, peer in ipairs(peers) do groups[peer.key] = true end
         end
-        local result = rating:CompareOnce(purposeContext, candidate.facts, candidate.item_link, key, held, function()
+        local result = reuseComparison(purposeContext, candidate.facts, candidate.item_link, key, held, function()
             local swap = singlePurposeSwap(purposeContext, group, candidate, quantity, held)
             if swap and purposeContext.purpose and not swap.blocker then
                 local names, state = {}, ownedLoadout(purposeContext, group)
@@ -4576,7 +4578,7 @@ local function ownedPurposeSwap(context, group, candidate, quantity, held, readL
             swap.ownedAlternative = nil
         elseif not badgeOnly and held then
             if result.hasOwnedAlternative and not swap.ownedAlternative then
-                local alternative = rating:CompareOnce(purposeContext, candidate.facts, held.item_link, "owned alternative", held, function()
+                local alternative = reuseComparison(purposeContext, candidate.facts, held.item_link, "owned alternative", held, function()
                     local state = ownedLoadout(purposeContext, group)
                     local previous = state.baselineGear or groupGear(group, state, state.baseline)
                     return ownedAlternative(purposeContext, group, state, held, previous)
@@ -4590,7 +4592,7 @@ local function ownedPurposeSwap(context, group, candidate, quantity, held, readL
                 end
             end
             if (held.state == "bag" or held.state == "bank") and not swap.equipSwap and not swap.equippedComparison then
-                swap.equippedComparison = rating:CompareOnce(purposeContext, candidate.facts, held.item_link, "held against worn", nil,
+                swap.equippedComparison = reuseComparison(purposeContext, candidate.facts, held.item_link, "held against worn", nil,
                     function() return singleWornSwap(purposeContext, group, candidate.facts, held.item_link, nil, {useContextBuild = true}) end, {})
             end
         end
