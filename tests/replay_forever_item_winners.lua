@@ -120,6 +120,19 @@ local function wornSwap(context, candidate, position, slot)
         {live=true, physical=positions[position], slot=slot, skipPlacement=true, breakdown=true}))
 end
 
+local function reopenComparison(context)
+    rating.savedResults, rating.contexts = nil, {}
+    return assert(rating:GetContext(context.class, context.spec, context.phase, context.level, context.owned))
+end
+
+local function comparisonMisses()
+    local count = 0
+    for key, value in pairs(addon.UI:GetPerformanceStats()) do
+        if key:match("^comparisonMiss_") then count = count + value end
+    end
+    return count
+end
+
 local function visible(result, key)
     local rows, qualification, primary = widgets:PurposeRows(result, nil, nil, true)
     for _, row in ipairs(rows) do if row.id == key then return row, qualification, rows end end
@@ -165,18 +178,16 @@ local function guideCase(case, matched)
             local context, offer = exact(baseline, candidate, case.position, outfit)
             local cold
             for _, stage in ipairs({"cold", "cached"}) do
-                local read, restored = rating.ReadSavedOpportunity
+                local before, misses = addon.UI:GetPerformanceStats().comparisonRestored or 0, comparisonMisses()
                 if stage == "cached" then
-                    context.lastTooltip = nil
-                    rating.ReadSavedOpportunity = function(self, ...)
-                        restored = read(self, ...)
-                        return restored
-                    end
+                    context = reopenComparison(context)
                 end
                 local ok, result = pcall(wornSwap, context, offer, case.position, case.slot)
-                rating.ReadSavedOpportunity = read
                 assert(ok, result)
-                if stage == "cached" then assert(restored == result, "the packaged replay did not restore its saved comparison") end
+                if stage == "cached" then
+                    assert((addon.UI:GetPerformanceStats().comparisonRestored or 0) > before
+                        and comparisonMisses() == misses, "the packaged replay repeated a saved comparison")
+                end
                 assert(result.delta, "the exact guide swap lacks a score")
                 local row, qualification, rows = visible(result, result.buildOutcomes and build)
                 log(matched and "guide-outfit" or "guide", case.id, build, baseline, candidate, string.format("%.8f", result.delta),
@@ -282,16 +293,11 @@ local function schoolCase(case)
                 end
                 local cold
                 for _, stage in ipairs({"cold", "cached"}) do
-                    local read, restored = rating.ReadSavedOpportunity
+                    local before, misses = addon.UI:GetPerformanceStats().comparisonRestored or 0, comparisonMisses()
                     if stage == "cached" and fixture.require_packed_guide then
-                        context.lastTooltip, rating.savedResults = nil, nil
-                        rating.ReadSavedOpportunity = function(self, ...)
-                            restored = read(self, ...)
-                            return restored
-                        end
+                        context = reopenComparison(context)
                     end
                     local ok, result = pcall(compare)
-                    rating.ReadSavedOpportunity = read
                     assert(ok, result)
                     local row, qualification = visible(result, case.purpose)
                     local decision = row.result
@@ -305,7 +311,10 @@ local function schoolCase(case)
                     if stage == "cached" then
                         assert(cold.delta == delta and cold.verdict == row.verdict,
                             "the saved school comparison changed its visible verdict")
-                        if fixture.require_packed_guide then assert(restored == result, "school comparison missed its saved result") end
+                        if fixture.require_packed_guide then
+                            assert((addon.UI:GetPerformanceStats().comparisonRestored or 0) > before
+                                and comparisonMisses() == misses, "school comparison repeated a saved result")
+                        end
                     else
                         cold = {delta=delta, verdict=row.verdict}
                         if live then assert(decision.basis == "active", "the modeled talent setup was not used") end
