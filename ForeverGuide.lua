@@ -833,6 +833,8 @@ local compatibleCacheGenerations = {
         "ef224fcd746a7702d3ab9a9f4bde9714ec74f6cac5bbebea22acdbdab8230b38",
     ["1954e8533feed6499e87ef948b162cc182aa0adb5d179e9c41d3c98d01ac4bd2"] =
         "ef224fcd746a7702d3ab9a9f4bde9714ec74f6cac5bbebea22acdbdab8230b38",
+    ["de3fb9356eb63ac1a0854ede5c94d43f3bc27a295a75bc65d33075ddb3aaf3fc"] =
+        "ef224fcd746a7702d3ab9a9f4bde9714ec74f6cac5bbebea22acdbdab8230b38",
 }
 
 local function generation()

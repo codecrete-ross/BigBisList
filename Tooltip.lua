@@ -396,8 +396,7 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
     local args = info and readable(info.getterArgs)
     local extraCopy = EXTRA_COPY_GETTERS[getter]
     if offer then extraCopy = not offer.owned end
-    local quantity = extraCopy and offerQuantity(tooltip, getter, args, offer, candidate)
-    local storageId, storageGUID, equippedKey
+    local storageId, storageGUID, equippedKey, linkedPreview
     if offer and offer.equippedKey then
         equippedKey = offer.equippedKey
     elseif offer and offer.owned then
@@ -414,10 +413,12 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
         end
     elseif not extraCopy and addon.AcquisitionHighlights then
         local owner = readable(call(tooltip.GetOwner, tooltip))
-        local _, source, guid = addon.AcquisitionHighlights:IsStorageTooltipCurrent(owner, candidate.entry.item_id,
+        local _, source, guid, cachedLink = addon.AcquisitionHighlights:IsStorageTooltipCurrent(owner, candidate.entry.item_id,
             candidate.item_link, getter, args)
-        storageId, storageGUID = source, guid
+        storageId, storageGUID, linkedPreview = source, guid, cachedLink
     end
+    if linkedPreview then extraCopy = true end
+    local quantity = extraCopy and offerQuantity(tooltip, getter, args, offer, candidate)
     local snapshot = ui:GetOwnedSnapshot()
     local offerAssessments = offer and offer.assessments or {}
     local checkpoint = rating:GetWorkCheckpoint()
@@ -473,7 +474,7 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
                 local row = {spec = spec.name, activeSpec = spec.role == "active", result = assessment.result, assessment = assessment,
                     item = candidate.facts, context = context, advisory = assessment.advisory}
                 block.rows[#block.rows + 1] = row
-                block.ownership = block.ownership or assessment.result.ownership
+                if not linkedPreview then block.ownership = block.ownership or assessment.result.ownership end
                 if firstSpec then firstSpec(block); firstSpec = nil end
                 local highlights = addon.AcquisitionHighlights
                 if highlights and storageResult then
@@ -646,6 +647,7 @@ local function tooltipStillMatches(tooltip, state)
         local current, source = highlights:IsStorageTooltipCurrent(state.owner, itemId, state.link,
             info and readable(info.getterName), info and readable(info.getterArgs))
         if not current or source and state.bag ~= nil and source ~= state.bag .. ":" .. state.bagSlot then return end
+        if state.storageOffer and state.offer.remoteBank and source ~= state.offer.sourceId then return end
     end
     return true, info
 end
@@ -904,6 +906,17 @@ local function retireHover(tooltip, state, reason)
     if state and state.settled and state.normalAdvice and not state.waiting and not next(state.pending) then
         tooltip.__bigBisLastReady = state
     end
+end
+
+function BigBiSList:CachedTooltipRebound(owner)
+    local tooltip = GameTooltip
+    local state = tooltip and tooltip.__bigBisListState
+    if not state or state.owner ~= owner then return end
+    if hoverOwnerMatches(tooltip, state)
+        and (not state.storageOffer or not state.offer.remoteBank or tooltipStillMatches(tooltip, state)) then return end
+    retireHover(tooltip, state, "cached button rebound")
+    tooltip.__bigBisListState, tooltip.__bigBisPreviousState, tooltip.__bigBisGearAdvice = nil, nil, nil
+    self.Widgets:ClearTooltipSection(tooltip)
 end
 
 local function previewStorageAdvice(addon, state, settings, player)
@@ -1266,6 +1279,10 @@ function BigBiSList:AddTooltipInfo(tooltip, tooltipData)
     local cached = tooltip.__bigBisLastReady
     retireHover(tooltip, state, "hover moved")
     if state then self.Widgets:ClearTooltipSection(tooltip) end
+    local highlights = self.AcquisitionHighlights
+    if managed and info and readable(info.getterName) == "GetHyperlink" and highlights and highlights.WatchCachedTooltipRow then
+        highlights:WatchCachedTooltipRow(owner)
+    end
     if isSame(cached) then
         tooltip.__bigBisListState = cached
         refreshForeverTooltip(self, tooltip, cached, info, tooltipData, settings, nil, true)

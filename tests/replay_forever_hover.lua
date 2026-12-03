@@ -5,10 +5,40 @@ return function(evidence)
     local ui = addon.UI
     local rating, clock = addon.ForeverGearRating, os.clock
     local counts = {compares = 0, explanations = 0, builds = 0, callbacks = 0}
-    local native = evidence.native
+    local native, buttons = assert(evidence.native), assert(scene.buttons)
+    local hosted = evidence.host ~= "native"
+    local cachedHost = evidence.host == "baganator-cached"
+    local template = cachedHost and buttons.cached or hosted and buttons.live or buttons.native
     local peak, inputCpu = 0, 0
     local window = os.getenv("BBL_HOVER_WINDOW") or "closed"
     local pauseGC = os.getenv("BBL_HOVER_PAUSE_GC") == "1"
+    local frameDetails
+    local function measure(kind, duration)
+        if not frameDetails then return end
+        local row = frameDetails[H.now]
+        if not row then row = {}; frameDetails[H.now] = row end
+        row[kind] = (row[kind] or 0) + duration
+    end
+    if os.getenv("BBL_HOVER_TRACE") == "1" then
+        local recordedTime = ui.RecordAddonTime
+        function ui:RecordAddonTime(kind, duration)
+            if not self.addonTimingStarted and not rating.dispatching then measure(kind, duration)
+            elseif kind == "Baganator badge" then measure("badge inside callback", duration) end
+            return recordedTime(self, kind, duration)
+        end
+        local layout = H.layoutTooltip
+        H.layoutTooltip = function(...)
+            local started = clock()
+            layout(...)
+            measure("simulated native layout", (clock() - started) * 1000)
+        end
+        local hostLayout = scene.panel.UpdateForCharacter
+        function scene.panel:UpdateForCharacter(...)
+            local started = clock()
+            hostLayout(self, ...)
+            measure("host layout including hooks", (clock() - started) * 1000)
+        end
+    end
     local compare, explain, add = rating.CompareTooltipItem, rating.GetSwapExplanation, addon.AddTooltipInfo
     function rating:CompareTooltipItem(...)
         counts.compares = counts.compares + 1
@@ -32,43 +62,24 @@ return function(evidence)
         counts.callbacks = counts.callbacks + 1
     end
 
-    if not native then
-        function tooltip:GetPrimaryTooltipInfo() return self.replayInfo end
-        function tooltip:GetPrimaryTooltipData() return self.replayData end
-    end
-    local function show(owner, link, getter, args)
-        if native then
-            if getter == "GetBagItem" then
-                if evidence.host == "baganator" then
-                    BaganatorClassicLiveContainerItemButtonMixin.OnEnter(owner)
-                else
-                    owner:GetScript("OnEnter")(owner)
-                end
-            elseif evidence.host == "baganator" then
-                owner.BGR = {itemLink = link, itemID = tonumber(link:match("item:(%d+)"))}
-                BaganatorClassicCachedItemButtonMixin.UpdateTooltip(owner)
-            else
-                tooltip:SetOwner(owner, "ANCHOR_RIGHT")
-                tooltip:SetHyperlink(link)
-            end
-            return
-        end
-        tooltip.replayInfo = {getterName = getter, getterArgs = args}
-        tooltip.replayData = {hyperlink = link}
-        tooltip:SetOwner(owner, "ANCHOR_RIGHT")
-        tooltip:SetHyperlink(link)
-        tooltip:Show()
-        ui:RunTimed("tooltip", addon.AddTooltipInfo, addon, tooltip, tooltip.replayData)
-    end
     local function visible()
-        local text = H.tooltipText(tooltip):lower()
-        return text:find(" upgrade", 1, true) or text:find(" downgrade", 1, true)
-            or text:find(" best owned", 1, true) or text:find(" similar", 1, true)
+        local section = tooltip.__bigBisSection
+        if section and section:IsVisible() then
+            for _, group in ipairs(section.groups) do if group:IsVisible() then return true end end
+        end
     end
-    local frames
+    local frames, startFrame, previousSpent, queuePeak, heapStart, heapDelta
     local function recordFrame()
         local stats = ui:GetPerformanceStats()
-        if stats.timingFrame == H.now then frames[H.now] = stats.frameTime end
+        if stats.timingFrame == H.now then
+            frames[H.now] = stats.frameTime - (H.now == startFrame and previousSpent or 0)
+        end
+        if heapStart then
+            local heap = collectgarbage("count")
+            heapDelta[H.now] = (heapDelta[H.now] or 0) + heap - heapStart
+            heapStart = heap
+        end
+        queuePeak = math.max(queuePeak, #(rating.workQueue or {}))
     end
     local tick = evidence.tick
     evidence.tick = function(rate)
@@ -83,19 +94,46 @@ return function(evidence)
         end
         local before, work = evidence.read(), evidence.work()
         local start, cpu, inputStarted = H.now, evidence.cpu(), inputCpu
+        local stats = ui:GetPerformanceStats()
+        startFrame, previousSpent = start, stats.timingFrame == start and stats.frameTime or 0
         local compares, explanations, builds, callbacks = counts.compares, counts.explanations, counts.builds, counts.callbacks
-        peak, frames = 0, {}
+        peak, frames, queuePeak = 0, {}, 0
+        if os.getenv("BBL_HOVER_TRACE") == "1" then
+            frameDetails, heapDelta, heapStart = {}, {}, collectgarbage("count")
+        end
         input()
         local first = visible() and 0
-        local final
+        local firstSection, firstAuthored, firstCurrent, final
+        local measureBracers = label == "late-item-identity" or label == "storage-first-hover"
+        local function observeSection(elapsed)
+            local state = tooltip.__bigBisListState
+            local checkAuthored = measureBracers and not firstAuthored and state and state.itemId == 280061
+            if firstSection and not checkAuthored then return end
+            local lines = H.tooltipSectionLines(tooltip)
+            if #lines > 1 then firstSection = firstSection or elapsed end
+            if checkAuthored then
+                local text = table.concat(lines, "\n")
+                if text:find("When you need hit", 1, true) then firstAuthored = elapsed end
+            end
+        end
+        observeSection(0)
         if settle then
             for _ = 1, 15 * rate do
                 evidence.tick(rate)
-                if not first and visible() then first = (H.now - start) * 1000 end
+                local elapsed = (H.now - start) * 1000
+                if not first and visible() then first = elapsed end
+                observeSection(elapsed)
                 local state = tooltip.__bigBisListState
+                if not firstCurrent and currentResult and state and currentResult(state) and visible() then
+                    local section = tooltip.__bigBisSection
+                    local advice = state.expanded and state.expandedAdvice or state.normalAdvice
+                    if advice and section.identity == state.sectionKey and section.signature == advice.signature then
+                        firstCurrent = elapsed
+                    end
+                end
                 if not final and state and state.settled and not state.identityPending and visible()
                     and not tooltip.__bigBisSectionRefresh and (not currentResult or currentResult(state)) then
-                    final = (H.now - start) * 1000
+                    final = elapsed
                 end
                 if first and not (state and state.job or tooltip.__bigBisSectionRefresh or rating.workScheduled) then break end
             end
@@ -103,9 +141,11 @@ return function(evidence)
         recordFrame()
         local framePeak, overBudget = 0, 0
         local budget = rating:GetFrameBudget()
-        for _, ms in pairs(frames) do
+        local peakAt, late = nil, {}
+        for at, ms in pairs(frames) do
+            if ms > framePeak then peakAt = at end
             framePeak = math.max(framePeak, ms)
-            if ms > budget then overBudget = overBudget + 1 end
+            if ms > budget then overBudget = overBudget + 1; late[#late + 1] = at end
         end
         frames = nil
         local after = evidence.read()
@@ -115,6 +155,22 @@ return function(evidence)
             counts.explanations-explanations, counts.builds-builds, after.scores-before.scores, after.scans-before.scans))
         print(("%s final_ms=%s frame_max_ms=%.3f frame_budget_ms=%.3f over_budget_frames=%d"):format(label,
             final and ("%.2f"):format(final) or "-", framePeak, budget, overBudget))
+        print(("%s first_visible_section_ms=%s first_authored_bracers_ms=%s first_current_purpose_ms=%s max_queued_jobs=%d"):format(label,
+            firstSection and ("%.2f"):format(firstSection) or "-",
+            firstAuthored and ("%.2f"):format(firstAuthored) or "-",
+            firstCurrent and ("%.2f"):format(firstCurrent) or "-", queuePeak))
+        if frameDetails then
+            local function describe(at)
+                local costs = {("lua heap delta KiB=%.1f"):format(heapDelta[at] or 0)}
+                for key, value in pairs(frameDetails[at] or {}) do costs[#costs + 1] = ("%s=%.3f"):format(key, value) end
+                table.sort(costs)
+                return table.concat(costs, "; ")
+            end
+            if peakAt then print("peak-frame", label, ("%.3f"):format(framePeak), describe(peakAt)) end
+            table.sort(late)
+            for _, at in ipairs(late) do print("over-budget-frame", label, ("%.3f"):format((at - start) * 1000), describe(at)) end
+        end
+        frameDetails, heapStart, heapDelta = nil, nil, nil
         evidence.printWork(label .. "-work", work)
         if unchanged and not evidence.baseline then
             assert(counts.compares == compares and counts.explanations == explanations and after.scans == before.scans,
@@ -124,42 +180,47 @@ return function(evidence)
         return first
     end
 
-    local owner = CreateFrame("Button", nil, UIParent)
+    local owner, bagFrame
     local item
     for _, candidate in ipairs(scene.cache) do
-        if native and candidate.itemID == 280061 then item = candidate; break end
-        if not native and (candidate.itemID == 12548 or candidate.itemID == 20505) then item = candidate; break end
+        if candidate.itemID == 280061 then item = candidate; break end
         if not item and rating:IsPotentialGear(candidate.itemID, candidate.itemLink) then item = candidate end
     end
     assert(item, "No exact storage item for hover replay")
+    local function anotherGear()
+        for _, candidate in ipairs(scene.cache) do
+            if candidate.itemID ~= item.itemID and rating:IsPotentialGear(candidate.itemID, candidate.itemLink) then return candidate end
+        end
+        error("No second item for row reuse")
+    end
     local function managedOwner(entry)
         for _, layout in ipairs(scene.panel.activeLayouts or {}) do
             for _, row in ipairs(layout.buttons or {}) do
                 local location = row.BGR and row.BGR.itemLocation
-                if location and location.bagID == entry.bagID and location.slotIndex == entry.slotID then return row end
+                if cachedHost and row.replayEntry and row.replayEntry.key == entry.key
+                    or not cachedHost and location and location.bagID == entry.bagID and location.slotIndex == entry.slotID then
+                    return row
+                end
             end
         end
     end
-    if evidence.host == "baganator" then
+    local function refreshBag()
+        scene.registry:TriggerEvent("RefreshStateChange", {[scene.host.Constants.RefreshReason.ItemWidgets] = true})
+    end
+    if hosted then
+        scene.panel.isLive = not cachedHost
         scene.panel:Show()
-        scene.registry:TriggerEvent("RefreshStateChange", {ItemWidgets = true})
+        refreshBag()
         owner = assert(managedOwner(item), "The paired Baganator did not expose the measured copy")
+        assert(scene.host.Constants.IsForever and not scene.host.Constants.IsClassic, "The initialized host is not Forever")
+    else
+        bagFrame = CreateFrame("Frame", nil, UIParent)
+        bagFrame.GetID = function() return item.bagID end
+        owner = CreateFrame("ItemButton", nil, bagFrame, template)
+        owner:Show()
     end
-    local stored, noop = {}, function() end
-    if native then
-        for _, candidate in ipairs(scene.cache) do stored[candidate.key] = candidate end
-        native:Configure(function(bag, slot) return stored[bag .. ":" .. slot] end,
-            function(link) return C_Item.GetItemInfo(link) or link end)
-        ItemLocation = ItemLocation or {CreateFromBagAndSlot = function(_, bag, slot)
-            return {bagID = bag, slotIndex = slot}
-        end}
-        ContainerFrameItemButton_OnEnter = function(button)
-            tooltip:SetOwner(button, "ANCHOR_RIGHT")
-            tooltip:SetBagItem(button:GetBagID(), button:GetID())
-        end
-        ResetCursor, ShowInspectCursor, IsModifiedClick = noop, noop, function() return false end
-        if evidence.host == "native" then owner:SetScript("OnEnter", ContainerFrameItemButton_OnEnter) end
-    end
+    local getter = cachedHost and "GetHyperlink" or "GetBagItem"
+    print("bag-button-template", evidence.host, owner.replayTemplate, getter)
     if evidence.cache == "cached" or evidence.cache == "invalidated" then
         H.fireEvent("PLAYER_LOGIN")
         addon.UI:PrepareRememberedWorkspace()
@@ -169,43 +230,58 @@ return function(evidence)
     elseif window == "combat" then InCombatLockdown = function() return true end end
     H.modifiers.alt = true
     local function bag()
-        if native and evidence.host == "native" then
-            owner.GetBagID = function() return item.bagID end
-            owner.GetID = function() return item.slotID end
+        if hosted then owner = assert(managedOwner(item), item.key)
+        else owner:SetID(item.slotID) end
+        buttons:Enter(owner, template)
+        if tooltip:IsShown() then
+            local info = assert(tooltip:GetPrimaryTooltipInfo())
+            assert(info.getterName == getter, "The selected bag button used a different tooltip getter")
+            local args = info.getterArgs
+            if cachedHost then
+                assert(rating:SameExactItemLink(item.itemID, args[1], item.itemLink),
+                    "Cached button opened a different link: " .. tostring(args[1]) .. " for " .. item.key)
+            else assert(args[1] == item.bagID and args[2] == item.slotID, "Live button opened a different slot") end
         end
-        show(owner, item.itemLink, "GetBagItem", {item.bagID, item.slotID})
     end
-    local linkOwner = (native or evidence.host == "baganator") and CreateFrame("Frame", nil, UIParent) or owner
+    local linkOwner = CreateFrame("Frame", nil, UIParent)
     local function link(id)
-        local exact = "item:" .. id
-        show(linkOwner, exact, "GetHyperlink", {exact})
+        buttons:Leave()
+        tooltip:SetOwner(linkOwner, "ANCHOR_RIGHT")
+        tooltip:SetHyperlink("item:" .. id)
+    end
+    if cachedHost and evidence.cache == "cached" then
+        bag()
+        evidence.drain(rate)
+        buttons:Leave()
     end
     if os.getenv("BBL_HOVER_BAND_FIRST") == "1" then
         assert(phase("band-only-first-hover", function() link(22334) end, true), "No useful Band advice")
         evidence.drain(rate)
         return
     end
-    if native and evidence.cache == "cold" then
+    if not cachedHost and evidence.cache == "cold" then
         assert(item.itemID == 280061, "Spike Crested Bracers are absent from the replay")
+        local postcalls
         phase("late-item-identity", function()
             native.missing = item
             bag()
             assert(not tooltip:IsShown(), "A missing native result should close the tooltip")
             native.missing, native.partial = nil, item
             bag()
-            assert(tooltip:IsShown() and (evidence.baseline or tooltip.__bigBisListState.identityPending))
-            local postcalls = native:Postcalls()
+            local data = assert(tooltip:GetPrimaryTooltipData())
+            assert(tooltip:IsShown() and data.guid and not data.hyperlink and not data.id, "Expected a GUID-only native tooltip")
+            postcalls = native:Postcalls()
+            local prior = H.tooltipText(tooltip)
             H.fireEvent("ITEM_DATA_LOAD_RESULT", 22334, true)
-            assert(evidence.baseline or tooltip.__bigBisListState.identityPending)
+            assert(H.tooltipText(tooltip) == prior, "An unrelated item event changed the tooltip")
             native.partial = nil
             H.fireEvent("ITEM_DATA_LOAD_RESULT", item.itemID, true)
             H.fireEvent("GET_ITEM_INFO_RECEIVED", item.itemID, true)
             assert(native:Postcalls() == postcalls, "Item load rebuilt the native tooltip")
-            assert(evidence.baseline or tooltip.__bigBisListState.itemId == item.itemID
-                and tooltip.__bigBisListState.link == item.itemLink)
-            assert(evidence.baseline or H.tooltipText(tooltip):find("When you need hit", 1, true),
-                "Known authored advice missed the first identified draw")
         end, true)
+        assert(native:Postcalls() == postcalls, "The stationary tooltip required a native rebuild")
+        assert(H.tooltipText(tooltip):find("When you need hit", 1, true), "Matching item events left the stationary bracers tooltip unannotated")
+        if os.getenv("BBL_GUID_ONLY_REPLAY") == "1" then return end
         if not evidence.baseline then
             local text = H.tooltipText(tooltip)
             assert(text:find("Great", 1, true) and text:find("When you need hit", 1, true)
@@ -218,35 +294,68 @@ return function(evidence)
             end
         end
         phase("recycled-pending-row", function()
-            local probe
-            for _, candidate in ipairs(scene.cache) do
-                if candidate.itemID ~= item.itemID and rating:IsPotentialGear(candidate.itemID, candidate.itemLink) then
-                    probe = candidate
-                    break
-                end
-            end
-            assert(probe)
+            local probe = anotherGear()
             native.partial = item
             bag()
             local pending = tooltip.__bigBisListState
-            local recycled = {itemID = probe.itemID, itemLink = probe.itemLink}
-            stored[item.key] = recycled
+            local original, originalOwner = item, owner
+            item = scene:ReplaceSlot(original, probe)
             native.partial = nil
             H.fireEvent("ITEM_DATA_LOAD_RESULT", item.itemID, true)
+            H.fireEvent("ITEM_DATA_LOAD_RESULT", original.itemID, true)
             assert(tooltip.__bigBisListState == pending and (not pending or pending.identityPending),
                 "The old item event changed a recycled native location")
+            if hosted then refreshBag(); owner = assert(managedOwner(item)) end
             bag()
-            H.fireEvent("GET_ITEM_INFO_RECEIVED", item.itemID, true)
-            assert(evidence.baseline or tooltip.__bigBisListState.itemId == probe.itemID,
+            assert(owner == originalOwner, "The live slot replacement did not exercise the same button")
+            local current = H.tooltipText(tooltip)
+            H.fireEvent("GET_ITEM_INFO_RECEIVED", original.itemID, true)
+            assert(evidence.baseline or (tooltip.__bigBisListState.itemId == probe.itemID and H.tooltipText(tooltip) == current),
                 "The old item event replaced the new hover")
-            stored[item.key] = item
+            buttons:Leave()
+            evidence.tick(rate)
+            item = scene:ReplaceSlot(item, original)
+            if hosted then refreshBag(); owner = assert(managedOwner(item)) end
         end, false)
-        tooltip:Hide()
+        buttons:Leave()
     end
     local first = phase("storage-first-hover", bag, true, evidence.cache == "cached")
     assert(first, "No useful gear advice")
     if evidence.cache == "cached" and not evidence.baseline then assert(first == 0, "Prepared advice missed first draw") end
+    if cachedHost and os.getenv("BBL_REPLAY_NO_BADGE_CORNER") == "1" then
+        assert(not owner.cornerPlugins.big_bis_list, "The badge-free control registered a corner widget")
+        assert(not H.tooltipText(tooltip):find("Big BiS List In bags", 1, true), "A cached row without the corner widget claimed ownership")
+    end
     evidence.drain(rate)
+    phase("native-rebuild", function()
+        local postcalls = native:Postcalls()
+        tooltip:RebuildFromTooltipInfo()
+        assert(native:Postcalls() == postcalls + 1 and tooltip:GetOwner() == owner and visible(),
+            "Rebuilding the tooltip lost the prepared section")
+    end, false, true)
+    if cachedHost and evidence.cache == "cold" then
+        local original = item
+        phase("cached-row-reuse", function()
+            local previous = H.tooltipText(tooltip)
+            owner:SetItemDetails(item)
+            assert(H.tooltipText(tooltip) == previous, "The same cached item lost its prepared section")
+            item = scene:ReplaceSlot(original, anotherGear())
+            refreshBag()
+            assert(owner.replayEntry and owner.replayEntry.itemID ~= original.itemID,
+                "The cached pool did not rebind the same frame")
+            assert(#H.tooltipSectionLines(tooltip) == 0, "A reused cached button kept the old addon section")
+            bag()
+            H.fireEvent("ITEM_DATA_LOAD_RESULT", original.itemID, true)
+            H.fireEvent("GET_ITEM_INFO_RECEIVED", original.itemID, true)
+            assert(tooltip.__bigBisListState and tooltip.__bigBisListState.itemId == item.itemID)
+            buttons:Leave()
+        end, false)
+        evidence.tick(rate)
+        item = scene:ReplaceSlot(item, original)
+        refreshBag()
+        bag()
+        evidence.drain(rate)
+    end
     if evidence.cache == "invalidated" then
         local revision = addon.ForeverScoring.revision
         phase("equipment-invalidates-held-hover", evidence.invalidate, true, false, function(state)
@@ -303,23 +412,53 @@ return function(evidence)
         for _ = 1, 2 * rate do evidence.tick(rate) end
         assert(not tooltip.__bigBisListState and not tooltip.__bigBisSectionRefresh)
     end, false, true)
-    if native and os.getenv("BBL_CLASSIFY_BAGS") == "1" then
+    local function classifyBags(mode)
+        local expectationFile = os.getenv("BBL_BAG_EXPECTATIONS")
+        local expected = mode ~= "observe" and dofile(assert(expectationFile, "Supply the reviewed private bag expectations"))
+        if expected then expected = assert(expected[cachedHost and "cached" or "live"]) end
         local original, eligible = item, 0
         for _, candidate in ipairs(scene.cache) do
             if rating:IsPotentialGear(candidate.itemID, candidate.itemLink) then
                 item, eligible = candidate, eligible + 1
-                if evidence.host == "baganator" then owner = assert(managedOwner(item), item.key) end
+                if hosted then owner = assert(managedOwner(item), item.key) end
                 bag()
                 evidence.drain(rate)
                 local state = tooltip.__bigBisListState
-                print("bag-classification", item.key, item.itemID,
-                    not state and "unbound" or state.identityPending and "identity pending"
-                    or state.waiting and "comparison pending" or state.adviceStage or "cached advice",
-                    not not visible())
-                tooltip:Hide()
+                local lines = H.tooltipSectionLines(tooltip)
+                local status = not state and "unbound" or state.identityPending and "identity pending"
+                    or state.waiting and "comparison pending" or state.adviceStage or "cached advice"
+                local rendered = table.concat(lines, "\031")
+                local groups = 0
+                local section = tooltip.__bigBisSection
+                if section and section:IsVisible() then
+                    for _, group in ipairs(section.groups) do if group:IsVisible() then groups = groups + 1 end end
+                    assert(state and section.identity == state.sectionKey, item.key .. " kept another tooltip's section")
+                end
+                if state then
+                    assert(state.itemId == item.itemID and rating:SameExactItemLink(item.itemID, state.link, item.itemLink),
+                        item.key .. " kept another tooltip's binding")
+                end
+                if expected then
+                    local case = assert(expected[item.key], item.key .. " lacks a reviewed expectation")
+                    assert(case.id == item.itemID and case.groups == groups and state and not state.identityPending and state.settled,
+                        ("%s %d %s groups=%d\n%s"):format(item.key, item.itemID, status, groups, rendered))
+                    for _, term in ipairs(case.lines) do assert(rendered:find(term, 1, true), item.key .. " lost " .. term) end
+                    if cachedHost then
+                        assert(not (state.offer and state.offer.owned) and not rendered:find("Big BiS List In bags", 1, true),
+                            item.key .. " treated a cached hyperlink as the player's held copy")
+                    end
+                end
+                local candidate = rating:GetTooltipItem(item.itemID, item.itemLink)
+                print("bag-classification", item.key, item.itemID, status, groups,
+                    candidate and candidate.status or "-", (rendered:gsub("[\t\r\n]", " ")))
+                buttons:Leave()
+                assert(not tooltip:IsShown() and #H.tooltipSectionLines(tooltip) == 0, "Mouse-out kept the old section")
             end
         end
         item = original
         print("inventory-count", #scene.cache, eligible)
+        assert(eligible == 28 and #scene.cache == 60, "The captured bag inventory changed")
     end
+    local classification = os.getenv("BBL_CLASSIFY_BAGS")
+    if classification == "observe" or classification == "1" then classifyBags(classification) end
 end

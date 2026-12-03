@@ -393,13 +393,25 @@ function methods:SetItemByID(id) self:SetHyperlink("item:" .. tostring(id)) end
 function methods:SetSpellByID(id) self:SetHyperlink("spell:" .. tostring(id)) end
 function methods:GetItem() return "Fixture", self.hyperlink end
 function methods:NumLines() return #(self.lines or {}) end
+function H.tooltipSectionLines(tooltip)
+    local lines = {}
+    local section = tooltip.__bigBisSection
+    if section and section:IsVisible() then
+        for _, row in ipairs(section.rows) do
+            if row:IsShown() then lines[#lines + 1] = (row.__bigBisIndent == 24 and "    " or row.__bigBisIndent == 12 and "  " or "") .. plain(row:GetText()) end
+        end
+    elseif tooltip.__bigBisTextSection and tooltip:IsShown() then
+        local text = tooltip.__bigBisTextSection.slot and tooltip.__bigBisTextSection.slot:GetText()
+        for line in plain(text):gmatch("[^\n]+") do lines[#lines + 1] = line end
+    end
+    return lines
+end
 function H.tooltipLines(tooltip)
     local lines = {}
     local section = tooltip.__bigBisSection
     local function addSection()
-        if not section or not section:IsShown() then return end
-        for _, row in ipairs(section.rows) do
-            if row:IsShown() then lines[#lines + 1] = (row.__bigBisIndent == 24 and "    " or row.__bigBisIndent == 12 and "  " or "") .. plain(row:GetText()) end
+        if section and section:IsShown() then
+            for _, line in ipairs(H.tooltipSectionLines(tooltip)) do lines[#lines + 1] = line end
         end
     end
     local embedded

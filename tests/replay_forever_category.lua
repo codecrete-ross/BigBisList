@@ -1,6 +1,7 @@
 -- Exercise the installed category assignment and widget arbitration. The WoW
 -- frame/XML primitives are supplied by the harness; the host Lua is original.
 return function(H, highlights, ui, root, variant)
+    local exactButtons = type(variant) == "table" and variant.exactButtons
     GetTimePreciseSec = function() return H.now end
     local function file(path) return assert(io.open(root .. "/" .. path, "r")) end
     local function source(path, name, private)
@@ -28,6 +29,12 @@ return function(H, highlights, ui, root, variant)
         self.listeners[event] = self.listeners[event] or {}
         table.insert(self.listeners[event], {callback, owner})
     end
+    function registry:UnregisterCallback(event, owner)
+        local listeners = self.listeners[event] or {}
+        for index = #listeners, 1, -1 do
+            if listeners[index][2] == owner then table.remove(listeners, index) end
+        end
+    end
     function registry:TriggerEvent(event, ...)
         for _, pair in ipairs(self.listeners[event] or {}) do pair[1](pair[2], ...) end
     end
@@ -43,6 +50,29 @@ return function(H, highlights, ui, root, variant)
         Gamepad = {ResetAssociations = noop, LinkButtons = noop}, ReportEntry = noop, CheckTimeout = function() return false end}
     Baganator = {API = {Constants={}}, Constants = host.Constants, CallbackRegistry = registry}
     C_AddOns = {DoesAddOnExist = function() return false end}
+    local buttons
+    if exactButtons then
+        buttons = dofile("tests/forever_bag_buttons.lua")(root)
+        host.Locales, host.NewItems = options(), {IsNewItem = function() return false end, ClearNewItem = noop}
+        local build, wrongFamily = GetBuildInfo, os.getenv("BBL_REPLAY_WRONG_FAMILY")
+        if wrongFamily == "live" then
+            GetBuildInfo = function() return "Classic", nil, nil, 11509 end
+        end
+        -- The locale/search constants are outside the storage fixture. The
+        -- host evaluates its build predicates in the original module.
+        source("Baganator/Core/Constants.lua", "Baganator", host)
+        GetBuildInfo = build
+        source("Baganator/ItemViewCommon/Pools.lua", "Baganator", host)
+        if wrongFamily == "cached" then
+            local selectCached = host.ItemViewCommon.GetCachedItemButtonPool
+            function host.ItemViewCommon.GetCachedItemButtonPool(parent)
+                host.Constants.IsForever = false
+                local pool = selectCached(parent)
+                host.Constants.IsForever = true
+                return pool
+            end
+        end
+    end
     Syndicator = {API = {GetCurrentCharacter = function() return "fixture" end}, Search = {},
         Constants = {MaxBagSize = 0}, CallbackRegistry = registry}
     source("Syndicator/Search/BaseInfo.lua", "Syndicator", Syndicator)
@@ -63,11 +93,14 @@ return function(H, highlights, ui, root, variant)
     C_Container = {GetContainerNumSlots = function(bag) return bag == 0 and #contents or 0 end,
         GetContainerItemID = function(bag, slot) return bag == 0 and contents[slot] and contents[slot].id or nil end,
         GetContainerItemLink = function(bag, slot) return bag == 0 and contents[slot] and contents[slot].link or nil end,
-        GetContainerItemInfo = function(bag, slot) return {hyperlink = C_Container.GetContainerItemLink(bag, slot)} end}
+        GetContainerItemInfo = function(bag, slot) return {hyperlink = C_Container.GetContainerItemLink(bag, slot)} end,
+        GetContainerItemQuestInfo = function() return {} end}
     C_Item.DoesItemExist = function(loc) return C_Container.GetContainerItemID(loc.bagID, loc.slotIndex) ~= nil end
     C_Item.GetItemGUID, C_Item.GetItemSpell, C_Item.IsLocked = noop, noop, noop
     SetItemButtonDesaturated, ClearItemButtonOverlay, SetItemButtonCount = noop, noop, noop
-    host.ItemViewCommon.Utilities.GetCategoryDataKey = function(data) return data.key end
+    if not exactButtons then
+        host.ItemViewCommon.Utilities.GetCategoryDataKey = function(data) return data.key end
+    end
     host.ItemButtonUtil.GetPaddingAndSize = function() return 0, 37 end
     local panel = CreateFrame("Frame", "Baganator_CategoryViewBackpackViewFrameTest", UIParent)
     panel:SetSize(360,280); panel:SetPoint("CENTER")
@@ -80,10 +113,11 @@ return function(H, highlights, ui, root, variant)
     ButtonFrameTemplate_HidePortrait, ButtonFrameTemplate_HideButtonBar = noop, noop
     host.Utilities.InitFrameWithMixin = function() return {AddButton = noop} end
     host.Utilities.AddBagSortManager, host.Utilities.AddBagTransferManager, host.Utilities.AddScrollBar = noop, noop, noop
-    host.ItemViewCommon.GetLiveItemButtonPool = function() return pool(noop) end
+    if not exactButtons then host.ItemViewCommon.GetLiveItemButtonPool = function() return pool(noop) end end
     host.ItemViewCommon.GetTabButtonPool, host.ItemViewCommon.GetAnchorSetter = noop, noop
     panel.SetLiveCharacter = BaganatorItemViewCommonBackpackViewMixin.SetLiveCharacter
     BaganatorItemViewCommonBackpackViewMixin.OnLoad(panel)
+    if exactButtons then panel.refreshState = {} end -- The capture supplies the composed category.
     local originalCreate = CreateFrame
     local layouts = file("Baganator/ItemViewCommon/Layouts.xml")
     local xml = layouts:read("*a"); layouts:close()
@@ -120,7 +154,7 @@ return function(H, highlights, ui, root, variant)
         b.SetItemDetails = BaganatorRetailLiveContainerItemButtonMixin.SetItemDetails
         return b
     end)
-    panel.liveItemButtonPool = buttonPool
+    if not exactButtons then panel.liveItemButtonPool = buttonPool end
     CreateFrame = function(kind, name, parent, template)
         local frame = originalCreate(kind, name, parent, template)
         if template == "BaganatorLiveCategoryLayoutTemplate" or template == "BaganatorCachedCategoryLayoutTemplate" then
@@ -128,8 +162,20 @@ return function(H, highlights, ui, root, variant)
             local array = assert(definition:match('parentArray="([^"]+)"'))
             table.insert(parent[array],frame)
             Mixin(frame, _G[assert(definition:match('mixin="([^"]+)"'))])
-            frame.refreshState,frame.buttons,frame.buttonsByKey,frame.indexFrames = {},{},{},{}
-            frame.indexFramesPool = pool(function() return id(originalCreate("Frame",nil,frame)) end)
+            if exactButtons then
+                frame:OnLoad()
+                frame.indexFramesPool = pool(function() return id(originalCreate("Frame", nil, frame)) end)
+                if template == "BaganatorCachedCategoryLayoutTemplate" then
+                    local showGroup = frame.ShowGroup
+                    function frame:ShowGroup(cacheList, ...)
+                        showGroup(self, cacheList, ...)
+                        for index, button in ipairs(self.buttons) do button.replayEntry = cacheList[index] end
+                    end
+                end
+            else
+                frame.refreshState,frame.buttons,frame.buttonsByKey,frame.indexFrames = {},{},{},{}
+                frame.indexFramesPool = pool(function() return id(originalCreate("Frame",nil,frame)) end)
+            end
             frame:SetSize(37,37)
         end
         return frame
@@ -147,7 +193,7 @@ return function(H, highlights, ui, root, variant)
     host.Skins.allFrames = {{regionType = "ButtonFrame", region = panel}}
     host.Skins.skinListeners = {}
     local scene = {panel=panel, manager=manager, cache=cache, contents=contents, registry=registry, host=host,
-        bagIDs=bagIDs, settings=settings, draws=function() return draws end}
+        bagIDs=bagIDs, settings=settings, draws=function() return draws end, buttons=buttons}
     if variant and variant.before then variant.before(scene) end
     highlights:Initialize()
     host.ItemButtonUtil.UpdateSettings()

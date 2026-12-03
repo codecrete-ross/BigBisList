@@ -10,7 +10,7 @@ local fps = tonumber(arg[5])
 local duration = tonumber(arg[6]) or 600
 local hoverHost = os.getenv("BBL_HOVER_HOST")
 local hoverCache = os.getenv("BBL_HOVER_CACHE") or "cold"
-local native = hoverHost and os.getenv("BBL_NATIVE_REPLAY") == "1"
+local native = (hoverHost or os.getenv("BBL_NATIVE_REPLAY") == "1")
     and dofile(suite .. "/forever_native_tooltip.lua")(H)
 local clock = os.clock
 debugprofilestop = function() return clock() * 1000 end
@@ -51,7 +51,7 @@ if private then
     player = assert(player, "No saved inventory matches the replay character")
     local function item(row)
         if row and row.itemID and row.itemLink then
-            return {id = row.itemID, link = row.itemLink, count = row.itemCount or 1, quality = row.quality}
+            return {id = row.itemID, link = row.itemLink, count = row.itemCount or 1, quality = row.quality, isBound = row.isBound}
         end
     end
     -- Syndicator stores equipment at the client inventory slot plus one.
@@ -260,12 +260,20 @@ local function idle(label, seconds, rate)
 end
 
 dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
+    exactButtons = native ~= nil and native ~= false,
     before = function(scene)
         scene.panel:Hide()
         scene.host.Utilities.LoadItemData = loadItem
         for _, key in ipairs({"icon_top_left_corner_array", "icon_top_right_corner_array",
             "icon_bottom_left_corner_array", "icon_bottom_right_corner_array", "icon_text_font_size"}) do
             if hostConfig and hostConfig[key] ~= nil then scene.settings[key] = hostConfig[key] end
+            if os.getenv("BBL_REPLAY_NO_BADGE_CORNER") == "1" and type(scene.settings[key]) == "table" then
+                local enabled = {}
+                for _, plugin in ipairs(scene.settings[key]) do
+                    if plugin ~= "big_bis_list" then enabled[#enabled + 1] = plugin end
+                end
+                scene.settings[key] = enabled
+            end
         end
         if hostConfig and hostConfig.category_item_grouping ~= nil then
             scene.settings.CATEGORY_ITEM_GROUPING = hostConfig.category_item_grouping
@@ -276,18 +284,27 @@ dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
         end
         for i = #scene.cache, 1, -1 do scene.cache[i] = nil end
         scene.sync = function()
+            scene.slots = {}
             for i = #scene.cache, 1, -1 do scene.cache[i] = nil end
             for bag = 0, 6 do
                 for slot = 1, bags[bag] and bags[bag].size or 0 do
                     local item = bags[bag][slot]
                     if item then
-                        scene.cache[#scene.cache + 1] = {key = bag .. ":" .. slot, bagID = bag, slotID = slot,
-                            itemID = item.id, itemLink = item.link, itemCount = item.count or 1}
+                        local entry = {key = bag .. ":" .. slot, keyLink = item.link, bagID = bag, slotID = slot,
+                            itemID = item.id, itemLink = item.link, itemCount = item.count or 1,
+                            quality = item.quality, isBound = item.isBound, iconTexture = 136243}
+                        scene.cache[#scene.cache + 1], scene.slots[entry.key] = entry, entry
                     end
                 end
             end
         end
         scene.sync()
+        function scene:ReplaceSlot(location, replacement)
+            bags[location.bagID][location.slotID] = {id = replacement.itemID, link = replacement.itemLink,
+                count = replacement.itemCount, quality = replacement.quality, isBound = replacement.isBound}
+            self.sync()
+            return self.slots[location.key]
+        end
         C_Container.GetContainerNumSlots = function(bag) return bags[bag] and bags[bag].size or 0 end
         C_Container.GetContainerItemID = function(bag, slot)
             totals.reads = totals.reads + 1
@@ -303,6 +320,10 @@ dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
             local item = bags[bag] and bags[bag][slot]
             return item and {itemID = item.id, hyperlink = not cold[item.id] and item.link or nil,
                 stackCount = item.count or 1, isLocked = false}
+        end
+        if native then
+            native:Configure(function(bag, slot) return scene.slots[bag .. ":" .. slot] end,
+                function(link) return C_Item.GetItemInfo(link) or link end)
         end
         count(Baganator.API, "RequestItemButtonsRefresh", "redraws")
     end,
@@ -371,7 +392,7 @@ dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
         assert(after.scans == before.scans)
         if not baseline then assert(after.probes == before.probes and after.scores == before.scores) end
         scene.panel:Show()
-        scene.registry:TriggerEvent("RefreshStateChange", {ItemWidgets=true})
+        scene.registry:TriggerEvent("RefreshStateChange", {[scene.host.Constants.RefreshReason.ItemWidgets] = true})
         drain()
         for _, rate in ipairs(rates) do idle("static-open-bag", duration, rate) end
         scene.panel:Hide()
@@ -387,7 +408,7 @@ dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
         H.fireEvent("BAG_UPDATE", 0)
         H.fireEvent("BAG_UPDATE_DELAYED")
         scene.panel:Show()
-        scene.registry:TriggerEvent("RefreshStateChange", {ItemWidgets=true})
+        scene.registry:TriggerEvent("RefreshStateChange", {[scene.host.Constants.RefreshReason.ItemWidgets] = true})
         scene.panel:Hide()
         -- Finish the actual ownership publication before beginning the idle sample.
         drain()
@@ -406,7 +427,7 @@ dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
         drain()
         assert(ui.currentOwned.equippedSlots.Head.item_id == id)
         scene.panel:Show()
-        scene.registry:TriggerEvent("RefreshStateChange", {ItemWidgets=true})
+        scene.registry:TriggerEvent("RefreshStateChange", {[scene.host.Constants.RefreshReason.ItemWidgets] = true})
         drain()
         scene.panel:Hide()
         drain()

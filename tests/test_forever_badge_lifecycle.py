@@ -66,9 +66,9 @@ assert(oneFrame("comparison", 0.625) == highlights.visibleBudgetMs - 0.625)
 assert(oneFrame("ownership", 0.625) == highlights.visibleBudgetMs - 0.625)
 assert(oneFrame(nil, 0) == 0.5)
 visible = false
-assert(oneFrame("ownership", 0) == 0.5)
+assert(oneFrame("ownership", 0) == 0.375)
 visible, combat = true, true
-assert(oneFrame("quest", 0) == 0.5)
+assert(oneFrame("quest", 0) == 0.375, "Combat left no headroom for dispatcher overhead")
 ''')
 
     def test_oldest_visible_job_advances_while_higher_priorities_keep_arriving(self):
@@ -174,6 +174,36 @@ assert(#H.errors == 0, table.concat(H.errors, "\n"))
         if not (root / "Baganator/CategoryViews/BagLayout.lua").is_file():
             self.skipTest("Set BBL_HOST_ADDONS to the Baganator 870 / Syndicator 293 AddOns directory")
         self.run_lua("dofile('tests/replay_forever_category.lua')(H, highlights, ui, [=[" + root.as_posix() + "]=])")
+
+        def hover(host, wrong_family="", without_corner=False):
+            window = "open" if host == "baganator-cached" else "closed"
+            return subprocess.run(
+                [self.lua, "tests/replay_forever_idle.lua", "check", "-", "-", "-", "60", "0"],
+                env={**os.environ, "BBL_HOST_ADDONS": str(root), "BBL_HOVER_HOST": host,
+                     "BBL_HOVER_CACHE": "cold", "BBL_HOVER_WINDOW": window, "BBL_GUID_ONLY_REPLAY": "1",
+                     "BBL_CLASSIFY_BAGS": "", "BBL_REPLAY_WRONG_FAMILY": wrong_family,
+                     "BBL_REPLAY_NO_BADGE_CORNER": "1" if without_corner else "0"},
+                cwd=acquisition.ADDON_DIR, capture_output=True, encoding="utf-8", timeout=120,
+            )
+
+        for host, template, getter in (
+            ("native", "ContainerFrameItemButtonTemplate", "GetBagItem"),
+            ("baganator", "BaganatorRetailLiveContainerItemButtonTemplate", "GetBagItem"),
+            ("baganator-cached", "BaganatorRetailCachedItemButtonTemplate", "GetHyperlink"),
+        ):
+            with self.subTest(host=host):
+                run = hover(host)
+                self.assertEqual(run.returncode, 0, run.stderr + run.stdout)
+                self.assertIn(f"bag-button-template\t{host}\t{template}\t{getter}", run.stdout)
+        with self.subTest(host="baganator-cached without the badge corner"):
+            run = hover("baganator-cached", without_corner=True)
+            self.assertEqual(run.returncode, 0, run.stderr + run.stdout)
+        for family, template in (("live", "LiveContainerItemButton"), ("cached", "CachedItemButton")):
+            with self.subTest(family=family):
+                run = hover("baganator" if family == "live" else "baganator-cached", family)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertIn(f"Wrong bag button family selected by the Forever pool: BaganatorClassic{template}Template",
+                              run.stderr)
 
     def test_away_bank_cached_category_and_owner_reconciliation(self):
         root = Path(os.environ.get("BBL_HOST_ADDONS", "G:/Battle.net Games/World of Warcraft/_forever_/Interface/AddOns"))

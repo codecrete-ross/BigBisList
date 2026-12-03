@@ -17,6 +17,7 @@ return function(H)
     end}
 
     local handler, tooltipUtil, dataAPI, guidLinks = {}, {}, {}, {}
+    C_TooltipInfo, TooltipUtil = dataAPI, tooltipUtil
     local env = setmetatable({
         TooltipDataHandlerMixin = handler, TooltipUtil = tooltipUtil, C_TooltipInfo = dataAPI,
         SafeUnpack = unpack, securecallfunction = function(fn, ...) return fn(...) end,
@@ -31,6 +32,8 @@ return function(H)
         .. "\n" .. extract("TooltipDataHandler.lua", "(function TooltipDataHandlerMixin:InternalProcessInfo%b().-\nend)\n")
         .. "\n" .. extract("TooltipDataHandler.lua", "(function AddTooltipDataAccessor%b().-\nend)\n")
         .. "\n" .. extract("TooltipDataHandler.lua", "(function TooltipDataHandlerMixin:ProcessLines%b().-\nend)\n")
+        .. "\n" .. extract("TooltipDataHandler.lua", "(function TooltipDataHandlerMixin:RebuildFromTooltipInfo%b().-\nend)\n")
+        .. "\n" .. extract("TooltipUtil.lua", "(function TooltipUtil.ShouldDoItemComparison%b().-\nend)\n")
         .. "\n" .. extract("TooltipUtil.lua", "(function TooltipUtil.GetDisplayedItem%b().-\nend)\n")
     setfenv(assert(loadstring(code, "Forever 71139 tooltip handler")), env)()
     env.AddTooltipDataAccessor(handler, "SetBagItem", "GetBagItem")
@@ -96,6 +99,7 @@ return function(H)
         function tooltip:ProcessLineData(data) self:AddLine(data.leftText) end
         function tooltip:GetHyperlink() return nil end
         tooltip.GetItem, tooltip.ProcessLines = tooltipUtil.GetDisplayedItem, handler.ProcessLines
+        tooltip.RebuildFromTooltipInfo = handler.RebuildFromTooltipInfo
         tooltip.ProcessInfo, tooltip.InternalProcessInfo = handler.ProcessInfo, handler.InternalProcessInfo
         tooltip.SetBagItem, tooltip.SetHyperlink = handler.SetBagItem, handler.SetHyperlink
     end

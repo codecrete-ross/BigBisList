@@ -25,6 +25,7 @@ local watchedScrollBoxes = setmetatable({}, { __mode = "k" })
 local rollCards = setmetatable({}, { __mode = "k" })
 local storagePanels = setmetatable({}, { __mode = "k" })
 local baganatorItems = setmetatable({}, { __mode = "k" })
+local watchedCachedTooltips = setmetatable({}, { __mode = "k" })
 local nativeItems = setmetatable({}, { __mode = "k" })
 local visibleSources, pendingButtons = {}, {}
 local storageCache = {}
@@ -3220,14 +3221,38 @@ function highlights:InvalidateStorage(itemId, statsChanged, observed)
     else self:OwnershipChanged() end
 end
 
+local function isBaganatorCachedRow(row)
+    if not row then return false end
+    if watchedCachedTooltips[row] then return true end
+    local setter = row.SetItemDetails
+    local retail, classic = BaganatorRetailCachedItemButtonMixin, BaganatorClassicCachedItemButtonMixin
+    return type(setter) == "function" and (retail and setter == retail.SetItemDetails
+        or classic and setter == classic.SetItemDetails)
+end
+
+function highlights:WatchCachedTooltipRow(row)
+    if watchedCachedTooltips[row] or not isBaganatorCachedRow(row) then return end
+    local attached = pcall(hooksecurefunc, row, "SetItemDetails", function()
+        local hover = GameTooltip and GameTooltip.__bigBisListState
+        if hover and hover.owner == row then
+            runTimed("cached tooltip rebind", addon.CachedTooltipRebound, addon, row)
+        end
+    end)
+    if attached then watchedCachedTooltips[row] = true end
+end
+
 function highlights:IsStorageTooltipCurrent(owner, itemId, link, getter, args)
     local bag, slot, guid
     local state = owner and baganatorItems[owner]
-    if state and state.cached then
+    if (state and state.cached) or getter == "GetHyperlink" and isBaganatorCachedRow(owner) then
         local details = shown(owner) and read(owner.BGR, "table")
         if not details or not rating:SameExactItemLink(itemId, link, read(details.itemLink, "string")) then return false end
         local copies = addon.BaganatorBank:Locate(owner, details)
-        if not copies or not copies[1] then return false end
+        if not copies or not copies[1] then
+            local hyperlink = getter == "GetHyperlink" and read(args, "table") and read(args[1], "string")
+            if rating:SameExactItemLink(itemId, link, hyperlink) then return true, nil, nil, true end
+            return false
+        end
         local entry = offers[owner]
         if entry and entry.remoteBank and entry.itemId == itemId then
             for _, copy in ipairs(copies) do
@@ -3375,9 +3400,7 @@ local function hookBaganator()
         for _, name in ipairs({"BaganatorClassicLiveContainerItemButtonMixin", "BaganatorRetailLiveContainerItemButtonMixin"}) do
             if _G[name] and row.SetItemDetails == _G[name].SetItemDetails then state.live = true end
         end
-        for _, name in ipairs({"BaganatorClassicCachedItemButtonMixin", "BaganatorRetailCachedItemButtonMixin"}) do
-            if _G[name] and row.SetItemDetails == _G[name].SetItemDetails then state.cached = true end
-        end
+        state.cached = isBaganatorCachedRow(row)
         for _, name in ipairs({"BaganatorClassicLiveGuildItemButtonMixin", "BaganatorRetailLiveGuildItemButtonMixin"}) do
             if _G[name] and row.SetItemDetails == _G[name].SetItemDetails then state.ineligible = true end
         end

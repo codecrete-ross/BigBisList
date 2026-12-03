@@ -327,7 +327,9 @@ function rating:DispatchWork()
     local frame = GetTime and GetTime()
     if self.dispatchedFrame == frame then return end
     self.dispatchedFrame = frame
-    local frameBudget, spent = self:GetFrameBudget(), self:GetFrameSpent()
+    -- Checkpoints cannot interrupt a Lua call. Leave time for the queue walk,
+    -- coroutine bookkeeping, and publication after the final checkpoint.
+    local frameBudget, spent = self:GetFrameBudget() - .08, self:GetFrameSpent()
     local highlights = addon.AcquisitionHighlights
     local badgeBudget = highlights and highlights.visibleBudgetMs > 0.5 and highlights:HasVisibleBindings()
         and not (InCombatLockdown and InCombatLockdown()) and highlights.visibleBudgetMs
