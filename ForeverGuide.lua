@@ -1063,7 +1063,7 @@ local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice
         return "s" .. id .. ";"
     end
     local encode
-    local inventory = rating.snapshot == owned and rating.inventory
+    local inventory = comparison and comparison.inventory or rating.snapshot == owned and rating.inventory
     local exactCopies = comparison and inventory and comparisonCopies(inventory, checkpoint)
     local instances = inventory and inventory.savedCopyReferences
     if inventory and not instances then
@@ -1288,6 +1288,12 @@ function rating:HydrateSavedRow(row, checkpoint)
     return row
 end
 
+function rating:RestoreSavedAction(row, restore)
+    local meta = getmetatable(row)
+    if meta and meta.hydrate then meta.restore = restore
+    else restore(row) end
+end
+
 local function unpackFields(packed, strings, checkpoint)
     local fields, key, position = {}, nil, 2
     while position <= #packed do
@@ -1384,6 +1390,7 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
                         end
                     end
                 end
+                local meta = {}
                 local function hydrate(row, step)
                     setmetatable(row, nil)
                     fields = fields or unpackFields(node, record.strings)
@@ -1396,12 +1403,14 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
                         onDamagedRow(row)
                         return false
                     end
+                    if meta.restore then meta.restore(row) end
                     return true
                 end
-                setmetatable(out, {hydrate = hydrate, __index = function(row, key)
+                meta.hydrate, meta.__index = hydrate, function(row, key)
                     if endgame and endgameProjectionFields[key] then return nil end
                     if hydrate(row) then return rawget(row, key) end
-                end})
+                end
+                setmetatable(out, meta)
             elseif endgame and value == record.root and type(fields.actions) == "string" then
                 -- By Slot can publish from its validated rows without reading
                 -- every Available Now card and its tooltip data on login.
@@ -2186,6 +2195,33 @@ local function comparisonInputs(self, context, inventory, copies, groups, checkp
     return memo
 end
 
+function rating:FlushCompletedComparisons()
+    local writes = self.comparisonWrites
+    if not writes then return end
+    for key, write in pairs(writes) do
+        write.save()
+        writes[key] = nil
+    end
+end
+
+local function queueComparisonWrite(self, key, inventory, value, save)
+    local writes = self.comparisonWrites or {}
+    self.comparisonWrites = writes
+    writes[key] = {save = save, inventory = inventory, value = value}
+    if self.comparisonWriter then return end
+    local job = self:QueueWork(5, function(checkpoint)
+        while next(writes) do
+            local pendingKey, write = next(writes)
+            write.save(checkpoint)
+            if writes[pendingKey] == write then writes[pendingKey] = nil end
+        end
+    end, function() return self.comparisonWrites == writes end, nil, false, function()
+        self.comparisonWriter = nil
+    end)
+    job.adviceBackground, job.stepReserveMs = true, .08
+    self.comparisonWriter = self:TagWork(job, "saved comparison", "score complete", "exact gear")
+end
+
 -- Consumers advance the same comparison, even if the worker that first asked
 -- for it closes. A reference is published only after the answer is complete.
 function rating:CompareOnce(context, item, link, question, held, compare, groups, migrate)
@@ -2209,7 +2245,7 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
     local profile = self:SavedInputKey(context.class, context.spec, context.phase, context.level)
     local scope = stamp.scope
     if not scope or stamp.cache ~= cache then
-        scope = "result/1/" .. sharedValue(cache, "inputs", inputs, checkpoint)
+        scope = "result/3/" .. sharedValue(cache, "inputs", inputs, checkpoint)
         stamp.scope, stamp.cache, stamp.completed = scope, cache, {}
     end
     local exact = self:GetOwnedCopyKey(item.id, link) or item.key
@@ -2222,11 +2258,14 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
     if prior ~= nil then return prior or nil end
 
     cache.requests = cache.requests or setmetatable({}, {__mode = "v"})
-    local requestKey = scope .. "/" .. key
+    local recordKey = tostring(cache.root) .. "/" .. scope .. "/" .. key
+    local pending = self.comparisonWrites and self.comparisonWrites[recordKey]
+    if pending and pending.inventory == inventory then return pending.value or nil end
+    local requestKey = recordKey .. "/" .. tostring(inventory)
     local owner = self.sharedComparisonThread
     local request = cache.requests[requestKey]
     local function getResult()
-        local state = {cache = cache, context = context, scope = scope}
+        local state = {cache = cache, context = context, scope = scope, inventory = inventory}
         local saved, damage = self:ReadSavedOpportunity(context, item, key, nil, state)
         if saved then
             addon.UI:CountPerformance("comparisonRestored")
@@ -2252,14 +2291,18 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
             addon.UI:CountPerformance("comparisonMiss_" .. reason)
             result = compare()
         end
-        if (not result or resolvedComparison(result)) and savedCache() == cache and self.inventory == inventory then
-            local record = encodeRecord(result or {comparisonEmpty = true}, owned, key, nil,
-                self:GetWorkCheckpoint(), false, true, state)
-            if record and savedCache() == cache and self.inventory == inventory then
-                storeRecord(cache, "comparisons", key, record, scope)
-                previous[family] = {tonumber(scope:match("%d+$")), exact}
-                addon.UI:CountPerformance("comparisonSaved")
+        if not result or resolvedComparison(result) then
+            local function save(step)
+                if addon:GetCharacterDB().guideComparisons ~= cache.root then return end
+                local record = encodeRecord(result or {comparisonEmpty = true}, owned, key, nil, step, false, true, state)
+                if record and addon:GetCharacterDB().guideComparisons == cache.root then
+                    storeRecord(cache, "comparisons", key, record, scope)
+                    previous[family] = {tonumber(scope:match("%d+$")), exact}
+                    addon.UI:CountPerformance("comparisonSaved")
+                end
             end
+            if self.work and self.work.visibleBadge then queueComparisonWrite(self, recordKey, inventory, result, save)
+            else save(self:GetWorkCheckpoint()) end
         end
         return result or false
     end

@@ -342,7 +342,10 @@ function rating:DispatchWork(elapsed)
     local combat = InCombatLockdown and InCombatLockdown()
     local slow = elapsed and self.frameCadence and elapsed > math.max(.022, self.frameCadence * 1.6)
     self.slowFrame = slow and frame or nil
-    if elapsed and not slow then self.frameCadence = (self.frameCadence or elapsed) * .85 + elapsed * .15 end
+    if elapsed and elapsed > 0 then
+        local sample = math.min(.05, elapsed)
+        self.frameCadence = (self.frameCadence or sample) * .85 + sample * .15
+    end
     local spare = not combat and not slow and (not self.inputAt or not frame or frame - self.inputAt > .05)
     local badgeBudget = highlights and highlights.visibleBudgetMs > 0.5 and highlights:HasVisibleBindings()
         and not combat and highlights.visibleBudgetMs
@@ -384,7 +387,9 @@ function rating:DispatchWork(elapsed)
                     end
                 elseif ordinary and not hidden then
                     if not best or order < best then first, best = index, order end
-                elseif ordinary and spare and backgroundSpent < 0.5 then
+                elseif ordinary and spare and backgroundSpent < 0.5
+                    and (not job.stepReserveMs
+                        or math.min(frameBudget - spent, 0.5 - backgroundSpent) > job.stepReserveMs) then
                     if not hiddenOrder or order < hiddenOrder then hiddenFirst, hiddenOrder = index, order end
                     if lane == (self.backgroundTurn or "workspace") and (not preferredOrder or order < preferredOrder) then
                         preferred, preferredOrder = index, order
@@ -410,7 +415,8 @@ function rating:DispatchWork(elapsed)
         local hidden = not badgeFirst and background(job)
         if badgeFirst then self.lastBadgeSlice = frame end
         local visibleRestore = not hidden and job.restoringView and job.workspaceTarget
-            and job.workspaceTarget.key == "endgame/By Slot" and not ui.hasRenderedContent
+            and (job.workspaceTarget.tab == "By Slot" or job.workspaceTarget.tab == "Gear Guide")
+            and not ui.hasRenderedContent
         local budget = visibleRestore and self:GetRestoreFrameBudget() - .08 or frameBudget
         local pending = runWorkSlice(self, job, start, budget, badgeFirst and badge and badgeBudget,
             hidden and 0.5 - backgroundSpent or nil)
@@ -4272,6 +4278,9 @@ local function getEquipActions(context, group, state)
     return actions
 end
 
+local badgeFields = {"status", "delta", "blocker", "pending", "conditional", "blockReversal",
+    "purposeUncertainty", "attackUncertainty", "weightReversal", "equippedComparison"}
+
 local function singlePurposeSwap(context, group, candidate, quantity, held)
     if missingArmorFor(context, candidate.facts) then
         local status = candidate.status or (context.pending and context.pending[candidate.facts.id] and "loading")
@@ -4359,6 +4368,7 @@ local function singlePurposeSwap(context, group, candidate, quantity, held)
     end
     if context.activeBuild and addon.ForeverScoring:HasUnmodeledSwap(context.activeBuild, candidate.facts,
         result.definition.inventorySlotId, result.slot) then result.conditional = true end
+    local badge
     if state.unresolved then
         result.delta, result.status = nil, state.unresolved
         result.blocker, result.pending = state.blocker, state.pending
@@ -4366,16 +4376,7 @@ local function singlePurposeSwap(context, group, candidate, quantity, held)
         result.delta, result.status, result.comparisonTrace = nil, "unavailable", nil
     elseif not result.blocker and winner then
         result.status = "best_owned"
-        if chosen.hasPoints then
-            local alternative = ownedAlternative(context, group, state, held, previousGear)
-            result.ownedAlternative = alternative
-            if alternative then
-                result.conditional = result.conditional or alternative.conditional
-                result.blockReversal = result.blockReversal or alternative.blockReversal
-                result.purposeUncertainty = result.purposeUncertainty or alternative.purposeUncertainty
-                result.attackUncertainty = result.attackUncertainty or alternative.attackUncertainty
-            end
-        end
+        result.hasOwnedAlternative = chosen.hasPoints
         if held.state == "bag" or held.state == "bank" then
             local action = getEquipActions(context, group, state)[held]
             if rating:ReliableGain(action) then
@@ -4385,6 +4386,12 @@ local function singlePurposeSwap(context, group, candidate, quantity, held)
                 end
             elseif action then
                 result.equippedComparison = action
+                badge = {}
+                for _, field in ipairs(badgeFields) do badge[field] = result[field] end
+                badge.equippedComparison, badge.conditional = action, true
+                badge.blockReversal, badge.weightReversal = action.blockReversal, action.weightReversal
+                badge.purposeUncertainty, badge.attackUncertainty = action.purposeUncertainty, action.attackUncertainty
+                if action.blocker then blockSwap(badge, action) end
             end
         end
     elseif not result.blocker and not result.replacements[1] then
@@ -4400,16 +4407,14 @@ local function singlePurposeSwap(context, group, candidate, quantity, held)
             end
         end
     end
-    if held and (held.state == "bag" or held.state == "bank") and not result.equipSwap
-        and not result.equippedComparison then
-        result.equippedComparison = singleWornSwap(context, group, candidate.facts, held.item_link, nil, {useContextBuild = true})
-    end
     local protected = rating:DefenseReference(context, previousGear)
     local safe, _, requirement = rating:DefenseReference(context, gear)
     if protected and safe == false then
         result.conditional, result.equipNow, result.defenseWarning = true, false,
             "Drops below the " .. requirement.skill .. " Defense reference for raid bosses"
+        if badge then badge.conditional = true end
     end
+    result.badgeEvidence = badge
     return result
 end
 
@@ -4523,7 +4528,7 @@ local function legacyPurposeResult(context, saved)
     end
 end
 
-local function ownedPurposeSwap(context, group, candidate, quantity, held, readLegacy)
+local function ownedPurposeSwap(context, group, candidate, quantity, held, readLegacy, badgeOnly)
     local contexts = rating:GetPurposeContexts(context)
     local key = quantity and quantity ~= 1 and ("owned/" .. quantity) or "owned"
     local function evaluate(purposeContext)
@@ -4563,6 +4568,31 @@ local function ownedPurposeSwap(context, group, candidate, quantity, held, readL
         end)
         if not result then return end
         local swap = copy(result)
+        local badge = badgeOnly and result.badgeEvidence
+        if badge then
+            for _, field in ipairs(badgeFields) do swap[field] = badge[field] end
+            swap.ownedAlternative = nil
+        elseif not badgeOnly and held then
+            if result.hasOwnedAlternative and not swap.ownedAlternative then
+                local alternative = rating:CompareOnce(purposeContext, candidate.facts, held.item_link, "owned alternative", held, function()
+                    local state = ownedLoadout(purposeContext, group)
+                    local previous = state.baselineGear or groupGear(group, state, state.baseline)
+                    return ownedAlternative(purposeContext, group, state, held, previous)
+                end, groups)
+                if alternative then
+                    swap.ownedAlternative = alternative
+                    swap.conditional = swap.conditional or alternative.conditional
+                    swap.blockReversal = swap.blockReversal or alternative.blockReversal
+                    swap.purposeUncertainty = swap.purposeUncertainty or alternative.purposeUncertainty
+                    swap.attackUncertainty = swap.attackUncertainty or alternative.attackUncertainty
+                end
+            end
+            if (held.state == "bag" or held.state == "bank") and not swap.equipSwap and not swap.equippedComparison then
+                swap.equippedComparison = rating:CompareOnce(purposeContext, candidate.facts, held.item_link, "held against worn", nil,
+                    function() return singleWornSwap(purposeContext, group, candidate.facts, held.item_link, nil, {useContextBuild = true}) end, {})
+            end
+        end
+        swap.badgeEvidence, swap.hasOwnedAlternative = nil, nil
         swap.purpose = purposeContext.purpose
         return swap, result.baselineNames or {}
     end
@@ -4570,14 +4600,14 @@ local function ownedPurposeSwap(context, group, candidate, quantity, held, readL
     return evaluatePurposes(contexts, evaluate)
 end
 
-local function ownedSwap(context, group, candidate, quantity, held, legacy)
+local function ownedSwap(context, group, candidate, quantity, held, legacy, badgeOnly)
     local attempted, restored
     local function readLegacy()
         if not attempted then attempted, restored = true, legacy() end
         return restored
     end
     return rating:ComparePublishedBuilds(context, function(variant)
-        return ownedPurposeSwap(variant, group, candidate, quantity, held, legacy and readLegacy)
+        return ownedPurposeSwap(variant, group, candidate, quantity, held, legacy and readLegacy, badgeOnly)
     end)
 end
 
@@ -4713,7 +4743,7 @@ local function previewTooltipItem(context, candidate, quantity, held, scope)
     local result = { placement = placement, rankScope = rankScope, preview = true }
     if preview then
         if context.guaranteedRewards then preview = rating:WithGuaranteedRewards(preview, context.guaranteedRewards) end
-        local comparison = ownedSwap(preview, groupFor(item), candidate, quantity, held)
+        local comparison = ownedSwap(preview, groupFor(item), candidate, quantity, held, nil, scope.badgeOnly)
         result.forecast = comparison or { status = "blocked" }
         result.forecast.level, result.forecast.phase = preview.level, preview.phase
         explainBlockEffect(preview, result.forecast, item)
@@ -4759,7 +4789,7 @@ local function assessTooltipItem(context, candidate, useWorn, wornSlot, extraCop
         if shared and shared.status ~= "blocked" then result = copy(shared) end
     else
         local build, missing = rating:WithCharacterBuild(context, scope.live)
-        result = ownedSwap(build, group, candidate, quantity, held)
+        result = ownedSwap(build, group, candidate, quantity, held, nil, scope.badgeOnly)
         applyMissingBuild(result, missing)
     end
     local step = rating.work and rating.work.stepReserveMs and rating:GetWorkCheckpoint()
@@ -4850,7 +4880,7 @@ function rating:GetHeldComparison(context, instance, badgeOnly)
     if not context.heldComparisons or context.heldRevision ~= revision then
         context.heldComparisons, context.heldRevision = {}, revision
     end
-    local result = context.heldComparisons[instance]
+    local result = not badgeOnly and context.heldComparisons[instance]
     if not result then
         result = self:CompareTooltipItem(context, instance, false, nil, false,
             { live = true, lookahead = true, ownedCopy = instance, badgeOnly = badgeOnly })

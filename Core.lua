@@ -195,6 +195,7 @@ end
 frame:RegisterEvent("PLAYER_LEVEL_UP")
 local function onEvent(_, event, loadedAddon)
     if event == "PLAYER_LOGOUT" then
+        BigBiSList.ForeverGearRating:FlushCompletedComparisons()
         BigBiSList.UI:SavePerformanceDiagnostics()
         return
     end

@@ -571,6 +571,7 @@ for frame=1,fps*replaySeconds do
   local request = ui.currentWorkspaceTarget and ui.currentWorkspaceTarget.request
   local current = ui:GetPerformanceStats()
   if request and request.job and request.updateProgress.completed >= 2 and (current.comparisonSaved or 0) > 0 then
+   H.fireEvent('PLAYER_LOGOUT')
    local out=assert(io.open(savePath,'w'))
    local before=os.clock()
    out:write('return ',literal({character=char}),'\n')

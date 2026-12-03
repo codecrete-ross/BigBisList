@@ -1478,10 +1478,15 @@ local function inputsCurrent(inputs)
 end
 
 local function prepareInputs()
-    local owned = ui:GetOwnedSnapshot()
-    local inputs = rating:BuildBadgeInputs(owned, addon:GetTooltipPlayerContext())
     local step = rating:GetWorkCheckpoint()
-    if step then step() end
+    local owned, inputs
+    repeat
+        owned = ui:GetOwnedSnapshot()
+        inputs = rating:BuildBadgeInputs(owned, addon:GetTooltipPlayerContext())
+        if step then step() end
+        -- The inventory reader can learn a native item while this job is
+        -- suspended. Reconcile the current snapshot before rebinding rows.
+    until not inputs or inputsCurrent(inputs) or not step
     if inputs and owned == ui.currentOwned and inputsCurrent(inputs) then
         local _, cacheStatus = rating:PrepareBadgeCache(inputs)
         inputs.cachePending = cacheStatus
@@ -1531,9 +1536,9 @@ local function prepareInputs()
     return badgeInputs
 end
 
-local function decisionFor(entry)
-    local inputs = badgeInputs
-    if not inputsCurrent(inputs) or inputs.cachePending then return end
+local function decisionFor(entry, previousInputs)
+    local inputs = previousInputs or badgeInputs
+    if (not previousInputs and not inputsCurrent(inputs)) or inputs.cachePending then return end
     local group, exact, native, ordinal, guid, key, provisionalKey
     if entry.owned then
         local position = inputs.positions[entry.sourceId]
@@ -1972,10 +1977,28 @@ local function bindButton(row, state, details, immediate)
     pendingButtons[row], state.recoverySource, state.recoveryLink = nil, nil, nil
     state.waitingItem = nil
     local dirty = ui.ownershipDirty and ui.ownershipDirty.badgeGroups
-    if dirty and (not state.decision or dirty[state.decision.group]) then
+    local position = badgeInputs and badgeInputs.positions[source]
+    local group = state.decision and state.decision.group or position and position.group
+    if dirty and (not group or dirty[group]) then
         clearMark(row, true, immediate)
         if observer then observer:Stage(row, "pending", "ownershipPending") end
         return
+    end
+    local priorOffer = not changed and offers[row]
+    local reconciling = badgeInputs and highlights.reconcilingOwned == badgeInputs.owned
+    if badgeInputs and (reconciling or dirty and badgeInputs.owned == owned) and group
+        and priorOffer and priorOffer.owned and priorOffer.sourceId == source and marks[row] and not badgeInputs.stale
+        and badgeInputs.talents == addon.ForeverScoring.talentSignature and badgeInputs.defense == ui.defenseSignature
+        and samePlayerContext(badgeInputs.player, addon:GetTooltipPlayerContext()) then
+        -- The event identifies the changed equipment group. Preserve the
+        -- existing glyph until verified ownership can test its wider inputs.
+        local decision = state.decision or decisionFor(priorOffer, badgeInputs)
+        if decision then
+            decision.mark = portableMark(marks[row])
+            state.decision, priorOffer.decision = decision, decision
+        end
+        if reconciling then refreshDecisionBindings() end
+        return true
     end
     if not inputsCurrent(badgeInputs) then
         if refreshDecisionBindings then refreshDecisionBindings() end

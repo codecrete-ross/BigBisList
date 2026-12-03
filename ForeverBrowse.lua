@@ -1493,6 +1493,12 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                     end
                     for _, bucket in pairs(request.buckets) do rating:MergeSavedInputs(inputs, bucket.inputs, checkpoint) end
                     rating:MergeSavedInputs(inputs, actionInputs, checkpoint)
+                    for _, observed in pairs(rating.catalog and rating.catalog.observed or {}) do
+                        checkpoint()
+                        if observed.statLink and observed.nativeFacts then
+                            rating:TrackSavedNative({}, observed.statLink, observed.nativeFacts)
+                        end
+                    end
                     request.savedInputs = inputs
                     if key and not next(waiting) then
                         local revision = request.factsRevision
@@ -1570,7 +1576,17 @@ function UI:RenderPreparedEndgame(target, context, prepare)
     if state.availableNow and actionsAvailable and search == "" then
         local preparedActions = data.actions or {}
         local rows, visible = {}, {}
-        for index, action in ipairs(preparedActions) do rows[index] = action.data end
+        local function restoreAction(row)
+            if row.acquisition_display then return end
+            row.item = addon:GetItemData(row.item_id)
+            local route = addon:GetRowAcquisitionDisplay(row, target.filters, target.phase, row.future_phase ~= nil, true)
+            row.acquisition_display, row.matched_access_option = route, route.option
+        end
+        for index, action in ipairs(preparedActions) do
+            local row = action.data
+            if request.validatedRestore then rating:RestoreSavedAction(row, restoreAction) end
+            rows[index] = row
+        end
         for _, row in ipairs(projectRows(rows, filters, target.phase)) do
             visible[row.stat_identity or row.variant_id or tostring(row.item_id)] = row
         end
@@ -2114,7 +2130,8 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
                 end
                 rating:QueuePreparedPage(owned, identity,
                     {slots = savedSlots, completedCount = query.completedCount, lookupReason = query.lookupReason,
-                        comparisonDetail = detail, exact = query.exact, reach = query.reach}, inputs, target and preparedCurrent or valid)
+                        comparisonDetail = detail, exact = query.exact, reach = query.reach, activities = query.activities},
+                    inputs, target and preparedCurrent or valid)
             end
         end
         return true
@@ -2700,7 +2717,8 @@ function UI:PaintGuideSlice()
     end
     -- Leave room for the refresh bookkeeping and the background work sharing
     -- this interaction frame; a paint can finish on the next frame.
-    local firstRestored = not display and page.model.endgameRequest and page.model.endgameRequest.validatedRestore
+    local request = page.model.endgameRequest or page.model.targetQuery
+    local firstRestored = not display and request and request.validatedRestore
     local paintBudget = firstRestored and rating:GetRestoreFrameBudget() or rating:GetFrameBudget()
     while page.index <= #page.entries do
         if C_Timer and C_Timer.After and start and spent + debugprofilestop() - start >= paintBudget then break end
@@ -2806,10 +2824,13 @@ function UI:PublishGuidePage(page)
 end
 
 local function projectGuideBuckets(ui, query, filters, target, catalog, exact)
+    local state = ui:GetViewState(target.tab)
+    if query.done and not catalog and not exact and not filtered(filters) and not any(filters.slots)
+        and not filters.hideWorseThanOwned and (not filters.situation or filters.situation == "all")
+        and state.sort == "stat_rank" and state.sortDirection ~= "desc" then return query end
     local initial = query.previewSlots or (query.done and query.slots or query.completedSlots) or {}
     local projected, seen, lookup = {}, {}, {}
     for _, row in ipairs(exact or {}) do lookup[row.stat_identity] = row end
-    local state = ui:GetViewState(target.tab)
     for _, slot in ipairs(addon.slotOrder) do
         local bucket = initial[slot]
         if bucket then
@@ -2881,6 +2902,8 @@ local function projectGuideBuckets(ui, query, filters, target, catalog, exact)
 end
 
 local function projectActivities(source, context, filters, phase)
+    if not filtered(filters) and not any(filters.slots) and not filters.hideWorseThanOwned
+        and (not filters.situation or filters.situation == "all") then return source end
     local activities = {ordered = {}, byName = {}, context = context, targets = true,
         reference = source.reference, pending = source.pending}
     for _, prior in ipairs(source.ordered) do

@@ -7354,15 +7354,7 @@ function UI:BindListEntry(parent, entry, frame, layout, identityOnly, cachedOnly
     local rating = BigBiSList.ForeverGearRating
     if rating and rating.HydrateSavedRow and (entry.data or entry.item)
         and not rating:HydrateSavedRow(entry.data or entry.item) then return end
-    if entry.nextAction then
-        local row = entry.data
-        if BigBiSList.isForever and row and not row.item then
-            row.item = BigBiSList:GetItemData(row.item_id)
-            local filters = self.currentFilterPayload
-            local route = BigBiSList:GetRowAcquisitionDisplay(row, filters, self:GetEffectivePhaseKey(), row.future_phase ~= nil, true)
-            row.acquisition_display, row.matched_access_option = route, route.option
-        end
-        return self:CreateNextUpgradeCard(parent, -entry.top, entry.nextAction, frame, entry.rowHeight, identityOnly)
+    if entry.nextAction then return self:CreateNextUpgradeCard(parent, -entry.top, entry.nextAction, frame, entry.rowHeight, identityOnly)
     elseif entry.kind == "row" then return self:CreateDataRow(parent, -entry.top, entry.data, entry.mode, frame, entry.rowHeight, false, layout, identityOnly, cachedOnly)
     elseif entry.kind == "section" then return self:CreateVirtualSectionHeader(parent, -entry.top, entry.title, frame, entry)
     elseif entry.kind == "note" then return self:CreateVirtualNote(parent, -entry.top, entry.text, frame, entry.height, entry.tooltip)
