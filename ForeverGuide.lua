@@ -1224,7 +1224,8 @@ local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice
                 local value = row[field]
                 if field == "published_pick" and value then
                     value = {id = value.id, source = value.source, kind = value.kind, condition = value.condition,
-                        situations = value.situations, grade = value.grade, order = value.order, rank_group = value.rank_group}
+                        situations = value.situations, grade = value.grade, order = value.order, rank_group = value.rank_group,
+                        guide_rank = value.guide_rank, guide_rank_tone = value.guide_rank_tone}
                 end
                 projection[field] = value
             end
