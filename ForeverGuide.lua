@@ -832,6 +832,8 @@ local compatibleCacheGenerations = {
         "ef224fcd746a7702d3ab9a9f4bde9714ec74f6cac5bbebea22acdbdab8230b38",
     ["de3fb9356eb63ac1a0854ede5c94d43f3bc27a295a75bc65d33075ddb3aaf3fc"] =
         "ef224fcd746a7702d3ab9a9f4bde9714ec74f6cac5bbebea22acdbdab8230b38",
+    ["e55771666d008721fac2d931f22d3925772573c7cc1aa6703667165025f6b8d3"] =
+        "ef224fcd746a7702d3ab9a9f4bde9714ec74f6cac5bbebea22acdbdab8230b38",
 }
 
 local function generation()
@@ -969,7 +971,8 @@ local reference = "\001"
 local rowKeys = {"item_id", "item_link", "stat_identity", "variant_id", "slot", "slotKey"}
 local endgameRowKeys = {"item_id", "item_link", "stat_identity", "variant_id", "slot", "slotKey", "name", "published_pick",
     "slot_label", "slots", "for_label", "enhancement_slot", "kind_label", "leveling", "catalogOnly", "exactLookup",
-    "entity_type", "entity_id", "spell_id", "slot_key", "copyIdentity", "variant_label", "rank_label"}
+    "entity_type", "entity_id", "spell_id", "slot_key", "copyIdentity", "variant_label", "rank_label",
+    "class", "spec", "guide_bis", "slotRank", "slotRankTie", "purposeLabel", "ownership_label", "preparedLoss"}
 local endgameProjectionFields = {}
 for _, key in ipairs(endgameRowKeys) do endgameProjectionFields[key] = true end
 
@@ -1214,22 +1217,31 @@ local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice
     local viewport
     if viewportPage then
         viewport = {}
-        local function add(row)
+        local function add(row, phaseRow)
             if checkpoint then checkpoint() end
             local projection = {}
             for _, field in ipairs(endgameRowKeys) do
                 local value = row[field]
                 if field == "published_pick" and value then
                     value = {id = value.id, source = value.source, kind = value.kind, condition = value.condition,
-                        situations = value.situations}
+                        situations = value.situations, grade = value.grade, order = value.order, rank_group = value.rank_group}
                 end
                 projection[field] = value
+            end
+            local ui = addon.UI
+            if phaseRow and ui.GetRowAcquisitionDisplay and ui.GetSourceNextStep then
+                local source, location = ui:GetRowAcquisitionDisplay(row)
+                local nextStep, where = ui:GetSourceNextStep(row)
+                projection.quality = row.quality or row.item and row.item.quality
+                projection.stat_rank = row.stat_rank and {tier = row.stat_rank.tier, status = row.stat_rank.status}
+                projection.savedPhasePaint = {source = source, location = location, step = nextStep, where = where,
+                    sourceSummary = row.source_summary}
             end
             local id = tonumber(indexes[row]:sub(2))
             viewport[id] = projection
             bytes = bytes + 48 + fieldBytes(stableValue(projection))
         end
-        for _, row in ipairs(value.rows) do add(row) end
+        for _, row in ipairs(value.rows) do add(row, true) end
         for _, action in ipairs(value.actions or {}) do
             if action.data then add(action.data) end
         end
@@ -1300,6 +1312,15 @@ function rating:HydrateSavedRow(row, checkpoint)
     local meta = getmetatable(row)
     if meta and meta.hydrate and not meta.hydrate(row, checkpoint) then return end
     return row
+end
+
+function rating:GetSavedPhasePresentation(row)
+    local meta = getmetatable(row)
+    local projection = meta and meta.phasePresentation
+    local paint = projection and projection.savedPhasePaint
+    if type(paint) == "table" and type(paint.source) == "string" and type(paint.location) == "string" then
+        return projection
+    end
 end
 
 function rating:RestoreSavedAction(row, restore)
@@ -1394,7 +1415,9 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
             decoded[index] = out
             if onDamagedRow and tag == "row" then
                 if type(viewport) == "table" and type(viewport.item_id) == "number" and type(viewport.name) == "string" then
-                    for key, value in pairs(viewport) do out[key] = value end
+                    for key, value in pairs(viewport) do
+                        if key ~= "savedPhasePaint" and key ~= "quality" and key ~= "stat_rank" then out[key] = value end
+                    end
                 else
                     fields = fields or unpackFields(node, record.strings)
                     if not fields then bad = true; return end
@@ -1404,7 +1427,7 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
                         end
                     end
                 end
-                local meta = {}
+                local meta = {phasePresentation = type(viewport) == "table" and viewport.savedPhasePaint and viewport or nil}
                 local function hydrate(row, step)
                     setmetatable(row, nil)
                     fields = fields or unpackFields(node, record.strings)

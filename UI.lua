@@ -6453,8 +6453,10 @@ function UI:FillDataRow(row, preparedOnly)
     end
     local slot = (mode == "phase" and (self:GetViewState().groupBy or "slot") == "slot") and "" or self:GetRowSlotDisplay(data)
     if mode == "leveling" and data.guide_note then slot = slot .. " · " .. data.guide_note end
+    local savedPaint = data.savedPhasePaint
     if mode == "phase" and not layout.acquisition and self.GetSourceNextStep then
-        slot = self:GetSourceNextStep(data) or data.source_summary or slot
+        if savedPaint then slot = savedPaint.step or savedPaint.sourceSummary or slot
+        else slot = self:GetSourceNextStep(data) or data.source_summary or slot end
     end
     local guideRow = self:IsPublishedGuideRow(data, mode)
     if mode == "phase" and guideRow then
@@ -6469,7 +6471,9 @@ function UI:FillDataRow(row, preparedOnly)
     row.subText:SetTextColor(widgets:RecommendationColor(gearView, gearView and gearView.swap))
     widgets:SetCellText(row.subText, slot, 1, 12, nameWidth)
     row.subText:SetShown(slot ~= "")
-    local source, location = self:GetRowAcquisitionDisplay(data)
+    local source, location
+    if savedPaint then source, location = savedPaint.source, savedPaint.location
+    else source, location = self:GetRowAcquisitionDisplay(data) end
     local function bindCell(key, text, color, lineLimit)
         local column = layout[key]
         if not column then return end
@@ -6553,7 +6557,8 @@ function UI:FillDataRow(row, preparedOnly)
     bindCell("location", location, {0.65,0.67,0.72})
     local nextStep, where
     if layout.acquisition and BigBiSList.isForever and self.GetSourceNextStep then
-        nextStep, where = self:GetSourceNextStep(data)
+        if savedPaint then nextStep, where = savedPaint.step, savedPaint.where
+        else nextStep, where = self:GetSourceNextStep(data) end
     end
     if nextStep then
         if where and where ~= "" then nextStep = nextStep .. "\n" .. where end
@@ -7352,6 +7357,15 @@ end
 
 function UI:BindListEntry(parent, entry, frame, layout, identityOnly, cachedOnly)
     local rating = BigBiSList.ForeverGearRating
+    local data = entry.data
+    local presentation = cachedOnly and data and entry.kind == "row" and entry.mode == "phase" and not entry.nextAction
+        and rating and rating.GetSavedPhasePresentation and rating:GetSavedPhasePresentation(data)
+    if presentation then
+        local row, height = self:CreateDataRow(parent, -entry.top, presentation, entry.mode, frame,
+            entry.rowHeight, false, layout, identityOnly, true)
+        row.boundData, row.detailData, row.iconButton.detailData = data, data, data
+        return row, height
+    end
     if rating and rating.HydrateSavedRow and (entry.data or entry.item)
         and not rating:HydrateSavedRow(entry.data or entry.item) then return end
     if entry.nextAction then return self:CreateNextUpgradeCard(parent, -entry.top, entry.nextAction, frame, entry.rowHeight, identityOnly)

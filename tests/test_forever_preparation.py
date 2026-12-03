@@ -1224,6 +1224,8 @@ local value = {workspaceKey='endgame/By Slot', rows={{item_id=10, name=name, sha
 rating:SavePreparedPage(owned,key,value,inputs,function() return true end)
 local record = assert(addon:GetCharacterDB().guideComparisons.views[key])
 local restored = assert(rating:GetSavedPreparedPage(owned,key))
+local presentation = assert(rating:GetSavedPhasePresentation(restored.rows[1]))
+assert(presentation.name==name and presentation.savedPhasePaint.source and rawget(restored.rows[1], 'shared')==nil)
 local row = assert(rating:HydrateSavedRow(restored.rows[1]))
 assert(row.name==name and row.shared==restored.actions[1] and row.shared.self==row.shared)
 assert(row.shared.delta==shared.delta and row.shared.upper==math.huge and row.shared[false]==true)
