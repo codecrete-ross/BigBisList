@@ -12946,7 +12946,8 @@ function UI:StartFrameConstruction()
     self:ClearGearWorkFailure()
     self.framePreparing = true
     request.loading:SetText("Loading")
-    self.framePreparation = BigBiSList.ForeverGearRating:QueueWork(0, request.build,
+    local rating = BigBiSList.ForeverGearRating
+    self.framePreparation = rating:QueueWork(0, request.build,
         function() return self.frameConstruction == request end, function()
             self.framePreparing = nil
             request.loading:Hide()
@@ -12967,6 +12968,8 @@ function UI:StartFrameConstruction()
                 self:ReportGearWorkFailure(job.error)
             end
         end)
+    self.framePreparation.restoringView = rating:HasSavedViews()
+    self.framePreparation.viewportBuild = true
 end
 
 function UI:PrepareRememberedWorkspace()
@@ -13171,6 +13174,9 @@ local function openWindow(self)
     self.workspaceRequested = true
     local rating = BigBiSList.ForeverGearRating
     if rating then rating:ResumeWork() end
+    if rating and self.workspacePreparation and not self.hasRenderedContent and rating:HasSavedViews() then
+        self.workspacePreparation.priority = 0
+    end
     if self.frameConstruction and not self.framePreparing then self:StartFrameConstruction() end
     local guide = self.HasIndexedGear and self:HasIndexedGear() and self:GetViewKey() == "gearGuide"
     if BigBiSList.isForever and self.gearWorkError and self.frame then self:RetryGuideOpen() end

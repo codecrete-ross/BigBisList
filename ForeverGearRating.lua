@@ -360,6 +360,12 @@ function rating:DispatchWork(elapsed)
     self.dispatchStarted, self.dispatching = debugprofilestop and debugprofilestop(), true
     local queue, resumes, backgroundSpent = self.workQueue, 0, 0
     local ui = addon.UI
+    local restoreBudget = not combat and ui and ui:IsWindowRequested() and not ui.hasRenderedContent
+        and self:GetRestoreFrameBudget() - .08
+    local function visibleRestore(job)
+        return restoreBudget and not ui.hasRenderedContent and job.restoringView and (job.viewportBuild
+            or job.workspaceTarget and (job.workspaceTarget.tab == "By Slot" or job.workspaceTarget.tab == "Gear Guide"))
+    end
     local function background(job)
         return job.adviceBackground
             or job.workspaceBackground and not (ui:IsWindowRequested() and not ui.hasRenderedContent)
@@ -377,10 +383,11 @@ function rating:DispatchWork(elapsed)
         local spareBudget = frameBudget - (resumes == 0 and beforeDispatch or spent)
         local badge = badgeBudget and (spent < badgeBudget or resumes == 0 and mayStartBadge)
         local boost = badgeCeiling and (spent < badgeCeiling or resumes == 0 and beforeDispatch < badgeCeiling)
+        local restore = restoreBudget and spent < restoreBudget
         -- A saturated frame can still give the oldest visible request one
         -- cooperative step at a bounded cadence. Charge its actual cost.
         local overdue = badgeBudget and resumes == 0 and (not self.lastBadgeSlice or frame - self.lastBadgeSlice >= 0.1)
-        if not (ordinary or badge or boost or overdue) then break end
+        if not (ordinary or badge or boost or overdue or restore) then break end
         local first, best, hiddenFirst, hiddenOrder, preferred, preferredOrder
         local badgeFirst, badgeOrder, oldestBadge, oldestAt, oldestOrder
         for index = #queue, 1, -1 do
@@ -399,7 +406,7 @@ function rating:DispatchWork(elapsed)
                     if not oldestAt or last < oldestAt or last == oldestAt and order < oldestOrder then
                         oldestBadge, oldestAt, oldestOrder = index, last, order
                     end
-                elseif ordinary and not hidden then
+                elseif not hidden and (ordinary or restore and visibleRestore(job)) then
                     if not best or order < best then first, best = index, order end
                 elseif ordinary and spare and backgroundSpent < 0.5
                     and (not reserve or math.min(spareBudget, 0.5 - backgroundSpent) > reserve) then
@@ -427,10 +434,7 @@ function rating:DispatchWork(elapsed)
         job.lastRun = frame
         local hidden = not badgeFirst and background(job)
         if badgeFirst then self.lastBadgeSlice = frame end
-        local visibleRestore = not hidden and job.restoringView and job.workspaceTarget
-            and (job.workspaceTarget.tab == "By Slot" or job.workspaceTarget.tab == "Gear Guide")
-            and not ui.hasRenderedContent
-        local budget = visibleRestore and self:GetRestoreFrameBudget() - .08 or frameBudget
+        local budget = not hidden and visibleRestore(job) and restoreBudget or frameBudget
         local badgeAllowance = badgeFirst and (boostFor(job) or badge and badgeBudget)
         local pending = runWorkSlice(self, job, start, budget, badgeAllowance,
             hidden and 0.5 - backgroundSpent or nil)

@@ -1598,8 +1598,11 @@ function UI:RenderPreparedEndgame(target, context, prepare)
     local search = filters.search or ""
     local catalog = self:GetBrowseSearchRows(target, context, search)
     local displayRevision = self.browseDisplayRevision or 0
+    local staged = self.guideStage and self.guideStage.model
+    local sameStage = staged and (staged.sourceModel or staged) == request.model
     if request.drawnData == data and request.drawnRevision == displayRevision
-        and request.drawnCatalog == catalog and not self.pendingNavigation and self.renderModel then return true end
+        and request.drawnCatalog == catalog
+        and (sameStage or self.renderModel and not self.pendingNavigation) then return true end
     request.drawnData, request.drawnRevision, request.drawnCatalog = data, displayRevision, catalog
     local state = self:GetViewState(target.tab)
     local actionsAvailable = data.hasActions
