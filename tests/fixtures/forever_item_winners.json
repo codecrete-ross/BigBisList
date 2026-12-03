@@ -1,0 +1,100 @@
+{
+  "client_build": "71139",
+  "planner_enchants": {
+    "source": "Forever 1.60.1.71139 SpellEffect Effect 53 to SpellItemEnchantment ID",
+    "exports_sha256": {
+      "SpellEffect.csv": "970158fb0ea34695b1d59837a8a612d72b76592f941324372095e1566ea461f2",
+      "SpellItemEnchantment.csv": "730a40dfa21572097b8baae708dd3d2213b1ca0a0fbfaacdc31f7a945cea6ca9"
+    },
+    "spell_to_modifier": {"13948": 931, "20014": 1888, "22844": 2544, "1220624": 7665, "1248607": 8211, "1249057": 8218, "1254770": 8492, "1328948": 8737}
+  },
+  "guide_cases": [
+    {
+      "id": "demonology-crafts",
+      "profile": "Warlock/Demonology",
+      "slot": "Hands",
+      "position": 10,
+      "items": [18407, 18408],
+      "section": "Best in Slot Hand Armor for Demonology Warlock in WoW: Forever",
+      "evidence": "Zephan prefers the two crafted gloves in opposite builds. Equal Armor and equal school-only damage leave the school choice competing with Inferno's Intellect.",
+      "expected": {"fire-imp": 18408, "shadow-bolt": 18407},
+      "expected_grades": {"18407": "BiS Shadow Realistic", "18408": "BiS Fire Realistic"},
+      "badge": true
+    },
+    {
+      "id": "demonology-head-holdout",
+      "profile": "Warlock/Demonology",
+      "slot": "Head",
+      "position": 1,
+      "items": [18727, 22267],
+      "section": "Best in Slot Head Armor for Demonology Warlock in WoW: Forever",
+      "evidence": "The guide puts Crimson Felt Hat clearly behind Spellweaver's Turban in both builds. The test uses the below-cap workload. Intellect competes with Hit and Spell Power.",
+      "expected": {"fire-imp": 22267, "shadow-bolt": 22267},
+      "expected_grades": {"18727": "Optional", "22267": "BiS"},
+      "holdout": true
+    }
+  ],
+  "school_cases": [
+    {
+      "id": "retribution-holy-59", "profile": "Paladin/Retribution", "level": 59, "purpose": "damage",
+      "slot": "Head", "position": 1, "items": [22223, 18718], "school": "holy_damage",
+      "expected": {"reference": 18718, "active": 22223},
+      "evidence": "The +2-level reference uses +3 effective Holy damage and +1 Strength. The disclosed active setup also loses Intellect-derived spell damage through Champion of the Light. This is a qualified leveling estimate."
+    },
+    {
+      "id": "retribution-holy-60", "profile": "Paladin/Retribution", "level": 60, "purpose": "damage",
+      "slot": "Head", "position": 1, "items": [22223, 18718], "school": "holy_damage",
+      "expected": {"reference": 22223, "active": 22223},
+      "evidence": "Separate 60-second retribution and retribution_classic perturbations support Foreman's when their full Holy, generic damage, Strength and Intellect slopes are used."
+    },
+    {
+      "id": "protection-threat-59", "profile": "Paladin/Protection", "level": 59, "purpose": "threat",
+      "slot": "Head", "position": 1, "items": [22223, 18718], "school": "holy_damage",
+      "expected": {"reference": 22223, "active": 22223},
+      "evidence": "The reviewed +2-level Threat projection gives 1.1 to either spell damage point, 0.60 to Strength, and 0.55 to Intellect. Below-cap resource and encounter assumptions can affect this tradeoff."
+    },
+    {
+      "id": "protection-threat-60", "profile": "Paladin/Protection", "level": 60, "purpose": "threat",
+      "slot": "Head", "position": 1, "items": [22223, 18718], "school": "holy_damage",
+      "expected": {"reference": 18718, "active": 18718},
+      "evidence": "The 60-second prot_paladin Threat benchmark provides independent Holy, generic spell damage, Strength and Intellect slopes. A +65 Armor increase belongs to the separate Survival purpose."
+    },
+    {
+      "id": "protection-survival-59", "profile": "Paladin/Protection", "level": 59, "purpose": "survival",
+      "slot": "Head", "position": 1, "items": [22223, 18718], "school": "holy_damage",
+      "expected": {"reference": 18718, "active": 18718},
+      "evidence": "Grand Crusader's gives 65 Armor and 2 Stamina. The comparison isolates incoming physical damage and health, with no spell damage credit."
+    },
+    {
+      "id": "protection-survival-60", "profile": "Paladin/Protection", "level": 60, "purpose": "survival",
+      "slot": "Head", "position": 1, "items": [22223, 18718], "school": "holy_damage",
+      "expected": {"reference": 18718, "active": 18718},
+      "evidence": "Grand Crusader's gives 65 Armor and 2 Stamina. The comparison isolates incoming physical damage and health, with no spell damage credit."
+    },
+    {
+      "id": "balance-arcane-nature-60", "profile": "Druid/Balance", "level": 60, "purpose": "damage",
+      "slot": "Wrist", "position": 9, "items": [7386, 18337], "school": "arcane_damage",
+      "expected": {"reference": 18337},
+      "evidence": "Orphic Bracers trade 9 Nature and 1 Intellect from Green Whelp Bracers for 11 Arcane and 7 Spirit. The 60-second Balance rotation measures 0.6417 Arcane, 0.3583 Nature and 0.2279 Intellect per generic point."
+    }
+  ],
+  "school_rotation_case": {
+    "id": "holy-only-rotation",
+    "items": [18328, 277205],
+    "evidence": "Cloak of the Divine Storm trades 8 Strength for 8 Holy damage against Shadewood Cloak. The captured retribution scale values Holy at 1.4447 per Strength, and retribution_classic values it at 0.6349."
+  },
+  "no_mixed_pairs": [
+    {"profile": "Druid/Feral tank", "levels": [1, 9], "purpose": "solo", "reason": "The reviewed gear for the pre-Bear level band has no eligible pair with opposing priced Solo stats."},
+    {"profile": "Hunter/Beast mastery", "levels": [1, 9], "purpose": "damage", "reason": "The reviewed starter ranged-damage gear has no eligible pair with opposing priced Damage stats."},
+    {"profile": "Hunter/Marksmanship", "levels": [1, 9], "purpose": "damage", "reason": "The reviewed starter ranged-damage gear has no eligible pair with opposing priced Damage stats."}
+  ],
+  "qualified_evidence": {
+    "solo": "Equal-level solo estimates lack matched exact opposing-stat swaps. The earliest SixtySim checkpoints start at level 10 and their client revision is unspecified.",
+    "damage": "The existing roster sources provide priorities or marginal estimates. Independent, exact mixed-stat comparisons for the same talents, opponent and gear remain open.",
+    "survival": "No matched mitigation, incoming attacks and duration benchmark establishes the competing defensive tradeoffs.",
+    "threat": "No matched target, attack mix and defensive state benchmark establishes this tradeoff.",
+    "sustained": "No matched incoming damage and mana budget establishes the regeneration versus power tradeoff.",
+    "throughput": "No matched encounter and spell mix establishes the opposing healing stat tradeoff.",
+    "short_fight": "The alternate coefficients have no independent, build-matched exact-item comparison."
+  }
+}

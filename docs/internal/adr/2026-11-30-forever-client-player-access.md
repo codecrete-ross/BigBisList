@@ -1,0 +1,5 @@
+# Verify Forever deployments as the Windows player
+
+On November 30 the player reported Big BiS List missing from AddOns after the Plan 18 installation. The administrator's checks matched the package on G:. The same Windows account with administrator rights removed could open Baganator's TOC but received access denied for BigBiSList. The same-volume move from private staging had retained a protected directory access list.
+
+The installer now grants the player read and execute access on the staged addon. Plan 19 and subsequent local Forever deployments require the player account to enumerate the installed folder and read every expected file in rehearsal, after installation and after rollback. Older installation receipts remain the source for prior file hashes. The player separately confirms visibility and feature behavior. [Installation procedure](../forever-client-installation.md#windows-player-access) · [Plan 18 repair and player confirmation](../approved-plans/status.md#wowhead-builds-and-personal-item-winners)

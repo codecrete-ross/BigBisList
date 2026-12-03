@@ -363,6 +363,7 @@ function BigBiSList:EnsureDatabase() end
 function BigBiSList:GetCharacterDB() return { selection = { class = "Druid", spec = "Feral", phase = "T4" } } end
 function BigBiSList:GetPhaseDisplayName(phase) return phase end
 function BigBiSList:GetTooltipSpecFilterKey() return "all" end
+function BigBiSList:GetTooltipPlayerContext() return nil end
 local matches = {}
 for index = 1, 6 do matches[index] = { class = "Druid", spec = "Feral", phase = "T4", slot = "Head", rank_label = "BiS" } end
 function BigBiSList:GetTooltipMatches() return matches end
@@ -388,6 +389,7 @@ GameTooltip, ItemRefTooltip = tooltip(), tooltip()
 CreateFrame = function()
     return { RegisterEvent = function() end, SetScript = function(self, event, callback) self[event] = callback end }
 end
+assert(loadfile("Widgets.lua"))()
 assert(loadfile("Tooltip.lua"))()
 BigBiSList:InitTooltip()
 GameTooltip:SetHyperlink(GameTooltip.link)

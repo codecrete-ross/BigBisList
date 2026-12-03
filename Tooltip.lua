@@ -5,32 +5,49 @@ BigBiSList.addonName = addonName or BigBiSList.addonName or "BigBiSList"
 
 local LEVELING_PHASE_KEY = BigBiSList.levelingPhaseKey or "LEVELING"
 
+local function readable(value)
+    if not issecretvalue or not issecretvalue(value) then return value end
+end
+
+local function checked(ok, ...)
+    if ok then return ... end
+end
+
+local function call(method, ...)
+    if type(method) == "function" then return checked(pcall(method, ...)) end
+end
+
 local function itemIdFromLink(link)
-    if not link then
+    if type(link) ~= "string" or (issecretvalue and issecretvalue(link)) then
         return nil
     end
     return tonumber(string.match(link, "item:(%d+)"))
 end
 
+local function linkMatches(link, itemId)
+    local id = itemIdFromLink(link)
+    return id and (not itemId or itemId == id)
+end
+
 local function itemIdFromTooltipData(data)
-    if type(data) ~= "table" then
+    if type(readable(data)) ~= "table" then
         return nil
     end
 
-    local itemId = tonumber(data.id or data.itemID or data.itemId)
+    local itemId = tonumber(readable(data.id) or readable(data.itemID) or readable(data.itemId))
     if itemId then
         return itemId
     end
 
-    itemId = itemIdFromLink(data.hyperlink or data.guid)
+    itemId = itemIdFromLink(readable(data.hyperlink) or readable(data.guid))
     if itemId then
         return itemId
     end
 
-    if type(data.lines) == "table" then
+    if type(readable(data.lines)) == "table" then
         for _, line in ipairs(data.lines) do
-            if type(line) == "table" then
-                itemId = itemIdFromLink(line.hyperlink or line.guid)
+            if type(readable(line)) == "table" then
+                itemId = itemIdFromLink(readable(line.hyperlink) or readable(line.guid))
                 if itemId then
                     return itemId
                 end
@@ -42,6 +59,7 @@ local function itemIdFromTooltipData(data)
 end
 
 local function itemIdFromTooltip(tooltip, tooltipData)
+    tooltipData = readable(tooltipData) or readable(call(tooltip and tooltip.GetPrimaryTooltipData, tooltip))
     local itemId = itemIdFromTooltipData(tooltipData)
     if itemId then
         return itemId
@@ -77,16 +95,81 @@ local function itemIdFromTooltip(tooltip, tooltipData)
     return nil
 end
 
-local function clearTooltipRenderGuard(tooltip)
-    if tooltip then
-        tooltip.__bigBisListRenderKey = nil
-        tooltip.__bigBisListItemId = nil
-        tooltip.__bigBisListExpanded = nil
+local function itemLinkFromTooltip(tooltip, data, itemId, info)
+    local _, link = call(tooltip.GetItem, tooltip)
+    if linkMatches(link, itemId) then return link end
+    data = readable(data) or call(tooltip.GetPrimaryTooltipData, tooltip)
+    if type(readable(data)) == "table" then
+        link = readable(data.hyperlink)
+        if linkMatches(link, itemId) then return link end
     end
+    link = call(tooltip.GetHyperlink, tooltip)
+    if linkMatches(link, itemId) then return link end
+    local getter = info and readable(info.getterName)
+    local args = info and readable(info.getterArgs)
+    if type(args) ~= "table" then return nil end
+    if getter == "GetHyperlink" then
+        link = readable(args[1])
+    elseif getter == "GetInventoryItem" then
+        link = call(GetInventoryItemLink, readable(args[1]), readable(args[2]))
+    elseif getter == "GetBagItem" then
+        local getLink = C_Container and C_Container.GetContainerItemLink or GetContainerItemLink
+        link = call(getLink, readable(args[1]), readable(args[2]))
+    elseif getter == "GetQuestItem" then
+        link = call(GetQuestItemLink, readable(args[1]), readable(args[2]))
+    elseif getter == "GetQuestLogItem" then
+        link = call(GetQuestLogItemLink, readable(args[1]), readable(args[2]))
+    elseif getter == "GetLootItem" then
+        link = call(GetLootSlotLink, readable(args[1]))
+    elseif getter == "GetLootRollItem" then
+        link = call(GetLootRollItemLink, readable(args[1]))
+    elseif getter == "GetMerchantItem" then
+        link = call(GetMerchantItemLink, readable(args[1]))
+    elseif getter == "GetTradeTargetItem" then
+        link = call(GetTradeTargetItemLink, readable(args[1]))
+    elseif getter == "GetInboxItem" then
+        link = call(GetInboxItemLink, readable(args[1]), readable(args[2]))
+    end
+    if linkMatches(link, itemId) then return link end
+end
+
+local function primaryInfo(tooltip)
+    local info = readable(call(tooltip.GetProcessingTooltipInfo, tooltip)) or readable(call(tooltip.GetPrimaryTooltipInfo, tooltip))
+    if type(readable(info)) == "table" then return info end
+end
+
+local function storagePosition(info)
+    local args = info and readable(info.getterArgs)
+    if not info or readable(info.getterName) ~= "GetBagItem" or type(args) ~= "table" then return end
+    local bag, slot = readable(args[1]), readable(args[2])
+    if type(bag) == "number" and type(slot) == "number" then return bag, slot end
+end
+
+local function tooltipIdentity(tooltip, data, info, bag, slot)
+    local id = itemIdFromTooltip(tooltip, data)
+    local link = itemLinkFromTooltip(tooltip, data, id, info)
+    id = id or itemIdFromLink(link)
+    if not id and bag then
+        local readId = C_Container and C_Container.GetContainerItemID or GetContainerItemID
+        id = readable(call(readId, bag, slot))
+        if type(id) ~= "number" then id = nil end
+    end
+    return id, link
+end
+
+local function clearTooltipRenderGuard(tooltip)
+    local state = tooltip.__bigBisListState
+    if state then
+        tooltip.__bigBisPreviousState = state
+        state.detachedText = tooltip.__bigBisTextSection
+    end
+    tooltip.__bigBisListState = nil
+    tooltip.__bigBisGearAdvice = nil
 end
 
 local function shouldAnnotateTooltip(tooltip)
-    if not tooltip or not tooltip.AddLine or not tooltip.AddDoubleLine then
+    if not tooltip or not tooltip.AddLine or not tooltip.AddDoubleLine
+        or (tooltip.IsForbidden and readable(call(tooltip.IsForbidden, tooltip)) ~= false) then
         return false
     end
 
@@ -117,14 +200,34 @@ local function getTooltipPriorityContext()
 end
 
 local function addTooltipInfoSafely(tooltip, tooltipData)
-    if not shouldAnnotateTooltip(tooltip) then
+    if not shouldAnnotateTooltip(tooltip) or tooltip.__bigBisListAnnotating then
         return
     end
 
-    local ok, err = pcall(BigBiSList.AddTooltipInfo, BigBiSList, tooltip, tooltipData)
+    tooltip.__bigBisListAnnotating = true
+    local ui = BigBiSList.UI
+    local ok, err
+    if ui and ui.RunTimed then
+        ok, err = pcall(ui.RunTimed, ui, "tooltip", BigBiSList.AddTooltipInfo, BigBiSList, tooltip, tooltipData)
+    else
+        ok, err = pcall(BigBiSList.AddTooltipInfo, BigBiSList, tooltip, tooltipData)
+    end
+    tooltip.__bigBisListAnnotating = nil
     if not ok then
         reportTooltipError(err)
     end
+end
+
+local function addonTooltip(tooltip)
+    if tooltip ~= GameTooltip then return false end
+    local ui = BigBiSList.UI
+    if not ui or not ui.frame then return false end
+    local owner = readable(call(tooltip.GetOwner, tooltip))
+    while owner do
+        if owner == ui.frame or owner == ui.comparisonFrame or owner == ui.details then return true end
+        owner = readable(call(owner.GetParent, owner))
+    end
+    return false
 end
 
 local function familiarTooltipText(value)
@@ -132,7 +235,7 @@ local function familiarTooltipText(value)
     text = string.gsub(text, "No match", "Not ranked")
     text = string.gsub(text, "Hard Farm", "Hard")
     text = string.gsub(text, "Nice%-to%-have", "Optional")
-    text = string.gsub(text, "%f[%a]Alt%f[%A]", "Alternative")
+    text = BigBiSList.isForever and BigBiSList:GetGuideRatingDisplay(text) or string.gsub(text, "%f[%a]Alt%f[%A]", "Alternative")
     return (string.gsub(string.gsub(text, "^%s+", ""), "%s+$", ""))
 end
 
@@ -158,128 +261,1047 @@ local function lineForTooltipMatch(match)
     return left, right
 end
 
--- Rebuild through the tooltip's native source; never clear or copy native lines.
--- The normal item hooks reattach our section after that rebuild.
-local function refreshTooltipForModifier(tooltip)
-    if not shouldAnnotateTooltip(tooltip) or tooltip.__bigBisListRefreshing then return end
-    if tooltip.IsShown and not tooltip:IsShown() then return end
-    local itemId = itemIdFromTooltip(tooltip)
-    if not itemId or not tooltip.__bigBisListRenderKey then return end
-    local settings = BigBiSListDB and BigBiSListDB.profile and BigBiSListDB.profile.tooltips
-    if not settings or settings.enabled == false or not settings.showAllOnAlt then return end
-    local expanded = not not (IsAltKeyDown and IsAltKeyDown())
-    if tooltip.__bigBisListExpanded == expanded then return end
+local function comparisonTooltipContext(tooltip)
+    local ui = BigBiSList.UI
+    local state = ui and ui.slotComparison
+    if not state or tooltip ~= GameTooltip or not tooltip.GetOwner then return nil end
+    local ok, owner = pcall(tooltip.GetOwner, tooltip)
+    if not ok then return nil end
+    -- Only addon-owned comparison surfaces inherit the local role. Native bag,
+    -- equipment and item-reference tooltips continue using character settings.
+    while owner do
+        if owner == ui.comparisonFrame or (state.detailsOpen and owner == ui.details) then return state end
+        owner = owner.GetParent and owner:GetParent()
+    end
+    return nil
+end
 
-    tooltip.__bigBisListRefreshing = true
-    local refreshed = false
-    if tooltip.RefreshData then
-        refreshed = pcall(tooltip.RefreshData, tooltip)
-    elseif tooltip.GetOwner then
-        local ok, owner = pcall(tooltip.GetOwner, tooltip)
-        if ok and owner and type(owner.UpdateTooltip) == "function" then
-            refreshed = pcall(owner.UpdateTooltip, owner)
+local EXTRA_COPY_GETTERS = {
+    GetLootItem = true, GetLootRollItem = true, GetMerchantItem = true, GetQuestItem = true, GetQuestLogItem = true,
+    GetAuctionItem = true, GetTradeTargetItem = true, GetInboxItem = true, GetRecipeResultItem = true,
+}
+local OWNED_LABELS = { equipped = "Equipped", bag = "In bags", bank = "In bank (last visit)" }
+
+local function offerQuantity(tooltip, getter, args, offer, candidate)
+    local quantity = offer and offer.quantity
+    if quantity or type(args) ~= "table" then return quantity end
+    local first, second = readable(args[1]), readable(args[2])
+    local _, ignored
+    if getter == "GetLootItem" then
+        _, ignored, quantity = call(GetLootSlotInfo, first)
+    elseif getter == "GetLootRollItem" then
+        _, ignored, quantity = call(GetLootRollItemInfo, first)
+    elseif getter == "GetMerchantItem" then
+        local info = readable(call(C_MerchantFrame and C_MerchantFrame.GetItemInfo, first))
+        quantity = type(info) == "table" and info.stackCount or nil
+    elseif getter == "GetQuestItem" then
+        _, ignored, quantity = call(GetQuestItemInfo, first, second)
+    elseif getter == "GetQuestLogItem" then
+        local info = first == "choice" and GetQuestLogChoiceInfo or GetQuestLogRewardInfo
+        _, ignored, quantity = call(info, second)
+    elseif getter == "GetAuctionItem" then
+        local owner = readable(call(tooltip.GetOwner, tooltip))
+        local rating = BigBiSList.ForeverGearRating
+        while owner do
+            local row = readable(owner.rowData)
+            local link = type(row) == "table" and readable(row.itemLink)
+            if type(link) == "string" and rating:SameExactItemLink(candidate.entry.item_id, candidate.item_link, link) then
+                quantity = readable(row.quantity)
+                break
+            end
+            owner = readable(call(owner.GetParent, owner))
         end
     end
-    -- Classic tooltips do not always expose RefreshData/UpdateTooltip. The exact
-    -- hyperlink retains enchant/gem/instance information when that fallback runs.
-    if not refreshed and tooltip.GetItem and tooltip.SetHyperlink then
-        local ok, _, link = pcall(tooltip.GetItem, tooltip)
-        if ok and link and itemIdFromLink(link) == itemId then
-            refreshed = pcall(tooltip.SetHyperlink, tooltip, link)
+    quantity = readable(quantity)
+    if type(quantity) == "number" and quantity >= 1 and quantity % 1 == 0 then return quantity end
+end
+
+function BigBiSList:TooltipHasLevelRequirement(tooltip, level, tooltipData)
+    if not level then return false end
+    local text = call(string.format, ITEM_MIN_LEVEL or "Requires Level %d", level) or ("Requires Level " .. level)
+    local function matches(value)
+        value = readable(value)
+        return type(value) == "string" and value:find(text, 1, true) ~= nil
+    end
+    local data = readable(tooltipData) or readable(call(tooltip.GetPrimaryTooltipData, tooltip))
+    for _, line in ipairs(type(data) == "table" and readable(data.lines) or {}) do
+        if type(readable(line)) == "table" and matches(line.leftText) then return true end
+    end
+    if tooltip.GetRegions then
+        for _, region in ipairs({ call(tooltip.GetRegions, tooltip) }) do
+            if matches(call(region.GetText, region)) then return true end
         end
     end
-    if refreshed then
-        addTooltipInfoSafely(tooltip)
-        if tooltip.Show then tooltip:Show() end
+    return false
+end
+
+local function tooltipLevelingView(addon, context, candidate, assessment, spec, offer, nativeRequirement)
+    local rating = addon.ForeverGearRating
+    local checkpoint = rating:GetWorkCheckpoint()
+    local result, item = assessment.result, candidate.facts
+    local placement = result.placement
+    local leveling = (context.leveling and placement.phase ~= "PR") or placement.phase == LEVELING_PHASE_KEY
+    local slot = placement.slot or item.slot
+    local summary, record
+    if slot and item.level <= addon.maxLevelingLevel and rating:GetPublishedFacts(item.key) then
+        local guide = rating:GetGuideContext(context.class, context.spec, LEVELING_PHASE_KEY,
+            math.min(context.level, addon.maxLevelingLevel), context.race, context.faction)
+        if checkpoint then checkpoint() end
+        summary = rating:GetLevelingSummary(guide)
+        record = rating:GetLevelingRecord(summary, slot, item.key)
     end
-    tooltip.__bigBisListRefreshing = nil
+    local viewed = placement.level or context.level
+    local sourceLevel, sourceType
+    local first = record and record.ranked[1]
+    local routeLevel = first and first.firstLevel or placement.level
+    if routeLevel and context.leveling and routeLevel > context.level then
+        if checkpoint then checkpoint() end
+        local access = addon:GetRowAcquisitionDisplay({ item_id = item.id }, { class = context.class, race = context.race,
+            faction = context.faction, level = routeLevel, _leveling = true }, LEVELING_PHASE_KEY, false, true)
+        sourceLevel, sourceType = addon:GetLevelingSourceGate(access)
+    end
+    if leveling and not placement.phase then
+        placement = rating:LevelingPlacementAt(record, viewed)
+            or {phase = LEVELING_PHASE_KEY, level = viewed, status = placement.status}
+    end
+    if checkpoint then checkpoint() end
+    local view = rating:LevelingPresentation({ item = item, placement = placement, record = record,
+        swap = result, playerLevel = context.level, sourceLevel = sourceLevel, sourceType = sourceType,
+        comparisonBasis = "owned", ownership = offer and (offer.owned and result.ownership or "offered"),
+        activeSpec = spec.role == "active", spec = spec.name, chooseReward = assessment.bestChoice and spec.role == "active"
+            and offer and offer.turnIn, nativeRequirement = nativeRequirement })
+    return view, summary, slot
+end
+
+local function tooltipSpecEnabled(settings, class, spec)
+    local filters = settings.specFilters
+    local specs = type(filters) == "table" and filters[class]
+    return type(filters) ~= "table" or type(specs) == "table" and specs[spec] == true
+end
+
+local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, tooltipData, firstSpec, settings)
+    local rating, ui = addon.ForeverGearRating, addon.UI
+    local block = {rows = {}, pending = {}, candidate = candidate, offer = offer}
+    if candidate.status == "loading" then block.pending[candidate.entry.item_id] = true end
+    if not candidate.facts or not candidate.facts.level then
+        for _, spec in ipairs(player.specs) do
+            if tooltipSpecEnabled(settings, player.class, spec.name) then
+                block.rows[1] = { spec = spec.name, result = { placement = { status = candidate.status or "unavailable" } } }
+                return block
+            end
+        end
+        return
+    end
+    local getter = info and readable(info.getterName)
+    local args = info and readable(info.getterArgs)
+    local extraCopy = EXTRA_COPY_GETTERS[getter]
+    if offer then extraCopy = not offer.owned end
+    local storageId, storageGUID, equippedKey, linkedPreview
+    if offer and offer.equippedKey then
+        equippedKey = offer.equippedKey
+    elseif offer and offer.owned then
+        storageId, storageGUID = offer.sourceId, offer.guid
+    elseif getter == "GetBagItem" and type(args) == "table" then
+        local bag, index = readable(args[1]), readable(args[2])
+        if type(bag) == "number" and type(index) == "number" then
+            storageId, storageGUID = bag .. ":" .. index, ui:GetStorageItemGUID(bag, index)
+        end
+    elseif getter == "GetInventoryItem" and type(args) == "table" and readable(args[1]) == "player" then
+        local slot = readable(args[2])
+        for _, definition in ipairs(addon:GetEquipmentSlotDefinitions()) do
+            if definition.inventorySlotId == slot then equippedKey = definition.key; break end
+        end
+    elseif not extraCopy and addon.AcquisitionHighlights then
+        local owner = readable(call(tooltip.GetOwner, tooltip))
+        local _, source, guid, cachedLink = addon.AcquisitionHighlights:IsStorageTooltipCurrent(owner, candidate.entry.item_id,
+            candidate.item_link, getter, args)
+        storageId, storageGUID, linkedPreview = source, guid, cachedLink
+    end
+    if linkedPreview then extraCopy = true end
+    local quantity = extraCopy and offerQuantity(tooltip, getter, args, offer, candidate)
+    local snapshot = ui:GetOwnedSnapshot()
+    local offerAssessments = offer and offer.assessments or {}
+    local checkpoint = rating:GetWorkCheckpoint()
+    if checkpoint then checkpoint() end
+    block.nativeRequirement = candidate.facts.level > player.level
+        and addon:TooltipHasLevelRequirement(tooltip, candidate.facts.level, tooltipData)
+    local inventoryPending
+    local function pending(result)
+        if not result then return end
+        if result.status == "loading" or result.placement and result.placement.status == "loading" then block.waiting = true end
+        for id in pairs(result.pending or {}) do block.pending[id] = true end
+        for _, purpose in ipairs(result.purposes or {}) do pending(purpose.result) end
+        for _, build in ipairs(result.buildOutcomes or {}) do pending(build.result) end
+        pending(result.forecast)
+    end
+    local function addSpec(spec)
+        local context = rating:GetContext(player.class, spec.name, player.phase, player.level, snapshot)
+        if context then
+            inventoryPending = context.pending
+            local assessment
+            for _, existing in ipairs(offerAssessments) do
+                if existing.spec.name == spec.name and not existing.badgeOnly then
+                    assessment = existing
+                    break
+                end
+            end
+            local held, storageResult, storageRevision
+            if not assessment and (#offerAssessments == 0 or offer.kind ~= "quest") then
+                if checkpoint then checkpoint() end
+                local result
+                if storageId and not snapshot.equippedOnly then
+                    storageRevision = addon.ForeverScoring.revision
+                    result = rating:GetStorageComparison(context, candidate, storageId, storageGUID)
+                    if result then
+                        held = context.storageCopies[storageId]
+                        if getter == "GetBagItem" or offer and offer.row then storageResult = result end
+                    end
+                elseif equippedKey then
+                    held = context.equipmentFacts[equippedKey]
+                    if held and held.facts and rating:SameExactItemLink(candidate.entry.item_id, candidate.item_link, held.item_link) then
+                        result = rating:GetHeldComparison(context, held)
+                    else held = nil end
+                end
+                if not result and (storageId or equippedKey) then
+                    result = {status = "loading", placement = {status = "loading"}}
+                end
+                assessment = {result = result or rating:CompareTooltipItem(context, candidate, false, nil, extraCopy,
+                    {live = true, lookahead = true, quantity = quantity})}
+            end
+            if assessment then
+                if checkpoint then checkpoint() end
+                pending(assessment.result)
+                local row = {spec = spec.name, activeSpec = spec.role == "active", result = assessment.result, assessment = assessment,
+                    item = candidate.facts, context = context, advisory = assessment.advisory}
+                block.rows[#block.rows + 1] = row
+                if not linkedPreview then block.ownership = block.ownership or assessment.result.ownership end
+                if firstSpec then firstSpec(block); firstSpec = nil end
+                local highlights = addon.AcquisitionHighlights
+                if highlights and storageResult then
+                    if checkpoint then checkpoint(.11) end
+                    highlights:PublishStorageComparison(storageId, context, spec, storageResult, offer, player, storageRevision)
+                end
+                row.view, row.summary, row.summarySlot = tooltipLevelingView(addon, context, candidate, assessment,
+                    spec, offer, block.nativeRequirement)
+                if not row.advisory and row.result.status ~= "loading" and not snapshot.equippedOnly and not (offer and offer.kind == "quest")
+                    and rating:CanCompareAdvisory(context) then
+                    row.projectionScope = { live = true, ownedCopy = held or offer and offer.owned and context.storageCopies[offer.sourceId],
+                        extraCopy = extraCopy, quantity = quantity }
+                end
+            end
+        end
+    end
+    for _, spec in ipairs(player.specs) do
+        if snapshot.equippedOnly and #block.rows > 0 then break end
+        if tooltipSpecEnabled(settings, player.class, spec.name) then
+            if checkpoint then checkpoint() end
+            addSpec(spec)
+        end
+    end
+    for id in pairs(inventoryPending or {}) do block.pending[id] = true end
+    for id, request in pairs(ui.pendingItemLoads or {}) do
+        if request.ownedMetadata then block.pending[id] = true end
+    end
+    if #block.rows > 0 then return block end
+end
+
+local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded, prepared, step)
+    local blocks, bySpec = {}, {}
+    for _, row in ipairs(statBlock and statBlock.rows or {}) do
+        row.class, row.matches = selection.class, {}
+        blocks[#blocks + 1] = row
+        bySpec[row.class .. "/" .. row.spec] = row
+    end
+    for _, match in ipairs(matches) do
+        local key = match.class .. "/" .. match.spec
+        local row = bySpec[key]
+        if not row then
+            row = { class = match.class, spec = match.spec, matches = {} }
+            blocks[#blocks + 1] = row
+            bySpec[key] = row
+        end
+        row.matches[#row.matches + 1] = match
+    end
+    local preview = prepared.guidePreview
+    if preview then
+        local row = bySpec[preview.class .. "/" .. preview.spec]
+        if row then row.guideEvidence = preview.evidence
+        else
+            blocks[#blocks + 1] = {class = preview.class, spec = preview.spec, matches = {},
+                guideEvidence = preview.evidence}
+        end
+    end
+    local widgets, rating = BigBiSList.Widgets, BigBiSList.ForeverGearRating
+    for _, row in ipairs(blocks) do
+        if step then step() end
+        local spec = row.class == selection.class and row.spec or row.class .. " " .. row.spec
+        widgets:AddTooltipSpec(tooltip, row.class, row.spec, spec)
+        local phase = row.context and row.context.phase or prepared.phase
+        local evidence = row.guideEvidence or not prepared.preview and rating:GetPublishedSituations(row.class, row.spec, phase,
+            prepared.itemId, prepared.itemLink, row.result)
+        local guideRank = phase ~= LEVELING_PHASE_KEY and evidence and evidence.recommendation and evidence.recommendation.guide_rank
+        if phase ~= LEVELING_PHASE_KEY then widgets:AddGuideRecommendation(tooltip, evidence, expanded)
+        else widgets:AddSituationRows(tooltip, evidence, expanded) end
+        if row.result then
+            local advisory = row.advisory
+            if advisory and not expanded and row.context.level < 58 then
+                advisory = {}
+                for _, projection in ipairs(row.advisory) do
+                    if projection.id ~= "pre_raid" then advisory[#advisory + 1] = projection end
+                end
+            end
+            widgets:AddPurposeRows(tooltip, row.result, row.view, expanded, advisory, step)
+            if row.view and row.view.requirement then tooltip:AddLine(row.view.requirement, 0.76, 0.8, 0.86, false) end
+            local choice = row.assessment or row
+            local offer = statBlock and statBlock.offer
+            local savedLabel = not row.assessment and offer and offer.badgeLabels and offer.badgeLabels[row.spec]
+            if choice.bestChoice or savedLabel == "" then tooltip:AddLine("Best reward", 0.86, 0.88, 0.91, false)
+            elseif choice.bestPurposes then
+                tooltip:AddLine("Best for " .. table.concat(choice.bestPurposes, ", "), 0.86, 0.88, 0.91, true)
+            elseif savedLabel then
+                tooltip:AddLine("Best for " .. savedLabel, 0.86, 0.88, 0.91, true)
+            end
+            if row.result.forecast and row.result.forecast.level then
+                tooltip:AddLine("At level " .. row.result.forecast.level, 0.76, 0.8, 0.86, false)
+            end
+            if choice.guaranteed then tooltip:AddLine("Includes guaranteed reward", 0.76, 0.8, 0.86, false) end
+            if expanded then
+                local placement = row.result.placement
+                if not guideRank then
+                    if row.result.bis then
+                        local color = widgets.Theme.bisRank
+                        tooltip:AddLine(placement.phase == "PR" and "Pre-Raid BiS" or "BiS", color[1], color[2], color[3], false)
+                    end
+                    if row.view and row.view.compact and not row.view.compact:match("points$") then
+                        tooltip:AddLine(row.view.compact:gsub("–", "-"), 0.76, 0.8, 0.86, false)
+                    end
+                    if placement and placement.rank then
+                        tooltip:AddDoubleLine("Guide rank", "#" .. placement.rank .. " / " .. placement.total,
+                            0.76, 0.8, 0.86, 0.76, 0.8, 0.86)
+                    elseif placement and not placement.score and not (row.view and row.view.compact) then
+                        tooltip:AddLine(rating:Label(placement, "compact"), 0.76, 0.8, 0.86, false)
+                    end
+                    if row.view and row.view.compactRange and row.view.compactRange ~= row.view.compact then
+                        tooltip:AddLine(row.view.compactRange:gsub("–", "-"), 0.76, 0.8, 0.86, false)
+                    end
+                end
+                if row.result.bank then tooltip:AddLine("Includes bank gear", 0.76, 0.8, 0.86, false) end
+            end
+        elseif not guideRank then tooltip:AddLine("Guide pick", 0.76, 0.8, 0.86, false) end
+        if expanded then
+            for _, match in ipairs(row.matches) do
+                if not guideRank or match.leveling then
+                    local _, summary = lineForTooltipMatch(match)
+                    local color = match.leveling and {0.76, 0.8, 0.86} or widgets.Theme.bisRank
+                    tooltip:AddLine((match.leveling and "Guide: " or "BiS: ") .. summary, color[1], color[2], color[3], false)
+                end
+            end
+        end
+    end
+end
+
+local function tooltipSource(info)
+    local getter = info and readable(info.getterName)
+    local args = getter and readable(info.getterArgs)
+    if type(args) == "table" then
+        local first, second = readable(args[1]), readable(args[2])
+        if type(first) == "string" or type(first) == "number" then
+            return getter .. "/" .. tostring(first) .. "/" .. tostring(second)
+        end
+    end
+    return getter
+end
+
+local function managedBinding(owner)
+    local item = owner and readable(owner.BGR)
+    if type(item) ~= "table" then return end
+    local location = readable(item.itemLocation)
+    local bag, slot
+    if type(location) == "table" then bag, slot = readable(location.bagID), readable(location.slotIndex) end
+    return table.concat({tostring(readable(item.itemID)), tostring(readable(item.itemLink)), tostring(readable(item.guid)),
+        tostring(bag), tostring(slot)}, "/")
+end
+
+local function hoverOwnerMatches(tooltip, state)
+    return tooltip.__bigBisListState == state
+        and readable(call(tooltip.GetOwner, tooltip)) == state.owner
+        and (not state.owner or state.owner.__bigBisTooltipGeneration == state.generation
+            and managedBinding(state.owner) == state.managedBinding)
+end
+
+local function tooltipStillMatches(tooltip, state)
+    if not shouldAnnotateTooltip(tooltip) or not hoverOwnerMatches(tooltip, state)
+        or tooltip.IsShown and not readable(call(tooltip.IsShown, tooltip)) then return end
+    local info = primaryInfo(tooltip)
+    local itemId, link = tooltipIdentity(tooltip, nil, info, state.bag, state.bagSlot)
+    if itemId ~= state.itemId or link ~= state.link
+        or tooltipSource(info) ~= state.source then return end
+    if state.nativeGUID and BigBiSList.UI:GetStorageItemGUID(state.bag, state.bagSlot) ~= state.nativeGUID then return end
+    local highlights = BigBiSList.AcquisitionHighlights
+    if highlights and state.offer and not state.offer.owned then
+        local offer = highlights:GetTooltipOffer(state.owner, itemId, state.link)
+        if not offer or offer.kind ~= state.offer.kind or offer.sourceId ~= state.offer.sourceId
+            or offer.quantity ~= state.offer.quantity then return end
+    end
+    if highlights and (state.bag ~= nil or state.storageOffer or state.managedBinding or state.nativeStorageRow) then
+        local current, source = highlights:IsStorageTooltipCurrent(state.owner, itemId, state.link,
+            info and readable(info.getterName), info and readable(info.getterArgs))
+        if not current or source and state.bag ~= nil and source ~= state.bag .. ":" .. state.bagSlot then return end
+        if state.storageOffer and state.offer.remoteBank and source ~= state.offer.sourceId then return end
+    end
+    return true, info
+end
+
+local function tooltipExpanded(addon, settings)
+    return (addon.isForever and settings.compact == false) or not not (settings.showAllOnAlt and IsAltKeyDown and IsAltKeyDown())
+end
+
+local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, settings, tooltipData, source)
+    local showExpanded = source and source.expanded
+    if showExpanded == nil then showExpanded = tooltipExpanded(self, settings) end
+    local row = owner and (owner.detailData or owner.gearData)
+    if self.UI and self.UI.ownershipUpdating or row and row.item_id == itemId and row.guideFreshness and row.guideFreshness.stale then
+        return {updating = true, matches = {}, selection = {}, rawCount = 0, maxRows = 0, expanded = showExpanded}
+    end
+    local offer, mark = source and source.offer, source and source.mark
+    local live, statBlock
+    local comparisonContext = comparisonTooltipContext(tooltip)
+    local rowVerdict = row and row.item_id == itemId and (row.targetVerdict or row.stat_swap or row.gearSwap)
+    if self.ForeverGearRating and itemLink and self.UI and self.UI.GetOwnedSnapshot and not comparisonContext and not rowVerdict then
+        live = self:GetTooltipPlayerContext()
+        if live and addonTooltip(tooltip) and self.UI:GetSelection().class ~= live.class then live = nil end
+        local exactLink = offer and offer.owned and offer.link or itemLink
+        if source and source.compared then
+            statBlock = source.statBlock
+        else
+            local candidate = live and self.ForeverGearRating:GetTooltipItem(itemId, exactLink)
+            if candidate then
+                statBlock = tooltipStatBlock(self, candidate, live, info, offer, tooltip, tooltipData, source and source.firstSpec, settings)
+            else live = nil end
+        end
+    end
+    local selection = comparisonContext or live or self:GetCharacterDB().selection or {}
+    local effectivePhaseKey = comparisonContext and comparisonContext.phase
+        or (live and live.phase) or (self.GetEffectivePhaseKey and self:GetEffectivePhaseKey(selection) or selection.phase)
+    local levelingMode = effectivePhaseKey == LEVELING_PHASE_KEY
+    local selectedLevel = levelingMode and ((live and live.level)
+        or (comparisonContext and comparisonContext.level) or (self.GetSelectedLevelingLevel and self:GetSelectedLevelingLevel())) or nil
+    local selectedSpecFirst = comparisonContext ~= nil or settings.selectedSpecFirst ~= false
+    local specFilters = settings.specFilters
+    local priorityContext = live and { playerClass = live.class, playerSpec = live.spec } or getTooltipPriorityContext()
+    priorityContext = priorityContext or {}
+    if comparisonContext then priorityContext.playerClass, priorityContext.playerSpec = selection.class, selection.spec end
+    priorityContext.selectedPhase = effectivePhaseKey
+    priorityContext.itemLink = itemLink
+
+    local groupedMatches = {}
+    local first = statBlock and statBlock.rows[1]
+    local preview = source and source.preview
+    local rawMatches = source and source.rawMatches
+    local step = self.ForeverGearRating and self.ForeverGearRating:GetWorkCheckpoint()
+    if preview or levelingMode and first and first.summary and first.summary.packed then
+        rawMatches = {}
+    elseif not rawMatches then
+        if step then step(.14) end
+        rawMatches = levelingMode
+            and self:GetLevelingTooltipMatches(itemId, selection.class, selection.spec, selectedLevel, selectedSpecFirst, specFilters, priorityContext, itemLink)
+            or self:GetTooltipMatches(itemId, selection.class, selection.spec, selectedSpecFirst, specFilters, priorityContext)
+        if source then source.rawMatches = rawMatches end
+    end
+    local guidePreview
+    if self.ForeverGearRating and (not statBlock or #statBlock.rows == 0) then
+        local context = comparisonContext or live or (not addonTooltip(tooltip) and self:GetTooltipPlayerContext()) or selection
+        local class, spec = context.class, context.spec
+        local phase = context.phase or effectivePhaseKey
+        if phase ~= LEVELING_PHASE_KEY and class and spec
+            and tooltipSpecEnabled(settings, class, spec) then
+            local evidence = self.ForeverGearRating:GetPublishedSituations(class, spec, phase, itemId, itemLink)
+            if evidence and evidence.recommendation then guidePreview = {class = class, spec = spec, evidence = evidence} end
+        end
+    end
+    if #rawMatches == 0 and not statBlock and not guidePreview and not mark then return end
+    if #rawMatches > 0 then
+        if step then step(.12) end
+        groupedMatches = levelingMode
+            and self:GetGroupedLevelingTooltipMatches(itemId, selection.class, selection.spec, selectedLevel, selectedSpecFirst, specFilters, priorityContext, showExpanded, itemLink, rawMatches)
+            or self:GetGroupedTooltipMatches(itemId, selection.class, selection.spec, selectedSpecFirst, specFilters, priorityContext, showExpanded, rawMatches)
+    end
+    local matches = groupedMatches
+    local maxRows = showExpanded and #matches or (settings.compact and 4 or 8)
+    return {
+        offer = offer, statBlock = statBlock, mark = mark, live = live, selection = selection,
+        itemId = itemId, itemLink = itemLink, phase = effectivePhaseKey,
+        guidePreview = guidePreview, preview = preview,
+        matches = matches, rawCount = #rawMatches, maxRows = maxRows, expanded = not not showExpanded,
+    }
+end
+
+local function tooltipPresentation(self, prepared, settings, checkpoint)
+    local offer, statBlock, mark = prepared.offer, prepared.statBlock, prepared.mark
+    local live, selection, matches = prepared.live, prepared.selection, prepared.matches
+    local showExpanded, maxRows = prepared.expanded, prepared.maxRows
+    local tooltip = self.Widgets:TooltipPresentation()
+    local lines = tooltip.lines
+    if not self.isForever then tooltip:AddLine(" ") end
+    local ownership = statBlock and OWNED_LABELS[statBlock.ownership]
+    if ownership then
+        tooltip:AddDoubleLine("Big BiS List", ownership, 1, 0.82, 0.28, 0.72, 0.77, 0.84)
+    else
+        tooltip:AddLine("Big BiS List", 1.0, 0.82, 0.28)
+    end
+    if prepared.updating then
+        tooltip:AddLine("Updating", 0.83, 0.85, 0.88, false)
+        return lines, tooltip:Signature()
+    end
+    if mark and mark.sellValue then
+        local money = readable(call(GetMoneyString, mark.sellValue))
+        tooltip:AddLine(money and ("Highest sell value · " .. money) or "Highest sell value", 0.86, 0.88, 0.91, true)
+    end
+    if statBlock then
+        if not live.spec and #statBlock.rows > 1 then tooltip:AddLine("Spec previews", 0.72, 0.77, 0.84) end
+    end
+
+    if self.isForever then
+        renderSpecBlocks(tooltip, statBlock, matches, selection, showExpanded, prepared, checkpoint)
+        if prepared.pending then tooltip:AddLine(prepared.pending, 0.76, 0.8, 0.86, false) end
+    else
+        for index = 1, math.min(#matches, maxRows) do
+            local match = matches[index]
+            local left, right = lineForTooltipMatch(match)
+            if match.scoring_label and match.class == selection.class and match.spec == selection.spec then
+                right = right .. " · " .. match.scoring_label
+            end
+            local selected = match.class == selection.class and match.spec == selection.spec
+            if selected then
+                tooltip:AddDoubleLine(left, right, 1.0, 0.9, 0.62, 1.0, 0.9, 0.62)
+            else
+                tooltip:AddDoubleLine(left, right, 0.76, 0.8, 0.86, 0.76, 0.8, 0.86)
+            end
+        end
+    end
+
+    local rawDiffersFromGrouped = prepared.rawCount ~= #matches
+    local hasHiddenRows = #matches > maxRows
+    if not showExpanded and settings.showAllOnAlt and (statBlock or prepared.guidePreview or rawDiffersFromGrouped or hasHiddenRows) then
+        tooltip:AddLine("Alt for details", 0.62, 0.66, 0.72)
+    end
+    return lines, tooltip:Signature()
+end
+
+-- Build frame-independent lines while the exact item and its ownership are known.
+function BigBiSList:PrepareAdviceTooltip(entry, mark, info, checkpoint, onNormal)
+    local settings = self:GetAccountDB().profile.tooltips
+    if settings.enabled == false then return {} end
+    local prepareExpanded = settings.compact == false or settings.showAllOnAlt
+    local source = {offer = entry, mark = mark, expanded = false}
+    local prepared = prepareItemTooltip(self, {}, entry.itemId, entry.link, nil, info, settings, nil, source)
+    if not prepared or prepared.updating then return end
+    local block = prepared.statBlock
+    if block and next(block.pending) then self.UI:QueueStatLoads(block.pending); return end
+    local level, requirements = nil, {}
+    for _, row in ipairs(block and block.rows or {}) do
+        checkpoint()
+        if row.projectionScope then
+            row.advisory = self.ForeverGearRating:GetAdvisoryComparisons(row.context, block.candidate, row.projectionScope) or {}
+            row.projectionScope = nil
+        end
+        local waiting = false
+        local function observe(result)
+            if not result then return end
+            if result.status == "unavailable" or result.blocker then entry.unavailable = true end
+            if result.status == "loading" then waiting = true end
+            for id in pairs(result.pending or {}) do block.pending[id], waiting = true, true end
+        end
+        local function observeSwap(swap)
+            if not swap then return end
+            observe(swap)
+            observe(swap.placement)
+            observe(swap.forecast)
+        end
+        observeSwap(row.result)
+        for _, projection in ipairs(row.advisory or {}) do observeSwap(projection.result) end
+        if waiting then self.UI:QueueStatLoads(block.pending); return end
+        if row.view and row.view.requirement then requirements[row] = row.view.requirement end
+        level = row.item and row.item.level
+    end
+    local function capture(value)
+        local lines, signature = tooltipPresentation(self, value, settings)
+        local result = {lines = lines, signature = signature}
+        if next(requirements) then
+            for row in pairs(requirements) do row.view.requirement = nil end
+            local native, key = tooltipPresentation(self, value, settings)
+            for row, text in pairs(requirements) do row.view.requirement = text end
+            result.native = {lines = native, signature = key}
+        end
+        return result
+    end
+    local model = {normal = capture(prepared), level = level}
+    if onNormal then onNormal(model) end
+    if prepareExpanded then
+        for _, row in ipairs(block and block.rows or {}) do
+            checkpoint()
+            self.ForeverGearRating:GetSwapExplanation(row.result)
+            for _, projection in ipairs(row.advisory or {}) do self.ForeverGearRating:GetSwapExplanation(projection.result) end
+        end
+        source.expanded, source.statBlock, source.compared = true, block, true
+        local expanded = prepareItemTooltip(self, {}, entry.itemId, entry.link, nil, info, settings, nil, source)
+        if not expanded or expanded.updating then return end
+        model.expanded = capture(expanded)
+    end
+    return model
+end
+
+local function capturePresentation(addon, prepared, settings, checkpoint)
+    if not prepared then return end
+    checkpoint()
+    local lines, signature = tooltipPresentation(addon, prepared, settings, checkpoint)
+    return {lines = lines, signature = signature}
+end
+
+local function publishHover(addon, tooltip, state, settings, immediate, checkpoint, defer)
+    local expanded = tooltipExpanded(addon, settings)
+    local mode = expanded and state.expandedAdvice or state.normalAdvice
+    local expandedMode = expanded and state.expandedAdvice ~= nil
+    state.expanded = expanded
+    if not mode then return end
+    local widgets, key = addon.Widgets, state.sectionKey
+    local section = tooltip.__bigBisSection or tooltip.__bigBisTextSection
+    local firstDraw = not section or not section.signature or section.identity ~= key
+    local function current()
+        return tooltipStillMatches(tooltip, state) and tooltipExpanded(addon, settings) == expanded
+            and (expanded and state.expandedAdvice or state.normalAdvice) == mode
+            and state.revision == addon.ForeverScoring.revision
+            and state.ownership == (addon.UI.domainVersions and addon.UI.domainVersions.ownership)
+            and state.updating == not not addon.UI.ownershipUpdating
+    end
+    local normal = state.normalAdvice
+    local synchronous = immediate or firstDraw and not (checkpoint or defer)
+    local rating = addon.ForeverGearRating
+    local budget = rating:GetFrameBudget()
+    local constrained = synchronous and not state.identityPending and C_Timer and C_Timer.After
+        and rating:GetFrameSpent() + .25 > budget
+    local largeExpansion = synchronous and expandedMode and normal and mode ~= normal and #mode.lines > #normal.lines
+        and C_Timer and C_Timer.After and (budget <= .5 or constrained)
+    if largeExpansion then
+        if firstDraw then widgets:SetTooltipSection(tooltip, normal.lines, normal.signature, false, key) end
+        widgets:QueueTooltipSection(tooltip, mode.lines, mode.signature, expanded, key, current, true, true)
+    elseif constrained and not firstDraw then
+        widgets:QueueTooltipSection(tooltip, mode.lines, mode.signature, expandedMode, key, current, true, true)
+    elseif synchronous then
+        widgets:SetTooltipSection(tooltip, mode.lines, mode.signature, expandedMode, key)
+    elseif firstDraw and checkpoint then
+        widgets:PaintTooltipSection(tooltip, mode.lines, mode.signature, expandedMode, key, checkpoint, current)
+    else
+        widgets:QueueTooltipSection(tooltip, mode.lines, mode.signature, expandedMode, key, current, checkpoint ~= nil or defer, firstDraw)
+    end
+end
+
+local function stopTooltipWork(state, reason)
+    if state and state.job then state.job:Cancel(reason) end
+end
+
+local function retireHover(tooltip, state, reason)
+    stopTooltipWork(state, reason)
+    if state then tooltip.__bigBisLastDiagnostic = state end
+    if state and state.settled and state.normalAdvice and not state.waiting and not next(state.pending) then
+        tooltip.__bigBisLastReady = state
+    end
+end
+
+function BigBiSList:CachedTooltipRebound(owner)
+    local tooltip = GameTooltip
+    local state = tooltip and tooltip.__bigBisListState
+    if not state or state.owner ~= owner then return end
+    if hoverOwnerMatches(tooltip, state)
+        and (not state.storageOffer or not state.offer.remoteBank or tooltipStillMatches(tooltip, state)) then return end
+    retireHover(tooltip, state, "cached button rebound")
+    tooltip.__bigBisListState, tooltip.__bigBisPreviousState, tooltip.__bigBisGearAdvice = nil, nil, nil
+    self.Widgets:ClearTooltipSection(tooltip)
+end
+
+local function previewStorageAdvice(addon, state, settings, player)
+    local evidence
+    if player and player.spec and state.link and player.phase ~= LEVELING_PHASE_KEY
+        and tooltipSpecEnabled(settings, player.class, player.spec) then
+        evidence = addon.ForeverGearRating:GetPublishedSituations(player.class, player.spec, player.phase, state.itemId, state.link)
+    end
+    if not (state.identityPending or evidence and evidence.recommendation) then return end
+    local preview = evidence and evidence.recommendation and {class = player.class, spec = player.spec, evidence = evidence}
+    local function present(expanded)
+        local lines, signature = tooltipPresentation(addon, {selection = player or {}, matches = {}, rawCount = 0,
+            maxRows = 0, phase = player and player.phase, guidePreview = preview, expanded = expanded,
+            pending = state.identityPending and "Loading item data…" or "Comparing your gear…"}, settings)
+        return {lines = lines, signature = signature}
+    end
+    state.normalAdvice = present(false)
+    state.expandedAdvice = (settings.showAllOnAlt or settings.compact == false) and present(true) or nil
+end
+
+local function refreshForeverTooltip(addon, tooltip, state, info, data, settings, invalidated, rehover)
+    local ui, rating, highlights = addon.UI, addon.ForeverGearRating, addon.AcquisitionHighlights
+    local revision, ownership, player = addon.ForeverScoring.revision,
+        ui.domainVersions and ui.domainVersions.ownership, addon:GetTooltipPlayerContext()
+    local input = rating:SavedInputKey(settings, addon:GetEncounterSignature())
+    local offer, mark
+    if highlights then offer, mark = highlights:GetTooltipOffer(state.owner, state.itemId, state.link) end
+    local changed = revision ~= state.revision or ownership ~= state.ownership or player ~= state.player
+        or state.input ~= input or state.offer ~= offer or state.mark ~= mark
+        or state.updating ~= not not ui.ownershipUpdating
+    if changed then
+        stopTooltipWork(state, "tooltip inputs changed")
+        state.revision, state.ownership, state.player, state.input = revision, ownership, player, input
+        state.offer, state.mark, state.updating = offer, mark, not not ui.ownershipUpdating
+        state.storageOffer = offer and offer.owned
+        state.warmNormal, state.warmExpanded = nil, nil
+        state.normalAdvice, state.expandedAdvice, state.settled = nil, nil, nil
+        state.pending, state.waiting = {}, nil
+    elseif invalidated then
+        if next(state.pending) then stopTooltipWork(state, "tooltip facts arrived") end
+        if not state.job then state.settled = nil end
+    elseif rehover then
+        publishHover(addon, tooltip, state, settings, true)
+        return
+    end
+    local function current()
+        return hoverOwnerMatches(tooltip, state) and readable(call(tooltip.IsShown, tooltip))
+            and revision == addon.ForeverScoring.revision
+            and ownership == (ui.domainVersions and ui.domainVersions.ownership)
+            and player == addon:GetTooltipPlayerContext() and state.updating == not not ui.ownershipUpdating
+    end
+    local warm, warming
+    if highlights and highlights.GetWarmTooltip and not comparisonTooltipContext(tooltip) then
+        warm, warming = highlights:GetWarmTooltip(state.itemId, state.link, state.owner, info, offer)
+    end
+    if warm then
+        local native = addon:TooltipHasLevelRequirement(tooltip, warm.level, data)
+        local function advice(mode)
+            if not mode then return end
+            if native and mode.native then mode = mode.native end
+            if not (mark and mark.sellValue) then return mode end
+            local money = readable(call(GetMoneyString, mark.sellValue))
+            local price = money and ("Highest sell value · " .. money) or "Highest sell value"
+            local lines = {mode.lines[1], {method = "AddLine", values = {price, 0.86, 0.88, 0.91, true}}}
+            for index = 2, #mode.lines do lines[#lines + 1] = mode.lines[index] end
+            return {lines = lines, signature = mode.signature .. "\031" .. price}
+        end
+        if state.warmNormal ~= warm.normal or state.warmExpanded ~= warm.expanded then
+            state.warmNormal, state.warmExpanded = warm.normal, warm.expanded
+            state.normalAdvice, state.expandedAdvice = advice(warm.normal), advice(warm.expanded)
+            publishHover(addon, tooltip, state, settings)
+        end
+        if warm.expanded or not settings.showAllOnAlt and settings.compact ~= false then
+            stopTooltipWork(state, "prepared tooltip available")
+            state.settled = true
+            return
+        end
+    end
+    if not state.normalAdvice and (state.bag or state.managedBinding) then
+        previewStorageAdvice(addon, state, settings, player)
+        if state.normalAdvice then publishHover(addon, tooltip, state, settings, true) end
+    end
+    if warming or state.job or state.settled then return end
+    local source = {offer = offer, mark = mark, expanded = false}
+    local function prepare(checkpoint, block)
+        source.rawMatches = nil
+        local section = tooltip.__bigBisSection or tooltip.__bigBisTextSection
+        if not block and not (section and section.identity == state.sectionKey and section.signature) then
+            source.firstSpec = function(first)
+                checkpoint()
+                local expanded = tooltipExpanded(addon, settings)
+                if not current() or not tooltipStillMatches(tooltip, state) then return end
+                local prepared = prepareItemTooltip(addon, tooltip, state.itemId, state.link, state.owner, info, settings, data,
+                    {offer = offer, mark = mark, expanded = expanded, compared = true, statBlock = first, preview = true})
+                local mode = capturePresentation(addon, prepared, settings, checkpoint)
+                checkpoint()
+                if not current() then return end
+                if expanded then state.expandedAdvice = mode else state.normalAdvice = mode end
+                publishHover(addon, tooltip, state, settings, false, checkpoint)
+            end
+        else source.firstSpec = nil end
+        if block then
+            for _, row in ipairs(block.rows) do
+                checkpoint()
+                if row.summary then
+                    row.view, row.summary, row.summarySlot = tooltipLevelingView(addon, row.context,
+                        block.candidate, row.assessment, row.assessment.spec or {name = row.spec}, offer, block.nativeRequirement)
+                end
+            end
+        end
+        source.statBlock, source.expanded, source.compared = block, false, block ~= nil
+        local normal = prepareItemTooltip(addon, tooltip, state.itemId, state.link, state.owner, info, settings, data, source)
+        if not normal then return end
+        block = normal.statBlock
+        for _, row in ipairs(block and block.rows or {}) do
+            checkpoint()
+            if row.projectionScope then
+                row.advisory = rating:GetAdvisoryComparisons(row.context, block.candidate, row.projectionScope) or {}
+                row.projectionScope = nil
+            end
+        end
+        checkpoint()
+        local normalAdvice = capturePresentation(addon, normal, settings, checkpoint)
+        if not state.normalAdvice and not tooltipExpanded(addon, settings) and current() and tooltipStillMatches(tooltip, state) then
+            state.normalAdvice = normalAdvice
+            publishHover(addon, tooltip, state, settings, false, checkpoint)
+        end
+        local expandedAdvice
+        if settings.showAllOnAlt or settings.compact == false then
+            for _, row in ipairs(block and block.rows or {}) do
+                checkpoint()
+                rating:GetSwapExplanation(row.result)
+                for _, projection in ipairs(row.advisory or {}) do
+                    checkpoint()
+                    rating:GetSwapExplanation(projection.result)
+                end
+            end
+            checkpoint()
+            source.statBlock, source.expanded, source.compared = block, true, true
+            local expanded = prepareItemTooltip(addon, tooltip, state.itemId, state.link, state.owner, info, settings, data, source)
+            expandedAdvice = capturePresentation(addon, expanded, settings, checkpoint)
+        end
+        return {normal = normalAdvice, expanded = expandedAdvice, block = block}
+    end
+    local function queue(block)
+        local job = addon.Widgets:QueueTooltipWork(function(checkpoint)
+            checkpoint()
+            if not tooltipStillMatches(tooltip, state) then return end
+            return prepare(checkpoint, block)
+        end, current, function(result)
+            if not tooltipStillMatches(tooltip, state) then return end
+            state.settled = true
+            state.normalAdvice, state.expandedAdvice = result and result.normal, result and result.expanded
+            state.adviceStage = result and (result.block and "personal advice" or "authored advice") or "no matching advice"
+            if not result then addon.Widgets:ClearTooltipSection(tooltip); return end
+            local statBlock = result.block
+            state.pending = statBlock and statBlock.pending or {}
+            state.waiting = statBlock and statBlock.waiting
+            ui:QueueStatLoads(state.pending)
+            publishHover(addon, tooltip, state, settings, false, nil, true)
+            for _, row in ipairs(statBlock and statBlock.rows or {}) do
+                if row.summary and not BigBiSListData.guide_index and (settings.showAllOnAlt or settings.compact == false) then
+                    rating:RequestLevelingSummary(row.summary, {row.summarySlot}, {
+                        owner = tooltip,
+                        isCurrent = current,
+                        onReady = function() if current() and not state.job then queue(statBlock) end end,
+                    })
+                end
+            end
+        end, function(job)
+            if state.job == job then state.job = nil end
+        end)
+        state.job = rating:TagWork(job, "item tooltip advice", "hover", state.itemId)
+    end
+    queue()
+end
+
+local function pendingIdentityCurrent(tooltip, state)
+    if not shouldAnnotateTooltip(tooltip) or not hoverOwnerMatches(tooltip, state)
+        or not readable(call(tooltip.IsShown, tooltip)) then return end
+    local info = primaryInfo(tooltip)
+    if info ~= state.identityInfo or tooltipSource(info) ~= state.source then return end
+    if state.nativeGUID and BigBiSList.UI:GetStorageItemGUID(state.bag, state.bagSlot) ~= state.nativeGUID then return end
+    return info
+end
+
+local function hoverWake(tooltip, state, itemId)
+    local info = pendingIdentityCurrent(tooltip, state)
+    if not info then return end
+    local id, link = tooltipIdentity(tooltip, nil, info, state.bag, state.bagSlot)
+    if id ~= itemId or state.itemId and id ~= state.itemId or not link then return end
+    if state.bag and not state.nativeGUID and not itemLinkFromTooltip(tooltip, nil, id) then return end
+    local addon = BigBiSList
+    local highlights = addon.AcquisitionHighlights
+    if highlights and not highlights:IsStorageTooltipCurrent(state.owner, id, link,
+        readable(info.getterName), readable(info.getterArgs)) then return end
+    addTooltipInfoSafely(tooltip)
+end
+
+local function itemIdentityEvent(itemId, success)
+    itemId, success = readable(itemId), readable(success)
+    if type(itemId) ~= "number" or success ~= true then return end
+    for _, tooltip in pairs({GameTooltip, ItemRefTooltip}) do
+        local state = tooltip.__bigBisListState
+        if state and state.identityPending and (not state.itemId or state.itemId == itemId) then
+            hoverWake(tooltip, state, itemId)
+        end
+    end
+end
+
+function BigBiSList:ShowTooltipDiagnostic()
+    local tooltip = GameTooltip
+    local state = tooltip and (tooltip.__bigBisListState or tooltip.__bigBisPreviousState or tooltip.__bigBisLastDiagnostic)
+    if not state then return print("Big BiS List: No bag item tooltip has been observed.") end
+    local stage = state.identityPending and "waiting for the exact item link"
+        or state.job and "preparing advice"
+        or (state.waiting or next(state.pending or {})) and "waiting for comparison data"
+        or state.adviceStage or (state.normalAdvice and "cached advice" or "checking for cached advice")
+    local pending = {}
+    for id in pairs(state.pending or {}) do pending[#pending + 1] = id end
+    table.sort(pending)
+    print(("Big BiS List: Item %s, %s · %s%s"):format(state.itemId or "unknown", state.source or "unknown source",
+        stage, #pending > 0 and (" · item data " .. table.concat(pending, ", ")) or ""))
+end
+
+local function refreshTooltipForModifier(tooltip)
+    if not tooltip then return end
+    local addon = BigBiSList
+    local database = addon.isForever and addon:GetAccountDB() or BigBiSListDB
+    local settings = database and database.profile and database.profile.tooltips
+    if not settings or settings.enabled == false or not settings.showAllOnAlt then return end
+    local expanded = tooltipExpanded(addon, settings)
+    local state = tooltip.__bigBisListState
+    if state and state.expanded ~= expanded then
+        if addon.isForever then
+            if state.identityPending and pendingIdentityCurrent(tooltip, state) or tooltipStillMatches(tooltip, state) then
+                publishHover(addon, tooltip, state, settings, true)
+            end
+        elseif tooltip.RefreshData then
+            clearTooltipRenderGuard(tooltip)
+            call(tooltip.RefreshData, tooltip)
+            addTooltipInfoSafely(tooltip)
+        end
+    end
+    local advice = tooltip.__bigBisGearAdvice
+    if advice and advice.expanded ~= expanded and advice.owner and advice.owner == readable(call(tooltip.GetOwner, tooltip))
+        and readable(call(tooltip.IsShown, tooltip)) then
+        addon.Widgets:RefreshTooltipSection(tooltip, true)
+    end
+end
+
+function BigBiSList:ScheduleItemTooltipRefresh(itemId)
+    if not self.isForever then return end
+    local queued = self.queuedItemTooltips
+    for _, tooltip in pairs({GameTooltip, ItemRefTooltip}) do
+        local state = tooltip.__bigBisListState
+        if state and (not itemId or not state.identityPending and (state.itemId == itemId or state.pending[itemId])) then
+            queued = queued or {}
+            local prior = queued[tooltip]
+            queued[tooltip] = {state = state, changedItem = itemId or prior and prior.state == state and prior.changedItem}
+        end
+    end
+    if not queued or self.queuedItemTooltips then return end
+    self.queuedItemTooltips = queued
+    local function refresh()
+        self.queuedItemTooltips = nil
+        local settings = self:GetAccountDB().profile.tooltips
+        for tooltip, request in pairs(queued) do
+            local state = request.state
+            if tooltip.__bigBisListState == state then
+                local matches, info
+                if state.identityPending then matches = pendingIdentityCurrent(tooltip, state)
+                else matches, info = tooltipStillMatches(tooltip, state) end
+                if matches and settings.enabled ~= false then
+                    if not state.identityPending then refreshForeverTooltip(self, tooltip, state, info, nil, settings, request.changedItem) end
+                else
+                    stopTooltipWork(state, matches and "tooltip advice disabled" or "hover binding changed")
+                    self.Widgets:ClearTooltipSection(tooltip)
+                    tooltip.__bigBisListState = nil
+                end
+            end
+        end
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(0, refresh) else refresh() end
 end
 
 function BigBiSList:AddTooltipInfo(tooltip, tooltipData)
-    if not shouldAnnotateTooltip(tooltip) then
-        return
+    if not shouldAnnotateTooltip(tooltip) then return end
+    local owner
+    if tooltip.GetOwner then
+        local ok, value = pcall(tooltip.GetOwner, tooltip)
+        if not ok or issecretvalue and issecretvalue(value) then return end
+        owner = value
     end
-
-    self:EnsureDatabase()
-
-    local settings = BigBiSListDB.profile.tooltips
-    if not settings or settings.enabled == false then
-        return
+    if not self.isForever and tooltip.__bigBisListState then return end
+    local row = owner and (owner.detailData or owner.gearData)
+    -- Addon rows use their own exact swap instead of rebuilding a bag-style comparison.
+    if self.ForeverGearRating and row and (row.published_pick or row.stat_rank or row.targetVerdict or row.usesGearRating or row.stat_swap
+        or row.preparedGearView or row.planner_swap) then return end
+    local database = self:EnsureDatabase() or (not self.isForever and BigBiSListDB)
+    local settings = database and database.profile and database.profile.tooltips
+    if not settings or settings.enabled == false then return end
+    local info = primaryInfo(tooltip)
+    if info and readable(info.append) then return end
+    local bag, bagSlot
+    if self.isForever then bag, bagSlot = storagePosition(info) end
+    local itemId, itemLink = tooltipIdentity(tooltip, tooltipData, info, bag, bagSlot)
+    local managed = self.isForever and managedBinding(owner)
+    local identityPending = (bag ~= nil or managed) and not itemLink
+    if not (itemId or identityPending) then return end
+    local observer = self.BadgeDiagnostics
+    if observer then
+        local button = owner
+        while button and not observer.rows[button] and button.GetParent do button = button:GetParent() end
+        if button then observer:Stage(button, "tooltip") end
     end
-
-    local itemId = itemIdFromTooltip(tooltip, tooltipData)
-    if not itemId then
-        return
-    end
-
-    local selection = self:GetCharacterDB().selection or {}
-    local effectivePhaseKey = self.GetEffectivePhaseKey and self:GetEffectivePhaseKey(selection) or selection.phase
-    local levelingMode = effectivePhaseKey == LEVELING_PHASE_KEY
-    local selectedLevel = levelingMode and self.GetSelectedLevelingLevel and self:GetSelectedLevelingLevel() or nil
-    local selectedSpecFirst = settings.selectedSpecFirst ~= false
-    local specFilters = settings.specFilters
-    local priorityContext = getTooltipPriorityContext()
-    priorityContext = priorityContext or {}
-    priorityContext.selectedPhase = effectivePhaseKey
-    local rawMatches = levelingMode
-        and self:GetLevelingTooltipMatches(itemId, selection.class, selection.spec, selectedLevel, selectedSpecFirst, specFilters, priorityContext)
-        or self:GetTooltipMatches(itemId, selection.class, selection.spec, selectedSpecFirst, specFilters, priorityContext)
-    if #rawMatches == 0 then
-        return
-    end
-
-    local showExpanded = settings.showAllOnAlt and IsAltKeyDown and IsAltKeyDown()
-    local groupedMatches = levelingMode
-        and self:GetGroupedLevelingTooltipMatches(itemId, selection.class, selection.spec, selectedLevel, selectedSpecFirst, specFilters, priorityContext, showExpanded)
-        or self:GetGroupedTooltipMatches(itemId, selection.class, selection.spec, selectedSpecFirst, specFilters, priorityContext, showExpanded)
-    local matches = groupedMatches
-    local maxRows = showExpanded and #matches or (settings.compact and 4 or 8)
-    local renderKey = table.concat({
-        tostring(itemId),
-        tostring(settings.compact),
-        tostring(settings.selectedSpecFirst),
-        tostring(settings.showAllOnAlt),
-        tostring(showExpanded),
-        tostring(selection.class),
-        tostring(selection.spec),
-        tostring(effectivePhaseKey),
-        tostring((BigBiSListData or {}).active_schedule),
-        tostring(self.GetCurrentPhaseKey and self:GetCurrentPhaseKey()),
-        tostring(selectedLevel),
-        tostring(priorityContext and priorityContext.playerClass),
-        tostring(priorityContext and priorityContext.playerSpec),
-        self:GetTooltipSpecFilterKey(specFilters),
-    }, ":")
-    if tooltip.__bigBisListRenderKey == renderKey then
-        return
-    end
-    if tooltip.__bigBisListRenderKey then
-        refreshTooltipForModifier(tooltip)
-        return
-    end
-    tooltip.__bigBisListRenderKey = renderKey
-    tooltip.__bigBisListItemId = itemId
-    tooltip.__bigBisListExpanded = not not showExpanded
-
-    tooltip:AddLine(" ")
-    tooltip:AddLine("Big BiS List", 1.0, 0.82, 0.28)
-
-    for index = 1, math.min(#matches, maxRows) do
-        local match = matches[index]
-        local left, right = lineForTooltipMatch(match)
-        local selected = match.class == selection.class and match.spec == selection.spec
-        if selected then
-            tooltip:AddDoubleLine(left, right, 1.0, 0.9, 0.62, 1.0, 0.9, 0.62)
-        else
-            tooltip:AddDoubleLine(left, right, 0.76, 0.8, 0.86, 0.76, 0.8, 0.86)
+    if not self.isForever then
+        local prepared = prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, settings, tooltipData)
+        if prepared then
+            tooltip.__bigBisListState = {itemId = itemId, link = itemLink, owner = owner, expanded = prepared.expanded}
+            local lines = tooltipPresentation(self, prepared, settings)
+            for _, line in ipairs(lines) do tooltip[line.method](tooltip, unpack(line.values)) end
         end
+        return
     end
-
-    local rawDiffersFromGrouped = #rawMatches ~= #groupedMatches
-    local hasHiddenRows = #matches > maxRows
-    if not showExpanded and settings.showAllOnAlt and (rawDiffersFromGrouped or hasHiddenRows) then
-        tooltip:AddLine("Hold Alt for all rankings", 0.62, 0.66, 0.72)
+    local previous = tooltip.__bigBisPreviousState
+    local state = tooltip.__bigBisListState or previous
+    local generation = owner and owner.__bigBisTooltipGeneration
+    local source = tooltipSource(info)
+    local guid = bag and self.UI:GetStorageItemGUID(bag, bagSlot)
+    tooltip.__bigBisPreviousState = nil
+    local function isSame(bound)
+        return bound and bound.itemId == itemId and bound.link == itemLink and bound.source == source
+            and bound.owner == owner and bound.generation == generation and bound.managedBinding == managed and bound.nativeGUID == guid
     end
+    if isSame(state) then
+        tooltip.__bigBisListState = state
+        if previous then
+            local section, plain = tooltip.__bigBisSection, state.detachedText
+            if section and section.identity == state.sectionKey and section.signature then
+                self.Widgets:RestoreTooltipSection(tooltip)
+            elseif plain and plain.identity == state.sectionKey then
+                self.Widgets:SetTooltipSection(tooltip, plain.lines, plain.signature, state.expanded, state.sectionKey, true)
+            end
+            state.detachedText = nil
+        end
+        if state.identityPending then
+            state.identityInfo = info
+            return
+        end
+        if state.revision ~= self.ForeverScoring.revision or state.player ~= self:GetTooltipPlayerContext()
+            or state.ownership ~= (self.UI.domainVersions and self.UI.domainVersions.ownership)
+            or state.updating ~= not not self.UI.ownershipUpdating then
+            refreshForeverTooltip(self, tooltip, state, info, tooltipData, settings)
+        elseif state.expanded ~= tooltipExpanded(self, settings) then
+            publishHover(self, tooltip, state, settings, true)
+        end
+        return
+    end
+    local cached = tooltip.__bigBisLastReady
+    retireHover(tooltip, state, "hover moved")
+    if state then self.Widgets:ClearTooltipSection(tooltip) end
+    local highlights = self.AcquisitionHighlights
+    if managed and info and readable(info.getterName) == "GetHyperlink" and highlights and highlights.WatchCachedTooltipRow then
+        highlights:WatchCachedTooltipRow(owner)
+    end
+    if isSame(cached) then
+        tooltip.__bigBisListState = cached
+        refreshForeverTooltip(self, tooltip, cached, info, tooltipData, settings, nil, true)
+        return
+    end
+    state = {itemId = itemId, link = itemLink, owner = owner, generation = generation, managedBinding = managed,
+        stats = itemLink ~= nil,
+        source = source, pending = {}, expanded = tooltipExpanded(self, settings), bag = bag, bagSlot = bagSlot,
+        nativeStorageRow = owner and (type(owner.GetBagID) == "function" or type(owner.GetBankTabID) == "function"),
+        nativeGUID = guid, identityPending = identityPending, identityInfo = identityPending and info or nil}
+    state.sectionKey = table.concat({tostring(owner), tostring(itemLink), tostring(generation), tostring(source),
+        tostring(managed), tostring(guid)}, "/")
+    tooltip.__bigBisListState = state
+    if identityPending then
+        previewStorageAdvice(self, state, settings)
+        publishHover(self, tooltip, state, settings, true)
+        return
+    end
+    refreshForeverTooltip(self, tooltip, state, info, tooltipData, settings)
 end
 
 local function hookTooltip(tooltip)
@@ -287,10 +1309,20 @@ local function hookTooltip(tooltip)
         return
     end
     tooltip.__bigBisListHooked = true
-    tooltip:HookScript("OnTooltipSetItem", function(hookedTooltip)
-        addTooltipInfoSafely(hookedTooltip)
+    -- Forever uses TooltipDataProcessor and no longer exposes the legacy item script.
+    if not tooltip.HasScript or tooltip:HasScript("OnTooltipSetItem") then
+        tooltip:HookScript("OnTooltipSetItem", function(hookedTooltip)
+            addTooltipInfoSafely(hookedTooltip)
+        end)
+    end
+    if not tooltip.HasScript or tooltip:HasScript("OnTooltipCleared") then
+        tooltip:HookScript("OnTooltipCleared", clearTooltipRenderGuard)
+    end
+    tooltip:HookScript("OnHide", function()
+        retireHover(tooltip, tooltip.__bigBisListState or tooltip.__bigBisPreviousState, "tooltip closed")
+        tooltip.__bigBisListState, tooltip.__bigBisPreviousState, tooltip.__bigBisGearAdvice = nil, nil, nil
+        tooltip.__bigBisSectionRefresh = nil
     end)
-    tooltip:HookScript("OnTooltipCleared", clearTooltipRenderGuard)
 end
 
 function BigBiSList:InitTooltip()
@@ -310,11 +1342,30 @@ function BigBiSList:InitTooltip()
     if CreateFrame then
         local modifierFrame = CreateFrame("Frame")
         modifierFrame:RegisterEvent("MODIFIER_STATE_CHANGED")
-        modifierFrame:SetScript("OnEvent", function(_, _, key)
+        if self.isForever then
+            modifierFrame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+            modifierFrame:RegisterEvent("ITEM_DATA_LOAD_RESULT")
+        end
+        local function onModifier(_, event, key, success)
+            if event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
+                return itemIdentityEvent(key, success)
+            end
             if key == "LALT" or key == "RALT" or key == "ALT" then
                 refreshTooltipForModifier(GameTooltip)
                 refreshTooltipForModifier(ItemRefTooltip)
+            elseif key == "LSHIFT" or key == "RSHIFT" or key == "SHIFT" then
+                -- Keep the embedded section aligned after native comparisons
+                -- finish fitting the owning tooltip.
+                local function position()
+                    BigBiSList.Widgets:PositionTooltipSection(GameTooltip)
+                    BigBiSList.Widgets:PositionTooltipSection(ItemRefTooltip)
+                end
+                if C_Timer and C_Timer.After then C_Timer.After(0, position) else position() end
             end
+        end
+        modifierFrame:SetScript("OnEvent", function(...)
+            if self.UI and self.UI.RunTimedEvent then return self.UI:RunTimedEvent("tooltip", onModifier, ...) end
+            return onModifier(...)
         end)
         self.tooltipModifierFrame = modifierFrame
     end

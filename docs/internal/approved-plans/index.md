@@ -1,0 +1,57 @@
+# Approved-plan index
+
+The [Mac planning chat](thread://01a22f0d-b3fb-7e13-8eb3-190c2582075f?hostId=local) receives implementation reports. Earlier approvals are in the [Windows planning chat](thread://01a21513-ef71-7f83-b0ea-8528a6656dc2?hostId=local).
+
+## From approval to completion
+
+1. On approval, archive the complete approved plan verbatim in this directory and add its entry below. Preserve the original text when a revision is approved. Give the revision its own archive entry and carry it to the same implementation chat.
+2. For each new plan, create exactly one new BigBiSList project chat. Select GPT‑6.2 Sol (`gpt-6.2-sol`) and Max reasoning (`max`) at creation.
+3. Send the full approved text, its constraints and acceptance criteria, the repository path, branch and starting commit SHA, and a link back to this planning chat. Include the user's instruction to send the completion report directly to that link. For Forever work, carry forward the standing delivery instruction to commit verified changes to `codex/wow-forever` and deploy that exact commit to the local Forever client.
+4. All implementation phases, follow-up fixes, tests, verification and CI follow-through belong to that same implementation chat. The planning chat does not monitor it.
+5. When execution ends, the implementation chat sends its report directly to the originating chat using `send_message_to_thread`. Include what landed, what was verified locally and live, anything incomplete, deferred or blocked and the reasons, plus relevant commits, PRs and evidence. Record pending player acceptance explicitly when applicable. The planning chat carries the report into the [implementation status record](status.md) and subsequent plans.
+
+Record material decisions or reversals in an ADR with the date, affected plans, decision and rationale. Link the ADR from the status record so future readers can trace changes from the original approval. [Governance decision](../adr/2026-11-29-implementation-chats.md)
+
+## Approved and queued
+
+| Approved | Verbatim plan | Start condition |
+| --- | --- | --- |
+| 2026-12-03 | [How much is a unique item effect worth in Forever?](25-forever-unique-gear-effects.md) | [After Plan 24 completes](status.md#forever-gear-effects) |
+
+## Archived approvals
+
+Approval dates use Pacific time. The two gear-advice versions share a chat at the user's request.
+
+| Approved | Verbatim plan | Implementation |
+| --- | --- | --- |
+| 2026-11-25 | [Restore Forever results across sessions and fix the tooltip crash](01-cache-and-tooltips.md) | [Implementation chat](thread://01a215ca-35ec-7051-8e9f-99a87bf0f48c?hostId=local) |
+| 2026-11-25 | [Put group gear advice first in the existing UI](02-group-gear-advice.md) | [Implementation chat](thread://01a21619-83bf-71a1-b189-f42fc5ea0127?hostId=local) |
+| 2026-11-25 | [Refine Forever gear advice in the existing UI](03-role-advice-revision.md) | [Same role-advice chat](thread://01a21619-83bf-71a1-b189-f42fc5ea0127?hostId=local) |
+| 2026-11-25 | [Stop the Forever Gear Guide from restarting during preparation](04-guide-slot-repair.md) | [Implementation chat](thread://01a21663-fe2c-7f50-8765-9eb626c4cbe2?hostId=local) |
+| 2026-11-26 | [Warm Forever at login, speed up quest badges, and tighten tank gear](05-login-quest-and-tank-gear.md) | [Implementation chat](thread://01a21700-b8e5-7751-84aa-599645568d17?hostId=local) |
+| 2026-11-26 | [Audit every Forever spec and restore slot-first Endgame](06-roster-audit-and-endgame.md) | [Implementation chat](thread://01a21758-36f1-7dc1-af3f-6f6f9249a3d0?hostId=local) |
+| 2026-11-26 | [Fix bag badges and restricted tooltips, then rebuild Forever’s gear views](07-bag-badges-tooltips-and-gear-views.md) | [Implementation chat](thread://01a21b91-aba6-7cc1-933e-f7b11dcce2d4?hostId=local) |
+| 2026-11-27 | [Make Forever’s item badges ready when the items appear](08-item-badges.md) | [Implementation chat](thread://01a21c64-ab18-7462-a6be-691caa117033?hostId=local) |
+| 2026-11-29 | [Make Forever’s lists scroll continuously and its selected controls consistent](12-continuous-scrolling-and-selection.md) | [Implementation chat](thread://01a229aa-e039-7793-939e-9686379bdfe7?hostId=local) |
+| 2026-11-29 | [Require reputable sources for Forever stat weights and priorities](13-stat-weight-sources-and-advice.md) | [Implementation chat](thread://01a229f4-ea87-7600-a1e0-013d3c317221?hostId=local) |
+| 2026-11-29 | [Fix bag badges that stay blank after reload](14-bag-badge-reload.md) | [Implementation chat](thread://01a22ab1-5174-76d3-bd11-b890295a2885?hostId=local) |
+| 2026-11-30 | [Compare personal gear advice against the best item owned for each spec](15-best-owned-personal-advice.md) | [Implementation chat](thread://01a22bb1-1717-7682-a8a1-1ad85d64e1eb?hostId=local) |
+| 2026-11-30 | [Restore the badge background and border](16-restore-badge-background-and-border.md) | [Same artwork implementation chat](thread://01a229f4-ea87-7600-a1e0-013d3c317221?hostId=local) |
+| 2026-11-30 | [Rebuild Forever’s BiS List around published guides and show when each pick is useful](17-guide-backed-bis-and-situational-advice.md) | [Implementation chat](thread://01a22e39-fa43-7463-9ed4-d4ef65b89ef0?hostId=local) |
+| 2026-11-30 | [Use Wowhead as Forever’s guide baseline and test the scorer against real item choices](18-wowhead-build-scoring-and-weekly-winners.md) | [Implementation chat](thread://01a22ebc-5dba-7450-bf11-4e7253161598?hostId=local) |
+| 2026-11-30 | [Give each Endgame pick one guide rank and show only the situations that apply to it](19-guide-ranks-and-item-situations.md) | [Same guide implementation chat](thread://01a22e39-fa43-7463-9ed4-d4ef65b89ef0?hostId=local) |
+| 2026-12-01 | [Fix school-specific damage scoring across all Forever specs](20-school-specific-damage-scoring.md) | [Plan 18 scoring implementation chat](thread://01a22ebc-5dba-7450-bf11-4e7253161598?hostId=local) |
+| 2026-12-01 | [Make Forever quiet when idle, fix search, use legendary orange for top picks, show each BiS item once, and clean up acquisition details](21-forever-idle-search-and-bis-list.md) | [Plan 19 guide implementation chat](thread://01a22e39-fa43-7463-9ed4-d4ef65b89ef0?hostId=local) |
+| 2026-12-02 | [Best-owned tooltips, responsive lists, and native search](22-best-owned-tooltips-responsive-lists-and-native-search.md) | [Best-owned comparison implementation chat](thread://01a22bb1-1717-7682-a8a1-1ad85d64e1eb?hostId=local) |
+| 2026-12-02 | [Audit the Forever codebase, fix missing tooltips, and unify gear browsing](23-forever-audit-tooltips-and-unified-bis-list.md) | [Implementation chat](thread://01a23884-bf21-7741-a05f-d70a5f36e6ec?hostId=local) |
+| 2026-12-02 | [Save completed gear comparisons and fix progress across sessions](24-forever-comparison-persistence-and-session-progress.md) | [Implementation chat](thread://01a23a67-d878-7ec3-971a-b7b86564e3e5?hostId=local) |
+
+### Approvals found during the November 29 reconciliation
+
+These approvals were given directly in the listed project chats. The footer plan overlapped the start of the planning chat. The other two extended work already assigned to the startup and scoring chats.
+
+| Approved | Verbatim plan | Implementation |
+| --- | --- | --- |
+| 2026-11-25 | [Fix the Forever Guide restarts and stabilize the footer](11-guide-restarts-and-footer.md) | [Guide and footer work](thread://01a20fa7-dd6d-7a63-b5d9-ed30ce1fcba6?hostId=local) |
+| 2026-11-26 | [Forever gear scoring and explanations](09-gear-scoring-explanations.md) | [Follow-up to the stat audit](thread://01a21758-36f1-7dc1-af3f-6f6f9249a3d0?hostId=local) |
+| 2026-11-26 | [Make Forever advice ready before first hover](10-first-hover-advice.md) | [Follow-up to startup warmup](thread://01a21700-b8e5-7751-84aa-599645568d17?hostId=local) |

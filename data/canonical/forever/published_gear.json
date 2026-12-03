@@ -1,0 +1,390 @@
+{
+  "acquisition_routes": {
+    "12640": [
+      {
+        "type": "crafted",
+        "entity_name": "Lionheart Helm",
+        "side": "Both",
+        "profession": "Blacksmithing",
+        "spell_id": 16729,
+        "recipe_name": "Plans: Lionheart Helm",
+        "recipe_item_id": 12717,
+        "recipe_skill": 300,
+        "source_url": "https://www.wowhead.com/forever/spell=16729/lionheart-helm",
+        "recipe_url": "https://www.wowhead.com/forever/item=12717/plans-lionheart-helm"
+      }
+    ],
+    "15411": [
+      {
+        "type": "quest",
+        "entity_name": "In Dreams",
+        "quest_id": 5944,
+        "zone": "Western Plaguelands",
+        "side": "Both",
+        "eligibility": {"min_level": 52},
+        "source_url": "https://www.wowhead.com/forever/quest=5944/in-dreams",
+        "quest_steps": [
+          {
+            "quest_id": 5944,
+            "name": "In Dreams",
+            "kind": "reward",
+            "start": {"name": "Highlord Taelan Fordring", "zone": "Western Plaguelands"},
+            "finish": {"name": "Tirion Fordring", "zone": "Western Plaguelands"}
+          }
+        ]
+      }
+    ],
+    "226969": [
+      {
+        "type": "quest",
+        "entity_name": "Anthion's Parting Words",
+        "quest_id": 84182,
+        "zone": "Ironforge",
+        "side": "Alliance",
+        "eligibility": {"classes": ["Paladin"], "min_level": 58},
+        "source_url": "https://www.wowhead.com/forever/quest=84182/anthions-parting-words",
+        "reward_container": "Radiant Boots, Legs, and Shoulders Set",
+        "reward_container_id": 227369,
+        "quest_steps": [
+          {
+            "quest_id": 84182,
+            "name": "Anthion's Parting Words",
+            "kind": "reward",
+            "start": {"name": "Anthion Harmon", "zone": "Eastern Plaguelands"},
+            "finish": {"name": "Deliana", "zone": "Ironforge"}
+          },
+          {
+            "quest_id": 8954,
+            "name": "Anthion's Parting Words",
+            "kind": "alternative",
+            "source_url": "https://www.wowhead.com/forever/quest=8954/anthions-parting-words",
+            "guide_note": "The guide also links this Alliance quest ID. Its reward page lists the older Soulforge Spaulders (22093)."
+          }
+        ]
+      },
+      {
+        "type": "quest",
+        "entity_name": "Anthion's Parting Words",
+        "quest_id": 97413,
+        "zone": "Orgrimmar",
+        "side": "Horde",
+        "eligibility": {"classes": ["Paladin"], "min_level": 58},
+        "source_url": "https://www.wowhead.com/forever/quest=97413/anthions-parting-words",
+        "reward_container": "Radiant Boots, Legs, and Shoulders Set",
+        "reward_container_id": 227369,
+        "quest_steps": [
+          {
+            "quest_id": 97413,
+            "name": "Anthion's Parting Words",
+            "kind": "reward",
+            "start": {"name": "Anthion Harmon", "zone": "Eastern Plaguelands"},
+            "finish": {"name": "Mokvar", "zone": "Orgrimmar"}
+          }
+        ]
+      },
+      {
+        "type": "vendor",
+        "entity_name": "Deliana",
+        "entity_id": 16013,
+        "zone": "Ironforge",
+        "side": "Alliance",
+        "source_url": "https://www.wowhead.com/forever/item=226969/soulforge-spaulders"
+      },
+      {
+        "type": "vendor",
+        "entity_name": "Mokvar",
+        "entity_id": 230317,
+        "zone": "Orgrimmar",
+        "side": "Horde",
+        "source_url": "https://www.wowhead.com/forever/item=226969/soulforge-spaulders"
+      }
+    ]
+  },
+  "situations": {
+    "multiple-targets": {
+      "label": "Multiple targets",
+      "icon": 132330,
+      "matches": "\\baoe\\b|aoe tank|\\bmulti[ -]target|\\bcleave\\b",
+      "meaning": "Useful against several enemies.",
+      "example": "Bloodseeker is a guide pick when using Multi-Shot.",
+      "assumption": "targets",
+      "value": "multiple"
+    },
+    "single-target": {
+      "label": "Single target",
+      "icon": 236179,
+      "matches": "\\bsingle[ -]target",
+      "meaning": "Useful against one enemy.",
+      "example": "Eaglehorn Long Bow is a guide pick for a single boss.",
+      "assumption": "targets",
+      "value": "single"
+    },
+    "creature-type": {
+      "label": "Creature type",
+      "icon": 136142,
+      "matches": "\\b(?:undead|humanoids?|dragonkin|furbolgs?|demons?|naga|satyrs?|trolls?|dinosaurs?)\\b|undeadhit|aoetrolls",
+      "meaning": "Useful against a particular type of enemy.",
+      "example": "The guide compares an item against Undead."
+    },
+    "build": {
+      "label": "Build or rotation",
+      "icon": 133739,
+      "matches": "talents?|build|rotation|shockadin|unsealed wrath|non-dagger|dagger|\\b(?:fire|shadow) (?:realistic|technical)|fire damage|shadow damage|frost damage",
+      "meaning": "Useful with particular talents, spells or weapon styles.",
+      "example": "A dagger setup has its own weapon choices."
+    },
+    "fight-length": {
+      "label": "Fight length",
+      "icon": 136106,
+      "matches": "long fight|short fight|long encounter|short encounter|burst window|sustained fight",
+      "meaning": "Useful over a particular encounter length.",
+      "example": "An effect can be more valuable in a short fight."
+    },
+    "mana": {
+      "label": "Mana needs",
+      "icon": 136075,
+      "matches": "\\bmana\\b|\\bmp5\\b",
+      "meaning": "Useful when mana or regeneration matters.",
+      "example": "A guide lists a separate mana-focused outfit."
+    },
+    "stat-cap": {
+      "label": "Stat cap",
+      "icon": 135892,
+      "matches": "\\bcap\\b|^-?\\s*hit\\b|[- ]hit\\b|b[iI][sS]hit|greathit|goodhit",
+      "meaning": "Useful when your gear still needs a particular stat.",
+      "example": "A hit piece can help when the rest of your gear leaves you below the cap."
+    },
+    "set-bonus": {
+      "label": "Set bonus",
+      "icon": 132751,
+      "matches": "\\bset bonus|\\b[23456][ -]set\\b|[ -]set$|\\bsoulforge\\b|tier 0\\.5|t0\\.5",
+      "meaning": "Useful with enough matching pieces to activate a set bonus.",
+      "example": "Soulforge Greathelm can help complete a set bonus."
+    },
+    "paired-gear": {
+      "label": "Paired gear",
+      "icon": 132147,
+      "matches": "paired|pairing|dual wield|paired weapons|pair of rings",
+      "meaning": "Useful with another item equipped alongside it.",
+      "example": "An outfit specifies which weapon to wear in each hand."
+    },
+    "temporary-swap": {
+      "label": "Temporary swap",
+      "icon": 133633,
+      "matches": "temporary|pre[- ]pull|pre[- ]cast|swap during|swap before",
+      "meaning": "Useful briefly before a pull or for part of an encounter.",
+      "example": "Equip this for its effect at the specified time."
+    },
+    "environment": {
+      "label": "Environment or resistance",
+      "icon": 135806,
+      "matches": "\\bbiomes?\\b|\\bresistance\\b",
+      "meaning": "Useful in a particular location or against a damage school.",
+      "example": "A guide lists choices for grassland and forest areas."
+    }
+  },
+  "item_names": {
+    "19319": "Harpy Hide Quiver",
+    "12654": "Doomshot",
+    "287033": "Furbolg Berserker's Boots"
+  },
+  "gaps": [
+    {"publisher": "Method", "profile": "Druid/Balance", "gap": "No completed Pre-Raid gear list"},
+    {"publisher": "Method", "profile": "Priest/Discipline", "gap": "Guide returned HTTP 404"},
+    {"publisher": "Method", "profile": "Priest/Holy", "gap": "No completed Pre-Raid gear list"},
+    {"publisher": "Method", "profile": "Shaman/Elemental", "gap": "No completed Pre-Raid gear list"},
+    {"publisher": "Method", "profile": "Shaman/Enhancement", "gap": "No completed Pre-Raid gear list"},
+    {"publisher": "Method", "profile": "Shaman/Restoration", "gap": "No completed Pre-Raid gear list"}
+  ],
+  "identities": [
+    {
+      "publisher": "Icy Veins",
+      "profile": "Druid/Restoration",
+      "name": "Redemption",
+      "source_link": "https://db.icy-veins.com/wow-forever/spells/20773",
+      "slot": "Two Hand",
+      "item": 22406,
+      "reason": "The linked spell is the Paladin resurrection. The author lists a healer weapon and the Forever database identifies the healing staff of the same name.",
+      "evidence": "https://www.wowhead.com/forever/item=22406/redemption"
+    },
+    {
+      "publisher": "Icy Veins",
+      "profile": "Shaman/Restoration",
+      "name": "Redemption",
+      "source_link": "https://db.icy-veins.com/wow-forever/spells/20773",
+      "slot": "Two Hand",
+      "item": 22406,
+      "reason": "The listed healer weapon matches the two-hand staff. The hyperlink leads to a resurrection spell.",
+      "evidence": "https://www.wowhead.com/forever/item=22406/redemption"
+    },
+    {
+      "publisher": "Icy Veins",
+      "profile": "Warrior/Protection",
+      "name": "Breastplate of the Chromatic Flight",
+      "source_link": "https://db.icy-veins.com/wow-forever/quests/5166",
+      "item": 12895,
+      "reason": "The quest linked in the Chest table awards the breastplate.",
+      "evidence": "https://www.wowhead.com/forever/quest=5166/breastplate-of-the-chromatic-flight"
+    },
+    {
+      "publisher": "Icy Veins",
+      "profile": "Warrior/Protection",
+      "name": "Force of Will",
+      "source_link": "https://db.icy-veins.com/wow-forever/spells/18550",
+      "item": 11810,
+      "reason": "The trinket in the Forever database has the linked Force of Will effect.",
+      "evidence": "https://www.wowhead.com/forever/item=11810/force-of-will"
+    },
+    {
+      "publisher": "Method",
+      "profile": "Priest/Shadow",
+      "name": "Spellweaver's Turban",
+      "item": 22267,
+      "reason": "The unlinked Head recommendation matches the named Forever headpiece and the same guide's stated Drakkisath route.",
+      "evidence": "https://www.wowhead.com/forever/item=22267/spellweavers-turban"
+    }
+  ],
+  "advice": {
+    "Druid/Feral tank": [
+      {
+        "item": 9449,
+        "grade": "BISAgain",
+        "situation": "temporary-swap",
+        "reason": "Use Manual Crowd Pummeler for its active effect, then switch back to the normal weapon as the effect ends."
+      },
+      {
+        "item": 272428,
+        "grade": "BIS",
+        "situation": "temporary-swap",
+        "reason": "Start with Enraged Idol for extra opening rage. Switch to Idol of Brutality once the pull is underway."
+      },
+      {
+        "item": 23198,
+        "grade": "BiS",
+        "situation": "temporary-swap",
+        "reason": "Switch to Idol of Brutality after using Enraged Idol before the pull."
+      }
+    ],
+    "Hunter/Beast mastery": [
+      {
+        "item": 19107,
+        "grade": "BiS (when AoE involved)",
+        "situation": "multiple-targets",
+        "reason": "The guide favors Bloodseeker when Multi-Shot hits several targets. Keep it to swap in for those pulls."
+      },
+      {
+        "item": 13023,
+        "grade": "BiS (Pure single target)",
+        "situation": "single-target",
+        "reason": "The guide favors Eaglehorn on a single boss. The faster bow helps trigger Deadly Aspects more often when using Aimed Shot."
+      }
+    ],
+    "Mage/Arcane": [
+      {
+        "item": 13968,
+        "grade": "BiS",
+        "situation": "stat-cap",
+        "display_only": true,
+        "reason": "The guide uses Eye of the Beast in early sets to reach the hit cap during Arcane Power while favoring offensive stats for the rest of the set."
+      }
+    ],
+    "Mage/Fire": [
+      {
+        "item": 944,
+        "situation": "fight-length",
+        "assumption": "duration",
+        "values": ["long"],
+        "reason": "Elemental Mage Staff supports a rotation with lower mana use on longer fights. The guide changes its spell and talent choices with this staff."
+      },
+      {
+        "item": 944,
+        "situation": "build",
+        "display_only": true,
+        "reason": "The guide changes its rotation and talent choices with Elemental Mage Staff."
+      }
+    ],
+    "Paladin/Retribution": [
+      {
+        "item": 12640,
+        "grade": "BiS",
+        "situation": "single-target",
+        "reason": "The guide places Lionheart Helm slightly ahead of Stalwart Helm on one target."
+      },
+      {
+        "item": 250599,
+        "grade": "Near BiS",
+        "situation": "multiple-targets",
+        "reason": "Stalwart Helm's spell power pulls ahead when Consecration hits several targets."
+      },
+      {
+        "item": 226976,
+        "grade": "Great - Set",
+        "situation": "set-bonus",
+        "label": "Soulforge 4- or 6-piece bonus",
+        "set_name": "Soulforge Armor",
+        "set_pieces": [226969, 226970, 226971, 226972, 226973, 226974, 226975, 226976],
+        "set_counts": [4, 6],
+        "reason": "The guide rates Soulforge Greathelm for completing the four- or six-piece bonus and favors other slots for the set when possible."
+      },
+      {
+        "item": 12640,
+        "publisher": "Icy Veins",
+        "grade": "Complete Pre-Raid Best in Slot",
+        "situation": "build",
+        "display_only": true,
+        "reason": "The Unsealed Wrath outfit uses Lionheart Helm."
+      },
+      {
+        "item": 250599,
+        "publisher": "Icy Veins",
+        "grade": "Complete Pre-Raid Best in Slot",
+        "situation": "build",
+        "display_only": true,
+        "reason": "The Shockadin outfit uses Stalwart Helm for its Holy Shock build."
+      },
+      {
+        "item": 250599,
+        "publisher": "Method",
+        "grade": "Outfit",
+        "situation": "set-bonus",
+        "display_only": true,
+        "reason": "The guide uses Stalwart Helm with its pre-raid Soulforge outfit."
+      }
+    ],
+    "Shaman/Elemental": [
+      {
+        "item": 13314,
+        "situation": "fight-length",
+        "assumption": "duration",
+        "values": ["long"],
+        "reason": "The guide recommends this chest option for longer fights where its Intellect and Spirit can be useful."
+      },
+      {
+        "item": 227004,
+        "situation": "fight-length",
+        "assumption": "duration",
+        "values": ["long"],
+        "reason": "The guide recommends this chest option for longer fights where its Intellect and Spirit can be useful."
+      }
+    ]
+  },
+  "creature_grades": {
+    "BiS against Undead": ["undead"],
+    "BIS VS Undead": ["undead"],
+    "BIS vs Undead": ["undead"],
+    "BiS against Dragonkin": ["dragonkin"],
+    "Good (Agaisnt Humanoids)": ["humanoid"],
+    "Great (Agaisnt Humanoids)": ["humanoid"],
+    "BiS against Furbolgs": ["furbolg"],
+    "BiS against Naga & Satyrs": ["naga or satyr"]
+  },
+  "planner_trailing_values": [
+    {
+      "profile": "Shaman/Elemental",
+      "tabs": ["True Pre-Raid BiS"],
+      "values": [39],
+      "reason": "The version 5 publisher decoder has already read the complete loadout and shapeshift field. It ignores this trailing value.",
+      "evidence": "https://wow.zamimg.com/js/react/286.85c87b33.js"
+    }
+  ]
+}
