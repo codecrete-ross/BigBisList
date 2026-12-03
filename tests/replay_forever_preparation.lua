@@ -229,6 +229,14 @@ function rating:GetSavedPreparedPage(owned,key,...)
 end
 local scans, scores=0,0
 local scoreWork = {}
+local exactScores, missReasons, repeatedScores = {}, {}, 0
+if privateCharacter then
+ function rating.onComparisonMiss(key, reason)
+  if exactScores[key] then repeatedScores = repeatedScores + 1 end
+  exactScores[key] = true
+  missReasons[reason] = (missReasons[reason] or 0) + 1
+ end
+end
 local slotScans={}
 local function countCalls(owner, names, onCall)
  for _, name in ipairs(names) do
@@ -733,6 +741,15 @@ if cycleSpecs then
  selectSpec(originalSpec,fixture.talentRanks)
  print('scores_after_restoring_original_spec='..(scores-before))
  assert(scores==before, 'Returning to unchanged specialization repeated scoring')
+end
+if privateCharacter then
+ local reasons, count = {}, 0
+ for _ in pairs(exactScores) do count = count + 1 end
+ for reason, misses in pairs(missReasons) do reasons[#reasons + 1] = reason .. '=' .. misses end
+ table.sort(reasons)
+ print('exact_comparisons_scored='..count..' repeated_exact_comparisons='..repeatedScores
+  ..' miss_reasons='..table.concat(reasons, ','))
+ if os.getenv('BBL_REQUIRE_EXACT_REUSE') then assert(repeatedScores == 0, 'Scoring repeated on the same verified comparison inputs') end
 end
 if savePath then
  local out=assert(io.open(savePath,'w'))

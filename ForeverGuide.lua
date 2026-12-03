@@ -982,11 +982,9 @@ end
 -- bag slot is used only to order otherwise indistinguishable copies.
 local function comparisonCopies(inventory, checkpoint)
     if inventory.comparisonCopies then return inventory.comparisonCopies end
-    local ids, copies, equipment = {}, {}, {}
+    local ids, copies, stored = {}, {}, {}
     for slot, instance in pairs(inventory.equipment) do
         ids[instance], copies[slot] = slot, instance
-        local entry = instance.entry
-        equipment[slot] = rating:GetOwnedCopyKey(entry.item_id, instance.item_link) or entry.item_id
     end
     local groups = {}
     for _, instance in ipairs(inventory.copies) do
@@ -1005,10 +1003,10 @@ local function comparisonCopies(inventory, checkpoint)
         end)
         for index, instance in ipairs(bucket) do
             local id = key .. "/" .. index
-            ids[instance], copies[id] = id, instance
+            ids[instance], copies[id], stored[id] = id, instance, instance
         end
     end
-    local result = {ids = ids, copies = copies, equipment = equipment}
+    local result = {ids = ids, copies = copies, stored = stored}
     inventory.comparisonCopies = result
     return result
 end
@@ -1143,7 +1141,7 @@ local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice
         if catalog and value.key and value.stats and rawget(catalog.items, value.key) == value then
             return external(value, "item", value.key)
         end
-        if comparison and value.native and value.key and value.stats then
+        if comparison and value.key and value.id and value.slot and value.stats then
             return external(value, "facts", sharedValue(comparison.cache, "facts", value, checkpoint))
         end
         local id, code = #nodes + 1, reference .. (#nodes + 1)
@@ -1492,7 +1490,9 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
                 out = match
             end
             if out and node[12] then out = rating:GetPublishedBuildContext(out, node[12]) end
-        elseif tag == "item" and type(node[2]) == "string" then out = rating:GetPublishedFacts(node[2])
+        elseif tag == "item" and type(node[2]) == "string" then
+            if comparison then out = comparison.inventory.catalog.items[node[2]]
+            else out = rating:GetPublishedFacts(node[2]) end
         elseif tag == "journey" and type(node[3]) == "string" and type(node[4]) == "string" then
             local context = decode(node[2], checkpoint)
             if type(context) == "table" and context.guide then
@@ -2159,29 +2159,28 @@ local function comparisonInputs(self, context, inventory, copies, groups, checkp
     local groupKey = groups and self:SavedInputKey(groups) or ""
     if byGroup.values[groupKey] then return byGroup.values[groupKey] end
     local build = context.activeBuild
-    local storage, native = {}, {}
-    local equipment = copies.equipment
-    for id, instance in pairs(copies.copies) do
-        if checkpoint then checkpoint() end
+    local equipment, storage, native = {}, {}, {}
+    local function trackExactFacts(id, instance)
         local facts = instance.facts
-        if instance.state == "equipped" and context.equipmentFacts == inventory.equipment
-            or instance.state ~= "equipped" and (not groups or groups[self:GetComparisonGroup(facts)]) then
-            if instance.state ~= "equipped" then storage[id] = true end
-            if facts and facts.native then native[id] = nativeValue(facts.nativeFacts or facts, instance.status) end
+        if not facts or not facts.key or facts ~= inventory.catalog.items[facts.key] then
+            native[id] = nativeValue(facts, instance.status)
         end
     end
-    if context.equipmentFacts ~= inventory.equipment then
-        equipment = {}
-        for slot, instance in pairs(context.equipmentFacts) do
-            local facts = instance.facts
-            if facts then
-                equipment[slot] = self:GetOwnedCopyKey(facts.id, instance.item_link) or facts.key
-                if facts.native then native[slot] = nativeValue(facts.nativeFacts or facts, instance.status) end
-            end
+    for slot, instance in pairs(context.equipmentFacts) do
+        if checkpoint then checkpoint() end
+        local id = instance.facts and instance.facts.id or instance.entry.item_id
+        equipment[slot] = self:GetOwnedCopyKey(id, instance.item_link) or id
+        trackExactFacts(slot, instance)
+    end
+    for id, instance in pairs(copies.stored) do
+        if checkpoint then checkpoint() end
+        if not groups or groups[self:GetComparisonGroup(instance.facts)] then
+            storage[id] = true
+            trackExactFacts(id, instance)
         end
     end
     local inputs = {
-        equipment = self:SavedInputKey(equipment),
+        equipment = self:SavedInputKey(equipment, context.owned.equippedTwoHand),
         inventory = self:SavedInputKey(storage),
         native = self:SavedInputKey(native),
         talents = self:SavedInputKey(build and build.ranks, context.publishedBuild or build and build.publishedBuild),
@@ -2229,7 +2228,7 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
     local owned, inventory = physical.owned, self.inventory
     if not (owned and self.snapshot == owned and inventory and physical.equipmentFacts == inventory.equipment)
         or context.guaranteedRewards or owned.equippedOnly or owned.inventoryIncomplete or owned.bagsIncomplete
-        or next(context.pending or {}) or next(context.unresolvedCopies or {})
+        or next(context.owned.unreadableEquipmentSlots or {}) or next(context.pending or {}) or next(context.unresolvedCopies or {})
         or item.stats_unavailable or item.unreadable_effects then
         addon.UI:CountPerformance("comparisonDeferred")
         return compare()
@@ -2250,9 +2249,9 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
     end
     local exact = self:GetOwnedCopyKey(item.id, link) or item.key
     local family = self:SavedInputKey(profile, item.id, question, context.purpose and context.purpose.id, context.publishedBuild)
-    local published = self:GetPublishedFacts(item.key)
+    local published = item.key and inventory.catalog.items[item.key]
     local key = self:SavedInputKey(profile, exact, question, heldId,
-        item ~= published and nativeValue(item.nativeFacts or item))
+        item ~= published and nativeValue(item))
     local memo = stamp.completed
     local prior = memo[key]
     if prior ~= nil then return prior or nil end
@@ -2289,6 +2288,7 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
         if result then addon.UI:CountPerformance("comparisonMigrated")
         else
             addon.UI:CountPerformance("comparisonMiss_" .. reason)
+            if self.onComparisonMiss then self.onComparisonMiss(recordKey, reason) end
             result = compare()
         end
         if not result or resolvedComparison(result) then
@@ -2307,29 +2307,19 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
         return result or false
     end
     if not request then
-        request = coroutine.create(getResult)
+        request = {thread = coroutine.create(getResult)}
         cache.requests[requestKey] = request
     end
-    repeat
-        self.sharedComparisonThread = request
-        local ok, result = coroutine.resume(request)
+    while not request.finished do
+        self.sharedComparisonThread = request.thread
+        local ok, result = coroutine.resume(request.thread)
         self.sharedComparisonThread = owner
-        if not ok then
+        if not ok or coroutine.status(request.thread) == "dead" then
+            request.finished, request.failed, request.result = true, not ok, result
             cache.requests[requestKey] = nil
-            error(result)
-        end
-        if coroutine.status(request) == "dead" then
-            cache.requests[requestKey] = nil
-            memo[key] = result
-            return result or nil
-        end
-        if checkpoint then checkpoint(result) end
-        local following = cache.requests[requestKey]
-        if not following then
-            local entry = cache.comparisons[scope] and cache.comparisons[scope][key]
-            if entry then return self:CompareOnce(context, item, link, question, held, compare, groups, migrate) end
-            return compare()
-        end
-        request = following
-    until false
+        elseif checkpoint then checkpoint(result) end
+    end
+    if request.failed then error(request.result) end
+    memo[key] = request.result
+    return request.result or nil
 end

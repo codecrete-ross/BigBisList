@@ -349,7 +349,8 @@ function rating:DispatchWork(elapsed)
     local spare = not combat and not slow and (not self.inputAt or not frame or frame - self.inputAt > .05)
     local badgeBudget = highlights and highlights.visibleBudgetMs > 0.5 and highlights:HasVisibleBindings()
         and not combat and highlights.visibleBudgetMs
-    local mayStart = spent < frameBudget
+    local beforeDispatch = spent
+    local mayStart = beforeDispatch < frameBudget
     local mayStartBadge = badgeBudget and spent < badgeBudget
     self.dispatchStarted, self.dispatching = debugprofilestop and debugprofilestop(), true
     local queue, resumes, backgroundSpent = self.workQueue, 0, 0
@@ -363,6 +364,7 @@ function rating:DispatchWork(elapsed)
     while #queue > 0 and resumes < 8 do
         spent = self:GetFrameSpent()
         local ordinary = spent < frameBudget or resumes == 0 and mayStart
+        local spareBudget = frameBudget - (resumes == 0 and beforeDispatch or spent)
         local badge = badgeBudget and (spent < badgeBudget or resumes == 0 and mayStartBadge)
         -- A saturated frame can still give the oldest visible request one
         -- cooperative step at a bounded cadence. Charge its actual cost.
@@ -389,7 +391,7 @@ function rating:DispatchWork(elapsed)
                     if not best or order < best then first, best = index, order end
                 elseif ordinary and spare and backgroundSpent < 0.5
                     and (not job.stepReserveMs
-                        or math.min(frameBudget - spent, 0.5 - backgroundSpent) > job.stepReserveMs) then
+                        or math.min(spareBudget, 0.5 - backgroundSpent) > job.stepReserveMs) then
                     if not hiddenOrder or order < hiddenOrder then hiddenFirst, hiddenOrder = index, order end
                     if lane == (self.backgroundTurn or "workspace") and (not preferredOrder or order < preferredOrder) then
                         preferred, preferredOrder = index, order
@@ -5394,14 +5396,15 @@ function rating:GetOwnedOpportunity(context, item, link, live)
     if build.opportunityRevision ~= revision then build.opportunities, build.opportunityRevision = nil, revision end
     build.opportunities = build.opportunities or {}
     local key = self:GetOwnedOpportunityKey(item, link, missing)
-    local result = build.opportunities[key]
+    local cached = build.opportunities[key]
+    local result = cached and cached.facts == item and cached.result
     if not result then
         local candidate = {facts = item, key = item.key, entry = {item_id = item.id}, item_link = link}
         result = ownedSwap(build, group, candidate, nil, nil, function()
             return self:ReadSavedOpportunity(build, item, key, missing)
         end) or {status = "blocked"}
         applyMissingBuild(result, missing)
-        build.opportunities[key] = result
+        build.opportunities[key] = {facts = item, result = result}
     end
     return result, result.status
 end
