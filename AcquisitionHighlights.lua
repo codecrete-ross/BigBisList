@@ -1765,7 +1765,7 @@ requestDecision = function(entry, binding, publish)
         end
     end)
     job.visibleBadge = true
-    job.badgeBoostMs = not entry.owned and 4.25 or inputs.wornChanged and 2.75 or nil
+    job.badgeBoostMs = not entry.owned and 4.25 or inputs.wornChanged and 4 or nil
     rating:TagWork(job, "storage or offer decision", entry.kind, group)
     highlights:ConfigureBadgeJob(job, "comparison")
     return record
