@@ -152,6 +152,11 @@ code already does so.
   player example and controls through their normal entry points. Measure cold,
   cached, invalidated and idle behavior, including callbacks and jobs a user
   action starts. Keep reported symptoms, reproduced causes and acceptance distinct.
+- Preserve completed Forever comparisons while their inputs remain valid. A storage
+  cutoff requires a verified client maximum. For changes to preparation or reuse,
+  exercise partial preparation, reload and relog in fresh processes. Measure first
+  visible results and repeated scoring through the affected player-facing views.
+  [Retention and cross-session verification](docs/internal/adr/2026-12-02-retain-valid-forever-comparisons.md)
 
 ## Agent Safety
 
