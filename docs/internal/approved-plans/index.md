@@ -12,6 +12,12 @@ The [Mac planning chat](thread://01a22f0d-b3fb-7e13-8eb3-190c2582075f?hostId=loc
 
 Record material decisions or reversals in an ADR with the date, affected plans, decision and rationale. Link the ADR from the status record so future readers can trace changes from the original approval. [Governance decision](../adr/2026-11-29-implementation-chats.md)
 
+## Approved and queued
+
+| Approved | Verbatim plan | Start condition |
+| --- | --- | --- |
+| 2026-12-03 | [How much is a unique item effect worth in Forever?](25-forever-unique-gear-effects.md) | [After Plan 24 completes](status.md#forever-gear-effects) |
+
 ## Archived approvals
 
 Approval dates use Pacific time. The two gear-advice versions share a chat at the user's request.
