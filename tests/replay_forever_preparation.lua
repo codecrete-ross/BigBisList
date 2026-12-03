@@ -773,6 +773,10 @@ if privateCharacter then
   ..' miss_reasons='..table.concat(reasons, ','))
 end
 if savePath then
+ local logoutStarted=os.clock()
+ H.fireEvent('PLAYER_LOGOUT')
+ assert(#H.errors==0, table.concat(H.errors,'\n'))
+ print(('PLAYER_LOGOUT_ms=%.3f'):format((os.clock()-logoutStarted)*1000))
  local out=assert(io.open(savePath,'w'))
  local saveStarted=os.clock()
  local characterText=literal(char)

@@ -1495,10 +1495,14 @@ local function prepareInputs()
         if badgeInputs then
             local changes = addon.BadgeDependencies:Changes(badgeInputs, inputs)
             for slot, group in pairs(badgeInputs.wornGroups) do
-                if badgeInputs.worn[slot] ~= inputs.worn[slot] then inputs.changedGroups[group] = true end
+                if badgeInputs.worn[slot] ~= inputs.worn[slot] then
+                    inputs.changedGroups[group], inputs.wornChanged = true, true
+                end
             end
             for slot, group in pairs(inputs.wornGroups) do
-                if badgeInputs.worn[slot] ~= inputs.worn[slot] then inputs.changedGroups[group] = true end
+                if badgeInputs.worn[slot] ~= inputs.worn[slot] then
+                    inputs.changedGroups[group], inputs.wornChanged = true, true
+                end
             end
             for group in pairs(badgeInputs.scopes) do
                 local scope = rating:GetBadgeScope(inputs, group)
@@ -1760,7 +1764,8 @@ requestDecision = function(entry, binding, publish)
             if request[2].queued == inputs then request[2].queued, request[2].dispatched = nil, nil end
         end
     end)
-    job.visibleBadge, job.visibleOffer = true, not entry.owned
+    job.visibleBadge = true
+    job.badgeBoostMs = not entry.owned and 4.25 or inputs.wornChanged and 2.75 or nil
     rating:TagWork(job, "storage or offer decision", entry.kind, group)
     highlights:ConfigureBadgeJob(job, "comparison")
     return record

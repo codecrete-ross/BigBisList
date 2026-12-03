@@ -354,9 +354,9 @@ function rating:DispatchWork(elapsed)
     local beforeDispatch = spent
     local mayStart = beforeDispatch < frameBudget
     local mayStartBadge = badgeBudget and spent < badgeBudget
-    local offerBudget = badgeBudget and spare and self.frameCadence
-        and math.max(badgeBudget, math.min(4.25, self.frameCadence * 340))
-    local mayStartOffer = offerBudget and spent < offerBudget
+    -- Give time-sensitive visible decisions a share of a healthy frame.
+    local badgeCeiling = badgeBudget and spare and self.frameCadence
+        and math.min(4.25, self.frameCadence * 340)
     self.dispatchStarted, self.dispatching = debugprofilestop and debugprofilestop(), true
     local queue, resumes, backgroundSpent = self.workQueue, 0, 0
     local ui = addon.UI
@@ -366,16 +366,21 @@ function rating:DispatchWork(elapsed)
             or job.workspaceTarget
             and not (ui:IsWindowRequested() and ui:IsWorkspaceTargetActive(job.workspaceTarget))
     end
+    local function boostFor(job)
+        if not (badgeCeiling and job.badgeBoostMs) then return end
+        local limit = math.min(badgeCeiling, job.badgeBoostMs)
+        if limit > badgeBudget and (spent < limit or resumes == 0 and beforeDispatch < limit) then return limit end
+    end
     while #queue > 0 and resumes < 8 do
         spent = self:GetFrameSpent()
         local ordinary = spent < frameBudget or resumes == 0 and mayStart
         local spareBudget = frameBudget - (resumes == 0 and beforeDispatch or spent)
         local badge = badgeBudget and (spent < badgeBudget or resumes == 0 and mayStartBadge)
-        local offer = offerBudget and (spent < offerBudget or resumes == 0 and mayStartOffer)
+        local boost = badgeCeiling and (spent < badgeCeiling or resumes == 0 and beforeDispatch < badgeCeiling)
         -- A saturated frame can still give the oldest visible request one
         -- cooperative step at a bounded cadence. Charge its actual cost.
         local overdue = badgeBudget and resumes == 0 and (not self.lastBadgeSlice or frame - self.lastBadgeSlice >= 0.1)
-        if not (ordinary or badge or offer or overdue) then break end
+        if not (ordinary or badge or boost or overdue) then break end
         local first, best, hiddenFirst, hiddenOrder, preferred, preferredOrder
         local badgeFirst, badgeOrder, oldestBadge, oldestAt, oldestOrder
         for index = #queue, 1, -1 do
@@ -388,7 +393,7 @@ function rating:DispatchWork(elapsed)
             local reserve = job.nextReserveMs or job.stepReserveMs
             local lane = hidden and (job.adviceBackground and "advice" or "workspace")
             if job.notBeforeFrame ~= frame then
-                if job.badgePhase and (badge or overdue or job.visibleOffer and offer) then
+                if job.badgePhase and (badge or overdue or boostFor(job)) then
                     local last = job.lastRun or job.queuedAt or frame
                     if not badgeOrder or order < badgeOrder then badgeFirst, badgeOrder = index, order end
                     if not oldestAt or last < oldestAt or last == oldestAt and order < oldestOrder then
@@ -411,7 +416,7 @@ function rating:DispatchWork(elapsed)
             -- Keep immediate dependencies ahead of ordinary visible work.
             -- Regularly grant the oldest request a turn even as new work arrives.
             local turns = self.badgePriorityTurns or 0
-            if not (badge or offer) or turns >= 3 then
+            if not (badge or boost) or turns >= 3 then
                 badgeFirst, self.badgePriorityTurns = oldestBadge, 0
             else self.badgePriorityTurns = turns + 1 end
         end
@@ -426,7 +431,7 @@ function rating:DispatchWork(elapsed)
             and (job.workspaceTarget.tab == "By Slot" or job.workspaceTarget.tab == "Gear Guide")
             and not ui.hasRenderedContent
         local budget = visibleRestore and self:GetRestoreFrameBudget() - .08 or frameBudget
-        local badgeAllowance = badgeFirst and (job.visibleOffer and offer and offerBudget or badge and badgeBudget)
+        local badgeAllowance = badgeFirst and (boostFor(job) or badge and badgeBudget)
         local pending = runWorkSlice(self, job, start, budget, badgeAllowance,
             hidden and 0.5 - backgroundSpent or nil)
         if hidden and (job.adviceBackground or job.workspaceTarget) and self.lastBackgroundFrame ~= frame then

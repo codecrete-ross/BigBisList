@@ -78,6 +78,13 @@ jobs:
               & lua $replay 60 "Gear Guide" $bags - - 300 71139 - default vendor-change - - bags
               if ($LASTEXITCODE -ne 0) { $failed = $true }
               & lua $replay 144 "Gear Guide" $bags - - 300 71139 - default vendor-change - - bags - variable
+              if ($LASTEXITCODE -ne 0) { $failed = $true }
+              foreach ($rate in 20, 60, 144) {
+                  $cadence = if ($rate -eq 144) { "variable" } else { "fixed" }
+                  & lua $replay $rate "Gear Guide" $bags - - 300 71139 - default chest-change - - bags - $cadence
+                  if ($LASTEXITCODE -ne 0) { $failed = $true }
+              }
+              & lua $replay 60 "Gear Guide" $bags - - 300 71139 - default chest-after - - bags
           }
           if ($failed -or $LASTEXITCODE -ne 0) { exit 1 }
 
