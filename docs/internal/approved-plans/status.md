@@ -2,6 +2,14 @@
 
 At handoff, record the implementation chat and the repository path, branch and starting commit. Update this record when the implementation chat sends its report or the player supplies live results. Keep the [approved texts and chat links](index.md) intact. Include local and live verification separately, outstanding work and reasons, and relevant commits, PRs and evidence.
 
+## Save completed gear comparisons and fix progress across sessions
+
+The player approved [Plan 24](24-forever-comparison-persistence-and-session-progress.md) on December 2, 2026 and requested concurrent work with Plan 23. The [Plan 24 implementation chat](thread://01a23a67-d878-7ec3-971a-b7b86564e3e5?hostId=local) uses GPT‑6.2 Sol with Max reasoning and owns implementation, exact-commit CI and local prerelease delivery. It reports directly to the [Mac planning chat](thread://01a22f0d-b3fb-7e13-8eb3-190c2582075f?hostId=local). [Retention and cross-session verification](../adr/2026-12-02-retain-valid-forever-comparisons.md)
+
+The Plan 24 worktree is `.migration/checkouts/plan24-persistence` under `/Users/kehlankrumme/Documents/Big BiS List`, on `codex/forever-plan24-persistence`. Its starting commit is `6f91dd7e50a0501058b3fe8ad9e32b4d1025a9f2`, containing the approval and Plan 23’s `6853909cb2d2c3c025c79b5a08baadbd9bed6bb6` runtime. Plan 23 keeps its primary checkout. Both chats can develop and run focused checks concurrently. Heavy Mac runs and G-drive installations take turns. Plan 24 incorporates intervening Plan 23 fixes before promotion to `codex/wow-forever` and verifies the combined commit.
+
+At handoff, the checked Windows receipt identified `13f14b401d9acd983a1a18ddbcec32e922dadde6` on Forever `1.60.1.71139`. Plan 23’s `6853909c` candidate had a separate rollback rehearsal. Verify the current receipt again at cutover. In-game acceptance stays with the player. [Installed Plan 23 receipt](../../../.migration/deployments/deploy-20261203T023111Z-13f14b40-84Yoiw/installation.json) · [Follow-up rehearsal](../../../.migration/deployments/deploy-20261203T045830Z-6853909c-l3hBhj/rehearsal.json)
+
 ## Forever codebase audit, bag tooltips, and unified gear browsing
 
 The player approved [Plan 23](23-forever-audit-tooltips-and-unified-bis-list.md) on December 2, 2026. The [implementation chat](thread://01a23884-bf21-7741-a05f-d70a5f36e6ec?hostId=local) was created with GPT‑6.2 Sol and Max reasoning. It owns the audit, repairs, exact-commit CI and local Windows prerelease, and reports directly to the [Mac planning chat](thread://01a22f0d-b3fb-7e13-8eb3-190c2582075f?hostId=local). The starting checkout is `/Users/kehlankrumme/Documents/Big BiS List` on `codex/wow-forever` at `ac24c4020667f2602bf515e8d9cc89bbe772321e`. [Navigation and tooltip decision](../adr/2026-12-02-unify-forever-gear-browsing.md)

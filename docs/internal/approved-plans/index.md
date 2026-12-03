@@ -38,6 +38,7 @@ Approval dates use Pacific time. The two gear-advice versions share a chat at th
 | 2026-12-01 | [Make Forever quiet when idle, fix search, use legendary orange for top picks, show each BiS item once, and clean up acquisition details](21-forever-idle-search-and-bis-list.md) | [Plan 19 guide implementation chat](thread://01a22e39-fa43-7463-9ed4-d4ef65b89ef0?hostId=local) |
 | 2026-12-02 | [Best-owned tooltips, responsive lists, and native search](22-best-owned-tooltips-responsive-lists-and-native-search.md) | [Best-owned comparison implementation chat](thread://01a22bb1-1717-7682-a8a1-1ad85d64e1eb?hostId=local) |
 | 2026-12-02 | [Audit the Forever codebase, fix missing tooltips, and unify gear browsing](23-forever-audit-tooltips-and-unified-bis-list.md) | [Implementation chat](thread://01a23884-bf21-7741-a05f-d70a5f36e6ec?hostId=local) |
+| 2026-12-02 | [Save completed gear comparisons and fix progress across sessions](24-forever-comparison-persistence-and-session-progress.md) | [Implementation chat](thread://01a23a67-d878-7ec3-971a-b7b86564e3e5?hostId=local) |
 
 ### Approvals found during the November 29 reconciliation
 
