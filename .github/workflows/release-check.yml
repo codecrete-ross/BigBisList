@@ -43,6 +43,41 @@ jobs:
         with:
           luaVersion: "5.1.5"
 
+      - name: Build the Forever replay clock
+        if: ${{ (inputs.flavor || 'forever') == 'forever' }}
+        shell: pwsh
+        run: |
+          $lua = (Get-Command lua -CommandType Application).Source
+          $luaRoot = Split-Path (Split-Path $lua -Parent) -Parent
+          $clock = Join-Path $env:RUNNER_TEMP "bbl-replay-clock.dll"
+          $object = Join-Path $env:RUNNER_TEMP "bbl-replay-clock.obj"
+          $library = Join-Path $env:RUNNER_TEMP "bbl-replay-clock.lib"
+          & cl.exe /nologo /LD /O2 /W4 /MD /DLUA_BUILD_AS_DLL "/I$luaRoot\include" "/Fo$object" `
+              tests/replay_clock.c "$luaRoot\lib\lua51.lib" /link "/OUT:$clock" "/IMPLIB:$library"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:BBL_REPLAY_CLOCK = $clock
+          & $lua -e "local clock = assert(package.loadlib(os.getenv('BBL_REPLAY_CLOCK'), 'luaopen_bbl_replay_clock'))(); assert(clock() >= 0)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "BBL_REPLAY_CLOCK=$clock" >> $env:GITHUB_ENV
+
+      - name: Exercise the Forever timing regressions
+        if: ${{ (inputs.flavor || 'forever') == 'forever' }}
+        shell: pwsh
+        run: |
+          $replay = "tests/replay_forever_preparation.lua"
+          $list = Join-Path $env:RUNNER_TEMP "bbl-replay-list.lua"
+          $bags = Join-Path $env:RUNNER_TEMP "bbl-replay-bags.lua"
+          & lua $replay 60 "By Slot" - $list - 180
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & lua $replay 60 "By Slot" $list - - 180 71139 - default reload
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & lua $replay 60 "Gear Guide" - $bags - 180 71139 - default seed - - bags
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & lua $replay 60 "Gear Guide" $bags - - 180 71139 - default vendor-change - - bags
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & lua $replay 144 "Gear Guide" $bags - - 180 71139 - default vendor-change - - bags - variable
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Install Python dependencies
         shell: pwsh
         run: python -m pip install .

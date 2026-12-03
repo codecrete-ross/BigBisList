@@ -8,7 +8,10 @@
 -- for compare-slot. Use '-' to omit paths. Build defaults to the installed Forever build.
 -- Bag timing replays take fixed/variable cadence in argument 15 and an optional badge slice (ms) in 16.
 -- The private session replay reads BBL_SESSION_CHARACTER, BBL_SESSION_ACCOUNT and BBL_SESSION_SYNDICATOR.
-if hostClock then os.clock = hostClock end
+local replayClock = hostClock
+local clockModule = os.getenv('BBL_REPLAY_CLOCK')
+if clockModule then replayClock = assert(package.loadlib(clockModule, 'luaopen_bbl_replay_clock'))() end
+if replayClock then os.clock = replayClock end
 local H=dofile('tests/lua_ui_harness.lua')
 GetTimePreciseSec = function() return H.now end
 local bagReplay = arg[13] == 'bags'
@@ -60,7 +63,7 @@ C_Container={GetContainerNumSlots=function(bag) local max=0;for index in pairs(b
 GetContainerItemID=function(bag,index) return bags[bag] and bags[bag][index] and bags[bag][index].id end,
 GetContainerItemLink=function(bag,index) return bags[bag] and bags[bag][index] and bags[bag][index].link end}
 debugprofilestop=function() return os.clock()*1000 end
-local clockSource=hostClock and os.clock==hostClock and 'hostClock' or 'os.clock'
+local clockSource=clockModule and 'Windows QueryPerformanceCounter' or replayClock and 'hostClock' or 'os.clock'
 print('client_build='..clientBuild..' clock='..clockSource..' render_clock=simulated_fps variant='..variant..' entry='..mode)
 SlashCmdList={};strmatch=string.match;H.installMinimap()
 local started=os.clock()
