@@ -989,22 +989,22 @@ end
 -- bag slot is used only to order otherwise indistinguishable copies.
 local function comparisonCopies(inventory, checkpoint)
     if inventory.comparisonCopies then return inventory.comparisonCopies end
-    local ids, copies, stored, groups = {}, {}, {}, {}
+    local ids, copies, stored, bySlotGroup = {}, {}, {}, {}
     for slot, instance in pairs(inventory.equipment) do
         ids[instance], copies[slot] = slot, instance
     end
-    local groups = {}
+    local byCopy = {}
     for _, instance in ipairs(inventory.copies) do
         if checkpoint then checkpoint() end
         if not ids[instance] then
             local entry = instance.entry
             local exact = rating:GetOwnedCopyKey(entry.item_id, instance.item_link) or entry.item_id
             local key = instance.state .. "/" .. exact
-            local bucket = groups[key] or {}
-            groups[key], bucket[#bucket + 1] = bucket, instance
+            local bucket = byCopy[key] or {}
+            byCopy[key], bucket[#bucket + 1] = bucket, instance
         end
     end
-    for key, bucket in pairs(groups) do
+    for key, bucket in pairs(byCopy) do
         table.sort(bucket, function(a, b)
             return tostring(a.entry.guid or a.entry.sourceId) < tostring(b.entry.guid or b.entry.sourceId)
         end)
@@ -1013,12 +1013,12 @@ local function comparisonCopies(inventory, checkpoint)
             ids[instance], copies[id], stored[id] = id, instance, instance
             local group = rating:GetComparisonGroup(instance.facts)
             if group then
-                local entries = groups[group] or {}
-                groups[group], entries[id] = entries, instance
+                local entries = bySlotGroup[group] or {}
+                bySlotGroup[group], entries[id] = entries, instance
             end
         end
     end
-    local result = {ids = ids, copies = copies, stored = stored, groups = groups}
+    local result = {ids = ids, copies = copies, stored = stored, groups = bySlotGroup}
     inventory.comparisonCopies = result
     return result
 end
