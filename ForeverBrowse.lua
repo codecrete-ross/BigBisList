@@ -2647,7 +2647,12 @@ function UI:QueueGuidePage(model, apply)
     local nativeOffset = self.contentScroll:GetVerticalScroll() or 0
     local nav = {scroll = nativeOffset}
     local pending = self.pendingNavigation
-    if pending then nav = pending.restore and self.navigationStates and self.navigationStates[contextKey] or {scroll = 0}
+    local target = self.currentWorkspaceTarget
+    local request = model.endgameRequest or query or (target and model.workspaceKey == target.key and target.request)
+    local restored = model.validatedSearchRestore or request and request.validatedRestore
+    local savedViewport = restored and not display and not pending and self:GetSavedPreparedViewport(contextKey)
+    if savedViewport then nav = savedViewport
+    elseif pending then nav = pending.restore and self.navigationStates and self.navigationStates[contextKey] or {scroll = 0}
     elseif display and old.contextKey == contextKey then nav = self:CaptureNavigationState()
     else nav.scroll = 0 end
     if not display then self:SetStickyHeaderMode(model.columnMode) end
@@ -2659,7 +2664,7 @@ function UI:QueueGuidePage(model, apply)
         prepared = {}, frames = {}, claimed = {}, index = 1, viewportRevision = display and display.viewportRevision,
         automatic = committed and (personal or model.targetQuery and model.targetQuery == old.targetQuery
             or model.endgame and model.complete) and old ~= model and not apply,
-        personal = personal, apply = apply, updateFacts = updateFacts}
+        personal = personal, apply = apply, updateFacts = updateFacts, restored = restored, savedViewport = savedViewport}
     self:CancelGuideStage()
     if page.automatic and wouldMovePointer(self, page) then
         if model.endgameRequest then model.endgameRequest.awaitingPaint = nil end
@@ -2758,8 +2763,7 @@ function UI:PaintGuideSlice()
     end
     -- Leave room for the refresh bookkeeping and the background work sharing
     -- this interaction frame; a paint can finish on the next frame.
-    local request = page.model.endgameRequest or page.model.targetQuery
-    local firstRestored = not display and request and request.validatedRestore
+    local firstRestored = not display and page.restored
     local paintBudget = firstRestored and rating:GetRestoreFrameBudget() or rating:GetFrameBudget()
     while page.index <= #page.entries do
         if C_Timer and C_Timer.After and start and spent + debugprofilestop() - start >= paintBudget then break end
@@ -2818,6 +2822,7 @@ function UI:PublishGuidePage(page)
     end
     self.publishingGuide = page
     self.guideStage = nil
+    if page.savedViewport then self.savedViewportApplied = true end
     local pointed, oldEntry = hoveredGuideEntry(self)
     local model, old = page.model, self.activeRenderFrames or {}
     if model.endgameRequest and model.complete then model.endgameRequest.awaitingPaint = nil end

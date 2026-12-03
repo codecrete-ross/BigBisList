@@ -68,6 +68,7 @@ jobs:
           $list = Join-Path $env:RUNNER_TEMP "bbl-replay-list.lua"
           $bags = Join-Path $env:RUNNER_TEMP "bbl-replay-bags.lua"
           $failed = $false
+          $env:BBL_REMEMBER_SCROLL = "1"
           & lua $replay 60 "By Slot" - $list - 180
           if ($LASTEXITCODE -eq 0) {
               & lua $replay 60 "By Slot" $list - - 180 71139 - default reload
@@ -84,6 +85,7 @@ jobs:
           }
           Remove-Item Env:BBL_TRACE_RESTORED_ADVICE
           Remove-Item Env:BBL_REQUIRE_GUIDE_TARGET
+          Remove-Item Env:BBL_REMEMBER_SCROLL
           & lua $replay 60 "Gear Guide" - $bags - 300 71139 - default seed - - bags
           if ($LASTEXITCODE -eq 0) {
               & lua $replay 60 "Gear Guide" $bags - - 300 71139 - default vendor-change - - bags

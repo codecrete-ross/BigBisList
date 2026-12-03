@@ -37,6 +37,7 @@ local endgame=view=='Upgrades' or view=='By Slot'
 local lateTotal=tonumber(arg[8])
 assert(not lateTotal or view=='Gear Guide' and (lateTotal==14 or lateTotal==15),'Late-fact replay requires a 14- or 15-slot Guide')
 local variant, mode = arg[9] or 'default', arg[10] or 'seed'
+local rememberScroll = os.getenv('BBL_REMEMBER_SCROLL') and (view=='By Slot' or view=='Gear Guide' and variant=='large')
 local runtime = arg[11] and arg[11]~='-' and arg[11]..'/' or ''
 local baselineControl = arg[12]=='baseline'
 local workspace = arg[13] == 'workspace' or arg[13] == 'workspace-mid'
@@ -338,6 +339,16 @@ local function visibleListEntries(visit)
  end
 end
 
+local function topVisibleRow()
+ local key, top
+ visibleListEntries(function(entry)
+  if entry.data and (not top or entry.top < top) then
+   key, top = ui:GetRowKey(entry.data, entry.mode), entry.top
+  end
+ end)
+ return key
+end
+
 local function literal(v)
  if type(v)=='string' then return string.format('%q',v) end
  if type(v)~='table' then return tostring(v) end
@@ -633,7 +644,14 @@ for frame=1,fps*replaySeconds do
   if viewportVisible and (model and model.validatedSearchRestore
    or query and query.validatedRestore and query.done and model.guideSlots
    or endgameRequest and endgameRequest.validatedRestore and model.complete)
-   and not validatedCachedViewport then validatedCachedViewport=frame end
+   and not validatedCachedViewport then
+   if saved and saved.viewport then
+    assert(math.abs(ui.contentScroll:GetVerticalScroll()-saved.viewport.offset)<1, 'The restored viewport changed its scroll position')
+    assert(topVisibleRow()==saved.viewport.row, 'The restored viewport changed its first visible row')
+    print('remembered_scroll_offset='..saved.viewport.offset)
+   end
+   validatedCachedViewport=frame
+  end
   local settledView = query and query.done or not query and model and (model.complete or view=='Wishlist')
   if not complete and settledView and not ui.guideStage and (viewportVisible or variant=='empty') then complete=frame end
  end
@@ -824,6 +842,15 @@ if privateCharacter then
   ..' miss_reasons='..table.concat(reasons, ','))
 end
 if savePath then
+ local viewport
+ if rememberScroll and mode=='seed' then
+  local offset=math.floor(ui.contentScroll:GetVerticalScrollRange()*.55)
+  assert(offset>0, 'The viewport fixture needs enough rows to scroll')
+  ui.contentScroll:SetVerticalScroll(offset)
+  for _=1,10 do H.now=H.now+1/fps; H.tick() end
+  viewport={offset=offset,row=assert(topVisibleRow(), 'The scrolled viewport needs a visible item')}
+  if variant=='large' then ui:Close() end
+ end
  local logoutStarted=os.clock()
  H.fireEvent('PLAYER_LOGOUT')
  assert(#H.errors==0, table.concat(H.errors,'\n'))
@@ -832,7 +859,7 @@ if savePath then
  local saveStarted=os.clock()
  local characterText=literal(char)
  local characterBytes=#characterText
- out:write('return {character=',characterText,',result=',literal(result),'}\n')
+ out:write('return {character=',characterText,',result=',literal(result),',viewport=',literal(viewport),'}\n')
  local bytes=out:seek()
  out:close()
  local saveMs, allocated=(os.clock()-saveStarted)*1000, collectgarbage('count')

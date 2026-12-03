@@ -1,6 +1,7 @@
 """Integrated regressions for background preparation and compact advice."""
 
 import json
+import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -1318,6 +1319,7 @@ assert(pageKey("phase") == priorRanks, "A formatting revision invalidated the sh
                     [self.lua, "tests/replay_forever_preparation.lua", str(fps), view,
                      str(source), str(target), "-", "300", "71139", "-", variant, mode],
                     cwd=ADDON_DIR, capture_output=True, encoding="utf-8", timeout=150,
+                    env={**os.environ, "BBL_REMEMBER_SCROLL": "1"},
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 return result.stdout

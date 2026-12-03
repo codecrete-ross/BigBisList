@@ -4233,6 +4233,23 @@ function UI:CaptureNavigationState()
     return state
 end
 
+function UI:SavePreparedViewport()
+    local model, scroll = self.renderModel, self.contentScroll
+    if not BigBiSList.isForever or not model or not model.packed or self.pendingNavigation
+        or not scroll or not scroll:IsShown() then return end
+    local context = self:GetNavigationContextKey()
+    if model.contextKey ~= context then return end
+    BigBiSList:GetCharacterDB().preparedViewport = {context = context, scroll = scroll:GetVerticalScroll()}
+    self.savedViewportApplied = true
+end
+
+function UI:GetSavedPreparedViewport(context)
+    if self.savedViewportApplied then return end
+    local saved = BigBiSList:GetCharacterDB().preparedViewport
+    if type(saved) == "table" and saved.context == context and type(saved.scroll) == "number"
+        and saved.scroll > 0 and saved.scroll < math.huge then return saved end
+end
+
 function UI:BeginNavigationChange(reason)
     if self.ResetGuidePublication then self:ResetGuidePublication() end
     if reason ~= "filter" then self:SetSlotPickerOpen(false) end
@@ -12895,6 +12912,7 @@ function UI:CreateMainFrame(hidden, deferred)
     else construct(function() end) end
 
     frame:HookScript("OnHide", function()
+        self:SavePreparedViewport()
         self.workspaceRequested = nil
         if self.workspacePlan then
             self.workspaceSettled = true
