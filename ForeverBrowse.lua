@@ -1874,6 +1874,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
     scoped.level, scoped._leveling = context.level, context.leveling
     scoped._guideMarket = addon:GetGuideMarket(context.faction)
     query.reference = not player or player.class ~= context.class
+    query.keepBackground = target ~= nil and not query.reference
     if not query.reference then scoped._questAvailable = questAvailable end
     local search = (filters.search or ""):match("^%s*(.-)%s*$")
     query.search = search ~= "" and search or nil

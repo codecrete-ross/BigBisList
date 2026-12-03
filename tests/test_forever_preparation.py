@@ -426,6 +426,46 @@ assert(active.completedCount == preparedTotal and ui.renderModel.targetQuery == 
 assert(not rating.workScheduled and not ui.statusBar:GetScript('OnUpdate'))
 ''')
 
+    def test_personal_guide_finishes_comparisons_after_closing(self):
+        self.lua_run(r'''
+addon.AcquisitionHighlights:Initialize()
+addon:InitUIEvents()
+ui:PrepareRememberedWorkspace()
+ui:Open()
+local query
+for _ = 1, 900 do
+    H.now = H.now + 1/60; H.tick()
+    local target = ui.currentWorkspaceTarget
+    query = target and target.request
+    if query and query.job and query.completedCount and query.completedCount > 1 then break end
+end
+assert(query and query.job and query.completedCount > 1 and not query.done, 'Expected an in-flight personal Guide')
+local progress = query.updateProgress
+local slot, bucket = next(query.completedSlots)
+ui:Close()
+local slices = query.job.slices
+rating.inputAt = H.now
+H.now = H.now + 1/60; H.tick()
+assert(query.job.slices == slices, 'Recent input did not pause background work')
+H.now = H.now + .12; H.tick()
+assert(query.job.slices == slices, 'A slow frame did not pause background work')
+local combat = true
+InCombatLockdown = function() return combat end
+for _ = 1, 8 do H.now = H.now + 1/60; H.tick() end
+assert(query.job.slices == slices, 'The closed Guide ran comparisons in combat')
+combat = false
+H.fireEvent('PLAYER_REGEN_ENABLED')
+for _ = 1, 18000 do
+    H.now = H.now + 1/60; H.tick()
+    if not rating.workScheduled and not query.job then break end
+end
+assert(query.state == 'ready' and query.done and query.completedCount == progress.total,
+    'Closing the Guide discarded unfinished comparisons')
+assert(query.updateProgress == progress and query.completedSlots[slot] == bucket,
+    'Closing the Guide replaced completed work')
+assert(not rating.workScheduled and #rating.workQueue == 0, 'Closed Guide kept scheduling work')
+''')
+
     def test_guide_footer_reports_completed_work_and_time(self):
         self.lua_run(r'''
 local compared, lastSlot = rating.GetGuideTargetVerdict, nil
