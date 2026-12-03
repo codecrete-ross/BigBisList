@@ -2103,6 +2103,7 @@ function rating:SaveAdvice(owned, scope, key, value, inputs, current, checkpoint
         record.questId = value.questId
         storeRecord(cache, "comparisons", key, record, scope)
         addon.UI:CountPerformance("adviceSaved")
+        return true
     end
 end
 

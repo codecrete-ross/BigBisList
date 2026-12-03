@@ -2379,6 +2379,7 @@ function highlights:WarmOwnedAdvice(owned, retained)
             local saved, dependencies
             if previous then
                 saved, dependencies = previous, previous.dependencies
+                entry.adviceNeedsSave = previous.adviceNeedsSave
             else
                 saved, dependencies = rating:ReadAdvice(owned, scope, key, current, checkpoint)
             end
@@ -2475,10 +2476,15 @@ function highlights:WarmOwnedAdvice(owned, retained)
                 else warm.progress.completed = warm.progress.completed + 1 end
                 if not entry.unavailable then firstReady() end
                 ui:CountPerformance("adviceReady")
-                if inputs then
-                    if not inputs.changed then entry.dependencies = inputs end
-                    rating:SaveAdvice(owned, scope, key, {tooltip = entry.tooltip, assessmentKey = entry.assessmentKey,
-                        mark = ready and portableMark(mark) or nil, unavailable = entry.unavailable}, inputs, current, checkpoint)
+                if inputs and not inputs.changed then
+                    entry.dependencies, entry.adviceNeedsSave = inputs, true
+                end
+                -- An unrelated item update can keep a completed tooltip while
+                -- cancelling the suspended encoder that was saving it.
+                if entry.adviceNeedsSave and rating:SaveAdvice(owned, scope, key, {tooltip = entry.tooltip,
+                    assessmentKey = entry.assessmentKey, mark = ready and portableMark(mark) or nil,
+                    unavailable = entry.unavailable}, entry.dependencies, current, checkpoint) then
+                    entry.adviceNeedsSave = nil
                 end
             else
                 warm.progress.unavailable = warm.progress.unavailable + 1
@@ -3234,7 +3240,7 @@ function highlights:InvalidateStorage(itemId, statsChanged, observed)
                     retained[source] = {kind = entry.kind, sourceId = source, itemId = entry.itemId,
                         bag = entry.bag, slot = entry.slot, link = entry.link, guid = entry.guid,
                         tooltip = entry.tooltip, assessmentKey = entry.assessmentKey,
-                        mark = portableMark(entry.mark), dependencies = inputs}
+                        mark = portableMark(entry.mark), dependencies = inputs, adviceNeedsSave = entry.adviceNeedsSave}
                 end
             end
         end

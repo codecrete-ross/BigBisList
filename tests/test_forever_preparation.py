@@ -1213,6 +1213,56 @@ local cache=rating.savedResults
 assert(cache.bytes.comparisons > 4*1024*1024)
 ''')
 
+    def test_retained_advice_finishes_a_save_interrupted_by_another_item(self):
+        setup = SETUP.replace('local ui = H.load', 'GetBuildInfo=function() return "Forever", "71139" end\nlocal ui = H.load')
+        self.lua_run(r'''
+worn=7719
+H.usePaladinReferenceTalents('Retribution')
+addon:RefreshTooltipPlayerContext()
+C_Container={
+ GetContainerNumSlots=function(bag) return bag==0 and 1 or 0 end,
+ GetContainerItemInfo=function(bag,slot)
+  if bag==0 and slot==1 then return {itemID=9479,hyperlink='item:9479'} end
+ end,
+ GetContainerItemID=function(bag,slot) if bag==0 and slot==1 then return 9479 end end,
+ GetContainerItemLink=function(bag,slot) if bag==0 and slot==1 then return 'item:9479' end end
+}
+local highlights=addon.AcquisitionHighlights
+local save=rating.SaveAdvice
+local disrupted, originalWarm, formats = nil, nil, {}
+addon.PrepareAdviceTooltip=function(_,entry)
+ formats[entry.sourceId]=(formats[entry.sourceId] or 0)+1
+ return {normal={lines={},signature='prepared '..entry.itemId}}
+end
+function rating:SaveAdvice(owned,scope,key,data,inputs,current,checkpoint)
+ if scope and not disrupted and not inputs.changed then
+  disrupted={scope=scope,key=key,tooltip=data.tooltip}
+  originalWarm=highlights.warm
+  C_Timer.After(0,function()
+   addon.ForeverScoring:Invalidate()
+   highlights:InvalidateStorage(999990,true)
+  end)
+  self.work.notBeforeFrame=GetTime()
+  coroutine.yield()
+ end
+ return save(self,owned,scope,key,data,inputs,current,checkpoint)
+end
+addon:InitUIEvents();ui:PrepareRememberedWorkspace();H.settle()
+assert(disrupted,'did not reach the advice encoder')
+local latest=assert(highlights.warm)
+assert(latest~=originalWarm,'The old advice job remained current')
+local saved=assert(rating:ReadAdvice(latest.owned,disrupted.scope,disrupted.key,function() return true end),
+ 'Completed advice disappeared when an unrelated item update interrupted its write')
+assert(saved.tooltip.normal.signature==disrupted.tooltip.normal.signature)
+for source,entry in pairs(latest.entries) do
+ if rating:SavedInputKey(entry.kind,entry.sourceId,entry.link,entry.guid)==disrupted.key then
+  assert(formats[source]==1,'Retained advice was formatted again')
+  return
+ end
+end
+error('The retained advice did not settle')
+''', setup)
+
     def test_compact_endgame_page_preserves_exact_values_and_rejects_damage(self):
         self.lua_run(r'''
 local owned, key = ui:GetOwnedSnapshot(), 'compact-endgame'
