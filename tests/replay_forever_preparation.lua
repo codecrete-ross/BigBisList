@@ -630,7 +630,8 @@ for frame=1,fps*replaySeconds do
     and slots[slot] and query.completedSlots[slot] then firstGroup=frame end
   end)
   local endgameRequest = model and model.endgameRequest
-  if viewportVisible and (query and query.validatedRestore and query.done and model.guideSlots
+  if viewportVisible and (model and model.validatedSearchRestore
+   or query and query.validatedRestore and query.done and model.guideSlots
    or endgameRequest and endgameRequest.validatedRestore and model.complete)
    and not validatedCachedViewport then validatedCachedViewport=frame end
   local settledView = query and query.done or not query and model and (model.complete or view=='Wishlist')
@@ -771,7 +772,8 @@ if variant=='large' then assert(rowCount>100,'The large Guide fixture must excee
 if expectsHit then
  assert(pageHits>0 and scans==0 and scores==0 and projections==0,'A validated result repeated preparation work')
  assert(saved.result==result,'Saved ordering or advice changed')
- if (view=='Gear Guide' or view=='By Slot') and variant=='default' and fps==60 then
+ local guideViewport = view=='Gear Guide' and (variant=='default' or variant=='large' or variant=='search' or variant=='activity')
+ if (guideViewport or endgame and variant=='default') and fps==60 then
   assert(validatedCachedViewport, 'The saved viewport was never published')
   local withinTarget = validatedCachedViewport/fps <= .100001
   print('cached_viewport_target_met='..tostring(withinTarget))

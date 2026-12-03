@@ -74,6 +74,7 @@ jobs:
           }
           if ($LASTEXITCODE -ne 0) { $failed = $true }
           $env:BBL_TRACE_RESTORED_ADVICE = "1"
+          $env:BBL_REQUIRE_GUIDE_TARGET = "1"
           foreach ($variant in "large", "search", "activity") {
               & lua $replay 60 "Gear Guide" - $list - 300 71139 - $variant seed
               if ($LASTEXITCODE -eq 0) {
@@ -82,6 +83,7 @@ jobs:
               if ($LASTEXITCODE -ne 0) { $failed = $true }
           }
           Remove-Item Env:BBL_TRACE_RESTORED_ADVICE
+          Remove-Item Env:BBL_REQUIRE_GUIDE_TARGET
           & lua $replay 60 "Gear Guide" - $bags - 300 71139 - default seed - - bags
           if ($LASTEXITCODE -eq 0) {
               & lua $replay 60 "Gear Guide" $bags - - 300 71139 - default vendor-change - - bags

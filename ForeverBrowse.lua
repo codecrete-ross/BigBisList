@@ -45,6 +45,14 @@ local function projectRows(rows, filters, phase)
     local search = filters.search or ""
     local linkId = tonumber(search:match("item:(%d+)"))
     local id = linkId or tonumber(search:match("^(%d+)$"))
+    if id then
+        local matches = {}
+        for _, row in ipairs(rows or {}) do
+            if row.item_id == id then matches[#matches + 1] = row end
+        end
+        if #matches == 0 then return matches end
+        rows = matches
+    end
     local link = linkId and search:match("(item:%d+[^|%s]*)")
     local exact = link and rating:NormalizeLink(linkId, link)
     local scope = {}
@@ -85,7 +93,7 @@ local function projectRows(rows, filters, phase)
             end
         end
         local explicit = id or nameQuery and (row.catalogOnly or row.exactLookup) and row.name:lower() == nameQuery
-        if relevant and (not id or row.item_id == id and (not exact or exact == identity))
+        if relevant and (not exact or exact == identity)
             and (not slotMask or slotMask[row.slot] or row.slot == "One Hand" and slotMask["Main Hand"] or explicit)
             and not (filters.hideWorseThanOwned and rating:IsWorseThanOwned(row, filters))
             and (not restrictive or addon:RowMatchesFilters(row, rowScope, not row.catalogOnly and phase or nil)) then
@@ -1202,7 +1210,10 @@ function UI:GetBrowseSearchRows(target, context, search)
     if previous and previous.job then previous.job:Cancel("search changed") end
     target.search = nil
     if search == "" then return end
-    local request = {text = search, items = {}, waitingFor = {}}
+    local id, link = searchIdentity(search)
+    local request = {text = search, items = {}, waitingFor = {}, exactLookup = id ~= nil}
+    local savedViews = rating:HasSavedViews()
+    local priority = target.mode == "leveling" and request.exactLookup and savedViews and not self.hasRenderedContent and -1 or 1
     target.search = request
     local function current()
         return self:IsWorkspaceTargetActive(target) and self:IsWindowRequested() and target.search == request
@@ -1211,7 +1222,6 @@ function UI:GetBrowseSearchRows(target, context, search)
     local function build(checkpoint)
         local key = self:PreparedViewKey("bis-list-search", target.selection, target.phase, target.level, target.filters,
             target.owned, search, target)
-        local id, link = searchIdentity(search)
         local facts = id and rating:GetPublishedFacts(link and rating:NormalizeLink(id, link) or tostring(id))
         local group = facts and rating:GetComparisonGroup(facts)
         request.group = group
@@ -1223,6 +1233,7 @@ function UI:GetBrowseSearchRows(target, context, search)
             for _, rows in ipairs({restored.rows, restored.exact}) do
                 for _, row in ipairs(rows) do checkpoint(); request.items[row.item_id] = true end
             end
+            request.validatedRestore = true
             return restored
         end
         local inputs = rating:GetSavedInputs()
@@ -1293,14 +1304,22 @@ function UI:GetBrowseSearchRows(target, context, search)
         end
         return result
     end
-    request.job = rating:TagWork(rating:QueueWork(1, build, current, function(result)
+    request.job = rating:TagWork(rating:QueueWork(priority, build, current, function(result)
         request.rows, request.exact = result.rows, result.exact
-        self:ScheduleBrowseDisplay("catalog search ready")
+        if request.validatedRestore and request.exactLookup and #result.exact > 0 and target.mode == "leveling"
+            and not self.hasRenderedContent and not (InCombatLockdown and InCombatLockdown())
+            and rating:GetFrameSpent() < rating:GetRestoreFrameBudget() then
+            self:RenderLevelingTab()
+        else
+            self:ScheduleBrowseDisplay("catalog search ready")
+        end
     end, false, function(job)
         request.job = nil
         if job.cancelled and target.search == request then target.search = nil end
         if job.state == "failed" then self:ReportGearWorkFailure(job.error) end
     end), "equipment catalog search", "search changed", target.mode)
+    request.job.workspaceTarget = target
+    request.job.restoringView = savedViews
 end
 
 local function includeCatalogResults(rows, catalog, exact)
@@ -2967,23 +2986,26 @@ function UI:RenderPackedGuide(context, filters, title, prepare, target)
     if prepare then return end
     if unified then activity = self:IsLevelingActivityView() end
     self:TrackViewUpdate(query, self.currentFilterPayload)
-    if query.previewThread then return end
-    local catalog, exact
+    local catalog, exact, savedSearch
     if unified then
         filters = self.currentFilterPayload or filters
         catalog, exact = self:GetBrowseSearchRows(target, context, filters.search or "")
         if filters.search and filters.search ~= "" then activity = false end
+        local search = target.search
+        savedSearch = search and search.exactLookup and search.validatedRestore and exact and #exact > 0
     end
+    if query.previewThread and not savedSearch then return end
     local reach = query.reach
     if not self.drawingBrowseDisplay and query.done and query.cacheChecked and not query.validatedRestore and not query.search and not reach then
         reach = self:RequestPackedReach(context, target and target.filters or filters, target and query or nil)
     end
-    if not query.done and not query.previewSlots and not query.first
+    if not savedSearch and not query.done and not query.previewSlots and not query.first
         and not (self:IsWindowRequested() and (query.completedCount or 0) > 0 and not activity and not query.search) then return end
     if activity and query.activities and not query.done then return end
     local existing = self.renderModel
     if not query.done and query.repairing and existing and existing.targetQuery == query then return end
-    if not query.done and existing and existing.targetQuery ~= query and existing.packed and existing.contextKey == self:GetNavigationContextKey()
+    if not savedSearch and not query.done and existing and existing.targetQuery ~= query and existing.packed
+        and existing.contextKey == self:GetNavigationContextKey()
         and (not query.previewSlots or self.guideDisplay and self.guideDisplay.intent == (self.guideRequestSerial or 0)) then
         return
     end
@@ -2994,9 +3016,10 @@ function UI:RenderPackedGuide(context, filters, title, prepare, target)
     if last and last.query == query and last.done == query.done and last.completedGroups == completedGroups
         and last.contentRevision == query.contentRevision and last.factRevision == query.factRevision
         and last.reach == reach and last.density == density
-        and (not unified or last.displayRevision == displayRevision) then return end
+        and (not unified or last.displayRevision == displayRevision and last.catalog == catalog and last.exact == exact) then return end
     self.lastGuideRender = {query = query, done = query.done, completedGroups = completedGroups, reach = reach, density = density,
-        contentRevision = query.contentRevision, factRevision = query.factRevision, displayRevision = displayRevision}
+        contentRevision = query.contentRevision, factRevision = query.factRevision, displayRevision = displayRevision,
+        catalog = catalog, exact = exact}
     if unified then
         local available = reach and (#(reach[1] or {}) + #(reach[2] or {}) + #(reach[3] or {}) > 0)
         self:SetUpgradeActionsAvailable(available == true)
@@ -3039,11 +3062,15 @@ function UI:RenderPackedGuide(context, filters, title, prepare, target)
         return
     end
     local projection = unified and projectGuideBuckets(self, query, filters, target, catalog, exact) or query
+    -- The exact search page has its own validated dependencies. Its results
+    -- can be shown while the offscreen Guide buckets continue restoring.
+    if savedSearch and projection ~= query then projection.done = true end
     local model = self:BuildPackedGuideModel(context, filters, title, projection, reach)
     model.targetQuery, model.completedGroups = query, completedGroups
     model.exactSearch = exact ~= nil and #exact > 0
+    model.validatedSearchRestore = savedSearch == true
     model.guideFactRevision, model.guideComplete = factRevision, complete
-    model.cachedOnly = self.drawingBrowseDisplay == true or query.validatedRestore == true
+    model.cachedOnly = self.drawingBrowseDisplay == true or query.validatedRestore == true or model.validatedSearchRestore
     self:RenderListModel(model)
 end
 
