@@ -1438,8 +1438,13 @@ function UI:RenderPreparedEndgame(target, context, prepare)
             if not request.cacheChecked then
                 request.cacheChecked, request.items = true, {}
                 progress.title = "Restoring results"
+                local observedSinceSave = {}
                 local restored, savedInputs = rating:GetSavedPreparedPage(owned, key, checkpoint, {
-                    current = current, usesObservation = function() return true end,
+                    current = current, usesObservation = function(_, item, inputs)
+                        if type(inputs.comparisonItems) ~= "table" then return true end
+                        if owned[item.id] or inputs.comparisonItems[item.id] then observedSinceSave[item.id] = item end
+                        return false
+                    end,
                     damagedRow = function(row)
                         if row.item_id then request.itemChanged(row.item_id)
                         else self:Invalidate("query", "saved results unreadable") end
@@ -1450,6 +1455,10 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                     request.savedInputs, request.restoredInputs, request.validatedRestore = savedInputs, savedInputs, true
                     progress.completed = progress.total
                     request.partial = restored
+                    if next(observedSinceSave) then
+                        rememberRestored(restored)
+                        for id, item in pairs(observedSinceSave) do request.itemChanged(id, nil, item) end
+                    end
                     if not next(request.dirtySlots) then return restored end
                     rememberRestored(restored)
                 end
@@ -1472,6 +1481,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                 local result, items, waiting = endgameRows(request.buckets, checkpoint)
                 request.items, request.waitingFor = items, waiting
                 local actionInputs = rating:BeginSavedInputCollection()
+                actionInputs.comparisonItems = {}
                 local actions, actionWaiting, savedActions = prepareActions(scoped, checkpoint)
                 for id in pairs(actionWaiting) do waiting[id] = true end
                 result.actions, result.workspaceKey = actions, target.key
@@ -1479,6 +1489,10 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                     self:QueueStatLoads(waiting)
                     local inputs = rating:BeginSavedInputCollection()
                     local inherited = request.restoredInputs
+                    local considered = actionInputs.comparisonItems
+                    for id in pairs(items) do considered[id] = true end
+                    for id in pairs(inherited and inherited.comparisonItems or {}) do considered[id] = true end
+                    inputs.comparisonItems = considered
                     if inherited then
                         local previous = {quests = inherited.quests, recipes = inherited.recipes, standings = inherited.standings,
                             progression = inherited.progression, native = {}, exactFacts = {}}
@@ -1495,7 +1509,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                     rating:MergeSavedInputs(inputs, actionInputs, checkpoint)
                     for _, observed in pairs(rating.catalog and rating.catalog.observed or {}) do
                         checkpoint()
-                        if observed.statLink and observed.nativeFacts then
+                        if (owned[observed.id] or considered[observed.id]) and observed.statLink and observed.nativeFacts then
                             rating:TrackSavedNative({}, observed.statLink, observed.nativeFacts)
                         end
                     end
@@ -1535,7 +1549,8 @@ function UI:RenderPreparedEndgame(target, context, prepare)
             if request.validatedRestore and request.data then rememberRestored(request.data) end
             local slots = request.items and request.items[id]
             local active = request.scoringBucket
-            if not (equipped or owned[id] or slots or request.waitingFor and request.waitingFor[id]
+            local considered = request.savedInputs and request.savedInputs.comparisonItems
+            if not (equipped or owned[id] or slots or considered and considered[id] or request.waitingFor and request.waitingFor[id]
                 or active and (active.items[id] or active.waiting[id])) then return end
             local sets = BigBiSListData.character_scoring and BigBiSListData.character_scoring.item_sets or {}
             local linked = owned[id] and (not item or item.set_id or item.set_key or item.effect_set or sets[tostring(id)]

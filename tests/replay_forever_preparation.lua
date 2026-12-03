@@ -723,6 +723,8 @@ elseif mode=='recover' then
 end
 if cycleSpecs then
  local originalSpec=playerSpec
+ local originalTalents=addon.ForeverScoring:GetPlayerTalentSignature()
+ local alternative=originalSpec=='Protection' and 'Retribution' or 'Protection'
  local function selectSpec(spec, ranks)
   playerSpec=spec
   H.usePaladinReferenceTalents(spec,ranks)
@@ -734,13 +736,20 @@ if cycleSpecs then
    if active and active.selection.spec==spec and active.request and active.request.state=='ready'
     and not rating.workScheduled and not ui.guideStage and not pendingVerification() then return end
   end
-  error('Changing specialization did not settle')
+  error('Changing specialization did not settle for '..spec)
  end
- if originalSpec=='Protection' then selectSpec('Retribution') else selectSpec('Protection') end
- local before=scores
+ selectSpec(alternative)
+ local before, variantMisses = scores, missReasons.variant or 0
+ selectSpec(originalSpec,fixture.talentRanks)
+ assert(addon.ForeverScoring:GetPlayerTalentSignature()==originalTalents, 'Returning changed the recorded talents')
+ local discovered=(missReasons.variant or 0)-variantMisses
+ print('scores_after_first_spec_return='..(scores-before)..' newly_observed_variants='..discovered)
+ assert(scores==before or discovered>0, 'The first spec return scored without newly observed variants')
+ selectSpec(alternative)
+ before=scores
  selectSpec(originalSpec,fixture.talentRanks)
  print('scores_after_restoring_original_spec='..(scores-before))
- assert(scores==before, 'Returning to unchanged specialization repeated scoring')
+ assert(scores==before, 'Returning with unchanged comparison inputs repeated scoring')
 end
 if privateCharacter then
  local reasons, count = {}, 0
@@ -749,14 +758,21 @@ if privateCharacter then
  table.sort(reasons)
  print('exact_comparisons_scored='..count..' repeated_exact_comparisons='..repeatedScores
   ..' miss_reasons='..table.concat(reasons, ','))
- if os.getenv('BBL_REQUIRE_EXACT_REUSE') then assert(repeatedScores == 0, 'Scoring repeated on the same verified comparison inputs') end
 end
 if savePath then
  local out=assert(io.open(savePath,'w'))
  local saveStarted=os.clock()
- out:write('return ',literal({character=char,result=result}),'\n')
+ local characterText=literal(char)
+ local characterBytes=#characterText
+ out:write('return {character=',characterText,',result=',literal(result),'}\n')
  local bytes=out:seek()
  out:close()
- print(('replay_save_bytes=%d save_ms=%.3f lua_memory_kib=%.0f process_cpu_ms=%.3f'):format(
-  bytes,(os.clock()-saveStarted)*1000,collectgarbage('count'),(os.clock()-processStarted)*1000))
+ local saveMs, allocated=(os.clock()-saveStarted)*1000, collectgarbage('count')
+ characterText=nil
+ collectgarbage('collect')
+ print(('replay_save_bytes=%d replay_character_bytes=%d save_ms=%.3f lua_memory_kib=%.0f retained_lua_memory_kib=%.0f process_cpu_ms=%.3f'):format(
+  bytes,characterBytes,saveMs,allocated,collectgarbage('count'),(os.clock()-processStarted)*1000))
+end
+if privateCharacter and os.getenv('BBL_REQUIRE_EXACT_REUSE') then
+ assert(repeatedScores == 0, 'Scoring repeated on the same verified comparison inputs')
 end

@@ -1692,8 +1692,8 @@ function rating:GetBadgeScope(inputs, group)
     return inputs.scopes[group]
 end
 
--- Badge records have their own eviction budget and are read directly during a
--- draw without decoding a tooltip object graph.
+-- Badge marks can be read directly during a draw without decoding their
+-- detailed tooltip comparisons.
 local markFields = {appearance="table", sellValue="number", result="table", spec="table", bestChoice="boolean",
     situation="string", situationOnly="boolean",
     outline="boolean", labels="table"}
@@ -1996,7 +1996,7 @@ function rating:QueuePreparedPage(owned, key, value, inputs, current)
     self:TagWork(job, "saved view page", "view completed", value.workspaceKey or value.columnMode)
 end
 
--- Settled display records use the same bounded graph format as personal comparisons.
+-- Settled display records use the same graph format as personal comparisons.
 rating.adviceFormatVersion = 5
 
 function rating:AdviceScope(owned, player)
@@ -2118,18 +2118,19 @@ function rating:ReadSavedOpportunity(context, item, key, missing, shared)
     removeEntry(cache, entry)
 end
 
-local function resolvedComparison(result)
-    if result.blocker or result.pending and next(result.pending) or result.status == "loading" or result.status == "unavailable" then
-        return false
-    end
-    if result.placement and not resolvedComparison(result.placement) then return false end
-    if result.forecast and not resolvedComparison(result.forecast) then return false end
-    if result.equipSwap and not resolvedComparison(result.equipSwap) then return false end
-    if result.equippedComparison and not resolvedComparison(result.equippedComparison) then return false end
+local function resolvedComparison(result, exact)
+    if result.pending and next(result.pending) or result.status == "loading"
+        or not exact and (result.blocker or result.status == "unavailable") then return false end
+    if result.placement and not resolvedComparison(result.placement, exact) then return false end
+    if result.forecast and not resolvedComparison(result.forecast, exact) then return false end
+    if result.equipSwap and not resolvedComparison(result.equipSwap, exact) then return false end
+    if result.equippedComparison and not resolvedComparison(result.equippedComparison, exact) then return false end
     for _, build in ipairs(result.buildOutcomes or {}) do
-        if not build.result or not resolvedComparison(build.result) then return false end
+        if build.result and not resolvedComparison(build.result, exact) or not build.result and not exact then return false end
     end
-    for _, purpose in ipairs(result.purposes or {}) do if not resolvedComparison(purpose.result) then return false end end
+    for _, purpose in ipairs(result.purposes or {}) do
+        if not resolvedComparison(purpose.result, exact) then return false end
+    end
     return true
 end
 
@@ -2194,42 +2195,57 @@ local function comparisonInputs(self, context, inventory, copies, groups, checkp
     return memo
 end
 
+local function finishComparisonWrite(writes, key, write, checkpoint)
+    while coroutine.status(write.thread) ~= "dead" do
+        local ok, failure = coroutine.resume(write.thread)
+        if not ok then
+            if writes[key] == write then writes[key] = nil end
+            error(failure)
+        end
+        if checkpoint and coroutine.status(write.thread) ~= "dead" then checkpoint() end
+    end
+    if writes[key] == write then writes[key] = nil end
+end
+
 function rating:FlushCompletedComparisons()
     local writes = self.comparisonWrites
     if not writes then return end
-    for key, write in pairs(writes) do
-        write.save()
-        writes[key] = nil
+    while next(writes) do
+        local key, write = next(writes)
+        finishComparisonWrite(writes, key, write)
     end
 end
 
 local function queueComparisonWrite(self, key, inventory, value, save)
     local writes = self.comparisonWrites or {}
     self.comparisonWrites = writes
-    writes[key] = {save = save, inventory = inventory, value = value}
-    if self.comparisonWriter then return end
-    local job = self:QueueWork(5, function(checkpoint)
-        while next(writes) do
-            local pendingKey, write = next(writes)
-            write.save(checkpoint)
-            if writes[pendingKey] == write then writes[pendingKey] = nil end
-        end
-    end, function() return self.comparisonWrites == writes end, nil, false, function()
-        self.comparisonWriter = nil
-    end)
-    job.adviceBackground, job.stepReserveMs = true, .08
-    self.comparisonWriter = self:TagWork(job, "saved comparison", "score complete", "exact gear")
+    local write = {thread = coroutine.create(function() save(coroutine.yield) end), inventory = inventory, value = value}
+    writes[key] = write
+    if not self.comparisonWriter then
+        local job = self:QueueWork(5, function(checkpoint)
+            while next(writes) do
+                local pendingKey, pending = next(writes)
+                finishComparisonWrite(writes, pendingKey, pending, checkpoint)
+            end
+        end, function() return self.comparisonWrites == writes end, nil, false, function()
+            self.comparisonWriter = nil
+        end)
+        job.adviceBackground, job.stepReserveMs = true, .08
+        self.comparisonWriter = self:TagWork(job, "saved comparison", "score complete", "exact gear")
+    end
+    return write, writes
 end
 
 -- Consumers advance the same comparison, even if the worker that first asked
 -- for it closes. A reference is published only after the answer is complete.
 function rating:CompareOnce(context, item, link, question, held, compare, groups, migrate)
+    self:RecordSavedInput("comparisonItems", item.id, true)
     local physical = context.comparisonBase or context
     local owned, inventory = physical.owned, self.inventory
     if not (owned and self.snapshot == owned and inventory and physical.equipmentFacts == inventory.equipment)
         or context.guaranteedRewards or owned.equippedOnly or owned.inventoryIncomplete or owned.bagsIncomplete
         or next(context.owned.unreadableEquipmentSlots or {}) or next(context.pending or {}) or next(context.unresolvedCopies or {})
-        or item.stats_unavailable or item.unreadable_effects then
+        or item.stats_unavailable then
         addon.UI:CountPerformance("comparisonDeferred")
         return compare()
     end
@@ -2258,19 +2274,25 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
 
     cache.requests = cache.requests or setmetatable({}, {__mode = "v"})
     local recordKey = tostring(cache.root) .. "/" .. scope .. "/" .. key
-    local pending = self.comparisonWrites and self.comparisonWrites[recordKey]
-    if pending and pending.inventory == inventory then return pending.value or nil end
-    local requestKey = recordKey .. "/" .. tostring(inventory)
+    local writes = self.comparisonWrites
+    local pending = writes and writes[recordKey]
+    if pending then
+        if pending.inventory == inventory then return pending.value or nil end
+        finishComparisonWrite(writes, recordKey, pending, checkpoint)
+    end
     local owner = self.sharedComparisonThread
-    local request = cache.requests[requestKey]
-    local function getResult()
-        local state = {cache = cache, context = context, scope = scope, inventory = inventory}
+    local request = cache.requests[recordKey]
+    local state = {cache = cache, context = context, scope = scope, inventory = inventory}
+    local function restore()
         local saved, damage = self:ReadSavedOpportunity(context, item, key, nil, state)
-        if saved then
-            addon.UI:CountPerformance("comparisonRestored")
-            if saved.comparisonEmpty then return false end
-            return saved
-        end
+        if not saved then return nil, damage end
+        addon.UI:CountPerformance("comparisonRestored")
+        if saved.comparisonEmpty then return false end
+        return saved
+    end
+    local function getResult()
+        local saved, damage = restore()
+        if saved ~= nil then return saved end
         local previous = cache.root.comparisonHistory
         if type(previous) ~= "table" then previous = {}; cache.root.comparisonHistory = previous end
         local witness = previous[family]
@@ -2291,7 +2313,7 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
             if self.onComparisonMiss then self.onComparisonMiss(recordKey, reason) end
             result = compare()
         end
-        if not result or resolvedComparison(result) then
+        if not result or resolvedComparison(result, true) then
             local function save(step)
                 if addon:GetCharacterDB().guideComparisons ~= cache.root then return end
                 local record = encodeRecord(result or {comparisonEmpty = true}, owned, key, nil, step, false, true, state)
@@ -2301,14 +2323,18 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
                     addon.UI:CountPerformance("comparisonSaved")
                 end
             end
-            if self.work and self.work.visibleBadge then queueComparisonWrite(self, recordKey, inventory, result, save)
-            else save(self:GetWorkCheckpoint()) end
+            -- Publish the completed answer before encoding so a logout or a
+            -- replacement consumer can finish the same write.
+            local write, queued = queueComparisonWrite(self, recordKey, inventory, result, save)
+            if not (self.work and self.work.visibleBadge) then
+                finishComparisonWrite(queued, recordKey, write, self:GetWorkCheckpoint())
+            end
         end
         return result or false
     end
     if not request then
-        request = {thread = coroutine.create(getResult)}
-        cache.requests[requestKey] = request
+        request = {thread = coroutine.create(getResult), inventory = inventory}
+        cache.requests[recordKey] = request
     end
     while not request.finished do
         self.sharedComparisonThread = request.thread
@@ -2316,10 +2342,21 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
         self.sharedComparisonThread = owner
         if not ok or coroutine.status(request.thread) == "dead" then
             request.finished, request.failed, request.result = true, not ok, result
-            cache.requests[requestKey] = nil
+            cache.requests[recordKey] = nil
         elseif checkpoint then checkpoint(result) end
     end
     if request.failed then error(request.result) end
-    memo[key] = request.result
-    return request.result or nil
+    local result = request.result
+    if request.inventory ~= inventory then
+        writes = self.comparisonWrites
+        pending = writes and writes[recordKey]
+        if pending then finishComparisonWrite(writes, recordKey, pending, checkpoint) end
+        result = restore()
+        if result == nil then
+            addon.UI:CountPerformance("comparisonDeferredRebind")
+            return compare()
+        end
+    end
+    memo[key] = result
+    return result or nil
 end
