@@ -555,13 +555,15 @@ function ui:GetAcquisitionQuestState(id)
     local state, ready = read(self, id)
     if point=='validation' and id==questId and self.activePackedGuide.restoring and not paused then
         paused = true
+        -- Keep the validation paused until the harness can fire the quest event.
+        rating.work.notBeforeFrame = GetTime()
         coroutine.yield()
     end
     return state, ready
 end
 function ui:PublishGuidePage(page)
     local query = page.model.targetQuery
-    if point=='paint' and query and query.validatedRestore and not paused then
+    if point=='paint' and query and query.validatedRestore and not completed then
         paused, staged = true, page
         return
     end
