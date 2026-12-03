@@ -1220,12 +1220,14 @@ local inputs = {progression=ui:GetProgressionCacheKey(), quests={}, recipes={}, 
 local shared = {delta=0.12345678901234567, [false]=true, upper=math.huge}
 shared.self = shared
 local name = '\001item;"\n'
-local value = {workspaceKey='endgame/By Slot', rows={{item_id=10, name=name, shared=shared}}, actions={shared}}
+local placement = {tier={label='Great', quality=3, ceiling=math.huge}, score=-math.huge}
+local value = {workspaceKey='endgame/By Slot', rows={{item_id=10, name=name, stat_rank=placement, shared=shared}}, actions={shared}}
 rating:SavePreparedPage(owned,key,value,inputs,function() return true end)
 local record = assert(addon:GetCharacterDB().guideComparisons.views[key])
 local restored = assert(rating:GetSavedPreparedPage(owned,key))
 local presentation = assert(rating:GetSavedPhasePresentation(restored.rows[1]))
 assert(presentation.name==name and presentation.savedPhasePaint.source and rawget(restored.rows[1], 'shared')==nil)
+assert(presentation.stat_rank.tier.label=='Great' and presentation.stat_rank.tier.ceiling==nil and presentation.stat_rank.score==nil)
 local row = assert(rating:HydrateSavedRow(restored.rows[1]))
 assert(row.name==name and row.shared==restored.actions[1] and row.shared.self==row.shared)
 assert(row.shared.delta==shared.delta and row.shared.upper==math.huge and row.shared[false]==true)

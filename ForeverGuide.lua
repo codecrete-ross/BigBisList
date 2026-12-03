@@ -1233,7 +1233,14 @@ local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice
                 local source, location = ui:GetRowAcquisitionDisplay(row)
                 local nextStep, where = ui:GetSourceNextStep(row)
                 projection.quality = row.quality or row.item and row.item.quality
-                projection.stat_rank = row.stat_rank and {tier = row.stat_rank.tier, status = row.stat_rank.status}
+                local placement = row.stat_rank
+                if placement then
+                    local tier, score = placement.tier, placement.score
+                    projection.stat_rank = {tier = tier and {label = tier.label, quality = tier.quality},
+                        status = placement.status, rank = placement.rank, total = placement.total, tied = placement.tied,
+                        conditional_tie = placement.conditional_tie, phase = placement.phase, future_phase = placement.future_phase,
+                        score = type(score) == "number" and math.abs(score) < math.huge and score or nil}
+                end
                 projection.savedPhasePaint = {source = source, location = location, step = nextStep, where = where,
                     sourceSummary = row.source_summary}
             end
@@ -2318,7 +2325,7 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
     local prior = memo[key]
     if prior ~= nil then return prior or nil end
 
-    cache.requests = cache.requests or setmetatable({}, {__mode = "v"})
+    cache.requests = cache.requests or {}
     local recordKey = tostring(cache.root) .. "/" .. scope .. "/" .. key
     local writes = self.comparisonWrites
     local pending = writes and writes[recordKey]

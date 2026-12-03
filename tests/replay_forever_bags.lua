@@ -370,6 +370,11 @@ return function(H, addon, fixture, mode)
         print(string.format("fps=%d mode=%s badges=%d verdicts=%s wait_s=%.3f ready_s=%s painted_s=%s lag_frames=%d/%d redraws=%d repeated_scans=0 repeated_scoring=0 p95_ms=%.3f peak_ms=%.3f over_0_5=%d over_4=%d",
             fps, mode, count, table.concat(ids, ","), loadWait or 0, tostring(firstVerdict), tostring(firstDraw),
             maxLag.native, maxLag.managed, redraws, costs[math.ceil(#costs*0.95)], costs[#costs], overBg, overInteraction))
+        if not first.settled then
+            for _, job in ipairs(rating.workQueue or {}) do
+                print("unfinished bag work", job.owner, job.state, job.slices, job.progress, job.nextReserveMs)
+            end
+        end
         assert(count > 0 and first.settled, "bag advice did not finish")
         if not old then assert(maxLag.native <= 1 and maxLag.managed <= 1, "publication missed next widget pass") end
         if vendor then
