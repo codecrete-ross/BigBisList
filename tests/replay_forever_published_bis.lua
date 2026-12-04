@@ -135,13 +135,13 @@ for id, definition in pairs(BigBiSListData.published_gear.situations) do
     situationIcons[definition.icon] = id
 end
 
-local function observeHover(frame)
+local function observeHover(frame, effectDetail)
     local owner = assert(frame.cellHovers.stat_rank)
     probing = true
     owner:GetScript("OnEnter")(owner)
     local section = assert(GameTooltip.__bigBisSection, "The rank cell did not publish guide evidence")
     assert(section:IsShown(), "The rank cell tooltip's guide evidence is hidden")
-    local shown = {}
+    local shown, effectLines = {}, 0
     for index = 3, #section.lines do
         local line = section.lines[index]
         local row = assert(section.rows[index])
@@ -150,8 +150,10 @@ local function observeHover(frame)
         if line.style and line.style.kind == "situation" then
             label = assert(situationIcons[line.style.icon], "Unknown situation icon") .. "=" .. label
         end
-        shown[#shown + 1] = label
+        if effectDetail and label == effectDetail then effectLines = effectLines + 1
+        else shown[#shown + 1] = label end
     end
+    assert(effectLines == (effectDetail and 1 or 0), "The rank cell tooltip lost or repeated its gear effect condition")
     owner:GetScript("OnLeave")(owner)
     probing = false
     return table.concat(shown, "\031")
@@ -223,10 +225,13 @@ local function exported(case, stage, situation)
                 if not observed[entry] then
                     assert(grade and grade:IsVisible(), "The guide rank was missing on a visible item")
                     local r, g, b = unpack(grade.textColor)
+                    local text = grade:GetText()
+                    local rank, effect = text:match("^(.-)\n(.*)$")
+                    assert(effect == row.gearEffectCondition, "The visible rank cell disagrees with the gear effect condition")
                     local route = frame.cells.acquisition
                     local option, access = ui:GetSelectedAcquisitionRoute(row)
                     local source = option and option.source or {}
-                    observed[entry] = {row = row, item = button.itemId, link = button.itemLink, grade = grade:GetText(),
+                    observed[entry] = {row = row, item = button.itemId, link = button.itemLink, grade = rank or text,
                         color = ("%f,%f,%f"):format(r, g, b),
                         condition = frame.subText:IsShown() and frame.subText.fullText or "",
                         acquisitionStatus = option and ((access.status == "ready" or access.status == "ready_alternate")
@@ -235,7 +240,7 @@ local function exported(case, stage, situation)
                         acquisition = route and (route.fullText or route:GetText()):gsub("\n", " / ") or "",
                         sourceEvidence = acquisitionEvidence(row, option, access, class, phase),
                         hover = stage == "cold" and (row.published_pick.kind == "ranked" or row.published_pick.advice)
-                            and observeHover(frame) or ""}
+                            and observeHover(frame, row.gearEffectDetail) or ""}
                 end
             end
         end
