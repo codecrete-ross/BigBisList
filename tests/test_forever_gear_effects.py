@@ -590,6 +590,86 @@ local enchants = BigBiSListData.character_scoring.enchant_rules
 assert(enchants["1704"].spell_id == 16624 and not enchants["2714"])
 ''')
 
+    def test_native_item_details_keep_spell_bound_effects_separate(self):
+        self.lua_run(r'''
+local H = dofile("tests/lua_ui_harness.lua")
+GetBuildInfo = function() return "1.60.1", "71139", nil, 16001 end
+H.load("forever", true)
+local rating, scorer = BigBiSList.ForeverGearRating, BigBiSList.ForeverScoring
+local observations = {
+    [10847] = {"Dragon's Call", 52, "INVTYPE_WEAPON", 7, {
+        {leftText="72 - 135 Damage", rightText="Speed 2.50"},
+        {leftText="(41.4 damage per second)"},
+        {leftText="Chance on hit: Calls forth an Emerald Dragon Whelp to protect you in battle for a short period of time."},
+    }},
+    [10837] = {"Tooth of Eranikus", 51, "INVTYPE_WEAPONMAINHAND", 0, {
+        {leftText="62 - 116 Damage", rightText="Speed 2.40"},
+        {leftText="(37.08 damage per second)"},
+        {leftText="Equip: Improves your chance to hit by 1%."},
+    }},
+}
+local function observation(link)
+    return observations[tonumber(link:match("item:(%d+)"))]
+end
+local loading, reads = false, 0
+C_Item = {
+    GetItemInfo = function(link)
+        if loading then return end
+        local item = observation(link)
+        return item[1], nil, nil, nil, item[2]
+    end,
+    GetItemInfoInstant = function(link)
+        local item = observation(link)
+        return nil, nil, nil, item[3], nil, 2, item[4]
+    end,
+    GetItemStats = function(link)
+        return observation(link)[1] == "Tooth of Eranikus" and {ITEM_MOD_STRENGTH_SHORT = 6} or {}
+    end,
+    IsItemDataCachedByID = function() return not loading end,
+}
+C_TooltipInfo = {GetHyperlink = function(link)
+    reads = reads + 1
+    return {lines = observation(link)[5]}
+end}
+local function inspect(id, missing)
+    local packed = assert(rating:GetPublishedFacts(tostring(id)))
+    assert(#packed.missing_effects == 1 and packed.missing_effects[1] == missing)
+    local link = "item:" .. id
+    local key, statLink = rating:NormalizeLink(id, link)
+    local read = assert(rating:ReadNative(id, key, statLink, packed))
+    assert(read.native and read.stats.weapon_speed > 0)
+    local enriched = assert(rating:GetExactBaseFacts(id, link))
+    local reference = scorer:ReferenceItem(enriched, enriched.stats)
+    assert(reference.unreadable_effects and #reference.missing_effects == 1 and reference.missing_effects[1] == missing,
+        "A native tooltip line removed the exact missing effect for " .. enriched.name)
+    assert(rating:GetExactBaseFacts(id, link) == enriched and rating.native[id][statLink] == read)
+    return reference, read, statLink
+end
+local dragon = inspect(10847, "equip: 1318108 Dragon's Call")
+assert(#dragon.effect_rules == 1 and dragon.effect_rules[1].spell_id == 13049)
+assert(#dragon.effects == 1 and dragon.effects[1] == dragon.effect_rules[1].label)
+local tooth, toothRead, toothLink = inspect(10837, "equip: 1300001 Resist Sleep 03")
+assert(tooth.stats.hit_percent == 1 and #tooth.effects == 0)
+assert(reads == 2, "A completed native read repeated while its spell remains unresolved")
+
+local stale = {}
+for key, value in pairs(toothRead) do stale[key] = value end
+stale.unreadable_effects, stale.missing_effects = nil, {}
+local function revalidate(facts)
+    local deps = {native = {[toothLink] = rating:SavedInputKey(facts, nil)}, exactFacts = {[toothLink] = facts}}
+    local valid = rating:ValidateSavedNative(deps, nil, {
+        current = function() return true end, usesObservation = function(key) return key == toothRead.key end,
+    })
+    return valid, deps.borrowed and deps.borrowed[toothLink]
+end
+assert(not revalidate(stale) and revalidate(toothRead))
+Item = {CreateFromItemID = function() end}
+rating.native[10837], loading = nil, true
+assert(not revalidate(stale), "A cold restore borrowed a snapshot that had erased the spell")
+local valid, borrowed = revalidate(toothRead)
+assert(valid and borrowed == toothRead, "Cold restore skipped a snapshot with the exact missing spell")
+''')
+
     def test_maelstrom_break_even_uses_the_owned_trinket_pair(self):
         self.lua_run(r'''
 local H = dofile("tests/lua_ui_harness.lua")

@@ -905,20 +905,8 @@ function rating:ReadNative(id, key, link, base)
                 end
             end
         end
-        facts.missing_effects = {}
-        local leadCounts = {}
-        for _, lead in ipairs(base.missing_effects or {}) do
-            local trigger = lead:match("^([^:]+):")
-            trigger = trigger and trigger:lower()
-            if trigger then leadCounts[trigger] = (leadCounts[trigger] or 0) + 1 end
-        end
-        for _, lead in ipairs(base.missing_effects or {}) do
-            local trigger = lead:match("^([^:]+):")
-            trigger = trigger and trigger:lower()
-            if not trigger or not nativeTriggers or nativeTriggers[trigger] ~= 1 or leadCounts[trigger] ~= 1 then
-                facts.missing_effects[#facts.missing_effects + 1] = lead
-            end
-        end
+        -- A visible trigger line does not identify a separate spell-bound lead.
+        facts.missing_effects = base.missing_effects or {}
         for _, rule in ipairs(facts.effect_rules or {}) do
             if rule.ppm_range and nativeTriggers and nativeTriggers["chance on hit"] == 1 then
                 for i = #facts.effects, 1, -1 do
@@ -940,7 +928,7 @@ function rating:ReadNative(id, key, link, base)
         facts.max_equipped = limit
     end
     local incomplete = self:IsArmorMissing(facts) or missingShieldValue(facts)
-    if not incomplete and not facts.unreadable_effects and (next(stats) or #facts.effects > 0) then
+    if not incomplete and (read or not facts.unreadable_effects) and (next(stats) or #facts.effects > 0) then
         self.native[id] = cache or {}
         self.native[id][link] = facts
     end
@@ -1033,6 +1021,7 @@ local function resolveLink(self, context, entry)
                     and observed.max_equipped == facts.max_equipped and observed.unique_group == facts.unique_group
                     and observed.unique_group_id == facts.unique_group_id
                     and sameValues(facts.stats, observed.stats) and sameValues(facts.effects, observed.effects)
+                    and sameValues(facts.missing_effects, observed.missing_effects)
                     and sameValues(facts.classes, observed.classes) and sameValues(facts.races, observed.races) then
                     return facts
                 end

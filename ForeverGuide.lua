@@ -1799,6 +1799,7 @@ function rating:BuildBadgeInputs(owned, player)
     local observed = inventory.catalog.observedVersion
     local global, wornGroups, groups, waiting, positions = {}, {}, {}, {}, {}
     local ordinals, copyCounts = {}, {}
+    local missingEffectGroups = {}
     local sets = (BigBiSListData.character_scoring or {}).item_sets or {}
     local _, priorEffects = generation()
     local saved = priorEffects and addon:GetCharacterDB().guideComparisons
@@ -1821,18 +1822,23 @@ function rating:BuildBadgeInputs(owned, player)
         local previous = rechecking and effects and self:SavedInputKey(exact, instance.state, native, instance.status)
         return self:SavedInputKey(exact, instance.state, native, instance.status, effects), exact, previous
     end
+    local function effectGroup(facts)
+        local group = self:GetComparisonGroup(facts)
+        if group and facts.missing_effects and #facts.missing_effects > 0 then missingEffectGroups[group] = true end
+        return group
+    end
     for slot, instance in pairs(inventory.equipment) do
         if checkpoint then checkpoint() end
         local value, _, previous = identity(instance, self:GetOwnedCopyKey(instance.entry.item_id, instance.entry.item_link))
         global[slot] = value
         if previousWorn then previousWorn[slot] = previous or value end
-        wornGroups[slot] = self:GetComparisonGroup(instance.facts)
+        wornGroups[slot] = effectGroup(instance.facts)
         if instance.status or not instance.facts then waiting.all = true end
     end
     if next(owned.unreadableEquipmentSlots or {}) or owned.equippedOnly then waiting.all = true end
     for _, instance in ipairs(inventory.copies) do
         if checkpoint then checkpoint() end
-        local group = self:GetComparisonGroup(instance.facts)
+        local group = effectGroup(instance.facts)
         local copyKey = self:GetOwnedCopyKey(instance.entry.item_id, instance.entry.item_link)
         if copyKey then copyCounts[copyKey] = (copyCounts[copyKey] or 0) + 1 end
         if group and instance.state ~= "equipped" then
@@ -1884,7 +1890,7 @@ function rating:BuildBadgeInputs(owned, player)
         player.specs, scorer.talentSignature, addon.UI:GetDefenseSignature(), addon:GetPlayerRaceName(),
         addon:GetPlayerFactionName(), addon:GetAvailabilityPhaseIndex(player.phase), owned.equippedTwoHand)
     local inputs = {owned = owned, player = player, legacyCommon = common, characterKey = characterKey, groups = groups, waiting = waiting, positions = positions,
-        worn = global, wornGroups = wornGroups, changedGroups = {}, copyCounts = copyCounts,
+        worn = global, wornGroups = wornGroups, changedGroups = {}, copyCounts = copyCounts, missingEffectGroups = missingEffectGroups,
         scopes = {}, inventory = inventory, observed = observed, talents = scorer.talentSignature,
         modelRevision = scorer.adviceModelRevision,
         defense = addon.UI.defenseSignature, data = BigBiSListData.stat_rank, encounter = encounter}
@@ -1993,7 +1999,7 @@ function rating:PrepareBadgeCache(inputs)
     return cache
 end
 
-function rating:ReadBadge(scope, key, singleton, effectWitness)
+function rating:ReadBadge(scope, key, singleton, effectWitness, checkStorageEffects)
     local cache = self:PrepareBadgeCache()
     local entry = cache and cache.comparisons[scope] and cache.comparisons[scope][key]
     local witness
@@ -2009,6 +2015,11 @@ function rating:ReadBadge(scope, key, singleton, effectWitness)
         local reason = usesOldEffects(cache, entry) and encounterEffectReason()
         if reason then checkEffectEntry(cache, entry, reason, nil, scope, key); return end
         local mark = badgeMark(entry.record)
+        -- Older conditional storage marks did not record the action's effect uncertainty.
+        if checkStorageEffects and mark and mark.result and mark.result.conditional and entry.record.storageEffectsChecked ~= true then
+            removeEntry(cache, entry)
+            return
+        end
         if mark ~= nil then
             checkEffectEntry(cache, entry, nil, effectWitness)
             addon.UI:CountPerformance("badgeRestored")
@@ -2024,11 +2035,11 @@ function rating:InvalidateMigratedBadge(scope, key, reason, replacementScope, re
     if entry then checkEffectEntry(cache, entry, reason, nil, replacementScope, replacementKey) end
 end
 
-function rating:ReadMigratedBadge(inputs, group, scope, key, singleton, oldOffer)
+function rating:ReadMigratedBadge(inputs, group, scope, key, singleton, oldOffer, checkStorageEffects)
     local oldScope = inputs.restorableEffectScopes and inputs.restorableEffectScopes[group]
     if not oldScope then return end
     if oldOffer then self:InvalidateMigratedBadge(oldScope, oldOffer, "candidate effect", scope, key); return end
-    local mark, witness = self:ReadBadge(oldScope, key, singleton, "ordinary worn Hand of Justice")
+    local mark, witness = self:ReadBadge(oldScope, key, singleton, "ordinary worn Hand of Justice", checkStorageEffects)
     if mark == nil then return end
     local cache = self.savedResults
     local entry = cache.comparisons[oldScope][key]
@@ -2040,21 +2051,22 @@ function rating:ReadMigratedBadge(inputs, group, scope, key, singleton, oldOffer
     return mark, witness
 end
 
-function rating:ReadPreviousBadge(inputs, group, key, singleton)
+function rating:ReadPreviousBadge(inputs, group, key, singleton, checkStorageEffects)
     local cache = self:PrepareBadgeCache()
     if not cache or not cache.oldBadgeScopes then return end
     inputs.oldScopes = inputs.oldScopes or {}
     if not inputs.oldScopes[group] then
         inputs.oldScopes[group] = "badge/1/" .. self:SavedInputKey(inputs.legacyCommon, group, inputs.groups[group], inputs.waiting[group])
     end
-    return self:ReadBadge(inputs.oldScopes[group], key, singleton)
+    return self:ReadBadge(inputs.oldScopes[group], key, singleton, nil, checkStorageEffects)
 end
 
-function rating:SaveBadge(scope, key, mark)
+function rating:SaveBadge(scope, key, mark, storage)
     if not bundle or bundle.data ~= BigBiSListData.stat_rank then return end
     local cache = savedCache()
     if not cache then return end
-    local record = {badgeVersion = 1, nodes = {}, mark = mark, bytes = 256 + 4 * (#key + #self:SavedInputKey(mark))}
+    local record = {badgeVersion = 1, nodes = {}, mark = mark, storageEffectsChecked = storage and true or nil,
+        bytes = 256 + 4 * (#key + #self:SavedInputKey(mark))}
     if badgeMark(record) ~= nil then
         storeRecord(cache, "badges", key, record, scope)
         addon.UI:CountPerformance("badgeSaved")
@@ -2100,6 +2112,10 @@ function rating:ValidateSavedNative(dependencies, checkpoint, options)
             local prior = dependencies.exactFacts and dependencies.exactFacts[link]
             if status ~= "loading" or type(prior) ~= "table" or prior.id ~= id or prior.key ~= key
                 or prior.statLink ~= link or nativeValue(prior) ~= previous then return false end
+            local leads = base and base.missing_effects
+            if leads and #leads > 0 and self:SavedInputKey(prior.missing_effects) ~= self:SavedInputKey(leads) then
+                return false
+            end
             dependencies.borrowed = dependencies.borrowed or {}
             dependencies.borrowed[link] = prior
         end

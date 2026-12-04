@@ -599,6 +599,19 @@ local function upgradeStrength(result)
     return rating.GetUpgradeStrength and rating:GetUpgradeStrength(result)
 end
 
+local function uncertainStorageEffect(action)
+    if action.procReversal or action.procBreakEven then return true end
+    local trace = action.comparisonTrace
+    if not (action.conditional and trace and trace.before and trace.after) then return end
+    local function changesMissingEffect(gear, other)
+        for slot, piece in pairs(gear) do
+            local leads = piece.facts and piece.facts.missing_effects
+            if leads and #leads > 0 and piece ~= other[slot] then return true end
+        end
+    end
+    return changesMissingEffect(trace.before, trace.after) or changesMissingEffect(trace.after, trace.before)
+end
+
 local function strongestGain(result, storage)
     if not result then return end
     local unknownBuild = result.buildUnknownSplit
@@ -611,6 +624,7 @@ local function strongestGain(result, storage)
         local action = swap.equipSwap or swap.equippedComparison or (not storage and swap)
         if not action or action.blocker or action.defenseWarning
             or (action.delta or 0) <= 0 and not (storage and action.alternativeGain)
+            or (storage and uncertainStorageEffect(action))
             or (not storage and not rating:ReliableGain(action)) then return end
         -- Compare tiers, not points across purposes. Purpose order breaks ties.
         local grade = upgradeStrength(action) or 0
@@ -1517,7 +1531,7 @@ local function prepareInputs()
                             record.origin = "retained"
                             record.mark = record.mark and portableMark(record.mark) or false
                             record.assessments, record.assessmentKey, record.comparisons = nil, nil, nil
-                            rating:SaveBadge(scope, key, record.mark)
+                            rating:SaveBadge(scope, key, record.mark, true)
                         end
                     end
                 end
@@ -1585,13 +1599,15 @@ local function decisionFor(entry, previousInputs)
         entries[key] = record
         if not inputs.waiting.all and not inputs.waiting[group] then
             local singleton = entry.owned and not guid and inputs.copyCounts[exact] == 1
+            local checkStorageEffects = entry.owned and (inputs.missingEffectGroups[group]
+                or group == "Weapons" or group == "Ranged" or group == "Trinket")
             if oldOffer then rating:InvalidateMigratedBadge(scope, oldOffer, "candidate effect", scope, key) end
-            record.mark, record.witnessGUID = rating:ReadBadge(scope, key, singleton)
+            record.mark, record.witnessGUID = rating:ReadBadge(scope, key, singleton, nil, checkStorageEffects)
             if record.mark == nil and inputs.restorableEffectScopes then
-                record.mark, record.witnessGUID = rating:ReadMigratedBadge(inputs, group, scope, key, singleton, oldOffer)
+                record.mark, record.witnessGUID = rating:ReadMigratedBadge(inputs, group, scope, key, singleton, oldOffer, checkStorageEffects)
             end
             if record.mark == nil and not effects and inputs.encounter == "///" then
-                record.mark, record.witnessGUID = rating:ReadPreviousBadge(inputs, group, key, singleton)
+                record.mark, record.witnessGUID = rating:ReadPreviousBadge(inputs, group, key, singleton, checkStorageEffects)
             end
             if record.mark ~= nil then record.origin = "saved" end
             if record.mark == nil and entry.owned and entry.link then
@@ -1622,7 +1638,7 @@ local function publishDecision(record, entry, mark, origin)
     record.origin, record.pending, record.comparisons = origin or "comparison", nil, nil
     record.mark, record.assessments, record.assessmentKey = mark or false, entry.assessments, entry.assessmentKey
     if not record.inputs.waiting.all and not record.inputs.waiting[record.group] then
-        rating:SaveBadge(record.scope, record.key, mark and portableMark(mark) or false)
+        rating:SaveBadge(record.scope, record.key, mark and portableMark(mark) or false, entry.owned)
     end
     for binding, publish in pairs(record.bindings) do
         if binding.decision == record then publish() end
