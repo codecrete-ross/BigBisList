@@ -13,14 +13,14 @@ local function terms(instance)
     if not instance or not instance.facts or instance.status then return end
     if instance.badgeTerms then return instance.badgeTerms end
     local f = instance.facts
-    local stats, uncertain = scorer:GetExactStats(f.id, f.stats, instance.item_link or instance.entry.item_link)
+    local stats, uncertain, enchants = scorer:GetExactStats(f.id, f.stats, instance.item_link or instance.entry.item_link)
     if not stats or uncertain then return end
     local model = BigBiSListData.character_scoring or {}
     local sets = model.item_sets or {}
     local simple = not (sets[f.id] or sets[tostring(f.id)] or f.set_key or f.effect_set or f.unique_group or f.unique_group_id or f.max_equipped
         or nonempty(f.effects) or nonempty(f.effect_rules) or nonempty(f.procs) or nonempty(f.set_bonuses)
         or f.unreadable_effects or nonempty(f.missing_effects) or f.utility)
-    local result = {stats=scorer.NormalizeStats(stats), simple=simple}
+    local result = {stats=scorer.NormalizeStats(stats), simple=simple and not enchants, simpleWithoutEnchantEffect=simple}
     instance.badgeTerms = result
     return result
 end
@@ -39,7 +39,7 @@ end
 
 -- These additive inputs cancel even in a future or advisory comparison.
 -- Keep any stat a supported profile caps or converts as an exact input.
-function deps:WornProjection(inputs)
+function deps:WornProjection(inputs, previousEffects)
     local independent = {armor=true, stamina=true, spirit=true}
     local function review(s)
         if not s then return end
@@ -67,7 +67,8 @@ function deps:WornProjection(inputs)
             localWorn[group] = localWorn[group] or {}
             localWorn[group][slot] = inputs.worn[slot]
         end
-        if t and t.simple and group and group ~= "Weapons" and group ~= "Ranged" then
+        local simple = t and (previousEffects and t.simpleWithoutEnchantEffect or t.simple)
+        if simple and group and group ~= "Weapons" and group ~= "Ranged" then
             local stats = {}
             for key, value in pairs(t.stats) do if not independent[key] and value ~= 0 then stats[key] = value end end
             if next(stats) then outside[slot] = stats end

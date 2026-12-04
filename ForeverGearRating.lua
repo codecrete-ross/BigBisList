@@ -1216,9 +1216,11 @@ local function contextAtLevel(context, phase, level)
     local phaseIndex = samePhase and context.phaseIndex or addon:GetAvailabilityPhaseIndex(phase)
     local projected = scoringContext(data, profile, context.class, context.spec, phase, level, phaseIndex,
         context.race, context.faction)
-    if context.effectTarget then
+    if context.effectEncounter then
+        projected.effectEncounter, projected.effectEncounterKey = context.effectEncounter, context.effectEncounterKey
         projected.effectTarget = context.effectTarget
-        projected.referenceScenario = addon.ForeverScoring:WithTargetFamily(projected.referenceScenario, context.effectTarget)
+        projected.referenceScenario = addon.ForeverScoring:WithGearEncounter(projected.referenceScenario,
+            projected.effectEncounter, context.class, level)
     end
     projected.catalog, projected.ownedFacts = context.catalog, context.ownedFacts
     projected.owned, projected.equipmentFacts, projected.guide = context.owned, context.equipmentFacts, context.guide
@@ -1268,8 +1270,9 @@ function rating:GetContext(className, spec, phase, level, owned)
     local livePhase = addon:GetAvailabilityPhaseIndex(phase)
     local race = addon:GetPlayerRaceName()
     local faction = addon.GetPlayerFactionName and addon:GetPlayerFactionName()
-    local target = addon:GetEncounterAssumptions().creature
-    local key = table.concat({className, spec, phase, level, livePhase, race or "", faction or "", target or ""}, "\031")
+    local assumptions = addon:GetEncounterAssumptions()
+    local encounter = addon:GetEncounterSignature()
+    local key = table.concat({className, spec, phase, level, livePhase, race or "", faction or "", encounter}, "\031")
     local matches = self.snapshot == owned and self.contextData == data
     local cached = matches and self.contexts and self.contexts[key]
     if cached then
@@ -1279,8 +1282,8 @@ function rating:GetContext(className, spec, phase, level, owned)
     local inventory = self:ResolveOwnedInventory(owned)
     if self.contexts[key] then return self.contexts[key] end
     local context = scoringContext(data, profile, className, spec, phase, level, livePhase, race, faction)
-    context.effectTarget = target
-    if target then context.referenceScenario = addon.ForeverScoring:WithTargetFamily(context.referenceScenario, target) end
+    context.effectTarget, context.effectEncounter, context.effectEncounterKey = assumptions.creature, copy(assumptions), encounter
+    context.referenceScenario = addon.ForeverScoring:WithGearEncounter(context.referenceScenario, context.effectEncounter, className, level)
     context.key = key
     context.owned, context.catalog, context.pending = owned, inventory.catalog, inventory.pending
     context.equipmentFacts, context.ownedFacts = inventory.equipment, inventory.byVariant
@@ -1453,7 +1456,10 @@ local function score(context, item, roleOnly, guide, stats, slot)
         if not next(stats) then
             local numeric = false
             for _, rule in ipairs(item.effect_rules or {}) do
-                if rule.kind ~= "situational" and known and known[rule.label] then numeric = true; break end
+                if rule.rate_model == "unknown_per_minute" or (rule.kind ~= "situational" and known and known[rule.label]) then
+                    numeric = true
+                    break
+                end
             end
             if not numeric then return nil end
         end
@@ -1884,12 +1890,50 @@ local function qualifyShieldBlock(result)
     result.conditional = result.conditional or result.blockReversal ~= nil
 end
 
+local function qualifyUnknownRate(result, before, after, scenario)
+    local function activeRule(loadout)
+        for _, item in pairs(loadout) do
+            for _, rule in ipairs(item.effect_rules or {}) do
+                if rule.rate_model == "unknown_per_minute" then return rule, item end
+            end
+        end
+    end
+    local old, oldItem = activeRule(before)
+    local new, newItem = activeRule(after)
+    if (old and new) or not (old or new) then return end
+    local rule, item = new or old, newItem or oldItem
+    local trial = copy(scenario)
+    trial.effective_proc_rates = {[rule.spell_id] = 1}
+    local value = comparisonScore(result.comparisonTrace, trial)
+    local sign = new and 1 or -1
+    local slope = sign * (value(after) - value(before) - result.delta)
+    if slope <= 0.000001 then return end
+    -- All legal pairs containing the card receive the same additive damage
+    -- at a given effective rate. Varying that rate preserves the best pair
+    -- in each of the with-card and without-card searches.
+    local needed = math.max(0, -sign * result.delta / slope)
+    local target = scenario.target_family
+    local label = target and (target:sub(1, 1):upper() .. target:sub(2)) or "ordinary"
+    result.procBreakEven = {spell = rule.spell_id, rate = needed, target = target,
+        pointsPerProcMinute = slope, incoming = new ~= nil}
+    if needed > 0.000001 then
+        result.procReversal = string.format("%s pulls ahead above %.3f effective procs/min against %s targets. Forever rate unknown.",
+            item.name or rule.spell_name, needed, label)
+        result.conditional = true
+    elseif math.abs(result.delta) <= 0.000001 then
+        result.procReversal = string.format("Any positive proc rate favors %s against %s targets. Forever rate unknown.",
+            item.name or rule.spell_name, label)
+        result.conditional = true
+    end
+end
+
 local function qualifyProcSwap(result)
     local trace = result.comparisonTrace
-    if not trace or not trace.hasEffects or not result.delta or result.delta == 0 then return end
+    if not trace or not trace.hasEffects or not result.delta then return end
     local function measured(instance)
         for _, rule in ipairs(instance and instance.facts and instance.facts.effect_rules or {}) do
-            if rule.ppm_range or rule.chance_target_family or rule.damage_target_family then return true end
+            if rule.ppm_range or rule.chance_range or rule.chance_target_family or rule.damage_target_family
+                or rule.rate_model == "unknown_per_minute" then return true end
         end
     end
     local changed
@@ -1900,9 +1944,12 @@ local function qualifyProcSwap(result)
     if not changed then return end
     local context, active = trace.context, trace.active or trace.context.activeBuild
     local before, after = comparisonLoadouts(trace)
+    local scenario = active and active.scenario or context.referenceScenario
+    qualifyUnknownRate(result, before, after, scenario)
+    if result.procReversal then return end
     result.procReversal = addon.ForeverScoring:ProcReversal(before, after,
         active and active.weights or rating:ReferenceWeights(context), active and active.profile.operations or {},
-        active and active.ranks or {}, active and active.scenario or context.referenceScenario,
+        active and active.ranks or {}, scenario,
         active and active.race or context.raceId, context.level, result.delta)
     result.conditional = result.conditional or result.procReversal ~= nil
 end
@@ -2167,7 +2214,8 @@ function rating:WithCharacterBuild(context, live)
     local scorer = addon.ForeverScoring
     if not (scorer and scorer.ReferenceItem and (context.leveling or context.phase == "PR")) then return context end
     local active, missing = scorer:GetContext(context.class, context.spec, context.leveling and "leveling" or "pre_raid",
-        context.level, { live = live, race = context.race, faction = context.faction, effectTarget = context.effectTarget })
+        context.level, { live = live, race = context.race, faction = context.faction, effectTarget = context.effectTarget,
+            effectEncounter = context.effectEncounter, effectEncounterKey = context.effectEncounterKey })
     if not active then return context, missing end
     local recorded = context.ownedBuild
     if recorded and recorded.sourceBuild == active then return recorded end
@@ -2287,9 +2335,11 @@ function rating:EffectComparisonLines(result, readyOnly)
     if readyOnly then return end
     local lines, context, active = {}, trace.context, trace.active or trace.context.activeBuild
     if result.buildUnavailable == "talents" then lines[#lines + 1] = "Default spec weights · Talent ranks unavailable" end
+    if result.procReversal then lines[#lines + 1] = result.procReversal end
     local scorer = addon.ForeverScoring
     local weights = trace.active and trace.active.weights or self:ReferenceWeights(context)
     local value = comparisonScore(trace)
+    local scenario = active and active.scenario or context.referenceScenario
     local before, after = comparisonLoadouts(trace)
     local definitions = addon:GetEquipmentSlotDefinitions()
     local function describe(gear, position, instance, incoming)
@@ -2314,6 +2364,8 @@ function rating:EffectComparisonLines(result, readyOnly)
             if not irrelevantDamage and type(estimate) == "table" and estimate.per_minute then
                 local rate = estimate.per_minute
                 lines[#lines + 1] = effectRateText(rule, estimate)
+                local low, high = scorer:HarmfulSpellRateRange(rule, scenario)
+                if low and low ~= high then lines[#lines + 1] = ("Supported estimate %.2f–%.2f procs/min"):format(low, high) end
                 if rule.kind == "damage" and estimate.damage_factor and weights.proc_dps then
                     local amount = estimate.damage_per_proc or rule.amount
                     lines[#lines + 1] = string.format("%.2f expected DPS x %g points/DPS", amount * rate * estimate.damage_factor / 60, weights.proc_dps)
@@ -2347,7 +2399,8 @@ function rating:EffectComparisonLines(result, readyOnly)
                     end
                 end
                 if rule.secondary then lines[#lines + 1] = rule.label end
-            elseif rule.kind == "situational" or rule.kind == "passive_stats" then
+            elseif rule.rate_model == "unknown_per_minute" or rule.kind == "absorb"
+                or rule.kind == "situational" or rule.kind == "passive_stats" then
                 lines[#lines + 1] = rule.label
             end
         end
@@ -3463,7 +3516,8 @@ local function singleWornSwap(context, group, item, link, wornSlot, scope)
         live = context.activeBuild
     elseif scorer and (context.leveling or context.phase == "PR") then
         live, missing = scorer:GetContext(context.class, context.spec, context.leveling and "leveling" or "pre_raid",
-            context.level, { live = scope.live, race = context.race })
+            context.level, { live = scope.live, race = context.race, effectTarget = context.effectTarget,
+                effectEncounter = context.effectEncounter, effectEncounterKey = context.effectEncounterKey })
     end
     if live and not live.comparisonRoleWeights then
         live.comparisonRoleWeights = copy(live.weights)

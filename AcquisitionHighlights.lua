@@ -1564,8 +1564,11 @@ local function decisionFor(entry, previousInputs)
     if not scope then return end
     local dirty = ui.ownershipDirty and ui.ownershipDirty.badgeGroups
     if dirty and dirty[group] then return end
+    local effects = not entry.owned and rating:SavedItemEffectKey(entry.itemId, entry.link) or nil
+    local oldOffer
+    if effects then oldOffer = rating:SavedInputKey("offer", exact, guid or false, ordinal, entry.quantity or 1, native) end
     key = key or rating:SavedInputKey(entry.owned and entry.kind or "offer", exact,
-        guid or false, ordinal, entry.quantity or 1, native)
+        guid or false, ordinal, entry.quantity or 1, native, effects)
     local cache = entry.owned and heldDecisions or decisions
     local entries = cache[scope]
     if not entries then
@@ -1582,8 +1585,12 @@ local function decisionFor(entry, previousInputs)
         entries[key] = record
         if not inputs.waiting.all and not inputs.waiting[group] then
             local singleton = entry.owned and not guid and inputs.copyCounts[exact] == 1
+            if oldOffer then rating:InvalidateMigratedBadge(scope, oldOffer, "candidate effect") end
             record.mark, record.witnessGUID = rating:ReadBadge(scope, key, singleton)
-            if record.mark == nil and inputs.encounter == "///" then
+            if record.mark == nil and inputs.restorableEffectScopes then
+                record.mark, record.witnessGUID = rating:ReadMigratedBadge(inputs, group, scope, key, singleton, oldOffer)
+            end
+            if record.mark == nil and not effects and inputs.encounter == "///" then
                 record.mark, record.witnessGUID = rating:ReadPreviousBadge(inputs, group, key, singleton)
             end
             if record.mark ~= nil then record.origin = "saved" end
@@ -2642,7 +2649,8 @@ local function questBadgeKeys(request)
         if ready and not badgeInputs.waiting.all and not badgeInputs.waiting[group] then
             local scope = rating:GetBadgeScope(badgeInputs, group)
             local desc = rating:SavedInputKey(entry.group, entry.order, rating:GetOwnedCopyKey(entry.itemId, entry.link),
-                entry.quantity, entry.turnIn, candidate and candidate.facts.nativeFacts)
+                entry.quantity, entry.turnIn, candidate and candidate.facts.nativeFacts,
+                rating:SavedItemEffectKey(entry.itemId, entry.link))
             keys[entry.row] = {scope = scope, desc = desc}
             local list = entry.group == "choice" and choices or fixed
             list[#list + 1] = rating:SavedInputKey(desc, scope)
@@ -2859,7 +2867,8 @@ function highlights:ScheduleQuestRefresh(ownershipChanged, itemId)
             local roster = {}
             for _, entry in ipairs(snapshot.entries) do
                 if not entry.link or not entry.quantity then scope = nil; break end
-                roster[entry.sourceId] = {entry.group, entry.order, entry.link, entry.quantity, entry.turnIn}
+                roster[entry.sourceId] = {entry.group, entry.order, entry.link, entry.quantity, entry.turnIn,
+                    rating:SavedItemEffectKey(entry.itemId, entry.link)}
             end
             key = rating:SavedInputKey("quest", snapshot.counts.questId, snapshot.counts.choice, snapshot.counts.reward, roster)
             local saved = rating:ReadAdvice(owned, scope, key, current, checkpoint)

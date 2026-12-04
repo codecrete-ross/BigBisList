@@ -350314,7 +350314,7 @@
       "effects_need_review": true,
       "equip_level": 60,
       "evidence_ref": {
-        "content_digest": "10e327af4a865f9430f50e04a7cd55df1ac7418997b670b973a9f587eea75dfa",
+        "content_digest": "cf21e391939b39e9c640a617c2c0293d6e9d3b5ba568e055eacaf10d96ec3859",
         "evidence_id": "wowhead:91dd772154217739f1f04a47"
       },
       "exclusion_reason": null,
@@ -350408,7 +350408,7 @@
       "effects_need_review": true,
       "equip_level": 60,
       "evidence_ref": {
-        "content_digest": "0d7e4bed941b58f7d4a011043e48e3ff5369fab33b6a82ab430d0e02d4efc695",
+        "content_digest": "33c179f578ad4677767508710d34d838ae33be10115daf072ef93f33c2ff2590",
         "evidence_id": "wowhead:b621b769ff9ca4ce1547c137"
       },
       "exclusion_reason": null,
@@ -350430,8 +350430,8 @@
       "slot": "Trinket",
       "snapshot_url": "https://www.wowhead.com/forever/item=272439",
       "stats": {
-        "healing_power": 42.0,
-        "spell_damage": 14.0
+        "healing_power": 21.0,
+        "spell_damage": 7.0
       },
       "weapon_subtype": null
     },

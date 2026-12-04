@@ -37,6 +37,9 @@ local endgame=view=='Upgrades' or view=='By Slot'
 local lateTotal=tonumber(arg[8])
 assert(not lateTotal or view=='Gear Guide' and (lateTotal==14 or lateTotal==15),'Late-fact replay requires a 14- or 15-slot Guide')
 local variant, mode = arg[9] or 'default', arg[10] or 'seed'
+if variant == 'upgrade-unaffected' then
+    fixture.equipment[14] = {id = 13965, link = 'item:13965'}
+end
 local rememberScroll = os.getenv('BBL_REMEMBER_SCROLL') and (view=='By Slot' or view=='Gear Guide' and variant=='large')
 local runtime = arg[11] and arg[11]~='-' and arg[11]..'/' or ''
 local baselineControl = arg[12]=='baseline'
@@ -785,6 +788,20 @@ for key,value in pairs(counters) do
 end
 table.sort(comparisons)
 print('comparison_totals '..table.concat(comparisons,' '))
+local effectMigration = rating.savedResults and rating.savedResults.effectStats
+if effectMigration then
+ local function describe(counts)
+  local reasons={}
+  for reason,count in pairs(counts) do reasons[#reasons+1]=reason..'='..count end
+  table.sort(reasons)
+  return table.concat(reasons,',')
+ end
+ for _, kind in ipairs({'views','comparisons','badges'}) do
+  print(('effect_upgrade %s initial=%d revalidated=%d stored=%d retained_reasons=%s invalidated=%s'):format(kind,
+   effectMigration.initial[kind],effectMigration.retained[kind],effectMigration.rebuilt[kind],
+   describe(effectMigration.retainedReasons[kind]),describe(effectMigration.invalidated[kind])))
+ end
+end
 for _,line in ipairs(adviceTrace) do print('saved-advice '..line) end
 if variant=='large' then assert(rowCount>100,'The large Guide fixture must exceed 100 rows') end
 if expectsHit then

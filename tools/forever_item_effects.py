@@ -337,6 +337,7 @@ def catalog_coverage(data: dict) -> dict:
         item = dict(zip(fields, packed))
         rules = {label: rule for rule in item.get("effect_rules") or []
                  for label in (rule["label"], *rule.get("aliases", []))}
+        counted = set()
         for label in item.get("effects") or []:
             if label == "Set bonuses" and (group := data.get("effect_sets", {}).get(item.get("set_key"))):
                 for bonus in group["bonuses"]:
@@ -348,17 +349,22 @@ def catalog_coverage(data: dict) -> dict:
                                                            "spell_id": bonus["spell_id"], "reason": bonus["reason"]})
                 continue
             rule = rules.get(label, {})
-            if label in rule.get("aliases", []):
+            label = rule.get("label", label)
+            if label in counted:
                 continue
+            counted.add(label)
             reason = data["effect_gaps"].get(label)
-            if rule.get("rates") or rule.get("kind") == "passive_stats":
+            if rule.get("rate_model") == "unknown_per_minute":
+                status = "unmeasured"
+                reason = "Needs a Forever proc rate. Personal comparisons can show a break-even rate."
+            elif rule.get("rates") or rule.get("kind") == "passive_stats":
                 status = "family_estimate" if rule.get("family") else "item_mechanics"
             else:
                 status = "situational" if rule.get("kind") == "situational" else "unresolved"
             kind = rule.get("kind") or classify(label)
             counts[status] += 1
             by_kind[kind][status] += 1
-            if status in {"situational", "unresolved"}:
+            if status in {"situational", "unresolved", "unmeasured"}:
                 pending.setdefault(key, []).append({"effect": label, "reason": reason,
                     **({"spell_id": rule["spell_id"]} if rule.get("spell_id") else {})})
         for lead in item.get("missing_effects") or []:

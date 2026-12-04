@@ -17,21 +17,33 @@ TRIGGERS = {0: "use", 1: "equip", 2: "chance on hit"}
 
 
 def validate_evidence(entry: dict, sources: dict, payload: dict) -> None:
-    if (entry["status"] not in {"verified", "bounded"} or not entry["evidence"]
+    if (entry["status"] not in {"verified", "bounded", "unmeasured"} or not entry["evidence"]
             or any(source not in sources for source in entry["evidence"])):
         raise ValueError("A reviewed gear effect lacks evidence")
+    rule = entry["rule"]
+    spell = payload["spells"][str(rule["spell_id"])]
+    options = spell.get("proc", [])
+    allowed_rows = {row["ID"] for record in payload["spells"].values() for row in record.get("effects", [])}
+    if set(entry.get("verified_effect_rows", [])) - allowed_rows:
+        raise ValueError("A verified effect row must belong to the exact Forever spell graph")
+    if entry["status"] == "unmeasured":
+        if (rule.get("rate_model") != "unknown_per_minute" or
+                any(key in rule for key in ("chance", "ppm", "rates", "benchmark_chance", "nominal_ppm")) or
+                "rate_evidence" in entry or "client" not in entry["evidence"] or not options or
+                any(row["ProcChance"] != 100 or row["SpellProcsPerMinuteID"] for row in options)):
+            raise ValueError("An unmeasured effect requires an undisclosed Forever rate")
+        return
     rate = entry.get("rate_evidence", {})
     if (rate.get("product") != "wowf" or rate.get("kind") not in {"combat_log", "client_declaration"}
             or rate.get("source") not in entry["evidence"]):
         raise ValueError("An activation rule requires Forever combat observations or a client declaration")
     if rate["kind"] == "combat_log":
         return
-    rule = entry["rule"]
-    spell = payload["spells"][str(rule["spell_id"])]
-    options = spell.get("proc", [])
     if rule.get("trigger") == "use":
         effect = payload["effect"]
-        if effect["CoolDownMSec"] == 1000 * rule["cooldown"] and effect["CategoryCoolDownMSec"] == 1000 * rule["shared_cooldown"]:
+        if (effect["CoolDownMSec"] == 1000 * rule["cooldown"]
+                and effect["CategoryCoolDownMSec"] == 1000 * rule["shared_cooldown"]
+                and effect["SpellCategoryID"] == rule.get("use_category", effect["SpellCategoryID"])):
             return
     elif "ppm" in rule:
         ppm_ids = {row["SpellProcsPerMinuteID"] for row in options}

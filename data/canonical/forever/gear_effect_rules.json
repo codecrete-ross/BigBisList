@@ -23,7 +23,11 @@
         "spell_name": "Thorium Shield Spike",
         "trigger": "block"
       },
-      "status": "verified"
+      "status": "verified",
+      "verified_effect_rows": [
+        692932,
+        694084
+      ]
     }
   },
   "items": {
@@ -60,7 +64,12 @@
         "trigger": "weapon_hit"
       },
       "status": "bounded",
-      "trigger_type": 1
+      "trigger_type": 1,
+      "verified_effect_rows": [
+        693067,
+        693890,
+        1325832
+      ]
     },
     "12583": {
       "client_digest": "06642bf2b88e8ad7dff4c9b155688df01de310ed0c5c17e1ebe4de6cf639a5a8",
@@ -103,7 +112,12 @@
         "trigger": "weapon_hit"
       },
       "status": "bounded",
-      "trigger_type": 2
+      "trigger_type": 2,
+      "verified_effect_rows": [
+        694000,
+        1326520,
+        1326521
+      ]
     },
     "13375": {
       "client_digest": "3139f0dbe68edd8d8f45f3051eff1dd52d2eb257f215c5add8c96bfef3fb624a",
@@ -135,7 +149,11 @@
         "trigger": "block"
       },
       "status": "verified",
-      "trigger_type": 1
+      "trigger_type": 1,
+      "verified_effect_rows": [
+        694851,
+        694852
+      ]
     },
     "13968": {
       "client_digest": "13b841b88345a1c15eb7fa754be14565508d637ce4ae1ca310e8480e63fe31a9",
@@ -162,10 +180,81 @@
         "stats": {
           "spell_hit_percent": 7
         },
-        "trigger": "use"
+        "trigger": "use",
+        "use_category": 1141
       },
       "status": "verified",
-      "trigger_type": 0
+      "trigger_type": 0,
+      "verified_effect_rows": [
+        1305615
+      ]
+    },
+    "1713": {
+      "client_digest": "1eff16a3e6cfe8fa55a2104af1bcedccfb6598724b80ac22eabfc76fb6fdcd60",
+      "evidence": [
+        "client",
+        "ankh-item"
+      ],
+      "item_effect_id": 97284,
+      "notes": [
+        "Direct healing averages 720 before overhealing. The item binding independently declares a 300-second personal cooldown and a 120-second category cooldown."
+      ],
+      "rate_evidence": {
+        "kind": "client_declaration",
+        "product": "wowf",
+        "source": "client"
+      },
+      "rule": {
+        "amounts": {
+          "proc_hps": 720
+        },
+        "cooldown": 300,
+        "kind": "instant",
+        "label": "Use: Heal your target for 648 to 792. (5 Min Cooldown)",
+        "shared_cooldown": 120,
+        "spell_id": 1317424,
+        "spell_name": "Heal",
+        "trigger": "use",
+        "use_category": 1153
+      },
+      "status": "verified",
+      "trigger_type": 0,
+      "verified_effect_rows": [
+        1350488
+      ]
+    },
+    "19289": {
+      "client_digest": "6ac42983eadf17a7db0eee005628767404e54579a141ab9cd2b6ed1772daf9da",
+      "evidence": [
+        "client",
+        "maelstrom-item"
+      ],
+      "item_effect_id": 101796,
+      "notes": [
+        "The trigger has an undisclosed rate. The Forever simulator database explicitly sources its 1 PPM override from TBC.",
+        "The comparison measures effective melee-triggered lightning procs per minute of combat. It applies no assumed hit chance, normalization, or internal cooldown."
+      ],
+      "rule": {
+        "amount": 250,
+        "bonus_multiplier": 2,
+        "bonus_targets": "Aquatic enemies",
+        "child_spell_id": 23687,
+        "kind": "damage",
+        "label": "Equip: Chance to strike your melee target with lightning for 200 to 300 Nature damage. Deals double damage against Aquatic enemies.",
+        "rate_model": "unknown_per_minute",
+        "school": "nature",
+        "spell_id": 23686,
+        "spell_name": "Lightning Strike",
+        "target_family": "aquatic",
+        "trigger": "weapon_hit"
+      },
+      "status": "unmeasured",
+      "trigger_type": 1,
+      "verified_effect_rows": [
+        699545,
+        699862,
+        1372164
+      ]
     },
     "22268": {
       "client_digest": "b3874e2eb028d79d5e0b42017d25eb701d9605b16d1267251d4ecd76c304c45a",
@@ -178,7 +267,9 @@
       "notes": [
         "58,762 procs in 735,654 qualifying lone landings. The pooled estimate is 7.99% with a 7.93–8.05% interval. Rates vary by class and spell.",
         "A repeating area spell such as Consecration rolls once per enemy present at the cast. Its subsequent ticks do not roll. Each Arcane Missiles missile is a separately eligible hit. Healing-only casts do not trigger.",
-        "The Dragonkin clause doubles the damage bonus only. The buff still increases healing."
+        "The Dragonkin clause doubles the damage bonus only. The buff still increases healing.",
+        "Consecration uses a separate effective per-target rate of 7.2%. It is fitted to the observed 1-, 2-, and 3-target casts. A 6.5–8.0% sensitivity interval covers the observed 4- and 5-target groups held out from the fit.",
+        "Direct-hit estimates use class means when observed. The 6.57–9.56% sensitivity interval spans the observed direct-hit class averages. The sources show further variation by attack spell."
       ],
       "rate_evidence": {
         "kind": "combat_log",
@@ -186,10 +277,49 @@
         "source": "emblem-log"
       },
       "rule": {
-        "chance": 0.08,
+        "area_chance": {
+          "20116": [
+            0.072,
+            0.065,
+            0.08
+          ],
+          "20922": [
+            0.072,
+            0.065,
+            0.08
+          ],
+          "20923": [
+            0.072,
+            0.065,
+            0.08
+          ],
+          "20924": [
+            0.072,
+            0.065,
+            0.08
+          ],
+          "26573": [
+            0.072,
+            0.065,
+            0.08
+          ]
+        },
+        "chance": 0.07987722489104933,
+        "chance_range": [
+          0.0657,
+          0.0956
+        ],
         "child_spell_id": 1318930,
         "damage_target_family": "dragonkin",
         "damage_target_multiplier": 2,
+        "direct_chance": {
+          "Druid": 0.0876,
+          "Mage": 0.082,
+          "Paladin": 0.078,
+          "Priest": 0.0657,
+          "Shaman": 0.0813,
+          "Warlock": 0.0956
+        },
         "duration": 10,
         "kind": "timed_stats",
         "label": "Equip: Chance on harmful spellcast to increase your spell damage and healing by up to 35 for 10 sec. This spell damage increase is doubled against Dragonkin.",
@@ -203,17 +333,101 @@
         "trigger": "spell_hit"
       },
       "status": "bounded",
-      "trigger_type": 1
+      "trigger_type": 1,
+      "verified_effect_rows": [
+        1352624,
+        1352625,
+        1352626,
+        1352627
+      ]
+    },
+    "272437": {
+      "client_digest": "93530fa9c94f3171cb3f4e5d342deb2d219c9e44a620729afa965b28b2735cd5",
+      "evidence": [
+        "client",
+        "assistant-item"
+      ],
+      "item_effect_id": 232251,
+      "notes": [
+        "The declaration supplies the cap, duration, and damage payload after the absorb is exhausted early. The number of uses exhausted early and targets in range depend on the encounter.",
+        "The refreshed tooltip declares 1.1 percentage points of expertise. The November snapshot printed two."
+      ],
+      "rate_evidence": {
+        "kind": "client_declaration",
+        "product": "wowf",
+        "source": "client"
+      },
+      "rule": {
+        "amount": 450,
+        "burst_amount": 100,
+        "child_spell_id": 1291099,
+        "cooldown": 300,
+        "duration": 15,
+        "kind": "absorb",
+        "label": "Use: Absorbs 450 damage for 15 sec. If this shield expires before 15 sec, 90 to 110 Nature damage will be dealt to all enemies in melee range. (5 Min Cooldown)",
+        "school": "nature",
+        "shared_cooldown": 15,
+        "spell_id": 1291097,
+        "spell_name": "Damage Sigmoid",
+        "trigger": "use",
+        "use_category": 1141
+      },
+      "status": "verified",
+      "trigger_type": 0,
+      "verified_effect_rows": [
+        1310285,
+        1310289
+      ]
+    },
+    "272439": {
+      "client_digest": "4b0032a042d7382c47cfc9915bdf1e48021f18aceb346e5fac5620aa4524ee44",
+      "evidence": [
+        "client",
+        "serenity-item"
+      ],
+      "item_effect_id": 232253,
+      "notes": [
+        "The item binding declares 360,000 ms personal cooldown and 15,000 ms category cooldown (1141). The archived item tooltip printed a 90-second personal cooldown.",
+        "The current Forever tooltip and export agree on +21 Healing and +7 Spell Damage. The November tooltip snapshot printed +42 and +14."
+      ],
+      "rate_evidence": {
+        "kind": "client_declaration",
+        "product": "wowf",
+        "source": "client"
+      },
+      "rule": {
+        "cooldown": 360,
+        "duration": 15,
+        "kind": "timed_stats",
+        "label": "Use: Increases Spirit by 72 for 15 sec. (6 Min Cooldown)",
+        "shared_cooldown": 15,
+        "spell_id": 1291103,
+        "spell_name": "Serenity",
+        "stats": {
+          "spirit": 72
+        },
+        "trigger": "use",
+        "use_category": 1141
+      },
+      "status": "verified",
+      "trigger_type": 0,
+      "verified_effect_rows": [
+        1310294
+      ]
     }
   },
   "product": "wowf",
   "sources": {
+    "ankh-item": "https://www.wowhead.com/forever/item=1713/ankh-of-life",
+    "assistant-item": "https://www.wowhead.com/forever/item=272437/adaptive-combat-assistant",
     "client": "https://github.com/wowsims/gamedata/tree/b843e38cf07b9b669c9e11362855cbaab39a65f4",
     "crest-item": "https://www.wowhead.com/forever/item=13375/crest-of-retribution",
     "crest-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0149-revelation-which-hits-roll-the-chance-and-the-charge.md",
     "doomsaw-log": "https://github.com/wowsims/forever/blob/d7a4d6760dc44264abc7cc1b43b9f0466c25f14d/docs/evidence/EV-0178-proc-rate-of-blackhand-doomsaw.md",
     "emblem-log": "https://github.com/wowsims/forever/blob/d7a4d6760dc44264abc7cc1b43b9f0466c25f14d/docs/evidence/EV-0115-chance-procs-whose-column-reads-100.md",
     "justice-log": "https://github.com/wowsims/forever/blob/d7a4d6760dc44264abc7cc1b43b9f0466c25f14d/docs/evidence/EV-0007-hand-of-justice-and-sweeping-strikes-copies.md",
+    "maelstrom-item": "https://www.wowhead.com/forever/item=19289/darkmoon-card-maelstrom",
+    "serenity-item": "https://www.wowhead.com/forever/item=272439/serenity-field",
     "shield-spike-test": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_armor_test.go",
     "trinkets-test": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_trinkets_test.go",
     "weapons-test": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_weapons_test.go"

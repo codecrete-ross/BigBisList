@@ -9,7 +9,10 @@ import json
 from pathlib import Path
 import re
 import sqlite3
-from urllib.request import urlopen
+from struct import unpack_from
+from tempfile import TemporaryDirectory
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 from tools.forever import digest
 from tools.project import FOREVER_CANONICAL_DIR, ROOT, load_json, write_text
@@ -19,6 +22,8 @@ VERSION = 1
 INDEX = FOREVER_CANONICAL_DIR / "gear_effect_index.json"
 GAMEDATA_API = "https://api.github.com/repos/wowsims/gamedata/commits/main"
 GAMEDATA_RAW = "https://raw.githubusercontent.com/wowsims/gamedata/"
+VERIFIED_CACHES = "https://www.raidbots.com/api/dbcache/verified"
+ON_DEMAND_PUSH = 0x01000000  # WoWSims db2tool excludes synthetic lookups from BuildInfo.
 DESCRIPTION_SPELL = re.compile(r"\$(?:@(?:spelldesc|spellname|spellaura))?(\d{3,})(?=[a-z]|\b)")
 LOCKED_ROWS = re.compile(r"^\s+(\w+): (\d+) rows locked by TACT key ([0-9A-F]+)$", re.M)
 ENCHANT_APPLICATIONS = {53: "permanent", 54: "temporary", 92: "held", 156: "socket", 360: "imbue"}
@@ -296,15 +301,20 @@ def compare_indexes(before: dict, after: dict, guides: dict) -> dict:
         if old_ids != new_ids or any(before["item_effects"].get(effect) != after["item_effects"].get(effect)
             or (after["item_effects"].get(effect) or {}).get("SpellID") in spell_changes for effect in new_ids):
             affected_items.add(identifier)
+    enchant_references = set(affected_enchants)
+    for identifier in affected_enchants:
+        for index in (before, after):
+            enchant_references.update(str(spell) for _, spell, _, _ in index["enchants"].get(identifier, {}).get("applications", []))
     return {"before": before["source"]["build"], "after": after["source"]["build"],
             "hotfixes_changed": before["source"]["push_list_sha256"] != after["source"]["push_list_sha256"],
             "changed_spells": sorted(spell_changes), "affected_items": sorted(affected_items, key=int),
             "affected_sets": sorted(affected_sets, key=int), "affected_enchants": sorted(affected_enchants, key=int),
-            "affected_rankings": guide_scope(guides, affected_items, affected_enchants),
+            "affected_enchant_references": sorted(enchant_references, key=int),
+            "affected_rankings": guide_scope(guides, affected_items, enchant_references),
             "locked_rows_changed": before["source"]["locked_rows"] != after["source"]["locked_rows"]}
 
 
-def check_upstream(index: dict) -> dict:
+def check_upstream(index: dict, *, archive: Path | None = None) -> dict:
     """Identify a stale export even if the CDN build number has not moved."""
     reviewed_scope(index)
     with urlopen(GAMEDATA_API, timeout=25) as response:
@@ -314,14 +324,137 @@ def check_upstream(index: dict) -> dict:
     with urlopen(f"{GAMEDATA_RAW}{revision}/state.json", timeout=25) as response:
         state = json.load(response)
     with urlopen(f"{GAMEDATA_RAW}{revision}/hotfix-pushes.txt", timeout=25) as response:
-        pushes = sha256(response.read()).hexdigest()
+        manifest = response.read()
+    pushes = sha256(manifest).hexdigest()
     before = index["source"]
     changed_build = state["version"] != before["build"]
     changed_hotfixes = pushes != before["push_list_sha256"]
     changed_exporter = state["forever"] != before["tool_revision"]
-    return {"index_build": before["build"], "export_build": state["version"], "export_revision": revision,
-            "pushes_sha256": pushes, "changed_build": changed_build, "changed_hotfixes": changed_hotfixes,
-            "changed_exporter": changed_exporter, "requires_export": changed_build or changed_hotfixes or changed_exporter}
+    report = {"index_build": before["build"], "export_build": state["version"], "export_revision": revision,
+              "pushes_sha256": pushes, "changed_build": changed_build, "changed_hotfixes": changed_hotfixes,
+              "index_revision": before["export_revision"], "index_pushes_sha256": before["push_list_sha256"],
+              "changed_exporter": changed_exporter, "requires_export": changed_build or changed_hotfixes or changed_exporter}
+    if archive and report["requires_export"]:
+        receipt = capture_hotfix(archive, revision, state, manifest)
+        report["capture"] = {"directory": revision, "cache_sha256": receipt["cache_sha256"],
+                             "push_count": receipt["push_count"], "highest_push": receipt["highest_push"]}
+    if archive:
+        write_text(archive / "last-check.json", json.dumps(report, indent=2, sort_keys=True) + "\n")
+    return report
+
+
+def read_archived_check(index: dict, archive: Path) -> dict | None:
+    receipt = archive / "last-check.json"
+    if not receipt.is_file():
+        return None
+    report = load_json(receipt)
+    source = index["source"]
+    if (report.get("index_revision"), report.get("index_pushes_sha256")) != (
+            source["export_revision"], source["push_list_sha256"]):
+        return None
+    if report["requires_export"]:
+        revision = report["export_revision"]
+        if not re.fullmatch(r"[a-f0-9]{40}", revision) or report["capture"]["directory"] != revision:
+            raise ValueError("Invalid archived Forever effect capture")
+        directory = archive / revision
+        pin = load_json(directory / "source.json")
+        verify_capture(directory, pin)
+        if (pin["export_revision"], pin["build"], pin["push_list_sha256"], pin["cache_sha256"]) != (
+                revision, report["export_build"], report["pushes_sha256"], report["capture"]["cache_sha256"]):
+            raise ValueError("The archived Forever capture differs from the weekly check")
+    return report
+
+
+def cache_push_manifest(cache: bytes, build: str) -> bytes:
+    """Recover the exact positive pushes the pinned exporter can apply."""
+    if len(cache) < 44 or cache[:4] != b"XFTH" or unpack_from("<II", cache, 4) != (9, int(build.rsplit(".", 1)[1])):
+        raise ValueError("The hotfix cache has a different format or client build")
+    counts = Counter()
+    offset = 44
+    while offset < len(cache):
+        if len(cache) - offset < 32 or cache[offset:offset + 4] != b"XFTH":
+            raise ValueError("Truncated Forever hotfix record")
+        push = unpack_from("<i", cache, offset + 8)[0]
+        size = unpack_from("<i", cache, offset + 24)[0]
+        if size < 0 or offset + 32 + size > len(cache):
+            raise ValueError("Truncated Forever hotfix payload")
+        if push > 0:
+            counts[push] += 1
+        offset += 32 + size
+    return "".join(f"{push} {count}\n" for push, count in sorted(counts.items())).encode()
+
+
+def capture_hotfix(archive: Path, revision: str, state: dict, manifest: bytes) -> dict:
+    """Archive a cache matching the published push manifest without replacing a verified export."""
+    from tools.scrape_wowhead import USER_AGENT
+
+    build, tool = state["version"], state["forever"]
+    if not re.fullmatch(r"1\.60\.\d+\.\d+", build) or not re.fullmatch(r"[a-f0-9]{40}", tool):
+        raise ValueError("The hotfix source lacks a Forever build or extractor revision")
+    pushes = [int(line.split()[0]) for line in manifest.splitlines()]
+    if not pushes:
+        raise ValueError("The upstream Forever push list is empty")
+    directory = archive / revision
+    push_digest = sha256(manifest).hexdigest()
+    if directory.is_dir():
+        receipt = load_json(directory / "source.json")
+        verify_capture(directory, receipt)
+        if (receipt["export_revision"], receipt["build"], receipt["tool_revision"], receipt["push_list_sha256"]) == (
+                revision, build, tool, push_digest):
+            return receipt
+        raise ValueError("Existing Forever capture differs from the immutable upstream pin")
+    request = Request(VERIFIED_CACHES, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+    with urlopen(request, timeout=25) as response:
+        downloads = json.load(response)["data"]
+    matching = [row for row in downloads if row["version"] == "forever" and row["verified"] is True
+                and row["build"] == int(build.rsplit(".", 1)[1]) and row["pushIds"] == len(pushes)]
+    for row in sorted(matching, key=lambda entry: entry["created"], reverse=True):
+        url = urlparse(row["url"])
+        if url.scheme != "https" or url.netloc != "storage.googleapis.com" or not url.path.startswith("/raidbots-static/"):
+            continue
+        with urlopen(row["url"], timeout=60) as response:
+            cache = response.read(100_000_001)
+        if len(cache) > 100_000_000 or cache_push_manifest(cache, build) != manifest:
+            continue
+        receipt = {"product": "wowf", "build": build, "region": "us", "export_revision": revision, "tool_revision": tool,
+                   "cache_url": row["url"], "cache_sha256": sha256(cache).hexdigest(), "push_list_sha256": push_digest,
+                   "highest_push": max((push for push in pushes if push < ON_DEMAND_PUSH), default=0),
+                   "push_count": len(pushes)}
+        archive.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(prefix=".capture-", dir=archive) as pending:
+            staged = Path(pending) / "capture"
+            staged.mkdir()
+            (staged / "DBCache.bin").write_bytes(cache)
+            (staged / "hotfix-pushes.txt").write_bytes(manifest)
+            write_text(staged / "source.json", json.dumps(receipt, indent=2, sort_keys=True) + "\n")
+            staged.rename(directory)
+        return receipt
+    raise ValueError("No verified Forever cache matches the upstream build and exact push list")
+
+
+def verify_capture(directory: Path, source: dict) -> None:
+    """Reject incomplete or mismatched evidence before an offline export."""
+    manifest = (directory / "hotfix-pushes.txt").read_bytes()
+    cache = (directory / "DBCache.bin").read_bytes()
+    if (source["product"] != "wowf" or sha256(cache).hexdigest() != source["cache_sha256"]
+            or sha256(manifest).hexdigest() != source["push_list_sha256"]
+            or cache_push_manifest(cache, source["build"]) != manifest):
+        raise ValueError("Archived Forever hotfix bytes differ from the source receipt")
+    pushes = [int(line.split()[0]) for line in manifest.splitlines()]
+    highest = max((push for push in pushes if push < ON_DEMAND_PUSH), default=0)
+    if not pushes or source["push_count"] != len(pushes) or source["highest_push"] != highest:
+        raise ValueError("Archived Forever hotfix counts differ from the source receipt")
+
+
+def replay_capture(directory: Path, database: Path, log: Path, baseline: Path, guides: dict) -> tuple[dict, dict]:
+    source = load_json(directory / "source.json")
+    verify_capture(directory, source)
+    candidate = export_database(database, source, log.read_text(encoding="utf-8"))
+    older = load_json(baseline)
+    report = compare_indexes(older, json.loads(json.dumps(candidate)), guides)
+    report.update({"before_export": older["source"]["export_revision"], "candidate_export": source["export_revision"],
+                   "candidate_pushes": source["push_count"], "candidate_cache": source["cache_sha256"]})
+    return candidate, report
 
 
 def main() -> None:
@@ -336,6 +469,14 @@ def main() -> None:
     compare = sub.add_parser("compare")
     compare.add_argument("candidate", type=Path)
     compare.add_argument("--baseline", type=Path, default=INDEX)
+    replay = sub.add_parser("replay", help="Reproduce affected scopes from an archived capture and its offline DB2 export.")
+    for flag in ("capture", "database", "log", "report"):
+        replay.add_argument(f"--{flag}", required=True, type=Path)
+    replay.add_argument("--index-out", type=Path)
+    replay.add_argument("--baseline", type=Path, default=INDEX)
+    replay.add_argument("--baseline-runtime", type=Path)
+    replay.add_argument("--candidate-runtime", type=Path)
+    replay.add_argument("--lua")
     args = parser.parse_args()
     if args.command == "build":
         save_index(export_database(args.database, load_json(args.source), args.log.read_text()), args.output)
@@ -344,9 +485,28 @@ def main() -> None:
         catalog = {str(row[0]) for row in raw["items"]}
         catalog.update(str(row["id"]) for row in load_json(FOREVER_CANONICAL_DIR / "comparison_item_stats.json")["items"])
         print(json.dumps(coverage(load_json(args.index), catalog), indent=2))
-    else:
+    elif args.command == "compare":
         guides = load_json(ROOT / "data/raw/forever-guides/recommendations.json")
         print(json.dumps(compare_indexes(load_json(args.baseline), load_json(args.candidate), guides), indent=2))
+    else:
+        guides = load_json(ROOT / "data/raw/forever-guides/recommendations.json")
+        candidate, report = replay_capture(args.capture, args.database, args.log, args.baseline, guides)
+        if bool(args.baseline_runtime) != bool(args.candidate_runtime):
+            parser.error("Provide both staged Forever packages to replay affected rankings")
+        if args.baseline_runtime:
+            from tools.forever_effect_rankings import replay_rankings
+
+            report["ranking_replay"] = replay_rankings(report, guides, args.baseline_runtime.resolve(),
+                                                       args.candidate_runtime.resolve(), args.lua)
+        elif report["affected_rankings"]:
+            report["ranking_replay"] = {"status": "awaiting the reviewed candidate package"}
+        else:
+            report["ranking_replay"] = {"status": "no affected published rankings", "attempted_cases": 0}
+        if args.index_out:
+            if args.index_out.resolve() == INDEX.resolve():
+                parser.error("Use a staging path for the replayed candidate index")
+            save_index(candidate, args.index_out)
+        write_text(args.report, json.dumps(report, indent=2, sort_keys=True) + "\n")
 
 
 if __name__ == "__main__":
