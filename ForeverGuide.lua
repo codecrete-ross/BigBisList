@@ -908,7 +908,7 @@ local effectUpgrade = {
     fromSource = "1131e39fb032cb6dac06288f183b09c5fbb5fd517a675a117f52d07151912bfc",
     fromCompiler = "ef224fcd746a7702d3ab9a9f4bde9714ec74f6cac5bbebea22acdbdab8230b38",
     toSource = "6584a9565d0efec98fef326c9e53b0dd58cf33c138640f3d9f80e2f3d487cdd3",
-    toCompiler = "7f364fa1b7862554cdedff3596af3bbb172d1c2b211c4bd2073f1e439e524be3",
+    toCompiler = "e9e9ff674f7034c7acdcc5e9db6edf69032209638ae6edf9627d2f51c44cae73",
 }
 
 local function generation()

@@ -1270,8 +1270,8 @@ function rating:GetContext(className, spec, phase, level, owned)
     local livePhase = addon:GetAvailabilityPhaseIndex(phase)
     local race = addon:GetPlayerRaceName()
     local faction = addon.GetPlayerFactionName and addon:GetPlayerFactionName()
-    local assumptions = addon:GetEncounterAssumptions()
-    local encounter = addon:GetEncounterSignature()
+    local assumptions = addon.GetEncounterAssumptions and addon:GetEncounterAssumptions() or {}
+    local encounter = addon.GetEncounterSignature and addon:GetEncounterSignature() or "///"
     local key = table.concat({className, spec, phase, level, livePhase, race or "", faction or "", encounter}, "\031")
     local matches = self.snapshot == owned and self.contextData == data
     local cached = matches and self.contexts and self.contexts[key]
@@ -1282,8 +1282,12 @@ function rating:GetContext(className, spec, phase, level, owned)
     local inventory = self:ResolveOwnedInventory(owned)
     if self.contexts[key] then return self.contexts[key] end
     local context = scoringContext(data, profile, className, spec, phase, level, livePhase, race, faction)
-    context.effectTarget, context.effectEncounter, context.effectEncounterKey = assumptions.creature, copy(assumptions), encounter
-    context.referenceScenario = addon.ForeverScoring:WithGearEncounter(context.referenceScenario, context.effectEncounter, className, level)
+    context.effectTarget, context.effectEncounterKey = assumptions.creature, encounter
+    local scorer = addon.ForeverScoring
+    if scorer and scorer.WithGearEncounter then
+        context.effectEncounter = copy(assumptions)
+        context.referenceScenario = scorer:WithGearEncounter(context.referenceScenario, context.effectEncounter, className, level)
+    end
     context.key = key
     context.owned, context.catalog, context.pending = owned, inventory.catalog, inventory.pending
     context.equipmentFacts, context.ownedFacts = inventory.equipment, inventory.byVariant
