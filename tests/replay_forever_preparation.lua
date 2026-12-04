@@ -179,7 +179,10 @@ for _,event in ipairs({'ADDON_LOADED','PLAYER_LOGIN','PLAYER_ENTERING_WORLD'}) d
   local class, spec = 'Paladin', playerSpec
   if variant=='reference' then class,spec='Warrior','Arms' end
   addon:SetSelection(class,spec,endgame and 'PR' or 'LEVELING',view)
-  addon:SetSelectedLevelingLevel(compareReplay and math.min(compareLevel,59) or bagReplay and 59 or 56,true)
+  -- The scroll-scale control needs room for normal changes in the level-56 shortlist.
+  local selectedLevel = compareReplay and math.min(compareLevel, 59)
+   or bagReplay and 59 or variant=='large' and 58 or 56
+  addon:SetSelectedLevelingLevel(selectedLevel, true)
   if compareReplay then ui:GetFilters('By Slot').slots={Head=true} end
   if lateTotal==14 then
    local context=rating:GetGuideContext('Paladin','Protection','LEVELING',56,'Human','Alliance')
