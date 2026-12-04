@@ -1490,7 +1490,8 @@ local packed = assert(rating:GetPackedGuideEntry(context, "Two Hand", "9418"))
 local mace = assert(rating:GetPackedGuideEntry(context, "Two Hand", "7723"))
 scorer.ScoreLoadout = calculate
 assert(entry.score == packed.score and not entry.conditional and packed.rank < mace.rank)
-assert(math.abs(packed.effectPoints - 9.7183) < 0.0001 and math.abs(mace.score - 207.5619) < 0.0001)
+local ordinaryEffectPoints = 196 * 1.95 * .85 * .70 * 5 / 60
+assert(math.abs(packed.effectPoints - ordinaryEffectPoints) < 0.0001 and math.abs(mace.score - 207.5619) < 0.0001)
 local withoutProc = {}
 for field, value in pairs(sword) do withoutProc[field] = value end
 withoutProc.effects, withoutProc.effect_rules = {}, nil
@@ -1502,13 +1503,13 @@ local row = {item_id = 9418, item_link = "item:9418", slot = "Two Hand", stat_ra
 local verdict = rating:GetGuideTargetVerdict(row, context, {class = "Paladin", level = 51}, owned)
 -- The general-purpose comparison estimates the proc and the personal weights.
 assert(verdict.kind == "situational" and verdict.swap.conditional)
-assert(math.abs(verdict.swap.delta - (213.45 + 9.718333 - 207.5619)) < 0.0001)
+assert(math.abs(verdict.swap.delta - (213.45 + ordinaryEffectPoints - 207.5619)) < 0.0001)
 local swap = rating:GetGuideSwap(personal, sword, "MainHand", "Two Hand", "item:9418")
 assert(math.abs(swap.delta - verdict.swap.delta) < 0.0001 and swap.estimatedEffects)
 local lines = rating:EffectComparisonLines(swap)
 local text = table.concat(lines, "\n")
-for _, term in ipairs({"Stoneslayer", "+9.72 points from item effects",
-    "Strength of Stone", "0.85 procs/min", "weapon damage estimate", "588 against Earth Elementals"}) do
+for _, term in ipairs({"Stoneslayer", "+18.95 points from item effects",
+    "Strength of Stone", "1.66 procs/min", "3.79 expected DPS", "588 against Earth Elementals"}) do
     assert(text:find(term, 1, true), text)
 end
 assert(lines == rating:EffectComparisonLines(swap))
