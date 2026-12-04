@@ -40,6 +40,7 @@ Approval dates use Pacific time. The two gear-advice versions share a chat at th
 | 2026-12-02 | [Audit the Forever codebase, fix missing tooltips, and unify gear browsing](23-forever-audit-tooltips-and-unified-bis-list.md) | [Implementation chat](thread://01a23884-bf21-7741-a05f-d70a5f36e6ec?hostId=local) |
 | 2026-12-02 | [Save completed gear comparisons and fix progress across sessions](24-forever-comparison-persistence-and-session-progress.md) | [Implementation chat](thread://01a23a67-d878-7ec3-971a-b7b86564e3e5?hostId=local) |
 | 2026-12-03 | [How much is a unique item effect worth in Forever?](25-forever-unique-gear-effects.md) | [Implementation chat](thread://01a23f57-5aef-7350-ba42-dd9eeb9cbb95?hostId=local) |
+| 2026-12-03 | [Review how we develop Forever and stabilize the addon](26-forever-development-process-and-stability.md) | [Implementation chat](thread://01a23f6a-4ff9-7280-bf88-8dc72cfe8c5c?hostId=local) |
 
 ### Approvals found during the November 29 reconciliation
 

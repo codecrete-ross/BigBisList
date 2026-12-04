@@ -2,6 +2,12 @@
 
 At handoff, record the implementation chat and the repository path, branch and starting commit. Update this record when the implementation chat sends its report or the player supplies live results. Keep the [approved texts and chat links](index.md) intact. Include local and live verification separately, outstanding work and reasons, and relevant commits, PRs and evidence.
 
+## Forever development process and addon stability
+
+**Approved December 3, 2026. Implementation is queued behind Plan 25.** The [Plan 26 implementation chat](thread://01a23f6a-4ff9-7280-bf88-8dc72cfe8c5c?hostId=local) was created at approval with GPT‑6.2 Sol and Max reasoning and received the [complete approved text](26-forever-development-process-and-stability.md). The working directory is `/Users/kehlankrumme/Documents/Big BiS List` and the integration branch is `codex/wow-forever`. The audit and the runtime changes start from the verified Plan 25 delivery. [Approval decision](../adr/2026-12-03-sequence-forever-stabilization.md)
+
+The [Plan 25 owner](thread://01a23f57-5aef-7350-ba42-dd9eeb9cbb95?hostId=local) reports completion directly to the [Mac planning chat](thread://01a22f0d-b3fb-7e13-8eb3-190c2582075f?hostId=local). On receipt, planning verifies the integrated commit, Windows installation and ordinary-player read receipts, records the exact starting SHA here, and sends that SHA and the receipts to the existing Plan 26 chat. That handoff starts the work under this approval. The latest checked Windows receipt at registration was for Plan 24 `b6515eff87557b53a8124c91615dc41b02501600`. [Plan 25 status](#forever-gear-effects) · [Plan 24 installation at registration](../../../.migration/deployments/deploy-20261203T123515Z-b6515eff-gESYw1/installation.json)
+
 ## Save completed gear comparisons and fix progress across sessions
 
 The player approved [Plan 24](24-forever-comparison-persistence-and-session-progress.md) on December 2, 2026 and requested concurrent work with Plan 23. The [Plan 24 implementation chat](thread://01a23a67-d878-7ec3-971a-b7b86564e3e5?hostId=local) uses GPT‑6.2 Sol with Max reasoning and owns implementation, exact-commit CI and local prerelease delivery. It reports directly to the [Mac planning chat](thread://01a22f0d-b3fb-7e13-8eb3-190c2582075f?hostId=local). [Retention and cross-session verification](../adr/2026-12-02-retain-valid-forever-comparisons.md)
