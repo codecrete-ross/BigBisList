@@ -1585,7 +1585,7 @@ local function decisionFor(entry, previousInputs)
         entries[key] = record
         if not inputs.waiting.all and not inputs.waiting[group] then
             local singleton = entry.owned and not guid and inputs.copyCounts[exact] == 1
-            if oldOffer then rating:InvalidateMigratedBadge(scope, oldOffer, "candidate effect") end
+            if oldOffer then rating:InvalidateMigratedBadge(scope, oldOffer, "candidate effect", scope, key) end
             record.mark, record.witnessGUID = rating:ReadBadge(scope, key, singleton)
             if record.mark == nil and inputs.restorableEffectScopes then
                 record.mark, record.witnessGUID = rating:ReadMigratedBadge(inputs, group, scope, key, singleton, oldOffer)

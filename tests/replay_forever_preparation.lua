@@ -800,9 +800,13 @@ if effectMigration then
   local invalidated=0
   for _,count in pairs(effectMigration.invalidated[kind]) do invalidated=invalidated+count end
   local unexercised=effectMigration.initial[kind]-effectMigration.retained[kind]-invalidated
-  print(('effect_upgrade %s initial=%d revalidated=%d rebuilt=%d unexercised=%d retained_reasons=%s invalidated=%s'):format(kind,
-   effectMigration.initial[kind],effectMigration.retained[kind],effectMigration.rebuilt[kind],unexercised,
-   describe(effectMigration.retainedReasons[kind]),describe(effectMigration.invalidated[kind])))
+  local rebuilt=effectMigration.rebuilt[kind]
+  local otherWrites=effectMigration.writes[kind]-rebuilt
+  assert(unexercised>=0 and rebuilt<=invalidated and otherWrites>=0,'Invalid migration accounting for '..kind)
+  print(('effect_upgrade %s initial=%d revalidated=%d invalidated_count=%d rebuilt=%d unexercised=%d other_writes=%d retained_reasons=%s invalidated=%s rebuilt_reasons=%s'):format(kind,
+   effectMigration.initial[kind],effectMigration.retained[kind],invalidated,rebuilt,unexercised,otherWrites,
+   describe(effectMigration.retainedReasons[kind]),describe(effectMigration.invalidated[kind]),
+   describe(effectMigration.rebuiltReasons[kind])))
  end
 end
 for _,line in ipairs(adviceTrace) do print('saved-advice '..line) end

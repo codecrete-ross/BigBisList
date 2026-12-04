@@ -988,12 +988,16 @@ local function usesOldEffects(cache, entry)
     return cache.effectStats and not entry.record.effectsRechecked
 end
 
-local function checkEffectEntry(cache, entry, reason, witness)
+local function checkEffectEntry(cache, entry, reason, witness, replacementScope, replacementKey)
     if not usesOldEffects(cache, entry) then return true end
     local stats = cache.effectStats
     if reason then
         local invalidated = stats.invalidated[entry.kind]
         invalidated[reason] = (invalidated[reason] or 0) + 1
+        local scope = replacementScope or entry.scope or false
+        local pending = stats.pendingRebuilds[scope] or {}
+        stats.pendingRebuilds[scope] = pending
+        pending[replacementKey or entry.key] = reason
         removeEntry(cache, entry)
         return false
     end
@@ -1027,9 +1031,11 @@ local function savedCache()
     cache = {root = saved, views = {}, comparisons = {}, counts = {views = 0, comparisons = 0, badges = 0},
         bytes = {views = 0, comparisons = saved.bytes, badges = 0}}
     if priorEffects and saved.effectUpgrade == priorEffects then
-        cache.effectStats = {migrated = migrated, retained = {views = 0, comparisons = 0, badges = 0},
-            retainedReasons = {views = {}, comparisons = {}, badges = {}},
-            invalidated = {views = {}, comparisons = {}, badges = {}}, rebuilt = {views = 0, comparisons = 0, badges = 0}}
+        cache.effectStats = {migrated = migrated, initial = {views = 0, comparisons = 0, badges = 0},
+            retained = {views = 0, comparisons = 0, badges = 0}, retainedReasons = {views = {}, comparisons = {}, badges = {}},
+            invalidated = {views = {}, comparisons = {}, badges = {}}, rebuilt = {views = 0, comparisons = 0, badges = 0},
+            rebuiltReasons = {views = {}, comparisons = {}, badges = {}}, writes = {views = 0, comparisons = 0, badges = 0},
+            pendingRebuilds = {}}
     end
     local function load(kind, store, index, scope)
         for key, record in pairs(store) do
@@ -1040,6 +1046,9 @@ local function savedCache()
                 saved.bytes = saved.bytes + record.bytes
                 cache.bytes[kind] = cache.bytes[kind] + record.bytes
                 cache.counts[kind] = cache.counts[kind] + 1
+                if usesOldEffects(cache, entry) then
+                    cache.effectStats.initial[kind] = cache.effectStats.initial[kind] + 1
+                end
                 indexBadgeCopy(cache, entry)
             else store[key] = nil end
         end
@@ -1061,18 +1070,28 @@ local function savedCache()
             else saved.comparisons[scope] = nil end
         else saved.comparisons[scope] = nil end
     end
-    if cache.effectStats then
-        cache.effectStats.initial = {views = cache.counts.views, comparisons = cache.counts.comparisons, badges = cache.counts.badges}
-    end
     rating.savedResults = cache
     return cache
 end
 
 local function storeRecord(cache, kind, key, record, scope, retained)
     local root = cache.root
-    if cache.effectStats then
+    local stats = cache.effectStats
+    if stats then
         record.effectsRechecked = true
-        if not retained then cache.effectStats.rebuilt[kind] = cache.effectStats.rebuilt[kind] + 1 end
+        if not retained then
+            stats.writes[kind] = stats.writes[kind] + 1
+            local pendingScope = scope or false
+            local pending = stats.pendingRebuilds[pendingScope]
+            local reason = pending and pending[key]
+            if reason then
+                stats.rebuilt[kind] = stats.rebuilt[kind] + 1
+                local reasons = stats.rebuiltReasons[kind]
+                reasons[reason] = (reasons[reason] or 0) + 1
+                pending[key] = nil
+                if not next(pending) then stats.pendingRebuilds[pendingScope] = nil end
+            end
+        end
     end
     local index = scope and cache.comparisons[scope] or not scope and cache.views
     if index and index[key] then removeEntry(cache, index[key]) end
@@ -1902,7 +1921,7 @@ function rating:GetBadgeScope(inputs, group)
                     local checkpoint = self:GetWorkCheckpoint()
                     for _, entry in pairs(entries or {}) do
                         if checkpoint then checkpoint() end
-                        checkEffectEntry(cache, entry, "loadout effect")
+                        checkEffectEntry(cache, entry, "loadout effect", nil, inputs.scopes[group])
                     end
                 end
             end
@@ -1988,7 +2007,7 @@ function rating:ReadBadge(scope, key, singleton, effectWitness)
     end
     if entry then
         local reason = usesOldEffects(cache, entry) and encounterEffectReason()
-        if reason then checkEffectEntry(cache, entry, reason); return end
+        if reason then checkEffectEntry(cache, entry, reason, nil, scope, key); return end
         local mark = badgeMark(entry.record)
         if mark ~= nil then
             checkEffectEntry(cache, entry, nil, effectWitness)
@@ -1999,16 +2018,16 @@ function rating:ReadBadge(scope, key, singleton, effectWitness)
     end
 end
 
-function rating:InvalidateMigratedBadge(scope, key, reason)
+function rating:InvalidateMigratedBadge(scope, key, reason, replacementScope, replacementKey)
     local cache = self.savedResults
     local entry = cache and cache.comparisons[scope] and cache.comparisons[scope][key]
-    if entry then checkEffectEntry(cache, entry, reason) end
+    if entry then checkEffectEntry(cache, entry, reason, nil, replacementScope, replacementKey) end
 end
 
 function rating:ReadMigratedBadge(inputs, group, scope, key, singleton, oldOffer)
     local oldScope = inputs.restorableEffectScopes and inputs.restorableEffectScopes[group]
     if not oldScope then return end
-    if oldOffer then self:InvalidateMigratedBadge(oldScope, oldOffer, "candidate effect"); return end
+    if oldOffer then self:InvalidateMigratedBadge(oldScope, oldOffer, "candidate effect", scope, key); return end
     local mark, witness = self:ReadBadge(oldScope, key, singleton, "ordinary worn Hand of Justice")
     if mark == nil then return end
     local cache = self.savedResults
@@ -2631,7 +2650,9 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
                         if equivalent.comparisonEmpty then return false end
                         return equivalent
                     end
-                else checkEffectEntry(cache, oldEntry, itemEffect and "candidate effect" or "loadout effect") end
+                else
+                    checkEffectEntry(cache, oldEntry, itemEffect and "candidate effect" or "loadout effect", nil, scope, key)
+                end
             end
         end
         local witness = previous[family]
