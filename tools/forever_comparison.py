@@ -390,6 +390,9 @@ def compile_comparison_data(item_stats: list[dict], *, data: dict | None = None,
             mechanic = reviewed["rules"].get(lead)
             if not mechanic or item["id"] not in reviewed["references"][lead]["items"]:
                 continue
+            if any(rule.get("review") and rule["spell_id"] == mechanic.get("spell_id")
+                   for rule in item.get("effect_rules", [])):
+                continue
             trigger = lead.partition(":")[0].casefold() + ":"
             # A single exact spell link owns the description for this trigger.
             # Leave other triggers and items alone, including copies with different spells.

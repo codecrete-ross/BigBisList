@@ -491,9 +491,9 @@ function H.settle()
     end
     error("UI geometry or refresh timers did not settle after 600 passes")
 end
-function H.usePaladinReferenceTalents(spec, recorded)
+function H.useReferenceTalents(className, spec, recorded)
     local model = BigBiSListData.character_scoring
-    local profile = model.profiles["Paladin/" .. spec]
+    local profile = model.profiles[className .. "/" .. spec]
     local ranks = profile.scenarios.pre_raid.reference_ranks
     if recorded then
         ranks = {}
@@ -520,6 +520,10 @@ function H.usePaladinReferenceTalents(spec, recorded)
         end,
         GetDefinitionInfo = function(id) return {spellID = definitions[id]} end,
     }
+end
+
+function H.usePaladinReferenceTalents(spec, recorded)
+    return H.useReferenceTalents("Paladin", spec, recorded)
 end
 
 function H.load(flavor, fullGuide)

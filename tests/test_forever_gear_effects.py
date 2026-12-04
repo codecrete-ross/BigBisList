@@ -13,13 +13,14 @@ from unittest.mock import patch
 
 from tests.test_addon_runtime_lua import find_lua51
 from tools.forever_effect_benchmarks import preset
+from tools.forever_effect_rankings import published_comparisons
 from tools.forever import digest
-from tools.forever_gear_effect_coverage import item_clauses
+from tools.forever_gear_effect_coverage import already_priced, evidence_leads, flat_spell_stats, item_clauses
 from tools.forever_gear_effect_index import (
     INDEX, capture_hotfix, check_upstream, compare_indexes, enchant_payload, item_payload, read_archived_check, verify_capture,
 )
 from tools.forever_item_effects import attach_rules
-from tools.forever_reviewed_gear_effects import LEDGER, reviewed_enchants, reviewed_item_rule, validate
+from tools.forever_reviewed_gear_effects import LEDGER, reviewed_enchants, reviewed_item_rules, validate
 from tools.forever_scoring import swap_score
 from tools.forever_weekly import effect_review_blocked
 from tools.generate_lua import lua_value
@@ -45,12 +46,54 @@ class GearEffectTests(unittest.TestCase):
                                 capture_output=True, timeout=120)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_study_build_attaches_to_the_referenced_count(self):
+        study = """# Proc sweep
+
+- Game build: 1.60.1.70425 to 1.60.1.70938
+
+## Felstriker (12590)
+- Count: §Count of the late reports
+- Proc: 16551
+
+## Similar dagger (12591)
+- Count: §Count of the early reports
+- Proc: 16551
+
+## Ambiguous dagger (12592)
+- Proc: 16551
+
+## Unavailable sample (12593)
+- Count: §Count of the missing reports
+- Proc: 16551
+
+## Count of the late reports
+- Game build: 1.60.1.70938 to 1.60.1.71139 by report date;
+  hotfixes were not recorded for each player
+
+## Count of the early reports
+- Game build: 1.60.1.70938
+"""
+        with TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "EV-test-sweep.md").write_text(study, encoding="utf-8")
+            items = {str(id): {"declarations_needing_review": [{"spell": 16551}], "runtime_effect_gaps": [],
+                               "client_set": None} for id in range(12590, 12594)}
+            result = evidence_leads(directory, items)["matches_requiring_clause_review"]
+        late, = result["12590"]
+        self.assertEqual((late["section_line"], late["build_line"]), (5, 21))
+        self.assertEqual(late["sample_section"], "Count of the late reports")
+        self.assertIn("1.60.1.71139", late["build_note"])
+        self.assertIn("hotfixes were not recorded", late["build_note"])
+        self.assertEqual(result["12591"][0]["build_note"], "- Game build: 1.60.1.70938")
+        for identifier in ("12592", "12593"):
+            self.assertNotIn("build_note", result[identifier][0])
+
     def test_exact_build_variant_and_child_binding(self):
         valid = self.item(12583)["effect_rules"][0]
         self.assertEqual((valid["spell_id"], valid["review"] is not None), (16549, True))
-        self.assertIsNone(reviewed_item_rule({**self.items[12583], "variant_id": "12583:561"}))
-        self.assertIsNone(reviewed_item_rule({**self.items[12583], "id": 9425}))
-        self.assertIsNone(reviewed_item_rule({**self.items[12583], "effect_leads": ["chance on hit: 10373 Fatal Wound"]}))
+        self.assertEqual(reviewed_item_rules({**self.items[12583], "variant_id": "12583:561"}), [])
+        self.assertEqual(reviewed_item_rules({**self.items[12583], "id": 9425}), [])
+        self.assertEqual(reviewed_item_rules({**self.items[12583], "effect_leads": ["chance on hit: 10373 Fatal Wound"]}), [])
         self.assertEqual(self.index["spells"]["10373"]["name"], self.index["spells"]["16549"]["name"])
         with self.assertRaisesRegex(ValueError, "absent from the Forever export"):
             # The Forever simulator registers a Felsteel spike from TBC. Its exact ID is absent in wowf.
@@ -58,6 +101,11 @@ class GearEffectTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exact Forever client build"):
             validate({**self.index, "source": {**self.index["source"], "product": "wow_anniversary"}},
                      self.ledger, "1.60.1.71139")
+        sources = self.ledger["sources"]
+        incorrect = {**sources, "felstriker-rate": sources["felstriker-rate"].replace(
+            "c8d9a05d12182fd242e508ae3cf77c05e05cfb4b", "80ce9523e3dc583d0b8c6ce7d1409f23b2ea07e1")}
+        with self.assertRaisesRegex(ValueError, "registered Forever revision"):
+            validate(self.index, {**self.ledger, "sources": incorrect}, "1.60.1.71139")
         # The pinned Forever simulator prices 23686 at 1 PPM using a TBC carryover.
         # Its valid item and child spell declarations do not validate that rate.
         carried = {"item_effect_id": 101796, "trigger_type": 1, "status": "bounded",
@@ -111,7 +159,262 @@ class GearEffectTests(unittest.TestCase):
         self.assertEqual(breath["shared cooldown"]["declared_ms"], 20000)
         self.assertNotIn("proc rate", breath)
         self.assertEqual(families("19289")["proc rate"]["status"], "missing evidence")
-        self.assertEqual(families("12590")["eligible events"]["status"], "missing evidence")
+        self.assertEqual(families("12590")["eligible events"]["status"], "bounded estimate")
+        self.assertEqual(families("12590")["proc rate"]["rate_inputs"]["ppm"], 0.5)
+        self.assertEqual(families("12590")["proc rate"]["rate_evidence"]["source"], "felstriker-rate")
+        self.assertEqual(families("1728")["proc rate"]["status"], "missing evidence")
+        self.assertEqual(families("1728")["proc rate"]["rate_inputs"], {"rate_model": "unknown_per_minute"})
+        self.assertEqual(families("1728")["direct damage"]["status"], "verified value")
+
+    def test_flat_stat_proof_requires_an_exact_witness_without_adding_points(self):
+        stats, rows = flat_spell_stats(self.index, 14047)
+        self.assertEqual(stats, {"spell_power": 23})
+        self.assertEqual(rows, {691957, 691958})
+        self.assertEqual(flat_spell_stats(self.index, 7511), ({"defense": 1}, {685629}))
+        self.assertEqual(flat_spell_stats(self.index, 7597), ({"physical_crit_percent": 1}, {685822}))
+        self.assertEqual(flat_spell_stats(self.index, 23570), ({}, set()))
+        self.assertEqual(flat_spell_stats(self.index, 16551), ({}, set()))
+        spell = self.index["spells"]["14047"]
+        changed = {**self.index, "spells": {**self.index["spells"],
+                   "14047": {**spell, "aura_restrictions": [{"ID": 1}]}}}
+        self.assertEqual(flat_spell_stats(changed, 14047), ({}, set()))
+        with_class_mask = [{**row, "EffectSpellClassMask_3": 1} for row in spell["effects"]]
+        changed["spells"]["14047"] = {**spell, "effects": with_class_mask}
+        self.assertEqual(flat_spell_stats(changed, 14047), ({}, set()))
+        fake = {"ID": 1, "SpellID": 14047, "TriggerType": 1, "PlayerConditionID": 0, "ChrSpecializationID": 0}
+        indexed = {**self.index, "item_effects": {"1": fake}}
+        item = {"effects": [[100, 1]]}
+        facts = {"effect_leads": ["equip: 14047 Increase Spell Dam 23"],
+                 "effect_stats": [{"raw_text": "Equip: Increases magical damage and healing.",
+                                   "spell_id": 14047, "stats": stats}]}
+        self.assertEqual(already_priced(indexed, item, facts, stats), {1: rows})
+        self.assertEqual(already_priced(indexed, item, facts, {"spell_power": 22}), {})
+        self.assertEqual(already_priced(indexed, item, {**facts, "effect_leads": ["equip: 9344 Same name"]}, stats), {})
+
+    def test_published_effect_gap_compares_exact_scored_picks_in_the_same_scope(self):
+        guides = {"sources": [
+            {"publisher": "Wowhead", "profile": "Rogue/Combat", "claims": [
+                {"item": 1728, "phase": "PR", "slot": "Main Hand"},
+                {"item": 2244, "phase": "PR", "slot": "Main Hand"},
+                {"item": 12590, "phase": "PR", "slot": "Off Hand"},
+            ]},
+            {"publisher": "Wowhead", "profile": "Rogue/Subtlety", "claims": [
+                {"item": 1728, "phase": "PR", "slot": "Main Hand"},
+                {"item": 279259, "phase": "PR", "slot": "Main Hand"},
+            ]},
+        ]}
+
+        def placements(runtime, cases, lua):
+            return "pack", {f"{case['id']}/Alliance/Human": {
+                "status": "ranked", "score": {1728: "100", 2244: "105", 279259: "110", 12590: "115"}[case["item"]],
+                "rank": "2", "confidence": "conditional" if case["item"] == 1728 else ""
+            } for case in cases}
+
+        with patch("tools.forever_effect_rankings.replay_placements", side_effect=placements):
+            result = published_comparisons({"1728", "12590"}, guides, Path("."))
+        self.assertEqual(result["items_without_a_scored_authored_comparison"], ["12590"])
+        self.assertEqual([(row["alternative"], row["signed_gap_to_alternative"]) for row in result["comparisons"]],
+                         [(2244, 5), (279259, 10)])
+
+    def test_packaged_felstriker_refresh_and_same_swing_order(self):
+        self.lua_run(r'''
+local H = dofile("tests/lua_ui_harness.lua")
+H.load("forever", false)
+local scorer, rating = BigBiSList.ForeverScoring, BigBiSList.ForeverGearRating
+local facts = assert(rating:GetPublishedFacts("12590"))
+local item = scorer:ReferenceItem(facts, facts.stats)
+local rule = assert(item.effect_rules[1])
+assert(rule.spell_id == 16551 and rule.ppm == .5 and rule.duration == 3)
+local function hit(time, kind, position, outcome, damage, roll, canCrit)
+    return {time=time, kind=kind, position=position, outcome=outcome, damage=damage, proc_roll=roll, can_crit=canCrit}
+end
+local events = {
+    hit(0, "ranged", 17, "hit", 100, 0),
+    hit(0, "white", 16, "hit", 100, 0),
+    hit(0, "white", 17, "miss", 100, 0),
+    hit(1, "white", 17, "hit", 100, .02),
+    hit(1, "windfury", 16, "hit", 100),
+    hit(1.5, "white", 17, "hit", 100, .013),
+    hit(1.5, "windfury", 16, "miss", 20),
+    hit(1.5, "extra_swing", 16, "hit", 30),
+    hit(1.5, "periodic", 17, "hit", 100),
+    hit(2, "special", 17, "hit", 30),
+    hit(2, "white", 17, "miss", 15, nil, false),
+    hit(2, "white", 17, "dodge", 100),
+    hit(4.5, "white", 17, "miss", 100),
+}
+local scenario = {effect_benchmark={index=2, melee=1, physical=1},
+    gear_effect_events={[16551]={attacks=events, seconds=5}}}
+local function score()
+    return scorer.ScoreLoadout({[17]=item}, {proc_dps=1}, {}, {}, scenario, 1, 60)
+end
+assert(math.abs(score() - 115 / 5) < 1e-9)
+scenario.proc_rate_bound = 1
+assert(score() == 0, "The 0.013 roll must miss the low normalized bound on a 1.70 weapon")
+scenario.proc_rate_bound = nil
+events[#events - 2].proc_roll = 0
+assert(math.abs(score() - 315 / 5) < 1e-9, "A rescued landed hit may refresh the window")
+''')
+
+    def test_packaged_weapon_enchants_follow_the_wielding_hand_and_crusader_stacks(self):
+        self.lua_run(r'''
+local H = dofile("tests/lua_ui_harness.lua")
+GetBuildInfo = function() return "1.60.1", "71139", nil, 16001 end
+H.load("forever", false)
+local scorer, rating = BigBiSList.ForeverScoring, BigBiSList.ForeverGearRating
+local function weapon(id, enchant)
+    local facts = assert(rating:GetPublishedFacts(tostring(id)))
+    local link = ("item:%d:%d"):format(id, enchant)
+    local stats, uncertain, rules = scorer:GetExactStats(id, facts.stats, link)
+    assert(not uncertain and (enchant == 0 or rules and rules[1].review))
+    return scorer:ReferenceItem(facts, stats, rules)
+end
+local main, off = weapon(279259, 0), weapon(15806, 803)
+local bench = {index=2, melee=1, magic=1, physical=1, useful_healing=.5}
+local events = {eligible_weapon_hits_by_slot={[16]=100, [17]=0}}
+local scenario = {effect_benchmark=bench, gear_effect_events=events}
+local function score(gear, weights)
+    return scorer.ScoreLoadout(gear, weights, {}, {}, scenario, 1, 60)
+end
+assert(score({[16]=main, [17]=off}, {proc_dps=1}) == 0)
+events.eligible_weapon_hits_by_slot[17] = 10
+events.landed_white_weapon_procs_by_slot = {[17]=2, [16]=20}
+local expectedRolls = 12 * off.stats.weapon_speed * 6 / 60
+assert(math.abs(score({[16]=main, [17]=off}, {proc_dps=1}) - 40 * expectedRolls / 60) < 1e-9)
+scenario.form_min_level, scenario.form_attack_period = 20, 1
+assert(score({[16]=main, [17]=off}, {proc_dps=1}) == 0)
+scenario.form_attack_period = nil
+
+main, off = weapon(279259, 1900), weapon(15806, 1900)
+local mainRate = 100 * .95 * main.stats.weapon_speed / 60
+local offRate = 10 * .95 * off.stats.weapon_speed / 60
+local strength = 100 * (2 - math.exp(-15 * mainRate / 60) - math.exp(-15 * offRate / 60))
+local healing = 100 * .5 * (mainRate + offRate) / 60
+local flat = (main.stats.strength or 0) + (off.stats.strength or 0)
+assert(math.abs(score({[16]=main, [17]=off}, {strength=1, proc_hps=1}) - flat - strength - healing) < 1e-9)
+off = weapon(15806, 1898)
+local lifeRate = 10 * 4 * off.stats.weapon_speed / 60
+assert(math.abs(score({[17]=off}, {proc_hps=1, proc_dps=1}) - 45 * lifeRate / 60) < 1e-9)
+''')
+
+    def test_packaged_druid_set_counts_exact_mixed_variants_and_scopes_resource_events(self):
+        self.lua_run(r'''
+local H = dofile("tests/lua_ui_harness.lua")
+H.load("forever", false)
+local scorer, rating = BigBiSList.ForeverScoring, BigBiSList.ForeverGearRating
+local set
+local function piece(id)
+    local f = assert(rating:GetPublishedFacts(tostring(id)))
+    return scorer:ReferenceItem(f, f.stats)
+end
+local gear = {[1]=piece(226773), [3]=piece(226785), [5]=piece(226795), [6]=piece(226797)}
+set = assert(gear[1].effect_set)
+assert(set.review and set == gear[3].effect_set and set == gear[5].effect_set and set == gear[6].effect_set)
+local old = piece(22106)
+assert(old.effect_set ~= set, "The legacy item set must keep its own membership")
+local observation = {casts={
+    {spell_id=8936, costs_mana=true, per_minute=20, seconds=2},
+    {spell_id=768, costs_mana=true, per_minute=100},
+    {spell_id=5221, damaging=true, weapon_ability=true, per_minute=100},
+    {spell_id=5209, per_minute=100},
+}, landed_white_swings=30, landed_incoming_white_swings=30}
+local scenario = {effect_benchmark={index=2, melee=1, struck=1, role="melee"},
+    form_min_level=20, form_attack_period=1, gear_effect_events={[450608]=observation}}
+local function score()
+    return scorer.ScoreLoadout(gear, {mp5=1, energy_per_minute=1, rage_per_minute=1}, {}, {}, scenario, 1, 60)
+end
+local starter = (gear[1].stats.mp5 or 0) + (gear[3].stats.mp5 or 0) + (gear[5].stats.mp5 or 0)
+local legacy = gear[6]
+gear[6] = old
+assert(math.abs(score() - starter - (old.stats.mp5 or 0) - 8) < 1e-9)
+gear[6] = legacy
+local flat = starter + (legacy.stats.mp5 or 0) + 8
+local mana = 200 * 20 * 2 / 60 / 12
+assert(math.abs(score() - flat - mana - 10) < 1e-9)
+scenario.form_attack_period = 2.5
+assert(math.abs(score() - flat - mana - 10) < 1e-9)
+observation.landed_incoming_white_swings = 0
+assert(math.abs(score() - flat - mana) < 1e-9)
+scenario.form_attack_period, scenario.fight_seconds = 1, 2
+assert(math.abs(score() - flat - mana - 1) < 1e-9)
+''')
+
+    def test_packaged_linked_damage_guardian_and_charge_rules(self):
+        self.lua_run(r'''
+local H = dofile("tests/lua_ui_harness.lua")
+H.load("forever", false)
+local scorer, rating = BigBiSList.ForeverScoring, BigBiSList.ForeverGearRating
+local function item(id)
+    local facts = assert(rating:GetPublishedFacts(tostring(id)))
+    return scorer:ReferenceItem(facts, facts.stats)
+end
+local bench = {index=2, role="melee", class="Warrior", melee=1, physical=1, magic=1, periodic_fraction=1, useful_healing=1}
+local scenario = {effect_benchmark=bench, gear_effect_events={}}
+local function score(gear, weights)
+    return scorer.ScoreLoadout(gear, weights, {}, {}, scenario, 1, 60)
+end
+local ice = item(13952)
+local frost = {}
+for _, rule in ipairs(ice.effect_rules) do frost[rule.spell_id] = rule end
+assert(frost[1298413].child_spell_id == 1298414 and frost[1298416].ppm == 2)
+local speed = ice.stats.weapon_speed
+scenario.gear_effect_events.eligible_weapon_hits_by_slot = {[16]=60 / speed}
+scenario.gear_effect_events[1298413] = {melee_crit_fraction=.25}
+assert(math.abs(score({[16]=ice}, {proc_dps=1}) - (40.7 * 1.25 / speed + 105 * 2 / 60)) < 1e-9)
+local bolts = item(1728)
+assert(bolts.effect_rules[1].spell_id == 1300753 and not bolts.effect_rules[1].ppm)
+
+local dragon = item(10847)
+local draconic = dragon.effect_rules[1]
+assert(draconic.guardian_spells[1] == 9591 and draconic.cooldown == 45)
+scenario.gear_effect_events.eligible_weapon_hits_by_slot[16] = 60 / dragon.stats.weapon_speed
+scenario.enemy_level_delta = -3
+local summoned = 4.5 / (1 + 4.5 * 45 / 60)
+local dragonDps = (2.94 * 83 * (1 - .7 * (1 - .746)) + 249.7 * 2.31) * summoned / 60
+assert(math.abs(score({[16]=dragon}, {proc_dps=1}) - dragonDps) < 1e-9)
+scenario.fight_seconds = 15
+assert(math.abs(score({[16]=dragon}, {proc_dps=1}) - dragonDps * .5) < 1e-9)
+
+local shahram = item(12592)
+assert(#shahram.effect_rules[1].guardian_spells == 6)
+scenario.gear_effect_events.eligible_weapon_hits_by_slot[16] = 60 / shahram.stats.weapon_speed
+scenario.gear_effect_events[16602] = {party_size=5}
+scenario.fight_seconds, scenario.effect_target_count = nil, 4
+assert(math.abs(score({[16]=shahram}, {proc_dps=1}) - 125 * .35 * 4 / 60) < 1e-9)
+assert(math.abs(score({[16]=shahram}, {party_mp5=1}) - 50 * 4 * .1 * 4 / 12) < 1e-9)
+scenario.gear_effect_events[16602].party_size = 1
+assert(score({[16]=shahram}, {party_mp5=1}) == 0)
+scenario.fight_seconds = 2
+assert(score({[16]=shahram}, {proc_dps=1, party_mp5=1}) == 0)
+
+local analyzer = item(272438)
+local rule = assert(analyzer.effect_rules[1])
+assert(rule.cooldown == 360 and rule.shared_cooldown == 20 and rule.duration == 20)
+scenario.fight_seconds = nil
+scenario.gear_effect_events[1291101] = {hits={
+    {time=2, kind="dot", critical=true}, {time=3, kind="wave", critical=true},
+    {time=4, kind="missile"}, {time=6, kind="missile", critical=true}, {time=7, kind="direct", critical=true},
+}}
+local flatCrit = analyzer.stats.crit_percent or 0
+assert(math.abs(score({[13]=analyzer}, {crit_percent=1}) - flatCrit - rule.rates[2] * 6 * 5 / 60) < 1e-9)
+scenario.gear_effect_events[1291101].hits[4].critical = false
+assert(math.abs(score({[13]=analyzer}, {crit_percent=1}) - flatCrit - rule.rates[2] * 7 * 5 / 60) < 1e-9)
+
+local darkness = item(17780)
+assert(darkness.effect_rules[1].child_spell_id == 27860)
+bench.magic = 0
+scenario.gear_effect_events.landed_harmful_casts = {
+    {kind="instant", per_minute=6}, {kind="direct", per_minute=4, seconds=3},
+    {kind="area_channel", per_minute=3, targets=4}, {kind="missile", per_minute=7},
+    {kind="channel_start", per_minute=1}, {kind="debuff", per_minute=5},
+    {kind="periodic", per_minute=100}, {kind="proc", per_minute=100}, {kind="wand", per_minute=100},
+}
+local casts = 19 * .045 + 4 * .09 + 3 * (1 - .97 ^ 4)
+local rate = casts / (1 + casts * .1 / 60)
+assert(math.abs(score({[16]=darkness}, {proc_dps=1, mp5=1}) - 104 * rate / 12) < 1e-9)
+scenario.useful_mana = 0
+assert(score({[16]=darkness}, {proc_dps=1, mp5=1}) == 0)
+''')
 
     def test_weekly_capture_retries_and_verifies_without_a_network(self):
         source = self.index["source"]
@@ -380,6 +683,136 @@ for _, target in ipairs({"ordinary", "aquatic"}) do
     end
     assert(trial(expected * .9) < 0 and trial(expected * 1.1) > 0)
 end
+''')
+
+    def test_teebu_retains_published_pick_and_uses_the_legal_owned_weapon_pair(self):
+        self.lua_run(r'''
+local H = dofile("tests/lua_ui_harness.lua")
+GetBuildInfo = function() return "1.60.1", "71139", nil, 16001 end
+UnitLevel = function() return 60 end
+UnitRace = function() return "Human", "Human", 1 end
+UnitClass = function() return "Rogue", "ROGUE" end
+UnitClassBase = function() return "ROGUE" end
+UnitGUID = function() return "Player-Teebu-Combat" end
+H.equipped[16], H.equipped[17], H.equipped[13] = 279259, 15806, 19289
+local ui = H.load("forever", false)
+local addon = BigBiSList
+local rating, scorer = addon.ForeverGearRating, addon.ForeverScoring
+addon.DetectPlayerSpec = function() return "Combat" end
+H.useReferenceTalents("Rogue", "Combat")
+addon:SetContentMode("endgame")
+addon:SetSelection("Rogue", "Combat", "PR", "By Slot")
+addon:RefreshTooltipPlayerContext()
+local candidate = assert(rating:GetTooltipItem(1728, "item:1728"))
+local item = candidate.facts
+assert(item.effect_rules[1].spell_id == 1300753 and item.effect_rules[1].amount == 140)
+assert(not item.effect_rules[1].rates and not item.unreadable_effects)
+local published = assert(rating:GetPublishedSituations("Rogue", "Combat", "PR", 1728,
+    "item:1728", nil, nil, "Main Hand"))
+assert(published.recommendation.grade == "BiS")
+local owned = ui:BuildOwnedItems()
+local context = assert(rating:GetContext("Rogue", "Combat", "PR", 60, owned))
+local row = {item_id=1728, item_link="item:1728", slot="Main Hand", class="Rogue", spec="Combat",
+    published_pick=published.recommendation}
+local verdict = rating:GetGuideTargetVerdict(row, context, addon:GetTooltipPlayerContext(), owned)
+local result = assert(verdict.swap)
+assert(verdict.kind == "situational" and not rating:PreparedOwnedLoss(row, verdict).all)
+local pair = assert(result.comparisonTrace)
+assert(pair.before.MainHand.facts.id == 279259 and pair.after.MainHand.facts.id == 1728)
+assert(pair.before.OffHand.facts.id == 15806 and pair.after.OffHand.facts.id == 279259)
+local rate = assert(result.procBreakEven).rate
+assert(math.abs(rate - .148) < .001 and result.procBreakEven.spell == 1300753 and result.conditional)
+local hover = rating:CompareTooltipItem(context, candidate, false, nil, true, {live=true, lookahead=false})
+assert(hover.procReversal == result.procReversal and not rating:IsMeaningfulOwnedUpgrade(hover))
+local compared = rating:GetGuideSwap(context, item, "MainHand", "Main Hand", candidate.item_link)
+assert(compared.procBreakEven.spell == 1300753 and math.abs(compared.procBreakEven.rate - 2.328) < .001
+    and not rating:IsMeaningfulOwnedUpgrade(compared))
+local short, detail = addon.Widgets:GearEffectCondition(result)
+assert(short:find("procs/min", 1, true) and detail == hover.procReversal)
+local compact, expanded = addon.Widgets:TooltipPresentation(), addon.Widgets:TooltipPresentation()
+addon.Widgets:AddPurposeRows(compact, hover, nil, false)
+addon.Widgets:AddPurposeRows(expanded, hover, nil, true)
+assert(compact:Signature():find(short, 1, true) and expanded:Signature():find(detail, 1, true))
+
+local function loadout(source)
+    local parsed = {}
+    for _, def in ipairs(addon:GetEquipmentSlotDefinitions()) do
+        local piece = source[def.key]
+        if piece then parsed[def.inventorySlotId] = scorer:ReferenceItem(piece.facts, piece.facts.stats) end
+    end
+    return parsed
+end
+local before, after = loadout(pair.before), loadout(pair.after)
+local active = pair.active or pair.context.activeBuild
+local function delta(gearBefore, gearAfter, scene, weights, operations, ranks, effectiveRate)
+    local trial = {}
+    for k, v in pairs(scene) do trial[k] = v end
+    trial.effective_proc_rates = {[1300753]=effectiveRate}
+    local function value(gear) return scorer.ScoreLoadout(gear, weights, operations, ranks, trial, 1, 60) end
+    return value(gearAfter) - value(gearBefore)
+end
+local settings = active and active.scenario or pair.context.referenceScenario
+local weights = pair.active and pair.active.weights or rating:ReferenceWeights(pair.context)
+local operations, ranks = active and active.profile.operations or {}, active and active.ranks or {}
+assert(delta(before, after, settings, weights, operations, ranks, rate * .9) < 0)
+assert(delta(before, after, settings, weights, operations, ranks, rate * 1.1) > 0)
+local reference = assert(rating:GetGuideContext("Rogue", "Combat", "PR", 60, "Human", "Alliance"))
+local function plain(id)
+    local f = assert(rating:GetPublishedFacts(tostring(id)))
+    return scorer:ReferenceItem(f, f.stats)
+end
+local controlBefore, controlAfter = {[16]=plain(279259), [17]=plain(15806)}, {[16]=plain(1728), [17]=plain(15806)}
+local function control(rate)
+    return delta(controlBefore, controlAfter, reference.referenceScenario, reference.weights, {}, {}, rate)
+end
+assert(control(2.556) < 0 and control(2.558) > 0)
+print(("Teebu breaks even at 2.557 in the reference, %.4f for the best owned pair, and %.4f for the fixed-slot comparison.")
+    :format(rate, compared.procBreakEven.rate))
+''')
+
+    def test_felstriker_owned_offhand_switch_can_flip_at_the_supported_rate_bounds(self):
+        self.lua_run(r'''
+local H = dofile("tests/lua_ui_harness.lua")
+GetBuildInfo = function() return "1.60.1", "71139", nil, 16001 end
+UnitLevel = function() return 60 end
+UnitRace = function() return "Human", "Human", 1 end
+UnitClass = function() return "Rogue", "ROGUE" end
+UnitClassBase = function() return "ROGUE" end
+UnitGUID = function() return "Player-Felstriker-Combat" end
+H.equipped[16], H.equipped[17] = 13368, 12783
+local ui = H.load("forever", false)
+local addon = BigBiSList
+local rating, scorer = addon.ForeverGearRating, addon.ForeverScoring
+addon.DetectPlayerSpec = function() return "Combat" end
+addon:SetContentMode("endgame")
+addon:SetSelection("Rogue", "Combat", "PR", "By Slot")
+addon:RefreshTooltipPlayerContext()
+local candidate = assert(rating:GetTooltipItem(12590, "item:12590"))
+local context = assert(rating:GetContext("Rogue", "Combat", "PR", 60, ui:BuildOwnedItems()))
+local comparison = assert(rating:GetGuideSwap(context, candidate.facts, "OffHand", "Off Hand", candidate.item_link))
+local pair = comparison.comparisonTrace
+assert(pair.before.MainHand.facts.id == 13368 and pair.after.MainHand.facts.id == 13368)
+assert(pair.before.OffHand.facts.id == 12783 and pair.after.OffHand.facts.id == 12590)
+assert(math.abs(comparison.delta - 15.9984) < .0001)
+local weights = rating:ReferenceWeights(pair.context)
+local function weapon(id)
+    local facts = assert(rating:GetPublishedFacts(tostring(id)))
+    return scorer:ReferenceItem(facts, facts.stats)
+end
+local main = weapon(13368)
+local before, after = {[16]=main, [17]=weapon(12783)}, {[16]=main, [17]=weapon(12590)}
+local scenario = {}
+for key, value in pairs(pair.context.referenceScenario) do scenario[key] = value end
+scenario.gear_effect_events = {eligible_weapon_hits_by_slot={[17]=14}}
+local function delta(bound)
+    scenario.proc_rate_bound = bound
+    local function score(gear) return scorer.ScoreLoadout(gear, weights, {}, {}, scenario, 1, 60) end
+    return score(after) - score(before)
+end
+assert(delta(1) < -1 and delta(2) > 1)
+local ordinary = delta(nil)
+local reason = scorer:ProcReversal(before, after, weights, {}, {}, scenario, 1, 60, ordinary)
+assert(reason and reason:find("Felstriker procs more often", 1, true))
 ''')
 
     def test_revised_rule_invalidates_its_comparison_without_rescoring_other_candidates(self):

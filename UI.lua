@@ -9885,7 +9885,8 @@ function UI:RenderSituationSettings(parent, y)
         {"targets", "Targets", {{nil, "Any"}, {"single", "One"}, {"multiple", "Several"}}},
         {"creature", "Creature type", {{nil, "Any"}, {"undead", "Undead"}, {"humanoid", "Humanoid"},
             {"dragonkin", "Dragonkin"}, {"furbolg", "Furbolg"}, {"naga or satyr", "Naga or satyr"}, {"other", "Other"},
-            {"dwarf", "Dwarf"}, {"aquatic", "Aquatic"}}},
+            {"dwarf", "Dwarf"}, {"orc", "Orc"}, {"aquatic", "Aquatic"},
+            {"stone construct", "Earth Elemental, Golem, or Titan-forged"}}},
         {"duration", "Fight length", {{nil, "Any"}, {"short", "Short"}, {"long", "Long"}}},
         {"mana", "Mana demands", {{nil, "Any"}, {"limited", "Mana limited"}, {"ample", "Ample mana"}}},
     }

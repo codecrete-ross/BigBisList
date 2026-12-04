@@ -40,6 +40,10 @@ SPELL_TABLES = {
     "SpellClassOptions": "classes",
     "SpellEquippedItems": "equipment",
 }
+GUARDIAN_SPELLS = {
+    13049: (8776, (9591,)),
+    16602: (10718, (16596, 16597, 16598, 16599, 16600, 16601)),
+}
 
 
 def selected(db: sqlite3.Connection, table: str, key: str, ids: set[int]) -> list[dict]:
@@ -56,6 +60,7 @@ def selected(db: sqlite3.Connection, table: str, key: str, ids: set[int]) -> lis
 
 def linked_spells(spell: dict) -> set[int]:
     links = set(spell.get("description_spells", []))
+    links.update(spell.get("observed_guardian_spells", []))
     links.update(row["EffectTriggerSpell"] for row in spell.get("effects", []))
     links.update(row[field] for row in spell.get("aura_restrictions", []) for field in (
         "CasterAuraSpell", "TargetAuraSpell", "ExcludeCasterAuraSpell", "ExcludeTargetAuraSpell"))
@@ -72,6 +77,10 @@ def spell_graph(db: sqlite3.Connection, roots: set[int]) -> dict[int, dict]:
         for table, field in SPELL_TABLES.items():
             for row in selected(db, table, "SpellID", pending):
                 spells[row.pop("SpellID")].setdefault(field, []).append(row)
+        for spell in pending.intersection(GUARDIAN_SPELLS):
+            creature, children = GUARDIAN_SPELLS[spell]
+            if any(row["Effect"] == 28 and row["EffectMiscValue_0"] == creature for row in spells[spell].get("effects", [])):
+                spells[spell]["observed_guardian_spells"] = list(children)
         variables = selected(db, "SpellXDescriptionVariables", "SpellID", pending)
         by_variable = {row["ID"]: row["Variables"] for row in selected(
             db, "SpellDescriptionVariables", "ID", {row["SpellDescriptionVariablesID"] for row in variables})}
@@ -133,6 +142,13 @@ def enchant_payload(index: dict, enchant_id: str) -> dict:
         raise ValueError(f"Enchant {enchant_id} is absent from the Forever export")
     return {"enchant": enchant, **spell_payload(index, enchant_roots(enchant)
             | {spell for _, spell, _, _ in enchant["applications"]})}
+
+
+def set_payload(index: dict, identifier: str) -> dict:
+    definition = index["sets"][identifier]
+    members = sorted(int(item) for item, record in index["items"].items() if str(record.get("set")) == identifier)
+    return {"id": identifier, "members": members, "definition": definition,
+            **spell_payload(index, {row["SpellID"] for row in definition["bonuses"]})}
 
 
 def bonus_effects(db: sqlite3.Connection, items: dict[int, dict]) -> dict[int, list[dict]]:

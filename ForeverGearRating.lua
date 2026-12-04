@@ -1497,6 +1497,14 @@ local function hasUnscoredEffect(item)
     return item and not item.utility and (item.unreadable_effects or next(item.effects or {}) ~= nil)
 end
 
+local function linkEffect(instance)
+    if not instance or not instance.item_link then return end
+    local id = tonumber(instance.item_link:match("item:%d+:(%d+)"))
+    local model = BigBiSListData.character_scoring
+    local rules = model and model.enchant_rules
+    return rules and id and (rules[id] or rules[tostring(id)])
+end
+
 local function traceComparison(context, result, before, after, item, reference)
     local involved = hasUnscoredEffect(item)
     local function estimated(piece)
@@ -1509,6 +1517,14 @@ local function traceComparison(context, result, before, after, item, reference)
     for _, old in ipairs(result.replacements) do
         involved = involved or hasUnscoredEffect(old.facts)
         result.estimatedEffects = result.estimatedEffects or estimated(old.facts)
+    end
+    if not involved then
+        for _, key in ipairs({"MainHand", "OffHand"}) do
+            if before[key] ~= after[key] and (linkEffect(before[key]) or linkEffect(after[key])) then
+                involved, result.estimatedEffects = true, true
+                break
+            end
+        end
     end
     result.comparisonTrace = {context = context, before = before, after = after, reference = reference, hasEffects = involved}
 end
@@ -1895,38 +1911,57 @@ local function qualifyShieldBlock(result)
 end
 
 local function qualifyUnknownRate(result, before, after, scenario)
-    local function activeRule(loadout)
-        for _, item in pairs(loadout) do
-            for _, rule in ipairs(item.effect_rules or {}) do
-                if rule.rate_model == "unknown_per_minute" then return rule, item end
+    local rules, exclusive = {}, {}
+    local function collect(loadout, sign)
+        for position = 1, 18 do
+            local item = loadout[position]
+            for _, rule in ipairs(item and item.effect_rules or {}) do
+                if rule.rate_model == "unknown_per_minute" then
+                    local key = rule.review or rule.key or tostring(rule.spell_id)
+                    local found = rules[key]
+                    if found then found.sign = found.sign + sign
+                    else rules[key] = {sign = sign, rule = rule, item = item} end
+                end
             end
         end
     end
-    local old, oldItem = activeRule(before)
-    local new, newItem = activeRule(after)
-    if (old and new) or not (old or new) then return end
-    local rule, item = new or old, newItem or oldItem
-    local trial = copy(scenario)
-    trial.effective_proc_rates = {[rule.spell_id] = 1}
-    local value = comparisonScore(result.comparisonTrace, trial)
-    local sign = new and 1 or -1
-    local slope = sign * (value(after) - value(before) - result.delta)
-    if slope <= 0.000001 then return end
-    -- All legal pairs containing the card receive the same additive damage
-    -- at a given effective rate. Varying that rate preserves the best pair
-    -- in each of the with-card and without-card searches.
-    local needed = math.max(0, -sign * result.delta / slope)
+    collect(before, -1)
+    collect(after, 1)
+    for key, entry in pairs(rules) do
+        if entry.sign ~= 0 then exclusive[#exclusive + 1] = key end
+    end
+    table.sort(exclusive)
     local target = scenario.target_family
     local label = target and (target:sub(1, 1):upper() .. target:sub(2)) or "ordinary"
-    result.procBreakEven = {spell = rule.spell_id, rate = needed, target = target,
-        pointsPerProcMinute = slope, incoming = new ~= nil}
-    if needed > 0.000001 then
-        result.procReversal = string.format("%s pulls ahead above %.3f effective procs/min against %s targets. Forever rate unknown.",
-            item.name or rule.spell_name, needed, label)
-        result.conditional = true
-    elseif math.abs(result.delta) <= 0.000001 then
-        result.procReversal = string.format("Any positive proc rate favors %s against %s targets. Forever rate unknown.",
-            item.name or rule.spell_name, label)
+    local reasons = {}
+    for _, key in ipairs(exclusive) do
+        local entry = rules[key]
+        local rule, item, sign = entry.rule, entry.item, entry.sign
+        local trial = copy(scenario)
+        trial.effective_proc_rates = copy(scenario.effective_proc_rates or {})
+        trial.effective_proc_rates[key] = 1
+        local value = comparisonScore(result.comparisonTrace, trial)
+        -- Damage per effective proc is additive in either legal setup.
+        local slope = (value(after) - value(before) - result.delta) / sign
+        if slope > 0.000001 then
+            local needed = math.max(0, -result.delta / (sign * slope))
+            if not result.procBreakEven or needed > 0 then
+                result.procBreakEven = {spell = rule.spell_id, rate = needed, target = target,
+                    pointsPerProcMinute = slope, incoming = sign > 0}
+            end
+            if needed > 0.000001 then
+                reasons[#reasons + 1] = string.format("%s pulls ahead above %.3f effective procs/min against %s targets.",
+                    item.name or rule.spell_name, needed, label)
+            elseif math.abs(result.delta) <= 0.000001 then
+                reasons[#reasons + 1] = string.format("Any positive proc rate favors %s against %s targets.",
+                    item.name or rule.spell_name, label)
+            end
+        end
+    end
+    if #reasons > 0 then
+        reasons[#reasons + 1] = #exclusive == 1 and "Forever rate unknown."
+            or "Forever rates unknown. Each threshold assumes zero procs from the other item."
+        result.procReversal = table.concat(reasons, " ")
         result.conditional = true
     end
 end
@@ -1934,22 +1969,32 @@ end
 local function qualifyProcSwap(result)
     local trace = result.comparisonTrace
     if not trace or not trace.hasEffects or not result.delta then return end
+    local unknown, strikeWindow
     local function measured(instance)
+        local result
         for _, rule in ipairs(instance and instance.facts and instance.facts.effect_rules or {}) do
             if rule.ppm_range or rule.chance_range or rule.chance_target_family or rule.damage_target_family
-                or rule.rate_model == "unknown_per_minute" then return true end
+                or rule.charge_actions or rule.rate_model == "unknown_per_minute" then result = true end
+            unknown = unknown or rule.rate_model == "unknown_per_minute"
+            strikeWindow = strikeWindow or rule.kind == "attack_window"
         end
+        local enchant = linkEffect(instance)
+        return result or enchant and enchant.ppm_range
     end
-    local changed
+    local changed, weaponChange
     for _, key in ipairs({"MainHand", "OffHand", "Ranged", "Trinket0", "Trinket1"}) do
         local before, after = trace.before[key], trace.after[key]
-        if before ~= after and (measured(before) or measured(after)) then changed = true; break end
+        if before ~= after then
+            local previous, nextItem = measured(before), measured(after)
+            changed = changed or previous or nextItem
+            weaponChange = weaponChange or key == "MainHand" or key == "OffHand"
+        elseif key == "MainHand" or key == "OffHand" then measured(after) end
     end
-    if not changed then return end
+    if not changed and not (weaponChange and strikeWindow) then return end
     local context, active = trace.context, trace.active or trace.context.activeBuild
     local before, after = comparisonLoadouts(trace)
     local scenario = active and active.scenario or context.referenceScenario
-    qualifyUnknownRate(result, before, after, scenario)
+    if unknown then qualifyUnknownRate(result, before, after, scenario) end
     if result.procReversal then return end
     result.procReversal = addon.ForeverScoring:ProcReversal(before, after,
         active and active.weights or rating:ReferenceWeights(context), active and active.profile.operations or {},
@@ -2372,7 +2417,8 @@ function rating:EffectComparisonLines(result, readyOnly)
                 if low and low ~= high then lines[#lines + 1] = ("Supported estimate %.2f–%.2f procs/min"):format(low, high) end
                 if rule.kind == "damage" and estimate.damage_factor and weights.proc_dps then
                     local amount = estimate.damage_per_proc or rule.amount
-                    lines[#lines + 1] = string.format("%.2f expected DPS x %g points/DPS", amount * rate * estimate.damage_factor / 60, weights.proc_dps)
+                    local damage = amount * estimate.damage_factor + (estimate.periodic_damage or 0)
+                    lines[#lines + 1] = string.format("%.2f expected DPS x %g points/DPS", damage * rate / 60, weights.proc_dps)
                 end
                 if #item.effect_rules > 1 then
                     local reduced = copy(item)
@@ -2403,6 +2449,12 @@ function rating:EffectComparisonLines(result, readyOnly)
                     end
                 end
                 if rule.secondary then lines[#lines + 1] = rule.label end
+                if rule.situational_clause then lines[#lines + 1] = rule.situational_clause end
+                if rule.kind == "attack_window" then
+                    lines[#lines + 1] = string.format("%g sec melee window · %.2f–%.2f normalized procs/min",
+                        rule.duration, rule.ppm_range[1], rule.ppm_range[2])
+                    lines[#lines + 1] = "Windfury follow-ups can inherit the proc. Other same-swing follow-ups vary."
+                end
             elseif rule.rate_model == "unknown_per_minute" or rule.kind == "absorb"
                 or rule.kind == "situational" or rule.kind == "passive_stats" then
                 lines[#lines + 1] = rule.label

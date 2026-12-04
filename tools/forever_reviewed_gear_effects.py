@@ -8,12 +8,16 @@ from math import isclose
 import re
 
 from tools.forever import digest
-from tools.forever_gear_effect_index import INDEX, VERSION, enchant_payload, item_payload
+from tools.forever_gear_effect_index import INDEX, VERSION, enchant_payload, item_payload, set_payload
 from tools.project import FOREVER_CANONICAL_DIR, ROOT, load_json
 
 
 LEDGER = FOREVER_CANONICAL_DIR / "gear_effect_rules.json"
 TRIGGERS = {0: "use", 1: "equip", 2: "chance on hit"}
+
+
+def item_reviews(entry: dict | None) -> tuple[dict, ...]:
+    return (entry, *entry.get("additional_effects", ())) if entry else ()
 
 
 def validate_evidence(entry: dict, sources: dict, payload: dict) -> None:
@@ -26,11 +30,19 @@ def validate_evidence(entry: dict, sources: dict, payload: dict) -> None:
     allowed_rows = {row["ID"] for record in payload["spells"].values() for row in record.get("effects", [])}
     if set(entry.get("verified_effect_rows", [])) - allowed_rows:
         raise ValueError("A verified effect row must belong to the exact Forever spell graph")
+    if set(map(str, rule.get("guardian_spells", ()))) - payload["spells"].keys():
+        raise ValueError("A guardian outcome must belong to the exact Forever guardian spell graph")
+    for field, records in entry.get("verified_records", {}).items():
+        if set(records) - {row["ID"] for spell in payload["spells"].values() for row in spell.get(field, [])}:
+            raise ValueError("A verified restriction must belong to the exact Forever spell graph")
     if entry["status"] == "unmeasured":
+        hidden_aura_rate = options and all(row["ProcChance"] == 100 and not row["SpellProcsPerMinuteID"]
+                                           for row in options)
+        hidden_item_rate = not options and payload.get("effect", {}).get("TriggerType") == 2
         if (rule.get("rate_model") != "unknown_per_minute" or
                 any(key in rule for key in ("chance", "ppm", "rates", "benchmark_chance", "nominal_ppm")) or
-                "rate_evidence" in entry or "client" not in entry["evidence"] or not options or
-                any(row["ProcChance"] != 100 or row["SpellProcsPerMinuteID"] for row in options)):
+                "rate_evidence" in entry or "client" not in entry["evidence"] or
+                not (hidden_aura_rate or hidden_item_rate)):
             raise ValueError("An unmeasured effect requires an undisclosed Forever rate")
         return
     rate = entry.get("rate_evidence", {})
@@ -60,22 +72,48 @@ def validate(index: dict, ledger: dict, client: str) -> None:
     if (index["version"] != VERSION or ledger["version"] != VERSION or index["source"]["product"] != "wowf"
             or ledger["product"] != "wowf" or index["source"]["build"] != client or ledger["build"] != client):
         raise ValueError("Reviewed gear effects require the exact Forever client build")
-    for item, entry in ledger["items"].items():
-        payload = item_payload(index, item, entry["item_effect_id"])
-        effect = payload["effect"]
-        rule = entry["rule"]
-        if (effect["SpellID"] != rule["spell_id"] or effect["TriggerType"] != entry["trigger_type"]
-                or not rule["label"].lower().startswith(TRIGGERS[entry["trigger_type"]] + ":")
-                or str(rule.get("child_spell_id", rule["spell_id"])) not in payload["spells"]
-                or not all(payload["spells"].values()) or digest(payload) != entry["client_digest"]):
-            raise ValueError(f"Client effect or child spell changed for Forever item {item}")
-        validate_evidence(entry, ledger["sources"], payload)
+    prefix = "https://github.com/wowsims/forever/blob/"
+    revisions = set(ledger.get("simulator_revisions", ()))
+    if any(url.startswith(prefix) and (url[len(prefix):].partition("/")[0] not in revisions
+                                      or not re.match(r"[0-9a-f]{40}/", url[len(prefix):]))
+           for url in ledger["sources"].values()):
+        raise ValueError("A simulator evidence link must use a registered Forever revision")
+    for item, primary in ledger["items"].items():
+        entries = item_reviews(primary)
+        if len({entry["item_effect_id"] for entry in entries}) != len(entries):
+            raise ValueError(f"Duplicate reviewed effect on Forever item {item}")
+        for entry in entries:
+            payload = item_payload(index, item, entry["item_effect_id"])
+            effect = payload["effect"]
+            rule = entry["rule"]
+            if (effect["SpellID"] != rule["spell_id"] or effect["TriggerType"] != entry["trigger_type"]
+                    or not rule["label"].lower().startswith(TRIGGERS[entry["trigger_type"]] + ":")
+                    or str(rule.get("child_spell_id", rule["spell_id"])) not in payload["spells"]
+                    or not all(payload["spells"].values()) or digest(payload) != entry["client_digest"]):
+                raise ValueError(f"Client effect or child spell changed for Forever item {item}")
+            validate_evidence(entry, ledger["sources"], payload)
     for enchant, entry in ledger["enchants"].items():
         payload = enchant_payload(index, enchant)
         if (str(entry["rule"]["spell_id"]) not in payload["spells"] or not all(payload["spells"].values())
+                or set(entry.get("verified_applications", [])) - {row[0] for row in payload["enchant"]["applications"]}
                 or digest(payload) != entry["client_digest"]):
             raise ValueError(f"Client effect or child spell changed for Forever enchant {enchant}")
         validate_evidence(entry, ledger["sources"], payload)
+    for identifier, entry in ledger.get("sets", {}).items():
+        payload = set_payload(index, identifier)
+        rows = {str(row["ID"]): row for row in payload["definition"]["bonuses"]}
+        if (digest(payload) != entry["client_digest"] or not payload["members"] or set(entry["bonuses"]) != rows.keys()
+                or set(entry["evidence"]) - ledger["sources"].keys()
+                or not all(payload["spells"].values())):
+            raise ValueError(f"Client threshold or spell graph changed for Forever set {identifier}")
+        for bonus, review in entry["bonuses"].items():
+            spell = rows[bonus]["SpellID"]
+            if spell != review["spell_id"] or not any(key in review for key in ("stats", "resource", "situational")):
+                raise ValueError(f"Invalid reviewed threshold {bonus} on Forever set {identifier}")
+            if name := review.get("resource"):
+                rule = ledger["set_resource_rules"][name]
+                if rule["spell_id"] != spell or set(rule["child_spells"]) - {int(spell) for spell in payload["spells"]}:
+                    raise ValueError(f"Invalid resource spell binding on Forever set {identifier}")
 
 
 @lru_cache(maxsize=1)
@@ -86,21 +124,20 @@ def ledger() -> dict:
     return result
 
 
-def reviewed_item_rule(item: dict) -> dict | None:
+def reviewed_item_rules(item: dict) -> list[dict]:
     item_id = str(item.get("id"))
     if item.get("variant_id") not in {None, item_id}:
-        return None
-    entry = ledger()["items"].get(item_id)
-    if not entry:
-        return None
-    rule = entry["rule"]
-    trigger = TRIGGERS[entry["trigger_type"]]
-    spell_ids = {int(match[1]) for lead in item.get("effect_leads", [])
-                 if (match := re.match(rf"{trigger}: (\d+)\b", lead, re.I))}
-    if spell_ids and rule["spell_id"] not in spell_ids:
-        return None
-    return {**rule, "key": sha256(rule["label"].encode()).hexdigest()[:16],
-            "review": digest([entry["client_digest"], rule, entry["evidence"]])}
+        return []
+    result = []
+    for entry in item_reviews(ledger()["items"].get(item_id)):
+        rule = entry["rule"]
+        trigger = TRIGGERS[entry["trigger_type"]]
+        spell_ids = {int(match[1]) for lead in item.get("effect_leads", [])
+                     if (match := re.match(rf"{trigger}: (\d+)\b", lead, re.I))}
+        if not spell_ids or rule["spell_id"] in spell_ids:
+            result.append({**rule, "key": sha256(rule["label"].encode()).hexdigest()[:16],
+                           "review": digest([entry["client_digest"], rule, entry["evidence"]])})
+    return result
 
 
 def reviewed_enchants() -> dict:
@@ -109,3 +146,26 @@ def reviewed_enchants() -> dict:
     return {enchant: compile_rule({**entry["rule"], "key": sha256(str(enchant).encode()).hexdigest()[:16],
                                   "review": digest([entry["client_digest"], entry["rule"], entry["evidence"]])}, {})
             for enchant, entry in ledger()["enchants"].items()}
+
+
+@lru_cache(maxsize=1)
+def reviewed_sets() -> dict:
+    rules = ledger()
+    index = load_json(INDEX)
+    result = {}
+    for identifier, entry in rules.get("sets", {}).items():
+        payload = set_payload(index, identifier)
+        name = payload["definition"]["Name_lang"]
+        bonuses = []
+        for row in sorted(payload["definition"]["bonuses"], key=lambda row: (row["Threshold"], row["ID"])):
+            review = entry["bonuses"][str(row["ID"])]
+            bonus = {key: review[key] for key in ("spell_id", "text", "stats", "situational") if key in review}
+            if resource := review.get("resource"):
+                bonus["resource_rule"] = rules["set_resource_rules"][resource]
+                bonus["reason"] = "Value depends on useful Mana, Energy, and Rage restored"
+            bonus["pieces"] = row["Threshold"]
+            bonuses.append(bonus)
+        key = ",".join(map(str, payload["members"]))
+        result[key] = {"key": key, "name": name, "members": payload["members"], "bonuses": bonuses,
+                       "review": digest([entry, bonuses])}
+    return result

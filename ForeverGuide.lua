@@ -828,6 +828,11 @@ function rating:SavedEffectKey(facts, link)
             reviewed[#reviewed + 1] = rule.review
         end
     end
+    local set = facts and facts.effect_set
+    if set and set.review then
+        reviewed = reviewed or {}
+        reviewed[#reviewed + 1] = set.review
+    end
     local model = BigBiSListData.character_scoring
     local id = link and tonumber(link:match("item:%d+:(%d+)"))
     local tableOfRules = model and model.enchant_rules
@@ -878,7 +883,7 @@ end
 
 local function encounterEffectReason()
     local assumptions = addon.GetEncounterAssumptions and addon:GetEncounterAssumptions()
-    if assumptions and (assumptions.creature or assumptions.targets or assumptions.duration
+    if assumptions and (assumptions.creature or assumptions.targets or assumptions.duration or assumptions.mana
         or assumptions.areaCasts or assumptions.areaTargets) then
         return "encounter effect inputs"
     end
@@ -907,8 +912,8 @@ local compatibleCacheGenerations = {
 local effectUpgrade = {
     fromSource = "1131e39fb032cb6dac06288f183b09c5fbb5fd517a675a117f52d07151912bfc",
     fromCompiler = "ef224fcd746a7702d3ab9a9f4bde9714ec74f6cac5bbebea22acdbdab8230b38",
-    toSource = "6584a9565d0efec98fef326c9e53b0dd58cf33c138640f3d9f80e2f3d487cdd3",
-    toCompiler = "e9e9ff674f7034c7acdcc5e9db6edf69032209638ae6edf9627d2f51c44cae73",
+    toSource = "cbf4b0bacb125c670d7018c64ee6970bcc38579815055c3ca49670bf747c8fda",
+    toCompiler = "e71ce84dce14295d862ddf1207f3d5dab1bb39bee8e680051042e93190e4b2be",
 }
 
 local function generation()

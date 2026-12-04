@@ -797,8 +797,11 @@ if effectMigration then
   return table.concat(reasons,',')
  end
  for _, kind in ipairs({'views','comparisons','badges'}) do
-  print(('effect_upgrade %s initial=%d revalidated=%d stored=%d retained_reasons=%s invalidated=%s'):format(kind,
-   effectMigration.initial[kind],effectMigration.retained[kind],effectMigration.rebuilt[kind],
+  local invalidated=0
+  for _,count in pairs(effectMigration.invalidated[kind]) do invalidated=invalidated+count end
+  local unexercised=effectMigration.initial[kind]-effectMigration.retained[kind]-invalidated
+  print(('effect_upgrade %s initial=%d revalidated=%d rebuilt=%d unexercised=%d retained_reasons=%s invalidated=%s'):format(kind,
+   effectMigration.initial[kind],effectMigration.retained[kind],effectMigration.rebuilt[kind],unexercised,
    describe(effectMigration.retainedReasons[kind]),describe(effectMigration.invalidated[kind])))
  end
 end
