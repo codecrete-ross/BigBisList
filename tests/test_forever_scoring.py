@@ -373,6 +373,7 @@ assert(label(1)=="Highest known score at Level 49" and label(3)=="Stats unavaila
 BigBiSList = {
     GetPlayerRaceName = function() return "Human" end,
     GetAvailabilityPhaseIndex = function() return 1 end,
+    GetEncounterAssumptions = function() return {} end,
     ComparisonItemInScope = function(_, id) return id ~= 105 end,
 }
 local weights = {stamina = 1, dodge_percent = 4}
@@ -436,6 +437,7 @@ assert(service:GetPlacement(preview, "Finger0", {"Ring"}).rows[1].item.id == 104
 BigBiSList = {
     GetPlayerRaceName = function() return "Human" end,
     GetAvailabilityPhaseIndex = function() return 1 end,
+    GetEncounterAssumptions = function() return {} end,
     GetEquipmentSlotDefinitions = function()
         return {
             {key = "Finger0", inventorySlotId = 11, label = "Finger 1", slots = {"Ring"}},
@@ -482,6 +484,7 @@ assert(rating:IsMeaningfulOwnedUpgrade({delta = 0.06, roleDelta = 0.06, status =
 BigBiSList = {
     GetPlayerRaceName = function() return "Human" end,
     GetAvailabilityPhaseIndex = function() return 1 end,
+    GetEncounterAssumptions = function() return {} end,
 }
 local items = {}
 local cases = {
@@ -541,6 +544,7 @@ assert(rating:Label(nil) == "Stats unavailable")
 BigBiSList = {
     GetPlayerRaceName = function() return "Human" end,
     GetAvailabilityPhaseIndex = function() return 1 end,
+    GetEncounterAssumptions = function() return {} end,
     GetEquipmentSlotDefinitions = function() return {{key = "Neck", label = "Neck", slots = {"Neck"}}} end,
 }
 local items = {}
