@@ -158,7 +158,7 @@ return function(H, addon, fixture, mode)
     local function expectedArt(id)
         local icon = (id == 276739 or id == 20219) and 135873 or 135893
         local color = (id == 276739 or id == 10203) and "30/255/0"
-            or (id == 11755 or id == 274642 or id == 17774 or id == 11927) and "255/128/0"
+            or (id == 1203 or id == 10804 or id == 11755 or id == 274642 or id == 17774 or id == 11927) and "255/128/0"
             or "166/173/184"
         return icon, color
     end

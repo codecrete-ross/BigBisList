@@ -364,6 +364,24 @@ assert(math.abs(score({[16]=ice}, {proc_dps=1}) - (40.7 * 1.25 / speed + 105 * 2
 local bolts = item(1728)
 assert(bolts.effect_rules[1].spell_id == 1300753 and not bolts.effect_rules[1].ppm)
 
+local fist = item(10804)
+assert(fist.effect_rules[1].spell_id == 18084 and fist.effect_rules[1].leech and not next(fist.missing_effects or {}))
+bench.useful_healing = .25
+scenario.gear_effect_events.eligible_weapon_hits_by_slot = {[16]=0,[17]=60 / fist.stats.weapon_speed}
+local drain = 56 * 3.05 / 60
+assert(math.abs(score({[17]=fist}, {proc_dps=1, proc_hps=1}) - drain * 1.25) < 1e-9)
+assert(score({[16]=fist}, {proc_dps=1, proc_hps=1}) == 0)
+bench.useful_healing = 1
+
+local girdle, shield = item(276742), item(1203)
+assert(girdle.effect_rules[1].spell_id == 1308777 and not next(girdle.missing_effects or {}))
+scenario.gear_effect_events.blocks, scenario.blockable_attackers = 10, 2
+assert(math.abs(score({[6]=girdle, [17]=shield}, {proc_dps=1}) - 25 * 10 / 60) < 1e-9)
+assert(score({[6]=girdle}, {proc_dps=1}) == 0)
+scenario.no_blocks = true
+assert(score({[6]=girdle, [17]=shield}, {proc_dps=1}) == 0)
+scenario.no_blocks, scenario.gear_effect_events.blocks, scenario.blockable_attackers = nil, nil, nil
+
 local dragon = item(10847)
 local draconic = dragon.effect_rules[1]
 assert(draconic.guardian_spells[1] == 9591 and draconic.cooldown == 45)

@@ -39,6 +39,7 @@ assert(not lateTotal or view=='Gear Guide' and (lateTotal==14 or lateTotal==15),
 local variant, mode = arg[9] or 'default', arg[10] or 'seed'
 if variant == 'upgrade-unaffected' then
     fixture.equipment[14] = {id = 13965, link = 'item:13965'}
+    fixture.equipment[6] = {id = 13142, link = 'item:13142'}
 end
 local rememberScroll = os.getenv('BBL_REMEMBER_SCROLL') and (view=='By Slot' or view=='Gear Guide' and variant=='large')
 local runtime = arg[11] and arg[11]~='-' and arg[11]..'/' or ''
@@ -807,6 +808,15 @@ if effectMigration then
    effectMigration.initial[kind],effectMigration.retained[kind],invalidated,rebuilt,unexercised,otherWrites,
    describe(effectMigration.retainedReasons[kind]),describe(effectMigration.invalidated[kind]),
    describe(effectMigration.rebuiltReasons[kind])))
+ end
+ if mode == 'upgrade' and variant == 'default' and os.getenv('BBL_REQUIRE_PLAN24_EFFECT_MIGRATION') then
+  assert(effectMigration.rebuiltReasons.comparisons['loadout effect'],
+   'A new rule on the worn shield-reactive Girdle hid every old comparison')
+  assert(effectMigration.rebuiltReasons.badges['loadout effect'],
+   'The worn Girdle hid every old badge')
+ elseif mode == 'upgrade' and variant == 'upgrade-unaffected' then
+  assert(effectMigration.retained.comparisons > 0, 'An unchanged comparison lost its exact witness')
+  assert(effectMigration.retained.badges > 0, 'Unchanged badge decisions were discarded')
  end
 end
 for _,line in ipairs(adviceTrace) do print('saved-advice '..line) end

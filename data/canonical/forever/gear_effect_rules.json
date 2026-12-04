@@ -226,6 +226,56 @@
       "trigger_type": 0,
       "verified_effect_rows": [1310291]
     },
+    "10804": {
+      "client_digest": "775d86d558a72985f97dd779e79cfe9dc51071338976bbd9718b159c85f0b04a",
+      "evidence": ["client", "log-0136", "fist-leech-log", "fist-item"],
+      "item_effect_id": 99353,
+      "notes": [
+        "The exact 71139 spell row steals 56 life as Shadow damage. EV-0251 confirms the separate self-heal event for 18084 and healing taken modifiers. The rule prices useful healing from damage dealt.",
+        "EV-0136 uses the Nov 6–22 count for this item. There were 5,955 procs from 61,469 eligible events across 45 wearers, pooled 3.06 normalized PPM (2.98–3.14) with a 3.04 Paladin white-hit check. The Fist report dates are November 13–22 within the 70790–71037 parent count. The sensitivity covers the lower dual-wield white interval and the small Rogue class estimate. The later heal corpus has no corresponding eligible-hit denominator."
+      ],
+      "rate_evidence": {"kind": "combat_log", "product": "wowf", "source": "log-0136"},
+      "rule": {
+        "amount": 56,
+        "kind": "damage",
+        "label": "Chance on hit: Steals 56 life from target enemy.",
+        "leech": true,
+        "ppm": 3.05,
+        "ppm_range": [2.62, 3.42],
+        "rate_model": "normalized_weapon",
+        "school": "shadow",
+        "spell_id": 18084,
+        "spell_name": "Drain Life",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [695354]
+    },
+    "276742": {
+      "client_digest": "0b770c26a223f2145b78299a8225537f24ca6f84e53d6d7b1d9eb79dd522cea3",
+      "evidence": ["client", "girdle-block-log", "shield-spike-test", "girdle-item"],
+      "item_effect_id": 236443,
+      "notes": [
+        "The 71139 shield-spike row deals 20–30 Physical damage per actual block. EV-0148 recorded 2,086 events in 2,100 block opportunities in 70938. Same-timestamp events and 487 gaps under one second contradict the five-second recovery field as a per-proc cooldown. The pinned simulator exercises successive blocks with the exact spell row and a non-block control."
+      ],
+      "rate_evidence": {"kind": "combat_log", "product": "wowf", "source": "girdle-block-log"},
+      "rule": {
+        "amount": 25,
+        "chance": 1,
+        "kind": "damage",
+        "label": "Equip: Deals 20 to 30 Physical damage every time you block.",
+        "rate_model": "actual_blocks",
+        "school": "physical",
+        "spell_id": 1308777,
+        "spell_name": "Shield Spike",
+        "trigger": "block"
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [1337499],
+      "verified_records": {"proc": [247236]}
+    },
     "10847": {
       "client_digest": "2c93bc7a516d45bc198cc44feed5c6046f4e7bb61a882f20e03797bf138fb252",
       "evidence": ["client", "dragons-call-log", "weapons-test"],
@@ -1472,6 +1522,10 @@
     "maelstrom-item": "https://www.wowhead.com/forever/item=19289/darkmoon-card-maelstrom",
     "serenity-item": "https://www.wowhead.com/forever/item=272439/serenity-field",
     "shield-spike-test": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_armor_test.go",
+    "girdle-block-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0148-unbridled-wrath-rolls-on-swings-alone.md#L93-L103",
+    "girdle-item": "https://www.wowhead.com/forever/item=276742/girdle-of-extracted-answers",
+    "fist-item": "https://www.wowhead.com/forever/item=10804/fist-of-the-damned",
+    "fist-leech-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0251-leech-heals-are-heals.md",
     "teebu-item": "https://www.wowhead.com/forever/item=1728/teebus-blazing-longsword",
     "trinkets-test": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_trinkets_test.go",
     "weapon-enchant-test": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/enchants_test.go",

@@ -9,10 +9,11 @@ local linear = {stamina=true, spirit=true, intellect=true, strength=true, armor=
     attack_power=true, spell_power=true, healing_power=true, mp5=true}
 local function nonempty(t) return type(t) == "table" and next(t) ~= nil end
 
-local function terms(instance)
+local function terms(instance, facts)
     if not instance or not instance.facts or instance.status then return end
-    if instance.badgeTerms then return instance.badgeTerms end
-    local f = instance.facts
+    local f = facts or instance.facts
+    local current = f == instance.facts
+    if current and instance.badgeTerms then return instance.badgeTerms end
     local stats, uncertain, enchants = scorer:GetExactStats(f.id, f.stats, instance.item_link or instance.entry.item_link)
     if not stats or uncertain then return end
     local model = BigBiSListData.character_scoring or {}
@@ -21,7 +22,7 @@ local function terms(instance)
         or nonempty(f.effects) or nonempty(f.effect_rules) or nonempty(f.procs) or nonempty(f.set_bonuses)
         or f.unreadable_effects or nonempty(f.missing_effects) or f.utility)
     local result = {stats=scorer.NormalizeStats(stats), simple=simple and not enchants, simpleWithoutEnchantEffect=simple}
-    instance.badgeTerms = result
+    if current then instance.badgeTerms = result end
     return result
 end
 
@@ -39,7 +40,7 @@ end
 
 -- These additive inputs cancel even in a future or advisory comparison.
 -- Keep any stat a supported profile caps or converts as an exact input.
-function deps:WornProjection(inputs, previousEffects)
+function deps:WornProjection(inputs, previousFacts)
     local independent = {armor=true, stamina=true, spirit=true}
     local function review(s)
         if not s then return end
@@ -62,12 +63,12 @@ function deps:WornProjection(inputs, previousEffects)
     local outside, localWorn = {}, {}
     for slot, instance in pairs(inputs.inventory.equipment) do
         local group = inputs.wornGroups[slot]
-        local t = terms(instance)
+        local t = terms(instance, previousFacts and previousFacts[slot])
         if group then
             localWorn[group] = localWorn[group] or {}
             localWorn[group][slot] = inputs.worn[slot]
         end
-        local simple = t and (previousEffects and t.simpleWithoutEnchantEffect or t.simple)
+        local simple = t and (previousFacts and t.simpleWithoutEnchantEffect or t.simple)
         if simple and group and group ~= "Weapons" and group ~= "Ranged" then
             local stats = {}
             for key, value in pairs(t.stats) do if not independent[key] and value ~= 0 then stats[key] = value end end
