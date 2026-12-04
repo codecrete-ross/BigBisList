@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+import math
 import re
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from tools.forever_comparison import normalized_item_stats, reference_profiles
 from tools.forever_effect_benchmarks import policy as effect_policy, preset
 from tools.forever_item_effects import VERSION as ITEM_EFFECT_VERSION, attach_rules, resolve_spell_leads, set_catalog, unresolved_lines
 from tools.forever_leveling import eligibility_allows, eligible_item
+from tools.forever_reviewed_gear_effects import ledger as gear_effect_ledger, reviewed_enchants
 from tools.forever_mechanics import snapshot_path
 from tools.forever_sources import check_evidence_refs, evidence_index, evidence_ref, source_provider
 from tools.project import FOREVER_CANONICAL_DIR, dataset_json, load_json
@@ -331,6 +333,8 @@ def expected_item_effect(rule: dict, observation: dict, loadout: dict, position:
         multiplier = (rule.get("terrain_multiplier", {}).get(scenario.get("terrain"), 1)
                       * rule.get("target_multiplier", {}).get(scenario.get("target_family"), 1))
         stats = {key: amount * multiplier for key, amount in rule["stats"].items()}
+        if rule.get("damage_target_family") and scenario.get("target_family") == rule["damage_target_family"]:
+            stats["spell_damage"] *= rule["damage_target_multiplier"]
         if observation.get("benchmark") and "health" in stats:
             stats["stamina"] = stats.get("stamina", 0) + stats.pop("health") / 10
         return stats, uptime * observation.get("target_fraction", 1)
@@ -350,15 +354,55 @@ def expected_item_effect(rule: dict, observation: dict, loadout: dict, position:
             average = (stats["weapon_min_damage"] + stats["weapon_max_damage"]) / 2
             if observation.get("form_period") and stats.get("weapon_speed"):
                 average *= observation["form_period"] / stats["weapon_speed"]
+            if rule.get("rate_model") == "melee_extra_attack" and scenario.get("extra_attack_power") is not None:
+                period = observation.get("form_period") or stats.get("weapon_speed")
+                if period:
+                    average += scenario["extra_attack_power"] * period / 14
         if average is not None:
             if observation.get("benchmark") and position == 17:
                 average *= scenario.get("offhand_dps_factor", 1)
             return {"proc_dps" if observation.get("benchmark") else "dps":
                     average * rate * rule["count"] * observation["damage_factor"] / 60}, None
     if kind == "damage" and "damage_factor" in observation:
-        damage = rule["amount"] * rate * observation["damage_factor"] / 60
+        amount = effect_damage(rule, scenario) if rule.get("target_health_threshold") else rule["amount"]
+        damage = amount * rate * observation["damage_factor"] / 60
         return {"proc_dps": damage, **({"proc_hps": damage * observation["useful_fraction"]} if rule.get("leech") else {})}, None
     return {}, None
+
+
+def contextual_item_rate(rule: dict, scenario: dict, preset: dict, period: float | None, form: float | None,
+                         ordinary: float) -> float:
+    kind = rule.get("rate_model")
+    events = scenario.get("gear_effect_events", {})
+    if kind == "normalized_weapon" and period:
+        ppm = rule["form_ppm"] if form else rule["ppm"]
+        if bound := scenario.get("proc_rate_bound"):
+            ppm = rule["form_ppm_range" if form else "ppm_range"][bound - 1]
+        hits = events.get("eligible_weapon_hits", 60 * preset["melee"] / period)
+        return hits * min(1, ppm * period / 60)
+    if kind == "harmful_spell_hits":
+        chance = rule["chance"]
+        rate = events.get("harmful_spell_hits", preset["casts"]) * chance
+        for cast in events.get("periodic_area_casts", []):
+            rate += cast["per_minute"] * (1 - (1 - chance) ** cast["targets"])
+        return rate
+    if kind == "melee_extra_attack" and period:
+        chance = rule["chance"]
+        if scenario.get("target_family") == rule["chance_target_family"]:
+            chance *= rule["chance_target_multiplier"]
+        hits = events.get("eligible_melee_hits", 60 * preset["melee"] / period)
+        rate = hits * chance
+        return rate / (1 + rate * rule["cooldown"] / 60)
+    if kind == "actual_blocks":
+        return events.get("blocks", ordinary * scenario.get("blockable_attackers", 1))
+    return ordinary
+
+
+def effect_damage(rule: dict, scenario: dict) -> float:
+    threshold = rule["target_health_threshold"]
+    health = scenario.get("target_health")
+    fraction = float(health < threshold) if health is not None else scenario.get("fraction_below_target_health", 0)
+    return rule["amount"] * (1 + fraction * (rule["below_health_multiplier"] - 1))
 
 
 def benchmark_observation(rule: dict, scenario: dict, position: int, use_scale: float = 1, level: int = 60,
@@ -373,17 +417,19 @@ def benchmark_observation(rule: dict, scenario: dict, position: int, use_scale: 
     index = bench["index"] - 1
     rate = rule["rates"][index]
     form_period = scenario.get("form_attack_period") if level >= scenario.get("form_min_level", 61) else None
+    weapon_slot = position if rule["kind"] != "extra_attack" or position in (16, 17) else 16
+    weapon = (loadout or {}).get(weapon_slot, {}).get("stats", {})
+    period = form_period or weapon.get("weapon_speed") or scenario.get("isolated_swing_seconds")
+    if rule.get("rate_model"):
+        rate = contextual_item_rate(rule, scenario, bench, period, form_period, rate)
     if rule["trigger"] == "block":
         off_hand = (loadout or {}).get(17, {})
-        if not (off_hand.get("shield") or off_hand.get("armor_type") == "Shield" or
+        if scenario.get("no_blocks") or not (off_hand.get("shield") or off_hand.get("armor_type") == "Shield" or
                 (scenario.get("isolated_swing_seconds") and not form_period)):
             rate = 0
-    if rule["kind"] == "extra_attack" and rule.get("benchmark_chance") is not None:
-        weapon = (loadout or {}).get(17 if position == 17 else 16, {}).get("stats", {})
-        speed = form_period or weapon.get("weapon_speed") or scenario.get("isolated_swing_seconds")
-        if speed:
-            rate = 60 * bench["melee"] * rule["benchmark_chance"] / speed
-            rate /= 1 + rate * rule.get("cooldown", 0) / 60
+    if rule["kind"] == "extra_attack" and not rule.get("rate_model") and rule.get("benchmark_chance") is not None and period:
+        rate = 60 * bench["melee"] * rule["benchmark_chance"] / period
+        rate /= 1 + rate * rule.get("cooldown", 0) / 60
     scale = use_scale if rule.get("use_lockout") else 1
     factor = bench["physical"] if rule.get("school") == "physical" or rule["kind"] == "extra_attack" else (
         1 if rule.get("school") == "bleed" else bench["magic"])
@@ -399,14 +445,18 @@ def benchmark_observation(rule: dict, scenario: dict, position: int, use_scale: 
         factor *= (1 if rule.get("delayed_bonus_only") else multiplier) + rule["periodic_amount"] * periodic * multiplier / rule["amount"]
     else:
         factor *= multiplier
-    if scenario.get("proc_rate_bound") and rule.get("ppm_range") and rule.get("nominal_ppm"):
+    if not rule.get("rate_model") and scenario.get("proc_rate_bound") and rule.get("ppm_range") and rule.get("nominal_ppm"):
         rate *= rule["ppm_range"][scenario["proc_rate_bound"] - 1] / rule["nominal_ppm"]
     observed = {"per_minute": rate * scale, "damage_factor": factor, "target_fraction": 1,
                 "benchmark": True, "useful_fraction": bench["useful_healing"], "applicable": rate > 0}
-    if rule.get("uptimes"):
+    if rule.get("target_health_threshold"):
+        observed["damage_per_proc"] = effect_damage(rule, scenario)
+    if rule.get("rate_model") == "harmful_spell_hits":
+        observed["uptime"] = -math.expm1(-rate * rule["duration"] / 60)
+    elif rule.get("uptimes"):
         observed["uptime"] = rule["uptimes"][index] * scale
     if rule["kind"] == "extra_attack":
-        observed["weapon_slot"] = position if position in (16, 17) else 16
+        observed["weapon_slot"] = weapon_slot
         observed["form_period"] = form_period
     return observed
 
@@ -818,6 +868,7 @@ def compile_model(model: dict, snapshot: dict, documents: dict | None = None) ->
             "supported_builds": supported_runtime,
             "supported_profiles": supported_scopes, "profiles": profiles,
             "traits": traits, "items": items, "enchants": enchants, "triggers": snapshot["ability_triggers"],
+            "enchant_rules": reviewed_enchants(), "effect_client_build": int(gear_effect_ledger()["build"].rsplit(".", 1)[-1]),
             **({"item_sets": item_sets} if item_sets else {}), **({"set_names": set_names} if set_names else {})}, bindings
 
 

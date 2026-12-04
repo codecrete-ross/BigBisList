@@ -899,7 +899,7 @@ function rating:ReadNative(id, key, link, base)
             facts.effect_rules, facts.effect_set = base.effect_rules, base.effect_set
         elseif base.effect_rules then
             for _, rule in ipairs(base.effect_rules) do
-                if contains(facts.effects, rule.label) then
+                if not rule.review and contains(facts.effects, rule.label) then
                     facts.effect_rules = facts.effect_rules or {}
                     facts.effect_rules[#facts.effect_rules + 1] = rule
                 end
@@ -1216,6 +1216,10 @@ local function contextAtLevel(context, phase, level)
     local phaseIndex = samePhase and context.phaseIndex or addon:GetAvailabilityPhaseIndex(phase)
     local projected = scoringContext(data, profile, context.class, context.spec, phase, level, phaseIndex,
         context.race, context.faction)
+    if context.effectTarget then
+        projected.effectTarget = context.effectTarget
+        projected.referenceScenario = addon.ForeverScoring:WithTargetFamily(projected.referenceScenario, context.effectTarget)
+    end
     projected.catalog, projected.ownedFacts = context.catalog, context.ownedFacts
     projected.owned, projected.equipmentFacts, projected.guide = context.owned, context.equipmentFacts, context.guide
     projected.pending = context.pending
@@ -1264,7 +1268,8 @@ function rating:GetContext(className, spec, phase, level, owned)
     local livePhase = addon:GetAvailabilityPhaseIndex(phase)
     local race = addon:GetPlayerRaceName()
     local faction = addon.GetPlayerFactionName and addon:GetPlayerFactionName()
-    local key = table.concat({className, spec, phase, level, livePhase, race or "", faction or ""}, "\031")
+    local target = addon:GetEncounterAssumptions().creature
+    local key = table.concat({className, spec, phase, level, livePhase, race or "", faction or "", target or ""}, "\031")
     local matches = self.snapshot == owned and self.contextData == data
     local cached = matches and self.contexts and self.contexts[key]
     if cached then
@@ -1274,6 +1279,8 @@ function rating:GetContext(className, spec, phase, level, owned)
     local inventory = self:ResolveOwnedInventory(owned)
     if self.contexts[key] then return self.contexts[key] end
     local context = scoringContext(data, profile, className, spec, phase, level, livePhase, race, faction)
+    context.effectTarget = target
+    if target then context.referenceScenario = addon.ForeverScoring:WithTargetFamily(context.referenceScenario, target) end
     context.key = key
     context.owned, context.catalog, context.pending = owned, inventory.catalog, inventory.pending
     context.equipmentFacts, context.ownedFacts = inventory.equipment, inventory.byVariant
@@ -1710,9 +1717,9 @@ local function loadoutItem(scorer, instance, step)
     local known = instance.referenceItem
     if known and known.facts == facts and known.link == link and known.revision == scorer.revision then return known.item end
     if step then step(.08) end
-    local stats, unknown = swapStats(facts, link)
+    local stats, unknown, enchants = swapStats(facts, link)
     if not stats then return end
-    local item = scorer:ReferenceItem(facts, stats)
+    local item = scorer:ReferenceItem(facts, stats, enchants)
     if not unknown then
         instance.referenceItem = {facts = facts, link = link, revision = scorer.revision, item = item}
     end
@@ -1882,11 +1889,11 @@ local function qualifyProcSwap(result)
     if not trace or not trace.hasEffects or not result.delta or result.delta == 0 then return end
     local function measured(instance)
         for _, rule in ipairs(instance and instance.facts and instance.facts.effect_rules or {}) do
-            if rule.ppm_range then return true end
+            if rule.ppm_range or rule.chance_target_family or rule.damage_target_family then return true end
         end
     end
     local changed
-    for _, key in ipairs({"MainHand", "OffHand", "Ranged"}) do
+    for _, key in ipairs({"MainHand", "OffHand", "Ranged", "Trinket0", "Trinket1"}) do
         local before, after = trace.before[key], trace.after[key]
         if before ~= after and (measured(before) or measured(after)) then changed = true; break end
     end
@@ -2160,7 +2167,7 @@ function rating:WithCharacterBuild(context, live)
     local scorer = addon.ForeverScoring
     if not (scorer and scorer.ReferenceItem and (context.leveling or context.phase == "PR")) then return context end
     local active, missing = scorer:GetContext(context.class, context.spec, context.leveling and "leveling" or "pre_raid",
-        context.level, { live = live, race = context.race, faction = context.faction })
+        context.level, { live = live, race = context.race, faction = context.faction, effectTarget = context.effectTarget })
     if not active then return context, missing end
     local recorded = context.ownedBuild
     if recorded and recorded.sourceBuild == active then return recorded end
@@ -2308,7 +2315,8 @@ function rating:EffectComparisonLines(result, readyOnly)
                 local rate = estimate.per_minute
                 lines[#lines + 1] = effectRateText(rule, estimate)
                 if rule.kind == "damage" and estimate.damage_factor and weights.proc_dps then
-                    lines[#lines + 1] = string.format("%.2f expected DPS x %g points/DPS", rule.amount * rate * estimate.damage_factor / 60, weights.proc_dps)
+                    local amount = estimate.damage_per_proc or rule.amount
+                    lines[#lines + 1] = string.format("%.2f expected DPS x %g points/DPS", amount * rate * estimate.damage_factor / 60, weights.proc_dps)
                 end
                 if #item.effect_rules > 1 then
                     local reduced = copy(item)

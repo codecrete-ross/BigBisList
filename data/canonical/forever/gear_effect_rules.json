@@ -1,0 +1,222 @@
+{
+  "build": "1.60.1.71139",
+  "enchants": {
+    "1704": {
+      "client_digest": "095faab47c2febae63f25de10e072b528e434960f03cdd43eef9e8118cd7c132",
+      "evidence": [
+        "client",
+        "shield-spike-test"
+      ],
+      "rate_evidence": {
+        "kind": "client_declaration",
+        "product": "wowf",
+        "source": "client"
+      },
+      "rule": {
+        "amount": 25,
+        "chance": 1,
+        "kind": "damage",
+        "label": "Thorium Shield Spike: Deals 20 to 30 damage when you block.",
+        "rate_model": "actual_blocks",
+        "school": "physical",
+        "spell_id": 16624,
+        "spell_name": "Thorium Shield Spike",
+        "trigger": "block"
+      },
+      "status": "verified"
+    }
+  },
+  "items": {
+    "11815": {
+      "client_digest": "24e5bfd9286ecb788cd7e993cfdc0809e300ad728d26fb3c56c5fb21db3d5c0d",
+      "evidence": [
+        "client",
+        "justice-log",
+        "weapons-test"
+      ],
+      "item_effect_id": 99238,
+      "notes": [
+        "The build 71139 tooltip displays one third of the proc row's 3% and its second effect declares the Dwarf multiplier of 3. The aura has a 2,000 ms internal cooldown.",
+        "The item carries +12 attack power. The extra attack uses the wearer's main-hand weapon.",
+        "The log study is not build-pinned. It observed 106 of 10,977 ordinary hits and 12 of 437 hits against Dwarves outside the cooldown."
+      ],
+      "rate_evidence": {
+        "kind": "client_declaration",
+        "product": "wowf",
+        "source": "client"
+      },
+      "rule": {
+        "chance": 0.01,
+        "chance_target_family": "dwarf",
+        "chance_target_multiplier": 3,
+        "child_spell_id": 15601,
+        "cooldown": 2,
+        "count": 1,
+        "kind": "extra_attack",
+        "label": "Equip: 1% chance on Melee hit to gain 1 extra attack. Attacks against Dwarves are 3 times as likely to activate this effect. (Proc chance: 3%, 2s cooldown)",
+        "rate_model": "melee_extra_attack",
+        "spell_id": 15600,
+        "spell_name": "Hand of Justice",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 1
+    },
+    "12583": {
+      "client_digest": "06642bf2b88e8ad7dff4c9b155688df01de310ed0c5c17e1ebe4de6cf639a5a8",
+      "evidence": [
+        "client",
+        "doomsaw-log",
+        "weapons-test"
+      ],
+      "item_effect_id": 99654,
+      "notes": [
+        "The overall weapon rate is provisional. The study measured 0.98 PPM on 4,376 qualifying hits and 0.94 PPM on pooled paw swings.",
+        "Landed white swings and eligible melee specials can roll it. The study excluded two-roll abilities from its ordinary rate estimate. Paw rolls use the form's swing period.",
+        "The measured build range ends at 1.60.1.71037. The damage and threshold declarations were confirmed at 1.60.1.71139."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "doomsaw-log"
+      },
+      "rule": {
+        "amount": 448,
+        "below_health_multiplier": 1.5,
+        "form_ppm": 0.94,
+        "form_ppm_range": [
+          0.82,
+          1.1
+        ],
+        "kind": "damage",
+        "label": "Chance on hit: Delivers a fatal wound for 373 to 523 Physical damage. Deals 50% increased damage to targets below 25% health.",
+        "ppm": 1,
+        "ppm_range": [
+          0.87,
+          1.16
+        ],
+        "rate_model": "normalized_weapon",
+        "school": "physical",
+        "spell_id": 16549,
+        "spell_name": "Fatal Wound",
+        "target_health_threshold": 0.25,
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2
+    },
+    "13375": {
+      "client_digest": "3139f0dbe68edd8d8f45f3051eff1dd52d2eb257f215c5add8c96bfef3fb624a",
+      "evidence": [
+        "client",
+        "crest-log",
+        "crest-item"
+      ],
+      "item_effect_id": 99630,
+      "notes": [
+        "The equipped item has +6 block rating, equivalent to +1.2 percentage points under the Forever block conversion.",
+        "225 raw damage is the contribution from ten blocked attacks before the resulting strike's mitigation and outcome. This contribution is separate from the prevented attack damage."
+      ],
+      "rate_evidence": {
+        "kind": "client_declaration",
+        "product": "wowf",
+        "source": "client"
+      },
+      "rule": {
+        "amount": 22.5,
+        "chance": 1,
+        "child_spell_id": 17496,
+        "kind": "damage",
+        "label": "Equip: Deals 6 to 39 Physical damage every time you block.",
+        "rate_model": "actual_blocks",
+        "school": "physical",
+        "spell_id": 17495,
+        "spell_name": "Crest of Retribution",
+        "trigger": "block"
+      },
+      "status": "verified",
+      "trigger_type": 1
+    },
+    "13968": {
+      "client_digest": "13b841b88345a1c15eb7fa754be14565508d637ce4ae1ca310e8480e63fe31a9",
+      "evidence": [
+        "client"
+      ],
+      "item_effect_id": 231536,
+      "notes": [
+        "The independent equipped effect 1318956 grants 1% spell critical strike. The on-use spell has a five-minute recharge and 20-second trinket category cooldown."
+      ],
+      "rate_evidence": {
+        "kind": "client_declaration",
+        "product": "wowf",
+        "source": "client"
+      },
+      "rule": {
+        "cooldown": 300,
+        "duration": 20,
+        "kind": "timed_stats",
+        "label": "Use: Increases your Spell Hit chance by 7% for 20 sec. (5 Min Cooldown)",
+        "shared_cooldown": 20,
+        "spell_id": 1287840,
+        "spell_name": "Eye of the Beast",
+        "stats": {
+          "spell_hit_percent": 7
+        },
+        "trigger": "use"
+      },
+      "status": "verified",
+      "trigger_type": 0
+    },
+    "22268": {
+      "client_digest": "b3874e2eb028d79d5e0b42017d25eb701d9605b16d1267251d4ecd76c304c45a",
+      "evidence": [
+        "client",
+        "emblem-log",
+        "trinkets-test"
+      ],
+      "item_effect_id": 237973,
+      "notes": [
+        "58,762 procs in 735,654 qualifying lone landings. The pooled estimate is 7.99% with a 7.93–8.05% interval. Rates vary by class and spell.",
+        "A repeating area spell such as Consecration rolls once per enemy present at the cast. Its subsequent ticks do not roll. Each Arcane Missiles missile is a separately eligible hit. Healing-only casts do not trigger.",
+        "The Dragonkin clause doubles the damage bonus only. The buff still increases healing."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "emblem-log"
+      },
+      "rule": {
+        "chance": 0.08,
+        "child_spell_id": 1318930,
+        "damage_target_family": "dragonkin",
+        "damage_target_multiplier": 2,
+        "duration": 10,
+        "kind": "timed_stats",
+        "label": "Equip: Chance on harmful spellcast to increase your spell damage and healing by up to 35 for 10 sec. This spell damage increase is doubled against Dragonkin.",
+        "rate_model": "harmful_spell_hits",
+        "spell_id": 1318931,
+        "spell_name": "Draconic Infused Emblem",
+        "stats": {
+          "healing_power": 35,
+          "spell_damage": 35
+        },
+        "trigger": "spell_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 1
+    }
+  },
+  "product": "wowf",
+  "sources": {
+    "client": "https://github.com/wowsims/gamedata/tree/b843e38cf07b9b669c9e11362855cbaab39a65f4",
+    "crest-item": "https://www.wowhead.com/forever/item=13375/crest-of-retribution",
+    "crest-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0149-revelation-which-hits-roll-the-chance-and-the-charge.md",
+    "doomsaw-log": "https://github.com/wowsims/forever/blob/d7a4d6760dc44264abc7cc1b43b9f0466c25f14d/docs/evidence/EV-0178-proc-rate-of-blackhand-doomsaw.md",
+    "emblem-log": "https://github.com/wowsims/forever/blob/d7a4d6760dc44264abc7cc1b43b9f0466c25f14d/docs/evidence/EV-0115-chance-procs-whose-column-reads-100.md",
+    "justice-log": "https://github.com/wowsims/forever/blob/d7a4d6760dc44264abc7cc1b43b9f0466c25f14d/docs/evidence/EV-0007-hand-of-justice-and-sweeping-strikes-copies.md",
+    "shield-spike-test": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_armor_test.go",
+    "trinkets-test": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_trinkets_test.go",
+    "weapons-test": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_weapons_test.go"
+  },
+  "version": 1
+}

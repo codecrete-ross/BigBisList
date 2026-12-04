@@ -7,6 +7,7 @@ from hashlib import sha256
 import re
 
 from tools.forever_effect_benchmarks import compile_rule, extra_rule, missing_reason
+from tools.forever_reviewed_gear_effects import reviewed_item_rule
 
 
 VERSION = "forever-item-effects-2"
@@ -215,6 +216,16 @@ def attach_rules(item: dict) -> dict:
                 rule = compile_rule(rule, item)
             seen[clean] = rule
             rules.append(rule)
+    reviewed = reviewed_item_rule(item)
+    if reviewed:
+        prior = next((rule for rule in rules if rule.get("spell_id") == reviewed["spell_id"]
+                      or rule["label"] == reviewed["label"]), None)
+        if prior:
+            rules.remove(prior)
+            aliases = [label for label in (prior["label"], *prior.get("aliases", [])) if label != reviewed["label"]]
+            if aliases:
+                reviewed["aliases"] = aliases
+        rules.append(compile_rule(reviewed, item))
     return {"effect_rules": rules} if rules else {}
 
 

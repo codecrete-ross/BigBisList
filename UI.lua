@@ -9878,7 +9878,8 @@ function UI:RenderSituationSettings(parent, y)
     local controls = {
         {"targets", "Targets", {{nil, "Any"}, {"single", "One"}, {"multiple", "Several"}}},
         {"creature", "Creature type", {{nil, "Any"}, {"undead", "Undead"}, {"humanoid", "Humanoid"},
-            {"dragonkin", "Dragonkin"}, {"furbolg", "Furbolg"}, {"naga or satyr", "Naga or satyr"}, {"other", "Other"}}},
+            {"dragonkin", "Dragonkin"}, {"furbolg", "Furbolg"}, {"naga or satyr", "Naga or satyr"}, {"other", "Other"},
+            {"dwarf", "Dwarf"}}},
         {"duration", "Fight length", {{nil, "Any"}, {"short", "Short"}, {"long", "Long"}}},
         {"mana", "Mana demands", {{nil, "Any"}, {"limited", "Mana limited"}, {"ample", "Ample mana"}}},
     }

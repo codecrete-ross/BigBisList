@@ -152,6 +152,13 @@ function Scoring:PersonalScenario(className, specName, preset)
     return scenario
 end
 
+function Scoring:WithTargetFamily(scenario, family)
+    if not family or scenario.target_family == family then return scenario end
+    local projected = copy(scenario)
+    projected.target_family = family
+    return projected
+end
+
 local function recordDerived(evidence, source, target, amount, scoredStat, share)
     if not evidence or amount == 0 then return end
     local key = source .. "/" .. target
@@ -530,6 +537,13 @@ local function expectedActivations(rule, observation, loadout, position)
     return rate
 end
 
+local function effectDamage(rule, scenario)
+    if not rule.target_health_threshold then return rule.amount end
+    local fraction = scenario.fraction_below_target_health or 0
+    if scenario.target_health ~= nil then fraction = scenario.target_health < rule.target_health_threshold and 1 or 0 end
+    return rule.amount * (1 + fraction * (rule.below_health_multiplier - 1))
+end
+
 local function itemEffect(rule, observation, loadout, position, scenario)
     if not observation then return nil end
     if observation.applicable == false then return {} end
@@ -553,6 +567,9 @@ local function itemEffect(rule, observation, loadout, position, scenario)
                 * ((rule.target_multiplier or {})[scenario.target_family] or 1)
             local stats = {}
             addStats(stats, rule.stats, multiplier)
+            if rule.damage_target_family and scenario.target_family == rule.damage_target_family then
+                stats.spell_damage = stats.spell_damage * rule.damage_target_multiplier
+            end
             if observation.benchmark and stats.health then
                 stats.stamina, stats.health = (stats.stamina or 0) + stats.health / 10, nil
             end
@@ -579,6 +596,10 @@ local function itemEffect(rule, observation, loadout, position, scenario)
             if stats and stats.weapon_min_damage and stats.weapon_max_damage then
                 average = (stats.weapon_min_damage + stats.weapon_max_damage) / 2
                 if observation.form_period and stats.weapon_speed then average = average * observation.form_period / stats.weapon_speed end
+                local period = observation.form_period or stats.weapon_speed
+                if rule.rate_model == "melee_extra_attack" and scenario.extra_attack_power and period then
+                    average = average + scenario.extra_attack_power * period / 14
+                end
             end
             if not average or observation.damage_factor == nil then return nil end
             if observation.benchmark then
@@ -587,10 +608,40 @@ local function itemEffect(rule, observation, loadout, position, scenario)
             end
             return { dps = average * rate * rule.count * observation.damage_factor / 60 }
         elseif rule.kind == "damage" and observation.damage_factor ~= nil then
-            local damage = rule.amount * rate * observation.damage_factor / 60
+            local damage = effectDamage(rule, scenario) * rate * observation.damage_factor / 60
             return { proc_dps = damage, proc_hps = rule.leech and damage * observation.useful_fraction or nil }
         end
     end
+end
+
+local function contextualItemRate(rule, scenario, preset, period, form, ordinary)
+    local kind = rule.rate_model
+    local events = scenario.gear_effect_events
+    if kind == "normalized_weapon" and period then
+        local ppm = form and rule.form_ppm or rule.ppm
+        if scenario.proc_rate_bound then
+            local bounds = form and rule.form_ppm_range or rule.ppm_range
+            ppm = bounds[scenario.proc_rate_bound]
+        end
+        local hits = events and events.eligible_weapon_hits or 60 * preset.melee / period
+        return hits * math.min(1, ppm * period / 60)
+    elseif kind == "harmful_spell_hits" then
+        local chance = rule.chance
+        local rate = (events and events.harmful_spell_hits or preset.casts) * chance
+        for _, cast in ipairs(events and events.periodic_area_casts or {}) do
+            rate = rate + cast.per_minute * (1 - (1 - chance) ^ cast.targets)
+        end
+        return rate
+    elseif kind == "melee_extra_attack" and period then
+        local chance = rule.chance
+        if scenario.target_family == rule.chance_target_family then chance = chance * rule.chance_target_multiplier end
+        local hits = events and events.eligible_melee_hits or 60 * preset.melee / period
+        local rate = hits * chance
+        return rate / (1 + rate * rule.cooldown / 60)
+    elseif kind == "actual_blocks" then
+        return events and events.blocks or ordinary * (scenario.blockable_attackers or 1)
+    end
+    return ordinary
 end
 
 local function benchmarkObservation(rule, scenario, position, useScale, level, loadout)
@@ -602,18 +653,21 @@ local function benchmarkObservation(rule, scenario, position, useScale, level, l
     if not rule.rates then return nil end
     local rate = rule.rates[preset.index]
     local form = (level or 60) >= (scenario.form_min_level or 61) and scenario.form_attack_period
+    local weaponSlot, period
+    if rule.rate_model or rule.kind == "extra_attack" then
+        weaponSlot = rule.kind == "extra_attack" and position ~= 17 and 16 or position
+        local weapon = loadout[weaponSlot]
+        period = form or (weapon and weapon.stats.weapon_speed) or scenario.isolated_swing_seconds
+    end
+    if rule.rate_model then rate = contextualItemRate(rule, scenario, preset, period, form, rate) end
     if rule.trigger == "block" then
         local shield = loadout[17]
-        if not ((shield and (shield.shield or shield.armor_type == "Shield"))
+        if scenario.no_blocks or not ((shield and (shield.shield or shield.armor_type == "Shield"))
             or (scenario.isolated_swing_seconds and not form)) then rate = 0 end
     end
-    if rule.kind == "extra_attack" and rule.benchmark_chance then
-        local weapon = loadout[position == 17 and 17 or 16]
-        local period = form or (weapon and weapon.stats.weapon_speed) or scenario.isolated_swing_seconds
-        if period then
-            rate = 60 * preset.melee * rule.benchmark_chance / period
-            rate = rate / (1 + rate * (rule.cooldown or 0) / 60)
-        end
+    if rule.kind == "extra_attack" and not rule.rate_model and rule.benchmark_chance and period then
+        rate = 60 * preset.melee * rule.benchmark_chance / period
+        rate = rate / (1 + rate * (rule.cooldown or 0) / 60)
     end
     local scale = rule.use_lockout and useScale or 1
     local factor = (rule.school == "physical" or rule.kind == "extra_attack") and preset.physical
@@ -636,13 +690,15 @@ local function benchmarkObservation(rule, scenario, position, useScale, level, l
     else
         factor = factor * multiplier
     end
-    if scenario.proc_rate_bound and rule.ppm_range and rule.nominal_ppm then
+    if not rule.rate_model and scenario.proc_rate_bound and rule.ppm_range and rule.nominal_ppm then
         rate = rate * rule.ppm_range[scenario.proc_rate_bound] / rule.nominal_ppm
     end
+    local uptime = rule.uptimes and rule.uptimes[preset.index] * scale
+    if rule.rate_model == "harmful_spell_hits" then uptime = 1 - math.exp(-rate * rule.duration / 60) end
     return { benchmark = true, applicable = rate > 0, per_minute = rate * scale, damage_factor = factor,
         useful_fraction = preset.useful_healing, target_fraction = 1,
-        uptime = rule.uptimes and rule.uptimes[preset.index] * scale,
-        weapon_slot = rule.kind == "extra_attack" and (position == 17 and 17 or 16) or nil, form_period = form }
+        damage_per_proc = rule.target_health_threshold and effectDamage(rule, scenario) or nil,
+        uptime = uptime, weapon_slot = rule.kind == "extra_attack" and weaponSlot or nil, form_period = form }
 end
 
 local function modeledStates(keys, timed)
@@ -838,12 +894,26 @@ function Scoring:StatDifferences(before, after)
     return changes
 end
 
-function Scoring:ReferenceItem(facts, stats)
+local function applyEnchantmentEffects(item, rules)
+    if not rules then return item end
+    local effects, combined = {}, {}
+    for _, label in ipairs(item.effects or {}) do effects[#effects + 1] = label end
+    for _, rule in ipairs(item.effect_rules or {}) do combined[#combined + 1] = rule end
+    for _, rule in ipairs(rules) do
+        effects[#effects + 1] = rule.label
+        combined[#combined + 1] = rule
+    end
+    item.effects, item.effect_rules = effects, combined
+    return item
+end
+
+function Scoring:ReferenceItem(facts, stats, enchants)
     local model = BigBiSListData and BigBiSListData.character_scoring
-    return { id = facts.id, name = facts.name, key = facts.key or facts.variant_id, stats = stats, normalizedStats = Scoring.NormalizeStats(stats), slot = facts.slot,
+    local item = { id = facts.id, name = facts.name, key = facts.key or facts.variant_id, stats = stats, normalizedStats = Scoring.NormalizeStats(stats), slot = facts.slot,
         shield = facts.armor_type == "Shield", effect_rules = facts.effect_rules, effects = facts.effects,
         unreadable_effects = facts.unreadable_effects, missing_effects = facts.missing_effects, utility = facts.utility,
         set_id = model and byId(model.item_sets, facts.id), set_bonuses = facts.set_bonuses, effect_set = facts.effect_set }
+    return applyEnchantmentEffects(item, enchants)
 end
 
 function Scoring:ProcReversal(before, after, weights, operations, ranks, scenario, race, level, ordinary)
@@ -851,12 +921,29 @@ function Scoring:ProcReversal(before, after, weights, operations, ranks, scenari
     local tests, seen = {}, {}
     local function consider(item)
         for _, rule in ipairs(item and item.effect_rules or {}) do
-            if rule.ppm_range and not seen[rule.key] then
+            if (rule.ppm_range or rule.chance_target_family or rule.damage_target_family) and not seen[rule.key] then
                 seen[rule.key] = true
+                local family = rule.chance_target_family or rule.damage_target_family
+                if family then
+                    local label = family == "dwarf" and "Dwarves" or "Dragonkin"
+                    if scenario.target_family == family then
+                        tests[#tests + 1] = {target_family = false, reason = "Against other creatures"}
+                    else
+                        tests[#tests + 1] = {target_family = family, reason = "Against " .. label}
+                    end
+                end
                 if rule.target_family then tests[#tests + 1] = {target_family = rule.target_family, reason = "Against " .. rule.bonus_targets} end
                 if rule.delay_seconds then tests[#tests + 1] = {fight_seconds = rule.delay_seconds, reason = "In fights lasting 5 seconds or less"} end
-                tests[#tests + 1] = {proc_rate_bound = 1, reason = "When " .. rule.spell_name .. " procs less often"}
-                tests[#tests + 1] = {proc_rate_bound = 2, reason = "When " .. rule.spell_name .. " procs more often"}
+                if rule.ppm_range then
+                    tests[#tests + 1] = {proc_rate_bound = 1, reason = "When " .. rule.spell_name .. " procs less often"}
+                    tests[#tests + 1] = {proc_rate_bound = 2, reason = "When " .. rule.spell_name .. " procs more often"}
+                end
+                if rule.target_health_threshold then
+                    local threshold = rule.target_health_threshold
+                    local label = string.format("%g%% target health", 100 * threshold)
+                    tests[#tests + 1] = {target_health = threshold, proc_rate_bound = 1, reason = "At or above " .. label .. " with a lower proc rate"}
+                    tests[#tests + 1] = {target_health = threshold - 0.001, proc_rate_bound = 2, reason = "Below " .. label .. " with a higher proc rate"}
+                end
             end
         end
     end
@@ -866,7 +953,9 @@ function Scoring:ProcReversal(before, after, weights, operations, ranks, scenari
     end
     for _, changes in ipairs(tests) do
         local alternative = copy(scenario)
-        for key, value in pairs(changes) do alternative[key] = value end
+        for key, value in pairs(changes) do
+            if key ~= "reason" then alternative[key] = value or nil end
+        end
         local delta = Scoring.ScoreLoadout(after, weights, operations, ranks, alternative, race, level)
             - Scoring.ScoreLoadout(before, weights, operations, ranks, alternative, race, level)
         if ordinary * delta < -0.000001 then return changes.reason .. ", the other setup wins." end
@@ -919,12 +1008,16 @@ function Scoring:GetExactStats(itemId, stats, link)
     if not model or (GetBuildInfo and not self:IsBuildSupported(model, build)) then return stats, true end
 
     local total, uncertain, socketed = copy(stats or {}), false, false
+    local enchants
     for index = 2, 6 do
         local id = tonumber(fields[index]) or 0
         if id ~= 0 then
             local modifier = byId(index == 2 and model.enchants or model.gems, id)
+            local rule = index == 2 and model.effect_client_build and (not GetBuildInfo or tonumber(build) == model.effect_client_build)
+                and byId(model.enchant_rules, id)
             if modifier then addStats(total, modifier)
-            else uncertain = true end
+            elseif not rule then uncertain = true end
+            if rule then enchants = {rule} end
             if index > 2 then socketed = true end
         end
     end
@@ -935,7 +1028,7 @@ function Scoring:GetExactStats(itemId, stats, link)
         if bonus then addStats(total, bonus)
         else uncertain = true end
     end
-    return total, uncertain
+    return total, uncertain, enchants
 end
 
 local function readRanks(model, profile, level, entries)
@@ -995,7 +1088,9 @@ local function swapItem(model, mode, id, link, facts)
     item.key, item.link = key, link
     item.shield = item.armor_type == "Shield" or item.shield
     item.set_id = item.set_id or byId(model.item_sets, id)
-    item.stats, item.uncertain = Scoring:GetExactStats(id, item.stats, link)
+    local stats, uncertain, enchants = Scoring:GetExactStats(id, item.stats, link)
+    item.stats, item.uncertain = stats, uncertain
+    applyEnchantmentEffects(item, enchants)
     item.uncertain = item.uncertain or item.unreadable_effects
     if not item.stats or (item.weapon_subtype and (item.slot == "Main Hand" or item.slot == "Two Hand"
         or item.slot == "One Hand") and not item.stats.dps) then return nil end
@@ -1115,7 +1210,8 @@ function Scoring:GetContext(className, specName, mode, level, filters)
         local actor = byId(scenario.personas, race)
         if not actor or actor[2] ~= BigBiSList:GetPlayerFactionName()
             or (filters and ((filters.race and filters.race ~= actor[1]) or (filters.faction and filters.faction ~= actor[2]))) then return nil end
-        local stateKey = table.concat({build, key, mode, level, race}, ":")
+        local target = filters and filters.effectTarget
+        local stateKey = table.concat({build, key, mode, level, race, target or ""}, ":")
         if BigBiSList:DetectPlayerSpec(className) ~= specName then
             return nil
         end
@@ -1124,7 +1220,8 @@ function Scoring:GetContext(className, specName, mode, level, filters)
         if self.liveFactsVersion ~= factsVersion then self.live, self.liveFactsVersion = nil, factsVersion end
         self.live = self.live or {}
         if self.live[stateKey] then return self.live[stateKey] end
-        local context, missing = acquireContext(model, profile, self:PersonalScenario(className, specName, scenario), mode, level, race)
+        local personal = self:WithTargetFamily(self:PersonalScenario(className, specName, scenario), target)
+        local context, missing = acquireContext(model, profile, personal, mode, level, race)
         if context then
             context.raceName, context.faction, context.mode = actor[1], actor[2], mode
             self.live = self.live or {}

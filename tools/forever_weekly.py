@@ -118,13 +118,20 @@ def regenerate(worktree: Path, log: Path) -> None:
 def effect_review(worktree: Path, *, online: bool = False) -> dict:
     from tools.forever_spell_evidence import audit
 
+    from tools.forever_gear_effect_index import check_upstream
+
     if not (worktree / release.CANONICAL / "spell_effect_review.json").is_file():
         return {}
-    return audit(worktree, online=online)
+    index = worktree / release.CANONICAL / "gear_effect_index.json"
+    reviewed_index = check_upstream(load_json(index)) if online and index.is_file() else None
+    if reviewed_index and reviewed_index["requires_export"]:
+        return {"gear_effect_index": reviewed_index}
+    return {**audit(worktree, online=online), **({"gear_effect_index": reviewed_index} if reviewed_index else {})}
 
 
 def effect_review_blocked(report: dict) -> bool:
-    return any(report.get(field) for field in ("new_references", "changed_associations", "changed_sources"))
+    return bool(report.get("gear_effect_index", {}).get("requires_export")
+                or any(report.get(field) for field in ("new_references", "changed_associations", "changed_sources")))
 
 
 def apply_snapshots(report: dict, state: Path, build: str, *, equipment_only: bool = False) -> int:

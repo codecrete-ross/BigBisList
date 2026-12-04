@@ -820,6 +820,25 @@ function rating:SavedInputKey(...)
     return stableValue({...})
 end
 
+function rating:SavedEffectKey(facts, link)
+    local reviewed
+    for _, rule in ipairs(facts and facts.effect_rules or {}) do
+        if rule.review then
+            reviewed = reviewed or {}
+            reviewed[#reviewed + 1] = rule.review
+        end
+    end
+    local model = BigBiSListData.character_scoring
+    local id = link and tonumber(link:match("item:%d+:(%d+)"))
+    local tableOfRules = model and model.enchant_rules
+    local enchant = id and tableOfRules and (tableOfRules[id] or tableOfRules[tostring(id)])
+    if enchant and enchant.review then
+        reviewed = reviewed or {}
+        reviewed[#reviewed + 1] = enchant.review
+    end
+    if reviewed then return table.concat(reviewed, "/") end
+end
+
 -- These compiler changes left every packed catalog and class byte-for-byte intact.
 local compatibleCacheGenerations = {
     ["36f9820796fff7d7ba61fb68a808eb921af5d1dafdd3b46aa60d7025383834ab"] =
@@ -1666,7 +1685,8 @@ function rating:BuildBadgeInputs(owned, player)
         local entry = instance.entry
         local exact = copyKey or tostring(entry.item_id)
         local native = inventory.nativeInputs and inventory.nativeInputs[entry.item_link]
-        return self:SavedInputKey(exact, instance.state, native, instance.status), exact
+        local effects = self:SavedEffectKey(instance.facts, entry.item_link)
+        return self:SavedInputKey(exact, instance.state, native, instance.status, effects), exact
     end
     for slot, instance in pairs(inventory.equipment) do
         if checkpoint then checkpoint() end
@@ -2211,12 +2231,13 @@ local function comparisonInputs(self, context, inventory, copies, groups, checkp
     local groupKey = groups and self:SavedInputKey(groups) or ""
     if byGroup.values[groupKey] then return byGroup.values[groupKey] end
     local build = context.activeBuild
-    local equipment, storage, native = {}, {}, {}
+    local equipment, storage, native, effects = {}, {}, {}, {}
     local function trackExactFacts(id, instance)
         local facts = instance.facts
         if not facts or not facts.key or facts ~= inventory.catalog.items[facts.key] then
             native[id] = nativeValue(facts, instance.status)
         end
+        effects[id] = self:SavedEffectKey(facts, instance.item_link)
     end
     for slot, instance in pairs(context.equipmentFacts) do
         if checkpoint then checkpoint() end
@@ -2246,6 +2267,7 @@ local function comparisonInputs(self, context, inventory, copies, groups, checkp
         model = self:SavedInputKey(context.phaseIndex, context.race, context.faction, build ~= nil, context.missingBuild),
         defense = defense, encounter = encounter,
     }
+    if next(effects) then inputs.effects = self:SavedInputKey(effects) end
     if checkpoint then checkpoint() end
     local memo = {inputs = inputs}
     byGroup.values[groupKey] = memo
@@ -2324,7 +2346,7 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
     local family = self:SavedInputKey(profile, item.id, question, context.purpose and context.purpose.id, context.publishedBuild)
     local published = item.key and inventory.catalog.items[item.key]
     local key = self:SavedInputKey(profile, exact, question, heldId,
-        item ~= published and nativeValue(item))
+        item ~= published and nativeValue(item), self:SavedEffectKey(item, link))
     local memo = stamp.completed
     local prior = memo[key]
     if prior ~= nil then return prior or nil end
