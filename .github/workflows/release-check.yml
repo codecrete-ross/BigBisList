@@ -19,7 +19,8 @@ permissions:
 jobs:
   release-check:
     runs-on: windows-latest
-    timeout-minutes: 90
+    # FullData rebuilds every Forever Guide class after the unit and corpus checks.
+    timeout-minutes: ${{ (inputs.flavor || 'forever') == 'forever' && 120 || 90 }}
 
     steps:
       - name: Check out repository
