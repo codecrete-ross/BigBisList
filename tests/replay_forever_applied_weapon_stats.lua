@@ -1,5 +1,4 @@
 local H = dofile("tests/lua_ui_harness.lua")
-local native = arg[2] == "hosts" and dofile("tests/forever_native_tooltip.lua")(H)
 local cases = {
     fire = {
         class = "Mage", spec = "Fire", equipment = {[16] = "item:13964", [17] = "item:11904"},
@@ -16,6 +15,7 @@ local cases = {
 }
 local name = arg[1] or "fire"
 local test = assert(cases[name])
+local native = name == "fire" and arg[2] == "hosts" and dofile("tests/forever_native_tooltip.lua")(H)
 local items = {
     [13964] = {"Witchblade", "INVTYPE_WEAPONMAINHAND", 2, 15, 58},
     [11904] = {"Spirit of Aquementas", "INVTYPE_HOLDABLE", 4, 0, 60},
@@ -311,7 +311,7 @@ else
         :format(baseline.delta, sharpened.delta, weighted.delta))
 end
 
-if native and name == "fire" then
+if native then
     contents[1] = "item:" .. test.candidate
     H.fireEvent("BAG_UPDATE_DELAYED")
     settle()

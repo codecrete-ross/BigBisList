@@ -55,7 +55,7 @@ class GearEffectTests(unittest.TestCase):
     def test_packaged_applied_weapon_stats(self):
         for spec in ("fire", "holy", "combat"):
             with self.subTest(spec=spec):
-                self.lua_run(f'arg = {{"{spec}", "hosts"}}; dofile("tests/replay_forever_applied_weapon_stats.lua")')
+                self.lua_run(f'arg = {{"{spec}"}}; dofile("tests/replay_forever_applied_weapon_stats.lua")')
 
     def test_temporary_stat_enchants_reject_other_amounts_masks_and_items(self):
         entries = reviewed_enchants()
