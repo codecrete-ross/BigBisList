@@ -72,21 +72,44 @@ class GearEffectTests(unittest.TestCase):
 
 ## Count of the early reports
 - Game build: 1.60.1.70938
+
+## Duplicate count reference (12594)
+- Count: §Count of the duplicate reports
+- Proc: 16551
+
+## Count of the duplicate reports
+- Game build: 1.60.1.70938
+
+## Count of the duplicate reports
+- Game build: 1.60.1.71139
 """
+        items = {str(id): {"declarations_needing_review": [{"spell": 16551}], "runtime_effect_gaps": [],
+                           "client_set": None} for id in range(12590, 12595)}
         with TemporaryDirectory() as tmp:
             directory = Path(tmp)
-            (directory / "EV-test-sweep.md").write_text(study, encoding="utf-8")
-            items = {str(id): {"declarations_needing_review": [{"spell": 16551}], "runtime_effect_gaps": [],
-                               "client_set": None} for id in range(12590, 12594)}
-            result = evidence_leads(directory, items)["matches_requiring_clause_review"]
-        late, = result["12590"]
-        self.assertEqual((late["section_line"], late["build_line"]), (5, 21))
-        self.assertEqual(late["sample_section"], "Count of the late reports")
-        self.assertIn("1.60.1.71139", late["build_note"])
-        self.assertIn("hotfixes were not recorded", late["build_note"])
-        self.assertEqual(result["12591"][0]["build_note"], "- Game build: 1.60.1.70938")
-        for identifier in ("12592", "12593"):
-            self.assertNotIn("build_note", result[identifier][0])
+            path = directory / "EV-test-sweep.md"
+            for label, newline in (("LF", b"\n"), ("CRLF", b"\r\n")):
+                with self.subTest(newline=label):
+                    content = study.encode("utf-8").replace(b"\n", newline)
+                    path.write_bytes(content)
+                    result = evidence_leads(directory, items)["matches_requiring_clause_review"]
+                    late, = result["12590"]
+                    self.assertEqual(late["study"], path.name)
+                    self.assertEqual((late["section_line"], late["build_line"]), (5, 21))
+                    self.assertEqual(late["sample_section"], "Count of the late reports")
+                    self.assertEqual(
+                        late["build_note"],
+                        "- Game build: 1.60.1.70938 to 1.60.1.71139 by report date; "
+                        "hotfixes were not recorded for each player",
+                    )
+                    early, = result["12591"]
+                    self.assertEqual((early["section_line"], early["build_line"]), (9, 25))
+                    self.assertEqual(early["build_note"], "- Game build: 1.60.1.70938")
+                    digests = {lead["digest"] for leads in result.values() for lead in leads}
+                    self.assertEqual(digests, {sha256(content).hexdigest()})
+                    for identifier in ("12592", "12593", "12594"):
+                        unresolved, = result[identifier]
+                        self.assertFalse({"build_note", "build_line", "sample_section"}.intersection(unresolved))
 
     def test_exact_build_variant_and_child_binding(self):
         valid = self.item(12583)["effect_rules"][0]

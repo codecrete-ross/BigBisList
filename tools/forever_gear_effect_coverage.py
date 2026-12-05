@@ -372,7 +372,7 @@ def evidence_leads(directory: Path, items: dict) -> dict:
         raise ValueError("No Forever combat study evidence in the given directory")
     for path in files:
         content = path.read_bytes()
-        text = content.decode("utf-8")
+        text = content.decode("utf-8").replace("\r\n", "\n")
         if not BUILD_EVIDENCE.search(text):
             continue
         study = {"study": path.name, "digest": sha256(content).hexdigest()}
