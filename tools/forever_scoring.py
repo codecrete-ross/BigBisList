@@ -985,7 +985,11 @@ def compile_model(model: dict, snapshot: dict, documents: dict | None = None) ->
     all_profiles = {f"{row['class']}/{row['spec']}": row for row in pre_raid["profiles"]}
     traits, profiles, bindings = {}, {}, {}
     enchants = {int(key): value["stats"] for key, value in snapshot["enchants"].items()}
-    enchant_rules = reviewed_enchants()
+    all_enchant_rules = reviewed_enchants()
+    # Authored scoring approvals bind item-link modifiers. Temporary enchants
+    # are observed from the worn weapon and never enter a reference loadout.
+    enchant_rules = {key: rule for key, rule in all_enchant_rules.items() if not rule.get("temporary_weapon")}
+    temporary_weapon_rules = {key: rule for key, rule in all_enchant_rules.items() if rule.get("temporary_weapon")}
     for name, settings in sorted(model["profiles"].items()):
         if "dungeon" in settings:
             raise ValueError(f"Dungeon scoring presets have been retired for {name}")
@@ -1155,7 +1159,8 @@ def compile_model(model: dict, snapshot: dict, documents: dict | None = None) ->
             "supported_builds": supported_runtime,
             "supported_profiles": supported_scopes, "profiles": profiles,
             "traits": traits, "items": items, "enchants": enchants, "triggers": snapshot["ability_triggers"],
-            "enchant_rules": enchant_rules, "effect_client_build": int(gear_effect_ledger()["build"].rsplit(".", 1)[-1]),
+            "enchant_rules": enchant_rules, "temporary_weapon_rules": temporary_weapon_rules,
+            "effect_client_build": int(gear_effect_ledger()["build"].rsplit(".", 1)[-1]),
             **({"item_sets": item_sets} if item_sets else {}), **({"set_names": set_names} if set_names else {})}, bindings
 
 

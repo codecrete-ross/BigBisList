@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from hashlib import sha256
-from math import isclose
+from math import ceil, floor, isclose
 import re
 
 from tools.forever import digest
@@ -23,6 +23,42 @@ def item_reviews(entry: dict | None) -> tuple[dict, ...]:
     return (entry, *entry.get("additional_effects", ())) if entry else ()
 
 
+def validate_temporary_weapon(entry: dict, payload: dict) -> None:
+    enchant, spell = payload["enchant"], entry["rule"]["spell_id"]
+    rule = entry["rule"]
+    oil = rule["temporary_weapon"]
+    application = payload["spells"][str(oil["application_spell_id"])]
+    damage = payload["spells"][str(spell)]
+    application_rows = [row for row in application["effects"]
+                        if row["ID"] in entry["verified_applications"]]
+    if (entry["rate_evidence"] != {"kind": "client_declaration", "product": "wowf", "source": "client"}
+            or enchant["Effect_0"] != 1 or enchant["EffectArg_0"] != spell
+            or not isclose(enchant["EffectPointsMin_0"], 100 * rule["chance"])
+            or enchant["Duration"] != oil["duration_seconds"] or enchant["Charges"]
+            or len(application_rows) != 1
+            or [application_rows[0]["ID"], oil["application_spell_id"], "temporary",
+                application_rows[0]["EffectBasePointsF"]] not in enchant["applications"]
+            or not any(row["EquippedItemClass"] == 2 for row in application["equipment"])):
+        raise ValueError("A temporary weapon enchant must match its Forever application and declared rate")
+    declared, = application_rows
+    row = next((row for row in damage["effects"] if row["ID"] == oil["damage_row"]), {})
+    if (declared["Effect"] != 54 or declared["EffectMiscValue_0"] != enchant["ID"]
+            or row.get("Effect") != 2 or row["EffectBasePointsF"] != oil["base_damage"]
+            or row["Variance"] != oil["variance"] or row["EffectRealPointsPerLevel"] != oil["points_per_level"]
+            or row["EffectBonusCoefficient"] != oil["spell_power_coefficient"]
+            or not any(level["BaseLevel"] == 0 and level["MaxLevel"] == oil["max_level"] for level in damage["levels"])
+            or not any(misc["SchoolMask"] == {"frost": 16, "shadow": 32}.get(rule["school"]) for misc in damage["misc"])
+            or {declared["ID"], row["ID"]} != set(entry["verified_effect_rows"])
+            or set(entry.get("situational_effect_rows", ())) - {effect["ID"] for effect in damage["effects"]}):
+        raise ValueError("Temporary weapon damage must match the exact Forever damage and scaling rows")
+    spread = oil["base_damage"] * oil["variance"] / 2
+    scaling = oil["max_level"] * oil["points_per_level"]
+    low = floor(floor(oil["base_damage"] - spread + 0.5) + scaling)
+    high = ceil(floor(oil["base_damage"] + spread + 0.5) + scaling)
+    if rule["amount"] != (low + high) / 2:
+        raise ValueError("Temporary weapon damage differs from the capped Forever range")
+
+
 def validate_evidence(entry: dict, sources: dict, payload: dict) -> None:
     if (entry["status"] not in {"verified", "bounded", "unmeasured"} or not entry["evidence"]
             or any(source not in sources for source in entry["evidence"])):
@@ -38,6 +74,9 @@ def validate_evidence(entry: dict, sources: dict, payload: dict) -> None:
     for field, records in entry.get("verified_records", {}).items():
         if set(records) - {row["ID"] for spell in payload["spells"].values() for row in spell.get(field, [])}:
             raise ValueError("A verified restriction must belong to the exact Forever spell graph")
+    if rule.get("temporary_weapon"):
+        validate_temporary_weapon(entry, payload)
+        return
     if rule.get("kind") == "ranged_container_haste":
         rows, equipment = spell.get("effects", []), spell.get("equipment", [])
         if (entry["status"] != "verified" or payload["effect"]["TriggerType"] != 1

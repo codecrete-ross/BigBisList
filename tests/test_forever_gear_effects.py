@@ -49,6 +49,22 @@ class GearEffectTests(unittest.TestCase):
     def test_packaged_quiver_swaps(self):
         self.lua_run('dofile("tests/replay_forever_quivers.lua")')
 
+    def test_packaged_temporary_weapon_enchants(self):
+        self.lua_run('dofile("tests/replay_forever_temporary_enchants.lua")')
+
+    def test_temporary_oil_rejects_changed_client_amount_or_enchant(self):
+        for identifier, spell, chance, amount in (("25", 350026, 0.15, 67.5), ("26", 350025, 0.10, 41.5)):
+            rule = reviewed_enchants()[identifier]
+            self.assertEqual((rule["spell_id"], rule["chance"], rule["amount"]), (spell, chance, amount))
+            source = self.ledger["enchants"][identifier]
+            for field, value, message in (("chance", 0.5, "declared rate"),
+                                          ("amount", 100, "capped Forever range"),
+                                          ("spell_id", 116, "child spell changed")):
+                entry = {**source, "rule": {**source["rule"], field: value}}
+                ledger = {**self.ledger, "enchants": {**self.ledger["enchants"], identifier: entry}}
+                with self.subTest(enchant=identifier, field=field), self.assertRaisesRegex(ValueError, message):
+                    validate(self.index, ledger, self.ledger["build"])
+
     def test_quiver_uses_the_bound_spell_and_weapon_mask(self):
         rule, = reviewed_item_rules({"id": 19319})
         self.assertEqual((rule["spell_id"], rule["haste_percent"], rule["weapon_types"]),

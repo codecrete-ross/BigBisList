@@ -223,7 +223,7 @@ def missing_reason(label: str) -> str:
 def compile_rule(rule: dict, item: dict) -> dict:
     """Store the effective rates and timed uptime for each distinct role/activity preset."""
     rule = dict(rule)
-    if rule.get("rate_model") == "unknown_per_minute":
+    if rule.get("rate_model") == "unknown_per_minute" or rule.get("temporary_weapon"):
         return rule
     if rule["kind"] in {"passive_stats", "situational", "ranged_container_haste"}:
         return rule

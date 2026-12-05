@@ -806,7 +806,8 @@ local function itemEffect(rule, observation, loadout, position, scenario)
             end
             return { dps = average * rate * rule.count * observation.damage_factor / 60 }
         elseif rule.kind == "damage" and observation.damage_factor ~= nil then
-            local effective = effectDamage(rule, scenario) * observation.damage_factor + (observation.periodic_damage or 0)
+            local amount = observation.damage_per_proc or effectDamage(rule, scenario)
+            local effective = amount * observation.damage_factor + (observation.periodic_damage or 0)
             local damage = effective * rate / 60
             local healing = rule.leech and damage or rule.healing_tick_amount
                 and rule.healing_tick_amount * (observation.periodic_ticks or 0) * observation.application_hit_fraction * rate / 60
@@ -843,6 +844,68 @@ end
 
 local function procRateBound(rule, scenario)
     return byId(scenario.proc_rate_bounds, rule.review or rule.key) or scenario.proc_rate_bound
+end
+
+function Scoring:TemporaryWeaponEnchantRule(id)
+    if not id then return end
+    local model = BigBiSListData and BigBiSListData.character_scoring
+    local rule = model and byId(model.temporary_weapon_rules, id)
+    if not rule or not rule.temporary_weapon then return end
+    local _, build
+    if GetBuildInfo then _, build = GetBuildInfo() end
+    if not GetBuildInfo or readable(build) and tonumber(build) == model.effect_client_build then return rule end
+end
+
+function Scoring:TemporaryWeaponDamageRange(rule, level)
+    local oil = rule.temporary_weapon
+    local spread = oil.base_damage * oil.variance / 2
+    local scaling = math.min(math.max(0, level), oil.max_level) * oil.points_per_level
+    return math.floor(math.floor(oil.base_damage - spread + 0.5) + scaling),
+        math.ceil(math.floor(oil.base_damage + spread + 0.5) + scaling)
+end
+
+local function oilHitRate(loadout, position, scenario, bench)
+    local weapon = loadout[position]
+    local period = weapon and weapon.stats.weapon_speed
+    if not period or period <= 0 then return 0 end
+    local events = scenario.gear_effect_events
+    local hits = events and byId(events.eligible_weapon_hits_by_slot, position) or 60 * bench.melee / period
+    return hits
+end
+
+local function oilObservation(rule, scenario, bench, loadout, position, level)
+    local weapon = loadout[position]
+    if (position ~= 16 and position ~= 17) or not weapon.temporaryEnchant then return end
+    if scenario.form_attack_period and level >= (scenario.form_min_level or 61) then
+        return {benchmark = true, applicable = false}
+    end
+    local oil = rule.temporary_weapon
+    local bound = procRateBound(rule, scenario)
+    local cooldown = (bound == 2 or bound == 3) and 0 or oil.provisional_cooldown
+    local chance = bound == 1 and 0 or bound == 2 and 1 or rule.chance
+    local duration = scenario.fight_seconds or 60
+    local window = math.min(duration, weapon.temporaryEnchant.seconds + (bound == 2 and 2.5 or 0))
+    local rate = chance * oilHitRate(loadout, position, scenario, bench)
+    local both, shared = 0, 0
+    if cooldown > 0 then
+        local otherPosition = position == 16 and 17 or 16
+        local otherWeapon = loadout[otherPosition]
+        local other = otherWeapon and otherWeapon.temporaryEnchant
+        if other and other.id == weapon.temporaryEnchant.id and contains(otherWeapon.effect_rules, rule) then
+            both = math.min(window, other.seconds)
+            local otherRate = chance * oilHitRate(loadout, otherPosition, scenario, bench)
+            shared = both * rate / (1 + (rate + otherRate) * cooldown / 60)
+        end
+    end
+    local procs = ((window - both) * rate / (1 + rate * cooldown / 60) + shared) / duration
+    local low, high = Scoring:TemporaryWeaponDamageRange(rule, level)
+    local power = 0
+    for _, item in pairs(loadout) do
+        local stats = item.stats
+        power = power + (stats.spell_power or 0) + (stats.spell_damage or 0) + (stats[rule.school .. "_damage"] or 0)
+    end
+    return {benchmark = true, applicable = procs > 0, per_minute = procs, damage_factor = bench.magic,
+        damage_per_proc = (low + high) / 2 + oil.spell_power_coefficient * power}
 end
 
 local function normalizedPPM(rule, bound, form)
@@ -941,6 +1004,7 @@ end
 local function benchmarkObservation(rule, scenario, position, useScale, level, loadout)
     local preset = scenario.effect_benchmark
     if not preset then return nil end
+    if rule.temporary_weapon then return oilObservation(rule, scenario, preset, loadout, position, level or 60) end
     if rule.proc_classes and not rule.proc_classes[preset.class] then return end
     if rule.proc_positions and not byId(rule.proc_positions, position) then return end
     if rule.kind == "situational" or rule.kind == "passive_stats" then
@@ -1300,18 +1364,31 @@ local function applyEnchantmentEffects(item, rules)
     return item
 end
 
-function Scoring:ReferenceItem(facts, stats, enchants)
+local function applyTemporaryWeaponEnchant(item, temporary)
+    if not temporary then return end
+    local rule = Scoring:TemporaryWeaponEnchantRule(temporary.id)
+    if rule and not temporary.unreadable then
+        item.temporaryEnchant = temporary
+        applyEnchantmentEffects(item, {rule})
+    elseif temporary.unreadable then
+        item.unreadable_effects = true
+    end
+end
+
+function Scoring:ReferenceItem(facts, stats, enchants, temporary)
     local model = BigBiSListData and BigBiSListData.character_scoring
     local item = { id = facts.id, name = facts.name, key = facts.key or facts.variant_id, stats = stats, normalizedStats = Scoring.NormalizeStats(stats), slot = facts.slot,
         weapon_subtype = facts.weapon_subtype, shield = facts.armor_type == "Shield", effect_rules = facts.effect_rules, effects = facts.effects,
         unreadable_effects = facts.unreadable_effects, missing_effects = facts.missing_effects, utility = facts.utility,
         set_id = model and byId(model.item_sets, facts.id), set_bonuses = facts.set_bonuses, effect_set = facts.effect_set }
-    return applyEnchantmentEffects(item, enchants)
+    applyEnchantmentEffects(item, enchants)
+    applyTemporaryWeaponEnchant(item, temporary)
+    return item
 end
 
 function Scoring:ProcReversal(before, after, weights, operations, ranks, scenario, race, level, ordinary)
     if not scenario.effect_benchmark then return end
-    local tests, seen, affectedSets = {}, {}
+    local tests, seen, affectedSets, oils = {}, {}
     local function countSet(group, side)
         affectedSets = affectedSets or {}
         local counts = affectedSets[group.key]
@@ -1324,6 +1401,7 @@ function Scoring:ProcReversal(before, after, weights, operations, ranks, scenari
     local function consider(item)
         for _, rule in ipairs(item and item.effect_rules or {}) do
             if (rule.ppm_range or rule.chance_range or rule.chance_target_family or rule.damage_target_family
+                or rule.temporary_weapon
                 or rule.charge_actions or rule.kind == "passive_stats" and rule.target_family)
                 and not seen[rule.key] then
                 seen[rule.key] = true
@@ -1345,6 +1423,18 @@ function Scoring:ProcReversal(before, after, weights, operations, ranks, scenari
                 if rule.ppm_range then
                     tests[#tests + 1] = {proc_rate_bounds = {[rateKey] = 1}, reason = "When " .. rule.spell_name .. " procs less often"}
                     tests[#tests + 1] = {proc_rate_bounds = {[rateKey] = 2}, reason = "When " .. rule.spell_name .. " procs more often"}
+                end
+                if rule.temporary_weapon then
+                    oils = oils or {}
+                    oils[#oils + 1] = rateKey
+                    tests[#tests + 1] = {proc_rate_bounds = {[rateKey] = 1}, can_tie = true,
+                        reason = "If " .. rule.spell_name .. " gives no proc damage"}
+                    tests[#tests + 1] = {proc_rate_bounds = {[rateKey] = 2}, can_tie = true,
+                        reason = "If " .. rule.spell_name .. " triggers on every eligible hit"}
+                    if rule.temporary_weapon.provisional_cooldown > 0 then
+                        tests[#tests + 1] = {proc_rate_bounds = {[rateKey] = 3},
+                            can_tie = true, reason = "If " .. rule.spell_name .. " has no internal cooldown"}
+                    end
                 end
                 if rule.kind == "mana_restore" and scenario.useful_mana ~= 0 then
                     tests[#tests + 1] = {useful_mana = 0, reason = "With ample Mana"}
@@ -1381,7 +1471,15 @@ function Scoring:ProcReversal(before, after, weights, operations, ranks, scenari
         if old ~= new then consider(old); consider(new)
         elseif old then
             for _, rule in ipairs(old.effect_rules or {}) do
-                if rule.kind == "attack_window" then consider(old); break end
+                if rule.kind == "attack_window" or rule.temporary_weapon then consider(old); break end
+            end
+        end
+    end
+    if oils and #oils == 2 then
+        for low = 1, 2 do
+            for high = 1, 2 do
+                tests[#tests + 1] = {proc_rate_bounds = {[oils[1]] = low, [oils[2]] = high}, can_tie = true,
+                    reason = "At the limits of the weapon oil estimates"}
             end
         end
     end
@@ -1415,11 +1513,14 @@ function Scoring:ProcReversal(before, after, weights, operations, ranks, scenari
     for _, changes in ipairs(tests) do
         local alternative = copy(scenario)
         for key, value in pairs(changes) do
-            if key ~= "reason" then alternative[key] = value or nil end
+            if key ~= "reason" and key ~= "can_tie" then alternative[key] = value or nil end
         end
         local delta = Scoring.ScoreLoadout(after, weights, operations, ranks, alternative, race, level)
             - Scoring.ScoreLoadout(before, weights, operations, ranks, alternative, race, level)
         if ordinary * delta < -0.000001 then return changes.reason .. ", the other setup wins." end
+        if changes.can_tie and math.abs(ordinary) > 0.000001 and math.abs(delta) <= 0.000001 then
+            return changes.reason .. ", the setups tie."
+        end
         if ordinary == 0 and math.abs(delta) > 0.000001 then
             return changes.reason .. (delta > 0 and ", this setup pulls ahead." or ", the other setup pulls ahead.")
         end
@@ -1479,6 +1580,7 @@ function Scoring:GetExactStats(itemId, stats, link)
             local modifier = byId(index == 2 and model.enchants or model.gems, id)
             local rule = index == 2 and model.effect_client_build and (not GetBuildInfo or tonumber(build) == model.effect_client_build)
                 and byId(model.enchant_rules, id)
+            if index == 2 and byId(model.temporary_weapon_rules, id) then modifier, rule = nil, nil end
             if modifier then addStats(total, modifier)
             elseif not rule then uncertain = true end
             if rule then enchants = {rule} end
@@ -1580,8 +1682,14 @@ local function readEquipment(model, mode, scenario)
         end
     end
     local unavailable
+    local rating = BigBiSList.ForeverGearRating
+    if rating and (gear[16] or gear[17]) then
+        local temporary = rating:ReadTemporaryWeaponEnchants({MainHand = gear[16], OffHand = gear[17]})
+        if gear[16] then applyTemporaryWeaponEnchant(gear[16], temporary.MainHand) end
+        if gear[17] then applyTemporaryWeaponEnchant(gear[17], temporary.OffHand) end
+    end
     if scenario.effect_benchmark and scenario.effect_benchmark.class == "Hunter" then
-        local equipped, _, incomplete = BigBiSList.ForeverGearRating:ReadRangedContainers(ranged)
+        local equipped, _, incomplete = rating:ReadRangedContainers(ranged)
         unavailable = incomplete
         for key, entry in pairs(equipped) do
             if entry.item_link then gear[key] = swapItem(model, mode, entry.item_id, entry.item_link) end

@@ -1790,6 +1790,14 @@ function UI:BuildOwnedItems(equippedOnly, progress, previous, dirty)
     end
 
     local rating = BigBiSList.ForeverGearRating
+    if rating then
+        local temporary, signature, delay = rating:ReadTemporaryWeaponEnchants(owned.equippedSlots)
+        owned.temporaryWeaponSignature = signature
+        if delay and GetTime then owned.temporaryWeaponCheckAt = GetTime() + delay end
+        for key, enchant in pairs(temporary) do
+            owned.equippedSlots[key].temporaryEnchant = enchant
+        end
+    end
     if rating and BigBiSList:DetectPlayerClass() == "Hunter" then
         local containers, signature, unavailable = rating:ReadRangedContainers(owned.equippedSlots.Ranged)
         owned.rangedContainerSignature, owned.rangedContainersUnavailable = signature, unavailable
@@ -1885,6 +1893,7 @@ function UI:GetOwnedSnapshot()
         local checkpoint = BigBiSList.ForeverGearRating and BigBiSList.ForeverGearRating:GetWorkCheckpoint()
         if checkpoint then checkpoint() end
         self.currentOwned = self.currentOwned or owned
+        self:ScheduleTemporaryWeaponCheck(self.currentOwned, self.currentOwned.temporaryWeaponCheckAt)
     end
     return self.currentOwned
 end
@@ -13329,6 +13338,10 @@ function UI:OwnedLocationsMatch(owned, all)
     if not owned or not owned.locationKeys then return true end
     if owned.bankRecordsKey ~= bankRecordsKey(BigBiSList:GetCharacterDB().bankCache) then return false end
     local dirty = self.ownershipDirty or {}
+    if owned.temporaryWeaponSignature and (all or dirty.temporaryWeapons or dirty.equipment) then
+        local _, signature = BigBiSList.ForeverGearRating:ReadTemporaryWeaponEnchants(owned.equippedSlots)
+        if signature ~= owned.temporaryWeaponSignature then return false end
+    end
     if (all or dirty.equipment or dirty.bags) and owned.rangedContainerSignature then
         local _, signature = BigBiSList.ForeverGearRating:ReadRangedContainers(owned.equippedSlots.Ranged)
         if signature ~= owned.rangedContainerSignature then return false end
@@ -13444,6 +13457,39 @@ function UI:RestoreOwnershipAdvice()
     if BigBiSList.ScheduleItemTooltipRefresh then BigBiSList:ScheduleItemTooltipRefresh() end
 end
 
+function UI:ScheduleTemporaryWeaponCheck(owned, at)
+    local current = self.temporaryWeaponTimer
+    if not (at and C_Timer and (C_Timer.NewTimer or C_Timer.After) and GetTime) then
+        if current and current.handle and current.handle.Cancel then current.handle:Cancel() end
+        self.temporaryWeaponTimer = nil
+        return
+    end
+    if current and current.owned == owned and current.at <= at + 0.02 then return end
+    if current and current.handle and current.handle.Cancel then current.handle:Cancel() end
+    local timer = {owned = owned, at = at}
+    self.temporaryWeaponTimer = timer
+    local function changed()
+        if self.temporaryWeaponTimer ~= timer then return end
+        self.temporaryWeaponTimer = nil
+        if self.currentOwned == owned then self:CheckTemporaryWeaponEnchants() end
+    end
+    local delay = math.max(0.02, at - GetTime())
+    if C_Timer.NewTimer then timer.handle = C_Timer.NewTimer(delay, changed)
+    else C_Timer.After(delay, changed) end
+end
+
+function UI:CheckTemporaryWeaponEnchants()
+    local owned = self.currentOwned
+    if not (owned and owned.temporaryWeaponSignature) then return end
+    local _, signature, delay = BigBiSList.ForeverGearRating:ReadTemporaryWeaponEnchants(owned.equippedSlots)
+    if signature ~= owned.temporaryWeaponSignature then
+        if self.ownershipCheck and self.ownershipDirty and self.ownershipDirty.temporaryWeapons == signature then return end
+        self:QueueOwnershipCheck("temporary weapon enchant", signature)
+    else
+        self:ScheduleTemporaryWeaponCheck(owned, delay and GetTime and (GetTime() + delay))
+    end
+end
+
 function UI:QueueOwnershipCheck(reason, slot, bag)
     local rating = BigBiSList.ForeverGearRating
     if not rating or not (C_Timer and C_Timer.After) then
@@ -13489,12 +13535,18 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
             end
             self.ownershipDirty.bags = bags
         end
+    elseif reason == "temporary weapon enchant" then
+        self.ownershipDirty.temporaryWeapons = slot
+        local groups = self.ownershipDirty.badgeGroups or {}
+        groups.Weapons = true
+        self.ownershipDirty.badgeGroups = groups
     elseif reason == "BAG_UPDATE_DELAYED" then self.ownershipDirty.bags = self.ownershipDirty.bags or true
     else self.ownershipDirty.equipment, self.ownershipDirty.bags = true, true end
     self.ownershipCheckRevision = (self.ownershipCheckRevision or 0) + 1
     self.ownershipCheckReason = reason
     local highlights = BigBiSList.AcquisitionHighlights
     local presentedChange = reason == "visible bag slot" or reason == "PLAYER_EQUIPMENT_CHANGED"
+        or reason == "temporary weapon enchant"
         or self.pendingPersonalBankScan and self.personalBankOpen
     local priority = presentedChange and highlights and highlights.HasVisibleBindings and highlights:HasVisibleBindings() and -5
         or self:IsWindowRequested() and 0 or 1
@@ -13553,6 +13605,7 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
             self.currentOwned.locationKeys = result.owned.locationKeys
             self.currentOwned.locationReadability = result.owned.locationReadability
             self.currentOwned.carriedSlots = result.owned.carriedSlots
+            self:ScheduleTemporaryWeaponCheck(self.currentOwned, result.owned.temporaryWeaponCheckAt)
             result = nil
         end
         if updating and (not result or not result.gearChanged) then self:RestoreOwnershipAdvice() end
@@ -13576,6 +13629,7 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
         end
         self:Invalidate(result.gearChanged and "ownership" or "inventory", self.ownershipCheckReason)
         self.currentOwned = owned
+        self:ScheduleTemporaryWeaponCheck(owned, owned.temporaryWeaponCheckAt)
         self.targetRetry = result.retry
         if not result.gearChanged and self:GetViewKey() == "myGear" then
             return
@@ -13645,9 +13699,17 @@ function BigBiSList:InitUIEvents()
         registerEventSafe("BANK_TABS_CHANGED")
         registerEventSafe("PLAYER_INTERACTION_MANAGER_FRAME_SHOW")
         registerEventSafe("PLAYER_INTERACTION_MANAGER_FRAME_HIDE")
+        if C_Item and C_Item.GetWeaponEnchantInfo and frame.RegisterUnitEvent then
+            pcall(frame.RegisterUnitEvent, frame, "UNIT_INVENTORY_CHANGED", "player")
+            pcall(frame.RegisterUnitEvent, frame, "UNIT_AURA", "player")
+        end
     end
     self.UI.defenseSignature = self.UI:GetDefenseSignature()
     local function onEvent(_, event, interaction, success)
+        if event == "UNIT_INVENTORY_CHANGED" or event == "UNIT_AURA" then
+            if interaction == "player" then self.UI:CheckTemporaryWeaponEnchants() end
+            return
+        end
         if event == "BAG_UPDATE" then
             if self.UI.personalBankOpen and type(interaction) == "number"
                 and interaction > self.UI:GetLastCarriedBagID() then

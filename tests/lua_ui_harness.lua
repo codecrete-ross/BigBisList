@@ -190,6 +190,13 @@ function methods:RegisterEvent(event)
     self.events = self.events or {}
     self.events[event] = true
 end
+function methods:RegisterUnitEvent(event, ...)
+    self:RegisterEvent(event)
+    self.eventUnits = self.eventUnits or {}
+    local units = {}
+    for _, unit in ipairs({...}) do units[unit] = true end
+    self.eventUnits[event] = units
+end
 function methods:GetCursorPosition() return self.cursor or 0 end
 function methods:SetCursorPosition(position) self.cursor, self.selection = position, nil end
 function methods:HighlightText(first, last) self.selection = {first or 0, last or #self:GetText()} end
@@ -225,7 +232,10 @@ end
 function H.fireEvent(event, ...)
     for index = 1, #H.frames do
         local frame = H.frames[index]
-        if frame.events and frame.events[event] and frame.scripts.OnEvent then frame.scripts.OnEvent(frame, event, ...) end
+        local units = frame.eventUnits and frame.eventUnits[event]
+        if frame.events and frame.events[event] and frame.scripts.OnEvent and (not units or units[(...)]) then
+            frame.scripts.OnEvent(frame, event, ...)
+        end
     end
 end
 CreateFrame = function(kind, name, parent, template)

@@ -229,6 +229,9 @@ function rating:GetGearSnapshotKey(owned)
     if owned.rangedContainerSignature and owned.rangedContainerSignature ~= "" then
         parts[#parts + 1] = owned.rangedContainerSignature
     end
+    if owned.temporaryWeaponSignature and owned.temporaryWeaponSignature ~= "" then
+        parts[#parts + 1] = owned.temporaryWeaponSignature
+    end
     for _, entry in ipairs(owned.gearCopies or {}) do
         if checkpoint then checkpoint() end
         if not entry.item_link or self:IsPotentialGear(entry.item_id, entry.item_link) then
@@ -710,6 +713,58 @@ function rating:GetPublishedFacts(key)
     local data = model()
     local catalog = data and self:GetCatalog(data)
     return catalog and (catalog.observed[key] or catalog.items[key])
+end
+
+-- The inventory link carries the permanent enchant. The pinned API returns
+-- temporary enchants separately, even when a second imbue is also present.
+function rating:ReadTemporaryWeaponEnchants(equipment)
+    local reader = C_Item and C_Item.GetWeaponEnchantInfo
+    local slots, kinds = Enum and Enum.WeaponSlot, Enum and Enum.ItemEnchantType
+    if not (reader and slots and kinds and finite(kinds.Temporary)) then return {}, "" end
+    local result, signature, nextChange = {}, {}, nil
+    for _, key in ipairs({"MainHand", "OffHand"}) do
+        local worn = equipment[key]
+        local slot = slots[key]
+        if worn and finite(slot) then
+            local rows = call(reader, slot)
+            local observed
+            if readable(rows) and type(rows) == "table" then
+                for _, row in pairs(rows) do
+                    if not readable(row) or type(row) ~= "table" or not readable(row.enchantType) then
+                        observed = {unreadable = true}
+                        break
+                    elseif row.enchantType == kinds.Temporary then
+                        if observed or not readable(row.hasEnchant) or type(row.hasEnchant) ~= "boolean" then
+                            observed = {unreadable = true}
+                            break
+                        elseif row.hasEnchant then
+                            if not (finite(row.timeLeft) and finite(row.enchantID)) then
+                                observed = {unreadable = true}
+                                break
+                            elseif row.timeLeft > 0 then
+                                local seconds = row.timeLeft / 1000
+                                -- This is the longest fight the advice settings offer. Short
+                                -- remaining windows are estimated at five-second midpoints.
+                                local upper = math.ceil(seconds / 5) * 5
+                                local full = seconds >= 120
+                                local window = full and 120 or upper - 2.5
+                                local untilChange = full and seconds - 120 or seconds - (upper - 5)
+                                nextChange = math.min(nextChange or math.huge, untilChange + 0.02)
+                                local rule = addon.ForeverScoring:TemporaryWeaponEnchantRule(row.enchantID)
+                                observed = {id = row.enchantID, seconds = window, unreadable = not rule}
+                            end
+                        end
+                    end
+                end
+            else observed = {unreadable = true} end
+            if observed then
+                observed.key = table.concat({key, observed.id or "?", observed.seconds or "?", tostring(observed.unreadable)}, "/")
+                result[key] = observed
+                signature[#signature + 1] = observed.key
+            end
+        end
+    end
+    return result, table.concat(signature, "|"), nextChange
 end
 
 -- The inventory ID belongs to the equipped bag. The bag index also addresses
@@ -1569,7 +1624,8 @@ local function linkEffect(instance)
     local id = tonumber(instance.item_link:match("item:%d+:(%d+)"))
     local model = BigBiSListData.character_scoring
     local rules = model and model.enchant_rules
-    return rules and id and (rules[id] or rules[tostring(id)])
+    local rule = rules and id and (rules[id] or rules[tostring(id)])
+    return rule and not rule.temporary_weapon and rule or nil
 end
 
 local function conditionalSet(instance)
@@ -1589,6 +1645,14 @@ local function traceComparison(context, result, before, after, item, reference)
     for _, old in ipairs(result.replacements) do
         involved = involved or hasUnscoredEffect(old.facts)
         result.estimatedEffects = result.estimatedEffects or estimated(old.facts)
+    end
+    for _, key in ipairs({"MainHand", "OffHand"}) do
+        local previous, nextItem = before[key], after[key]
+        if previous and previous.entry and previous.entry.temporaryEnchant
+            or nextItem and nextItem.entry and nextItem.entry.temporaryEnchant then
+            involved, result.estimatedEffects = true, true
+            break
+        end
     end
     if not involved then
         for _, key in ipairs({"MainHand", "OffHand"}) do
@@ -1818,12 +1882,13 @@ end
 
 local function loadoutItem(scorer, instance, step)
     local facts, link = instance.facts, instance.item_link
+    local temporary = instance.entry and instance.entry.temporaryEnchant
     local known = instance.referenceItem
     if known and known.facts == facts and known.link == link and known.revision == scorer.revision then return known.item end
     if step then step(.08) end
     local stats, unknown, enchants = swapStats(facts, link)
     if not stats then return end
-    local item = scorer:ReferenceItem(facts, stats, enchants)
+    local item = scorer:ReferenceItem(facts, stats, enchants, temporary)
     if not unknown then
         instance.referenceItem = {facts = facts, link = link, revision = scorer.revision, item = item}
     end
@@ -1865,6 +1930,9 @@ function rating:ReferenceLoadout(context, gear, roleOnly, includeBreakdown)
                 local variants = memo.pieces[instance.facts]
                 if not variants then variants = {}; memo.pieces[instance.facts] = variants end
                 local link = instance.item_link or ""
+                if instance.entry and instance.entry.temporaryEnchant then
+                    link = link .. "\031" .. instance.entry.temporaryEnchant.key
+                end
                 identity = variants[link]
                 if not identity then memo.serial = memo.serial + 1; identity = memo.serial; variants[link] = identity end
             end
@@ -2047,7 +2115,7 @@ end
 local function qualifyProcSwap(result)
     local trace = result.comparisonTrace
     if not trace or not trace.hasEffects or not result.delta then return end
-    local unknown, strikeWindow
+    local unknown, strikeWindow, temporaryWeapon, unreadableTemporary
     local function measured(instance)
         local result = conditionalSet(instance)
         for _, rule in ipairs(instance and instance.facts and instance.facts.effect_rules or {}) do
@@ -2058,6 +2126,9 @@ local function qualifyProcSwap(result)
             strikeWindow = strikeWindow or rule.kind == "attack_window"
         end
         local enchant = linkEffect(instance)
+        local temporary = instance and instance.entry and instance.entry.temporaryEnchant
+        temporaryWeapon = temporaryWeapon or temporary
+        unreadableTemporary = unreadableTemporary or temporary and temporary.unreadable
         return result or enchant and enchant.ppm_range
     end
     local changed, weaponChange
@@ -2075,7 +2146,11 @@ local function qualifyProcSwap(result)
             if conditionalSet(instance) then changed = true; break end
         end
     end
-    if not changed and not (weaponChange and strikeWindow) then return end
+    if not changed and not temporaryWeapon and not (weaponChange and strikeWindow) then return end
+    if unreadableTemporary then
+        result.conditional = true
+        result.purposeUncertainty = result.purposeUncertainty or "Temporary weapon enchant contribution unavailable."
+    end
     local context, active = trace.context, trace.active or trace.context.activeBuild
     local before, after = comparisonLoadouts(trace)
     local scenario = active and active.scenario or context.referenceScenario
@@ -2441,6 +2516,11 @@ local function effectRateText(rule, estimate)
     local name = rule.spell_name or (rule.trigger == "use" and "On use" or "Item effect")
     local text = string.format("%s · %.2f %s/min", name, estimate.per_minute, rule.trigger == "use" and "uses" or "procs")
     if estimate.uptime then text = text .. string.format(" · %.1f%% uptime", 100 * estimate.uptime) end
+    if rule.temporary_weapon then
+        text = text .. string.format(" · %g%% declared chance per eligible hit", 100 * rule.chance)
+        local cooldown = rule.temporary_weapon.provisional_cooldown
+        if cooldown > 0 then text = text .. string.format(" · %g sec provisional cooldown", cooldown) end
+    end
     if estimate.benchmark and rule.family then
         text = text .. " · " .. rule.family .. " estimate"
         if rule.nominal_ppm then text = text .. string.format(" (%g base PPM)", rule.nominal_ppm)
@@ -2531,7 +2611,7 @@ function rating:EffectComparisonLines(result, readyOnly)
                     lines[#lines + 1] = string.format(rule.delayed_bonus_only and "Second hit deals %g damage, or %g against %s"
                         or "%g damage per proc, or %g against %s", base, base * rule.bonus_multiplier, rule.bonus_targets)
                 end
-                if result.delta and #item.effect_rules == 1 and rule.family
+                if result.delta and #item.effect_rules == 1 and (rule.family or rule.temporary_weapon)
                     and (rule.kind == "damage" or rule.kind == "extra_attack") and points > 0 then
                     local procPoints = points
                     if item.effect_set or item.set_id then
@@ -2552,7 +2632,7 @@ function rating:EffectComparisonLines(result, readyOnly)
                         rule.duration, rule.ppm_range[1], rule.ppm_range[2])
                     lines[#lines + 1] = "Windfury follow-ups can inherit the proc. Other same-swing follow-ups vary."
                 end
-            elseif rule.rate_model == "unknown_per_minute" or rule.kind == "absorb"
+            elseif rule.rate_model == "unknown_per_minute" or rule.kind == "absorb" or rule.temporary_weapon
                 or rule.kind == "situational" or rule.kind == "passive_stats" then
                 lines[#lines + 1] = rule.label
             end
@@ -2577,9 +2657,14 @@ function rating:EffectComparisonLines(result, readyOnly)
     end
     for _, def in ipairs(definitions) do
         local old, new = trace.before[def.key], trace.after[def.key]
-        if old ~= new and (not old or not new or old.facts ~= new.facts or old.item_link ~= new.item_link) then
+        local oldEnchant = old and old.entry and old.entry.temporaryEnchant
+        local newEnchant = new and new.entry and new.entry.temporaryEnchant
+        if old ~= new and (not old or not new or old.facts ~= new.facts or old.item_link ~= new.item_link
+            or oldEnchant ~= newEnchant) then
             describe(after, def.inventorySlotId, new, true)
             describe(before, def.inventorySlotId, old, false)
+        elseif newEnchant and not newEnchant.unreadable then
+            describe(after, def.inventorySlotId, new, true)
         end
     end
     trace.effectLines = lines

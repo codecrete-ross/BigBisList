@@ -330,7 +330,25 @@ def indexed_records(index: dict, reviews: dict, mechanics: dict, stats: dict, ca
                 if "field" in clause:
                     clause["status"] = VERIFIED
         enchant_clauses = spell_clauses(index, roots, verified)
-        if checked:
+        if checked and (oil := checked["rule"].get("temporary_weapon")):
+            spell = checked["rule"]["spell_id"]
+            for clause in enchant_clauses:
+                if clause.get("effect_row") in checked.get("situational_effect_rows", ()):
+                    clause.update(status=SITUATIONAL, treatment="Movement control depends on target susceptibility and need")
+            enchant_clauses.extend([
+                {"spell": spell, "family": "declared proc chance", "status": VERIFIED,
+                 "amount": checked["rule"]["chance"], "evidence": "client"},
+                {"spell": spell, "family": "live proc rate", "status": MISSING,
+                 "treatment": "No build-qualified count of eligible weapon hits"},
+                {"spell": spell, "family": "eligible enchanted-hand hits", "status": OBSERVED,
+                 "evidence": "temporary-enchant-simulator"},
+                {"spell": spell, "family": "capped normal-hit range", "status": OBSERVED,
+                 "evidence": "oil-capped-damage"},
+                {"spell": spell, "family": "internal cooldown",
+                 "status": OBSERVED if oil["provisional_cooldown"] else MISSING,
+                 "treatment": "Unrecorded-build observation" if oil["provisional_cooldown"] else "No cooldown declared"},
+            ])
+        elif checked:
             rule = checked["rule"]
             rate = checked["rate_evidence"]
             qualification = VERIFIED if rate["kind"] == "client_declaration" else OBSERVED

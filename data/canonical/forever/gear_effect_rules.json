@@ -1,6 +1,102 @@
 {
   "build": "1.60.1.71139",
   "enchants": {
+    "25": {
+      "client_digest": "c5db87a272c5379f20b0256bd993ca53d64f72ad564cd1969f36acc8558d8314",
+      "evidence": [
+        "client",
+        "oil-capped-damage",
+        "temporary-enchant-simulator",
+        "shadow-oil-old-cooldown"
+      ],
+      "notes": [
+        "The combat spell comes from this exact temporary enchant. The applied Forever client rows declare its chance. Combat hits support the capped pre-spell-power range and the BaseLevel scaling origin across a mixed set of report dates through 71139.",
+        "The 10-second internal cooldown is a provisional, unrecorded-build combat observation. Test the declaration without that cooldown separately. The pinned simulator shares its listener across hands carrying this oil."
+      ],
+      "rate_evidence": {
+        "kind": "client_declaration",
+        "product": "wowf",
+        "source": "client"
+      },
+      "rule": {
+        "kind": "damage",
+        "amount": 67.5,
+        "chance": 0.15,
+        "school": "shadow",
+        "spell_id": 350026,
+        "spell_name": "Shadow Oil",
+        "label": "Shadow Oil: Deals additional Shadow damage on eligible hits.",
+        "trigger": "weapon_hit",
+        "temporary_weapon": {
+          "application_spell_id": 3594,
+          "duration_seconds": 1800,
+          "damage_row": 879401,
+          "base_damage": 52,
+          "variance": 0.1538461595773697,
+          "points_per_level": 0.8999999761581421,
+          "max_level": 17,
+          "spell_power_coefficient": 0.5600000023841858,
+          "provisional_cooldown": 10
+        }
+      },
+      "status": "bounded",
+      "verified_effect_rows": [
+        680530,
+        879401
+      ],
+      "verified_applications": [
+        680530
+      ]
+    },
+    "26": {
+      "client_digest": "2057d255a61906af22381fbee2e8a2cc8543645572954eb9071c897434445712",
+      "evidence": [
+        "client",
+        "oil-capped-damage",
+        "temporary-enchant-simulator"
+      ],
+      "notes": [
+        "The combat spell comes from this exact temporary enchant. The applied Forever client rows declare its chance. Combat hits support the capped pre-spell-power range and the BaseLevel scaling origin across a mixed set of report dates through 71139.",
+        "No internal cooldown is declared. The six-second movement slow remains situational and has no damage credit."
+      ],
+      "rate_evidence": {
+        "kind": "client_declaration",
+        "product": "wowf",
+        "source": "client"
+      },
+      "rule": {
+        "kind": "damage",
+        "amount": 41.5,
+        "chance": 0.1,
+        "school": "frost",
+        "spell_id": 350025,
+        "spell_name": "Frost Oil",
+        "label": "Frost Oil: Deals additional Frost damage on eligible hits.",
+        "trigger": "weapon_hit",
+        "temporary_weapon": {
+          "application_spell_id": 3595,
+          "duration_seconds": 1800,
+          "damage_row": 879400,
+          "base_damage": 33,
+          "variance": 0.12121211737394333,
+          "points_per_level": 0.699999988079071,
+          "max_level": 12,
+          "spell_power_coefficient": 0.26899999380111694,
+          "provisional_cooldown": 0
+        }
+      },
+      "status": "bounded",
+      "verified_effect_rows": [
+        680531,
+        879400
+      ],
+      "verified_applications": [
+        680531
+      ],
+      "situational_effect_rows": [
+        879399
+      ]
+    },
     "803": {
       "client_digest": "9568b97421c3a00aa4184c889ca9afd7769439439d05133e181f76560f5188e6",
       "evidence": ["client", "fiery-rate", "fiery-chain", "weapon-enchant-test"],
@@ -2178,6 +2274,7 @@
   },
   "product": "wowf",
   "simulator_revisions": [
+    "2c0626a7e0855cb4cbc60abd13b3bad722959586",
     "c8d9a05d12182fd242e508ae3cf77c05e05cfb4b",
     "d7a4d6760dc44264abc7cc1b43b9f0466c25f14d"
   ],
@@ -2640,6 +2737,9 @@
     }
   },
   "sources": {
+    "oil-capped-damage": "https://github.com/wowsims/forever/blob/2c0626a7e0855cb4cbc60abd13b3bad722959586/docs/evidence/EV-0257-frost-oil-and-shadow-oil-hits-gain-their-per-level-points-from-base-level.md",
+    "shadow-oil-old-cooldown": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0016-shadow-oil-internal-cooldown.md",
+    "temporary-enchant-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/shared/consumable_imbues.go#L51-L89",
     "quiver-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/hunter/hunter.go",
     "dungeon-set-rate-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0144-reissued-dungeon-set-rows-and-dungeon-set-proc-rates.md",
     "dungeon-set-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_sets.go",
