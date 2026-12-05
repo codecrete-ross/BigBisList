@@ -5035,8 +5035,11 @@ function rating:GetHeldComparison(context, instance, badgeOnly)
     end
     local result = not badgeOnly and context.heldComparisons[instance]
     if not result then
+        -- The badge uses the held and worn swaps. A current-level slot rank
+        -- is only needed by the full tooltip, and the forecast still ranks
+        -- items above the character's level.
         result = self:CompareTooltipItem(context, instance, false, nil, false,
-            { live = true, lookahead = true, ownedCopy = instance, badgeOnly = badgeOnly })
+            { live = true, lookahead = true, ownedCopy = instance, badgeOnly = badgeOnly, skipPlacement = badgeOnly })
         if not badgeOnly then context.heldComparisons[instance] = result end
     end
     return result

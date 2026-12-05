@@ -905,6 +905,8 @@ local compatibleCacheGenerations = {
         "ef224fcd746a7702d3ab9a9f4bde9714ec74f6cac5bbebea22acdbdab8230b38",
     ["55c4c3dce7b9149d48f85d1402d7e0f091115bb973f0ad212d403d5c1a1bfb7a"] =
         "ef224fcd746a7702d3ab9a9f4bde9714ec74f6cac5bbebea22acdbdab8230b38",
+    ["b9443e8c1301ad6c221370f8cf1f4251f2cf40de46c0059acabbb2607b29c400"] =
+        "8f0718b9088bf3db2e76fe539de23e15e99f25654d24ed966172017f5ebdad8a",
 }
 
 -- Plan 24 saved the same graph format. Only this transition may carry those
@@ -938,10 +940,11 @@ local function generation()
         return rating:SavedInputKey(signature, compiler, scoring.version, scoring.build, revision, published,
             addon.IsReadableValue(build) and build or false, addon.IsReadableValue(guid) and guid or false)
     end
-    local key = identity(source.guide_signature, compatibleCacheGenerations[compilerGeneration] or compilerGeneration)
+    local cacheCompiler = compatibleCacheGenerations[compilerGeneration] or compilerGeneration
+    local key = identity(source.guide_signature, cacheCompiler)
     local priorEffects
     if bundle and bundle.signature == source.guide_signature and source.guide_signature == effectUpgrade.toSource
-        and compilerGeneration == effectUpgrade.toCompiler then
+        and cacheCompiler == effectUpgrade.toCompiler then
         priorEffects = identity(effectUpgrade.fromSource, effectUpgrade.fromCompiler)
     end
     rating.savedGeneration = {signature = source.guide_signature, compiler = compilerGeneration,

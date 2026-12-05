@@ -122,7 +122,17 @@ return function(H, addon, fixture, mode)
         local original = owner[method]
         owner[method] = function(...) hit(); return original(...) end
     end
-    count(rating, "GetStorageComparison", function() comparisons = comparisons + 1 end)
+    local currentBadgeComparisons = 0
+    local compareStorage = rating.GetStorageComparison
+    function rating:GetStorageComparison(context, item, source, guid, badgeOnly)
+        comparisons = comparisons + 1
+        local result = compareStorage(self, context, item, source, guid, badgeOnly)
+        if mode == "mixed" and badgeOnly and result and result.delta and result.placement and not result.forecast then
+            assert(result.placement.rank == nil, "A current badge calculated a reference rank for its tooltip")
+            currentBadgeComparisons = currentBadgeComparisons + 1
+        end
+        return result
+    end
     count(rating, "GetGuideTargetVerdict", function() scans = scans + 1 end)
     count(rating, "GetGuideTargetPage", function() scans = scans + 1 end)
     count(rating, "GetGearScore", function() scans = scans + 1 end)
@@ -287,6 +297,7 @@ return function(H, addon, fixture, mode)
         end
         assert(visible and #(H.errors or {}) == 0, table.concat(H.errors or {}, "\n"))
         assert(not (ui.frame and ui.frame:IsVisible()), "addon window opened during bag replay")
+        if mode == "mixed" then assert(currentBadgeComparisons > 0, "No missing current badge was compared") end
         -- Check the held copy, spec glyph and evidence tier for this exact inventory.
         for kind, buttons in pairs({native = native, managed = managed}) do
             local first, last, missing = nil, nil, 0
