@@ -169,6 +169,9 @@ assert(active.conditional and active.procReversal and not rating:ReliableGain(ac
 assert(not activeOwned.equippedSlots.MainHand.temporaryEnchant, "the oil must stay on the corresponding hand")
 local activeLines = table.concat(assert(rating:EffectComparisonLines(active)), "\n")
 assert(activeLines:find("Shadow Oil", 1, true) and activeLines:find("declared chance", 1, true), activeLines)
+local breakEven = tonumber(activeLines:match("Mirah's Song pulls ahead above ([%d.]+) procs/min"))
+assert(breakEven and breakEven > 0,
+    "the one-sided oil is missing its break-even rate: " .. activeLines)
 contents[2] = equipped[17]
 H.fireEvent("BAG_UPDATE_DELAYED")
 settle()
@@ -293,7 +296,19 @@ settle()
 local otherHand, otherHandOwned = compare()
 assert(otherHandOwned.equippedSlots.MainHand.temporaryEnchant.id == 26 and not otherHandOwned.equippedSlots.OffHand.temporaryEnchant)
 close(otherHand.delta, bare.delta, "an unchanged main-hand oil cannot change this off-hand swap")
-oils[0] = nil
+local otherHandLines = table.concat(assert(rating:EffectComparisonLines(otherHand)), "\n")
+assert(otherHandLines:find("Frost Oil", 1, true), otherHandLines)
+assert(not otherHandLines:find("Bonescraper pulls ahead above", 1, true),
+    "retaining the same main-hand oil produced a false break-even rate: " .. otherHandLines)
+oils[0], oils[1] = {id = 25, expires = H.now + 300}, {id = 25, expires = H.now + 300}
+H.fireEvent("UNIT_AURA", "player")
+settle()
+local shared = compare()
+local sharedLines = table.concat(assert(rating:EffectComparisonLines(shared)), "\n")
+assert(sharedLines:find("Shadow Oil", 1, true) and shared.procReversal, sharedLines)
+assert(not sharedLines:find("Mirah's Song pulls ahead above", 1, true),
+    "a shared oil cooldown produced a one-handed break-even rate: " .. sharedLines)
+oils[0], oils[1] = nil, nil
 H.fireEvent("UNIT_INVENTORY_CHANGED", "player")
 settle()
 oils[1] = {id = 25, expires = H.now + 300}
@@ -303,5 +318,5 @@ assert(later.OffHand.unreadable and not scoring:TemporaryWeaponEnchantRule(25))
 build, oils[1] = 71139, false
 local unreadable = rating:ReadTemporaryWeaponEnchants(expiredOwned.equippedSlots)
 assert(unreadable.OffHand.unreadable, "a failed API probe needs explicit uncertainty")
-print(("Forever weapon oils · exact hands and expiry · bare %+.4f · Shadow %+.4f · ending %+.4f · expired %+.4f · Frost %+.4f")
-    :format(bare.delta, active.delta, ending.delta, expired.delta, frosted.delta))
+print(("Forever weapon oils · exact hands and expiry · bare %+.4f · Shadow %+.4f · ending %+.4f · expired %+.4f · Frost %+.4f · one-sided Shadow break-even %.2f procs/min")
+    :format(bare.delta, active.delta, ending.delta, expired.delta, frosted.delta, breakEven))

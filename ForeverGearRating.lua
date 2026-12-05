@@ -2556,6 +2556,13 @@ function rating:EffectComparisonLines(result, readyOnly)
     local scenario = active and active.scenario or context.referenceScenario
     local before, after = comparisonLoadouts(trace)
     local definitions = addon:GetEquipmentSlotDefinitions(context.class == "Hunter")
+    local temporaryUses = {}
+    for _, gear in ipairs({before, after}) do
+        for position = 16, 17 do
+            local temporary = gear[position] and gear[position].temporaryEnchant
+            if temporary then temporaryUses[temporary.id] = (temporaryUses[temporary.id] or 0) + 1 end
+        end
+    end
     local function describe(gear, position, instance, incoming)
         if not instance or not gear[position] then return end
         local item, facts = gear[position], instance.facts
@@ -2611,7 +2618,12 @@ function rating:EffectComparisonLines(result, readyOnly)
                     lines[#lines + 1] = string.format(rule.delayed_bonus_only and "Second hit deals %g damage, or %g against %s"
                         or "%g damage per proc, or %g against %s", base, base * rule.bonus_multiplier, rule.bonus_targets)
                 end
-                if result.delta and #item.effect_rules == 1 and (rule.family or rule.temporary_weapon)
+                -- A one-sided threshold cannot describe an oil present in
+                -- both loadouts or multiple hands sharing its cooldown.
+                local temporary = item.temporaryEnchant
+                local oneSided = (not rule.temporary_weapon and rule.family)
+                    or (rule.temporary_weapon and temporary and temporaryUses[temporary.id] == 1)
+                if result.delta and #item.effect_rules == 1 and oneSided
                     and (rule.kind == "damage" or rule.kind == "extra_attack") and points > 0 then
                     local procPoints = points
                     if item.effect_set or item.set_id then

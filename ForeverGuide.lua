@@ -926,7 +926,7 @@ local effectUpgrade = {
             "bf941dadbdb5767f837b201591a2473478453ec8313d62cb443b7d64f26f445b", temporaryWeaponsOnly = true},
     },
     toSource = "6dc683e1074745bc55342fb0fda224950573e65707ebea990060925342168c13",
-    toCompiler = "c6557feacdad0ebb4614a177d64136b90fc527a68cf54c37b1db44797d0901ae",
+    toCompiler = "868f04ad60d777e15055e96633c8712428715700f57a7dfb6f273c9b227c90d5",
 }
 
 local function priorGeneration(key, compatible, saved)
