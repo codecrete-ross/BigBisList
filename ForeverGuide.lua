@@ -924,9 +924,11 @@ local effectUpgrade = {
             "8f0718b9088bf3db2e76fe539de23e15e99f25654d24ed966172017f5ebdad8a"},
         {"6dc683e1074745bc55342fb0fda224950573e65707ebea990060925342168c13",
             "bf941dadbdb5767f837b201591a2473478453ec8313d62cb443b7d64f26f445b", temporaryWeaponsOnly = true},
+        {"6dc683e1074745bc55342fb0fda224950573e65707ebea990060925342168c13",
+            "868f04ad60d777e15055e96633c8712428715700f57a7dfb6f273c9b227c90d5", temporaryWeaponsOnly = true},
     },
     toSource = "6dc683e1074745bc55342fb0fda224950573e65707ebea990060925342168c13",
-    toCompiler = "868f04ad60d777e15055e96633c8712428715700f57a7dfb6f273c9b227c90d5",
+    toCompiler = "868851ce0c21c0fcb22f232486ae70ff9d6c7ffd3ca3edaaa6782197c1a5cd86",
 }
 
 local function priorGeneration(key, compatible, saved)
@@ -953,7 +955,7 @@ local function generation(saved)
     if memo and memo.signature == source.guide_signature and memo.compiler == compilerGeneration
         and memo.version == scoring.version and memo.scoringBuild == scoring.build
         and memo.published == published and memo.revision == revision and memo.build == build and memo.guid == guid then
-        return memo.key, priorGeneration(memo.key, memo.compatible, saved), memo.temporaryBaseline
+        return memo.key, priorGeneration(memo.key, memo.compatible, saved), memo.temporaryBaselines
     end
     local function identity(signature, compiler)
         return rating:SavedInputKey(signature, compiler, scoring.version, scoring.build, revision, published,
@@ -961,21 +963,21 @@ local function generation(saved)
     end
     local cacheCompiler = compatibleCacheGenerations[compilerGeneration] or compilerGeneration
     local key = identity(source.guide_signature, cacheCompiler)
-    local compatible, temporaryBaseline
+    local compatible, temporaryBaselines
     if bundle and bundle.signature == source.guide_signature and source.guide_signature == effectUpgrade.toSource
         and cacheCompiler == effectUpgrade.toCompiler then
-        compatible = {}
+        compatible, temporaryBaselines = {}, {}
         for _, prior in ipairs(effectUpgrade.from) do
             local previous = identity(prior[1], prior[2])
             compatible[#compatible + 1] = previous
-            if prior.temporaryWeaponsOnly then temporaryBaseline = previous end
+            if prior.temporaryWeaponsOnly then temporaryBaselines[previous] = true end
         end
     end
     rating.savedGeneration = {signature = source.guide_signature, compiler = compilerGeneration,
         version = scoring.version, scoringBuild = scoring.build, published = published,
         revision = revision, build = build, guid = guid, key = key, compatible = compatible,
-        temporaryBaseline = temporaryBaseline}
-    return key, priorGeneration(key, compatible, saved), temporaryBaseline
+        temporaryBaselines = temporaryBaselines}
+    return key, priorGeneration(key, compatible, saved), temporaryBaselines
 end
 
 -- An exact singleton can be bound before WoW supplies its copy GUID.
@@ -1047,13 +1049,14 @@ local function savedCache()
     if not (source and source.guide_signature) then return end
     local db = addon:GetCharacterDB()
     local saved = db.guideComparisons
-    local current, priorEffects, temporaryBaseline = generation(saved)
+    local current, priorEffects, temporaryBaselines = generation(saved)
     if not current then return nil, "identityPending" end
+    local temporaryWeaponsOnly = priorEffects and temporaryBaselines and temporaryBaselines[priorEffects]
     local cache = rating.savedResults
     if cache and cache.root == saved and saved.generation == current then return cache end
     local migrated
     if type(saved) == "table" and saved.version == CACHE_VERSION and priorEffects and saved.generation == priorEffects then
-        if priorEffects == temporaryBaseline then
+        if temporaryWeaponsOnly then
             -- A predecessor can itself hold unvisited older records. Only its
             -- own records or ones it revalidated have the same static effects.
             saved.previousTemporaryWeaponEpoch = saved.effectUpgrade and (tonumber(saved.effectEpoch) or 1) or false
@@ -1074,7 +1077,7 @@ local function savedCache()
         bytes = {views = 0, comparisons = saved.bytes, badges = 0}}
     if priorEffects and saved.effectUpgrade == priorEffects then
         cache.effectEpoch = saved.effectEpoch or 1
-        if priorEffects == temporaryBaseline then cache.previousTemporaryWeaponEpoch = saved.previousTemporaryWeaponEpoch end
+        if temporaryWeaponsOnly then cache.previousTemporaryWeaponEpoch = saved.previousTemporaryWeaponEpoch end
         cache.effectStats = {migrated = migrated, initial = {views = 0, comparisons = 0, badges = 0},
             retained = {views = 0, comparisons = 0, badges = 0}, retainedReasons = {views = {}, comparisons = {}, badges = {}},
             invalidated = {views = {}, comparisons = {}, badges = {}}, rebuilt = {views = 0, comparisons = 0, badges = 0},

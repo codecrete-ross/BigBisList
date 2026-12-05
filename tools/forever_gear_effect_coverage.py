@@ -329,8 +329,23 @@ def indexed_records(index: dict, reviews: dict, mechanics: dict, stats: dict, ca
             for clause in clauses:
                 if "field" in clause:
                     clause["status"] = VERIFIED
-        enchant_clauses = spell_clauses(index, roots, verified)
-        if checked and (oil := checked["rule"].get("temporary_weapon")):
+        enchant_clauses = spell_clauses(index, roots, verified, checked.get("verified_records"))
+        if checked and checked["rule"]["kind"] == "temporary_stats":
+            rule = checked["rule"]
+            enchant_clauses.extend({
+                "family": "consumable application binding", "status": VERIFIED, "spell": binding["application_spell_id"],
+                "item": binding["item_id"], "binding": binding["item_binding"],
+                "item_effect": binding["item_effect_id"], "evidence": "client",
+            } for binding in index.get("temporary_enchant_items", {}).get(identifier, []))
+            enchant_clauses.append({
+                "family": "fixed active weapon modifier", "status": VERIFIED, "spell": rule["spell_id"],
+                "stats": rule["stats"], "evidence": checked["evidence"],
+                "treatment": "Each legally enchanted equipped copy contributes once for its remaining window",
+            })
+            if rule["stats"].get("mp5"):
+                enchant_clauses.append({"family": "useful Mana regeneration", "status": SITUATIONAL,
+                                        "spell": rule["spell_id"], "treatment": "Depends on available and useful Mana"})
+        elif checked and (oil := checked["rule"].get("temporary_weapon")):
             spell = checked["rule"]["spell_id"]
             for clause in enchant_clauses:
                 if clause.get("effect_row") in checked.get("situational_effect_rows", ()):

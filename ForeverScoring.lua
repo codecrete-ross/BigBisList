@@ -903,6 +903,12 @@ local function oilObservation(rule, scenario, bench, loadout, position, level)
     for _, item in pairs(loadout) do
         local stats = item.stats
         power = power + (stats.spell_power or 0) + (stats.spell_damage or 0) + (stats[rule.school .. "_damage"] or 0)
+        local bonus = item.temporarySpellBonus
+        if bonus and window > 0 then
+            -- A spell-power enchant and a damage oil are both active from
+            -- the start. Use their overlap for the oil's damage per proc.
+            power = power + bonus.amount * (math.min(window, bonus.window) / window - bonus.uptime)
+        end
     end
     return {benchmark = true, applicable = procs > 0, per_minute = procs, damage_factor = bench.magic,
         damage_per_proc = (low + high) / 2 + oil.spell_power_coefficient * power}
@@ -1004,7 +1010,10 @@ end
 local function benchmarkObservation(rule, scenario, position, useScale, level, loadout)
     local preset = scenario.effect_benchmark
     if not preset then return nil end
-    if rule.temporary_weapon then return oilObservation(rule, scenario, preset, loadout, position, level or 60) end
+    if rule.temporary_weapon then
+        if rule.kind == "damage" then return oilObservation(rule, scenario, preset, loadout, position, level or 60) end
+        return
+    end
     if rule.proc_classes and not rule.proc_classes[preset.class] then return end
     if rule.proc_positions and not byId(rule.proc_positions, position) then return end
     if rule.kind == "situational" or rule.kind == "passive_stats" then
@@ -1139,6 +1148,61 @@ local function markEffect(applied, position, rule, observation)
     for _, alias in ipairs(rule.aliases or {}) do row[alias] = row[rule.label] end
 end
 
+local function temporaryStatWeapon(item, rule, scenario, level, uptime)
+    local stats = copy(item.stats)
+    local damage = rule.stats.weapon_damage
+    if damage then
+        if scenario.form_attack_period and (level or 60) >= (scenario.form_min_level or 10) then return false end
+        local speed = stats.weapon_speed
+        if not speed or speed <= 0 or not stats.dps then return end
+        local localDamage = damage * uptime
+        stats.dps = stats.dps + localDamage / speed
+        if stats.weapon_min_damage and stats.weapon_max_damage then
+            stats.weapon_min_damage = stats.weapon_min_damage + localDamage
+            stats.weapon_max_damage = stats.weapon_max_damage + localDamage
+        end
+    else
+        local normalized = item.normalizedStats or Scoring.NormalizeStats(item.stats)
+        for stat, amount in pairs(rule.stats) do
+            local scale = stat == "mp5" and (scenario.useful_mana or 1) or 1
+            stats[stat] = (normalized[stat] or 0) + amount * uptime * scale
+        end
+    end
+    local weapon = copy(item)
+    weapon.stats, weapon.normalizedStats = stats, Scoring.NormalizeStats(stats)
+    return weapon
+end
+
+local function projectTemporaryWeaponStats(loadout, scenario, level, applied)
+    local projected
+    local duration = scenario.fight_seconds or 60
+    for position = 16, 17 do
+        local item = loadout[position]
+        local temporary = item and item.temporaryEnchant
+        if temporary then
+            for _, rule in ipairs(item.effect_rules or {}) do
+                if rule.kind == "temporary_stats" then
+                    local window = math.min(duration, temporary.seconds)
+                    local uptime = window / duration
+                    local weapon = temporaryStatWeapon(item, rule, scenario, level, uptime)
+                    if weapon then
+                        local spellPower = (rule.stats.spell_power or 0) + (rule.stats.spell_damage or 0)
+                        if spellPower > 0 and uptime < 1 then
+                            weapon.temporarySpellBonus = {amount = spellPower, window = window, uptime = uptime}
+                        end
+                        projected = projected or copy(loadout)
+                        projected[position] = weapon
+                        markEffect(applied, position, rule, {applicable = true, uptime = uptime})
+                    elseif weapon == false then
+                        markEffect(applied, position, rule, {applicable = false})
+                    end
+                end
+            end
+        end
+    end
+    return projected or loadout
+end
+
 local function rangedContainerStats(loadout, scenario, applied)
     local benchmark = scenario.effect_benchmark
     if not benchmark or benchmark.class ~= "Hunter" then return end
@@ -1230,12 +1294,13 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
     local step = rating and rating.work and rating.work.stepReserveMs and checkpoint
     if checkpoint then checkpoint() end
     local applied = setCoverage(loadout, scenario, weights, level)
+    loadout = projectTemporaryWeaponStats(loadout, scenario, level, applied)
     local containerStats = rangedContainerStats(loadout, scenario, applied)
     local breakdown = includeBreakdown and {} or nil
     local hasRules, budget = false
     for _, item in pairs(loadout) do
         for _, rule in ipairs(item.effect_rules or {}) do
-            hasRules = hasRules or rule.kind ~= "ranged_container_haste"
+            hasRules = hasRules or (rule.kind ~= "ranged_container_haste" and rule.kind ~= "temporary_stats")
             if rule.use_lockout and rule.rates and scenario.effect_benchmark then
                 local category = rule.use_category or 1141
                 budget = budget or {}
@@ -1400,8 +1465,10 @@ function Scoring:ProcReversal(before, after, weights, operations, ranks, scenari
     end
     local function consider(item)
         for _, rule in ipairs(item and item.effect_rules or {}) do
+            local procOil = rule.kind == "damage" and rule.temporary_weapon
+            local onlyUsefulMana = rule.kind == "temporary_stats" and rule.stats.mp5
             if (rule.ppm_range or rule.chance_range or rule.chance_target_family or rule.damage_target_family
-                or rule.temporary_weapon
+                or procOil or onlyUsefulMana
                 or rule.charge_actions or rule.kind == "passive_stats" and rule.target_family)
                 and not seen[rule.key] then
                 seen[rule.key] = true
@@ -1424,20 +1491,25 @@ function Scoring:ProcReversal(before, after, weights, operations, ranks, scenari
                     tests[#tests + 1] = {proc_rate_bounds = {[rateKey] = 1}, reason = "When " .. rule.spell_name .. " procs less often"}
                     tests[#tests + 1] = {proc_rate_bounds = {[rateKey] = 2}, reason = "When " .. rule.spell_name .. " procs more often"}
                 end
-                if rule.temporary_weapon then
+                if procOil then
                     oils = oils or {}
                     oils[#oils + 1] = rateKey
                     tests[#tests + 1] = {proc_rate_bounds = {[rateKey] = 1}, can_tie = true,
                         reason = "If " .. rule.spell_name .. " gives no proc damage"}
                     tests[#tests + 1] = {proc_rate_bounds = {[rateKey] = 2}, can_tie = true,
                         reason = "If " .. rule.spell_name .. " triggers on every eligible hit"}
-                    if rule.temporary_weapon.provisional_cooldown > 0 then
+                    if procOil.provisional_cooldown > 0 then
                         tests[#tests + 1] = {proc_rate_bounds = {[rateKey] = 3},
                             can_tie = true, reason = "If " .. rule.spell_name .. " has no internal cooldown"}
                     end
                 end
                 if rule.kind == "mana_restore" and scenario.useful_mana ~= 0 then
                     tests[#tests + 1] = {useful_mana = 0, reason = "With ample Mana"}
+                end
+                if onlyUsefulMana then
+                    local ample = scenario.useful_mana == 0
+                    tests[#tests + 1] = {useful_mana = ample and 1 or 0,
+                        reason = ample and "When Mana is limited" or "With ample Mana"}
                 end
                 if rule.charge_actions then
                     tests[#tests + 1] = {charge_duration_bounds = {[rule.spell_id] = 1},

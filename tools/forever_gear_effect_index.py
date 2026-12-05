@@ -144,6 +144,22 @@ def enchant_payload(index: dict, enchant_id: str) -> dict:
             | {spell for _, spell, _, _ in enchant["applications"]})}
 
 
+def temporary_enchant_items(db: sqlite3.Connection) -> dict:
+    bindings = defaultdict(list)
+    for row in db.execute("""SELECT a.EffectMiscValue_0 AS enchant, a.ID AS application_row,
+        a.SpellID AS application_spell_id, s.ID AS item_id, s.Display_lang AS name, s.RequiredLevel AS level,
+        x.ID AS item_binding, e.ID AS item_effect_id
+        FROM SpellEffect a
+        JOIN ItemEffect e ON e.SpellID = a.SpellID AND e.TriggerType = 0
+        JOIN ItemXItemEffect x ON x.ItemEffectID = e.ID
+        JOIN ItemSparse s ON s.ID = x.ItemID AND s.InventoryType = 0
+        WHERE a.Effect = 54 AND a.EffectMiscValue_0 > 0
+        ORDER BY a.ID, x.ID"""):
+        binding = dict(row)
+        bindings[binding.pop("enchant")].append(binding)
+    return dict(bindings)
+
+
 def set_payload(index: dict, identifier: str) -> dict:
     definition = index["sets"][identifier]
     members = sorted(int(item) for item, record in index["items"].items() if str(record.get("set")) == identifier)
@@ -216,6 +232,7 @@ def export_database(database: Path, source: dict, log: str) -> dict:
             if enchant > 0:
                 enchants.setdefault(enchant, {}).setdefault("applications", []).append([
                     row["ID"], row["SpellID"], ENCHANT_APPLICATIONS[row["Effect"]], row["EffectBasePointsF"]])
+        applied_items = temporary_enchant_items(db)
         roots = {effect["SpellID"] for effect in effects.values()}
         roots.update(row["SpellID"] for record in sets.values() for row in record["bonuses"])
         for enchant in enchants.values():
@@ -235,7 +252,7 @@ def export_database(database: Path, source: dict, log: str) -> dict:
         raise ValueError("The client export did not complete all selected tables")
     return {"version": VERSION, "source": {**source, "locked_rows": sorted(locked, key=lambda r: (r["table"], r["key"]))},
             "items": items, "item_effects": effects, "bonus_effects": bonuses, "sets": sets,
-            "enchants": enchants, "spells": spells, **extras}
+            "enchants": enchants, "temporary_enchant_items": applied_items, "spells": spells, **extras}
 
 
 def save_index(index: dict, output: Path) -> None:
@@ -308,6 +325,10 @@ def compare_indexes(before: dict, after: dict, guides: dict) -> dict:
         if old != new or ("Effect" in new and enchant_roots(new) & spell_changes
                           or any(spell in spell_changes for _, spell, _, _ in new.get("applications", []))):
             affected_enchants.add(identifier)
+    old_sources, new_sources = before.get("temporary_enchant_items"), after.get("temporary_enchant_items")
+    if old_sources is not None and new_sources is not None:
+        affected_enchants.update(identifier for identifier in old_sources.keys() | new_sources.keys()
+                                 if old_sources.get(identifier) != new_sources.get(identifier))
     for identifier in before["items"].keys() | after["items"].keys():
         old, new = before["items"].get(identifier, {}), after["items"].get(identifier, {})
         if old != new or str(new.get("set")) in affected_sets:

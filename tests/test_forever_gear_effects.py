@@ -52,6 +52,56 @@ class GearEffectTests(unittest.TestCase):
     def test_packaged_temporary_weapon_enchants(self):
         self.lua_run('dofile("tests/replay_forever_temporary_enchants.lua")')
 
+    def test_packaged_applied_weapon_stats(self):
+        for spec in ("fire", "holy", "combat"):
+            with self.subTest(spec=spec):
+                self.lua_run(f'arg = {{"{spec}", "hosts"}}; dofile("tests/replay_forever_applied_weapon_stats.lua")')
+
+    def test_temporary_stat_enchants_reject_other_amounts_masks_and_items(self):
+        entries = reviewed_enchants()
+        for enchant, item, stats in (
+            ("2627", 20750, {"spell_power": 24}),
+            ("2628", 20749, {"spell_power": 36, "spell_crit_percent": 1}),
+            ("2629", 20748, {"mp5": 15, "healing_power": 30}),
+            ("1643", 12404, {"weapon_damage": 8}),
+            ("1703", 12643, {"weapon_damage": 8}),
+        ):
+            with self.subTest(enchant=enchant):
+                self.assertEqual(entries[enchant]["stats"], stats)
+                self.assertEqual(self.ledger["enchants"][enchant]["item_ids"], [item])
+        oil = self.ledger["enchants"]["2628"]
+        changed = self.ledger | {"enchants": self.ledger["enchants"] | {
+            "2628": oil | {"rule": oil["rule"] | {"stats": {"spell_power": 36, "spell_crit_percent": 2}}},
+        }}
+        with self.assertRaisesRegex(ValueError, "amounts differ"):
+            validate(self.index, changed, self.ledger["build"])
+        stone = self.ledger["enchants"]["1703"]
+        changed = self.ledger | {"enchants": self.ledger["enchants"] | {
+            "1703": stone | {"rule": stone["rule"] | {"temporary_weapon":
+                stone["rule"]["temporary_weapon"] | {"subclass_mask": 33219}}},
+        }}
+        with self.assertRaisesRegex(ValueError, "weapon mask differs"):
+            validate(self.index, changed, self.ledger["build"])
+        bindings = self.index["temporary_enchant_items"]
+        alias, = bindings["2628"]
+        changed = self.index | {"temporary_enchant_items": bindings | {"2628": [alias | {"item_id": 20750}]}}
+        with self.assertRaisesRegex(ValueError, "Consumable application changed.*2628"):
+            validate(changed, self.ledger, self.ledger["build"])
+
+    def test_same_build_temporary_application_changes_reach_affected_rankings(self):
+        applied = self.index["temporary_enchant_items"]
+        binding, = applied["2627"]
+        after = self.index | {"temporary_enchant_items": applied | {
+            "2627": [binding | {"item_effect_id": binding["item_effect_id"] + 1}],
+        }}
+        guides = {"sources": [{"profile": "Mage/Fire", "publisher": "Wowhead",
+                               "claims": [{"item": 18534, "enchants": [binding["application_spell_id"]]}], "outfits": []}]}
+        report = compare_indexes(self.index, after, guides)
+        self.assertEqual(report["affected_enchants"], ["2627"])
+        self.assertEqual(report["affected_rankings"], [{"profile": "Mage/Fire", "publisher": "Wowhead", "items": ["18534"]}])
+        before = {key: value for key, value in self.index.items() if key != "temporary_enchant_items"}
+        self.assertEqual(compare_indexes(before, self.index, guides)["affected_enchants"], [])
+
     def test_temporary_oil_rejects_changed_client_amount_or_enchant(self):
         for identifier, spell, chance, amount in (("25", 350026, 0.15, 67.5), ("26", 350025, 0.10, 41.5)):
             rule = reviewed_enchants()[identifier]

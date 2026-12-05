@@ -17,6 +17,8 @@ TRIGGERS = {0: "use", 1: "equip", 2: "chance on hit"}
 TARGET_FAMILY_MASK = {"undead": 32}
 TARGET_STAT_AURAS = {102: "melee_attack_power", 131: "ranged_attack_power", 180: "spell_damage"}
 RANGED_CONTAINER_WEAPONS = {2: (262148, ["Bow", "Crossbow"]), 3: (8, ["Gun"])}
+TEMPORARY_STAT_AURAS = {(13, 126): "spell_damage", (135, 126): "healing_power",
+                        (57, 0): "spell_crit_percent", (85, 0): "mp5"}
 
 
 def item_reviews(entry: dict | None) -> tuple[dict, ...]:
@@ -59,6 +61,68 @@ def validate_temporary_weapon(entry: dict, payload: dict) -> None:
         raise ValueError("Temporary weapon damage differs from the capped Forever range")
 
 
+def temporary_flat_stats(payload: dict, spell: int) -> tuple[dict, set[int]]:
+    outcome = payload["spells"][str(spell)]
+    durations = {row["ID"]: row["Duration"] for row in payload["durations"]}
+    if (any(outcome.get(field) for field in ("targets", "classes", "aura_restrictions", "equipment"))
+            or any(row["DurationIndex"] and durations.get(row["DurationIndex"]) != -1 for row in outcome.get("misc", []))
+            or any(row["ProcTypeMask_0"] or row["ProcTypeMask_1"] or row["SpellProcsPerMinuteID"]
+                   or row["ProcCharges"] or row["ProcCategoryRecovery"] for row in outcome.get("proc", []))):
+        raise ValueError("Temporary enchant outcome has additional targeting, timing or trigger requirements")
+    amounts, verified = {}, set()
+    for row in outcome.get("effects", []):
+        aura = row["EffectAura"]
+        channel = TEMPORARY_STAT_AURAS.get((aura, row["EffectMiscValue_0"]))
+        if (not channel or row["Effect"] != 6 or row["EffectBasePointsF"] <= 0
+                or row["ImplicitTarget_0"] not in ({0, 1} if aura == 135 else {1})
+                or row["EffectBonusCoefficient"] not in ({0, 1} if aura in {57, 135} else {0})
+                or any(row[field] for field in ("ImplicitTarget_1", "EffectTriggerSpell", "EffectMiscValue_1",
+                       "DifficultyID", "Variance", "EffectRealPointsPerLevel", "ScalingClass",
+                       "EffectPointsPerResource", "BonusCoefficientFromAP",
+                       *(f"EffectSpellClassMask_{part}" for part in range(4))))):
+            raise ValueError("Temporary enchant aura is not a fixed Forever stat effect")
+        amounts[channel] = amounts.get(channel, 0) + row["EffectBasePointsF"]
+        verified.add(row["ID"])
+    if "spell_damage" in amounts and amounts["spell_damage"] == amounts.get("healing_power"):
+        amounts["spell_power"] = amounts.pop("spell_damage")
+        del amounts["healing_power"]
+    return amounts, verified
+
+
+def validate_temporary_stats(entry: dict, payload: dict) -> None:
+    enchant, rule = payload["enchant"], entry["rule"]
+    temporary = rule["temporary_weapon"]
+    spell = temporary["application_spell_id"]
+    application = payload["spells"][str(spell)]
+    rows, equipment = application.get("effects", []), application.get("equipment", [])
+    if (entry["status"] != "verified" or "client" not in entry["evidence"]
+            or len(rows) != 1 or len(equipment) != 1 or enchant["Condition_ID"] or enchant["ScalingClass"]
+            or enchant["Charges"] or enchant["Duration"] != temporary["duration_seconds"]
+            or enchant["Effect_1"] or enchant["Effect_2"]
+            or any(enchant[f"EffectScalingPoints_{part}"] for part in range(3))):
+        raise ValueError("Temporary stat enchant must match a fixed and weapon-restricted Forever application")
+    row, = rows
+    scope, = equipment
+    if (row["Effect"] != 54 or row["EffectMiscValue_0"] != enchant["ID"]
+            or row["EffectBasePointsF"] != temporary["duration_seconds"]
+            or [row["ID"], spell, "temporary", row["EffectBasePointsF"]] not in enchant["applications"]
+            or entry["verified_applications"] != [row["ID"]]
+            or entry["verified_records"] != {"equipment": [scope["ID"]]}
+            or scope["EquippedItemClass"] != 2
+            or scope["EquippedItemInvTypes"] != temporary["inventory_mask"]
+            or scope["EquippedItemSubclass"] != temporary["subclass_mask"]
+            or not (temporary["inventory_mask"] or temporary["subclass_mask"])):
+        raise ValueError("Temporary stat enchant application or weapon mask differs from Forever")
+    if enchant["Effect_0"] == 2 and enchant["EffectArg_0"] == 0 and rule["spell_id"] == spell:
+        amounts, rows = {"weapon_damage": enchant["EffectPointsMin_0"]}, set()
+    elif enchant["Effect_0"] == 3 and enchant["EffectArg_0"] == rule["spell_id"]:
+        amounts, rows = temporary_flat_stats(payload, rule["spell_id"])
+    else:
+        raise ValueError("Temporary stat enchant effect differs from Forever")
+    if not amounts or amounts != rule["stats"] or rows | {row["ID"]} != set(entry["verified_effect_rows"]):
+        raise ValueError("Temporary stat enchant amounts differ from the exact Forever rows")
+
+
 def validate_evidence(entry: dict, sources: dict, payload: dict) -> None:
     if (entry["status"] not in {"verified", "bounded", "unmeasured"} or not entry["evidence"]
             or any(source not in sources for source in entry["evidence"])):
@@ -74,6 +138,9 @@ def validate_evidence(entry: dict, sources: dict, payload: dict) -> None:
     for field, records in entry.get("verified_records", {}).items():
         if set(records) - {row["ID"] for spell in payload["spells"].values() for row in spell.get(field, [])}:
             raise ValueError("A verified restriction must belong to the exact Forever spell graph")
+    if rule.get("kind") == "temporary_stats":
+        validate_temporary_stats(entry, payload)
+        return
     if rule.get("temporary_weapon"):
         validate_temporary_weapon(entry, payload)
         return
@@ -182,9 +249,18 @@ def validate(index: dict, ledger: dict, client: str) -> None:
                     raise ValueError(f"Ranged container {item} lacks an exact Forever bag classification")
     for enchant, entry in ledger["enchants"].items():
         payload = enchant_payload(index, enchant)
+        bound = payload
+        if entry["rule"].get("kind") == "temporary_stats":
+            items = index.get("temporary_enchant_items", {}).get(enchant, [])
+            application = entry["rule"]["temporary_weapon"]["application_spell_id"]
+            if (not items or any(item["application_spell_id"] != application
+                                or item["application_row"] not in entry["verified_applications"] for item in items)
+                    or sorted({item["item_id"] for item in items}) != entry["item_ids"]):
+                raise ValueError(f"Consumable application changed for Forever enchant {enchant}")
+            bound = [payload, items]
         if (str(entry["rule"]["spell_id"]) not in payload["spells"] or not all(payload["spells"].values())
                 or set(entry.get("verified_applications", [])) - {row[0] for row in payload["enchant"]["applications"]}
-                or digest(payload) != entry["client_digest"]):
+                or digest(bound) != entry["client_digest"]):
             raise ValueError(f"Client effect or child spell changed for Forever enchant {enchant}")
         validate_evidence(entry, ledger["sources"], payload)
     for identifier, entry in ledger.get("sets", {}).items():

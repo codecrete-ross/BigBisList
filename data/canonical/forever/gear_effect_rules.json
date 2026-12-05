@@ -1,6 +1,201 @@
 {
   "build": "1.60.1.71139",
   "enchants": {
+    "13": {
+      "client_digest": "7a982651b8059eb14a2bb2867c1b7439c7c31f227de4deaf584347f590bc0c77",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        2863
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Coarse Sharpening Stone: +3 weapon damage",
+        "spell_id": 2829,
+        "spell_name": "Coarse Sharpening Stone",
+        "stats": {
+          "weapon_damage": 3
+        },
+        "temporary_weapon": {
+          "application_spell_id": 2829,
+          "duration_seconds": 1800,
+          "inventory_mask": 0,
+          "subclass_mask": 33219
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        681155
+      ],
+      "verified_effect_rows": [
+        681155
+      ],
+      "verified_records": {
+        "equipment": [
+          166710
+        ]
+      }
+    },
+    "14": {
+      "client_digest": "61a8eb5dd02d41782bf5847bbe4f6a02b0acda56262db0817506b5a87930194a",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        2871
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Heavy Sharpening Stone: +4 weapon damage",
+        "spell_id": 2830,
+        "spell_name": "Heavy Sharpening Stone",
+        "stats": {
+          "weapon_damage": 4
+        },
+        "temporary_weapon": {
+          "application_spell_id": 2830,
+          "duration_seconds": 1800,
+          "inventory_mask": 0,
+          "subclass_mask": 33219
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        681156
+      ],
+      "verified_effect_rows": [
+        681156
+      ],
+      "verified_records": {
+        "equipment": [
+          166711
+        ]
+      }
+    },
+    "19": {
+      "client_digest": "e3c3222382f151c9ba938c40ce4a415ee5fb78491658b8a4fa3fb944974b4b5b",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        3239
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Rough Weightstone: +2 weapon damage",
+        "spell_id": 3112,
+        "spell_name": "Rough Weightstone",
+        "stats": {
+          "weapon_damage": 2
+        },
+        "temporary_weapon": {
+          "application_spell_id": 3112,
+          "duration_seconds": 1800,
+          "inventory_mask": 0,
+          "subclass_mask": 9264
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        681940
+      ],
+      "verified_effect_rows": [
+        681940
+      ],
+      "verified_records": {
+        "equipment": [
+          167411
+        ]
+      }
+    },
+    "20": {
+      "client_digest": "4fcd1978238c07a51ff3c87951a8356c8f397f0d6cf127e71dfcd359e00dfbf9",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        3240
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Coarse Weightstone: +3 weapon damage",
+        "spell_id": 3113,
+        "spell_name": "Coarse Weightstone",
+        "stats": {
+          "weapon_damage": 3
+        },
+        "temporary_weapon": {
+          "application_spell_id": 3113,
+          "duration_seconds": 1800,
+          "inventory_mask": 0,
+          "subclass_mask": 9264
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        681967
+      ],
+      "verified_effect_rows": [
+        681967
+      ],
+      "verified_records": {
+        "equipment": [
+          167436
+        ]
+      }
+    },
+    "21": {
+      "client_digest": "0e15b3e4235b196c967f9fa8ef9169b982dd0f7b7bfefe2186c9917c89470540",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        3241
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Heavy Weightstone: +4 weapon damage",
+        "spell_id": 3114,
+        "spell_name": "Heavy Weightstone",
+        "stats": {
+          "weapon_damage": 4
+        },
+        "temporary_weapon": {
+          "application_spell_id": 3114,
+          "duration_seconds": 1800,
+          "inventory_mask": 0,
+          "subclass_mask": 9264
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        681968
+      ],
+      "verified_effect_rows": [
+        681968
+      ],
+      "verified_records": {
+        "equipment": [
+          167437
+        ]
+      }
+    },
     "25": {
       "client_digest": "c5db87a272c5379f20b0256bd993ca53d64f72ad564cd1969f36acc8558d8314",
       "evidence": [
@@ -96,6 +291,501 @@
       "situational_effect_rows": [
         879399
       ]
+    },
+    "1643": {
+      "client_digest": "fcc9a924f14a51d409ea9f39933263916f5a520f7fd04d5efe92192fc98d1646",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        12404
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Dense Sharpening Stone: +8 weapon damage",
+        "spell_id": 16138,
+        "spell_name": "Dense Sharpening Stone",
+        "stats": {
+          "weapon_damage": 8
+        },
+        "temporary_weapon": {
+          "application_spell_id": 16138,
+          "duration_seconds": 1800,
+          "inventory_mask": 0,
+          "subclass_mask": 33219
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        693690
+      ],
+      "verified_effect_rows": [
+        693690
+      ],
+      "verified_records": {
+        "equipment": [
+          177314
+        ]
+      }
+    },
+    "1703": {
+      "client_digest": "9c86feee9a28dddcf04989e1851430c99a6912e643d9b7c7f76fb1733059f7c9",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        12643
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Dense Weightstone: +8 weapon damage",
+        "spell_id": 16622,
+        "spell_name": "Dense Weightstone",
+        "stats": {
+          "weapon_damage": 8
+        },
+        "temporary_weapon": {
+          "application_spell_id": 16622,
+          "duration_seconds": 1800,
+          "inventory_mask": 0,
+          "subclass_mask": 9264
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        694083
+      ],
+      "verified_effect_rows": [
+        694083
+      ],
+      "verified_records": {
+        "equipment": [
+          177611
+        ]
+      }
+    },
+    "2623": {
+      "client_digest": "b847c830fe3ecb05998bb6fd9933a69523cd3e6b553a398dda41f5e04d052c8d",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        20744
+      ],
+      "notes": [
+        "The healing row has a zero implicit target. The exact Forever simulator enchant grants both +8 healing and +8 spell damage."
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Minor Wizard Oil: +8 spell damage and healing",
+        "spell_id": 25109,
+        "spell_name": "Minor Wizard Oil",
+        "stats": {
+          "spell_power": 8
+        },
+        "temporary_weapon": {
+          "application_spell_id": 25117,
+          "duration_seconds": 1800,
+          "inventory_mask": 6430720,
+          "subclass_mask": 0
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        702198
+      ],
+      "verified_effect_rows": [
+        702198,
+        703122,
+        703123
+      ],
+      "verified_records": {
+        "equipment": [
+          184092
+        ]
+      }
+    },
+    "2624": {
+      "client_digest": "db40326f60ee8904a5b0275c153cb722c4d48377cfc8e171819ab862defe9d3b",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        20745
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Minor Mana Oil: +5 Mana per 5 sec, +10 healing",
+        "spell_id": 25114,
+        "spell_name": "Minor Mana Oil",
+        "stats": {
+          "healing_power": 10,
+          "mp5": 5
+        },
+        "temporary_weapon": {
+          "application_spell_id": 25118,
+          "duration_seconds": 1800,
+          "inventory_mask": 6430720,
+          "subclass_mask": 0
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        702199
+      ],
+      "verified_effect_rows": [
+        702199,
+        702757,
+        1251312
+      ],
+      "verified_records": {
+        "equipment": [
+          184093
+        ]
+      }
+    },
+    "2625": {
+      "client_digest": "913bb50f1babfa103ed6d7ac91f385b1cb70d33d7da88f07e81cda88c7d4624e",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        20747
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Lesser Mana Oil: +10 Mana per 5 sec, +20 healing",
+        "spell_id": 25115,
+        "spell_name": "Lesser Mana Oil",
+        "stats": {
+          "healing_power": 20,
+          "mp5": 10
+        },
+        "temporary_weapon": {
+          "application_spell_id": 25120,
+          "duration_seconds": 1800,
+          "inventory_mask": 6430720,
+          "subclass_mask": 0
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        702217
+      ],
+      "verified_effect_rows": [
+        702217,
+        702658,
+        1251374
+      ],
+      "verified_records": {
+        "equipment": [
+          184109
+        ]
+      }
+    },
+    "2626": {
+      "client_digest": "992d772bb37ec0ca0dff2bf2cfbd947ce6039ee50f9cd309a40e989316f0c82f",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        20746,
+        287979
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Lesser Wizard Oil: +16 spell damage and healing",
+        "spell_id": 25110,
+        "spell_name": "Lesser Wizard Oil",
+        "stats": {
+          "spell_power": 16
+        },
+        "temporary_weapon": {
+          "application_spell_id": 25119,
+          "duration_seconds": 1800,
+          "inventory_mask": 6430720,
+          "subclass_mask": 0
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        702200
+      ],
+      "verified_effect_rows": [
+        702200,
+        702713,
+        702714
+      ],
+      "verified_records": {
+        "equipment": [
+          184094
+        ]
+      }
+    },
+    "2627": {
+      "client_digest": "99c500815180c449bd8525d13019d492d3425fad0aa0d20183ed051925d8be7f",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        20750
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Wizard Oil: +24 spell damage and healing",
+        "spell_id": 25111,
+        "spell_name": "Wizard Oil",
+        "stats": {
+          "spell_power": 24
+        },
+        "temporary_weapon": {
+          "application_spell_id": 25121,
+          "duration_seconds": 1800,
+          "inventory_mask": 6430720,
+          "subclass_mask": 0
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        702903
+      ],
+      "verified_effect_rows": [
+        702903,
+        702667,
+        702668
+      ],
+      "verified_records": {
+        "equipment": [
+          184659
+        ]
+      }
+    },
+    "2628": {
+      "client_digest": "768915b327aa30aed04cdc1b1ebb28281672979f996f76f2fcb086938a6d89f7",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        20749
+      ],
+      "notes": [
+        "The Forever simulator stores the spell critical strike chance in the enchant pseudo-stats. The spell has no proc event mask."
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Brilliant Wizard Oil: +36 spell damage and healing, +1% spell critical strike chance",
+        "spell_id": 25113,
+        "spell_name": "Brilliant Wizard Oil",
+        "stats": {
+          "spell_crit_percent": 1,
+          "spell_power": 36
+        },
+        "temporary_weapon": {
+          "application_spell_id": 25122,
+          "duration_seconds": 1800,
+          "inventory_mask": 6430720,
+          "subclass_mask": 0
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        702930
+      ],
+      "verified_effect_rows": [
+        702930,
+        702696,
+        702697,
+        702698
+      ],
+      "verified_records": {
+        "equipment": [
+          184676
+        ]
+      }
+    },
+    "2629": {
+      "client_digest": "e86efdeb3bbec76bb2f6181ce6cbb84a05beeac1c4a54980145ebe9c95170bb2",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        20748
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Brilliant Mana Oil: +15 Mana per 5 sec, +30 healing",
+        "spell_id": 25116,
+        "spell_name": "Brilliant Mana Oil",
+        "stats": {
+          "healing_power": 30,
+          "mp5": 15
+        },
+        "temporary_weapon": {
+          "application_spell_id": 25123,
+          "duration_seconds": 1800,
+          "inventory_mask": 6430720,
+          "subclass_mask": 0
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        701598
+      ],
+      "verified_effect_rows": [
+        701598,
+        702446,
+        702447
+      ],
+      "verified_records": {
+        "equipment": [
+          183631
+        ]
+      }
+    },
+    "40": {
+      "client_digest": "a1320dd2d0f932428201243ed66ce1663948a1194c6016d3c1e78932f2baea72",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        2862,
+        287978
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Rough Sharpening Stone: +2 weapon damage",
+        "spell_id": 2828,
+        "spell_name": "Rough Sharpening Stone",
+        "stats": {
+          "weapon_damage": 2
+        },
+        "temporary_weapon": {
+          "application_spell_id": 2828,
+          "duration_seconds": 1800,
+          "inventory_mask": 0,
+          "subclass_mask": 33219
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        681154
+      ],
+      "verified_effect_rows": [
+        681154
+      ],
+      "verified_records": {
+        "equipment": [
+          166709
+        ]
+      }
+    },
+    "483": {
+      "client_digest": "9026fa432fba981361703b05c5635fca26ecf358e92ed067ffbbd7cc5046cd61",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        7964
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Solid Sharpening Stone: +6 weapon damage",
+        "spell_id": 9900,
+        "spell_name": "Solid Sharpening Stone",
+        "stats": {
+          "weapon_damage": 6
+        },
+        "temporary_weapon": {
+          "application_spell_id": 9900,
+          "duration_seconds": 1800,
+          "inventory_mask": 0,
+          "subclass_mask": 33219
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        687767
+      ],
+      "verified_effect_rows": [
+        687767
+      ],
+      "verified_records": {
+        "equipment": [
+          172373
+        ]
+      }
+    },
+    "484": {
+      "client_digest": "4c96b851b24140fadf3567be2fea14bffaa435df10896dec3959dbba5e9e19d9",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        7965
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Solid Weightstone: +6 weapon damage",
+        "spell_id": 9903,
+        "spell_name": "Solid Weightstone",
+        "stats": {
+          "weapon_damage": 6
+        },
+        "temporary_weapon": {
+          "application_spell_id": 9903,
+          "duration_seconds": 1800,
+          "inventory_mask": 0,
+          "subclass_mask": 9264
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        687441
+      ],
+      "verified_effect_rows": [
+        687441
+      ],
+      "verified_records": {
+        "equipment": [
+          172111
+        ]
+      }
     },
     "803": {
       "client_digest": "9568b97421c3a00aa4184c889ca9afd7769439439d05133e181f76560f5188e6",
@@ -2739,6 +3429,7 @@
   "sources": {
     "oil-capped-damage": "https://github.com/wowsims/forever/blob/2c0626a7e0855cb4cbc60abd13b3bad722959586/docs/evidence/EV-0257-frost-oil-and-shadow-oil-hits-gain-their-per-level-points-from-base-level.md",
     "shadow-oil-old-cooldown": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0016-shadow-oil-internal-cooldown.md",
+    "temporary-enchant-stats-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/assets/database/db.json",
     "temporary-enchant-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/shared/consumable_imbues.go#L51-L89",
     "quiver-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/hunter/hunter.go",
     "dungeon-set-rate-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0144-reissued-dungeon-set-rows-and-dungeon-set-proc-rates.md",

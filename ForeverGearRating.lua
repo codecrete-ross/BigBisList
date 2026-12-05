@@ -715,6 +715,24 @@ function rating:GetPublishedFacts(key)
     return catalog and (catalog.observed[key] or catalog.items[key])
 end
 
+local WEAPON_INVENTORY_TYPES = {
+    INVTYPE_WEAPON = 13, INVTYPE_2HWEAPON = 17, INVTYPE_WEAPONMAINHAND = 21, INVTYPE_WEAPONOFFHAND = 22,
+}
+
+local function matchesEquipmentMask(mask, index)
+    return mask == 0 or (index and index >= 0 and index < 32 and math.floor(mask / 2 ^ index) % 2 == 1)
+end
+
+local function matchesTemporaryWeapon(worn, rule)
+    local scope = rule.temporary_weapon
+    if not scope.inventory_mask then return true end
+    local instant = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
+    local _, _, _, location, _, class, subclass = call(instant, worn.item_link or worn.link or worn.item_id or worn.id)
+    return finite(class) and class == 2 and finite(subclass) and readable(location)
+        and matchesEquipmentMask(scope.inventory_mask, WEAPON_INVENTORY_TYPES[location])
+        and matchesEquipmentMask(scope.subclass_mask, subclass)
+end
+
 -- The inventory link carries the permanent enchant. The pinned API returns
 -- temporary enchants separately, even when a second imbue is also present.
 function rating:ReadTemporaryWeaponEnchants(equipment)
@@ -751,7 +769,8 @@ function rating:ReadTemporaryWeaponEnchants(equipment)
                                 local untilChange = full and seconds - 120 or seconds - (upper - 5)
                                 nextChange = math.min(nextChange or math.huge, untilChange + 0.02)
                                 local rule = addon.ForeverScoring:TemporaryWeaponEnchantRule(row.enchantID)
-                                observed = {id = row.enchantID, seconds = window, unreadable = not rule}
+                                observed = {id = row.enchantID, seconds = window,
+                                    unreadable = not (rule and matchesTemporaryWeapon(worn, rule))}
                             end
                         end
                     end
@@ -1884,13 +1903,14 @@ local function loadoutItem(scorer, instance, step)
     local facts, link = instance.facts, instance.item_link
     local temporary = instance.entry and instance.entry.temporaryEnchant
     local known = instance.referenceItem
-    if known and known.facts == facts and known.link == link and known.revision == scorer.revision then return known.item end
+    if known and known.facts == facts and known.link == link and known.temporary == temporary
+        and known.revision == scorer.revision then return known.item end
     if step then step(.08) end
     local stats, unknown, enchants = swapStats(facts, link)
     if not stats then return end
     local item = scorer:ReferenceItem(facts, stats, enchants, temporary)
     if not unknown then
-        instance.referenceItem = {facts = facts, link = link, revision = scorer.revision, item = item}
+        instance.referenceItem = {facts = facts, link = link, temporary = temporary, revision = scorer.revision, item = item}
     end
     return item, unknown
 end
@@ -2587,6 +2607,14 @@ function rating:EffectComparisonLines(result, readyOnly)
                     lines[#lines + 1] = string.format("Auto Shot · +%g%% firing frequency", estimate.ranged_container_haste)
                 else
                     lines[#lines + 1] = "Auto Shot · " .. table.concat(rule.weapon_types, " or ")
+                end
+            elseif rule.kind == "temporary_stats" then
+                lines[#lines + 1] = rule.label
+                if estimate and estimate.uptime and estimate.uptime < 1 then
+                    lines[#lines + 1] = string.format("%.0f%% of the fight remaining", estimate.uptime * 100)
+                end
+                if rule.stats.mp5 and scenario.useful_mana == 0 then
+                    lines[#lines + 1] = "Mana is ample"
                 end
             elseif not irrelevantDamage and type(estimate) == "table" and estimate.per_minute then
                 local rate = estimate.per_minute
