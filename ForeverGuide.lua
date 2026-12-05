@@ -2603,7 +2603,8 @@ local function comparisonInputs(self, context, inventory, copies, groups, checkp
             native[id] = nativeValue(facts, instance.status)
             if previousNative then previousNative[id] = nativeValue(plan24Facts(facts), instance.status) end
         end
-        local effect = self:SavedEffectKey(facts, instance.item_link, instance.entry.temporaryEnchant)
+        local temporary = instance.entry and instance.entry.temporaryEnchant
+        local effect = self:SavedEffectKey(facts, instance.item_link, temporary)
         effects[id] = effect
         if effect and not (worn and facts and ordinaryWornJustice(facts.id, effect)) then equivalentJustice = false end
     end
