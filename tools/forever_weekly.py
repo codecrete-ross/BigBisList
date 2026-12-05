@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+from sqlite3 import Error as DatabaseError
 import subprocess
 import sys
 import tempfile
@@ -115,16 +116,43 @@ def regenerate(worktree: Path, log: Path) -> None:
     command(worktree, sys.executable, "-B", "-m", "tools.generate_lua", "--flavor", "forever", log=log)
 
 
-def effect_review(worktree: Path, *, online: bool = False) -> dict:
+def effect_review(worktree: Path, *, online: bool = False, archive: Path | None = None,
+                  packages: tuple[Path, Path] | None = None) -> dict:
     from tools.forever_spell_evidence import audit
+
+    from tools.forever_gear_effect_index import check_upstream, read_archived_check, replay_capture
 
     if not (worktree / release.CANONICAL / "spell_effect_review.json").is_file():
         return {}
-    return audit(worktree, online=online)
+    index = worktree / release.CANONICAL / "gear_effect_index.json"
+    reviewed_index = None
+    if index.is_file():
+        if online:
+            reviewed_index = check_upstream(load_json(index), archive=archive)
+        elif archive:
+            reviewed_index = read_archived_check(load_json(index), archive)
+    if reviewed_index and reviewed_index["requires_export"]:
+        review = {"gear_effect_index": reviewed_index}
+        if archive is not None:
+            capture = archive / reviewed_index["capture"]["directory"]
+            database, log = capture / "export.sqlite", capture / "export.log"
+            if database.is_file() and log.is_file():
+                guides = load_json(worktree / "data/raw/forever-guides/recommendations.json")
+                _, changes = replay_capture(capture, database, log, index, guides)
+                if packages:
+                    from tools.forever_effect_rankings import replay_rankings
+
+                    changes = {**changes, "ranking_replay": replay_rankings(changes, guides, *packages)}
+                review["changed_gear_effects"] = changes
+            elif packages:
+                raise ValueError("Package ranking replay requires the archived Forever export and log")
+        return review
+    return {**audit(worktree, online=online), **({"gear_effect_index": reviewed_index} if reviewed_index else {})}
 
 
 def effect_review_blocked(report: dict) -> bool:
-    return any(report.get(field) for field in ("new_references", "changed_associations", "changed_sources"))
+    return bool(report.get("gear_effect_index", {}).get("requires_export")
+                or any(report.get(field) for field in ("new_references", "changed_associations", "changed_sources")))
 
 
 def apply_snapshots(report: dict, state: Path, build: str, *, equipment_only: bool = False) -> int:
@@ -343,13 +371,17 @@ def winner_gate(worktree: Path, state: Path, log: Path, *, name: str = "item-win
     if exact and receipt.get("ok") and (receipt.get("source_commit") != release.commit_id(worktree, "HEAD")
             or not receipt.get("exact_commit") or not receipt.get("mutation", {}).get("caught")):
         errors.append("The winner receipt lacks the exact candidate commit or the deliberate mutation result.")
-    return {**status, "ok": status["ok"] and receipt.get("ok", False) and not errors,
+    verified = status["ok"] and receipt.get("ok", False) and not errors
+    if verified and exact:
+        json_file(state / "cache" / "last-verified-item-winners.json", receipt)
+    return {**status, "ok": verified,
             "source_commit": receipt.get("source_commit"), "comparisons": len(receipt.get("comparisons", [])),
             "scopes": len(receipt.get("scopes", {})), "errors": errors[:12]}
 
 
 def prepare(root: Path, state: Path, baseline: str, today: str, *, online: bool, comparison: str | None,
-            source_commit: str | None = None, icy_proof: Path | None = None) -> dict:
+            source_commit: str | None = None, icy_proof: Path | None = None,
+            effect_packages: tuple[Path, Path] | None = None) -> dict:
     log = state / "prepare.log"
     if comparison and not re.fullmatch(r"1\.60\.\d+\.\d+", comparison):
         raise ValueError("Expected a Forever comparison build such as 1.60.1.70959")
@@ -358,8 +390,18 @@ def prepare(root: Path, state: Path, baseline: str, today: str, *, online: bool,
     cache = state / "cache"
     if not (worktree / FOREVER_MANIFEST).is_file():
         return {"base": base, "status": "blocked", "reason": "The selected commit lacks the reviewed Forever dataset"}
+    checked_effects = {}
+    if not comparison:
+        try:
+            checked_effects = effect_review(worktree, online=online, archive=cache / "gear-effects", packages=effect_packages)
+        except (OSError, KeyError, TypeError, ValueError, DatabaseError, subprocess.SubprocessError) as exc:
+            return {"base": base, "status": "blocked", "reason": "The reviewed Forever spell export could not be verified",
+                    "detail": str(exc)}
+        if effect_review_blocked(checked_effects):
+            return {"base": base, "status": "blocked", "reason": "Item effects need review", "spell_effect_review": checked_effects}
     winners = {} if comparison else winner_gate(worktree, state, log, exact=True)
-    seed = {"base": base, **({"item_winners": winners} if winners else {})}
+    seed = {"base": base, **({"item_winners": winners} if winners else {}),
+            **({"spell_effect_review": checked_effects} if checked_effects else {})}
     if winners and not winners["ok"]:
         return {**seed, "status": "blocked", "reason": "Forever item winner verification failed"}
     guide_report = {}
@@ -390,14 +432,6 @@ def prepare(root: Path, state: Path, baseline: str, today: str, *, online: bool,
         summary["guide_intake"] = guide_report
     if comparison:
         return {**summary, "status": "comparison", "comparison": report["build_comparison"]["status"]}
-    try:
-        checked_effects = effect_review(worktree, online=online)
-    except (OSError, ValueError) as exc:
-        return {**summary, "status": "blocked", "reason": "The reviewed Forever spell export could not be verified", "detail": str(exc)}
-    if checked_effects:
-        summary["spell_effect_review"] = checked_effects
-    if effect_review_blocked(checked_effects):
-        return {**summary, "status": "blocked", "reason": "Item effects need review"}
     report = evaluate_leveling(report, worktree, base)
     summary["release_exception"] = report.get("release_exception")
     if review_blocked(report):
@@ -627,6 +661,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--compare-build")
     parser.add_argument("--source-commit", help="Exact Forever source commit for collection")
     parser.add_argument("--icy-qualification", type=Path, help="Current public-browser article and hyperlink qualification")
+    parser.add_argument("--effect-packages", nargs=2, type=Path, metavar=("BEFORE", "AFTER"),
+                        help="Replay changed Forever rankings with two staged addon packages during prepare")
     parser.add_argument("--online", action="store_true")
     parser.add_argument("--equipment-only", action="store_true", help="Apply verified Guide evidence independently of leveling approvals.")
     parser.add_argument("--write-patch", type=Path, help=argparse.SUPPRESS)
@@ -669,8 +705,10 @@ def main(argv: list[str] | None = None) -> int:
                     source_commit = release.commit_id(ROOT, FOREVER_SOURCE)
                 except (ValueError, subprocess.CalledProcessError):
                     pass
+            packages = args.effect_packages
             result = prepare(ROOT, state, args.baseline_tag, today, online=args.online, comparison=args.compare_build,
-                             source_commit=source_commit, icy_proof=args.icy_qualification and args.icy_qualification.resolve())
+                             source_commit=source_commit, icy_proof=args.icy_qualification and args.icy_qualification.resolve(),
+                             effect_packages=(packages[0].resolve(), packages[1].resolve()) if packages else None)
         elif args.action == "submit":
             result = submit(ROOT, state, args.baseline_tag, today, author)
         elif args.action == "verify-merge":

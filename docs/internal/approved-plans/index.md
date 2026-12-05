@@ -12,12 +12,6 @@ The [Mac planning chat](thread://01a22f0d-b3fb-7e13-8eb3-190c2582075f?hostId=loc
 
 Record material decisions or reversals in an ADR with the date, affected plans, decision and rationale. Link the ADR from the status record so future readers can trace changes from the original approval. [Governance decision](../adr/2026-11-29-implementation-chats.md)
 
-## Approved and queued
-
-| Approved | Verbatim plan | Start condition |
-| --- | --- | --- |
-| 2026-12-03 | [How much is a unique item effect worth in Forever?](25-forever-unique-gear-effects.md) | [After Plan 24 completes](status.md#forever-gear-effects) |
-
 ## Archived approvals
 
 Approval dates use Pacific time. The two gear-advice versions share a chat at the user's request.
@@ -45,6 +39,8 @@ Approval dates use Pacific time. The two gear-advice versions share a chat at th
 | 2026-12-02 | [Best-owned tooltips, responsive lists, and native search](22-best-owned-tooltips-responsive-lists-and-native-search.md) | [Best-owned comparison implementation chat](thread://01a22bb1-1717-7682-a8a1-1ad85d64e1eb?hostId=local) |
 | 2026-12-02 | [Audit the Forever codebase, fix missing tooltips, and unify gear browsing](23-forever-audit-tooltips-and-unified-bis-list.md) | [Implementation chat](thread://01a23884-bf21-7741-a05f-d70a5f36e6ec?hostId=local) |
 | 2026-12-02 | [Save completed gear comparisons and fix progress across sessions](24-forever-comparison-persistence-and-session-progress.md) | [Implementation chat](thread://01a23a67-d878-7ec3-971a-b7b86564e3e5?hostId=local) |
+| 2026-12-03 | [How much is a unique item effect worth in Forever?](25-forever-unique-gear-effects.md) | [Implementation chat](thread://01a23f57-5aef-7350-ba42-dd9eeb9cbb95?hostId=local) |
+| 2026-12-03 | [Review how we develop Forever and stabilize the addon](26-forever-development-process-and-stability.md) | [Implementation chat](thread://01a23f6a-4ff9-7280-bf88-8dc72cfe8c5c?hostId=local) |
 
 ### Approvals found during the November 29 reconciliation
 

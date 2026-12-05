@@ -9,19 +9,20 @@ local linear = {stamina=true, spirit=true, intellect=true, strength=true, armor=
     attack_power=true, spell_power=true, healing_power=true, mp5=true}
 local function nonempty(t) return type(t) == "table" and next(t) ~= nil end
 
-local function terms(instance)
+local function terms(instance, facts)
     if not instance or not instance.facts or instance.status then return end
-    if instance.badgeTerms then return instance.badgeTerms end
-    local f = instance.facts
-    local stats, uncertain = scorer:GetExactStats(f.id, f.stats, instance.item_link or instance.entry.item_link)
+    local f = facts or instance.facts
+    local current = f == instance.facts
+    if current and instance.badgeTerms then return instance.badgeTerms end
+    local stats, uncertain, enchants = scorer:GetExactStats(f.id, f.stats, instance.item_link or instance.entry.item_link)
     if not stats or uncertain then return end
     local model = BigBiSListData.character_scoring or {}
     local sets = model.item_sets or {}
     local simple = not (sets[f.id] or sets[tostring(f.id)] or f.set_key or f.effect_set or f.unique_group or f.unique_group_id or f.max_equipped
         or nonempty(f.effects) or nonempty(f.effect_rules) or nonempty(f.procs) or nonempty(f.set_bonuses)
         or f.unreadable_effects or nonempty(f.missing_effects) or f.utility)
-    local result = {stats=scorer.NormalizeStats(stats), simple=simple}
-    instance.badgeTerms = result
+    local result = {stats=scorer.NormalizeStats(stats), simple=simple and not enchants, simpleWithoutEnchantEffect=simple}
+    if current then instance.badgeTerms = result end
     return result
 end
 
@@ -39,7 +40,7 @@ end
 
 -- These additive inputs cancel even in a future or advisory comparison.
 -- Keep any stat a supported profile caps or converts as an exact input.
-function deps:WornProjection(inputs)
+function deps:WornProjection(inputs, previousFacts)
     local independent = {armor=true, stamina=true, spirit=true}
     local function review(s)
         if not s then return end
@@ -62,18 +63,20 @@ function deps:WornProjection(inputs)
     local outside, localWorn = {}, {}
     for slot, instance in pairs(inputs.inventory.equipment) do
         local group = inputs.wornGroups[slot]
-        local t = terms(instance)
+        local t = terms(instance, previousFacts and previousFacts[slot])
         if group then
             localWorn[group] = localWorn[group] or {}
             localWorn[group][slot] = inputs.worn[slot]
         end
-        if t and t.simple and group and group ~= "Weapons" and group ~= "Ranged" then
+        local simple = t and (previousFacts and t.simpleWithoutEnchantEffect or t.simple)
+        if simple and group and group ~= "Weapons" and group ~= "Ranged" then
             local stats = {}
             for key, value in pairs(t.stats) do if not independent[key] and value ~= 0 then stats[key] = value end end
             if next(stats) then outside[slot] = stats end
         else outside[slot] = inputs.worn[slot] end
     end
     inputs.outside, inputs.localWorn = rating:SavedInputKey(outside), localWorn
+    inputs.wornRangedContainers = localWorn.Quiver and rating:SavedInputKey(localWorn.Quiver)
 end
 local function extraHit(f)
     for _, effect in ipairs(f.effect_rules or {}) do
@@ -201,6 +204,8 @@ end
 
 function deps:Changes(before, after)
     if before.characterKey ~= after.characterKey or next(before.waiting) or next(after.waiting) then return end
+    -- Ammo bag haste depends on the ranged weapon and other equipped bags.
+    if before.wornRangedContainers ~= after.wornRangedContainers then return end
     local changed, stats = {}, {}
     for _, def in ipairs(addon:GetEquipmentSlotDefinitions()) do
         local slot = def.key

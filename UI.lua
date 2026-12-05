@@ -1789,6 +1789,16 @@ function UI:BuildOwnedItems(equippedOnly, progress, previous, dirty)
         end
     end
 
+    local rating = BigBiSList.ForeverGearRating
+    if rating and BigBiSList:DetectPlayerClass() == "Hunter" then
+        local containers, signature, unavailable = rating:ReadRangedContainers(owned.equippedSlots.Ranged)
+        owned.rangedContainerSignature, owned.rangedContainersUnavailable = signature, unavailable
+        for key, entry in pairs(containers) do
+            owned[entry.item_id], owned.equippedSlots[key] = "equipped", entry
+            self:AddOwnedInventoryItem(owned, entry.item_id, entry.item_link, "equipped", {slots = {"Quiver"}})
+        end
+    end
+
     if progress then self:AdvanceUpdateProgress(progress) end
     for bag = 0, lastBag do
         local numSlots, bagReadable = getContainerNumSlotsSafe(bag)
@@ -3569,6 +3579,7 @@ function UI:PreparedViewKey(kind, selection, phase, level, filters, owned, scope
     for id, state in pairs(owned) do if type(id) == "number" then items[id] = state end end
     local density = target and target.density or self:GetDensityMetrics()
     local state = target and target.state or self:GetViewState()
+    local encounter = BigBiSList:GetEncounterSignature()
     return rating:SavedInputKey(kind, "complete-sections", selection.class, selection.spec, phase, level, filters, scope,
         state.groupBy, state.sort, state.sortDirection, state.activitySort,
         target and target.upgradesView or (not target and self.upgradesView), density, target and target.mode or selection.mode, self:GetProgressionCacheKey(), self:GetDefenseSignature(),
@@ -3576,7 +3587,7 @@ function UI:PreparedViewKey(kind, selection, phase, level, filters, owned, scope
         access.playerRace, access.playerSide, access.professions, BigBiSList:GetGuideMarket(access.playerSide),
         char.ignoredItems, char.wishlist,
         char.leveling and char.leveling.manualLevel, rating:SavedGearKey(owned), items,
-        kind == "wishlist" and rating.adviceFormatVersion or nil)
+        kind == "wishlist" and rating.adviceFormatVersion or nil, encounter ~= "///" and encounter or nil)
 end
 
 function UI:RequestViewQuery(key, build)
@@ -3589,7 +3600,7 @@ function UI:RequestViewQuery(key, build)
     local request = rating:RequestPreparation(cache, key, function(checkpoint, progress)
         if key == "enhance" then return build(checkpoint, progress) end
         local identity = self:PreparedViewKey(key, selection, phase, filters.level, filters, owned)
-        local restored = rating:GetSavedPreparedPage(owned, identity, checkpoint)
+        local restored = rating:GetSavedPreparedPage(owned, identity, checkpoint, nil, key)
         if restored and current() and self:CanPublishOwned(owned) then return restored end
         local inputs = rating:GetSavedInputs()
         local result = build(checkpoint, progress)
@@ -6132,7 +6143,8 @@ function UI:QueueGearAdvisory(data, mode, swap, expanded, isCurrent, onReady, to
                 key = preparedKey or rating:SavedInputKey("row", mode, data.item_id, data.item_link,
                     data.stat_rank and data.stat_rank.item and data.stat_rank.item.key,
                     data.slotKey, trace.context.spec, trace.context.phase, trace.context.level, compared.delta,
-                    compared.roleDelta, compared.status, compared.ownership, compared.slot, trace.reference, baseline)
+                    compared.roleDelta, compared.status, compared.ownership, compared.slot, trace.reference, baseline,
+                    rating:SavedItemEffectKey(data.item_id, data.item_link))
                 local saved = not preparedKey and rating:ReadAdvice(owned, scope, key, current, checkpoint)
                 if saved and type(saved.normal) == "table" and type(saved.expanded) == "table" then
                     return {display = saved}
@@ -6253,6 +6265,9 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, backg
     else
         widgets:AddSituationRows(tooltip, evidence, expanded)
     end
+    local _, effectDetail = widgets:GearEffectCondition(data.stat_swap)
+    effectDetail = data.gearEffectDetail or effectDetail
+    if effectDetail then tooltip:AddLine(effectDetail, 0.92, 0.82, 0.57, true) end
     if not view then
         publish()
         return true
@@ -6539,6 +6554,7 @@ function UI:FillDataRow(row, preparedOnly)
         local tier = placement and placement.tier
         if mode == "phase" and guideRow then
             local rank, r, g, b = widgets:PublishedGuideRank(data.published_pick)
+            if data.gearEffectCondition then rank = rank .. "\n" .. data.gearEffectCondition end
             bindCell("stat_rank", rank, {r, g, b}, 2)
         elseif mode == "phase" and data.slotRank and tier then
             local rank = (data.slotRankTie or "") .. "#" .. data.slotRank .. " · " .. data.purposeLabel
@@ -8467,7 +8483,7 @@ function UI:PrepareRowTooltip(data, mode, current, background, target)
         -- saved purpose lines describe only the personal swap in this slot.
         local key = rating:SavedInputKey("reference row", selection.class, selection.spec, selection.phase, data.purposeLabel, data.slot,
             data.item_id, data.item_link, data.variant_id or data.stat_rank and data.stat_rank.item and data.stat_rank.item.key
-                or tostring(data.item_id))
+                or tostring(data.item_id), rating:SavedItemEffectKey(data.item_id, data.item_link))
         local saved = rating:ReadAdvice(owned, scope, key, state.current, step)
         if saved and saved.normal and saved.expanded then state.display = saved; return end
         local inputs = rating:BeginSavedInputCollection()
@@ -9410,7 +9426,7 @@ function UI:RequestGearAdvice(selection, phase, level, owned, priority, target)
     end
     service:StartPreparation(request, owner.signature, function(checkpoint, progress)
         local key = self:PreparedViewKey("gear", selected, phase, level, nil, owned, nil, target)
-        local saved, savedInputs = service:GetSavedPreparedPage(owned, key, checkpoint)
+        local saved, savedInputs = service:GetSavedPreparedPage(owned, key, checkpoint, nil, "gear")
         if saved and type(saved.rows) == "table" and saved.scoreResolved and self:CanPublishOwned(owned) then
             request.savedInputs = savedInputs
             request.validatedRestore = true
@@ -9662,7 +9678,7 @@ function UI:RequestWishlist(target)
                     or self:IsWishlisted({item_id = item.id, variant_id = exactKey})
                     or not inputs.wishlistGroups or group and inputs.wishlistGroups[group]
             end,
-        })
+        }, "wishlist")
         if saved and self:CanPublishOwned(owned) then
             request.savedInputs = savedInputs
             request.validatedRestore, saved.cachedOnly = true, true
@@ -9878,18 +9894,23 @@ function UI:RenderSituationSettings(parent, y)
     local controls = {
         {"targets", "Targets", {{nil, "Any"}, {"single", "One"}, {"multiple", "Several"}}},
         {"creature", "Creature type", {{nil, "Any"}, {"undead", "Undead"}, {"humanoid", "Humanoid"},
-            {"dragonkin", "Dragonkin"}, {"furbolg", "Furbolg"}, {"naga or satyr", "Naga or satyr"}, {"other", "Other"}}},
+            {"dragonkin", "Dragonkin"}, {"furbolg", "Furbolg"}, {"naga or satyr", "Naga or satyr"}, {"other", "Other"},
+            {"dwarf", "Dwarf"}, {"orc", "Orc"}, {"aquatic", "Aquatic"},
+            {"stone construct", "Earth Elemental, Golem, or Titan-forged"}}},
         {"duration", "Fight length", {{nil, "Any"}, {"short", "Short"}, {"long", "Long"}}},
         {"mana", "Mana demands", {{nil, "Any"}, {"limited", "Mana limited"}, {"ample", "Ample mana"}}},
     }
+    if addon:DetectPlayerClass() == "Paladin" then
+        controls[#controls + 1] = {"areaCasts", "Consecration casts per minute", {{nil, "Any"}, {2, "2"}, {4, "4"}, {6, "6"}}}
+        controls[#controls + 1] = {"areaTargets", "Enemies in Consecration", {{nil, "Use encounter targets"},
+            {1, "1"}, {2, "2"}, {3, "3"}, {4, "4"}, {5, "5"}}}
+    end
     for _, control in ipairs(controls) do
         local key, choices = control[1], control[3]
         local index = 1
         for position, option in ipairs(choices) do if option[1] == assumptions[key] then index = position end end
         local _, height = self:CreateSettingAction(parent, y, control[2], choices[index][2], function()
             addon:SetEncounterAssumption(key, choices[index % #choices + 1][1])
-            self:Invalidate("presentation", "encounter")
-            self:ScheduleRefresh(nil, "encounter")
         end)
         y = y - height - 4
     end
@@ -13308,6 +13329,10 @@ function UI:OwnedLocationsMatch(owned, all)
     if not owned or not owned.locationKeys then return true end
     if owned.bankRecordsKey ~= bankRecordsKey(BigBiSList:GetCharacterDB().bankCache) then return false end
     local dirty = self.ownershipDirty or {}
+    if (all or dirty.equipment or dirty.bags) and owned.rangedContainerSignature then
+        local _, signature = BigBiSList.ForeverGearRating:ReadRangedContainers(owned.equippedSlots.Ranged)
+        if signature ~= owned.rangedContainerSignature then return false end
+    end
     if all or dirty.equipment then
         for _, definition in ipairs(BigBiSList:GetEquipmentSlotDefinitions()) do
             local slot = getInventorySlotInfo(definition)

@@ -1191,6 +1191,9 @@ local function authoredVariants(row, context, filters)
             local alternate = {}
             for key, value in pairs(row) do alternate[key] = value end
             alternate.published_pick, alternate.item_link = claim, claim.link
+            if row.gearEffectCondition and not rating:SameExactItemLink(row.item_id, row.item_link, claim.link) then
+                alternate.gearEffectCondition, alternate.gearEffectDetail = nil, nil
+            end
             alternate.rank, alternate.rank_group, alternate.rank_label = claim.order, claim.rank_group, claim.grade
             alternate.faction, alternate.guide_bis = claim.faction, claim.rank_group == "bis"
             alternate.source_note = claim.family
@@ -1216,8 +1219,9 @@ function UI:GetBrowseSearchRows(target, context, search)
     local priority = target.mode == "leveling" and request.exactLookup and savedViews and not self.hasRenderedContent and -1 or 1
     target.search = request
     local function current()
+        local filters = self.currentWorkspaceTarget == target and self.currentFilterPayload or self:GetFilters(target.tab)
         return self:IsWorkspaceTargetActive(target) and self:IsWindowRequested() and target.search == request
-            and (self.currentFilterPayload and self.currentFilterPayload.search) == search
+            and filters.search == search
     end
     local function build(checkpoint)
         local key = self:PreparedViewKey("bis-list-search", target.selection, target.phase, target.level, target.filters,
@@ -1228,13 +1232,18 @@ function UI:GetBrowseSearchRows(target, context, search)
         local options = id and {current = current, usesObservation = function(_, item)
             return item.id == id or target.owned[item.id] or group and rating:GetComparisonGroup(item) == group
         end}
-        local restored = rating:GetSavedPreparedPage(target.owned, key, checkpoint, options)
+        local restored = rating:GetSavedPreparedPage(target.owned, key, checkpoint, options,
+            {kind = "bis-list-search", id = id, link = link, group = group})
         if restored and type(restored.rows) == "table" and type(restored.exact) == "table" then
             for _, rows in ipairs({restored.rows, restored.exact}) do
                 for _, row in ipairs(rows) do checkpoint(); request.items[row.item_id] = true end
             end
             request.validatedRestore = true
             return restored
+        end
+        if request.job and request.job.priority < 0 then
+            request.job.priority = 1
+            coroutine.yield()
         end
         local inputs = rating:GetSavedInputs()
         local rows = catalogRows(context, search, checkpoint)
@@ -1306,6 +1315,7 @@ function UI:GetBrowseSearchRows(target, context, search)
     end
     request.job = rating:TagWork(rating:QueueWork(priority, build, current, function(result)
         request.rows, request.exact = result.rows, result.exact
+        if self.currentWorkspaceTarget ~= target or not self.currentFilterPayload or self.framePreparing then return end
         if request.validatedRestore and request.exactLookup and #result.exact > 0 and target.mode == "leveling"
             and not self.hasRenderedContent and not (InCombatLockdown and InCombatLockdown())
             and rating:GetFrameSpent() < rating:GetRestoreFrameBudget() then
@@ -1409,6 +1419,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                             and row.stat_rank.item.stats then
                             local verdict = rating:GetGuideTargetVerdict(row, context, request.player, owned)
                             row.preparedLoss = rating:PreparedOwnedLoss(row, verdict)
+                            row.gearEffectCondition, row.gearEffectDetail = addon.Widgets:GearEffectCondition(verdict.swap)
                             bucket.gains[row.stat_identity] = verdict.gain
                             for id in pairs(verdict.pending or {}) do bucket.waiting[id] = true end
                         end
@@ -1469,7 +1480,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                         else self:Invalidate("query", "saved results unreadable") end
                         self:ScheduleRefresh(nil, "saved results unreadable")
                     end,
-                })
+                }, "bis-list-rows")
                 if restored and type(restored.rows) == "table" and self:CanPublishOwned(owned) then
                     request.savedInputs, request.restoredInputs, request.validatedRestore = savedInputs, savedInputs, true
                     progress.completed = progress.total
@@ -1753,7 +1764,7 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
         local function build(checkpoint)
             local owned = filters.ownedItems
             local key = self:PreparedViewKey("endgame-" .. mode, selection, selection.phase, 60, filters, owned, nil, target)
-            local restored, savedInputs = rating:GetSavedPreparedPage(owned, key, checkpoint)
+            local restored, savedInputs = rating:GetSavedPreparedPage(owned, key, checkpoint, nil, "endgame-" .. mode)
             request.cacheChecked = true
             if restored and type(restored.entries) == "table" and restored.complete and self:CanPublishOwned(owned) then
                 self:RestorePreparedListActions(restored)
@@ -1965,7 +1976,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
         local saved, inputs = rating:GetSavedPreparedPage(owned, key, checkpoint, {
             current = function() return current() and revision == query.factRevision end,
             usesObservation = usesObservation,
-        })
+        }, "guide")
         local activities = saved and saved.activities
         if saved and activity and not saved.exact and not activities and type(saved.slots) == "table" then
             activities = finishActivities({slots = saved.slots, reference = query.reference}, player, context, checkpoint)
@@ -2700,6 +2711,8 @@ function UI:ScheduleGuidePaint()
             if job.state == "failed" then self:ReportGearWorkFailure(job.error) end
         end
     end)
+    job.restoringView = not self.guideDisplay and self.guideStage and self.guideStage.restored
+    job.viewportBuild = job.restoringView
     rating:TagWork(job, "Guide painting", "page ready", self:GetViewKey())
 end
 
@@ -2997,6 +3010,13 @@ function UI:RenderPackedGuide(context, filters, title, prepare, target)
     local activity = target and target.activity or not target and self:IsLevelingActivityView() == true
     local unified = target and target.unified
     if unified and self.drawingBrowseDisplay and (not target.request or target.request.state == "cancelled") then return end
+    if prepare and unified and not self.hasRenderedContent and self:IsWindowRequested()
+        and self:IsWorkspaceTargetActive(target) and rating:HasSavedViews() then
+        -- The remembered exact item has its own saved dependencies. Start its
+        -- validation while the Guide and window are still preparing.
+        local search = self:GetFilters(target.tab).search or ""
+        if searchIdentity(search) then self:GetBrowseSearchRows(target, context, search) end
+    end
     local query = self:RequestPackedGuideRows(context, filters, activity, prepare, target)
     if prepare then return end
     if unified then activity = self:IsLevelingActivityView() end

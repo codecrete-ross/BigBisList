@@ -820,6 +820,75 @@ function rating:SavedInputKey(...)
     return stableValue({...})
 end
 
+function rating:SavedEffectKey(facts, link)
+    local reviewed
+    for _, rule in ipairs(facts and facts.effect_rules or {}) do
+        if rule.review then
+            reviewed = reviewed or {}
+            reviewed[#reviewed + 1] = rule.review
+        end
+    end
+    local set = facts and facts.effect_set
+    if set and set.review then
+        reviewed = reviewed or {}
+        reviewed[#reviewed + 1] = set.review
+    end
+    local model = BigBiSListData.character_scoring
+    local id = link and tonumber(link:match("item:%d+:(%d+)"))
+    local tableOfRules = model and model.enchant_rules
+    local enchant = id and tableOfRules and (tableOfRules[id] or tableOfRules[tostring(id)])
+    if enchant and enchant.review then
+        reviewed = reviewed or {}
+        reviewed[#reviewed + 1] = enchant.review
+    end
+    if reviewed then return table.concat(reviewed, "/") end
+end
+
+function rating:SavedItemEffectKey(id, link)
+    local exact = link and self:NormalizeLink(tonumber(id), link) or not link and id and tostring(id)
+    return self:SavedEffectKey(exact and self:GetPublishedFacts(exact), link)
+end
+
+-- At the ordinary Plan 24 inputs, both packages use +12 AP, the worn
+-- weapon and 1% with a 2-second cooldown. The new Dwarf rate can change
+-- trinket alternatives. Bind this equivalence to the reviewed rule itself.
+local justiceReview = "8dbe2d4c398c990f20f8d81cf9409912aa682eb632ff20b9d06f7ba27e84ebb3"
+local function ordinaryWornJustice(id, effect)
+    return tonumber(id) == 11815 and effect == justiceReview
+end
+
+local function ownedEffectKey(owned, checkpoint)
+    if owned.savedReviewedEffects ~= nil then return owned.savedReviewedEffects or nil end
+    local effects, equivalent = nil, true
+    local function inspect(item, worn)
+        local key = rating:SavedItemEffectKey(item.item_id, item.item_link)
+        if key then
+            effects = effects or {}
+            effects[tostring(item.item_id) .. "/" .. key] = true
+            equivalent = equivalent and worn and ordinaryWornJustice(item.item_id, key)
+        end
+    end
+    for _, item in pairs(owned.equippedSlots or {}) do
+        if checkpoint then checkpoint() end
+        inspect(item, true)
+    end
+    for _, item in ipairs(owned.gearCopies or {}) do
+        if checkpoint then checkpoint() end
+        inspect(item, false)
+    end
+    owned.savedEquivalentJustice = effects and equivalent or false
+    owned.savedReviewedEffects = effects and stableValue(effects) or false
+    return owned.savedReviewedEffects or nil
+end
+
+local function encounterEffectReason()
+    local assumptions = addon.GetEncounterAssumptions and addon:GetEncounterAssumptions()
+    if assumptions and (assumptions.creature or assumptions.targets or assumptions.duration or assumptions.mana
+        or assumptions.areaCasts or assumptions.areaTargets) then
+        return "encounter effect inputs"
+    end
+end
+
 -- These compiler changes left every packed catalog and class byte-for-byte intact.
 local compatibleCacheGenerations = {
     ["36f9820796fff7d7ba61fb68a808eb921af5d1dafdd3b46aa60d7025383834ab"] =
@@ -836,9 +905,32 @@ local compatibleCacheGenerations = {
         "ef224fcd746a7702d3ab9a9f4bde9714ec74f6cac5bbebea22acdbdab8230b38",
     ["55c4c3dce7b9149d48f85d1402d7e0f091115bb973f0ad212d403d5c1a1bfb7a"] =
         "ef224fcd746a7702d3ab9a9f4bde9714ec74f6cac5bbebea22acdbdab8230b38",
+    ["b9443e8c1301ad6c221370f8cf1f4251f2cf40de46c0059acabbb2607b29c400"] =
+        "8f0718b9088bf3db2e76fe539de23e15e99f25654d24ed966172017f5ebdad8a",
 }
 
-local function generation()
+-- These packages saved the same graph format. Each consumer still checks
+-- its exact item, view and loadout dependencies before restoring an answer.
+local effectUpgrade = {
+    from = {
+        {"1131e39fb032cb6dac06288f183b09c5fbb5fd517a675a117f52d07151912bfc",
+            "ef224fcd746a7702d3ab9a9f4bde9714ec74f6cac5bbebea22acdbdab8230b38"},
+        {"befd71c3c97b4dc83da0f25cfc55519edca5df7a7f2ccc8c565bf77503070be5",
+            "8f0718b9088bf3db2e76fe539de23e15e99f25654d24ed966172017f5ebdad8a"},
+    },
+    toSource = "6dc683e1074745bc55342fb0fda224950573e65707ebea990060925342168c13",
+    toCompiler = "bf941dadbdb5767f837b201591a2473478453ec8313d62cb443b7d64f26f445b",
+}
+
+local function priorGeneration(key, compatible, saved)
+    if compatible and type(saved) == "table" then
+        for _, prior in ipairs(compatible) do
+            if saved.generation == prior or (saved.generation == key and saved.effectUpgrade == prior) then return prior end
+        end
+    end
+end
+
+local function generation(saved)
     local scoring = BigBiSListData.character_scoring or {}
     local _, build
     if GetBuildInfo then _, build = GetBuildInfo() end
@@ -854,15 +946,24 @@ local function generation()
     if memo and memo.signature == source.guide_signature and memo.compiler == compilerGeneration
         and memo.version == scoring.version and memo.scoringBuild == scoring.build
         and memo.published == published and memo.revision == revision and memo.build == build and memo.guid == guid then
-        return memo.key
+        return memo.key, priorGeneration(memo.key, memo.compatible, saved)
     end
-    local key = rating:SavedInputKey(source.guide_signature, compatibleCacheGenerations[compilerGeneration] or compilerGeneration,
-        scoring.version, scoring.build, revision, published,
-        addon.IsReadableValue(build) and build or false, addon.IsReadableValue(guid) and guid or false)
+    local function identity(signature, compiler)
+        return rating:SavedInputKey(signature, compiler, scoring.version, scoring.build, revision, published,
+            addon.IsReadableValue(build) and build or false, addon.IsReadableValue(guid) and guid or false)
+    end
+    local cacheCompiler = compatibleCacheGenerations[compilerGeneration] or compilerGeneration
+    local key = identity(source.guide_signature, cacheCompiler)
+    local compatible
+    if bundle and bundle.signature == source.guide_signature and source.guide_signature == effectUpgrade.toSource
+        and cacheCompiler == effectUpgrade.toCompiler then
+        compatible = {}
+        for _, prior in ipairs(effectUpgrade.from) do compatible[#compatible + 1] = identity(prior[1], prior[2]) end
+    end
     rating.savedGeneration = {signature = source.guide_signature, compiler = compilerGeneration,
         version = scoring.version, scoringBuild = scoring.build, published = published,
-        revision = revision, build = build, guid = guid, key = key}
-    return key
+        revision = revision, build = build, guid = guid, key = key, compatible = compatible}
+    return key, priorGeneration(key, compatible, saved)
 end
 
 -- An exact singleton can be bound before WoW supplies its copy GUID.
@@ -899,14 +1000,44 @@ local function removeEntry(cache, entry)
     cache.bytes[entry.kind] = cache.bytes[entry.kind] - bytes
 end
 
+local function usesOldEffects(cache, entry)
+    return cache.effectStats and entry.record.effectsRechecked ~= cache.effectEpoch
+end
+
+local function checkEffectEntry(cache, entry, reason, witness, replacementScope, replacementKey)
+    if not usesOldEffects(cache, entry) then return true end
+    local stats = cache.effectStats
+    if reason then
+        local invalidated = stats.invalidated[entry.kind]
+        invalidated[reason] = (invalidated[reason] or 0) + 1
+        local scope = replacementScope or entry.scope or false
+        local pending = stats.pendingRebuilds[scope] or {}
+        stats.pendingRebuilds[scope] = pending
+        pending[replacementKey or entry.key] = reason
+        removeEntry(cache, entry)
+        return false
+    end
+    entry.record.effectsRechecked = cache.effectEpoch
+    stats.retained[entry.kind] = stats.retained[entry.kind] + 1
+    local reasons = stats.retainedReasons[entry.kind]
+    witness = witness or "unchanged exact inputs"
+    reasons[witness] = (reasons[witness] or 0) + 1
+    return true
+end
+
 local function savedCache()
     if not (source and source.guide_signature) then return end
-    local db, current = addon:GetCharacterDB(), generation()
-    if not current then return nil, "identityPending" end
+    local db = addon:GetCharacterDB()
     local saved = db.guideComparisons
+    local current, priorEffects = generation(saved)
+    if not current then return nil, "identityPending" end
     local cache = rating.savedResults
     if cache and cache.root == saved and saved.generation == current then return cache end
-    if type(saved) ~= "table" or saved.version ~= CACHE_VERSION or saved.generation ~= current then
+    local migrated
+    if type(saved) == "table" and saved.version == CACHE_VERSION and priorEffects and saved.generation == priorEffects then
+        saved.generation, saved.effectUpgrade, migrated = current, priorEffects, true
+        saved.effectEpoch = (tonumber(saved.effectEpoch) or 0) + 1
+    elseif type(saved) ~= "table" or saved.version ~= CACHE_VERSION or saved.generation ~= current then
         saved = {version = CACHE_VERSION, generation = current, views = {}, comparisons = {}}
         db.guideComparisons = saved
     end
@@ -916,6 +1047,14 @@ local function savedCache()
     saved.bytes, saved.clock = 256 + 4 * #current, nil
     cache = {root = saved, views = {}, comparisons = {}, counts = {views = 0, comparisons = 0, badges = 0},
         bytes = {views = 0, comparisons = saved.bytes, badges = 0}}
+    if priorEffects and saved.effectUpgrade == priorEffects then
+        cache.effectEpoch = saved.effectEpoch or 1
+        cache.effectStats = {migrated = migrated, initial = {views = 0, comparisons = 0, badges = 0},
+            retained = {views = 0, comparisons = 0, badges = 0}, retainedReasons = {views = {}, comparisons = {}, badges = {}},
+            invalidated = {views = {}, comparisons = {}, badges = {}}, rebuilt = {views = 0, comparisons = 0, badges = 0},
+            rebuiltReasons = {views = {}, comparisons = {}, badges = {}}, writes = {views = 0, comparisons = 0, badges = 0},
+            pendingRebuilds = {}}
+    end
     local function load(kind, store, index, scope)
         for key, record in pairs(store) do
             if type(key) == "string" and type(record) == "table" and type(record.nodes) == "table"
@@ -925,6 +1064,9 @@ local function savedCache()
                 saved.bytes = saved.bytes + record.bytes
                 cache.bytes[kind] = cache.bytes[kind] + record.bytes
                 cache.counts[kind] = cache.counts[kind] + 1
+                if usesOldEffects(cache, entry) then
+                    cache.effectStats.initial[kind] = cache.effectStats.initial[kind] + 1
+                end
                 indexBadgeCopy(cache, entry)
             else store[key] = nil end
         end
@@ -950,8 +1092,25 @@ local function savedCache()
     return cache
 end
 
-local function storeRecord(cache, kind, key, record, scope)
+local function storeRecord(cache, kind, key, record, scope, retained)
     local root = cache.root
+    local stats = cache.effectStats
+    if stats then
+        record.effectsRechecked = cache.effectEpoch
+        if not retained then
+            stats.writes[kind] = stats.writes[kind] + 1
+            local pendingScope = scope or false
+            local pending = stats.pendingRebuilds[pendingScope]
+            local reason = pending and pending[key]
+            if reason then
+                stats.rebuilt[kind] = stats.rebuilt[kind] + 1
+                local reasons = stats.rebuiltReasons[kind]
+                reasons[reason] = (reasons[reason] or 0) + 1
+                pending[key] = nil
+                if not next(pending) then stats.pendingRebuilds[pendingScope] = nil end
+            end
+        end
+    end
     local index = scope and cache.comparisons[scope] or not scope and cache.views
     if index and index[key] then removeEntry(cache, index[key]) end
     local store = scope and root.comparisons[scope] or not scope and root.views
@@ -974,7 +1133,8 @@ local rowKeys = {"item_id", "item_link", "stat_identity", "variant_id", "slot", 
 local endgameRowKeys = {"item_id", "item_link", "stat_identity", "variant_id", "slot", "slotKey", "name", "published_pick",
     "slot_label", "slots", "for_label", "enhancement_slot", "kind_label", "leveling", "catalogOnly", "exactLookup",
     "entity_type", "entity_id", "spell_id", "slot_key", "copyIdentity", "variant_label", "rank_label",
-    "class", "spec", "guide_bis", "slotRank", "slotRankTie", "purposeLabel", "ownership_label", "preparedLoss"}
+    "class", "spec", "guide_bis", "slotRank", "slotRankTie", "purposeLabel", "ownership_label", "preparedLoss",
+    "gearEffectCondition", "gearEffectDetail"}
 local endgameProjectionFields = {}
 for _, key in ipairs(endgameRowKeys) do endgameProjectionFields[key] = true end
 
@@ -1025,7 +1185,7 @@ local function comparisonCopies(inventory, checkpoint)
     return result
 end
 
-local function sharedValue(cache, kind, value, checkpoint)
+local function sharedValue(cache, kind, value, checkpoint, lookupOnly)
     local root = cache.root
     if type(root.shared) ~= "table" then root.shared = {} end
     local values = root.shared[kind]
@@ -1050,7 +1210,7 @@ local function sharedValue(cache, kind, value, checkpoint)
     end
     local key = stableValue(value)
     local id = index[key]
-    if not id then
+    if not id and not lookupOnly then
         id = index.last + 1
         values[id], index[key], index.last = value, id, id
         root.bytes = root.bytes + fieldBytes(key)
@@ -1632,6 +1792,38 @@ local function nativeValue(facts, status)
     return status or "unavailable"
 end
 
+-- Recover the exact native keys used before reviewed rules were embedded.
+-- These facts locate Plan 24 entries for revalidation and are never scored.
+local function plan24Facts(facts)
+    if not facts then return end
+    rating.plan24Facts = rating.plan24Facts or setmetatable({}, {__mode = "k"})
+    local memo = rating.plan24Facts
+    local cached = memo[facts]
+    if cached ~= nil then return cached or facts end
+    local rules, changed
+    for _, rule in ipairs(facts.effect_rules or {}) do
+        if rule.review then
+            changed = true
+        else
+            rules = rules or {}
+            rules[#rules + 1] = rule
+        end
+    end
+    local native = plan24Facts(facts.nativeFacts)
+    local set = facts.effect_set
+    if changed or native ~= facts.nativeFacts or set and set.review then
+        local prior = {}
+        for key, value in pairs(facts) do prior[key] = value end
+        prior.nativeFacts = native
+        if changed then prior.effect_rules = rules end
+        if set and set.review then prior.effect_set = nil end
+        memo[facts] = prior
+        return prior
+    end
+    memo[facts] = false
+    return facts
+end
+
 -- A held-copy verdict depends on the worn loadout and the multiset of
 -- competing copies. Bag coordinates identify a presentation, not a loadout.
 -- Group signatures are shared by all held and offered items in that group.
@@ -1657,36 +1849,70 @@ function rating:BuildBadgeInputs(owned, player)
     local observed = inventory.catalog.observedVersion
     local global, wornGroups, groups, waiting, positions = {}, {}, {}, {}, {}
     local ordinals, copyCounts = {}, {}
+    local missingEffectGroups = {}
+    if owned.rangedContainersUnavailable then waiting.Quiver, waiting.Ranged = true, true end
     local sets = (BigBiSListData.character_scoring or {}).item_sets or {}
-    local function append(group, value)
+    local saved = addon:GetCharacterDB().guideComparisons
+    local _, priorEffects = generation(saved)
+    local rechecking = priorEffects and (saved.generation == priorEffects or saved.effectUpgrade == priorEffects)
+        and ownedEffectKey(owned, checkpoint)
+    local previousWorn, previousGroups, previousWornFacts = rechecking and {}, rechecking and {}, rechecking and {}
+    local function append(group, value, previous)
         groups[group] = groups[group] or {}
         groups[group][#groups[group] + 1] = value
+        if rechecking then
+            previousGroups[group] = previousGroups[group] or {}
+            previousGroups[group][#previousGroups[group] + 1] = previous or value
+        end
     end
     local function identity(instance, copyKey)
         local entry = instance.entry
         local exact = copyKey or tostring(entry.item_id)
         local native = inventory.nativeInputs and inventory.nativeInputs[entry.item_link]
-        return self:SavedInputKey(exact, instance.state, native, instance.status), exact
+        local effects = self:SavedEffectKey(instance.facts, entry.item_link)
+        local previous
+        if rechecking then
+            local raw = native and inventory.exactFacts and inventory.exactFacts[entry.item_link]
+            local prior = raw and plan24Facts(raw)
+            local previousNative = prior and prior ~= raw and nativeValue(prior) or native
+            if effects or previousNative ~= native then
+                previous = self:SavedInputKey(exact, instance.state, previousNative, instance.status)
+            end
+        end
+        return self:SavedInputKey(exact, instance.state, native, instance.status, effects), exact, previous
+    end
+    local function effectGroup(facts)
+        local group = self:GetComparisonGroup(facts)
+        if group and facts.missing_effects and #facts.missing_effects > 0 then missingEffectGroups[group] = true end
+        return group
     end
     for slot, instance in pairs(inventory.equipment) do
         if checkpoint then checkpoint() end
-        global[slot] = identity(instance, self:GetOwnedCopyKey(instance.entry.item_id, instance.entry.item_link))
-        wornGroups[slot] = self:GetComparisonGroup(instance.facts)
-        if instance.status or not instance.facts then waiting.all = true end
+        local value, _, previous = identity(instance, self:GetOwnedCopyKey(instance.entry.item_id, instance.entry.item_link))
+        global[slot] = value
+        if previousWorn then
+            previousWorn[slot] = previous or value
+            previousWornFacts[slot] = plan24Facts(instance.facts)
+        end
+        wornGroups[slot] = effectGroup(instance.facts)
+        if instance.status or not instance.facts then
+            if slot:match("^Quiver") then waiting.Quiver, waiting.Ranged = true, true
+            else waiting.all = true end
+        end
     end
     if next(owned.unreadableEquipmentSlots or {}) or owned.equippedOnly then waiting.all = true end
     for _, instance in ipairs(inventory.copies) do
         if checkpoint then checkpoint() end
-        local group = self:GetComparisonGroup(instance.facts)
+        local group = effectGroup(instance.facts)
         local copyKey = self:GetOwnedCopyKey(instance.entry.item_id, instance.entry.item_link)
         if copyKey then copyCounts[copyKey] = (copyCounts[copyKey] or 0) + 1 end
         if group and instance.state ~= "equipped" then
-            local value, exact = identity(instance, copyKey)
+            local value, exact, previous = identity(instance, copyKey)
             local entry, facts = instance.entry, instance.facts
-            append(group, value)
+            append(group, value, previous)
             ordinals[value] = (ordinals[value] or 0) + 1
             if facts.set_key or facts.unique_group or facts.unique_group_id or sets[entry.item_id] or sets[tostring(entry.item_id)] then
-                append("*", value)
+                append("*", value, previous)
             end
             local ordinal = ordinals[value]
             local kind = instance.state == "bank" and "bank" or "bags"
@@ -1706,12 +1932,21 @@ function rating:BuildBadgeInputs(owned, player)
     for key, item in pairs(inventory.catalog.observed) do
         if checkpoint then checkpoint() end
         local group = self:GetComparisonGroup(item)
-        if group then append(group, self:SavedInputKey(key, nativeValue(item.nativeFacts or item))) end
+        if group then
+            local raw = item.nativeFacts or item
+            local previous = rechecking and self:SavedInputKey(key, nativeValue(plan24Facts(raw)))
+            append(group, self:SavedInputKey(key, nativeValue(raw)), previous)
+        end
     end
     for group, values in pairs(groups) do
         if checkpoint then checkpoint() end
         table.sort(values)
         groups[group] = table.concat(values, "\030")
+    end
+    for group, values in pairs(previousGroups or {}) do
+        if checkpoint then checkpoint() end
+        table.sort(values)
+        previousGroups[group] = table.concat(values, "\030")
     end
     local scorer = addon.ForeverScoring
     local encounter = addon:GetEncounterSignature()
@@ -1724,11 +1959,22 @@ function rating:BuildBadgeInputs(owned, player)
         player.specs, scorer.talentSignature, addon.UI:GetDefenseSignature(), addon:GetPlayerRaceName(),
         addon:GetPlayerFactionName(), addon:GetAvailabilityPhaseIndex(player.phase), owned.equippedTwoHand)
     local inputs = {owned = owned, player = player, legacyCommon = common, characterKey = characterKey, groups = groups, waiting = waiting, positions = positions,
-        worn = global, wornGroups = wornGroups, changedGroups = {}, copyCounts = copyCounts,
+        worn = global, wornGroups = wornGroups, changedGroups = {}, copyCounts = copyCounts, missingEffectGroups = missingEffectGroups,
         scopes = {}, inventory = inventory, observed = observed, talents = scorer.talentSignature,
         modelRevision = scorer.adviceModelRevision,
         defense = addon.UI.defenseSignature, data = BigBiSListData.stat_rank, encounter = encounter}
     addon.BadgeDependencies:WornProjection(inputs)
+    if rechecking then
+        local prior = {worn = previousWorn, groups = previousGroups, wornGroups = wornGroups,
+            waiting = waiting, player = player, inventory = inventory, scopes = {}}
+        prior.characterKey = self:SavedInputKey(previousGroups["*"], waiting.all, player.class, player.spec,
+            player.phase, player.level, player.specs, scorer.talentSignature, scorer.adviceModelRevision, addon.UI:GetDefenseSignature(),
+            addon:GetPlayerRaceName(), addon:GetPlayerFactionName(), addon:GetAvailabilityPhaseIndex(player.phase),
+            owned.equippedTwoHand, encounter)
+        addon.BadgeDependencies:WornProjection(prior, previousWornFacts)
+        inputs.previousEffects = prior
+        inputs.equivalentJustice = owned.savedEquivalentJustice and encounter == "///"
+    end
     return inputs
 end
 
@@ -1737,6 +1983,24 @@ function rating:GetBadgeScope(inputs, group)
     if not inputs.scopes[group] then
         inputs.scopes[group] = "badge/2/" .. self:SavedInputKey(inputs.characterKey, group, inputs.groups[group],
             inputs.localWorn[group], inputs.outside, inputs.waiting[group])
+        local prior = inputs.previousEffects
+        local cache = prior and self.savedResults
+        if cache and cache.effectStats then
+            local oldScope = self:GetBadgeScope(prior, group)
+            if oldScope ~= inputs.scopes[group] then
+                if inputs.equivalentJustice and group ~= "Trinket" then
+                    inputs.restorableEffectScopes = inputs.restorableEffectScopes or {}
+                    inputs.restorableEffectScopes[group] = oldScope
+                else
+                    local entries = cache.comparisons[oldScope]
+                    local checkpoint = self:GetWorkCheckpoint()
+                    for _, entry in pairs(entries or {}) do
+                        if checkpoint then checkpoint() end
+                        checkEffectEntry(cache, entry, "loadout effect", nil, inputs.scopes[group])
+                    end
+                end
+            end
+        end
     end
     return inputs.scopes[group]
 end
@@ -1804,7 +2068,7 @@ function rating:PrepareBadgeCache(inputs)
     return cache
 end
 
-function rating:ReadBadge(scope, key, singleton)
+function rating:ReadBadge(scope, key, singleton, effectWitness, checkStorageEffects)
     local cache = self:PrepareBadgeCache()
     local entry = cache and cache.comparisons[scope] and cache.comparisons[scope][key]
     local witness
@@ -1817,27 +2081,61 @@ function rating:ReadBadge(scope, key, singleton)
         end
     end
     if entry then
+        local reason = usesOldEffects(cache, entry) and encounterEffectReason()
+        if reason then checkEffectEntry(cache, entry, reason, nil, scope, key); return end
         local mark = badgeMark(entry.record)
-        if mark ~= nil then addon.UI:CountPerformance("badgeRestored"); return mark, witness end
+        -- Older conditional storage marks did not record the action's effect uncertainty.
+        if checkStorageEffects and mark and mark.result and mark.result.conditional and entry.record.storageEffectsChecked ~= true then
+            removeEntry(cache, entry)
+            return
+        end
+        if mark ~= nil then
+            checkEffectEntry(cache, entry, nil, effectWitness)
+            addon.UI:CountPerformance("badgeRestored")
+            return mark, witness
+        end
         removeEntry(cache, entry)
     end
 end
 
-function rating:ReadPreviousBadge(inputs, group, key, singleton)
+function rating:InvalidateMigratedBadge(scope, key, reason, replacementScope, replacementKey)
+    local cache = self.savedResults
+    local entry = cache and cache.comparisons[scope] and cache.comparisons[scope][key]
+    if entry then checkEffectEntry(cache, entry, reason, nil, replacementScope, replacementKey) end
+end
+
+function rating:ReadMigratedBadge(inputs, group, scope, key, singleton, oldOffer, checkStorageEffects)
+    local oldScope = inputs.restorableEffectScopes and inputs.restorableEffectScopes[group]
+    if not oldScope then return end
+    if oldOffer then self:InvalidateMigratedBadge(oldScope, oldOffer, "candidate effect", scope, key); return end
+    local mark, witness = self:ReadBadge(oldScope, key, singleton, "ordinary worn Hand of Justice", checkStorageEffects)
+    if mark == nil then return end
+    local cache = self.savedResults
+    local entry = cache.comparisons[oldScope][key]
+    if not entry and witness then entry = cache.badgeCopies[oldScope][key][witness] end
+    if entry then
+        removeEntry(cache, entry)
+        storeRecord(cache, "badges", entry.key, entry.record, scope, true)
+    end
+    return mark, witness
+end
+
+function rating:ReadPreviousBadge(inputs, group, key, singleton, checkStorageEffects)
     local cache = self:PrepareBadgeCache()
     if not cache or not cache.oldBadgeScopes then return end
     inputs.oldScopes = inputs.oldScopes or {}
     if not inputs.oldScopes[group] then
         inputs.oldScopes[group] = "badge/1/" .. self:SavedInputKey(inputs.legacyCommon, group, inputs.groups[group], inputs.waiting[group])
     end
-    return self:ReadBadge(inputs.oldScopes[group], key, singleton)
+    return self:ReadBadge(inputs.oldScopes[group], key, singleton, nil, checkStorageEffects)
 end
 
-function rating:SaveBadge(scope, key, mark)
+function rating:SaveBadge(scope, key, mark, storage)
     if not bundle or bundle.data ~= BigBiSListData.stat_rank then return end
     local cache = savedCache()
     if not cache then return end
-    local record = {badgeVersion = 1, nodes = {}, mark = mark, bytes = 256 + 4 * (#key + #self:SavedInputKey(mark))}
+    local record = {badgeVersion = 1, nodes = {}, mark = mark, storageEffectsChecked = storage and true or nil,
+        bytes = 256 + 4 * (#key + #self:SavedInputKey(mark))}
     if badgeMark(record) ~= nil then
         storeRecord(cache, "badges", key, record, scope)
         addon.UI:CountPerformance("badgeSaved")
@@ -1883,6 +2181,10 @@ function rating:ValidateSavedNative(dependencies, checkpoint, options)
             local prior = dependencies.exactFacts and dependencies.exactFacts[link]
             if status ~= "loading" or type(prior) ~= "table" or prior.id ~= id or prior.key ~= key
                 or prior.statLink ~= link or nativeValue(prior) ~= previous then return false end
+            local leads = base and base.missing_effects
+            if leads and #leads > 0 and self:SavedInputKey(prior.missing_effects) ~= self:SavedInputKey(leads) then
+                return false
+            end
             dependencies.borrowed = dependencies.borrowed or {}
             dependencies.borrowed[link] = prior
         end
@@ -1967,12 +2269,47 @@ local function restoreObservations(dependencies)
     end
 end
 
+local function legacyPageEffectReason(owned, dependencies, page, checkpoint)
+    local ownedEffects = ownedEffectKey(owned, checkpoint)
+    local exact = type(page) == "table" and page.kind == "bis-list-search" and page.id and page.group
+    local invariant = owned.savedEquivalentJustice and (page == "wishlist" or exact and page.group ~= "Trinket")
+    if ownedEffects and not invariant then return "owned gear effect" end
+    local encounter = encounterEffectReason()
+    if encounter then return encounter end
+    if page == "bis-list-rows" and type(dependencies.comparisonItems) == "table" then
+        -- The published payload is part of the generation and stayed identical.
+        -- The By Slot page saved every item used for its personal comparisons.
+        for id in pairs(dependencies.comparisonItems) do
+            if checkpoint then checkpoint() end
+            if rating:SavedItemEffectKey(id) then return "list item effect" end
+        end
+        return nil
+    elseif page == "wishlist" then
+        for key, row in pairs(addon:GetCharacterDB().wishlist or {}) do
+            if checkpoint then checkpoint() end
+            local id = type(row) == "table" and row.item_id or tonumber(tostring(key):match("^(%d+)"))
+            local link = type(row) == "table" and row.item_link
+            local item = id and rating:GetPublishedFacts(tostring(id))
+            local group = rating:GetComparisonGroup(item)
+            if rating:SavedItemEffectKey(id, link) or group == "Weapons" or group == "Trinket" then
+                return "wishlist item effect"
+            end
+        end
+        return nil
+    elseif exact then
+        if rating:SavedItemEffectKey(page.id, page.link) then return "search item effect" end
+        -- Other choices in these groups can change the exact item's placement.
+        if page.group ~= "Weapons" and page.group ~= "Trinket" then return nil end
+    end
+    return "packed reference choices"
+end
+
 function rating:HasSavedViews()
     local saved = addon:GetCharacterDB().guideComparisons
     return type(saved) == "table" and saved.version == CACHE_VERSION and type(saved.views) == "table" and next(saved.views) ~= nil
 end
 
-function rating:GetSavedPreparedPage(owned, key, checkpoint, options)
+function rating:GetSavedPreparedPage(owned, key, checkpoint, options, page)
     local cache = key and savedCache()
     local entry = cache and cache.views[key]
     local job = self.work
@@ -2001,6 +2338,10 @@ function rating:GetSavedPreparedPage(owned, key, checkpoint, options)
         leave(true)
         return
     end
+    if usesOldEffects(cache, entry) then
+        local reason = legacyPageEffectReason(owned, dependencies, page, checkpoint)
+        if reason then checkEffectEntry(cache, entry, reason); leave(false); return end
+    end
     if addon.UI:ValidatePreparedPageDependencies(dependencies, checkpoint, options) and (not options or options.current()) then
         for key, item in pairs(dependencies.observed) do
             if checkpoint then checkpoint() end
@@ -2017,6 +2358,7 @@ function rating:GetSavedPreparedPage(owned, key, checkpoint, options)
         if type(result) == "table" and valid() then
             if job then job.restoringView = nil end
             if options and not options.current() then return end
+            checkEffectEntry(cache, entry)
             return result, dependencies
         end
         leave(true)
@@ -2058,7 +2400,8 @@ function rating:AdviceScope(owned, player)
     return "advice/" .. self:SavedInputKey(self.adviceFormatVersion, inventory.adviceSignature, self:SavedGearKey(owned), player.class, player.level,
         player.specs, player.phase, addon:GetPlayerRaceName(), addon:GetPlayerFactionName(),
         addon:GetAvailabilityPhaseIndex(player.phase), addon.ForeverScoring.talentSignature,
-        addon.UI:GetDefenseSignature(), addon:GetAccountDB().profile.tooltips, GetLocale and GetLocale(), addon:GetEncounterSignature())
+        addon.UI:GetDefenseSignature(), addon:GetAccountDB().profile.tooltips, GetLocale and GetLocale(), addon:GetEncounterSignature(),
+        ownedEffectKey(owned, self:GetWorkCheckpoint()))
 end
 
 function rating:HasSavedRewardSet(scope, id)
@@ -2072,6 +2415,8 @@ function rating:ReadAdvice(owned, scope, key, current, checkpoint)
     local cache = scope and savedCache()
     local entry = cache and cache.comparisons[scope] and cache.comparisons[scope][key]
     if entry then
+        local reason = usesOldEffects(cache, entry) and encounterEffectReason()
+        if reason then checkEffectEntry(cache, entry, reason); return end
         local decode, valid = decodeRecord(entry.record, owned)
         local inputs = decode and decode(entry.record.dependencies, checkpoint)
         local options = {current = current, usesObservation = function(_, item)
@@ -2083,6 +2428,7 @@ function rating:ReadAdvice(owned, scope, key, current, checkpoint)
             and not next(inputs.borrowed or {}) and current() then
             local result = decode(entry.record.root, checkpoint)
             if type(result) == "table" and valid() and current() then
+                checkEffectEntry(cache, entry)
                 addon.UI:CountPerformance("adviceRestored")
                 return result, inputs
             end
@@ -2148,9 +2494,11 @@ function rating:ReadSavedOpportunity(context, item, key, missing, shared)
         local cache, scope = shared.cache, shared.scope
         local entry = cache.comparisons[scope] and cache.comparisons[scope][key]
         if not entry then return end
+        local reason = usesOldEffects(cache, entry) and encounterEffectReason()
+        if reason then checkEffectEntry(cache, entry, reason); return nil, true end
         local decode, valid = decodeRecord(entry.record, context.owned, nil, shared)
         local result = decode and decode(entry.record.root, self:GetWorkCheckpoint())
-        if type(result) == "table" and valid() then return result end
+        if type(result) == "table" and valid() then checkEffectEntry(cache, entry, nil, shared.effectWitness); return result end
         if cache.comparisons[scope] and cache.comparisons[scope][key] == entry then removeEntry(cache, entry) end
         return nil, true
     end
@@ -2163,9 +2511,13 @@ function rating:ReadSavedOpportunity(context, item, key, missing, shared)
     local index = identity and scope and cache.comparisons[scope]
     local entry = index and index[identity]
     if not entry then return end
+    if usesOldEffects(cache, entry) then
+        local reason = encounterEffectReason() or (self:SavedEffectKey(item) or ownedEffectKey(context.owned, checkpoint)) and "gear effect"
+        if reason then checkEffectEntry(cache, entry, reason); return end
+    end
     local decode, valid = decodeRecord(entry.record, context.owned)
     local result = decode and decode(entry.record.root, checkpoint)
-    if type(result) == "table" and valid() then return result end
+    if type(result) == "table" and valid() then checkEffectEntry(cache, entry); return result end
     removeEntry(cache, entry)
 end
 
@@ -2199,31 +2551,41 @@ function rating:SaveOpportunity(context, item, key, result, missing)
     end
 end
 
-local function comparisonInputs(self, context, inventory, copies, groups, checkpoint)
+local function comparisonInputs(self, context, inventory, copies, groups, checkpoint, rechecking)
     local defense = addon.UI:GetDefenseSignature()
     local encounter = addon:GetEncounterSignature()
     local byGroup = context.comparisonInputs
     if not byGroup or byGroup.context ~= context or byGroup.inventory ~= inventory
-        or byGroup.defense ~= defense or byGroup.encounter ~= encounter then
-        byGroup = {context = context, inventory = inventory, defense = defense, encounter = encounter, values = {}}
+        or byGroup.defense ~= defense or byGroup.encounter ~= encounter or byGroup.rechecking ~= rechecking then
+        byGroup = {context = context, inventory = inventory, defense = defense, encounter = encounter,
+            rechecking = rechecking, values = {}}
         context.comparisonInputs = byGroup
     end
     local groupKey = groups and self:SavedInputKey(groups) or ""
     if byGroup.values[groupKey] then return byGroup.values[groupKey] end
     local build = context.activeBuild
-    local equipment, storage, native = {}, {}, {}
-    local function trackExactFacts(id, instance)
+    local equipment, storage, native, effects = {}, {}, {}, {}
+    local previousNative = rechecking and {}
+    local scenario = build and build.scenario or context.referenceScenario or {}
+    local equivalentJustice = encounter == "///" and groups and not groups.Trinket
+        and not (scenario.target_family or scenario.gear_effect_events or scenario.extra_attack_power)
+    local function trackExactFacts(id, instance, worn)
         local facts = instance.facts
         if not facts or not facts.key or facts ~= inventory.catalog.items[facts.key] then
             native[id] = nativeValue(facts, instance.status)
+            if previousNative then previousNative[id] = nativeValue(plan24Facts(facts), instance.status) end
         end
+        local effect = self:SavedEffectKey(facts, instance.item_link)
+        effects[id] = effect
+        if effect and not (worn and facts and ordinaryWornJustice(facts.id, effect)) then equivalentJustice = false end
     end
     for slot, instance in pairs(context.equipmentFacts) do
         if checkpoint then checkpoint() end
         local id = instance.facts and instance.facts.id or instance.entry.item_id
         equipment[slot] = self:GetOwnedCopyKey(id, instance.item_link) or id
-        trackExactFacts(slot, instance)
+        trackExactFacts(slot, instance, true)
     end
+    if context.owned.rangedContainersUnavailable then equipment.rangedContainersUnavailable = true end
     local function useStored(entries)
         for id, instance in pairs(entries) do
             if checkpoint then checkpoint() end
@@ -2246,8 +2608,10 @@ local function comparisonInputs(self, context, inventory, copies, groups, checkp
         model = self:SavedInputKey(context.phaseIndex, context.race, context.faction, build ~= nil, context.missingBuild),
         defense = defense, encounter = encounter,
     }
+    if next(effects) then inputs.effects = self:SavedInputKey(effects) end
     if checkpoint then checkpoint() end
-    local memo = {inputs = inputs}
+    local memo = {inputs = inputs, equivalentJustice = equivalentJustice,
+        previousNative = previousNative and self:SavedInputKey(previousNative)}
     byGroup.values[groupKey] = memo
     return memo
 end
@@ -2293,6 +2657,8 @@ local function queueComparisonWrite(self, key, inventory, value, save)
     return write, writes
 end
 
+local comparisonFields = {"equipment", "inventory", "native", "effects", "talents", "purpose", "model", "defense", "encounter"}
+
 -- Consumers advance the same comparison, even if the worker that first asked
 -- for it closes. A reference is published only after the answer is complete.
 function rating:CompareOnce(context, item, link, question, held, compare, groups, migrate)
@@ -2312,7 +2678,8 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
     local copies = comparisonCopies(inventory, checkpoint)
     local heldId = held and copies.ids[held]
     if held and not heldId then return compare() end
-    local stamp = comparisonInputs(self, context, inventory, copies, groups, checkpoint)
+    local rechecking = cache.effectStats ~= nil
+    local stamp = comparisonInputs(self, context, inventory, copies, groups, checkpoint, rechecking)
     local inputs = stamp.inputs
     local profile = self:SavedInputKey(context.class, context.spec, context.phase, context.level)
     local scope = stamp.scope
@@ -2323,8 +2690,9 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
     local exact = self:GetOwnedCopyKey(item.id, link) or item.key
     local family = self:SavedInputKey(profile, item.id, question, context.purpose and context.purpose.id, context.publishedBuild)
     local published = item.key and inventory.catalog.items[item.key]
-    local key = self:SavedInputKey(profile, exact, question, heldId,
-        item ~= published and nativeValue(item))
+    local native = item ~= published and nativeValue(item)
+    local itemEffect = self:SavedEffectKey(item, link)
+    local key = self:SavedInputKey(profile, exact, question, heldId, native, itemEffect)
     local memo = stamp.completed
     local prior = memo[key]
     if prior ~= nil then return prior or nil end
@@ -2353,11 +2721,58 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
         local previous = cache.root.comparisonHistory
         if type(previous) ~= "table" then previous = {}; cache.root.comparisonHistory = previous end
         local witness = previous[family]
+        if rechecking then
+            local oldNative = native and nativeValue(plan24Facts(item))
+            local oldKey = self:SavedInputKey(profile, exact, question, heldId, oldNative)
+            if stamp.priorEffects == nil then
+                local oldInputs = {}
+                for field, value in pairs(inputs) do if field ~= "effects" then oldInputs[field] = value end end
+                oldInputs.native = stamp.previousNative
+                local oldId = sharedValue(cache, "inputs", oldInputs, checkpoint, true)
+                stamp.priorEffects = oldId and ("result/3/" .. oldId) or false
+            end
+            local entries = stamp.priorEffects and cache.comparisons[stamp.priorEffects]
+            local oldEntry = entries and entries[oldKey]
+            if oldEntry and usesOldEffects(cache, oldEntry) then
+                if not itemEffect and stamp.equivalentJustice and self:GetComparisonGroup(item) ~= "Trinket" then
+                    local prior = {cache = cache, context = context, scope = stamp.priorEffects, inventory = inventory,
+                        effectWitness = "ordinary worn Hand of Justice"}
+                    local equivalent = self:ReadSavedOpportunity(context, item, oldKey, nil, prior)
+                    if equivalent then
+                        removeEntry(cache, oldEntry)
+                        storeRecord(cache, "comparisons", key, oldEntry.record, scope, true)
+                        previous[family] = {tonumber(scope:match("%d+$")), exact}
+                        addon.UI:CountPerformance("comparisonRestored")
+                        if equivalent.comparisonEmpty then return false end
+                        return equivalent
+                    end
+                else
+                    checkEffectEntry(cache, oldEntry, itemEffect and "candidate effect" or "loadout effect", nil, scope, key)
+                end
+            elseif type(witness) == "table" and witness[2] == exact then
+                -- A new native observation can change the old scope even
+                -- after projecting out reviewed rules. Use an exact candidate
+                -- and otherwise identical scope to attribute the rebuild.
+                local old = cache.root.shared.inputs[witness[1]]
+                if type(old) == "table" and old.effects == nil and old.native ~= stamp.previousNative then
+                    local matched = true
+                    for _, field in ipairs(comparisonFields) do
+                        if field ~= "native" and field ~= "effects" and old[field] ~= inputs[field] then
+                            matched = false
+                            break
+                        end
+                    end
+                    local prior = matched and cache.comparisons["result/3/" .. witness[1]]
+                    local changed = prior and prior[oldKey]
+                    if changed then checkEffectEntry(cache, changed, "native item facts", nil, scope, key) end
+                end
+            end
+        end
         local reason = damage and "damaged" or "new"
         if not damage and type(witness) == "table" then
             local old = cache.root.shared.inputs[witness[1]]
             if type(old) == "table" then
-                for _, field in ipairs({"equipment", "inventory", "native", "talents", "purpose", "model", "defense", "encounter"}) do
+                for _, field in ipairs(comparisonFields) do
                     if old[field] ~= inputs[field] then reason = field; break end
                 end
                 if reason == "new" then reason = witness[2] ~= exact and "variant" or "itemFacts" end

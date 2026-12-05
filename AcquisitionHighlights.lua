@@ -599,6 +599,19 @@ local function upgradeStrength(result)
     return rating.GetUpgradeStrength and rating:GetUpgradeStrength(result)
 end
 
+local function uncertainStorageEffect(action)
+    if action.procReversal or action.procBreakEven then return true end
+    local trace = action.comparisonTrace
+    if not (action.conditional and trace and trace.before and trace.after) then return end
+    local function changesMissingEffect(gear, other)
+        for slot, piece in pairs(gear) do
+            local leads = piece.facts and piece.facts.missing_effects
+            if leads and #leads > 0 and piece ~= other[slot] then return true end
+        end
+    end
+    return changesMissingEffect(trace.before, trace.after) or changesMissingEffect(trace.after, trace.before)
+end
+
 local function strongestGain(result, storage)
     if not result then return end
     local unknownBuild = result.buildUnknownSplit
@@ -611,6 +624,7 @@ local function strongestGain(result, storage)
         local action = swap.equipSwap or swap.equippedComparison or (not storage and swap)
         if not action or action.blocker or action.defenseWarning
             or (action.delta or 0) <= 0 and not (storage and action.alternativeGain)
+            or (storage and uncertainStorageEffect(action))
             or (not storage and not rating:ReliableGain(action)) then return end
         -- Compare tiers, not points across purposes. Purpose order breaks ties.
         local grade = upgradeStrength(action) or 0
@@ -1494,16 +1508,18 @@ local function prepareInputs()
         local currentScopes = {}
         if badgeInputs then
             local changes = addon.BadgeDependencies:Changes(badgeInputs, inputs)
+            local wornChangedGroups = {}
             for slot, group in pairs(badgeInputs.wornGroups) do
                 if badgeInputs.worn[slot] ~= inputs.worn[slot] then
-                    inputs.changedGroups[group], inputs.wornChanged = true, true
+                    wornChangedGroups[group], inputs.changedGroups[group] = true, true
                 end
             end
             for slot, group in pairs(inputs.wornGroups) do
                 if badgeInputs.worn[slot] ~= inputs.worn[slot] then
-                    inputs.changedGroups[group], inputs.wornChanged = true, true
+                    wornChangedGroups[group], inputs.changedGroups[group] = true, true
                 end
             end
+            inputs.wornChangedGroups, inputs.wornChanged = wornChangedGroups, next(wornChangedGroups) ~= nil
             for group in pairs(badgeInputs.scopes) do
                 local scope = rating:GetBadgeScope(inputs, group)
                 currentScopes[scope] = true
@@ -1517,7 +1533,7 @@ local function prepareInputs()
                             record.origin = "retained"
                             record.mark = record.mark and portableMark(record.mark) or false
                             record.assessments, record.assessmentKey, record.comparisons = nil, nil, nil
-                            rating:SaveBadge(scope, key, record.mark)
+                            rating:SaveBadge(scope, key, record.mark, true)
                         end
                     end
                 end
@@ -1564,8 +1580,11 @@ local function decisionFor(entry, previousInputs)
     if not scope then return end
     local dirty = ui.ownershipDirty and ui.ownershipDirty.badgeGroups
     if dirty and dirty[group] then return end
+    local effects = not entry.owned and rating:SavedItemEffectKey(entry.itemId, entry.link) or nil
+    local oldOffer
+    if effects then oldOffer = rating:SavedInputKey("offer", exact, guid or false, ordinal, entry.quantity or 1, native) end
     key = key or rating:SavedInputKey(entry.owned and entry.kind or "offer", exact,
-        guid or false, ordinal, entry.quantity or 1, native)
+        guid or false, ordinal, entry.quantity or 1, native, effects)
     local cache = entry.owned and heldDecisions or decisions
     local entries = cache[scope]
     if not entries then
@@ -1582,9 +1601,15 @@ local function decisionFor(entry, previousInputs)
         entries[key] = record
         if not inputs.waiting.all and not inputs.waiting[group] then
             local singleton = entry.owned and not guid and inputs.copyCounts[exact] == 1
-            record.mark, record.witnessGUID = rating:ReadBadge(scope, key, singleton)
-            if record.mark == nil and inputs.encounter == "///" then
-                record.mark, record.witnessGUID = rating:ReadPreviousBadge(inputs, group, key, singleton)
+            local checkStorageEffects = entry.owned and (inputs.missingEffectGroups[group]
+                or group == "Weapons" or group == "Ranged" or group == "Trinket")
+            if oldOffer then rating:InvalidateMigratedBadge(scope, oldOffer, "candidate effect", scope, key) end
+            record.mark, record.witnessGUID = rating:ReadBadge(scope, key, singleton, nil, checkStorageEffects)
+            if record.mark == nil and inputs.restorableEffectScopes then
+                record.mark, record.witnessGUID = rating:ReadMigratedBadge(inputs, group, scope, key, singleton, oldOffer, checkStorageEffects)
+            end
+            if record.mark == nil and not effects and inputs.encounter == "///" then
+                record.mark, record.witnessGUID = rating:ReadPreviousBadge(inputs, group, key, singleton, checkStorageEffects)
             end
             if record.mark ~= nil then record.origin = "saved" end
             if record.mark == nil and entry.owned and entry.link then
@@ -1615,7 +1640,7 @@ local function publishDecision(record, entry, mark, origin)
     record.origin, record.pending, record.comparisons = origin or "comparison", nil, nil
     record.mark, record.assessments, record.assessmentKey = mark or false, entry.assessments, entry.assessmentKey
     if not record.inputs.waiting.all and not record.inputs.waiting[record.group] then
-        rating:SaveBadge(record.scope, record.key, mark and portableMark(mark) or false)
+        rating:SaveBadge(record.scope, record.key, mark and portableMark(mark) or false, entry.owned)
     end
     for binding, publish in pairs(record.bindings) do
         if binding.decision == record then publish() end
@@ -1728,7 +1753,11 @@ requestDecision = function(entry, binding, publish)
     end
     queue = {{entry, record}}
     inputs.requests[group] = queue
-    local job = rating:QueueWork(not entry.owned and -5 or inputs.changedGroups[group] and -4 or -3, function(step)
+    -- Visible replacements for the changed worn slot are ready to compare
+    -- alongside indirect changes such as hit-cap-sensitive trinkets.
+    local changedWornSlot = inputs.wornChangedGroups and inputs.wornChangedGroups[group]
+    local priority = not entry.owned and -5 or changedWornSlot and -4.5 or inputs.changedGroups[group] and -4 or -3
+    local job = rating:QueueWork(priority, function(step)
         local batch = newBatch(inputs.player, inputs.owned)
         for _, request in ipairs(queue) do
             local item, decision = request[1], request[2]
@@ -2642,7 +2671,8 @@ local function questBadgeKeys(request)
         if ready and not badgeInputs.waiting.all and not badgeInputs.waiting[group] then
             local scope = rating:GetBadgeScope(badgeInputs, group)
             local desc = rating:SavedInputKey(entry.group, entry.order, rating:GetOwnedCopyKey(entry.itemId, entry.link),
-                entry.quantity, entry.turnIn, candidate and candidate.facts.nativeFacts)
+                entry.quantity, entry.turnIn, candidate and candidate.facts.nativeFacts,
+                rating:SavedItemEffectKey(entry.itemId, entry.link))
             keys[entry.row] = {scope = scope, desc = desc}
             local list = entry.group == "choice" and choices or fixed
             list[#list + 1] = rating:SavedInputKey(desc, scope)
@@ -2859,7 +2889,8 @@ function highlights:ScheduleQuestRefresh(ownershipChanged, itemId)
             local roster = {}
             for _, entry in ipairs(snapshot.entries) do
                 if not entry.link or not entry.quantity then scope = nil; break end
-                roster[entry.sourceId] = {entry.group, entry.order, entry.link, entry.quantity, entry.turnIn}
+                roster[entry.sourceId] = {entry.group, entry.order, entry.link, entry.quantity, entry.turnIn,
+                    rating:SavedItemEffectKey(entry.itemId, entry.link)}
             end
             key = rating:SavedInputKey("quest", snapshot.counts.questId, snapshot.counts.choice, snapshot.counts.reward, roster)
             local saved = rating:ReadAdvice(owned, scope, key, current, checkpoint)

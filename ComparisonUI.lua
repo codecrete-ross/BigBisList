@@ -152,7 +152,7 @@ function UI:OpenSlotComparison(data, mode, statRank, returnTo)
             local view = self:GetLevelingGearView(data, mode)
             physical = view and view.swap and view.swap.definition and view.swap.definition.key
             if not physical then
-                for _, definition in ipairs(addon:GetEquipmentSlotDefinitions()) do
+                for _, definition in ipairs(addon:GetEquipmentSlotDefinitions(item.slot == "Quiver")) do
                     for _, slot in ipairs(definition.slots) do
                         if slot == (data.slot or item.slot) or (slot == "Main Hand" and item.slot == "One Hand") then physical = definition.key; break end
                     end
@@ -389,6 +389,7 @@ function UI:RefreshComparisonPool(force)
     local signature = table.concat({ state.class, state.spec, state.phase, state.slot,
         tostring(addon:GetDataIndex(state.phase)), tostring(BigBiSListData), tostring(self.currentOwned),
         tostring(addon.ForeverScoring and addon.ForeverScoring.revision),
+        addon.isForever and addon:GetEncounterSignature() or "",
         tostring(state.statRank and self.domainVersions and self.domainVersions.query), tostring(state.level), tostring(physical),
         tostring(state.purpose), tostring(state.compact and state.ownership), tostring(state.selectedBaseline),
         tostring(state.candidateSlot), state.recommendationKey or "", state.filterLabel or "", tostring(self.questRevision),
@@ -781,8 +782,9 @@ function UI:BindComparisonRow(row, entry, pinned)
     end
     if state.compact then
         local swap = data.stat_swap
+        local effect = widgets:GearEffectCondition(swap)
         local change = data.is_reference and "Baseline" or swap and swap.status == "loading" and "Pending"
-            or swap and swap.conditional and "Conditional"
+            or effect or swap and swap.conditional and "Conditional"
             or swap and swap.delta == 0 and "Sidegrade"
             or swap and swap.delta and (addon.ForeverGearRating:EstimateSwapPoints(swap.delta)
                 .. "\n" .. (swap.delta > 0 and "Upgrade" or "Downgrade")) or "Unavailable"

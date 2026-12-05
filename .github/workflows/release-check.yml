@@ -19,7 +19,8 @@ permissions:
 jobs:
   release-check:
     runs-on: windows-latest
-    timeout-minutes: 90
+    # FullData rebuilds every Forever Guide class after the unit and corpus checks.
+    timeout-minutes: ${{ (inputs.flavor || 'forever') == 'forever' && 120 || 90 }}
 
     steps:
       - name: Check out repository
@@ -91,6 +92,8 @@ jobs:
               & lua $replay 60 "Gear Guide" $bags - - 300 71139 - default vendor-change - - bags
               if ($LASTEXITCODE -ne 0) { $failed = $true }
               & lua $replay 144 "Gear Guide" $bags - - 300 71139 - default vendor-change - - bags - variable
+              if ($LASTEXITCODE -ne 0) { $failed = $true }
+              & lua $replay 144 "Gear Guide" $bags - - 300 71139 - default mixed - - bags - variable
               if ($LASTEXITCODE -ne 0) { $failed = $true }
               foreach ($rate in 20, 60, 144) {
                   $cadence = if ($rate -eq 144) { "variable" } else { "fixed" }
