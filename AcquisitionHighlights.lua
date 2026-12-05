@@ -1508,16 +1508,18 @@ local function prepareInputs()
         local currentScopes = {}
         if badgeInputs then
             local changes = addon.BadgeDependencies:Changes(badgeInputs, inputs)
+            local wornChangedGroups = {}
             for slot, group in pairs(badgeInputs.wornGroups) do
                 if badgeInputs.worn[slot] ~= inputs.worn[slot] then
-                    inputs.changedGroups[group], inputs.wornChanged = true, true
+                    wornChangedGroups[group], inputs.changedGroups[group] = true, true
                 end
             end
             for slot, group in pairs(inputs.wornGroups) do
                 if badgeInputs.worn[slot] ~= inputs.worn[slot] then
-                    inputs.changedGroups[group], inputs.wornChanged = true, true
+                    wornChangedGroups[group], inputs.changedGroups[group] = true, true
                 end
             end
+            inputs.wornChangedGroups, inputs.wornChanged = wornChangedGroups, next(wornChangedGroups) ~= nil
             for group in pairs(badgeInputs.scopes) do
                 local scope = rating:GetBadgeScope(inputs, group)
                 currentScopes[scope] = true
@@ -1751,7 +1753,11 @@ requestDecision = function(entry, binding, publish)
     end
     queue = {{entry, record}}
     inputs.requests[group] = queue
-    local job = rating:QueueWork(not entry.owned and -5 or inputs.changedGroups[group] and -4 or -3, function(step)
+    -- Visible replacements for the changed worn slot are ready to compare
+    -- alongside indirect changes such as hit-cap-sensitive trinkets.
+    local changedWornSlot = inputs.wornChangedGroups and inputs.wornChangedGroups[group]
+    local priority = not entry.owned and -5 or changedWornSlot and -4.5 or inputs.changedGroups[group] and -4 or -3
+    local job = rating:QueueWork(priority, function(step)
         local batch = newBatch(inputs.player, inputs.owned)
         for _, request in ipairs(queue) do
             local item, decision = request[1], request[2]

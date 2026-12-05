@@ -1219,8 +1219,9 @@ function UI:GetBrowseSearchRows(target, context, search)
     local priority = target.mode == "leveling" and request.exactLookup and savedViews and not self.hasRenderedContent and -1 or 1
     target.search = request
     local function current()
+        local filters = self.currentWorkspaceTarget == target and self.currentFilterPayload or self:GetFilters(target.tab)
         return self:IsWorkspaceTargetActive(target) and self:IsWindowRequested() and target.search == request
-            and (self.currentFilterPayload and self.currentFilterPayload.search) == search
+            and filters.search == search
     end
     local function build(checkpoint)
         local key = self:PreparedViewKey("bis-list-search", target.selection, target.phase, target.level, target.filters,
@@ -1239,6 +1240,10 @@ function UI:GetBrowseSearchRows(target, context, search)
             end
             request.validatedRestore = true
             return restored
+        end
+        if request.job and request.job.priority < 0 then
+            request.job.priority = 1
+            coroutine.yield()
         end
         local inputs = rating:GetSavedInputs()
         local rows = catalogRows(context, search, checkpoint)
@@ -1310,6 +1315,7 @@ function UI:GetBrowseSearchRows(target, context, search)
     end
     request.job = rating:TagWork(rating:QueueWork(priority, build, current, function(result)
         request.rows, request.exact = result.rows, result.exact
+        if self.currentWorkspaceTarget ~= target or not self.currentFilterPayload or self.framePreparing then return end
         if request.validatedRestore and request.exactLookup and #result.exact > 0 and target.mode == "leveling"
             and not self.hasRenderedContent and not (InCombatLockdown and InCombatLockdown())
             and rating:GetFrameSpent() < rating:GetRestoreFrameBudget() then
@@ -2705,6 +2711,8 @@ function UI:ScheduleGuidePaint()
             if job.state == "failed" then self:ReportGearWorkFailure(job.error) end
         end
     end)
+    job.restoringView = not self.guideDisplay and self.guideStage and self.guideStage.restored
+    job.viewportBuild = job.restoringView
     rating:TagWork(job, "Guide painting", "page ready", self:GetViewKey())
 end
 
@@ -3002,6 +3010,13 @@ function UI:RenderPackedGuide(context, filters, title, prepare, target)
     local activity = target and target.activity or not target and self:IsLevelingActivityView() == true
     local unified = target and target.unified
     if unified and self.drawingBrowseDisplay and (not target.request or target.request.state == "cancelled") then return end
+    if prepare and unified and not self.hasRenderedContent and self:IsWindowRequested()
+        and self:IsWorkspaceTargetActive(target) and rating:HasSavedViews() then
+        -- The remembered exact item has its own saved dependencies. Start its
+        -- validation while the Guide and window are still preparing.
+        local search = self:GetFilters(target.tab).search or ""
+        if searchIdentity(search) then self:GetBrowseSearchRows(target, context, search) end
+    end
     local query = self:RequestPackedGuideRows(context, filters, activity, prepare, target)
     if prepare then return end
     if unified then activity = self:IsLevelingActivityView() end

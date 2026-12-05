@@ -220,6 +220,7 @@ for _,name in ipairs({'RefreshControls','RenderLevelingTab','BuildPackedGuideMod
 end
 local cacheHits,cacheReads,pageHits,pageReads=0,0,0,0
 local inherited, inheritedHits = {}, 0
+local firstGuideRestore
 for _, record in pairs(original and original.guideComparisons and original.guideComparisons.views or {}) do
  inherited[record] = true
 end
@@ -227,10 +228,12 @@ local read,page=rating.ReadSavedOpportunity,rating.GetSavedPreparedPage
 function rating:ReadSavedOpportunity(...)
  local result=read(self,...);cacheReads=cacheReads+1;if result then cacheHits=cacheHits+1 end;return result
 end
-function rating:GetSavedPreparedPage(owned,key,...)
+function rating:GetSavedPreparedPage(owned,key,checkpoint,options,purpose)
  local root=char.guideComparisons
  local record=root and root.views and root.views[key]
- local result,dependencies=page(self,owned,key,...)
+ local kind=type(purpose)=='table' and purpose.kind or purpose
+ if record and not firstGuideRestore and (kind=='guide' or kind=='bis-list-search') then firstGuideRestore=kind end
+ local result,dependencies=page(self,owned,key,checkpoint,options,purpose)
  pageReads=pageReads+1
  if result then
   pageHits=pageHits+1
@@ -827,6 +830,9 @@ if variant=='large' then assert(rowCount>100,'The large Guide fixture must excee
 if expectsHit then
  assert(pageHits>0 and scans==0 and scores==0 and projections==0,'A validated result repeated preparation work')
  assert(saved.result==result,'Saved ordering or advice changed')
+ if view=='Gear Guide' and variant=='search' then
+  assert(firstGuideRestore=='bis-list-search','The remembered exact search did not start validation first')
+ end
  local guideViewport = view=='Gear Guide' and (variant=='default' or variant=='large' or variant=='search' or variant=='activity')
  if (guideViewport or endgame and variant=='default') and fps==60 then
   assert(validatedCachedViewport, 'The saved viewport was never published')
