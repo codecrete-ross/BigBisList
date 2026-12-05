@@ -19,7 +19,7 @@ from tools.forever_gear_effect_coverage import already_priced, evidence_leads, f
 from tools.forever_gear_effect_index import (
     INDEX, capture_hotfix, check_upstream, compare_indexes, enchant_payload, item_payload, read_archived_check, verify_capture,
 )
-from tools.forever_item_effects import attach_rules
+from tools.forever_item_effects import attach_rules, catalog_coverage
 from tools.forever_reviewed_gear_effects import LEDGER, reviewed_enchants, reviewed_item_rules, validate
 from tools.forever_scoring import set_buff_stats, swap_score
 from tools.forever_weekly import effect_review_blocked
@@ -55,6 +55,13 @@ class GearEffectTests(unittest.TestCase):
                          (29414, 15, ["Bow", "Crossbow"]))
         self.assertFalse(reviewed_item_rules({"id": 19319, "name": "Harpy Hide Quiver", "variant_id": "19319:1"}))
         self.assertFalse(reviewed_item_rules({"id": 12654, "name": "Harpy Hide Quiver"}))
+        coverage = catalog_coverage({
+            "item_fields": ["effects", "effect_rules"],
+            "items": {"19319": [[rule["label"]], [rule]]},
+            "effect_gaps": {},
+        })
+        self.assertEqual(coverage["by_mechanic"], {"ranged_container_haste": {"item_mechanics": 1}})
+        self.assertNotIn("19319", coverage["items_requiring_context_or_evidence"])
         for field, value in (("weapon_mask", 8), ("weapon_types", ["Gun"]), ("haste_percent", 14)):
             replacement = self.ledger["items"]["19319"]
             ledger = {**self.ledger, "items": {**self.ledger["items"], "19319": {

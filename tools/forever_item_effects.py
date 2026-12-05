@@ -363,7 +363,7 @@ def catalog_coverage(data: dict) -> dict:
             if rule.get("rate_model") == "unknown_per_minute":
                 status = "unmeasured"
                 reason = "Needs a Forever proc rate. Personal comparisons can show a break-even rate."
-            elif rule.get("rates") or rule.get("kind") == "passive_stats":
+            elif rule.get("rates") or rule.get("kind") in {"passive_stats", "ranged_container_haste"}:
                 status = "family_estimate" if rule.get("family") else "item_mechanics"
             else:
                 status = "situational" if rule.get("kind") == "situational" else "unresolved"
