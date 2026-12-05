@@ -14,6 +14,10 @@ from CurseForge packaging.
   criteria, the repository working directory, branch and starting commit, and
   a link back to the originating planning chat. The same implementation chat
   owns every phase, follow-up fix, test, verification and CI run for that plan.
+- Push commits for approved work to the project's development branches on
+  the public `codecrete-ross/BigBisList` repository as part of implementation
+  and CI. The user has given [standing approval for these pushes](docs/internal/adr/2026-12-04-development-branch-pushes.md),
+  including follow-up fixes.
 - The planning chat does not monitor implementation chats. When work finishes,
   the implementation chat sends its completion report directly to the linked
   planning chat. Report what was implemented, what was verified locally or
