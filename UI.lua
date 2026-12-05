@@ -1789,6 +1789,16 @@ function UI:BuildOwnedItems(equippedOnly, progress, previous, dirty)
         end
     end
 
+    local rating = BigBiSList.ForeverGearRating
+    if rating and BigBiSList:DetectPlayerClass() == "Hunter" then
+        local containers, signature, unavailable = rating:ReadRangedContainers(owned.equippedSlots.Ranged)
+        owned.rangedContainerSignature, owned.rangedContainersUnavailable = signature, unavailable
+        for key, entry in pairs(containers) do
+            owned[entry.item_id], owned.equippedSlots[key] = "equipped", entry
+            self:AddOwnedInventoryItem(owned, entry.item_id, entry.item_link, "equipped", {slots = {"Quiver"}})
+        end
+    end
+
     if progress then self:AdvanceUpdateProgress(progress) end
     for bag = 0, lastBag do
         local numSlots, bagReadable = getContainerNumSlotsSafe(bag)
@@ -13319,6 +13329,10 @@ function UI:OwnedLocationsMatch(owned, all)
     if not owned or not owned.locationKeys then return true end
     if owned.bankRecordsKey ~= bankRecordsKey(BigBiSList:GetCharacterDB().bankCache) then return false end
     local dirty = self.ownershipDirty or {}
+    if (all or dirty.equipment or dirty.bags) and owned.rangedContainerSignature then
+        local _, signature = BigBiSList.ForeverGearRating:ReadRangedContainers(owned.equippedSlots.Ranged)
+        if signature ~= owned.rangedContainerSignature then return false end
+    end
     if all or dirty.equipment then
         for _, definition in ipairs(BigBiSList:GetEquipmentSlotDefinitions()) do
             local slot = getInventorySlotInfo(definition)

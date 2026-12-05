@@ -7,6 +7,7 @@ from tools.forever_armor import TANK_ARMOR
 from tools.forever import item_observations, numeric, scoring_profiles, snapshot_digest, valid_source
 from tools.forever_equipment_sources import publication_key
 from tools.forever_effect_benchmarks import compile_rule, missing_reason, preset
+from tools.forever_reviewed_gear_effects import reviewed_ranged_containers
 from tools.forever_item_effects import (FLAT_PASSIVE_STATS, attach_rules, effect_lines, recover_permanent_stats,
                                        resolve_spell_leads, set_catalog, tooltip_sets, unresolved_lines)
 from tools.project import FOREVER_CANONICAL_DIR, SLOT_NAMES, dataset_json, load_json
@@ -335,6 +336,8 @@ def compile_comparison_data(item_stats: list[dict], *, data: dict | None = None,
         if "effects" in facts:
             facts["effects"] = unresolved_lines(item)
         items[str(item["id"])] = facts
+    # These occupy carried bag sockets and are absent from the equipment corpus.
+    items.update(reviewed_ranged_containers())
     variants = dataset_json("forever", "item_variants")["item_variants"]
     for item in materialized_items(item_stats, variants):
         facts = comparison_facts(item, allow_empty=True)
@@ -411,7 +414,7 @@ def compile_comparison_data(item_stats: list[dict], *, data: dict | None = None,
             rule = rules_by_label.get(label)
             if rule and rule["kind"] == "situational":
                 gaps[label] = "Situational benefit outside the ordinary encounter"
-            elif not rule or (not rule.get("rates") and rule["kind"] != "passive_stats"):
+            elif not rule or (not rule.get("rates") and rule["kind"] not in {"passive_stats", "ranged_container_haste"}):
                 gaps[label] = rule.get("gap", "Missing eligible activation rate or resource use") if rule else missing_reason(label)
     catalog = dataset_json("forever", "guide_equipment") if catalog is None else catalog
     for base in equipment_rows(catalog).values():

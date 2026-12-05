@@ -46,6 +46,23 @@ class GearEffectTests(unittest.TestCase):
                                 capture_output=True, timeout=120)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_packaged_quiver_swaps(self):
+        self.lua_run('dofile("tests/replay_forever_quivers.lua")')
+
+    def test_quiver_uses_the_bound_spell_and_weapon_mask(self):
+        rule, = reviewed_item_rules({"id": 19319})
+        self.assertEqual((rule["spell_id"], rule["haste_percent"], rule["weapon_types"]),
+                         (29414, 15, ["Bow", "Crossbow"]))
+        self.assertFalse(reviewed_item_rules({"id": 19319, "name": "Harpy Hide Quiver", "variant_id": "19319:1"}))
+        self.assertFalse(reviewed_item_rules({"id": 12654, "name": "Harpy Hide Quiver"}))
+        for field, value in (("weapon_mask", 8), ("weapon_types", ["Gun"]), ("haste_percent", 14)):
+            replacement = self.ledger["items"]["19319"]
+            ledger = {**self.ledger, "items": {**self.ledger["items"], "19319": {
+                **replacement, "rule": {**replacement["rule"], field: value},
+            }}}
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "[Rr]anged container"):
+                validate(self.index, ledger, self.ledger["build"])
+
     def test_study_build_attaches_to_the_referenced_count(self):
         study = """# Proc sweep
 

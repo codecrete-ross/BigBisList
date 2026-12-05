@@ -909,16 +909,28 @@ local compatibleCacheGenerations = {
         "8f0718b9088bf3db2e76fe539de23e15e99f25654d24ed966172017f5ebdad8a",
 }
 
--- Plan 24 saved the same graph format. Only this transition may carry those
--- records forward, and each reader must still prove its own dependencies.
+-- These packages saved the same graph format. Each consumer still checks
+-- its exact item, view and loadout dependencies before restoring an answer.
 local effectUpgrade = {
-    fromSource = "1131e39fb032cb6dac06288f183b09c5fbb5fd517a675a117f52d07151912bfc",
-    fromCompiler = "ef224fcd746a7702d3ab9a9f4bde9714ec74f6cac5bbebea22acdbdab8230b38",
-    toSource = "befd71c3c97b4dc83da0f25cfc55519edca5df7a7f2ccc8c565bf77503070be5",
-    toCompiler = "8f0718b9088bf3db2e76fe539de23e15e99f25654d24ed966172017f5ebdad8a",
+    from = {
+        {"1131e39fb032cb6dac06288f183b09c5fbb5fd517a675a117f52d07151912bfc",
+            "ef224fcd746a7702d3ab9a9f4bde9714ec74f6cac5bbebea22acdbdab8230b38"},
+        {"befd71c3c97b4dc83da0f25cfc55519edca5df7a7f2ccc8c565bf77503070be5",
+            "8f0718b9088bf3db2e76fe539de23e15e99f25654d24ed966172017f5ebdad8a"},
+    },
+    toSource = "6dc683e1074745bc55342fb0fda224950573e65707ebea990060925342168c13",
+    toCompiler = "bf941dadbdb5767f837b201591a2473478453ec8313d62cb443b7d64f26f445b",
 }
 
-local function generation()
+local function priorGeneration(key, compatible, saved)
+    if compatible and type(saved) == "table" then
+        for _, prior in ipairs(compatible) do
+            if saved.generation == prior or (saved.generation == key and saved.effectUpgrade == prior) then return prior end
+        end
+    end
+end
+
+local function generation(saved)
     local scoring = BigBiSListData.character_scoring or {}
     local _, build
     if GetBuildInfo then _, build = GetBuildInfo() end
@@ -934,7 +946,7 @@ local function generation()
     if memo and memo.signature == source.guide_signature and memo.compiler == compilerGeneration
         and memo.version == scoring.version and memo.scoringBuild == scoring.build
         and memo.published == published and memo.revision == revision and memo.build == build and memo.guid == guid then
-        return memo.key, memo.priorEffects
+        return memo.key, priorGeneration(memo.key, memo.compatible, saved)
     end
     local function identity(signature, compiler)
         return rating:SavedInputKey(signature, compiler, scoring.version, scoring.build, revision, published,
@@ -942,15 +954,16 @@ local function generation()
     end
     local cacheCompiler = compatibleCacheGenerations[compilerGeneration] or compilerGeneration
     local key = identity(source.guide_signature, cacheCompiler)
-    local priorEffects
+    local compatible
     if bundle and bundle.signature == source.guide_signature and source.guide_signature == effectUpgrade.toSource
         and cacheCompiler == effectUpgrade.toCompiler then
-        priorEffects = identity(effectUpgrade.fromSource, effectUpgrade.fromCompiler)
+        compatible = {}
+        for _, prior in ipairs(effectUpgrade.from) do compatible[#compatible + 1] = identity(prior[1], prior[2]) end
     end
     rating.savedGeneration = {signature = source.guide_signature, compiler = compilerGeneration,
         version = scoring.version, scoringBuild = scoring.build, published = published,
-        revision = revision, build = build, guid = guid, key = key, priorEffects = priorEffects}
-    return key, priorEffects
+        revision = revision, build = build, guid = guid, key = key, compatible = compatible}
+    return key, priorGeneration(key, compatible, saved)
 end
 
 -- An exact singleton can be bound before WoW supplies its copy GUID.
@@ -988,7 +1001,7 @@ local function removeEntry(cache, entry)
 end
 
 local function usesOldEffects(cache, entry)
-    return cache.effectStats and not entry.record.effectsRechecked
+    return cache.effectStats and entry.record.effectsRechecked ~= cache.effectEpoch
 end
 
 local function checkEffectEntry(cache, entry, reason, witness, replacementScope, replacementKey)
@@ -1004,7 +1017,7 @@ local function checkEffectEntry(cache, entry, reason, witness, replacementScope,
         removeEntry(cache, entry)
         return false
     end
-    entry.record.effectsRechecked = true
+    entry.record.effectsRechecked = cache.effectEpoch
     stats.retained[entry.kind] = stats.retained[entry.kind] + 1
     local reasons = stats.retainedReasons[entry.kind]
     witness = witness or "unchanged exact inputs"
@@ -1015,14 +1028,15 @@ end
 local function savedCache()
     if not (source and source.guide_signature) then return end
     local db = addon:GetCharacterDB()
-    local current, priorEffects = generation()
-    if not current then return nil, "identityPending" end
     local saved = db.guideComparisons
+    local current, priorEffects = generation(saved)
+    if not current then return nil, "identityPending" end
     local cache = rating.savedResults
     if cache and cache.root == saved and saved.generation == current then return cache end
     local migrated
     if type(saved) == "table" and saved.version == CACHE_VERSION and priorEffects and saved.generation == priorEffects then
         saved.generation, saved.effectUpgrade, migrated = current, priorEffects, true
+        saved.effectEpoch = (tonumber(saved.effectEpoch) or 0) + 1
     elseif type(saved) ~= "table" or saved.version ~= CACHE_VERSION or saved.generation ~= current then
         saved = {version = CACHE_VERSION, generation = current, views = {}, comparisons = {}}
         db.guideComparisons = saved
@@ -1034,6 +1048,7 @@ local function savedCache()
     cache = {root = saved, views = {}, comparisons = {}, counts = {views = 0, comparisons = 0, badges = 0},
         bytes = {views = 0, comparisons = saved.bytes, badges = 0}}
     if priorEffects and saved.effectUpgrade == priorEffects then
+        cache.effectEpoch = saved.effectEpoch or 1
         cache.effectStats = {migrated = migrated, initial = {views = 0, comparisons = 0, badges = 0},
             retained = {views = 0, comparisons = 0, badges = 0}, retainedReasons = {views = {}, comparisons = {}, badges = {}},
             invalidated = {views = {}, comparisons = {}, badges = {}}, rebuilt = {views = 0, comparisons = 0, badges = 0},
@@ -1081,7 +1096,7 @@ local function storeRecord(cache, kind, key, record, scope, retained)
     local root = cache.root
     local stats = cache.effectStats
     if stats then
-        record.effectsRechecked = true
+        record.effectsRechecked = cache.effectEpoch
         if not retained then
             stats.writes[kind] = stats.writes[kind] + 1
             local pendingScope = scope or false
@@ -1835,10 +1850,11 @@ function rating:BuildBadgeInputs(owned, player)
     local global, wornGroups, groups, waiting, positions = {}, {}, {}, {}, {}
     local ordinals, copyCounts = {}, {}
     local missingEffectGroups = {}
+    if owned.rangedContainersUnavailable then waiting.Quiver, waiting.Ranged = true, true end
     local sets = (BigBiSListData.character_scoring or {}).item_sets or {}
-    local _, priorEffects = generation()
-    local saved = priorEffects and addon:GetCharacterDB().guideComparisons
-    local rechecking = saved and (saved.generation == priorEffects or saved.effectUpgrade == priorEffects)
+    local saved = addon:GetCharacterDB().guideComparisons
+    local _, priorEffects = generation(saved)
+    local rechecking = priorEffects and (saved.generation == priorEffects or saved.effectUpgrade == priorEffects)
         and ownedEffectKey(owned, checkpoint)
     local previousWorn, previousGroups, previousWornFacts = rechecking and {}, rechecking and {}, rechecking and {}
     local function append(group, value, previous)
@@ -1879,7 +1895,10 @@ function rating:BuildBadgeInputs(owned, player)
             previousWornFacts[slot] = plan24Facts(instance.facts)
         end
         wornGroups[slot] = effectGroup(instance.facts)
-        if instance.status or not instance.facts then waiting.all = true end
+        if instance.status or not instance.facts then
+            if slot:match("^Quiver") then waiting.Quiver, waiting.Ranged = true, true
+            else waiting.all = true end
+        end
     end
     if next(owned.unreadableEquipmentSlots or {}) or owned.equippedOnly then waiting.all = true end
     for _, instance in ipairs(inventory.copies) do
@@ -2566,6 +2585,7 @@ local function comparisonInputs(self, context, inventory, copies, groups, checkp
         equipment[slot] = self:GetOwnedCopyKey(id, instance.item_link) or id
         trackExactFacts(slot, instance, true)
     end
+    if context.owned.rangedContainersUnavailable then equipment.rangedContainersUnavailable = true end
     local function useStored(entries)
         for id, instance in pairs(entries) do
             if checkpoint then checkpoint() end

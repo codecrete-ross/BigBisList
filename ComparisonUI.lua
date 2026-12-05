@@ -152,7 +152,7 @@ function UI:OpenSlotComparison(data, mode, statRank, returnTo)
             local view = self:GetLevelingGearView(data, mode)
             physical = view and view.swap and view.swap.definition and view.swap.definition.key
             if not physical then
-                for _, definition in ipairs(addon:GetEquipmentSlotDefinitions()) do
+                for _, definition in ipairs(addon:GetEquipmentSlotDefinitions(item.slot == "Quiver")) do
                     for _, slot in ipairs(definition.slots) do
                         if slot == (data.slot or item.slot) or (slot == "Main Hand" and item.slot == "One Hand") then physical = definition.key; break end
                     end

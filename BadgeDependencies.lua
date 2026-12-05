@@ -76,6 +76,7 @@ function deps:WornProjection(inputs, previousFacts)
         else outside[slot] = inputs.worn[slot] end
     end
     inputs.outside, inputs.localWorn = rating:SavedInputKey(outside), localWorn
+    inputs.wornRangedContainers = localWorn.Quiver and rating:SavedInputKey(localWorn.Quiver)
 end
 local function extraHit(f)
     for _, effect in ipairs(f.effect_rules or {}) do
@@ -203,6 +204,8 @@ end
 
 function deps:Changes(before, after)
     if before.characterKey ~= after.characterKey or next(before.waiting) or next(after.waiting) then return end
+    -- Ammo bag haste depends on the ranged weapon and other equipped bags.
+    if before.wornRangedContainers ~= after.wornRangedContainers then return end
     local changed, stats = {}, {}
     for _, def in ipairs(addon:GetEquipmentSlotDefinitions()) do
         local slot = def.key

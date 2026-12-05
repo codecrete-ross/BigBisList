@@ -16,6 +16,7 @@ LEDGER = FOREVER_CANONICAL_DIR / "gear_effect_rules.json"
 TRIGGERS = {0: "use", 1: "equip", 2: "chance on hit"}
 TARGET_FAMILY_MASK = {"undead": 32}
 TARGET_STAT_AURAS = {102: "melee_attack_power", 131: "ranged_attack_power", 180: "spell_damage"}
+RANGED_CONTAINER_WEAPONS = {2: (262148, ["Bow", "Crossbow"]), 3: (8, ["Gun"])}
 
 
 def item_reviews(entry: dict | None) -> tuple[dict, ...]:
@@ -37,6 +38,21 @@ def validate_evidence(entry: dict, sources: dict, payload: dict) -> None:
     for field, records in entry.get("verified_records", {}).items():
         if set(records) - {row["ID"] for spell in payload["spells"].values() for row in spell.get(field, [])}:
             raise ValueError("A verified restriction must belong to the exact Forever spell graph")
+    if rule.get("kind") == "ranged_container_haste":
+        rows, equipment = spell.get("effects", []), spell.get("equipment", [])
+        if (entry["status"] != "verified" or payload["effect"]["TriggerType"] != 1
+                or "client" not in entry["evidence"] or len(rows) != 1 or len(equipment) != 1
+                or any(row["ProcTypeMask_0"] or row["ProcTypeMask_1"] or row["SpellProcsPerMinuteID"] for row in options)):
+            raise ValueError("A ranged container must match a passive Forever equip aura")
+        row, restriction = rows[0], equipment[0]
+        if (row["Effect"] != 6 or row["EffectAura"] != 557 or row["EffectTriggerSpell"]
+                or row["EffectBasePointsF"] != rule["haste_percent"] or not 0 < rule["haste_percent"] <= 100
+                or entry["verified_effect_rows"] != [row["ID"]]
+                or restriction["EquippedItemClass"] != 2 or restriction["EquippedItemInvTypes"]
+                or restriction["EquippedItemSubclass"] != rule["weapon_mask"]
+                or entry["verified_records"] != {"equipment": [restriction["ID"]]}):
+            raise ValueError("Ranged container haste or weapon restriction differs from the Forever aura")
+        return
     if rule.get("kind") == "passive_stats" and rule.get("target_family"):
         mask = TARGET_FAMILY_MASK.get(rule["target_family"])
         rows = spell.get("effects", [])
@@ -119,6 +135,12 @@ def validate(index: dict, ledger: dict, client: str) -> None:
                     or not all(payload["spells"].values()) or digest(payload) != entry["client_digest"]):
                 raise ValueError(f"Client effect or child spell changed for Forever item {item}")
             validate_evidence(entry, ledger["sources"], payload)
+            if rule.get("kind") == "ranged_container_haste":
+                container = index["items"][item]
+                if (container["class"] != 11 or container["inventory_type"] != 18
+                        or RANGED_CONTAINER_WEAPONS.get(container["subclass"]) != (rule["weapon_mask"], rule["weapon_types"])
+                        or container["classes"] not in {-1, 4} or not entry.get("name")):
+                    raise ValueError(f"Ranged container {item} lacks an exact Forever bag classification")
     for enchant, entry in ledger["enchants"].items():
         payload = enchant_payload(index, enchant)
         if (str(entry["rule"]["spell_id"]) not in payload["spells"] or not all(payload["spells"].values())
@@ -192,6 +214,16 @@ def reviewed_item_rules(item: dict) -> list[dict]:
             result.append({**rule, "key": sha256(rule["label"].encode()).hexdigest()[:16],
                            "review": digest([entry["client_digest"], rule, entry["evidence"]])})
     return result
+
+
+def reviewed_ranged_containers() -> dict:
+    entries = {item: entry for item, entry in ledger()["items"].items()
+               if entry["rule"].get("kind") == "ranged_container_haste"}
+    client = load_json(INDEX)["items"]
+    return {item: {"id": int(item), "name": entry["name"], "slot": "Quiver", "level": client[item]["level"],
+                   "stats": {}, "effects": [entry["rule"]["label"]],
+                   **({"classes": ["Hunter"]} if client[item]["classes"] == 4 else {})}
+            for item, entry in entries.items()}
 
 
 def reviewed_enchants() -> dict:

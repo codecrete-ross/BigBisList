@@ -124,6 +124,489 @@
     }
   },
   "items": {
+    "11362": {
+      "client_digest": "9249f3d0bc33901c7f005e39a37f84398cd982e72cfcf723ba486464f60c5260",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 99141,
+      "name": "Medium Quiver",
+      "rule": {
+        "haste_percent": 10,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 10%.",
+        "spell_id": 29418,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705649],
+      "verified_records": {
+        "equipment": [186887]
+      }
+    },
+    "11363": {
+      "client_digest": "2e52379c67fe1f5dabaa44ee0cd705c0d681a2ff687ee3f0e1cbc0097ad592f5",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 98851,
+      "name": "Medium Shot Pouch",
+      "rule": {
+        "haste_percent": 10,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 10%.",
+        "spell_id": 14824,
+        "trigger": "equip",
+        "weapon_mask": 8,
+        "weapon_types": ["Gun"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [690506],
+      "verified_records": {
+        "equipment": [174650]
+      }
+    },
+    "18714": {
+      "client_digest": "4255c763aad796eda28ba851c435da67cceecf3d180032e371702fd71e2d9ddf",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 102174,
+      "name": "Ancient Sinew Wrapped Lamina",
+      "rule": {
+        "haste_percent": 15,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 15%.",
+        "spell_id": 29414,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705738],
+      "verified_records": {
+        "equipment": [186966]
+      }
+    },
+    "19319": {
+      "client_digest": "c13bb59f340246c95e5c81278ea876158b565e7961c532336f5187e5f51274fb",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 102528,
+      "name": "Harpy Hide Quiver",
+      "rule": {
+        "haste_percent": 15,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 15%.",
+        "spell_id": 29414,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705738],
+      "verified_records": {
+        "equipment": [186966]
+      }
+    },
+    "19320": {
+      "client_digest": "3c8e392f742373256f6a5147a1fcd32b8e23b12174eacab2abb6b061b0ff83ef",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 102200,
+      "name": "Gnoll Skin Bandolier",
+      "rule": {
+        "haste_percent": 15,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 15%.",
+        "spell_id": 14829,
+        "trigger": "equip",
+        "weapon_mask": 8,
+        "weapon_types": ["Gun"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [692199],
+      "verified_records": {
+        "equipment": [176096]
+      }
+    },
+    "2101": {
+      "client_digest": "2a558cc250ba735efd7537560e6a71cf087d43efa7bb086fe4fc8a1853230af0",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97393,
+      "name": "Light Quiver",
+      "rule": {
+        "haste_percent": 10,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 10%.",
+        "spell_id": 29418,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705649],
+      "verified_records": {
+        "equipment": [186887]
+      }
+    },
+    "2102": {
+      "client_digest": "28be1e0e8a16ad0d0034c181d9f612cf47399d03c367e0d33149d22fdf943313",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97412,
+      "name": "Small Ammo Pouch",
+      "rule": {
+        "haste_percent": 10,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 10%.",
+        "spell_id": 14824,
+        "trigger": "equip",
+        "weapon_mask": 8,
+        "weapon_types": ["Gun"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [690506],
+      "verified_records": {
+        "equipment": [174650]
+      }
+    },
+    "2662": {
+      "client_digest": "b6c0de9fe788abe9bf9c7335911e3e9a8f3e897420a2c97e8b7166afdd327649",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97391,
+      "name": "Ribbly's Quiver",
+      "rule": {
+        "haste_percent": 14,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 14%.",
+        "spell_id": 29415,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705646],
+      "verified_records": {
+        "equipment": [186884]
+      }
+    },
+    "2663": {
+      "client_digest": "79bb08d128c4a070fa97129aa45de834418ed9a73d5e6422cf5e9c1e4581d139",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97486,
+      "name": "Ribbly's Bandolier",
+      "rule": {
+        "haste_percent": 14,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 14%.",
+        "spell_id": 14828,
+        "trigger": "equip",
+        "weapon_mask": 8,
+        "weapon_types": ["Gun"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [691881],
+      "verified_records": {
+        "equipment": [175825]
+      }
+    },
+    "274926": {
+      "client_digest": "93115eed91395f262d48800e303d9d50e0c8d886709ee8d5c72b1b003c6a9ad6",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 234106,
+      "name": "Matriarch Quiver",
+      "rule": {
+        "haste_percent": 13,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 13%.",
+        "spell_id": 29413,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705679],
+      "verified_records": {
+        "equipment": [186912]
+      }
+    },
+    "286734": {
+      "client_digest": "d0f023b83e6b4b87c403d7c416e92f17391a20f6d74b573c7fed27b8b0a8e9fd",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 238224,
+      "name": "Ban'ethil Quiver",
+      "rule": {
+        "haste_percent": 10,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 10%.",
+        "spell_id": 29418,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705649],
+      "verified_records": {
+        "equipment": [186887]
+      }
+    },
+    "3573": {
+      "client_digest": "333e4f879da566406f14949caacb1f184ca8e5623324bf323f0ce038a463f2c3",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97720,
+      "name": "Hunting Quiver",
+      "rule": {
+        "haste_percent": 10,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 10%.",
+        "spell_id": 29418,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705649],
+      "verified_records": {
+        "equipment": [186887]
+      }
+    },
+    "3574": {
+      "client_digest": "6fd1a171ceafe07eea83e4deacc7c54c5c221046c7126014202287baeb79f58d",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97721,
+      "name": "Hunting Ammo Sack",
+      "rule": {
+        "haste_percent": 10,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 10%.",
+        "spell_id": 14824,
+        "trigger": "equip",
+        "weapon_mask": 8,
+        "weapon_types": ["Gun"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [690506],
+      "verified_records": {
+        "equipment": [174650]
+      }
+    },
+    "3604": {
+      "client_digest": "f8991596179df9216cdeec5aeacc8f512594891fe9061f7bce1b550eed1e0f89",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97345,
+      "name": "Bandolier of the Night Watch",
+      "rule": {
+        "haste_percent": 11,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 11%.",
+        "spell_id": 14825,
+        "trigger": "equip",
+        "weapon_mask": 8,
+        "weapon_types": ["Gun"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [691878],
+      "verified_records": {
+        "equipment": [175822]
+      }
+    },
+    "3605": {
+      "client_digest": "921636476fb9336449eed5c9f145169dbe742b79cc64c43a631c81b5597bb645",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97347,
+      "name": "Quiver of the Night Watch",
+      "rule": {
+        "haste_percent": 11,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 11%.",
+        "spell_id": 29417,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705648],
+      "verified_records": {
+        "equipment": [186886]
+      }
+    },
+    "5439": {
+      "client_digest": "1bf5c68c6c141a49f7b61d9e3acb643dd3546aa5cd7271a48b7547e28c7c0fff",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97737,
+      "name": "Small Quiver",
+      "rule": {
+        "haste_percent": 10,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 10%.",
+        "spell_id": 29418,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705649],
+      "verified_records": {
+        "equipment": [186887]
+      }
+    },
+    "5441": {
+      "client_digest": "af90e4bb9bff767381b3afc2ed34aaa0b3854c61d0f7c92f202a1fc2f5071035",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97738,
+      "name": "Small Shot Pouch",
+      "rule": {
+        "haste_percent": 10,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 10%.",
+        "spell_id": 14824,
+        "trigger": "equip",
+        "weapon_mask": 8,
+        "weapon_types": ["Gun"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [690506],
+      "verified_records": {
+        "equipment": [174650]
+      }
+    },
+    "7278": {
+      "client_digest": "b1ad669b97b7a87093cbc8db4973496b2dbe613ebc4e4bcd91b09911a72b076f",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97768,
+      "name": "Light Leather Quiver",
+      "rule": {
+        "haste_percent": 10,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 10%.",
+        "spell_id": 29418,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705649],
+      "verified_records": {
+        "equipment": [186887]
+      }
+    },
+    "7279": {
+      "client_digest": "5dd85f6fb4c9c9f2a0e9ae1a0ae367e544a5867e01b426680f747c2d251521af",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97774,
+      "name": "Small Leather Ammo Pouch",
+      "rule": {
+        "haste_percent": 10,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 10%.",
+        "spell_id": 14824,
+        "trigger": "equip",
+        "weapon_mask": 8,
+        "weapon_types": ["Gun"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [690506],
+      "verified_records": {
+        "equipment": [174650]
+      }
+    },
+    "7371": {
+      "client_digest": "22ed3d6e1eb13df0081819ba575083b22cef588053b33ad594a7b382a785c9b4",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 98006,
+      "name": "Heavy Quiver",
+      "rule": {
+        "haste_percent": 12,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 12%.",
+        "spell_id": 29416,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705647],
+      "verified_records": {
+        "equipment": [186885]
+      }
+    },
+    "7372": {
+      "client_digest": "ebf1aa6fdae9a87f2fbc63ac582bab804be60ae1e570299cbb8041c2b8a07383",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 98130,
+      "name": "Heavy Leather Ammo Pouch",
+      "rule": {
+        "haste_percent": 12,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 12%.",
+        "spell_id": 14826,
+        "trigger": "equip",
+        "weapon_mask": 8,
+        "weapon_types": ["Gun"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [691879],
+      "verified_records": {
+        "equipment": [175823]
+      }
+    },
+    "8217": {
+      "client_digest": "e99e6a745c857386ed2aae5be41592e76d52c0c6ead987da6790d232deff5184",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 98004,
+      "name": "Quickdraw Quiver",
+      "rule": {
+        "haste_percent": 13,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 13%.",
+        "spell_id": 29413,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705679],
+      "verified_records": {
+        "equipment": [186912]
+      }
+    },
+    "8218": {
+      "client_digest": "107304da2f92820d7e4a98532786efde99aa21db0855182e9dae2abbae0fafe0",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 98005,
+      "name": "Thick Leather Ammo Pouch",
+      "rule": {
+        "haste_percent": 13,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 13%.",
+        "spell_id": 14827,
+        "trigger": "equip",
+        "weapon_mask": 8,
+        "weapon_types": ["Gun"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [691880],
+      "verified_records": {
+        "equipment": [175824]
+      }
+    },
     "647": {
       "client_digest": "d5071f38fd81eac504b5ba11fb69c9ebe15ddd5395e2843b62d2b03a9aa8d45b",
       "evidence": ["client", "log-0132"],
@@ -2157,6 +2640,7 @@
     }
   },
   "sources": {
+    "quiver-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/hunter/hunter.go",
     "dungeon-set-rate-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0144-reissued-dungeon-set-rows-and-dungeon-set-proc-rates.md",
     "dungeon-set-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_sets.go",
     "flurry-axe-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0120-flurry-axe-rate-from-log-order.md",

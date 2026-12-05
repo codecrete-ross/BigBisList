@@ -7,7 +7,7 @@ local SLOTS = {
     Head = {1}, Neck = {2}, Shoulder = {3}, Chest = {5}, Waist = {6},
     Legs = {7}, Feet = {8}, Wrist = {9}, Hands = {10}, Ring = {11, 12},
     Trinket = {13, 14}, Back = {15}, ["Main Hand"] = {16}, ["Two Hand"] = {16},
-    ["Off Hand"] = {17}, Ranged = {18}, Idol = {18}, Libram = {18}, Totem = {18}, Relic = {18},
+    ["Off Hand"] = {17}, Ranged = {18}, Idol = {18}, Libram = {18}, Totem = {18}, Relic = {18}, Quiver = {"Quiver"},
 }
 
 local function readable(value)
@@ -1075,6 +1075,39 @@ local function markEffect(applied, position, rule, observation)
     for _, alias in ipairs(rule.aliases or {}) do row[alias] = row[rule.label] end
 end
 
+local function rangedContainerStats(loadout, scenario, applied)
+    local benchmark = scenario.effect_benchmark
+    if not benchmark or benchmark.class ~= "Hunter" then return end
+    if not (loadout.Quiver or loadout.Quiver1 or loadout.Quiver2 or loadout.Quiver3 or loadout.Quiver4) then return end
+    local ranged = loadout[18]
+    local weapon = ranged and ranged.weapon_subtype
+    local base = ranged and ranged.stats.ranged_dps
+    local highest, matching = 0, {}
+    for position, item in pairs(loadout) do
+        if item.slot == "Quiver" then
+            for _, rule in ipairs(item.effect_rules or {}) do
+                if rule.kind == "ranged_container_haste" then
+                    if base and base > 0 and contains(rule.weapon_types, weapon) then
+                        highest = math.max(highest, rule.haste_percent)
+                        matching[#matching + 1] = {position, rule}
+                    elseif not ranged or (weapon and not contains(rule.weapon_types, weapon)) then
+                        markEffect(applied, position, rule, {applicable = false})
+                    end
+                end
+            end
+        end
+    end
+    if highest == 0 then return end
+    for _, entry in ipairs(matching) do
+        local position, rule = entry[1], entry[2]
+        markEffect(applied, position, rule, {ranged_container_haste = rule.haste_percent, applicable = true,
+            superseded = rule.haste_percent < highest})
+    end
+    -- Charge the strongest matching bonus once on the weapon's base Auto
+    -- Shot contribution. Casts, pets, ammo and general haste stay separate.
+    return {ranged_dps = base * highest / 100}
+end
+
 local function setCoverage(loadout, scenario, weights, level)
     local applied = {}
     local equipped = {}
@@ -1133,11 +1166,12 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
     local step = rating and rating.work and rating.work.stepReserveMs and checkpoint
     if checkpoint then checkpoint() end
     local applied = setCoverage(loadout, scenario, weights, level)
+    local containerStats = rangedContainerStats(loadout, scenario, applied)
     local breakdown = includeBreakdown and {} or nil
     local hasRules, budget = false
     for _, item in pairs(loadout) do
         for _, rule in ipairs(item.effect_rules or {}) do
-            hasRules = true
+            hasRules = hasRules or rule.kind ~= "ranged_container_haste"
             if rule.use_lockout and rule.rates and scenario.effect_benchmark then
                 local category = rule.use_category or 1141
                 budget = budget or {}
@@ -1147,12 +1181,12 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
     end
     if not hasRules or not (scenario.effect_expectations or scenario.effect_benchmark) then
         local points, explanations, sets, derived = baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level,
-            nil, breakdown, evidence, step)
+            containerStats, breakdown, evidence, step)
         if derived then evidence.derived = derived end
         if step then step(.09) end
         return points, explanations, applied, sets, breakdown
     end
-    local flat, timed, timedKeys = {}, {}, {}
+    local flat, timed, timedKeys = containerStats or {}, {}, {}
     local channels = scoredChannels(loadout, weights, operations, ranks, scenario, level)
     local useRules = {}
     for position, item in pairs(loadout) do
@@ -1269,7 +1303,7 @@ end
 function Scoring:ReferenceItem(facts, stats, enchants)
     local model = BigBiSListData and BigBiSListData.character_scoring
     local item = { id = facts.id, name = facts.name, key = facts.key or facts.variant_id, stats = stats, normalizedStats = Scoring.NormalizeStats(stats), slot = facts.slot,
-        shield = facts.armor_type == "Shield", effect_rules = facts.effect_rules, effects = facts.effects,
+        weapon_subtype = facts.weapon_subtype, shield = facts.armor_type == "Shield", effect_rules = facts.effect_rules, effects = facts.effects,
         unreadable_effects = facts.unreadable_effects, missing_effects = facts.missing_effects, utility = facts.utility,
         set_id = model and byId(model.item_sets, facts.id), set_bonuses = facts.set_bonuses, effect_set = facts.effect_set }
     return applyEnchantmentEffects(item, enchants)
@@ -1527,9 +1561,10 @@ local function swapItem(model, mode, id, link, facts)
     return item
 end
 
-local function readEquipment(model, mode)
+local function readEquipment(model, mode, scenario)
     if not GetInventoryItemID or not GetInventoryItemLink then return nil end
     local gear = {}
+    local ranged
     for slot = 1, 18 do
         if slot ~= 4 then
             local itemId = GetInventoryItemID("player", slot)
@@ -1540,10 +1575,20 @@ local function readEquipment(model, mode)
                 local item = swapItem(model, mode, itemId, link)
                 if not item then return nil end
                 gear[slot] = item
+                if slot == 18 then ranged = {item_id = itemId, item_link = link} end
             end
         end
     end
-    return gear
+    local unavailable
+    if scenario.effect_benchmark and scenario.effect_benchmark.class == "Hunter" then
+        local equipped, _, incomplete = BigBiSList.ForeverGearRating:ReadRangedContainers(ranged)
+        unavailable = incomplete
+        for key, entry in pairs(equipped) do
+            if entry.item_link then gear[key] = swapItem(model, mode, entry.item_id, entry.item_link) end
+            if not gear[key] then unavailable = true end
+        end
+    end
+    return gear, unavailable
 end
 
 local function acquireContext(model, profile, scenario, mode, level, raceId)
@@ -1553,7 +1598,8 @@ local function acquireContext(model, profile, scenario, mode, level, raceId)
     end
     if not weights then return nil end
     local ranks = readRanks(model, profile, level)
-    local gear = ranks and readEquipment(model, mode)
+    local gear, containersUnavailable
+    if ranks then gear, containersUnavailable = readEquipment(model, mode, scenario) end
     if not gear then return nil, ranks and "equipment" or "talents" end
     local scenarioForScore = scenario
     if profile.ability and ranks[profile.ability.entry] > 0 and scenario.judgement_per_minute then
@@ -1567,6 +1613,7 @@ local function acquireContext(model, profile, scenario, mode, level, raceId)
         end
     end
     return { gear = gear, ranks = ranks, weights = weights, scenario = scenarioForScore, race = raceId, level = level,
+        containersUnavailable = containersUnavailable,
         publishedBuild = readPublishedBuild(model, profile, scenario, level),
         items = model.items[mode], profile = profile, slots = {}, model = model }
 end
@@ -1812,7 +1859,7 @@ function Scoring:EvaluateSwap(state, facts, link, target, slot, roleWeights, inc
         end
     end
     local total, effects, applied, sets, breakdown = score(state, proposal, nil, includeBreakdown)
-    local conditional = false
+    local conditional = (slot == "Quiver" or slot == "Ranged") and state.containersUnavailable or false
     for position = 1, 18 do
         local before, after = state.gear[position], proposal[position]
         local old = state.baselineItemEffects and state.baselineItemEffects[position]

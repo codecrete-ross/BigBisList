@@ -225,7 +225,7 @@ def compile_rule(rule: dict, item: dict) -> dict:
     rule = dict(rule)
     if rule.get("rate_model") == "unknown_per_minute":
         return rule
-    if rule["kind"] in {"passive_stats", "situational"}:
+    if rule["kind"] in {"passive_stats", "situational", "ranged_container_haste"}:
         return rule
     if rule["kind"] == "mana_cost":
         rule["trigger"] = "mana_spend"

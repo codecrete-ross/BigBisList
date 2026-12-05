@@ -10,7 +10,7 @@ local SLOT_BY_LOCATION = {
     INVTYPE_TRINKET = "Trinket", INVTYPE_WEAPON = "One Hand", INVTYPE_WEAPONMAINHAND = "Main Hand",
     INVTYPE_WEAPONOFFHAND = "Off Hand", INVTYPE_SHIELD = "Off Hand", INVTYPE_HOLDABLE = "Off Hand",
     INVTYPE_2HWEAPON = "Two Hand", INVTYPE_RANGED = "Ranged", INVTYPE_RANGEDRIGHT = "Ranged", INVTYPE_THROWN = "Ranged",
-    INVTYPE_RELIC = "Relic",
+    INVTYPE_RELIC = "Relic", INVTYPE_QUIVER = "Quiver",
 }
 local ARMOR_TYPES = { [1] = "Cloth", [2] = "Leather", [3] = "Mail", [4] = "Plate", [6] = "Shield" }
 local ARMOR_SLOTS = { Head = true, Shoulder = true, Chest = true, Wrist = true,
@@ -24,6 +24,7 @@ local RELIC_TYPES = { [7] = "Libram", [8] = "Idol", [9] = "Totem" }
 local RELIC_SLOTS = { Libram = true, Idol = true, Totem = true, Relic = true }
 local SHIELD_CLASSES = { Paladin = true, Shaman = true, Warrior = true }
 local RANGED_WEAPONS = { Bow = true, Crossbow = true, Gun = true, Thrown = true }
+local RANGED_BAG_KEYS = {"Quiver1", "Quiver2", "Quiver3", "Quiver4"}
 local STATS = {
     ITEM_MOD_STRENGTH_SHORT = "strength", ITEM_MOD_AGILITY_SHORT = "agility", ITEM_MOD_STAMINA_SHORT = "stamina",
     ITEM_MOD_INTELLECT_SHORT = "intellect", ITEM_MOD_SPIRIT_SHORT = "spirit", ITEM_MOD_ATTACK_POWER_SHORT = "attack_power",
@@ -86,6 +87,25 @@ local function contains(values, wanted)
         if value == wanted then return true end
     end
     return false
+end
+
+local function itemSlot(location, class)
+    if finite(class) and class == 11 then return "Quiver" end
+    return readable(location) and SLOT_BY_LOCATION[location]
+end
+
+local scoringBagSlots
+local function scoringSlots(gear)
+    if not (gear.Quiver or gear.Quiver1 or gear.Quiver2 or gear.Quiver3 or gear.Quiver4) then
+        return addon:GetEquipmentSlotDefinitions()
+    end
+    if not scoringBagSlots then
+        scoringBagSlots = {unpack(addon:GetEquipmentSlotDefinitions(true))}
+        for _, key in ipairs(RANGED_BAG_KEYS) do
+            scoringBagSlots[#scoringBagSlots + 1] = {key = key, inventorySlotId = key}
+        end
+    end
+    return scoringBagSlots
 end
 
 local function permitted(values, wanted)
@@ -190,8 +210,8 @@ function rating:IsPotentialGear(id, link)
     local data = model()
     if data and data.items[tostring(id)] then return true end
     local instant = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
-    local _, _, _, location = call(instant, link or id)
-    return not readable(location) or type(location) ~= "string" or SLOT_BY_LOCATION[location] ~= nil
+    local _, _, _, location, _, class = call(instant, link or id)
+    return not readable(location) or type(location) ~= "string" or itemSlot(location, class) ~= nil
 end
 
 function rating:GetGearSnapshotKey(owned)
@@ -206,6 +226,9 @@ function rating:GetGearSnapshotKey(owned)
     for slot in pairs(owned.unreadableEquipmentSlots or {}) do equipment[#equipment + 1] = slot .. "\031?" end
     table.sort(equipment)
     local parts = { tostring(owned.equippedTwoHand), tostring(owned.bagsIncomplete), table.concat(equipment, "\030") }
+    if owned.rangedContainerSignature and owned.rangedContainerSignature ~= "" then
+        parts[#parts + 1] = owned.rangedContainerSignature
+    end
     for _, entry in ipairs(owned.gearCopies or {}) do
         if checkpoint then checkpoint() end
         if not entry.item_link or self:IsPotentialGear(entry.item_id, entry.item_link) then
@@ -689,6 +712,59 @@ function rating:GetPublishedFacts(key)
     return catalog and (catalog.observed[key] or catalog.items[key])
 end
 
+-- The inventory ID belongs to the equipped bag. The bag index also addresses
+-- its contents, which have their own item identities.
+function rating:ReadRangedContainers(ranged)
+    local equipped, signature, primary, highest, incomplete = {}, {}, nil, -1, false
+    local weaponFacts = ranged and self:GetPublishedFacts(tostring(ranged.item_id))
+    local weapon = weaponFacts and weaponFacts.weapon_subtype
+    local instant = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
+    if ranged and not weapon then
+        local _, _, _, _, _, class, subclass = call(instant, ranged.item_link or ranged.item_id)
+        if finite(class) and class == 2 and finite(subclass) then weapon = WEAPON_TYPES[subclass] end
+    end
+    for bag, key in ipairs(RANGED_BAG_KEYS) do
+        local position = call(C_Container and C_Container.ContainerIDToInventoryID, bag)
+        if not finite(position) or position <= 0 then
+            position = call(C_PaperDollInfo and C_PaperDollInfo.GetInventorySlotInfo, "BAG" .. (bag - 1) .. "SLOT")
+        end
+        if not finite(position) or position <= 0 then
+            incomplete = true
+            signature[#signature + 1] = key .. "/?"
+        else
+            local ok, id = false, nil
+            if GetInventoryItemID then ok, id = pcall(GetInventoryItemID, "player", position) end
+            local idReadable = ok and readable(id) and (id == nil or finite(id))
+            id = idReadable and id and id > 0 and id or nil
+            local link = (id or not idReadable) and call(GetInventoryItemLink, "player", position)
+            link = readable(link) and type(link) == "string" and link or nil
+            id = id or (link and tonumber(link:match("item:(%d+)")))
+            local base = id and self:GetPublishedFacts(tostring(id))
+            local location, class
+            if id and not base then
+                local _, _, _, loc, _, cls = call(instant, link or id)
+                location, class = loc, cls
+            end
+            if id and ((base and base.slot == "Quiver") or itemSlot(location, class) == "Quiver") then
+                local exact = link and self:NormalizeLink(id, link)
+                local facts = exact and self:GetPublishedFacts(exact)
+                local rule = facts and facts.effect_rules and facts.effect_rules[1]
+                local verified = rule and rule.kind == "ranged_container_haste"
+                local strength = verified and contains(rule.weapon_types, weapon) and rule.haste_percent or 0
+                equipped[key] = {item_id = id, item_link = exact and link or nil, slotId = position, bagId = bag, slot = "Quiver"}
+                signature[#signature + 1] = key .. "/" .. position .. "/" .. id .. "/" .. (exact or "?")
+                if strength > highest then primary, highest = key, strength end
+                if not verified then incomplete = true end
+            elseif (not id and not idReadable) or (id and not base and not finite(class)) then
+                incomplete = true
+                signature[#signature + 1] = key .. "/?"
+            end
+        end
+    end
+    if primary then equipped.Quiver, equipped[primary] = equipped[primary], nil end
+    return equipped, table.concat(signature, "\030"), incomplete
+end
+
 local function addEffect(effects, line)
     if not contains(effects, line) then effects[#effects + 1] = line end
 end
@@ -851,7 +927,7 @@ function rating:ReadNative(id, key, link, base)
     local api = C_Item or {}
     local name, _, _, _, level = call(api.GetItemInfo or GetItemInfo, link)
     local _, _, _, location, _, class, subclass = call(api.GetItemInfoInstant or GetItemInfoInstant, link)
-    local slot = readable(location) and SLOT_BY_LOCATION[location]
+    local slot = itemSlot(location, class)
     local cached = call(api.IsItemDataCachedByID, id)
     local pending = not (self.loadedItems and self.loadedItems[id]) and Item and Item.CreateFromItemID
         and readable(cached) and (cached == false or (cached == nil and readable(name) and name == nil))
@@ -1081,9 +1157,9 @@ local function unresolvedCopy(catalog, entry, status)
     local base = catalog.items[tostring(entry.item_id)]
     if base then return { item = base, status = status or "unavailable" } end
     local instant = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
-    local _, _, _, location, _, _, subclass = call(instant, entry.item_link or entry.item_id)
+    local _, _, _, location, _, class, subclass = call(instant, entry.item_link or entry.item_id)
     if readable(location) and type(location) == "string" then
-        local slot = SLOT_BY_LOCATION[location]
+        local slot = itemSlot(location, class)
         if not slot then return nil end
         if slot == "Relic" and finite(subclass) then slot = RELIC_TYPES[subclass] or slot end
         return { item = { slot = slot }, status = status or "unavailable" }
@@ -1319,6 +1395,7 @@ local function fitsEquipment(context, item, slot, anyRace)
     if item.slot ~= slot and not (item.slot == "One Hand" and (slot == "Main Hand" or slot == "Off Hand")) then return false end
     if not permitted(item.classes, context.class) or (not anyRace and (not permitted(item.races, context.race)
         or not permitted(item.race_ids, context.raceId))) then return false end
+    if slot == "Quiver" then return context.class == "Hunter" end
     local policy, weapon, armor = context.policy, item.weapon_subtype, item.armor_type
     if not permitted(policy.slot_weapon_types and policy.slot_weapon_types[slot], weapon) and weapon then return false end
     if not context.leveling then
@@ -1431,7 +1508,8 @@ end
 
 local function referencePosition(slot)
     return (slot == "Main Hand" or slot == "One Hand" or slot == "Two Hand") and 16
-        or slot == "Off Hand" and 17 or slot == "Ranged" and 18 or slot == "Trinket" and 13 or 1
+        or slot == "Off Hand" and 17 or slot == "Ranged" and 18 or slot == "Trinket" and 13
+        or slot == "Quiver" and "Quiver" or 1
 end
 
 local function score(context, item, roleOnly, guide, stats, slot)
@@ -1755,7 +1833,7 @@ end
 local function scoringLoadout(scorer, gear)
     local loadout, uncertain = {}, {}
     local step = rating.work and rating.work.stepReserveMs and rating:GetWorkCheckpoint()
-    for _, definition in ipairs(addon:GetEquipmentSlotDefinitions()) do
+    for _, definition in ipairs(scoringSlots(gear)) do
         local instance = gear[definition.key]
         if instance and instance.facts then
             local position = definition.inventorySlotId
@@ -1780,7 +1858,7 @@ function rating:ReferenceLoadout(context, gear, roleOnly, includeBreakdown)
             context.loadoutMemo = memo
         end
         local pieces = {roleOnly and "role" or "full"}
-        for _, definition in ipairs(addon:GetEquipmentSlotDefinitions()) do
+        for _, definition in ipairs(scoringSlots(gear)) do
             local instance = gear[definition.key]
             local identity = 0
             if instance and instance.facts then
@@ -2397,7 +2475,7 @@ function rating:EffectComparisonLines(result, readyOnly)
     local value = comparisonScore(trace)
     local scenario = active and active.scenario or context.referenceScenario
     local before, after = comparisonLoadouts(trace)
-    local definitions = addon:GetEquipmentSlotDefinitions()
+    local definitions = addon:GetEquipmentSlotDefinitions(context.class == "Hunter")
     local function describe(gear, position, instance, incoming)
         if not instance or not gear[position] then return end
         local item, facts = gear[position], instance.facts
@@ -2417,7 +2495,13 @@ function rating:EffectComparisonLines(result, readyOnly)
         for _, rule in ipairs(item.effect_rules or {}) do
             local estimate = known[rule.label]
             local irrelevantDamage = rule.kind == "damage" and (weights.proc_dps or 0) == 0
-            if not irrelevantDamage and type(estimate) == "table" and estimate.per_minute then
+            if rule.kind == "ranged_container_haste" then
+                if estimate and estimate.ranged_container_haste and not estimate.superseded then
+                    lines[#lines + 1] = string.format("Auto Shot · +%g%% firing frequency", estimate.ranged_container_haste)
+                else
+                    lines[#lines + 1] = "Auto Shot · " .. table.concat(rule.weapon_types, " or ")
+                end
+            elseif not irrelevantDamage and type(estimate) == "table" and estimate.per_minute then
                 local rate = estimate.per_minute
                 lines[#lines + 1] = effectRateText(rule, estimate)
                 local low, high = scorer:HarmfulSpellRateRange(rule, scenario)
@@ -3442,7 +3526,7 @@ local function groupFor(item)
     local key = weapons and "Weapons" or (RELIC_SLOTS[slot] and "Ranged" or slot)
     if not equipmentGroups[key] then
         local group = { key = key, definitions = {}, weapons = weapons }
-        for _, definition in ipairs(addon:GetEquipmentSlotDefinitions()) do
+        for _, definition in ipairs(addon:GetEquipmentSlotDefinitions(slot == "Quiver")) do
             if (weapons and (definition.key == "MainHand" or definition.key == "OffHand"))
                 or (not weapons and targetSlot(item, definition)) then
                 group.definitions[#group.definitions + 1] = definition
@@ -3451,6 +3535,30 @@ local function groupFor(item)
         equipmentGroups[key] = group
     end
     return equipmentGroups[key]
+end
+
+local function containerComparison(context, group, facts)
+    if context.class ~= "Hunter" or (group.key ~= "Quiver" and group.key ~= "Ranged") then return end
+    local definition = group.definitions[1]
+    if context.owned.rangedContainersUnavailable then
+        return {definition = definition, slot = facts.slot, status = "unavailable", replacements = {},
+            blocker = {name = "equipped ammo bags"}}
+    end
+    if group.key ~= "Quiver" then return end
+    local ranged = context.equipmentFacts.Ranged
+    local weapon = ranged and ranged.facts
+    if context.owned.unreadableEquipmentSlots and context.owned.unreadableEquipmentSlots.Ranged
+        or (ranged and (not weapon or not weapon.weapon_subtype
+            or (weapon.weapon_subtype ~= "Thrown" and weapon.weapon_subtype ~= "Wand"
+                and not (weapon.stats and weapon.stats.ranged_dps)))) then
+        return {definition = definition, slot = facts.slot, status = "unavailable", replacements = {},
+            blocker = {name = "ranged weapon"}}
+    end
+    local rule = facts.effect_rules and facts.effect_rules[1]
+    if rule and rule.kind == "ranged_container_haste" and not contains(rule.weapon_types, weapon and weapon.weapon_subtype) then
+        return {definition = definition, slot = facts.slot, delta = 0, conditional = true, replacements = {},
+            effectNote = "Auto Shot · Requires " .. table.concat(rule.weapon_types, " or ")}
+    end
 end
 
 local function referenceItem(instance, slotLabel)
@@ -3575,6 +3683,8 @@ end
 
 
 local function singleWornSwap(context, group, item, link, wornSlot, scope)
+    local container = containerComparison(context, group, item)
+    if container then return container end
     local gear = context.equipmentFacts
     local unreadableSlots = context.owned.unreadableEquipmentSlots or {}
     local stats, uncertain = swapStats(item, link)
@@ -3609,7 +3719,8 @@ local function singleWornSwap(context, group, item, link, wornSlot, scope)
             local result = { definition = definition, slot = slot, gear = gear, delta = points, replacements = {},
                 roleDisplaced = 0, basis = "reference", conditional = uncertain or hasUnscoredEffect(item) }
             local worn = gear[key]
-            if definition.inventorySlotId == wornSlot and worn and worn.facts and worn.facts.key == item.key then
+            local position = worn and definition.key == "Quiver" and worn.entry.slotId or definition.inventorySlotId
+            if position == wornSlot and worn and worn.facts and worn.facts.key == item.key then
                 result.delta, result.status = nil, "equipped"
                 return result
             end
@@ -3915,6 +4026,7 @@ local function ownedOption(context, outside, definition, instance)
     local item = instance.facts
     local slot = targetSlot(item, definition)
     if not slot or not (recommended(context, item, slot) or context.threatMail == instance and usable(context, item, slot)) then return nil end
+    if slot == "Quiver" and instance.state == "equipped" and instance ~= context.equipmentFacts.Quiver then return nil end
     local capacity = swapCapacity(item, definition.key, slot, outside)
     if capacity < 1 then return nil end
     local stats, uncertain = swapStats(item, instance.item_link)
@@ -4438,6 +4550,8 @@ local badgeFields = {"status", "delta", "blocker", "pending", "conditional", "bl
     "purposeUncertainty", "attackUncertainty", "weightReversal", "equippedComparison"}
 
 local function singlePurposeSwap(context, group, candidate, quantity, held)
+    local container = containerComparison(context, group, candidate.facts)
+    if container then return container end
     if missingArmorFor(context, candidate.facts) then
         local status = candidate.status or (context.pending and context.pending[candidate.facts.id] and "loading")
         local missing = missingSwapStat(candidate.facts, "Armor", status)
@@ -4962,7 +5076,7 @@ local function assessTooltipItem(context, candidate, useWorn, wornSlot, extraCop
     end
     if step then step(.11) end
     explainBlockEffect(context, result, item)
-    result.effectNote = rating:GetReviewedGuideEffect(context, item)
+    result.effectNote = result.effectNote or rating:GetReviewedGuideEffect(context, item)
         or (result.conditional and not result.estimatedEffects and hasUnscoredEffect(item) and "Some item effects have an unverified value")
     if result.conditional and result.basis == "reference" and result.delta and result.delta < 0
         and (result.slot == "Main Hand" or result.slot == "Two Hand") and #(item.effect_rules or {}) == 1
@@ -5128,11 +5242,11 @@ function rating:GetPublishedSituations(class, spec, phase, itemId, link, result,
         local trace = swap.comparisonTrace
         local gear = trace and trace.after or swap.gear
         local placed = false
-        for _, definition in ipairs(addon.equipmentSlots) do
+        for _, definition in ipairs(addon:GetEquipmentSlotDefinitions(claim.slot == "Quiver")) do
             local piece = gear and gear[definition.key]
             if piece and piece.facts and piece.facts.id == itemId
                 and (piece.key or piece.facts.key or tostring(itemId)) == identity
-                and contains(claim.positions, definition.inventorySlotId) then
+                and (definition.key == "Quiver" or contains(claim.positions, definition.inventorySlotId)) then
                 placed = true
                 break
             end
@@ -5152,7 +5266,7 @@ function rating:GetPublishedSituations(class, spec, phase, itemId, link, result,
     end
     for _, claim in ipairs(claims) do
         if (not selected or claim == selected) and (not slot or claim.slot == slot)
-            and (not position or contains(claim.positions, position))
+            and (not position or (claim.slot == "Quiver" and position == "Quiver") or contains(claim.positions, position))
             and (matchesIdentity(claim) or claim == selected and claim.item == itemId and claim.link == link)
             and (not claim.faction or claim.faction == faction) then
             decision.plausible = true
