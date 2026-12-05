@@ -14,6 +14,8 @@ from tools.project import FOREVER_CANONICAL_DIR, ROOT, load_json
 
 LEDGER = FOREVER_CANONICAL_DIR / "gear_effect_rules.json"
 TRIGGERS = {0: "use", 1: "equip", 2: "chance on hit"}
+TARGET_FAMILY_MASK = {"undead": 32}
+TARGET_STAT_AURAS = {102: "melee_attack_power", 131: "ranged_attack_power", 180: "spell_damage"}
 
 
 def item_reviews(entry: dict | None) -> tuple[dict, ...]:
@@ -35,6 +37,31 @@ def validate_evidence(entry: dict, sources: dict, payload: dict) -> None:
     for field, records in entry.get("verified_records", {}).items():
         if set(records) - {row["ID"] for spell in payload["spells"].values() for row in spell.get(field, [])}:
             raise ValueError("A verified restriction must belong to the exact Forever spell graph")
+    if rule.get("kind") == "passive_stats" and rule.get("target_family"):
+        mask = TARGET_FAMILY_MASK.get(rule["target_family"])
+        rows = spell.get("effects", [])
+        if (entry["status"] != "verified" or payload["effect"]["TriggerType"] != 1 or options
+                or "client" not in entry["evidence"] or not rows or mask is None
+                or set(entry["verified_effect_rows"]) != {row["ID"] for row in rows}
+                or any(row["Effect"] != 6 or row["EffectAura"] not in TARGET_STAT_AURAS
+                       or row["EffectMiscValue_0"] != mask or row["EffectTriggerSpell"] for row in rows)):
+            raise ValueError("A target-stat rule must match the exact Forever passive")
+        stats = {TARGET_STAT_AURAS[row["EffectAura"]]: row["EffectBasePointsF"] for row in rows}
+        # Generic attack power prices both attack channels once.
+        if stats.get("melee_attack_power") == stats.get("ranged_attack_power") and "melee_attack_power" in stats:
+            stats["attack_power"] = stats.pop("melee_attack_power")
+            stats.pop("ranged_attack_power")
+        if len(rows) != len({row["EffectAura"] for row in rows}) or stats != rule["stats"]:
+            raise ValueError("A target-stat rule must match the exact Forever amounts")
+        return
+    if rule.get("kind") == "mana_restore":
+        child = rule["child_spell_id"]
+        if (not any(row["EffectTriggerSpell"] == child and row["ID"] in entry["verified_effect_rows"]
+                    for row in spell.get("effects", []))
+                or not any(row["Effect"] == 30 and row["EffectMiscValue_0"] == 0
+                    and row["EffectBasePointsF"] == rule["mana_amount"] and row["ID"] in entry["verified_effect_rows"]
+                    for row in payload["spells"][str(child)].get("effects", []))):
+            raise ValueError("A Mana restore rule must match the exact Forever energize child")
     if entry["status"] == "unmeasured":
         hidden_aura_rate = options and all(row["ProcChance"] == 100 and not row["SpellProcsPerMinuteID"]
                                            for row in options)
@@ -108,12 +135,39 @@ def validate(index: dict, ledger: dict, client: str) -> None:
             raise ValueError(f"Client threshold or spell graph changed for Forever set {identifier}")
         for bonus, review in entry["bonuses"].items():
             spell = rows[bonus]["SpellID"]
-            if spell != review["spell_id"] or not any(key in review for key in ("stats", "resource", "situational")):
+            if spell != review["spell_id"] or not any(key in review for key in ("stats", "resource", "timed", "situational", "unpriced")):
                 raise ValueError(f"Invalid reviewed threshold {bonus} on Forever set {identifier}")
             if name := review.get("resource"):
                 rule = ledger["set_resource_rules"][name]
                 if rule["spell_id"] != spell or set(rule["child_spells"]) - {int(spell) for spell in payload["spells"]}:
                     raise ValueError(f"Invalid resource spell binding on Forever set {identifier}")
+                if "mana_chance" in rule:
+                    child, = rule["child_spells"]
+                    options = payload["spells"][str(spell)]["proc"]
+                    parent = payload["spells"][str(spell)]["effects"]
+                    effects = payload["spells"][str(child)]["effects"]
+                    mask = {"paid_cast": 81920, "white_attack": 68}.get(rule["event"])
+                    if (mask is None or not any(row["ProcTypeMask_0"] == mask and not row["ProcTypeMask_1"]
+                            and row["ProcChance"] == rule["mana_chance"] * 100 and not row["SpellProcsPerMinuteID"]
+                            for row in options) or not any(row["EffectTriggerSpell"] == child for row in parent)
+                            or not any(row["Effect"] == 30 and row["EffectMiscValue_0"] == 0
+                                       and row["EffectBasePointsF"] == rule["mana"] for row in effects)):
+                        raise ValueError(f"Invalid Mana chance binding on Forever set {identifier}")
+            if name := review.get("timed"):
+                rule = ledger["set_timed_rules"][name]
+                child = rule["child_spell_id"]
+                parent = payload["spells"][str(spell)]["effects"]
+                buff = payload["spells"].get(str(child), {})
+                effects = buff.get("effects", [])
+                durations = {row["ID"]: row["Duration"] for row in payload["durations"]}
+                measured = rule["rate_evidence"]
+                if (rule["spell_id"] != spell or not any(row["EffectTriggerSpell"] == child for row in parent)
+                        or {row["EffectAura"] for row in effects} != {13, 135} or len(effects) != 2
+                        or any(row["EffectBasePointsF"] != rule["spell_power"] for row in effects)
+                        or {durations[row["DurationIndex"]] for row in buff["misc"]} != {1000 * rule["duration"]}
+                        or measured["product"] != "wowf" or measured["kind"] != "combat_log"
+                        or measured["source"] not in entry["evidence"]):
+                    raise ValueError(f"Invalid timed spell binding on Forever set {identifier}")
 
 
 @lru_cache(maxsize=1)
@@ -162,10 +216,20 @@ def reviewed_sets() -> dict:
             bonus = {key: review[key] for key in ("spell_id", "text", "stats", "situational") if key in review}
             if resource := review.get("resource"):
                 bonus["resource_rule"] = rules["set_resource_rules"][resource]
-                bonus["reason"] = "Value depends on useful Mana, Energy, and Rage restored"
+                bonus["reason"] = ("Value depends on eligible actions and useful Mana"
+                                   if "mana_chance" in bonus["resource_rule"]
+                                   else "Value depends on useful Mana, Energy, and Rage restored")
+            if timed := review.get("timed"):
+                bonus["timed_rule"] = rules["set_timed_rules"][timed]
+                bonus["reason"] = "Buff uptime depends on landed swings and Mana-paid casts"
+            if unpriced := review.get("unpriced"):
+                bonus["reason"] = unpriced
             bonus["pieces"] = row["Threshold"]
             bonuses.append(bonus)
         key = ",".join(map(str, payload["members"]))
         result[key] = {"key": key, "name": name, "members": payload["members"], "bonuses": bonuses,
-                       "review": digest([entry, bonuses])}
+                       "review": digest([entry, bonuses]),
+                       **({"has_conditional_bonus": True} if any(
+                           "timed_rule" in bonus or "mana_chance" in bonus.get("resource_rule", {})
+                           for bonus in bonuses) else {})}
     return result

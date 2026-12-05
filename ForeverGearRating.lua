@@ -1494,6 +1494,11 @@ local function linkEffect(instance)
     return rules and id and (rules[id] or rules[tostring(id)])
 end
 
+local function conditionalSet(instance)
+    local group = instance and instance.facts and instance.facts.effect_set
+    return group and group.has_conditional_bonus
+end
+
 local function traceComparison(context, result, before, after, item, reference)
     local involved = hasUnscoredEffect(item)
     local function estimated(piece)
@@ -1513,6 +1518,12 @@ local function traceComparison(context, result, before, after, item, reference)
                 involved, result.estimatedEffects = true, true
                 break
             end
+        end
+    end
+    if not involved and (before.MainHand ~= after.MainHand or before.OffHand ~= after.OffHand
+        or before.Ranged ~= after.Ranged) then
+        for _, instance in pairs(after) do
+            if conditionalSet(instance) then involved = true; break end
         end
     end
     result.comparisonTrace = {context = context, before = before, after = after, reference = reference, hasEffects = involved}
@@ -1960,10 +1971,11 @@ local function qualifyProcSwap(result)
     if not trace or not trace.hasEffects or not result.delta then return end
     local unknown, strikeWindow
     local function measured(instance)
-        local result
+        local result = conditionalSet(instance)
         for _, rule in ipairs(instance and instance.facts and instance.facts.effect_rules or {}) do
             if rule.ppm_range or rule.chance_range or rule.chance_target_family or rule.damage_target_family
-                or rule.charge_actions or rule.rate_model == "unknown_per_minute" then result = true end
+                or rule.charge_actions or rule.rate_model == "unknown_per_minute"
+                or rule.kind == "passive_stats" and rule.target_family then result = true end
             unknown = unknown or rule.rate_model == "unknown_per_minute"
             strikeWindow = strikeWindow or rule.kind == "attack_window"
         end
@@ -1971,13 +1983,19 @@ local function qualifyProcSwap(result)
         return result or enchant and enchant.ppm_range
     end
     local changed, weaponChange
-    for _, key in ipairs({"MainHand", "OffHand", "Ranged", "Trinket0", "Trinket1"}) do
+    for _, definition in ipairs(addon.equipmentSlots) do
+        local key = definition.key
         local before, after = trace.before[key], trace.after[key]
         if before ~= after then
             local previous, nextItem = measured(before), measured(after)
             changed = changed or previous or nextItem
-            weaponChange = weaponChange or key == "MainHand" or key == "OffHand"
+            weaponChange = weaponChange or key == "MainHand" or key == "OffHand" or key == "Ranged"
         elseif key == "MainHand" or key == "OffHand" then measured(after) end
+    end
+    if weaponChange and not changed and not strikeWindow then
+        for _, instance in pairs(trace.after) do
+            if conditionalSet(instance) then changed = true; break end
+        end
     end
     if not changed and not (weaponChange and strikeWindow) then return end
     local context, active = trace.context, trace.active or trace.context.activeBuild
@@ -2404,10 +2422,16 @@ function rating:EffectComparisonLines(result, readyOnly)
                 lines[#lines + 1] = effectRateText(rule, estimate)
                 local low, high = scorer:HarmfulSpellRateRange(rule, scenario)
                 if low and low ~= high then lines[#lines + 1] = ("Supported estimate %.2f–%.2f procs/min"):format(low, high) end
+                if rule.proc_classes and rule.ppm_range then
+                    lines[#lines + 1] = ("Observed-rate sensitivity %.2f–%.2f normalized PPM"):format(unpack(rule.ppm_range))
+                end
                 if rule.kind == "damage" and estimate.damage_factor and weights.proc_dps then
                     local amount = estimate.damage_per_proc or rule.amount
                     local damage = amount * estimate.damage_factor + (estimate.periodic_damage or 0)
                     lines[#lines + 1] = string.format("%.2f expected DPS x %g points/DPS", damage * rate / 60, weights.proc_dps)
+                elseif rule.kind == "mana_restore" then
+                    local mp5 = rule.mana_amount * rate * (scenario.useful_mana or 1) / 12
+                    lines[#lines + 1] = string.format("%g Mana per proc · %.2f useful Mana per 5 sec", rule.mana_amount, mp5)
                 end
                 if #item.effect_rules > 1 then
                     local reduced = copy(item)

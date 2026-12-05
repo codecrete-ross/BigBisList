@@ -187,7 +187,26 @@
       "sha256": "4990d8e292c009976e469201121cbedd60b1e62a9c10dbb4414beddeabdbfd9b",
       "url": "https://storage.googleapis.com/raidbots-static/wow%2F71091%2FenUS%2FDBCache-ndN9xYqULJZx9Cp7mV9YTf.bin"
     },
-    "weekly_hotfixes": "https://worldofwarcraft.blizzard.com/en-us/news/24315281/wow-forever-hotfixes-november-13-2026"
+    "weekly_hotfixes": "https://worldofwarcraft.blizzard.com/en-us/news/24315281/wow-forever-hotfixes-november-13-2026",
+    "energetic_rod": {
+      "ItemDamageOneHand": {
+        "damage_per_second": 38.93141937256,
+        "item_level": 59,
+        "quality": 3,
+        "sha256": "591fd04d419f2cf878e614bec4c37aed120f00291c82b0c54799a24afbce6f7f",
+        "url": "https://wago.tools/db2/ItemDamageOneHand/csv?build=1.60.1.71139"
+      },
+      "RandPropPoints": {
+        "ID": 59,
+        "Superior_0": 34
+      },
+      "client_database_sha256": "a02709ee7890ac7970722f385762ff9c0ffab476c024e13a5644a0c62050c508",
+      "damage_rule": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0097-caster-weapon-damage-ranges.md",
+      "hotfix_cache_sha256": "5be8614a4acccce6fcdcfb8e97e15393dfee0e1fcfb55371d1a642cf2fdaa9c3",
+      "hotfix_push": 114670,
+      "product": "wowf",
+      "spell_power_rule": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0112-caster-weapon-implicit-spell-power-tooltips.md"
+    }
   },
   "item_sparse_observations": {
     "9465": {
@@ -243,6 +262,19 @@
       "RequiredLevel": 60,
       "RequiredSkill": 0,
       "RequiredSkillRank": 0
+    },
+    "18321": {
+      "AllowableClass": -1,
+      "Display_lang": "Energetic Rod",
+      "DmgVariance": 0.6000000238418579,
+      "Flags_1": 4,
+      "Flags_4": 768,
+      "InventoryType": 21,
+      "ItemDelay": 2300,
+      "ItemLevel": 59,
+      "OverallQualityID": 3,
+      "QualityModifier": 0,
+      "RequiredLevel": 54
     }
   },
   "item_updates": {
@@ -251,6 +283,16 @@
     },
     "272432": {
       "name": "Totem of the Maelstrom"
+    },
+    "18321": {
+      "stats": {
+        "dps": 25.87,
+        "intellect": 5,
+        "spell_power": 68,
+        "weapon_max_damage": 78,
+        "weapon_min_damage": 41,
+        "weapon_speed": 2.3
+      }
     }
   },
   "mechanics_source_build": "1.60.1.70959",

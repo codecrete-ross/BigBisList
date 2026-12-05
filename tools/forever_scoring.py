@@ -123,10 +123,25 @@ def scale_school_damage(coefficients: dict, schools: list[str], multiplier: floa
                 coefficients[stat] += change
 
 
-def resource_set_stats(rule: dict, scenario: dict, level: int) -> dict:
+def resource_set_stats(rule: dict, scenario: dict, level: int, loadout: dict) -> dict:
     bench = scenario.get("effect_benchmark", {})
     all_events = scenario.get("gear_effect_events", {})
     events = all_events.get(rule["spell_id"], all_events.get(str(rule["spell_id"]), {}))
+    if "mana_chance" in rule:
+        if bench.get("class") != rule["class"]:
+            return {}
+        if rule["event"] == "paid_cast":
+            count = (sum(cast["per_minute"] for cast in events["casts"]
+                         if cast.get("costs_mana") and not cast.get("weapon_ability")) if "casts" in events
+                     else bench.get("casts", 0) + bench.get("helpful_casts", 0))
+        else:
+            periods = (loadout.get(hand, {}).get("stats", {}).get("weapon_speed") for hand in (16, 17))
+            melee = sum(60 * bench.get("melee", 0) / period for period in periods if period)
+            ranged = loadout.get(18, {}).get("stats", {}).get("weapon_speed")
+            count = (events.get("landed_white_swings", melee)
+                     + events.get("auto_shots", 60 * bench.get("ranged", 0) / ranged if ranged else 0))
+        useful = events.get("useful_mana", scenario.get("useful_mana", 1))
+        return {"mp5": rule["mana"] * rule["mana_chance"] * count * useful / 12}
     period = events.get("paw_period")
     if period is None and level >= scenario.get("form_min_level", 10):
         period = scenario.get("form_attack_period")
@@ -149,6 +164,38 @@ def resource_set_stats(rule: dict, scenario: dict, level: int) -> dict:
                                        * events.get("useful_energy", int(period <= 1)))
         result["rage_per_minute"] = rule["rage"] * incoming * rule["rage_chance"] * events.get("useful_rage", int(period > 1))
     return result
+
+
+def set_buff_stats(rule: dict, scenario: dict, main_hand: dict) -> dict:
+    bench = scenario.get("effect_benchmark", {})
+    if bench.get("class") != rule["class"]:
+        return {}
+    spell = rule["spell_id"]
+    bounds = scenario.get("proc_rate_bounds", {})
+    bound = bounds.get(spell, bounds.get(str(spell), scenario.get("proc_rate_bound")))
+    ppm = rule["ppm_range"][bound - 1] if bound else rule["ppm"]
+    all_events = scenario.get("gear_effect_events", {})
+    events = all_events.get(spell, all_events.get(str(spell), {}))
+    period = main_hand.get("stats", {}).get("weapon_speed") or scenario.get("isolated_swing_seconds")
+    rate = 0.0
+    if period:
+        swings = events.get("landed_main_hand_swings", 60 * bench.get("melee", 0) / period)
+        rate = swings * min(1, ppm * period / 60)
+    if "casts" in events:
+        for cast in events["casts"]:
+            if cast.get("costs_mana") and not cast.get("weapon_ability"):
+                seconds = max(rule["min_cast_seconds"], cast.get("seconds", 0))
+                rate += cast["per_minute"] * min(1, ppm * seconds / 60)
+    else:
+        rate += (bench.get("casts", 0) + bench.get("helpful_casts", 0)) * ppm * rule["min_cast_seconds"] / 60
+    fight, hazard = scenario.get("fight_seconds", 0), rate / 60
+    if hazard == 0:
+        return {"spell_power": 0}
+    window = min(fight, rule["duration"]) if fight > 0 else rule["duration"]
+    uptime = -math.expm1(-hazard * window)
+    if fight > 0:
+        uptime = (window - uptime / hazard + (fight - window) * uptime) / fight
+    return {"spell_power": rule["spell_power"] * uptime}
 
 
 def base_loadout(loadout: dict[int, dict] | list[dict], weights: dict, operations: list[dict], ranks: dict,
@@ -183,7 +230,11 @@ def base_loadout(loadout: dict[int, dict] | list[dict], weights: dict, operation
         for bonus in group["bonuses"]:
             legacy = legacy_id and any(b["set_id"] == legacy_id and b["pieces"] == bonus["pieces"] for b in scenario.get("sets", []))
             if sets[key] >= bonus["pieces"] and not legacy:
-                values = resource_set_stats(bonus["resource_rule"], scenario, level) if "resource_rule" in bonus else bonus.get("stats", {})
+                values = bonus.get("stats", {})
+                if "resource_rule" in bonus:
+                    values = resource_set_stats(bonus["resource_rule"], scenario, level, gear)
+                elif "timed_rule" in bonus:
+                    values = set_buff_stats(bonus["timed_rule"], scenario, gear.get(16, {}))
                 for stat, value in values.items():
                     stats[stat] += value
     bonus_hit = bonus_stats.get("spell_hit_percent", 0)
@@ -404,7 +455,7 @@ def expected_item_effect(rule: dict, observation: dict, loadout: dict, position:
     if kind == "situational":
         return {}, None
     if kind == "passive_stats":
-        worn = {} if rule.get("requires_form") else loadout[position]["stats"]
+        worn = {} if rule.get("requires_form") or rule.get("target_family") else loadout[position]["stats"]
         return {key: max(0, amount - worn.get(key, 0)) for key, amount in rule["stats"].items()}, None
     if kind == "mana_cost" and "mana_per_minute" in observation:
         return {"mp5": observation["mana_per_minute"] * rule["fraction"] / 12}, None
@@ -433,6 +484,8 @@ def expected_item_effect(rule: dict, observation: dict, loadout: dict, position:
         return stats, uptime * observation.get("target_fraction", 1)
     if rate is None:
         return {}, None
+    if kind == "mana_restore":
+        return {"mp5": rule["mana_amount"] * rate * scenario.get("useful_mana", 1) / 12}, None
     if kind == "instant" and "useful_fraction" in observation:
         terrain = rule.get("terrain_multiplier", {}).get(scenario.get("terrain"), 1)
         scale = rate * terrain * observation["useful_fraction"] / 60
@@ -447,7 +500,8 @@ def expected_item_effect(rule: dict, observation: dict, loadout: dict, position:
             average = (stats["weapon_min_damage"] + stats["weapon_max_damage"]) / 2
             if observation.get("form_period") and stats.get("weapon_speed"):
                 average *= observation["form_period"] / stats["weapon_speed"]
-            if rule.get("rate_model") == "melee_extra_attack" and scenario.get("extra_attack_power") is not None:
+            if ((rule.get("rate_model") == "melee_extra_attack" or rule.get("extra_weapon_slot"))
+                    and scenario.get("extra_attack_power") is not None):
                 period = observation.get("form_period") or stats.get("weapon_speed")
                 if period:
                     average += scenario["extra_attack_power"] * period / 14
@@ -506,7 +560,9 @@ def contextual_item_rate(rule: dict, scenario: dict, preset: dict, period: float
                 return None
             chance = min(1, ppm * period / 60)
         hands = events.get("eligible_weapon_hits_by_slot", {})
-        hits = hands.get(position, hands.get(str(position), events.get("eligible_weapon_hits", 60 * preset["melee"] / period)))
+        ranged = rule["trigger"] == "ranged_hit"
+        channel = "eligible_ranged_hits" if ranged else "eligible_weapon_hits"
+        hits = hands.get(position, hands.get(str(position), events.get(channel, 60 * preset["ranged" if ranged else "melee"] / period)))
         if rule.get("white_proc_chain"):
             chain = events.get("landed_white_weapon_procs_by_slot", {})
             hits += chain.get(position, chain.get(str(position), 0))
@@ -527,14 +583,21 @@ def contextual_item_rate(rule: dict, scenario: dict, preset: dict, period: float
         rate = 0.0
         if "landed_harmful_casts" in events:
             for cast in events["landed_harmful_casts"]:
+                if cast.get("landed") is False:
+                    continue
                 if cast["kind"] == "area_channel":
-                    seconds = rule["area_cast_seconds"]
+                    seconds = rule.get("area_cast_seconds")
                 elif rule["eligible_cast_actions"].get(cast["kind"]):
                     seconds = max(rule["min_cast_seconds"], cast.get("seconds", 0))
                 else:
                     continue
-                chance = min(1, ppm * seconds / 60)
-                rate += cast["per_minute"] * (1 - (1 - chance) ** cast.get("targets", 1))
+                if seconds is None:
+                    continue
+                scoped = rule.get("cast_ppm_by_spell", {}).get(str(cast.get("spell_id")))
+                chance = min(1, (scoped[bound or 0] if scoped else ppm) * seconds / 60)
+                targets = cast.get("targets", 1)
+                gains = targets * chance if rule.get("independent_landings") else 1 - (1 - chance) ** targets
+                rate += cast["per_minute"] * gains
         else:
             seconds = rule["reference_cast_upper"] if bound == 2 else rule["min_cast_seconds"]
             rate = events.get("harmful_spell_hits", preset["casts"]) * ppm * seconds / 60
@@ -582,8 +645,14 @@ def benchmark_observation(rule: dict, scenario: dict, position: int, use_scale: 
     bench = scenario.get("effect_benchmark")
     if not bench:
         return None
+    if rule.get("proc_classes") and not rule["proc_classes"].get(bench.get("class")):
+        return None
+    if rule.get("proc_positions") and not rule["proc_positions"].get(str(position)):
+        return None
     if rule["kind"] in {"situational", "passive_stats"}:
-        return {"benchmark": True, "applicable": not rule.get("requires_form") or level >= scenario.get("form_min_level", 61)}
+        target = rule.get("target_family")
+        return {"benchmark": True, "applicable": (not target or target == scenario.get("target_family"))
+                and (not rule.get("requires_form") or level >= scenario.get("form_min_level", 61))}
     if not rule.get("rates") and rule.get("rate_model") != "unknown_per_minute":
         return None
     index = bench["index"] - 1

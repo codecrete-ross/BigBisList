@@ -146,6 +146,266 @@
       "trigger_type": 2,
       "verified_effect_rows": [694541]
     },
+    "13209": {
+      "client_digest": "0ea9ce3443a1a3ebd3ec4a79d54d7614d490e94f3995509852f62637545cf9cf",
+      "evidence": ["client", "dawn-tooltip", "dawn-simulator"],
+      "item_effect_id": 240494,
+      "notes": [
+        "23930 contains equal melee and ranged bonuses. Their shared magnitude adds 78 attack power to the matching channel once.",
+        "EV-0111 independently checks the exact item's tooltip. Its date and game build are unrecorded. The 71139 client binding supplies the target mask and value."
+      ],
+      "rule": {
+        "kind": "passive_stats",
+        "label": "Equip: +78 Attack Power against Undead.",
+        "spell_id": 23930,
+        "spell_name": "Seal of the Dawn",
+        "stats": {
+          "attack_power": 78
+        },
+        "target_family": "undead",
+        "bonus_targets": "Undead",
+        "trigger": "passive"
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [701288, 701289]
+    },
+    "19812": {
+      "client_digest": "6c812b995b87d387584713ed60522fa1bd11ba894960e2d2201b63cdfebc7ce7",
+      "evidence": ["client", "dawn-tooltip", "dawn-simulator"],
+      "item_effect_id": 240497,
+      "notes": [
+        "24198 declares damage against Undead. It does not increase healing or any spell damage against other creature types.",
+        "EV-0111 independently checks the exact item's tooltip. Its date and game build are unrecorded. The 71139 client binding supplies the target mask and value."
+      ],
+      "rule": {
+        "kind": "passive_stats",
+        "label": "Equip: +46 spell damage against Undead.",
+        "spell_id": 24198,
+        "spell_name": "Rune of the Dawn",
+        "stats": {
+          "spell_damage": 46
+        },
+        "target_family": "undead",
+        "bonus_targets": "Undead",
+        "trigger": "passive"
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [701041]
+    },
+    "871": {
+      "client_digest": "ccc4d656ec27c9fd88645a7bfe9075e46dcb76122f57802ac80a77578642caab",
+      "evidence": [
+        "client",
+        "flurry-axe-log",
+        "flurry-axe-swing",
+        "weapon-simulator"
+      ],
+      "item_effect_id": 97087,
+      "notes": [
+        "EV-0120 attributes 2,047 procs in 47,060 eligible off-hand hits. Pooled 1.74 [1.67, 1.81] normalized PPM, with class estimates 1.68 Rogue, 1.85 Warrior and 1.93 Hunter. The broader sensitivity includes those class centers.",
+        "The triggering hand supplies its weapon speed and landed hits. The award is one main-hand swing following that hit. A separate main-hand Paladin sample without Seal of Fury reads 1.41 [1.08, 1.84]. The Seal of Fury and Windfury interaction is unresolved and does not use the off-hand estimate.",
+        "The main log-order sample spans 70888–70938 and the later rate count through 71037 by dates. They do not identify applied hotfixes. The 71139 exact binding and extra-attack row match."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "flurry-axe-log"
+      },
+      "rule": {
+        "kind": "extra_attack",
+        "label": "Chance on hit: Grants 1 extra attack on your next swing.",
+        "spell_name": "Flurry Axe",
+        "spell_id": 18797,
+        "count": 1,
+        "extra_weapon_slot": 16,
+        "school": "physical",
+        "requires_weapon": true,
+        "ppm": 1.75,
+        "ppm_range": [
+          1.67,
+          1.93
+        ],
+        "trigger": "weapon_hit",
+        "rate_model": "normalized_weapon",
+        "proc_classes": {
+          "Rogue": true,
+          "Warrior": true,
+          "Hunter": true
+        },
+        "proc_positions": {
+          "17": true
+        },
+        "situational_clause": "Off-hand hits can grant a main-hand attack. Seal of Fury and Windfury interactions remain uncertain."
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [
+        696784
+      ]
+    },
+    "18321": {
+      "client_digest": "80aa5fcb9fab13f40dc0466705ef52eb7e1edc0213e200ac2dc44333a8f565e1",
+      "evidence": ["client", "rod-log", "rod-simulator"],
+      "item_effect_id": 235373,
+      "notes": [
+        "EV-0239 matches 1302191 to each initial successful harmful landing. The child restores 48 Mana and can energize more than once in a millisecond. Ticks, pulses, melee, damage shields, heals and totems gave no rolls. Arcane Missiles' repeat-roll rule for Blade of Eternal Darkness does not transfer.",
+        "The 59 reports include six Druids and span 70888–71139 by report date, with 19 reports on the 71139 date window. The players' hotfixes and a same-build-only denominator are unavailable. The untrimmed non-Paladin fit was 1.86 [1.62, 2.05] PPM, and the trimmed fit was 2.00 [1.78, 2.16]. Reference Druid casts use the 1.5-second floor with a 3-second upper case.",
+        "Explicit Druid cast timelines use separate empirical Faerie Fire and Insect Swarm rates where the base spell matches a player rank. The bounds are outward-rounded Wilson intervals on four of 408 and 53 of 1,388 landings, expressed as normalized PPM at the instant-cast floor.",
+        "The 1-second per-target opening of Hurricane is a projection from Moonshadow Stave. Rod logs observe 145 of 828 Hurricane casts with procs but do not resolve the opening-target denominator or the per-target rate. Non-Druid spells and the Paladin Judgement of Fury split are outside this rule."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "rod-log"
+      },
+      "rule": {
+        "area_cast_seconds": 1,
+        "cast_ppm_by_spell": {
+          "24974": [1.53, 1.17, 1.99],
+          "24975": [1.53, 1.17, 1.99],
+          "24976": [1.53, 1.17, 1.99],
+          "24977": [1.53, 1.17, 1.99],
+          "5570": [1.53, 1.17, 1.99],
+          "770": [0.39, 0.15, 1],
+          "778": [0.39, 0.15, 1],
+          "9749": [0.39, 0.15, 1],
+          "9907": [0.39, 0.15, 1]
+        },
+        "child_spell_id": 1302191,
+        "cooldown": 0,
+        "eligible_cast_actions": {
+          "channel_start": true,
+          "debuff": true,
+          "direct": true,
+          "instant": true
+        },
+        "independent_landings": true,
+        "kind": "mana_restore",
+        "label": "Equip: Chance on landing a damaging spell to restore 48 mana to you.",
+        "mana_amount": 48,
+        "min_cast_seconds": 1.5,
+        "ppm": 2,
+        "ppm_range": [1.62, 2.16],
+        "proc_classes": {
+          "Druid": true
+        },
+        "rate_model": "harmful_cast_time",
+        "reference_cast_upper": 3,
+        "situational_clause": "The opening Hurricane rolls are estimated. Its periodic hits give no Mana.",
+        "spell_id": 1302190,
+        "spell_name": "Demonic Energy",
+        "trigger": "spell_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 1,
+      "verified_effect_rows": [1327684, 1327685]
+    },
+    "19100": {
+      "client_digest": "769c7ff6496ad2b969321f31a878f30411316b29f03c36a593beb8de2b65ee92",
+      "evidence": ["client", "weapon-183-log", "weapon-simulator"],
+      "item_effect_id": 102153,
+      "notes": [
+        "EV-0183 Electrified Dagger lines 102–125 and its referenced November 13–26 count document 979 of 24,050 Rogue rolls and pooled 1.36 [1.27, 1.46] normalized PPM. The estimate matches the pinned simulator. The bounds retain the sparse specials sample, 15 of 454 at 1.10 [0.62, 1.82]. Same-hand white hits in dual wield give 1.33 [1.23, 1.48].",
+        "The individual reports run November 17–26 and include both sides of the November 23 hotfix. They read 1.30 [1.17, 1.44] and 1.40 [1.29, 1.52] with applied hotfix unrecorded. There is no Paladin or other class sample. The separate Glacial Blade binding is not assigned this rate."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "weapon-183-log"
+      },
+      "rule": {
+        "amount": 45,
+        "kind": "damage",
+        "label": "Chance on hit: Blasts a target for 45 Nature damage.",
+        "ppm": 1.35,
+        "ppm_range": [0.62, 1.82],
+        "proc_classes": {
+          "Rogue": true
+        },
+        "rate_model": "normalized_weapon",
+        "requires_weapon": true,
+        "school": "nature",
+        "situational_clause": "The Rogue estimate uses both successful white attacks and specials from the weapon’s hand. Specials have a wider measured range.",
+        "spell_id": 23592,
+        "spell_name": "Lightning Bolt",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [700541]
+    },
+    "2099": {
+      "client_digest": "45f8ddb500075c8e75d7d8dbc5c795117d855ba4e498cb08cef0850c77b5ecee",
+      "evidence": ["client", "weapon-136-log", "weapon-simulator"],
+      "item_effect_id": 97392,
+      "notes": [
+        "EV-0136 Dwarven Hand Cannon lines 972–986 uses its November 6–22 count. It reports 7,170 procs from 36,937 ranged hits by 43 Hunters and 4.02 [3.93, 4.10] PPM. The rates on isolated Auto Shots and specials support the broader bounds.",
+        "The item's reports are November 13–22, before 71139 by report date. The 71139 binding and 49 raw Fire outcome still match. The proc landed about 0.58 seconds after its hit in the sample."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "weapon-136-log"
+      },
+      "rule": {
+        "amount": 49,
+        "kind": "damage",
+        "label": "Chance on hit: Fires a Flaming Cannonball at your target for 39 to 59 Fire damage.",
+        "ppm": 4,
+        "ppm_range": [3.66, 4.1],
+        "proc_classes": {
+          "Hunter": true
+        },
+        "rate_model": "normalized_weapon",
+        "requires_weapon": true,
+        "school": "fire",
+        "situational_clause": "The estimate is for landed Hunter ranged attacks.",
+        "spell_id": 29639,
+        "spell_name": "Flaming Cannonball",
+        "trigger": "ranged_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [704922]
+    },
+    "2163": {
+      "client_digest": "b26b151d95fb60b0b91c23ebf826a80fd96262918b4d7e0d79edf0b6c495a482",
+      "evidence": ["client", "weapon-136-log", "weapon-simulator"],
+      "item_effect_id": 97455,
+      "notes": [
+        "EV-0136 Shadowblade lines 2797–2825 ties 4,339 procs among 142,069 landed hits in both hands to the November 13–26 count. Pooled 1.02 [0.99, 1.04] and late 0.95 [0.87, 1.01] overlap. The wider special-hit interval bounds comparisons when event mix varies.",
+        "The live exact spell uses an average 125 raw Shadow damage. The reports straddle the November 23 hotfix and do not identify each player's hotfix. The mixed class rates exclude Paladin."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "weapon-136-log"
+      },
+      "rule": {
+        "amount": 125,
+        "kind": "damage",
+        "label": "Chance on hit: Sends a shadowy bolt at the enemy causing 125 Shadow damage.",
+        "ppm": 1,
+        "ppm_range": [0.79, 1.35],
+        "proc_classes": {
+          "Hunter": true,
+          "Rogue": true,
+          "Warrior": true
+        },
+        "rate_model": "normalized_weapon",
+        "requires_weapon": true,
+        "school": "shadow",
+        "situational_clause": "The estimate covers sampled Rogue, Warrior and Hunter weapon hits.",
+        "spell_id": 18138,
+        "spell_name": "Shadow Bolt",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [695344]
+    },
     "17780": {
       "client_digest": "4f8aac9b517fce716abd03caa902d92d28d55358ba8207edfc82f782c84a51ad",
       "evidence": ["client", "darkness-cast-log", "darkness-mana-log"],
@@ -1438,7 +1698,77 @@
     "c8d9a05d12182fd242e508ae3cf77c05e05cfb4b",
     "d7a4d6760dc44264abc7cc1b43b9f0466c25f14d"
   ],
+  "set_timed_rules": {
+    "450625": {
+      "spell_id": 450625,
+      "name": "Crusader's Wrath",
+      "class": "Paladin",
+      "child_spell_id": 27499,
+      "spell_power": 65,
+      "duration": 10,
+      "ppm": 1,
+      "ppm_range": [
+        0.86,
+        1.29
+      ],
+      "min_cast_seconds": 1.5,
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "dungeon-set-rate-log"
+      }
+    },
+    "450626": {
+      "spell_id": 450626,
+      "name": "The Furious Storm",
+      "class": "Shaman",
+      "child_spell_id": 27775,
+      "spell_power": 65,
+      "duration": 10,
+      "ppm": 1,
+      "ppm_range": [
+        0.81,
+        1.17
+      ],
+      "min_cast_seconds": 1.5,
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "dungeon-set-rate-log"
+      }
+    }
+  },
   "set_resource_rules": {
+    "450577": {
+      "spell_id": 450577,
+      "child_spells": [
+        450554
+      ],
+      "class": "Hunter",
+      "event": "white_attack",
+      "mana_chance": 0.05,
+      "mana": 200
+    },
+    "450527": {
+      "spell_id": 450527,
+      "child_spells": [
+        450554
+      ],
+      "class": "Mage",
+      "event": "paid_cast",
+      "mana_chance": 0.05,
+      "mana": 200
+    },
+    "450576": {
+      "spell_id": 450576,
+      "child_spells": [
+        450554
+      ],
+      "class": "Priest",
+      "event": "paid_cast",
+      "mana_chance": 0.05,
+      "mana": 200
+    },
     "natures_bounty": {
       "spell_id": 450608,
       "child_spells": [27782, 27783, 27784],
@@ -1454,6 +1784,353 @@
     }
   },
   "sets": {
+    "1669": {
+      "client_digest": "058f2a767138c00baf7b49f5fed6009654c349c677312e3568c78ed98510fb8e",
+      "evidence": [
+        "client",
+        "dungeon-set-rate-log",
+        "dungeon-set-simulator"
+      ],
+      "notes": [
+        "EV-0144 combines Beaststalker's and the reissued Beastmaster's wearers with this exact spell. Auto Shot fires gave 610 procs among 12,208 and landed white swings gave 245 among 5,163. Neither result supplies a rate for special attacks.",
+        "The early report-date scope is 70938, with applied hotfixes unrecorded. The exact 71139 spell binding, chance and Mana child supply the current declaration."
+      ],
+      "bonuses": {
+        "6310": {
+          "spell_id": 18679,
+          "text": "+8 to all magical resistances.",
+          "stats": {
+            "fire_resistance": 8,
+            "nature_resistance": 8,
+            "frost_resistance": 8,
+            "shadow_resistance": 8,
+            "arcane_resistance": 8
+          }
+        },
+        "6312": {
+          "spell_id": 450577,
+          "text": "Sudden Insight restores 200 Mana on eligible actions.",
+          "resource": "450577"
+        },
+        "7942": {
+          "spell_id": 1302712,
+          "text": "Beast Unleashed can remove a root.",
+          "unpriced": "Value depends on eligible roots in the encounter."
+        },
+        "7944": {
+          "spell_id": 18378,
+          "text": "Restores 8 Mana per 5 sec.",
+          "stats": {
+            "mp5": 8
+          }
+        },
+        "7950": {
+          "spell_id": 14049,
+          "text": "+40 attack power.",
+          "stats": {
+            "attack_power": 40
+          }
+        }
+      }
+    },
+    "1671": {
+      "client_digest": "9a6ed251374324609629f7090eeef4bf0950fce5bd24e0905a732337b04dc5ee",
+      "evidence": [
+        "client",
+        "dungeon-set-rate-log",
+        "dungeon-set-simulator"
+      ],
+      "notes": [
+        "EV-0144 identifies 39 child 450554 events on one Sorcerer's wearer. The pinned reissued parent and simulator use the declared 5%. The Magister's Counterspell subset does not supply a reissue-wide 7% rate.",
+        "The early report-date scope is 70938, with applied hotfixes unrecorded. The exact 71139 spell binding, chance and Mana child supply the current declaration."
+      ],
+      "bonuses": {
+        "6318": {
+          "spell_id": 18679,
+          "text": "+8 to all magical resistances.",
+          "stats": {
+            "fire_resistance": 8,
+            "nature_resistance": 8,
+            "frost_resistance": 8,
+            "shadow_resistance": 8,
+            "arcane_resistance": 8
+          }
+        },
+        "6320": {
+          "spell_id": 450527,
+          "text": "Sudden Insight restores 200 Mana on eligible actions.",
+          "resource": "450527"
+        },
+        "7945": {
+          "spell_id": 18378,
+          "text": "Restores 8 Mana per 5 sec.",
+          "stats": {
+            "mp5": 8
+          }
+        },
+        "7946": {
+          "spell_id": 27867,
+          "text": "Freeze can root an attacker.",
+          "unpriced": "Value depends on eligible attackers and useful root duration."
+        },
+        "7947": {
+          "spell_id": 14047,
+          "text": "+23 spell damage and healing.",
+          "stats": {
+            "spell_power": 23
+          }
+        }
+      }
+    },
+    "1675": {
+      "client_digest": "313c873ac1b59577d449822b0751757a41c25e979fdf5493663c47438e46bb6a",
+      "evidence": [
+        "client",
+        "dungeon-set-rate-log",
+        "dungeon-set-simulator"
+      ],
+      "notes": [
+        "EV-0144 ties 34 child energizes to the reissued wearer, and its matching Devout/Virtuous parent gives 188 procs in 3,832 Renew casts and 47 in 994 Flash Heals. Renew ticks are not new casts.",
+        "The early report-date scope is 70938, with applied hotfixes unrecorded. The exact 71139 spell binding, chance and Mana child supply the current declaration."
+      ],
+      "bonuses": {
+        "6333": {
+          "spell_id": 14047,
+          "text": "+23 spell damage and healing.",
+          "stats": {
+            "spell_power": 23
+          }
+        },
+        "6334": {
+          "spell_id": 18679,
+          "text": "+8 to all magical resistances.",
+          "stats": {
+            "fire_resistance": 8,
+            "nature_resistance": 8,
+            "frost_resistance": 8,
+            "shadow_resistance": 8,
+            "arcane_resistance": 8
+          }
+        },
+        "6336": {
+          "spell_id": 450576,
+          "text": "Sudden Insight restores 200 Mana on eligible actions.",
+          "resource": "450576"
+        },
+        "7962": {
+          "spell_id": 27778,
+          "text": "Divine Protection can absorb damage.",
+          "unpriced": "Usable absorption depends on striking events and incoming damage before it expires."
+        },
+        "7963": {
+          "spell_id": 18378,
+          "text": "Restores 8 Mana per 5 sec.",
+          "stats": {
+            "mp5": 8
+          }
+        }
+      }
+    },
+    "1673": {
+      "client_digest": "ef0f7a93c95782447dd444d3d5646338afca5756d007860921443b0c6d5aa30c",
+      "evidence": [
+        "client",
+        "dungeon-set-rate-log",
+        "dungeon-set-simulator"
+      ],
+      "notes": [
+        "The exact live set membership supplies the threshold. The same buff spell can be granted by a different number of pieces on the legacy set. The separately bound control effect has its own trigger and remains situational.",
+        "EV-0144's November 13–30 count observes 27499 at 1.00 [0.96, 1.03] PPM on landed white swings and 1.00 [0.98, 1.02] on paid spell casts. Seal strikes, Windfury follow-ups, melee and ranged abilities, Templar's Bulwark and free casts do not roll it. The wider rate envelope includes variation by swing speed and report window.",
+        "The report-date build range is 70938–71139. Applied hotfixes per wearer are unknown. Default score uses the caster and melee reference rates and tests the observed range. Explicit timelines use successful white swings and separately eligible Mana-paid spell casts."
+      ],
+      "bonuses": {
+        "6326": {
+          "spell_id": 18679,
+          "text": "+8 to all magical resistances.",
+          "stats": {
+            "fire_resistance": 8,
+            "nature_resistance": 8,
+            "frost_resistance": 8,
+            "shadow_resistance": 8,
+            "arcane_resistance": 8
+          }
+        },
+        "6328": {
+          "spell_id": 450625,
+          "text": "Crusader's Wrath grants +65 spell damage and healing for 10 sec.",
+          "timed": "450625"
+        },
+        "7951": {
+          "spell_id": 1302716,
+          "text": "Rebuke can silence a susceptible target.",
+          "unpriced": "The number and timing of useful silences depends on the target."
+        },
+        "7952": {
+          "spell_id": 18378,
+          "text": "Restores 8 Mana per 5 sec.",
+          "stats": {
+            "mp5": 8
+          }
+        },
+        "7953": {
+          "spell_id": 14047,
+          "text": "+23 spell damage and healing.",
+          "stats": {
+            "spell_power": 23
+          }
+        }
+      }
+    },
+    "1679": {
+      "client_digest": "1106e51dbd80ae8bfef69d8f0139f455d23967eddf31ced708efea2398253396",
+      "evidence": [
+        "client",
+        "dungeon-set-rate-log",
+        "dungeon-set-simulator"
+      ],
+      "notes": [
+        "The exact live set membership supplies the threshold. The same buff spell can be granted by a different number of pieces on the legacy set. The separately bound control effect has its own trigger and remains situational.",
+        "EV-0144's November 15–30 count observes 27775 at 0.99 [0.96, 1.02] PPM on reissued landed white swings and 0.99 [0.96, 1.01] on paid casts. The Elements read 1.07 [0.98, 1.17] and 0.99 [0.92, 1.06]. No sampled shaman dual-wields. Windfury follow-ups, Stormstrike and free casts do not roll it.",
+        "The report-date build range is 70938–71139. Applied hotfixes per wearer are unknown. Default score uses the caster and melee reference rates and tests the observed range. Explicit timelines use successful white swings and separately eligible Mana-paid spell casts."
+      ],
+      "bonuses": {
+        "6351": {
+          "spell_id": 18679,
+          "text": "+8 to all magical resistances.",
+          "stats": {
+            "fire_resistance": 8,
+            "nature_resistance": 8,
+            "frost_resistance": 8,
+            "shadow_resistance": 8,
+            "arcane_resistance": 8
+          }
+        },
+        "6353": {
+          "spell_id": 450626,
+          "text": "The Furious Storm grants +65 spell damage and healing for 10 sec.",
+          "timed": "450626"
+        },
+        "7959": {
+          "spell_id": 1302718,
+          "text": "Electrocute can interrupt an eligible caster.",
+          "unpriced": "The number and timing of useful interrupts depends on the target."
+        },
+        "7960": {
+          "spell_id": 18378,
+          "text": "Restores 8 Mana per 5 sec.",
+          "stats": {
+            "mp5": 8
+          }
+        },
+        "7961": {
+          "spell_id": 14047,
+          "text": "+23 spell damage and healing.",
+          "stats": {
+            "spell_power": 23
+          }
+        }
+      }
+    },
+    "187": {
+      "client_digest": "d93172bec5b1150707f327628e6b8e0681729f20dde0909060d2f825833c665d",
+      "evidence": [
+        "client",
+        "dungeon-set-rate-log",
+        "dungeon-set-simulator"
+      ],
+      "notes": [
+        "The exact live set membership supplies the threshold. The same buff spell can be granted by a different number of pieces on the legacy set. The separately bound control effect has its own trigger and remains situational.",
+        "EV-0144's November 15–30 count observes 27775 at 0.99 [0.96, 1.02] PPM on reissued landed white swings and 0.99 [0.96, 1.01] on paid casts. The Elements read 1.07 [0.98, 1.17] and 0.99 [0.92, 1.06]. No sampled shaman dual-wields. Windfury follow-ups, Stormstrike and free casts do not roll it.",
+        "The report-date build range is 70938–71139. Applied hotfixes per wearer are unknown. Default score uses the caster and melee reference rates and tests the observed range. Explicit timelines use successful white swings and separately eligible Mana-paid spell casts."
+      ],
+      "bonuses": {
+        "2464": {
+          "spell_id": 18679,
+          "text": "+8 to all magical resistances.",
+          "stats": {
+            "fire_resistance": 8,
+            "nature_resistance": 8,
+            "frost_resistance": 8,
+            "shadow_resistance": 8,
+            "arcane_resistance": 8
+          }
+        },
+        "7929": {
+          "spell_id": 9346,
+          "text": "+18 spell damage and healing.",
+          "stats": {
+            "spell_power": 18
+          }
+        },
+        "7930": {
+          "spell_id": 18378,
+          "text": "Restores 8 Mana per 5 sec.",
+          "stats": {
+            "mp5": 8
+          }
+        },
+        "7931": {
+          "spell_id": 450626,
+          "text": "The Furious Storm grants +65 spell damage and healing for 10 sec.",
+          "timed": "450626"
+        },
+        "7933": {
+          "spell_id": 1302718,
+          "text": "Electrocute can interrupt an eligible caster.",
+          "unpriced": "The number and timing of useful interrupts depends on the target."
+        }
+      }
+    },
+    "188": {
+      "client_digest": "2739df7ae504544d40384e398800a7a4465d5108867252bd493e1a713b4d4e0e",
+      "evidence": [
+        "client",
+        "dungeon-set-rate-log",
+        "dungeon-set-simulator"
+      ],
+      "notes": [
+        "The exact live set membership supplies the threshold. The same buff spell can be granted by a different number of pieces on the legacy set. The separately bound control effect has its own trigger and remains situational.",
+        "EV-0144's November 13–30 count observes 27499 at 1.00 [0.96, 1.03] PPM on landed white swings and 1.00 [0.98, 1.02] on paid spell casts. Seal strikes, Windfury follow-ups, melee and ranged abilities, Templar's Bulwark and free casts do not roll it. The wider rate envelope includes variation by swing speed and report window.",
+        "The report-date build range is 70938–71139. Applied hotfixes per wearer are unknown. Default score uses the caster and melee reference rates and tests the observed range. Explicit timelines use successful white swings and separately eligible Mana-paid spell casts."
+      ],
+      "bonuses": {
+        "2468": {
+          "spell_id": 18679,
+          "text": "+8 to all magical resistances.",
+          "stats": {
+            "fire_resistance": 8,
+            "nature_resistance": 8,
+            "frost_resistance": 8,
+            "shadow_resistance": 8,
+            "arcane_resistance": 8
+          }
+        },
+        "7923": {
+          "spell_id": 18378,
+          "text": "Restores 8 Mana per 5 sec.",
+          "stats": {
+            "mp5": 8
+          }
+        },
+        "7925": {
+          "spell_id": 1302716,
+          "text": "Rebuke can silence a susceptible target.",
+          "unpriced": "The number and timing of useful silences depends on the target."
+        },
+        "7926": {
+          "spell_id": 450625,
+          "text": "Crusader's Wrath grants +65 spell damage and healing for 10 sec.",
+          "timed": "450625"
+        },
+        "7928": {
+          "spell_id": 9346,
+          "text": "+18 spell damage and healing.",
+          "stats": {
+            "spell_power": 18
+          }
+        }
+      }
+    },
     "185": {
       "client_digest": "b68c8dab22181a07a415beac4af470c40d1b32896f3e4d7eb890172d97b61574",
       "evidence": ["client", "druid-set-log", "druid-set-simulator"],
@@ -1480,6 +2157,17 @@
     }
   },
   "sources": {
+    "dungeon-set-rate-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0144-reissued-dungeon-set-rows-and-dungeon-set-proc-rates.md",
+    "dungeon-set-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_sets.go",
+    "flurry-axe-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0120-flurry-axe-rate-from-log-order.md",
+    "flurry-axe-swing": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/shared/spell_data_extra_attack.go",
+    "dawn-tooltip": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0111-seal-of-the-dawn-tooltip-creature-type-stats.md",
+    "dawn-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_trinkets_test.go#L61-L84",
+    "rod-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0239-energetic-rod-proc-rate-on-cast-time.md",
+    "rod-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_weapons.go#L448-L474",
+    "weapon-136-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0136-proc-rates-from-the-warcraft-logs-sweep.md",
+    "weapon-183-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0183-proc-rates-of-fifteen-weapons-from-the-second-11-22-sweep.md",
+    "weapon-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/stat_bonus_procs_auto_gen.go",
     "darkness-cast-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0025-blade-of-eternal-darkness-cast-time-rate.md",
     "darkness-mana-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0108-blade-of-eternal-darkness-mana-on-every-proc.md",
     "ironfoe-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0119-weapon-proc-rates-isolated-hits.md#ironfoe",

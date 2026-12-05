@@ -228,10 +228,33 @@ local function scaleSchoolDamage(coefficients, schools, multiplier)
     if (coefficients.spell_power or 0) ~= 0 then coefficients.spell_power = coefficients.spell_power + change end
 end
 
-function Scoring:ResourceSetStats(rule, scenario, level)
+function Scoring:ResourceSetStats(rule, scenario, level, loadout)
     local bench = scenario.effect_benchmark
     local events = byId(scenario.gear_effect_events, rule.spell_id)
     if not (events or bench) then return end
+    if rule.mana_chance then
+        if not bench or bench.class ~= rule.class then return end
+        local count = 0
+        if rule.event == "paid_cast" then
+            if events and events.casts then
+                for _, cast in ipairs(events.casts) do
+                    if cast.costs_mana and not cast.weapon_ability then count = count + cast.per_minute end
+                end
+            else
+                count = (bench.casts or 0) + (bench.helpful_casts or 0)
+            end
+        else
+            local landed = events and events.landed_white_swings
+            local shots = events and events.auto_shots
+            local mainHand, offHand, ranged = loadout[16], loadout[17], loadout[18]
+            local melee = 60 * (bench.melee or 0)
+            local mainPeriod, offPeriod = mainHand and mainHand.stats.weapon_speed, offHand and offHand.stats.weapon_speed
+            local rangedPeriod = ranged and ranged.stats.weapon_speed
+            count = (landed or (mainPeriod and melee / mainPeriod or 0) + (offPeriod and melee / offPeriod or 0))
+                + (shots or (rangedPeriod and 60 * (bench.ranged or 0) / rangedPeriod) or 0)
+        end
+        return {mp5 = rule.mana * rule.mana_chance * count * (events and events.useful_mana or scenario.useful_mana or 1) / 12}
+    end
     local form = scenario.form_attack_period and level >= (scenario.form_min_level or 10)
     local period = events and events.paw_period or form and scenario.form_attack_period
     local eventPrice = 0
@@ -260,6 +283,39 @@ function Scoring:ResourceSetStats(rule, scenario, level)
             * (events and events.useful_rage or (period > 1 and 1 or 0))
     end
     return result
+end
+
+local function setBuffStats(rule, scenario, mainHand)
+    local bench = scenario.effect_benchmark
+    if not bench or bench.class ~= rule.class then return end
+    local bound = byId(scenario.proc_rate_bounds, rule.spell_id) or scenario.proc_rate_bound
+    local ppm = bound and rule.ppm_range[bound] or rule.ppm
+    local events = byId(scenario.gear_effect_events, rule.spell_id)
+    local period = mainHand and mainHand.stats.weapon_speed or scenario.isolated_swing_seconds
+    local rate = 0
+    if period then
+        local swings = events and events.landed_main_hand_swings or 60 * (bench.melee or 0) / period
+        rate = swings * math.min(1, ppm * period / 60)
+    end
+    if events and events.casts then
+        for _, cast in ipairs(events.casts) do
+            if cast.costs_mana and not cast.weapon_ability then
+                local seconds = math.max(rule.min_cast_seconds, cast.seconds or 0)
+                rate = rate + cast.per_minute * math.min(1, ppm * seconds / 60)
+            end
+        end
+    else
+        rate = rate + ((bench.casts or 0) + (bench.helpful_casts or 0)) * ppm * rule.min_cast_seconds / 60
+    end
+    local fight, hazard = scenario.fight_seconds, rate / 60
+    if hazard == 0 then return {spell_power = 0} end
+    local window = fight and fight > 0 and math.min(fight, rule.duration) or rule.duration
+    local uptime = 1 - math.exp(-hazard * window)
+    if fight and fight > 0 then
+        -- A fight begins without the buff. After one full window, uptime is stationary.
+        uptime = (window - uptime / hazard + (fight - window) * uptime) / fight
+    end
+    return {spell_power = rule.spell_power * uptime}
 end
 
 local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level, bonusStats, breakdown, evidence, step)
@@ -305,7 +361,7 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
     if tooltipSets then
         for key, item in pairs(tooltipSets) do
             for _, bonus in ipairs(item.effect_set.bonuses) do
-                if (bonus.stats or bonus.resource_rule) and sets[key] >= bonus.pieces then
+                if (bonus.stats or bonus.resource_rule or bonus.timed_rule) and sets[key] >= bonus.pieces then
                     local credited
                     if item.set_id then
                         for _, legacy in ipairs(scenario.sets or {}) do
@@ -313,7 +369,8 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
                         end
                     end
                     if not credited then
-                        local values = bonus.resource_rule and Scoring:ResourceSetStats(bonus.resource_rule, scenario, level)
+                        local values = bonus.resource_rule and Scoring:ResourceSetStats(bonus.resource_rule, scenario, level, loadout)
+                            or bonus.timed_rule and setBuffStats(bonus.timed_rule, scenario, mainHand)
                         if bonus.stats or values then addSetBonus(stats, bonus, key, item.effect_set.name, evidence, values) end
                     end
                 end
@@ -684,7 +741,8 @@ local function itemEffect(rule, observation, loadout, position, scenario)
     if rule.kind == "passive_stats" then
         local stats = {}
         for key, value in pairs(rule.stats) do
-            stats[key] = rule.requires_form and value or math.max(0, value - (loadout[position].stats[key] or 0))
+            stats[key] = (rule.requires_form or rule.target_family) and value
+                or math.max(0, value - (loadout[position].stats[key] or 0))
         end
         return stats
     end
@@ -718,7 +776,9 @@ local function itemEffect(rule, observation, loadout, position, scenario)
     else
         local rate = expectedActivations(rule, observation, loadout, position)
         if rate == nil then return nil end
-        if rule.kind == "instant" then
+        if rule.kind == "mana_restore" then
+            return { mp5 = rule.mana_amount * rate * (scenario.useful_mana or 1) / 12 }
+        elseif rule.kind == "instant" then
             if observation.useful_fraction == nil then return nil end
             local scale = (rule.terrain_multiplier or {})[scenario.terrain] or 1
             local stats = {}
@@ -735,7 +795,7 @@ local function itemEffect(rule, observation, loadout, position, scenario)
                 average = (stats.weapon_min_damage + stats.weapon_max_damage) / 2
                 if observation.form_period and stats.weapon_speed then average = average * observation.form_period / stats.weapon_speed end
                 local period = observation.form_period or stats.weapon_speed
-                if rule.rate_model == "melee_extra_attack" and scenario.extra_attack_power and period then
+                if (rule.rate_model == "melee_extra_attack" or rule.extra_weapon_slot) and scenario.extra_attack_power and period then
                     average = average + scenario.extra_attack_power * period / 14
                 end
             end
@@ -802,8 +862,12 @@ local function contextualItemRate(rule, scenario, preset, period, form, ordinary
             if ppm then chance = math.min(1, ppm * period / 60) end
         end
         if not chance then return end
-        local hits = events and (byId(events.eligible_weapon_hits_by_slot, position) or events.eligible_weapon_hits)
-            or 60 * preset.melee / period
+        local hits = events and byId(events.eligible_weapon_hits_by_slot, position)
+        if rule.trigger == "ranged_hit" then
+            hits = hits or (events and events.eligible_ranged_hits) or 60 * preset.ranged / period
+        else
+            hits = hits or (events and events.eligible_weapon_hits) or 60 * preset.melee / period
+        end
         if rule.white_proc_chain and events then
             hits = hits + (byId(events.landed_white_weapon_procs_by_slot, position) or 0)
         end
@@ -823,9 +887,13 @@ local function contextualItemRate(rule, scenario, preset, period, form, ordinary
             for _, cast in ipairs(casts) do
                 local seconds = cast.kind == "area_channel" and rule.area_cast_seconds
                     or rule.eligible_cast_actions[cast.kind] and math.max(rule.min_cast_seconds, cast.seconds or 0)
-                if seconds then
-                    local chance = math.min(1, ppm * seconds / 60)
-                    rate = rate + cast.per_minute * (1 - (1 - chance) ^ (cast.targets or 1))
+                if seconds and cast.landed ~= false then
+                    local scoped = byId(rule.cast_ppm_by_spell, cast.spell_id)
+                    local chance = math.min(1, (scoped and scoped[bound and bound + 1 or 1] or ppm) * seconds / 60)
+                    local targets = cast.targets or 1
+                    -- With no internal cooldown, simultaneous landings can each pay out.
+                    local gains = rule.independent_landings and targets * chance or 1 - (1 - chance) ^ targets
+                    rate = rate + cast.per_minute * gains
                 end
             end
         else
@@ -873,8 +941,11 @@ end
 local function benchmarkObservation(rule, scenario, position, useScale, level, loadout)
     local preset = scenario.effect_benchmark
     if not preset then return nil end
+    if rule.proc_classes and not rule.proc_classes[preset.class] then return end
+    if rule.proc_positions and not byId(rule.proc_positions, position) then return end
     if rule.kind == "situational" or rule.kind == "passive_stats" then
-        return { benchmark = true, applicable = not rule.requires_form or (level or 60) >= (scenario.form_min_level or 61) }
+        return { benchmark = true, applicable = (not rule.target_family or rule.target_family == scenario.target_family)
+            and (not rule.requires_form or (level or 60) >= (scenario.form_min_level or 61)) }
     end
     if not rule.rates and rule.rate_model ~= "unknown_per_minute" then return end
     local rate = rule.rates and rule.rates[preset.index]
@@ -1019,9 +1090,11 @@ local function setCoverage(loadout, scenario, weights, level)
             local covered = true
             for _, bonus in ipairs(item.effect_set.bonuses) do
                 if bonus.pieces <= equipped[item.effect_set.key] and not (bonus.stats or bonus.situational) then
-                    local resource = bonus.resource_rule and Scoring:ResourceSetStats(bonus.resource_rule, scenario, level or 60)
-                    if not resource or (resource.energy_per_minute or 0) > 0 and not weights.energy_per_minute
-                        or (resource.rage_per_minute or 0) > 0 and not weights.rage_per_minute then
+                    local resource = bonus.resource_rule and Scoring:ResourceSetStats(bonus.resource_rule, scenario, level or 60, loadout)
+                    local timed = bonus.timed_rule and scenario.effect_benchmark
+                        and scenario.effect_benchmark.class == bonus.timed_rule.class
+                    if not timed and (not resource or (resource.energy_per_minute or 0) > 0 and not weights.energy_per_minute
+                        or (resource.rage_per_minute or 0) > 0 and not weights.rage_per_minute) then
                         covered = false
                         break
                     end
@@ -1204,10 +1277,20 @@ end
 
 function Scoring:ProcReversal(before, after, weights, operations, ranks, scenario, race, level, ordinary)
     if not scenario.effect_benchmark then return end
-    local tests, seen = {}, {}
+    local tests, seen, affectedSets = {}, {}
+    local function countSet(group, side)
+        affectedSets = affectedSets or {}
+        local counts = affectedSets[group.key]
+        if not counts then
+            counts = {group=group, before=0, after=0}
+            affectedSets[group.key] = counts
+        end
+        counts[side] = counts[side] + 1
+    end
     local function consider(item)
         for _, rule in ipairs(item and item.effect_rules or {}) do
-            if (rule.ppm_range or rule.chance_range or rule.chance_target_family or rule.damage_target_family or rule.charge_actions)
+            if (rule.ppm_range or rule.chance_range or rule.chance_target_family or rule.damage_target_family
+                or rule.charge_actions or rule.kind == "passive_stats" and rule.target_family)
                 and not seen[rule.key] then
                 seen[rule.key] = true
                 local family = rule.chance_target_family or rule.damage_target_family
@@ -1228,6 +1311,9 @@ function Scoring:ProcReversal(before, after, weights, operations, ranks, scenari
                 if rule.ppm_range then
                     tests[#tests + 1] = {proc_rate_bounds = {[rateKey] = 1}, reason = "When " .. rule.spell_name .. " procs less often"}
                     tests[#tests + 1] = {proc_rate_bounds = {[rateKey] = 2}, reason = "When " .. rule.spell_name .. " procs more often"}
+                end
+                if rule.kind == "mana_restore" and scenario.useful_mana ~= 0 then
+                    tests[#tests + 1] = {useful_mana = 0, reason = "With ample Mana"}
                 end
                 if rule.charge_actions then
                     tests[#tests + 1] = {charge_duration_bounds = {[rule.spell_id] = 1},
@@ -1256,10 +1342,39 @@ function Scoring:ProcReversal(before, after, weights, operations, ranks, scenari
     end
     for position = 1, 18 do
         local old, new = before[position], after[position]
+        if old and old.effect_set and old.effect_set.has_conditional_bonus then countSet(old.effect_set, "before") end
+        if new and new.effect_set and new.effect_set.has_conditional_bonus then countSet(new.effect_set, "after") end
         if old ~= new then consider(old); consider(new)
         elseif old then
             for _, rule in ipairs(old.effect_rules or {}) do
                 if rule.kind == "attack_window" then consider(old); break end
+            end
+        end
+    end
+    if affectedSets then
+        local setKeys = {}
+        for key in pairs(affectedSets) do setKeys[#setKeys + 1] = key end
+        table.sort(setKeys)
+        for _, key in ipairs(setKeys) do
+            local counts = affectedSets[key]
+            for _, bonus in ipairs(counts.group.bonuses) do
+                local rule = bonus.timed_rule or bonus.resource_rule
+                local wasActive, willBeActive = counts.before >= bonus.pieces, counts.after >= bonus.pieces
+                local weaponsChanged = before[16] ~= after[16] or rule and rule.event == "white_attack"
+                    and (before[17] ~= after[17] or before[18] ~= after[18])
+                if rule and scenario.effect_benchmark.class == rule.class and
+                    (wasActive ~= willBeActive or wasActive and weaponsChanged) then
+                    if bonus.timed_rule then
+                        tests[#tests + 1] = {proc_rate_bounds = {[rule.spell_id] = 1},
+                            reason = "When " .. rule.name .. " procs less often"}
+                        tests[#tests + 1] = {proc_rate_bounds = {[rule.spell_id] = 2},
+                            reason = "When " .. rule.name .. " procs more often"}
+                    elseif rule.mana_chance then
+                        local ample = scenario.useful_mana == 0
+                        tests[#tests + 1] = {useful_mana = ample and 1 or 0,
+                            reason = ample and "When Mana is limited" or "With ample Mana"}
+                    end
+                end
             end
         end
     end

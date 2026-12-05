@@ -912,8 +912,8 @@ local compatibleCacheGenerations = {
 local effectUpgrade = {
     fromSource = "1131e39fb032cb6dac06288f183b09c5fbb5fd517a675a117f52d07151912bfc",
     fromCompiler = "ef224fcd746a7702d3ab9a9f4bde9714ec74f6cac5bbebea22acdbdab8230b38",
-    toSource = "6fe09cbd2164c0057d88ed15a52721bba706a8d00b107ba18f47ae03df72e1af",
-    toCompiler = "429f0a513e2a93f682b1a144788b844983978b522ca2878ee042662523c5a0bf",
+    toSource = "befd71c3c97b4dc83da0f25cfc55519edca5df7a7f2ccc8c565bf77503070be5",
+    toCompiler = "8f0718b9088bf3db2e76fe539de23e15e99f25654d24ed966172017f5ebdad8a",
 }
 
 local function generation()

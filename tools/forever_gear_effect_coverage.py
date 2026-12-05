@@ -48,7 +48,9 @@ MISSING = "missing evidence"
 SITUATIONAL = "situational"
 DECLARED = "client declaration awaiting review"
 RATE_INPUTS = ("rate_model", "chance", "chance_range", "direct_chance", "area_chance", "ppm", "ppm_range",
-               "form_ppm", "form_ppm_range", "chance_target_family", "chance_target_multiplier", "cooldown")
+               "form_ppm", "form_ppm_range", "chance_target_family", "chance_target_multiplier", "cooldown",
+               "min_cast_seconds", "cast_ppm_by_spell", "area_cast_seconds", "independent_landings",
+               "proc_classes", "proc_positions")
 BUILD_EVIDENCE = re.compile(r"(?m)^- Game build:.*(?:\n[ \t]+[^\n]+)*")
 STUDY_HEADING = re.compile(r"(?m)^(#{1,6}) (.+)$")
 COUNT_REFERENCE = re.compile(r"(?m)^- Count: (.+(?:\n[ \t]+[^\n]+)*)")
@@ -199,7 +201,12 @@ def item_clauses(index: dict, item: dict, primary: dict | None, priced: dict | N
                                                if field in review["rule"]}} if review else {}),
                             "proc_rows": [value["ID"] for value in proc]})
             clauses.append({**root, "family": "eligible events", "status": OBSERVED if evidence else MISSING,
-                            **({"evidence": review["evidence"]} if review else {})})
+                            **({"evidence": review["evidence"],
+                                **{field: review["rule"][field] for field in ("proc_classes", "proc_positions",
+                                     "eligible_cast_actions") if field in review["rule"]}} if review else {})})
+            if evidence and (review["rule"].get("proc_classes") or review["rule"].get("proc_positions")):
+                clauses.append({**root, "family": "eligible events outside the sampled classes or slots",
+                                "status": MISSING, "requirement": "An exact Forever observation for the applicable loadout"})
         verified = set(review.get("verified_effect_rows", [])) if review else credited or set()
         linked = spell_clauses(index, {spell}, verified, review.get("verified_records") if review else None,
                                "Reviewed item rule" if review else "Already included in the packed flat stats" if credited else None)
@@ -208,6 +215,9 @@ def item_clauses(index: dict, item: dict, primary: dict | None, priced: dict | N
                        for clause in linked)
         if review and review["rule"]["kind"] == "absorb":
             clauses.append({**root, "family": "effective absorption and targets in burst range", "status": SITUATIONAL})
+        if review and review["rule"]["kind"] == "passive_stats" and review["rule"].get("target_family"):
+            clauses.append({**root, "family": "restricted target family", "status": VERIFIED,
+                            "target_family": review["rule"]["target_family"], "evidence": review["evidence"]})
         if review and review["rule"].get("situational_clause"):
             clauses.append({**root, "family": "conditional secondary effect", "status": SITUATIONAL,
                             "requirement": review["rule"]["situational_clause"]})
@@ -264,19 +274,36 @@ def indexed_records(index: dict, reviews: dict, mechanics: dict, stats: dict, ca
                 treatment = "Already included in the packed set stats"
             if checked:
                 treatment = "Reviewed exact set threshold"
-                verified = {row["ID"] for child in spell_dependencies(index, {spell})
+                checked_spells = spell_dependencies(index, {spell}) if not checked.get("unpriced") else set()
+                if timed := checked.get("timed"):
+                    checked_spells = {spell, reviews["set_timed_rules"][timed]["child_spell_id"]}
+                verified = {row["ID"] for child in checked_spells
                             for row in index["spells"][str(child)].get("effects", [])}
             clauses.append({**root, "family": "set threshold", "status": VERIFIED if treatment else DECLARED,
                             "spell": spell, "record": bonus["ID"], **({"treatment": treatment} if treatment else {})})
             clauses.extend({**clause, **root} for clause in spell_clauses(index, {spell}, verified if treatment else set(),
                                                                         treatment=treatment))
             if checked and checked.get("resource"):
-                for family in ("eligible mana casts", "eligible energy swings and ticks", "eligible incoming rage swings"):
-                    clauses.append({**root, "family": family, "spell": spell, "status": OBSERVED,
-                                    "evidence": reviews["sets"][identifier]["evidence"]})
+                rule = reviews["set_resource_rules"][checked["resource"]]
+                if "mana_chance" in rule:
+                    event = "eligible Mana-paid casts" if rule["event"] == "paid_cast" else "auto shots and landed white swings"
+                    clauses.append({**root, "family": event, "spell": spell, "status": VERIFIED,
+                                    "chance": rule["mana_chance"], "evidence": reviews["sets"][identifier]["evidence"]})
+                else:
+                    for family in ("eligible mana casts", "eligible energy swings and ticks", "eligible incoming rage swings"):
+                        clauses.append({**root, "family": family, "spell": spell, "status": OBSERVED,
+                                        "evidence": reviews["sets"][identifier]["evidence"]})
                 clauses.append({**root, "family": "useful resources after cap and fight length", "spell": spell, "status": SITUATIONAL})
             if checked and checked.get("situational"):
                 clauses.append({**root, "family": "situational movement speed", "spell": spell, "status": SITUATIONAL})
+            if checked and checked.get("unpriced"):
+                clauses.append({**root, "family": "situational utility", "spell": spell, "status": SITUATIONAL,
+                                "requirement": checked["unpriced"]})
+            if checked and (timed := checked.get("timed")):
+                rule = reviews["set_timed_rules"][timed]
+                clauses.append({**root, "family": "eligible main-hand white swings and Mana-paid casts", "spell": spell,
+                                "status": OBSERVED, "rate_evidence": rule["rate_evidence"], "ppm_range": rule["ppm_range"],
+                                "class": rule["class"]})
         sets[identifier] = clauses
     current_enchants = flat_enchants(client, {})
     enchants = {}
