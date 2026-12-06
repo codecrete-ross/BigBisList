@@ -1792,9 +1792,10 @@ local function qualifyAttackStats(result, oldLoadout, newLoadout)
     local sensitivity = scenario.crit_sensitivity
     local spellDamageSensitivity = scenario.spell_damage_sensitivity
     local uncertainStats = scenario.uncertain_stats
+    local patchUncertainty = scenario.patch_uncertain_stats
     local unbounded = scenario.provisional_weights or scenario.unbounded_attack_tradeoffs
     if not (crit or ranged or hybrid or calibratedAgility or sensitivity or spellDamageSensitivity
-        or uncertainStats or unbounded) then return end
+        or uncertainStats or unbounded or patchUncertainty) then return end
     local step = rating.work and rating.work.stepReserveMs and rating:GetWorkCheckpoint()
     if step then step(.16) end
     local changes = {}
@@ -1871,10 +1872,20 @@ local function qualifyAttackStats(result, oldLoadout, newLoadout)
             result.attackUncertainty = reason
         end
     end
-    if not result.attackUncertainty and unbounded
+    local patchReason
+    if not result.attackUncertainty and patchUncertainty then
+        for stat, reason in pairs(patchUncertainty) do
+            if math.abs(changes[stat] or 0) > 0.000001 then
+                patchReason = reason
+                break
+            end
+        end
+    end
+    if not result.attackUncertainty and (patchReason or unbounded)
         and unboundedStatTradeoff(result, changes, weights, scenario, oldLoadout, newLoadout)
-        and not reviewedSchoolTradeoff(result, changes, weights, scenario) then
-        result.attackUncertainty = trace.context.leveling and "Leveling stat weights uncertain" or "Pre-Raid stat weights uncertain"
+        and (patchReason or not reviewedSchoolTradeoff(result, changes, weights, scenario)) then
+        result.attackUncertainty = patchReason
+            or (trace.context.leveling and "Leveling stat weights uncertain" or "Pre-Raid stat weights uncertain")
     end
     if result.attackUncertainty then result.conditional = true end
 end

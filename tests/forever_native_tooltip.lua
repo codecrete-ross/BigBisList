@@ -1,7 +1,8 @@
 -- The harness supplies frames and client data. The pinned Blizzard code owns
 -- getter dispatch, clear/processing order, native rows and item identity.
 return function(H)
-    local directory = "vendor/reference/forever-ui-source/Interface/AddOns/Blizzard_SharedXMLGame/Tooltip/"
+    local source = os.getenv("BBL_FOREVER_UI_SOURCE") or "vendor/reference/forever-ui-source"
+    local directory = source .. "/Interface/AddOns/Blizzard_SharedXMLGame/Tooltip/"
     local function extract(file, pattern)
         local source = assert(io.open(directory .. file, "r"))
         local body = source:read("*a")
@@ -35,7 +36,7 @@ return function(H)
         .. "\n" .. extract("TooltipDataHandler.lua", "(function TooltipDataHandlerMixin:RebuildFromTooltipInfo%b().-\nend)\n")
         .. "\n" .. extract("TooltipUtil.lua", "(function TooltipUtil.ShouldDoItemComparison%b().-\nend)\n")
         .. "\n" .. extract("TooltipUtil.lua", "(function TooltipUtil.GetDisplayedItem%b().-\nend)\n")
-    setfenv(assert(loadstring(code, "Forever 71139 tooltip handler")), env)()
+    setfenv(assert(loadstring(code, "Pinned Forever tooltip handler")), env)()
     env.AddTooltipDataAccessor(handler, "SetBagItem", "GetBagItem")
     env.AddTooltipDataAccessor(handler, "SetHyperlink", "GetHyperlink")
     env.AddTooltipDataAccessor(handler, "SetInventoryItem", "GetInventoryItem")

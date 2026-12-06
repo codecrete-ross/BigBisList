@@ -5,7 +5,8 @@ C_Timer.NewTimer = function(delay, callback)
     C_Timer.After(delay, function() if not handle.cancelled then callback() end end)
     return handle
 end
-local build, equipped, oils = 71139, {}, {}
+local qualifiedBuild = tonumber(arg[2]) or 71139
+local build, equipped, oils = qualifiedBuild, {}, {}
 local items = {
     [13368] = {"Bonescraper", "INVTYPE_WEAPON", 2, 15, 58},
     [15806] = {"Mirah's Song", "INVTYPE_WEAPON", 2, 7, 60},
@@ -312,10 +313,10 @@ oils[0], oils[1] = nil, nil
 H.fireEvent("UNIT_INVENTORY_CHANGED", "player")
 settle()
 oils[1] = {id = 25, expires = H.now + 300}
-build = 71309
+build = 79999
 local later = rating:ReadTemporaryWeaponEnchants(expiredOwned.equippedSlots)
 assert(later.OffHand.unreadable and not scoring:TemporaryWeaponEnchantRule(25))
-build, oils[1] = 71139, false
+build, oils[1] = qualifiedBuild, false
 local unreadable = rating:ReadTemporaryWeaponEnchants(expiredOwned.equippedSlots)
 assert(unreadable.OffHand.unreadable, "a failed API probe needs explicit uncertainty")
 print(("Forever weapon oils · exact hands and expiry · bare %+.4f · Shadow %+.4f · ending %+.4f · expired %+.4f · Frost %+.4f · one-sided Shadow break-even %.2f procs/min")

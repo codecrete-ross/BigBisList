@@ -77,12 +77,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { $failed = $true }
           $env:BBL_TRACE_RESTORED_ADVICE = "1"
           $env:BBL_REQUIRE_GUIDE_TARGET = "1"
-          foreach ($variant in "large", "search", "activity") {
-              & lua $replay 60 "Gear Guide" - $list - 300 71139 - $variant seed
-              if ($LASTEXITCODE -eq 0) {
-                  & lua $replay 60 "Gear Guide" $list - - 300 71139 - $variant relog
+          $pinnedVersion = (Get-Content -Raw docs/internal/forever-api-builds.json | ConvertFrom-Json).live.build
+          $testedBuilds = @("71139", ($pinnedVersion -split "\.")[-1]) | Select-Object -Unique
+          foreach ($build in $testedBuilds) {
+              Write-Host "Guide timing for Forever $build"
+              foreach ($variant in "large", "search", "activity") {
+                  & lua $replay 60 "Gear Guide" - $list - 300 $build - $variant seed
+                  if ($LASTEXITCODE -eq 0) {
+                      & lua $replay 60 "Gear Guide" $list - - 300 $build - $variant relog
+                  }
+                  if ($LASTEXITCODE -ne 0) { $failed = $true }
               }
-              if ($LASTEXITCODE -ne 0) { $failed = $true }
           }
           Remove-Item Env:BBL_TRACE_RESTORED_ADVICE
           Remove-Item Env:BBL_REQUIRE_GUIDE_TARGET

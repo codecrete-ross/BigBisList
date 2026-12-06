@@ -1,5 +1,14 @@
 {
-  "build": "1.60.1.71139",
+  "build": "1.60.1.71309",
+  "compatible_builds": {
+    "1.60.1.71139": {
+      "scope_sha256": "e703e9bbc09f75625919e052943945f97986b479ad60f80aa39dc86fd32587c2",
+      "source_export_revision": "b843e38cf07b9b669c9e11362855cbaab39a65f4",
+      "source_push_list_sha256": "5d8779a8a5054d01109c3506fb93f35c74cdd956cba4e69ed5e274281003c838",
+      "target_export_revision": "96e67e5e08546bd67e2470cf91f95dadcb0c816b",
+      "target_push_list_sha256": "303d1399e614ccbca2f046f78e368a47bf1c7a27949853fce717ea94b37e432c"
+    }
+  },
   "enchants": {
     "13": {
       "client_digest": "7a982651b8059eb14a2bb2867c1b7439c7c31f227de4deaf584347f590bc0c77",
@@ -3467,7 +3476,7 @@
     "log-0177": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0177-proc-rates-of-five-weapons-and-red-whelp-gloves-from-the-11-22-sweep.md",
     "ankh-item": "https://www.wowhead.com/forever/item=1713/ankh-of-life",
     "assistant-item": "https://www.wowhead.com/forever/item=272437/adaptive-combat-assistant",
-    "client": "https://github.com/wowsims/gamedata/tree/b843e38cf07b9b669c9e11362855cbaab39a65f4",
+    "client": "https://github.com/wowsims/gamedata/tree/96e67e5e08546bd67e2470cf91f95dadcb0c816b",
     "crest-item": "https://www.wowhead.com/forever/item=13375/crest-of-retribution",
     "crest-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0149-revelation-which-hits-roll-the-chance-and-the-charge.md",
     "crusader-rate": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0135-crusader-procs-per-minute.md",

@@ -307,12 +307,37 @@ def validate(index: dict, ledger: dict, client: str) -> None:
                     raise ValueError(f"Invalid timed spell binding on Forever set {identifier}")
 
 
+    scope = client_effect_scope(ledger)
+    for build, proof in ledger.get("compatible_builds", {}).items():
+        if (build == client or not re.fullmatch(r"1\.60\.\d+\.\d+", build)
+                or proof["scope_sha256"] != scope
+                or proof["target_export_revision"] != index["source"]["export_revision"]
+                or proof["target_push_list_sha256"] != index["source"]["push_list_sha256"]
+                or not re.fullmatch(r"[a-f0-9]{40}", proof["source_export_revision"])
+                or not re.fullmatch(r"[a-f0-9]{64}", proof["source_push_list_sha256"])):
+            raise ValueError(f"Recheck reviewed gear effect compatibility for Forever {build}")
+
+
 @lru_cache(maxsize=1)
 def ledger() -> dict:
     result = load_json(LEDGER)
     client = load_json(ROOT / "docs/internal/forever-api-builds.json")["live"]["build"]
     validate(load_json(INDEX), result, client)
     return result
+
+
+def client_effect_scope(rules: dict) -> str:
+    evidence = {source: url for source, url in rules["sources"].items() if source != "client"}
+    return digest({
+        **{family: rules.get(family, {})
+           for family in ("items", "sets", "enchants", "set_resource_rules", "set_timed_rules")},
+        "evidence": evidence,
+    })
+
+
+def supported_effect_builds() -> list[int]:
+    rules = ledger()
+    return sorted(int(build.rsplit(".", 1)[-1]) for build in [rules["build"], *rules.get("compatible_builds", {})])
 
 
 def reviewed_item_rules(item: dict) -> list[dict]:
