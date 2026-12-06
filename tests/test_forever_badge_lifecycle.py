@@ -35,7 +35,7 @@ widget=plugin.init(button)
 local container=CreateFrame("Frame",nil,button); container:SetAllPoints(button)
 widget:SetParent(container); widget:SetPoint("TOPRIGHT",button,"TOPRIGHT",-2,-2)
 redraw(); H.settle()
-assert(widget:IsVisible(), "Fixture must start with a visible upgrade")
+assert(widget:IsVisible() == (expectStorageBadge ~= false), "Unexpected storage badge decision")
 '''
 
 
@@ -386,6 +386,20 @@ local rows=addon.Widgets:PurposeRows(compared.result)
 assert(#rows==2 and rows[1].verdict=="Best owned" and rows[2].verdict=="Best owned")
 assert(compared.storageAction==rows[2].result.equipSwap,"Bag badge chose the first purpose instead of the strongest")
 H.expectBadgeArt(widget, widget.icon, 135893, {1, 128/255, 0})
+''')
+
+    def test_unverified_effect_in_the_actual_storage_swap_prevents_an_upgrade_badge(self):
+        self.run_lua(r'''
+local expectStorageBadge = false
+local fields = BigBiSListData.stat_rank.item_fields
+fields[6], fields[7] = "unreadable_effects", "missing_effects"
+items["901002"][6], items["901002"][7] = true, {"equip: 900052 Unknown charge"}
+''' + BAGANATOR + r'''
+local item = assert(rating:GetTooltipItem(901002, contents[1]))
+local context = assert(rating:GetContext("Paladin", "Protection", "LEVELING", level, ui:BuildOwnedItems()))
+local result = assert(rating:GetStorageComparison(context, item, "0:1"))
+assert(result.status == "best_owned" and result.conditional and result.equippedComparison.delta > 0)
+assert(not mark(button, 901002))
 ''')
 
     def test_same_gear_snapshot_does_not_hide_or_rescore_a_warm_badge(self):

@@ -1789,6 +1789,24 @@ function UI:BuildOwnedItems(equippedOnly, progress, previous, dirty)
         end
     end
 
+    local rating = BigBiSList.ForeverGearRating
+    if rating then
+        local temporary, signature, delay = rating:ReadTemporaryWeaponEnchants(owned.equippedSlots)
+        owned.temporaryWeaponSignature = signature
+        if delay and GetTime then owned.temporaryWeaponCheckAt = GetTime() + delay end
+        for key, enchant in pairs(temporary) do
+            owned.equippedSlots[key].temporaryEnchant = enchant
+        end
+    end
+    if rating and BigBiSList:DetectPlayerClass() == "Hunter" then
+        local containers, signature, unavailable = rating:ReadRangedContainers(owned.equippedSlots.Ranged)
+        owned.rangedContainerSignature, owned.rangedContainersUnavailable = signature, unavailable
+        for key, entry in pairs(containers) do
+            owned[entry.item_id], owned.equippedSlots[key] = "equipped", entry
+            self:AddOwnedInventoryItem(owned, entry.item_id, entry.item_link, "equipped", {slots = {"Quiver"}})
+        end
+    end
+
     if progress then self:AdvanceUpdateProgress(progress) end
     for bag = 0, lastBag do
         local numSlots, bagReadable = getContainerNumSlotsSafe(bag)
@@ -1875,6 +1893,7 @@ function UI:GetOwnedSnapshot()
         local checkpoint = BigBiSList.ForeverGearRating and BigBiSList.ForeverGearRating:GetWorkCheckpoint()
         if checkpoint then checkpoint() end
         self.currentOwned = self.currentOwned or owned
+        self:ScheduleTemporaryWeaponCheck(self.currentOwned, self.currentOwned.temporaryWeaponCheckAt)
     end
     return self.currentOwned
 end
@@ -3569,6 +3588,7 @@ function UI:PreparedViewKey(kind, selection, phase, level, filters, owned, scope
     for id, state in pairs(owned) do if type(id) == "number" then items[id] = state end end
     local density = target and target.density or self:GetDensityMetrics()
     local state = target and target.state or self:GetViewState()
+    local encounter = BigBiSList:GetEncounterSignature()
     return rating:SavedInputKey(kind, "complete-sections", selection.class, selection.spec, phase, level, filters, scope,
         state.groupBy, state.sort, state.sortDirection, state.activitySort,
         target and target.upgradesView or (not target and self.upgradesView), density, target and target.mode or selection.mode, self:GetProgressionCacheKey(), self:GetDefenseSignature(),
@@ -3576,7 +3596,7 @@ function UI:PreparedViewKey(kind, selection, phase, level, filters, owned, scope
         access.playerRace, access.playerSide, access.professions, BigBiSList:GetGuideMarket(access.playerSide),
         char.ignoredItems, char.wishlist,
         char.leveling and char.leveling.manualLevel, rating:SavedGearKey(owned), items,
-        kind == "wishlist" and rating.adviceFormatVersion or nil)
+        kind == "wishlist" and rating.adviceFormatVersion or nil, encounter ~= "///" and encounter or nil)
 end
 
 function UI:RequestViewQuery(key, build)
@@ -3589,7 +3609,7 @@ function UI:RequestViewQuery(key, build)
     local request = rating:RequestPreparation(cache, key, function(checkpoint, progress)
         if key == "enhance" then return build(checkpoint, progress) end
         local identity = self:PreparedViewKey(key, selection, phase, filters.level, filters, owned)
-        local restored = rating:GetSavedPreparedPage(owned, identity, checkpoint)
+        local restored = rating:GetSavedPreparedPage(owned, identity, checkpoint, nil, key)
         if restored and current() and self:CanPublishOwned(owned) then return restored end
         local inputs = rating:GetSavedInputs()
         local result = build(checkpoint, progress)
@@ -6132,7 +6152,8 @@ function UI:QueueGearAdvisory(data, mode, swap, expanded, isCurrent, onReady, to
                 key = preparedKey or rating:SavedInputKey("row", mode, data.item_id, data.item_link,
                     data.stat_rank and data.stat_rank.item and data.stat_rank.item.key,
                     data.slotKey, trace.context.spec, trace.context.phase, trace.context.level, compared.delta,
-                    compared.roleDelta, compared.status, compared.ownership, compared.slot, trace.reference, baseline)
+                    compared.roleDelta, compared.status, compared.ownership, compared.slot, trace.reference, baseline,
+                    rating:SavedItemEffectKey(data.item_id, data.item_link))
                 local saved = not preparedKey and rating:ReadAdvice(owned, scope, key, current, checkpoint)
                 if saved and type(saved.normal) == "table" and type(saved.expanded) == "table" then
                     return {display = saved}
@@ -6253,6 +6274,9 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, backg
     else
         widgets:AddSituationRows(tooltip, evidence, expanded)
     end
+    local _, effectDetail = widgets:GearEffectCondition(data.stat_swap)
+    effectDetail = data.gearEffectDetail or effectDetail
+    if effectDetail then tooltip:AddLine(effectDetail, 0.92, 0.82, 0.57, true) end
     if not view then
         publish()
         return true
@@ -6539,6 +6563,7 @@ function UI:FillDataRow(row, preparedOnly)
         local tier = placement and placement.tier
         if mode == "phase" and guideRow then
             local rank, r, g, b = widgets:PublishedGuideRank(data.published_pick)
+            if data.gearEffectCondition then rank = rank .. "\n" .. data.gearEffectCondition end
             bindCell("stat_rank", rank, {r, g, b}, 2)
         elseif mode == "phase" and data.slotRank and tier then
             local rank = (data.slotRankTie or "") .. "#" .. data.slotRank .. " · " .. data.purposeLabel
@@ -8467,7 +8492,7 @@ function UI:PrepareRowTooltip(data, mode, current, background, target)
         -- saved purpose lines describe only the personal swap in this slot.
         local key = rating:SavedInputKey("reference row", selection.class, selection.spec, selection.phase, data.purposeLabel, data.slot,
             data.item_id, data.item_link, data.variant_id or data.stat_rank and data.stat_rank.item and data.stat_rank.item.key
-                or tostring(data.item_id))
+                or tostring(data.item_id), rating:SavedItemEffectKey(data.item_id, data.item_link))
         local saved = rating:ReadAdvice(owned, scope, key, state.current, step)
         if saved and saved.normal and saved.expanded then state.display = saved; return end
         local inputs = rating:BeginSavedInputCollection()
@@ -9410,7 +9435,7 @@ function UI:RequestGearAdvice(selection, phase, level, owned, priority, target)
     end
     service:StartPreparation(request, owner.signature, function(checkpoint, progress)
         local key = self:PreparedViewKey("gear", selected, phase, level, nil, owned, nil, target)
-        local saved, savedInputs = service:GetSavedPreparedPage(owned, key, checkpoint)
+        local saved, savedInputs = service:GetSavedPreparedPage(owned, key, checkpoint, nil, "gear")
         if saved and type(saved.rows) == "table" and saved.scoreResolved and self:CanPublishOwned(owned) then
             request.savedInputs = savedInputs
             request.validatedRestore = true
@@ -9662,7 +9687,7 @@ function UI:RequestWishlist(target)
                     or self:IsWishlisted({item_id = item.id, variant_id = exactKey})
                     or not inputs.wishlistGroups or group and inputs.wishlistGroups[group]
             end,
-        })
+        }, "wishlist")
         if saved and self:CanPublishOwned(owned) then
             request.savedInputs = savedInputs
             request.validatedRestore, saved.cachedOnly = true, true
@@ -9878,18 +9903,23 @@ function UI:RenderSituationSettings(parent, y)
     local controls = {
         {"targets", "Targets", {{nil, "Any"}, {"single", "One"}, {"multiple", "Several"}}},
         {"creature", "Creature type", {{nil, "Any"}, {"undead", "Undead"}, {"humanoid", "Humanoid"},
-            {"dragonkin", "Dragonkin"}, {"furbolg", "Furbolg"}, {"naga or satyr", "Naga or satyr"}, {"other", "Other"}}},
+            {"dragonkin", "Dragonkin"}, {"furbolg", "Furbolg"}, {"naga or satyr", "Naga or satyr"}, {"other", "Other"},
+            {"dwarf", "Dwarf"}, {"orc", "Orc"}, {"aquatic", "Aquatic"},
+            {"stone construct", "Earth Elemental, Golem, or Titan-forged"}}},
         {"duration", "Fight length", {{nil, "Any"}, {"short", "Short"}, {"long", "Long"}}},
         {"mana", "Mana demands", {{nil, "Any"}, {"limited", "Mana limited"}, {"ample", "Ample mana"}}},
     }
+    if addon:DetectPlayerClass() == "Paladin" then
+        controls[#controls + 1] = {"areaCasts", "Consecration casts per minute", {{nil, "Any"}, {2, "2"}, {4, "4"}, {6, "6"}}}
+        controls[#controls + 1] = {"areaTargets", "Enemies in Consecration", {{nil, "Use encounter targets"},
+            {1, "1"}, {2, "2"}, {3, "3"}, {4, "4"}, {5, "5"}}}
+    end
     for _, control in ipairs(controls) do
         local key, choices = control[1], control[3]
         local index = 1
         for position, option in ipairs(choices) do if option[1] == assumptions[key] then index = position end end
         local _, height = self:CreateSettingAction(parent, y, control[2], choices[index][2], function()
             addon:SetEncounterAssumption(key, choices[index % #choices + 1][1])
-            self:Invalidate("presentation", "encounter")
-            self:ScheduleRefresh(nil, "encounter")
         end)
         y = y - height - 4
     end
@@ -13308,6 +13338,14 @@ function UI:OwnedLocationsMatch(owned, all)
     if not owned or not owned.locationKeys then return true end
     if owned.bankRecordsKey ~= bankRecordsKey(BigBiSList:GetCharacterDB().bankCache) then return false end
     local dirty = self.ownershipDirty or {}
+    if owned.temporaryWeaponSignature and (all or dirty.temporaryWeapons or dirty.equipment) then
+        local _, signature = BigBiSList.ForeverGearRating:ReadTemporaryWeaponEnchants(owned.equippedSlots)
+        if signature ~= owned.temporaryWeaponSignature then return false end
+    end
+    if (all or dirty.equipment or dirty.bags) and owned.rangedContainerSignature then
+        local _, signature = BigBiSList.ForeverGearRating:ReadRangedContainers(owned.equippedSlots.Ranged)
+        if signature ~= owned.rangedContainerSignature then return false end
+    end
     if all or dirty.equipment then
         for _, definition in ipairs(BigBiSList:GetEquipmentSlotDefinitions()) do
             local slot = getInventorySlotInfo(definition)
@@ -13419,6 +13457,39 @@ function UI:RestoreOwnershipAdvice()
     if BigBiSList.ScheduleItemTooltipRefresh then BigBiSList:ScheduleItemTooltipRefresh() end
 end
 
+function UI:ScheduleTemporaryWeaponCheck(owned, at)
+    local current = self.temporaryWeaponTimer
+    if not (at and C_Timer and (C_Timer.NewTimer or C_Timer.After) and GetTime) then
+        if current and current.handle and current.handle.Cancel then current.handle:Cancel() end
+        self.temporaryWeaponTimer = nil
+        return
+    end
+    if current and current.owned == owned and current.at <= at + 0.02 then return end
+    if current and current.handle and current.handle.Cancel then current.handle:Cancel() end
+    local timer = {owned = owned, at = at}
+    self.temporaryWeaponTimer = timer
+    local function changed()
+        if self.temporaryWeaponTimer ~= timer then return end
+        self.temporaryWeaponTimer = nil
+        if self.currentOwned == owned then self:CheckTemporaryWeaponEnchants() end
+    end
+    local delay = math.max(0.02, at - GetTime())
+    if C_Timer.NewTimer then timer.handle = C_Timer.NewTimer(delay, changed)
+    else C_Timer.After(delay, changed) end
+end
+
+function UI:CheckTemporaryWeaponEnchants()
+    local owned = self.currentOwned
+    if not (owned and owned.temporaryWeaponSignature) then return end
+    local _, signature, delay = BigBiSList.ForeverGearRating:ReadTemporaryWeaponEnchants(owned.equippedSlots)
+    if signature ~= owned.temporaryWeaponSignature then
+        if self.ownershipCheck and self.ownershipDirty and self.ownershipDirty.temporaryWeapons == signature then return end
+        self:QueueOwnershipCheck("temporary weapon enchant", signature)
+    else
+        self:ScheduleTemporaryWeaponCheck(owned, delay and GetTime and (GetTime() + delay))
+    end
+end
+
 function UI:QueueOwnershipCheck(reason, slot, bag)
     local rating = BigBiSList.ForeverGearRating
     if not rating or not (C_Timer and C_Timer.After) then
@@ -13464,12 +13535,18 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
             end
             self.ownershipDirty.bags = bags
         end
+    elseif reason == "temporary weapon enchant" then
+        self.ownershipDirty.temporaryWeapons = slot
+        local groups = self.ownershipDirty.badgeGroups or {}
+        groups.Weapons = true
+        self.ownershipDirty.badgeGroups = groups
     elseif reason == "BAG_UPDATE_DELAYED" then self.ownershipDirty.bags = self.ownershipDirty.bags or true
     else self.ownershipDirty.equipment, self.ownershipDirty.bags = true, true end
     self.ownershipCheckRevision = (self.ownershipCheckRevision or 0) + 1
     self.ownershipCheckReason = reason
     local highlights = BigBiSList.AcquisitionHighlights
     local presentedChange = reason == "visible bag slot" or reason == "PLAYER_EQUIPMENT_CHANGED"
+        or reason == "temporary weapon enchant"
         or self.pendingPersonalBankScan and self.personalBankOpen
     local priority = presentedChange and highlights and highlights.HasVisibleBindings and highlights:HasVisibleBindings() and -5
         or self:IsWindowRequested() and 0 or 1
@@ -13528,6 +13605,7 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
             self.currentOwned.locationKeys = result.owned.locationKeys
             self.currentOwned.locationReadability = result.owned.locationReadability
             self.currentOwned.carriedSlots = result.owned.carriedSlots
+            self:ScheduleTemporaryWeaponCheck(self.currentOwned, result.owned.temporaryWeaponCheckAt)
             result = nil
         end
         if updating and (not result or not result.gearChanged) then self:RestoreOwnershipAdvice() end
@@ -13551,6 +13629,7 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
         end
         self:Invalidate(result.gearChanged and "ownership" or "inventory", self.ownershipCheckReason)
         self.currentOwned = owned
+        self:ScheduleTemporaryWeaponCheck(owned, owned.temporaryWeaponCheckAt)
         self.targetRetry = result.retry
         if not result.gearChanged and self:GetViewKey() == "myGear" then
             return
@@ -13620,9 +13699,17 @@ function BigBiSList:InitUIEvents()
         registerEventSafe("BANK_TABS_CHANGED")
         registerEventSafe("PLAYER_INTERACTION_MANAGER_FRAME_SHOW")
         registerEventSafe("PLAYER_INTERACTION_MANAGER_FRAME_HIDE")
+        if C_Item and C_Item.GetWeaponEnchantInfo and frame.RegisterUnitEvent then
+            pcall(frame.RegisterUnitEvent, frame, "UNIT_INVENTORY_CHANGED", "player")
+            pcall(frame.RegisterUnitEvent, frame, "UNIT_AURA", "player")
+        end
     end
     self.UI.defenseSignature = self.UI:GetDefenseSignature()
     local function onEvent(_, event, interaction, success)
+        if event == "UNIT_INVENTORY_CHANGED" or event == "UNIT_AURA" then
+            if interaction == "player" then self.UI:CheckTemporaryWeaponEnchants() end
+            return
+        end
         if event == "BAG_UPDATE" then
             if self.UI.personalBankOpen and type(interaction) == "number"
                 and interaction > self.UI:GetLastCarriedBagID() then

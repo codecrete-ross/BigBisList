@@ -38,9 +38,10 @@ return function(H)
     setfenv(assert(loadstring(code, "Forever 71139 tooltip handler")), env)()
     env.AddTooltipDataAccessor(handler, "SetBagItem", "GetBagItem")
     env.AddTooltipDataAccessor(handler, "SetHyperlink", "GetHyperlink")
+    env.AddTooltipDataAccessor(handler, "SetInventoryItem", "GetInventoryItem")
 
     local replay = {}
-    function replay:Configure(bagItem, itemName)
+    function replay:Configure(bagItem, itemName, equippedItem)
         local function payload(link, id, guid, name)
             instance = instance + 1
             return {type = Enum.TooltipDataType.Item, dataInstanceID = instance, guid = guid, hyperlink = link,
@@ -67,6 +68,10 @@ return function(H)
         end
         dataAPI.GetHyperlink = function(link)
             return payload(link, tonumber(link:match("item:(%d+)")), nil, itemName(link))
+        end
+        dataAPI.GetInventoryItem = function(unit, slot)
+            local link = equippedItem and equippedItem(unit, slot)
+            if link then return payload(link, tonumber(link:match("item:(%d+)")), nil, itemName(link)) end
         end
         local link, id = C_Container.GetContainerItemLink, C_Container.GetContainerItemID
         C_Container.GetContainerItemLink = function(bag, slot)
@@ -102,6 +107,7 @@ return function(H)
         tooltip.RebuildFromTooltipInfo = handler.RebuildFromTooltipInfo
         tooltip.ProcessInfo, tooltip.InternalProcessInfo = handler.ProcessInfo, handler.InternalProcessInfo
         tooltip.SetBagItem, tooltip.SetHyperlink = handler.SetBagItem, handler.SetHyperlink
+        tooltip.SetInventoryItem = handler.SetInventoryItem
     end
     return replay
 end

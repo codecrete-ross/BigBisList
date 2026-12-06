@@ -337,6 +337,43 @@ estimate. A future exact variant and encounter override takes precedence over
 the preset. The audit lists every remaining description and spell link with
 the input it still needs.
 
+### Forever gear-effect qualification
+
+The effect ledger binds reviewed values to the exact `wowf` item, trigger,
+linked spells and hotfix-applied declarations. Run
+`python -m tools.forever_gear_effect_coverage --report <private-path>` for counts
+by item, spell clause, set threshold, enchant and published pick. A raw client
+declaration identifies an input for review. A numeric comparison also needs the
+conditions and encounter inputs that determine how much of the effect applies.
+
+Darkmoon Card: Maelstrom uses its declared 250 average Nature damage,
+doubled against Aquatic enemies. The effective Forever proc rate remains
+unmeasured. The owned comparison shows the rate at which the legal trinket
+pair pulls ahead. The estimate uses the current character, purpose, other
+trinket and selected target family. The publisher's authored grade stays
+visible. [Forever item](https://www.wowhead.com/forever/item=19289/darkmoon-card-maelstrom)
+
+Draconic Infused Emblem uses the observed class direct-hit rates when the
+study reports them. Its pooled fallback is 58,762 of 735,654 qualifying
+landings. For Consecration, the fitted estimate is 7.2% per target at cast
+time. The 6.5–8.0% sensitivity range covers the observed four- and five-target
+groups held out of the fit. It describes model sensitivity across those
+groups. Player settings can supply Consecration casts per minute and
+targets in range. Helpful-only casts and periodic ticks supply no rolls.
+[Forever combat-log study](https://github.com/wowsims/forever/blob/d7a4d6760dc44264abc7cc1b43b9f0466c25f14d/docs/evidence/EV-0115-chance-procs-whose-column-reads-100.md)
+
+The weekly check archives a verified Forever cache when its immutable build,
+push list or extractor pin advances. It verifies the cache against the full push
+manifest before any candidate replaces the saved evidence. Reproduce an
+archived comparison with `python -m tools.forever_gear_effect_index replay`
+using the capture, its staged offline DB2 export and export log. Weekly
+`prepare` also identifies affected claims from `export.sqlite` and
+`export.log` placed next to the archived cache. Pass
+`--effect-packages BEFORE AFTER` to reproduce placements for affected Wowhead
+items with the staged addon packages. Changed outfit enchant associations
+remain visible for review. The last verified winner receipt stays in the
+weekly cache through failed retries.
+
 For example, Stoneslayer deals 196 Physical damage per proc, or 588 against
 Earth Elementals, Golems and Titan-forged. The leveling Retribution preset
 uses the one-proc-per-minute damaging-weapon family estimate and 85% landed

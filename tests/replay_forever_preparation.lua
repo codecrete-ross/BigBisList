@@ -37,6 +37,10 @@ local endgame=view=='Upgrades' or view=='By Slot'
 local lateTotal=tonumber(arg[8])
 assert(not lateTotal or view=='Gear Guide' and (lateTotal==14 or lateTotal==15),'Late-fact replay requires a 14- or 15-slot Guide')
 local variant, mode = arg[9] or 'default', arg[10] or 'seed'
+if variant == 'upgrade-unaffected' then
+    fixture.equipment[14] = {id = 13965, link = 'item:13965'}
+    fixture.equipment[6] = {id = 13142, link = 'item:13142'}
+end
 local rememberScroll = os.getenv('BBL_REMEMBER_SCROLL') and (view=='By Slot' or view=='Gear Guide' and variant=='large')
 local runtime = arg[11] and arg[11]~='-' and arg[11]..'/' or ''
 local baselineControl = arg[12]=='baseline'
@@ -175,7 +179,10 @@ for _,event in ipairs({'ADDON_LOADED','PLAYER_LOGIN','PLAYER_ENTERING_WORLD'}) d
   local class, spec = 'Paladin', playerSpec
   if variant=='reference' then class,spec='Warrior','Arms' end
   addon:SetSelection(class,spec,endgame and 'PR' or 'LEVELING',view)
-  addon:SetSelectedLevelingLevel(compareReplay and math.min(compareLevel,59) or bagReplay and 59 or 56,true)
+  -- The scroll-scale control needs room for normal changes in the level-56 shortlist.
+  local selectedLevel = compareReplay and math.min(compareLevel, 59)
+   or bagReplay and 59 or variant=='large' and 58 or 56
+  addon:SetSelectedLevelingLevel(selectedLevel, true)
   if compareReplay then ui:GetFilters('By Slot').slots={Head=true} end
   if lateTotal==14 then
    local context=rating:GetGuideContext('Paladin','Protection','LEVELING',56,'Human','Alliance')
@@ -213,6 +220,7 @@ for _,name in ipairs({'RefreshControls','RenderLevelingTab','BuildPackedGuideMod
 end
 local cacheHits,cacheReads,pageHits,pageReads=0,0,0,0
 local inherited, inheritedHits = {}, 0
+local firstGuideRestore
 for _, record in pairs(original and original.guideComparisons and original.guideComparisons.views or {}) do
  inherited[record] = true
 end
@@ -220,10 +228,12 @@ local read,page=rating.ReadSavedOpportunity,rating.GetSavedPreparedPage
 function rating:ReadSavedOpportunity(...)
  local result=read(self,...);cacheReads=cacheReads+1;if result then cacheHits=cacheHits+1 end;return result
 end
-function rating:GetSavedPreparedPage(owned,key,...)
+function rating:GetSavedPreparedPage(owned,key,checkpoint,options,purpose)
  local root=char.guideComparisons
  local record=root and root.views and root.views[key]
- local result,dependencies=page(self,owned,key,...)
+ local kind=type(purpose)=='table' and purpose.kind or purpose
+ if record and not firstGuideRestore and (kind=='guide' or kind=='bis-list-search') then firstGuideRestore=kind end
+ local result,dependencies=page(self,owned,key,checkpoint,options,purpose)
  pageReads=pageReads+1
  if result then
   pageHits=pageHits+1
@@ -785,11 +795,44 @@ for key,value in pairs(counters) do
 end
 table.sort(comparisons)
 print('comparison_totals '..table.concat(comparisons,' '))
+local effectMigration = rating.savedResults and rating.savedResults.effectStats
+if effectMigration then
+ local function describe(counts)
+  local reasons={}
+  for reason,count in pairs(counts) do reasons[#reasons+1]=reason..'='..count end
+  table.sort(reasons)
+  return table.concat(reasons,',')
+ end
+ for _, kind in ipairs({'views','comparisons','badges'}) do
+  local invalidated=0
+  for _,count in pairs(effectMigration.invalidated[kind]) do invalidated=invalidated+count end
+  local unexercised=effectMigration.initial[kind]-effectMigration.retained[kind]-invalidated
+  local rebuilt=effectMigration.rebuilt[kind]
+  local otherWrites=effectMigration.writes[kind]-rebuilt
+  assert(unexercised>=0 and rebuilt<=invalidated and otherWrites>=0,'Invalid migration accounting for '..kind)
+  print(('effect_upgrade %s initial=%d revalidated=%d invalidated_count=%d rebuilt=%d unexercised=%d other_writes=%d retained_reasons=%s invalidated=%s rebuilt_reasons=%s'):format(kind,
+   effectMigration.initial[kind],effectMigration.retained[kind],invalidated,rebuilt,unexercised,otherWrites,
+   describe(effectMigration.retainedReasons[kind]),describe(effectMigration.invalidated[kind]),
+   describe(effectMigration.rebuiltReasons[kind])))
+ end
+ if mode == 'upgrade' and variant == 'default' and os.getenv('BBL_REQUIRE_PLAN24_EFFECT_MIGRATION') then
+  assert(effectMigration.rebuiltReasons.comparisons['loadout effect'],
+   'A new rule on the worn shield-reactive Girdle hid every old comparison')
+  assert(effectMigration.rebuiltReasons.badges['loadout effect'],
+   'The worn Girdle hid every old badge')
+ elseif mode == 'upgrade' and variant == 'upgrade-unaffected' then
+  assert(effectMigration.retained.comparisons > 0, 'An unchanged comparison lost its exact witness')
+  assert(effectMigration.retained.badges > 0, 'Unchanged badge decisions were discarded')
+ end
+end
 for _,line in ipairs(adviceTrace) do print('saved-advice '..line) end
 if variant=='large' then assert(rowCount>100,'The large Guide fixture must exceed 100 rows') end
 if expectsHit then
  assert(pageHits>0 and scans==0 and scores==0 and projections==0,'A validated result repeated preparation work')
  assert(saved.result==result,'Saved ordering or advice changed')
+ if view=='Gear Guide' and variant=='search' then
+  assert(firstGuideRestore=='bis-list-search','The remembered exact search did not start validation first')
+ end
  local guideViewport = view=='Gear Guide' and (variant=='default' or variant=='large' or variant=='search' or variant=='activity')
  if (guideViewport or endgame and variant=='default') and fps==60 then
   assert(validatedCachedViewport, 'The saved viewport was never published')

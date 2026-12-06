@@ -7,6 +7,7 @@ from hashlib import sha256
 import re
 
 from tools.forever_effect_benchmarks import compile_rule, extra_rule, missing_reason
+from tools.forever_reviewed_gear_effects import reviewed_item_rules, reviewed_sets
 
 
 VERSION = "forever-item-effects-2"
@@ -215,6 +216,15 @@ def attach_rules(item: dict) -> dict:
                 rule = compile_rule(rule, item)
             seen[clean] = rule
             rules.append(rule)
+    for reviewed in reviewed_item_rules(item):
+        prior = next((rule for rule in rules if rule.get("spell_id") == reviewed["spell_id"]
+                      or rule["label"] == reviewed["label"]), None)
+        if prior:
+            rules.remove(prior)
+            aliases = [label for label in (prior["label"], *prior.get("aliases", [])) if label != reviewed["label"]]
+            if aliases:
+                reviewed["aliases"] = aliases
+        rules.append(compile_rule(reviewed, item))
     return {"effect_rules": rules} if rules else {}
 
 
@@ -271,7 +281,12 @@ def set_stat(text: str) -> dict | None:
 
 def set_catalog(document: dict) -> tuple[dict, dict]:
     definitions, members = {}, defaultdict(list)
+    pinned = reviewed_sets()
+    pinned_members = {item: key for key, row in pinned.items() for item in row["members"]}
     for key, row in document.get("effect_sets", {}).items():
+        replacements = {pinned_members.get(item) for item in row["members"]}
+        if len(replacements) == 1 and None not in replacements:
+            continue
         bonuses = []
         for bonus in row["bonuses"]:
             stats = set_stat(bonus["text"])
@@ -283,7 +298,7 @@ def set_catalog(document: dict) -> tuple[dict, dict]:
             members[identifier].append(key)
     # Some classes have multiple sets with similar names. Only an unambiguous
     # exact membership can activate a threshold in a loadout.
-    return definitions, {i: groups[0] for i, groups in members.items() if len(groups) == 1}
+    return definitions | pinned, {i: groups[0] for i, groups in members.items() if len(groups) == 1} | pinned_members
 
 
 def resolve_spell_leads(rows: list[dict], set_members: dict | None = None) -> dict[str, dict]:
@@ -326,34 +341,43 @@ def catalog_coverage(data: dict) -> dict:
         item = dict(zip(fields, packed))
         rules = {label: rule for rule in item.get("effect_rules") or []
                  for label in (rule["label"], *rule.get("aliases", []))}
+        counted = set()
         for label in item.get("effects") or []:
             if label == "Set bonuses" and (group := data.get("effect_sets", {}).get(item.get("set_key"))):
                 for bonus in group["bonuses"]:
-                    status = "threshold_stats" if bonus.get("stats") else "situational" if bonus.get("situational") else "unresolved"
+                    status = ("threshold_stats" if bonus.get("stats") else "bounded estimate" if bonus.get("resource_rule")
+                              else "situational" if bonus.get("situational") else "unresolved")
                     counts[status] += 1
                     by_kind["set_bonus"][status] += 1
                     if bonus.get("reason"):
                         pending.setdefault(key, []).append({"effect": f"{bonus['pieces']}-piece {group['name']} · {bonus['text']}",
-                                                           "spell_id": bonus["spell_id"], "reason": bonus["reason"]})
+                                                           "spell_id": bonus["spell_id"], "reason": bonus["reason"],
+                                                           "status": status})
                 continue
             rule = rules.get(label, {})
-            if label in rule.get("aliases", []):
+            label = rule.get("label", label)
+            if label in counted:
                 continue
+            counted.add(label)
             reason = data["effect_gaps"].get(label)
-            if rule.get("rates") or rule.get("kind") == "passive_stats":
+            if rule.get("rate_model") == "unknown_per_minute":
+                status = "unmeasured"
+                reason = "Needs a Forever proc rate. Personal comparisons can show a break-even rate."
+            elif rule.get("rates") or rule.get("kind") in {"passive_stats", "ranged_container_haste"}:
                 status = "family_estimate" if rule.get("family") else "item_mechanics"
             else:
                 status = "situational" if rule.get("kind") == "situational" else "unresolved"
             kind = rule.get("kind") or classify(label)
             counts[status] += 1
             by_kind[kind][status] += 1
-            if status in {"situational", "unresolved"}:
-                pending.setdefault(key, []).append({"effect": label, "reason": reason,
+            if status in {"situational", "unresolved", "unmeasured"}:
+                pending.setdefault(key, []).append({"effect": label, "reason": reason, "status": status,
                     **({"spell_id": rule["spell_id"]} if rule.get("spell_id") else {})})
         for lead in item.get("missing_effects") or []:
             counts["missing_description"] += 1
             by_kind["set_bonus" if lead.startswith("Set:") else "spell_link"]["missing_description"] += 1
-            pending.setdefault(key, []).append({"effect": lead, "reason": "Missing verified Forever effect description"})
+            pending.setdefault(key, []).append({"effect": lead, "reason": "Missing verified Forever effect description",
+                                                "status": "missing_description"})
     return {"catalog_identities": len(data["items"]), "counts": dict(counts),
             "by_mechanic": dict(by_kind), "items_requiring_context_or_evidence": pending}
 

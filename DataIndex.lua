@@ -78,6 +78,11 @@ local EQUIPMENT_SLOTS = {
     { key = "Ranged", label = "Ranged/Relic", inventorySlotId = 18, inventorySlotName = "RangedSlot", slots = { "Ranged", "Idol", "Totem", "Libram", "Relic" }, column = "right" },
 }
 
+local equipmentWithQuiver = {unpack(EQUIPMENT_SLOTS)}
+equipmentWithQuiver[#equipmentWithQuiver + 1] = {
+    key = "Quiver", label = "Quiver", inventorySlotId = "Quiver", slots = {"Quiver"},
+}
+
 local PHASE_SHORT_DISPLAY = {
     LEVELING = "Leveling",
     PR = "Pre",
@@ -4504,8 +4509,8 @@ function BigBiSList:GetPlayerFactionName()
     end
 end
 
-function BigBiSList:GetEquipmentSlotDefinitions()
-    return EQUIPMENT_SLOTS
+function BigBiSList:GetEquipmentSlotDefinitions(includeQuiver)
+    return self.isForever and includeQuiver and equipmentWithQuiver or EQUIPMENT_SLOTS
 end
 
 function BigBiSList:GetPhaseShortName(phaseKey)
@@ -6300,11 +6305,12 @@ end
 function BigBiSList:GetEquipmentComparisonContexts(className, specName, targetPhase, ownedItems, slotName)
     local contexts = {}
     local equipped = ownedItems and ownedItems.equippedSlots or {}
+    local definitions = self:GetEquipmentSlotDefinitions(className == "Hunter")
     local physicalKey
-    for _, definition in ipairs(EQUIPMENT_SLOTS) do
+    for _, definition in ipairs(definitions) do
         if slotName == definition.key or slotName == definition.label then physicalKey = definition.key; break end
     end
-    for _, definition in ipairs(EQUIPMENT_SLOTS) do
+    for _, definition in ipairs(definitions) do
         local matches = not slotName or physicalKey == definition.key
         if not physicalKey then
             for _, accepted in ipairs(RECOMMENDATION.slots(slotName) or {}) do
@@ -6320,13 +6326,17 @@ function BigBiSList:GetEquipmentComparisonContexts(className, specName, targetPh
             local blocked = not itemId and definition.key == "OffHand" and ownedItems and ownedItems.equippedTwoHand
             local unknown = not itemId and ownedItems and ownedItems.unreadableEquipmentSlots
                 and ownedItems.unreadableEquipmentSlots[definition.key]
+            if definition.key == "Quiver" and ownedItems and ownedItems.rangedContainersUnavailable then
+                unknown = true
+            end
             local occupancy = itemId and "occupied" or (blocked and "blocked" or (unknown and "unknown" or "empty"))
             local use = itemId and self:GetItemBestUseForSpec(itemId, className, specName, targetPhase, definition.slots)
             local history = itemId and self.isForever and targetPhase ~= LEVELING_PHASE_KEY
                 and self:GetRecommendationHistory(itemId, className, specName, targetPhase, definition.key)
             local variantKey = history and self.ForeverGearRating and self.ForeverGearRating:NormalizeLink(itemId, entry.item_link)
             contexts[#contexts + 1] = { slotKey = definition.key, slot = definition.label, dataSlots = definition.slots,
-                inventorySlotId = entry and entry.slotId or definition.inventorySlotId, item_id = itemId,
+                inventorySlotId = entry and entry.slotId or (definition.key ~= "Quiver" and definition.inventorySlotId or nil),
+                item_id = itemId,
                 item_link = entry and entry.item_link, ownedSnapshot = self.isForever and ownedItems or nil,
                 name = itemId and (linkName or (metadata and metadata.name) or getItemName(itemId, item))
                     or (blocked and "Two-handed weapon equipped"
@@ -6528,7 +6538,7 @@ function BigBiSList:GetStatRankComparisonRows(className, specName, phase, level,
     local scoring = service and service:GetContext(className, specName, phase, clampLevelingLevel(level), owned)
     if not scoring then return {} end
     local definition
-    for _, slot in ipairs(EQUIPMENT_SLOTS) do
+    for _, slot in ipairs(self:GetEquipmentSlotDefinitions(className == "Hunter")) do
         if slot.key == physical then definition = slot; break end
     end
     if not definition then return {} end
@@ -6576,7 +6586,8 @@ function BigBiSList:GetStatRankComparisonRows(className, specName, phase, level,
                         local candidate
                         local situation = options.filters and options.filters.situation
                         for _, entry in ipairs(row.published_claims or {claim}) do
-                            if slotListContains(entry.positions, definition.inventorySlotId)
+                            if (definition.key == "Quiver" and entry.slot == "Quiver"
+                                or slotListContains(entry.positions, definition.inventorySlotId))
                                 and (not situation or situation == "all" or slotListContains(entry.situations, situation)) then
                                 if focused and entry.source == focused.source and entry.id == focused.id then
                                     candidate = entry

@@ -1721,29 +1721,11 @@
     },
     {
       "field": "attributes",
-      "id": 272437,
-      "needs_tooltip": true,
-      "sources": [
-        "https://raw.githubusercontent.com/wowsims/gamedata/47975c1364aeca65841bf28a02d37c6e27322ef7/items/items.txt",
-        "https://www.wowhead.com/forever/item=272437"
-      ]
-    },
-    {
-      "field": "attributes",
       "id": 272438,
       "needs_tooltip": true,
       "sources": [
         "https://raw.githubusercontent.com/wowsims/gamedata/47975c1364aeca65841bf28a02d37c6e27322ef7/items/items.txt",
         "https://www.wowhead.com/forever/item=272438"
-      ]
-    },
-    {
-      "field": "attributes",
-      "id": 272439,
-      "needs_tooltip": true,
-      "sources": [
-        "https://raw.githubusercontent.com/wowsims/gamedata/47975c1364aeca65841bf28a02d37c6e27322ef7/items/items.txt",
-        "https://www.wowhead.com/forever/item=272439"
       ]
     },
     {
@@ -248546,11 +248528,11 @@
         "use: 1291097 Damage Sigmoid (300 s cooldown, 15 s shared cooldown)"
       ],
       "effects": [
-        "Use: Absorbs 450 damage for 15 sec. If this shield expires before 15 sec, 90 to 110 Nature damage will be dealt to all enemies in melee range. (1 Min, 30 Sec Cooldown)"
+        "Use: Absorbs 450 damage for 15 sec. If this shield expires before 15 sec, 90 to 110 Nature damage will be dealt to all enemies in melee range. (5 Min Cooldown)"
       ],
       "effects_known": true,
       "evidence": {
-        "digest": "10e327af4a865f9430f50e04a7cd55df1ac7418997b670b973a9f587eea75dfa",
+        "digest": "cf21e391939b39e9c640a617c2c0293d6e9d3b5ba568e055eacaf10d96ec3859",
         "url": "https://www.wowhead.com/forever/item=272437"
       },
       "id": 272437,
@@ -248560,7 +248542,7 @@
       "quality": "rare",
       "slot": "Trinket",
       "stats": {
-        "expertise": 2.0
+        "expertise": 1.1
       },
       "supporting_sources": [
         "https://raw.githubusercontent.com/wowsims/gamedata/47975c1364aeca65841bf28a02d37c6e27322ef7/items/items.txt"
@@ -248600,11 +248582,11 @@
         "use: 1291103 Serenity (360 s cooldown, 15 s shared cooldown)"
       ],
       "effects": [
-        "Use: Increases Spirit by 72 for 15 sec. (1 Min, 30 Sec Cooldown)"
+        "Use: Increases Spirit by 72 for 15 sec. (6 Min Cooldown)"
       ],
       "effects_known": true,
       "evidence": {
-        "digest": "0d7e4bed941b58f7d4a011043e48e3ff5369fab33b6a82ab430d0e02d4efc695",
+        "digest": "33c179f578ad4677767508710d34d838ae33be10115daf072ef93f33c2ff2590",
         "url": "https://www.wowhead.com/forever/item=272439"
       },
       "id": 272439,
@@ -248614,8 +248596,8 @@
       "quality": "rare",
       "slot": "Trinket",
       "stats": {
-        "healing_power": 42.0,
-        "spell_damage": 14.0
+        "healing_power": 21.0,
+        "spell_damage": 7.0
       },
       "supporting_sources": [
         "https://raw.githubusercontent.com/wowsims/gamedata/47975c1364aeca65841bf28a02d37c6e27322ef7/items/items.txt"

@@ -1,0 +1,3498 @@
+{
+  "build": "1.60.1.71139",
+  "enchants": {
+    "13": {
+      "client_digest": "7a982651b8059eb14a2bb2867c1b7439c7c31f227de4deaf584347f590bc0c77",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        2863
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Coarse Sharpening Stone: +3 weapon damage",
+        "spell_id": 2829,
+        "spell_name": "Coarse Sharpening Stone",
+        "stats": {
+          "weapon_damage": 3
+        },
+        "temporary_weapon": {
+          "application_spell_id": 2829,
+          "duration_seconds": 1800,
+          "inventory_mask": 0,
+          "subclass_mask": 33219
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        681155
+      ],
+      "verified_effect_rows": [
+        681155
+      ],
+      "verified_records": {
+        "equipment": [
+          166710
+        ]
+      }
+    },
+    "14": {
+      "client_digest": "61a8eb5dd02d41782bf5847bbe4f6a02b0acda56262db0817506b5a87930194a",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        2871
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Heavy Sharpening Stone: +4 weapon damage",
+        "spell_id": 2830,
+        "spell_name": "Heavy Sharpening Stone",
+        "stats": {
+          "weapon_damage": 4
+        },
+        "temporary_weapon": {
+          "application_spell_id": 2830,
+          "duration_seconds": 1800,
+          "inventory_mask": 0,
+          "subclass_mask": 33219
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        681156
+      ],
+      "verified_effect_rows": [
+        681156
+      ],
+      "verified_records": {
+        "equipment": [
+          166711
+        ]
+      }
+    },
+    "19": {
+      "client_digest": "e3c3222382f151c9ba938c40ce4a415ee5fb78491658b8a4fa3fb944974b4b5b",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        3239
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Rough Weightstone: +2 weapon damage",
+        "spell_id": 3112,
+        "spell_name": "Rough Weightstone",
+        "stats": {
+          "weapon_damage": 2
+        },
+        "temporary_weapon": {
+          "application_spell_id": 3112,
+          "duration_seconds": 1800,
+          "inventory_mask": 0,
+          "subclass_mask": 9264
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        681940
+      ],
+      "verified_effect_rows": [
+        681940
+      ],
+      "verified_records": {
+        "equipment": [
+          167411
+        ]
+      }
+    },
+    "20": {
+      "client_digest": "4fcd1978238c07a51ff3c87951a8356c8f397f0d6cf127e71dfcd359e00dfbf9",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        3240
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Coarse Weightstone: +3 weapon damage",
+        "spell_id": 3113,
+        "spell_name": "Coarse Weightstone",
+        "stats": {
+          "weapon_damage": 3
+        },
+        "temporary_weapon": {
+          "application_spell_id": 3113,
+          "duration_seconds": 1800,
+          "inventory_mask": 0,
+          "subclass_mask": 9264
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        681967
+      ],
+      "verified_effect_rows": [
+        681967
+      ],
+      "verified_records": {
+        "equipment": [
+          167436
+        ]
+      }
+    },
+    "21": {
+      "client_digest": "0e15b3e4235b196c967f9fa8ef9169b982dd0f7b7bfefe2186c9917c89470540",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        3241
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Heavy Weightstone: +4 weapon damage",
+        "spell_id": 3114,
+        "spell_name": "Heavy Weightstone",
+        "stats": {
+          "weapon_damage": 4
+        },
+        "temporary_weapon": {
+          "application_spell_id": 3114,
+          "duration_seconds": 1800,
+          "inventory_mask": 0,
+          "subclass_mask": 9264
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        681968
+      ],
+      "verified_effect_rows": [
+        681968
+      ],
+      "verified_records": {
+        "equipment": [
+          167437
+        ]
+      }
+    },
+    "25": {
+      "client_digest": "c5db87a272c5379f20b0256bd993ca53d64f72ad564cd1969f36acc8558d8314",
+      "evidence": [
+        "client",
+        "oil-capped-damage",
+        "temporary-enchant-simulator",
+        "shadow-oil-old-cooldown"
+      ],
+      "notes": [
+        "The combat spell comes from this exact temporary enchant. The applied Forever client rows declare its chance. Combat hits support the capped pre-spell-power range and the BaseLevel scaling origin across a mixed set of report dates through 71139.",
+        "The 10-second internal cooldown is a provisional, unrecorded-build combat observation. Test the declaration without that cooldown separately. The pinned simulator shares its listener across hands carrying this oil."
+      ],
+      "rate_evidence": {
+        "kind": "client_declaration",
+        "product": "wowf",
+        "source": "client"
+      },
+      "rule": {
+        "kind": "damage",
+        "amount": 67.5,
+        "chance": 0.15,
+        "school": "shadow",
+        "spell_id": 350026,
+        "spell_name": "Shadow Oil",
+        "label": "Shadow Oil: Deals additional Shadow damage on eligible hits.",
+        "trigger": "weapon_hit",
+        "temporary_weapon": {
+          "application_spell_id": 3594,
+          "duration_seconds": 1800,
+          "damage_row": 879401,
+          "base_damage": 52,
+          "variance": 0.1538461595773697,
+          "points_per_level": 0.8999999761581421,
+          "max_level": 17,
+          "spell_power_coefficient": 0.5600000023841858,
+          "provisional_cooldown": 10
+        }
+      },
+      "status": "bounded",
+      "verified_effect_rows": [
+        680530,
+        879401
+      ],
+      "verified_applications": [
+        680530
+      ]
+    },
+    "26": {
+      "client_digest": "2057d255a61906af22381fbee2e8a2cc8543645572954eb9071c897434445712",
+      "evidence": [
+        "client",
+        "oil-capped-damage",
+        "temporary-enchant-simulator"
+      ],
+      "notes": [
+        "The combat spell comes from this exact temporary enchant. The applied Forever client rows declare its chance. Combat hits support the capped pre-spell-power range and the BaseLevel scaling origin across a mixed set of report dates through 71139.",
+        "No internal cooldown is declared. The six-second movement slow remains situational and has no damage credit."
+      ],
+      "rate_evidence": {
+        "kind": "client_declaration",
+        "product": "wowf",
+        "source": "client"
+      },
+      "rule": {
+        "kind": "damage",
+        "amount": 41.5,
+        "chance": 0.1,
+        "school": "frost",
+        "spell_id": 350025,
+        "spell_name": "Frost Oil",
+        "label": "Frost Oil: Deals additional Frost damage on eligible hits.",
+        "trigger": "weapon_hit",
+        "temporary_weapon": {
+          "application_spell_id": 3595,
+          "duration_seconds": 1800,
+          "damage_row": 879400,
+          "base_damage": 33,
+          "variance": 0.12121211737394333,
+          "points_per_level": 0.699999988079071,
+          "max_level": 12,
+          "spell_power_coefficient": 0.26899999380111694,
+          "provisional_cooldown": 0
+        }
+      },
+      "status": "bounded",
+      "verified_effect_rows": [
+        680531,
+        879400
+      ],
+      "verified_applications": [
+        680531
+      ],
+      "situational_effect_rows": [
+        879399
+      ]
+    },
+    "1643": {
+      "client_digest": "fcc9a924f14a51d409ea9f39933263916f5a520f7fd04d5efe92192fc98d1646",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        12404
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Dense Sharpening Stone: +8 weapon damage",
+        "spell_id": 16138,
+        "spell_name": "Dense Sharpening Stone",
+        "stats": {
+          "weapon_damage": 8
+        },
+        "temporary_weapon": {
+          "application_spell_id": 16138,
+          "duration_seconds": 1800,
+          "inventory_mask": 0,
+          "subclass_mask": 33219
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        693690
+      ],
+      "verified_effect_rows": [
+        693690
+      ],
+      "verified_records": {
+        "equipment": [
+          177314
+        ]
+      }
+    },
+    "1703": {
+      "client_digest": "9c86feee9a28dddcf04989e1851430c99a6912e643d9b7c7f76fb1733059f7c9",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        12643
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Dense Weightstone: +8 weapon damage",
+        "spell_id": 16622,
+        "spell_name": "Dense Weightstone",
+        "stats": {
+          "weapon_damage": 8
+        },
+        "temporary_weapon": {
+          "application_spell_id": 16622,
+          "duration_seconds": 1800,
+          "inventory_mask": 0,
+          "subclass_mask": 9264
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        694083
+      ],
+      "verified_effect_rows": [
+        694083
+      ],
+      "verified_records": {
+        "equipment": [
+          177611
+        ]
+      }
+    },
+    "2623": {
+      "client_digest": "b847c830fe3ecb05998bb6fd9933a69523cd3e6b553a398dda41f5e04d052c8d",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        20744
+      ],
+      "notes": [
+        "The healing row has a zero implicit target. The exact Forever simulator enchant grants both +8 healing and +8 spell damage."
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Minor Wizard Oil: +8 spell damage and healing",
+        "spell_id": 25109,
+        "spell_name": "Minor Wizard Oil",
+        "stats": {
+          "spell_power": 8
+        },
+        "temporary_weapon": {
+          "application_spell_id": 25117,
+          "duration_seconds": 1800,
+          "inventory_mask": 6430720,
+          "subclass_mask": 0
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        702198
+      ],
+      "verified_effect_rows": [
+        702198,
+        703122,
+        703123
+      ],
+      "verified_records": {
+        "equipment": [
+          184092
+        ]
+      }
+    },
+    "2624": {
+      "client_digest": "db40326f60ee8904a5b0275c153cb722c4d48377cfc8e171819ab862defe9d3b",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        20745
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Minor Mana Oil: +5 Mana per 5 sec, +10 healing",
+        "spell_id": 25114,
+        "spell_name": "Minor Mana Oil",
+        "stats": {
+          "healing_power": 10,
+          "mp5": 5
+        },
+        "temporary_weapon": {
+          "application_spell_id": 25118,
+          "duration_seconds": 1800,
+          "inventory_mask": 6430720,
+          "subclass_mask": 0
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        702199
+      ],
+      "verified_effect_rows": [
+        702199,
+        702757,
+        1251312
+      ],
+      "verified_records": {
+        "equipment": [
+          184093
+        ]
+      }
+    },
+    "2625": {
+      "client_digest": "913bb50f1babfa103ed6d7ac91f385b1cb70d33d7da88f07e81cda88c7d4624e",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        20747
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Lesser Mana Oil: +10 Mana per 5 sec, +20 healing",
+        "spell_id": 25115,
+        "spell_name": "Lesser Mana Oil",
+        "stats": {
+          "healing_power": 20,
+          "mp5": 10
+        },
+        "temporary_weapon": {
+          "application_spell_id": 25120,
+          "duration_seconds": 1800,
+          "inventory_mask": 6430720,
+          "subclass_mask": 0
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        702217
+      ],
+      "verified_effect_rows": [
+        702217,
+        702658,
+        1251374
+      ],
+      "verified_records": {
+        "equipment": [
+          184109
+        ]
+      }
+    },
+    "2626": {
+      "client_digest": "992d772bb37ec0ca0dff2bf2cfbd947ce6039ee50f9cd309a40e989316f0c82f",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        20746,
+        287979
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Lesser Wizard Oil: +16 spell damage and healing",
+        "spell_id": 25110,
+        "spell_name": "Lesser Wizard Oil",
+        "stats": {
+          "spell_power": 16
+        },
+        "temporary_weapon": {
+          "application_spell_id": 25119,
+          "duration_seconds": 1800,
+          "inventory_mask": 6430720,
+          "subclass_mask": 0
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        702200
+      ],
+      "verified_effect_rows": [
+        702200,
+        702713,
+        702714
+      ],
+      "verified_records": {
+        "equipment": [
+          184094
+        ]
+      }
+    },
+    "2627": {
+      "client_digest": "99c500815180c449bd8525d13019d492d3425fad0aa0d20183ed051925d8be7f",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        20750
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Wizard Oil: +24 spell damage and healing",
+        "spell_id": 25111,
+        "spell_name": "Wizard Oil",
+        "stats": {
+          "spell_power": 24
+        },
+        "temporary_weapon": {
+          "application_spell_id": 25121,
+          "duration_seconds": 1800,
+          "inventory_mask": 6430720,
+          "subclass_mask": 0
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        702903
+      ],
+      "verified_effect_rows": [
+        702903,
+        702667,
+        702668
+      ],
+      "verified_records": {
+        "equipment": [
+          184659
+        ]
+      }
+    },
+    "2628": {
+      "client_digest": "768915b327aa30aed04cdc1b1ebb28281672979f996f76f2fcb086938a6d89f7",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        20749
+      ],
+      "notes": [
+        "The Forever simulator stores the spell critical strike chance in the enchant pseudo-stats. The spell has no proc event mask."
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Brilliant Wizard Oil: +36 spell damage and healing, +1% spell critical strike chance",
+        "spell_id": 25113,
+        "spell_name": "Brilliant Wizard Oil",
+        "stats": {
+          "spell_crit_percent": 1,
+          "spell_power": 36
+        },
+        "temporary_weapon": {
+          "application_spell_id": 25122,
+          "duration_seconds": 1800,
+          "inventory_mask": 6430720,
+          "subclass_mask": 0
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        702930
+      ],
+      "verified_effect_rows": [
+        702930,
+        702696,
+        702697,
+        702698
+      ],
+      "verified_records": {
+        "equipment": [
+          184676
+        ]
+      }
+    },
+    "2629": {
+      "client_digest": "e86efdeb3bbec76bb2f6181ce6cbb84a05beeac1c4a54980145ebe9c95170bb2",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        20748
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Brilliant Mana Oil: +15 Mana per 5 sec, +30 healing",
+        "spell_id": 25116,
+        "spell_name": "Brilliant Mana Oil",
+        "stats": {
+          "healing_power": 30,
+          "mp5": 15
+        },
+        "temporary_weapon": {
+          "application_spell_id": 25123,
+          "duration_seconds": 1800,
+          "inventory_mask": 6430720,
+          "subclass_mask": 0
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        701598
+      ],
+      "verified_effect_rows": [
+        701598,
+        702446,
+        702447
+      ],
+      "verified_records": {
+        "equipment": [
+          183631
+        ]
+      }
+    },
+    "40": {
+      "client_digest": "a1320dd2d0f932428201243ed66ce1663948a1194c6016d3c1e78932f2baea72",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        2862,
+        287978
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Rough Sharpening Stone: +2 weapon damage",
+        "spell_id": 2828,
+        "spell_name": "Rough Sharpening Stone",
+        "stats": {
+          "weapon_damage": 2
+        },
+        "temporary_weapon": {
+          "application_spell_id": 2828,
+          "duration_seconds": 1800,
+          "inventory_mask": 0,
+          "subclass_mask": 33219
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        681154
+      ],
+      "verified_effect_rows": [
+        681154
+      ],
+      "verified_records": {
+        "equipment": [
+          166709
+        ]
+      }
+    },
+    "483": {
+      "client_digest": "9026fa432fba981361703b05c5635fca26ecf358e92ed067ffbbd7cc5046cd61",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        7964
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Solid Sharpening Stone: +6 weapon damage",
+        "spell_id": 9900,
+        "spell_name": "Solid Sharpening Stone",
+        "stats": {
+          "weapon_damage": 6
+        },
+        "temporary_weapon": {
+          "application_spell_id": 9900,
+          "duration_seconds": 1800,
+          "inventory_mask": 0,
+          "subclass_mask": 33219
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        687767
+      ],
+      "verified_effect_rows": [
+        687767
+      ],
+      "verified_records": {
+        "equipment": [
+          172373
+        ]
+      }
+    },
+    "484": {
+      "client_digest": "4c96b851b24140fadf3567be2fea14bffaa435df10896dec3959dbba5e9e19d9",
+      "evidence": [
+        "client",
+        "temporary-enchant-simulator",
+        "temporary-enchant-stats-simulator"
+      ],
+      "item_ids": [
+        7965
+      ],
+      "rule": {
+        "kind": "temporary_stats",
+        "label": "Solid Weightstone: +6 weapon damage",
+        "spell_id": 9903,
+        "spell_name": "Solid Weightstone",
+        "stats": {
+          "weapon_damage": 6
+        },
+        "temporary_weapon": {
+          "application_spell_id": 9903,
+          "duration_seconds": 1800,
+          "inventory_mask": 0,
+          "subclass_mask": 9264
+        },
+        "trigger": "equip"
+      },
+      "status": "verified",
+      "verified_applications": [
+        687441
+      ],
+      "verified_effect_rows": [
+        687441
+      ],
+      "verified_records": {
+        "equipment": [
+          172111
+        ]
+      }
+    },
+    "803": {
+      "client_digest": "9568b97421c3a00aa4184c889ca9afd7769439439d05133e181f76560f5188e6",
+      "evidence": ["client", "fiery-rate", "fiery-chain", "weapon-enchant-test"],
+      "notes": [
+        "Forty raw Fire damage. The normalized six PPM reference and 5.10–6.50 sensitivity envelope come from two two-handed Retribution weapons in build 70938. Those observations could not separate normalized PPM from a flat chance. One-hand estimates use the simulator's hand-bound projection.",
+        "A landed weapon proc caused by a white swing can roll Fiery Weapon once on that hand. A weapon proc caused by a special, and Fiery Weapon itself, do not add another roll."
+      ],
+      "rate_evidence": {"kind": "combat_log", "product": "wowf", "source": "fiery-rate"},
+      "rule": {
+        "amount": 40,
+        "kind": "damage",
+        "label": "Fiery Weapon: Strikes for 40 additional Fire damage.",
+        "ppm": 6,
+        "ppm_range": [5.1, 6.5],
+        "rate_model": "normalized_weapon",
+        "requires_weapon": true,
+        "school": "fire",
+        "spell_id": 13897,
+        "spell_name": "Fiery Weapon",
+        "trigger": "weapon_hit",
+        "white_proc_chain": true
+      },
+      "status": "bounded",
+      "verified_effect_rows": [690415, 691092],
+      "verified_applications": [691092]
+    },
+    "1704": {
+      "client_digest": "095faab47c2febae63f25de10e072b528e434960f03cdd43eef9e8118cd7c132",
+      "evidence": [
+        "client",
+        "shield-spike-test"
+      ],
+      "rate_evidence": {
+        "kind": "client_declaration",
+        "product": "wowf",
+        "source": "client"
+      },
+      "rule": {
+        "amount": 25,
+        "chance": 1,
+        "kind": "damage",
+        "label": "Thorium Shield Spike: Deals 20 to 30 damage when you block.",
+        "rate_model": "actual_blocks",
+        "school": "physical",
+        "spell_id": 16624,
+        "spell_name": "Thorium Shield Spike",
+        "trigger": "block"
+      },
+      "status": "verified",
+      "verified_effect_rows": [
+        692932,
+        694084
+      ]
+    },
+    "1898": {
+      "client_digest": "94ae626ad052759ffd08259939f650616285b089b112aea009ec7bbb6b6cbdd3",
+      "evidence": [
+        "client",
+        "log-0228",
+        "weapon-enchant-test"
+      ],
+      "notes": [
+        "EV-0228 observed 1,144 damage events on 6,112 eligible 2.8-second main-hand rolls from one wearer across builds 71091 and 71139. The hand-specific projection uses the exact Forever enchant binding."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "log-0228"
+      },
+      "rule": {
+        "kind": "damage",
+        "amount": 30,
+        "school": "shadow",
+        "leech": true,
+        "label": "Lifestealing: Transfers 30 health from the target to the wearer.",
+        "ppm": 4,
+        "ppm_range": [
+          3.78,
+          4.25
+        ],
+        "rate_model": "normalized_weapon",
+        "requires_weapon": true,
+        "spell_id": 20004,
+        "spell_name": "Life Steal",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "verified_effect_rows": [
+        697642,
+        698208
+      ],
+      "verified_applications": [
+        698208
+      ]
+    },
+    "1900": {
+      "client_digest": "7de25b02692a58f6d0e66668791f884ffda454888cdab688fdd1cf2d70e2cb1a",
+      "evidence": ["client", "crusader-rate", "weapon-enchant-test", "crusader-simulator"],
+      "notes": [
+        "Holy Strength 20007 increases Strength by 100 for 15 seconds and heals for 75–125 before overhealing. The pinned Forever simulator has separately refreshed, stacking main-hand and off-hand auras.",
+        "The 70938 combat study measured 1,969 activations per 2,068.5 price units across 27 runs. Its pooled interval was 0.91–1.00 normalized PPM, with sparse off-hand-only and class cuts as high as 1.08. The runtime uses the 0.95 pooled estimate and an envelope of 0.91–1.08."
+      ],
+      "rate_evidence": {"kind": "combat_log", "product": "wowf", "source": "crusader-rate"},
+      "rule": {
+        "duration": 15,
+        "heal_amount": 100,
+        "kind": "timed_stats",
+        "label": "Crusader: Heals for 75 to 125 and grants 100 Strength for 15 sec.",
+        "ppm": 0.95,
+        "ppm_range": [0.91, 1.08],
+        "rate_model": "normalized_weapon",
+        "requires_weapon": true,
+        "spell_id": 20007,
+        "spell_name": "Holy Strength",
+        "stats": {"strength": 100},
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "verified_effect_rows": [697922, 697923, 698363, 1163878],
+      "verified_applications": [698363]
+    }
+  },
+  "items": {
+    "11362": {
+      "client_digest": "9249f3d0bc33901c7f005e39a37f84398cd982e72cfcf723ba486464f60c5260",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 99141,
+      "name": "Medium Quiver",
+      "rule": {
+        "haste_percent": 10,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 10%.",
+        "spell_id": 29418,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705649],
+      "verified_records": {
+        "equipment": [186887]
+      }
+    },
+    "11363": {
+      "client_digest": "2e52379c67fe1f5dabaa44ee0cd705c0d681a2ff687ee3f0e1cbc0097ad592f5",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 98851,
+      "name": "Medium Shot Pouch",
+      "rule": {
+        "haste_percent": 10,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 10%.",
+        "spell_id": 14824,
+        "trigger": "equip",
+        "weapon_mask": 8,
+        "weapon_types": ["Gun"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [690506],
+      "verified_records": {
+        "equipment": [174650]
+      }
+    },
+    "18714": {
+      "client_digest": "4255c763aad796eda28ba851c435da67cceecf3d180032e371702fd71e2d9ddf",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 102174,
+      "name": "Ancient Sinew Wrapped Lamina",
+      "rule": {
+        "haste_percent": 15,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 15%.",
+        "spell_id": 29414,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705738],
+      "verified_records": {
+        "equipment": [186966]
+      }
+    },
+    "19319": {
+      "client_digest": "c13bb59f340246c95e5c81278ea876158b565e7961c532336f5187e5f51274fb",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 102528,
+      "name": "Harpy Hide Quiver",
+      "rule": {
+        "haste_percent": 15,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 15%.",
+        "spell_id": 29414,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705738],
+      "verified_records": {
+        "equipment": [186966]
+      }
+    },
+    "19320": {
+      "client_digest": "3c8e392f742373256f6a5147a1fcd32b8e23b12174eacab2abb6b061b0ff83ef",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 102200,
+      "name": "Gnoll Skin Bandolier",
+      "rule": {
+        "haste_percent": 15,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 15%.",
+        "spell_id": 14829,
+        "trigger": "equip",
+        "weapon_mask": 8,
+        "weapon_types": ["Gun"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [692199],
+      "verified_records": {
+        "equipment": [176096]
+      }
+    },
+    "2101": {
+      "client_digest": "2a558cc250ba735efd7537560e6a71cf087d43efa7bb086fe4fc8a1853230af0",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97393,
+      "name": "Light Quiver",
+      "rule": {
+        "haste_percent": 10,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 10%.",
+        "spell_id": 29418,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705649],
+      "verified_records": {
+        "equipment": [186887]
+      }
+    },
+    "2102": {
+      "client_digest": "28be1e0e8a16ad0d0034c181d9f612cf47399d03c367e0d33149d22fdf943313",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97412,
+      "name": "Small Ammo Pouch",
+      "rule": {
+        "haste_percent": 10,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 10%.",
+        "spell_id": 14824,
+        "trigger": "equip",
+        "weapon_mask": 8,
+        "weapon_types": ["Gun"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [690506],
+      "verified_records": {
+        "equipment": [174650]
+      }
+    },
+    "2662": {
+      "client_digest": "b6c0de9fe788abe9bf9c7335911e3e9a8f3e897420a2c97e8b7166afdd327649",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97391,
+      "name": "Ribbly's Quiver",
+      "rule": {
+        "haste_percent": 14,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 14%.",
+        "spell_id": 29415,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705646],
+      "verified_records": {
+        "equipment": [186884]
+      }
+    },
+    "2663": {
+      "client_digest": "79bb08d128c4a070fa97129aa45de834418ed9a73d5e6422cf5e9c1e4581d139",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97486,
+      "name": "Ribbly's Bandolier",
+      "rule": {
+        "haste_percent": 14,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 14%.",
+        "spell_id": 14828,
+        "trigger": "equip",
+        "weapon_mask": 8,
+        "weapon_types": ["Gun"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [691881],
+      "verified_records": {
+        "equipment": [175825]
+      }
+    },
+    "274926": {
+      "client_digest": "93115eed91395f262d48800e303d9d50e0c8d886709ee8d5c72b1b003c6a9ad6",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 234106,
+      "name": "Matriarch Quiver",
+      "rule": {
+        "haste_percent": 13,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 13%.",
+        "spell_id": 29413,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705679],
+      "verified_records": {
+        "equipment": [186912]
+      }
+    },
+    "286734": {
+      "client_digest": "d0f023b83e6b4b87c403d7c416e92f17391a20f6d74b573c7fed27b8b0a8e9fd",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 238224,
+      "name": "Ban'ethil Quiver",
+      "rule": {
+        "haste_percent": 10,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 10%.",
+        "spell_id": 29418,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705649],
+      "verified_records": {
+        "equipment": [186887]
+      }
+    },
+    "3573": {
+      "client_digest": "333e4f879da566406f14949caacb1f184ca8e5623324bf323f0ce038a463f2c3",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97720,
+      "name": "Hunting Quiver",
+      "rule": {
+        "haste_percent": 10,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 10%.",
+        "spell_id": 29418,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705649],
+      "verified_records": {
+        "equipment": [186887]
+      }
+    },
+    "3574": {
+      "client_digest": "6fd1a171ceafe07eea83e4deacc7c54c5c221046c7126014202287baeb79f58d",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97721,
+      "name": "Hunting Ammo Sack",
+      "rule": {
+        "haste_percent": 10,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 10%.",
+        "spell_id": 14824,
+        "trigger": "equip",
+        "weapon_mask": 8,
+        "weapon_types": ["Gun"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [690506],
+      "verified_records": {
+        "equipment": [174650]
+      }
+    },
+    "3604": {
+      "client_digest": "f8991596179df9216cdeec5aeacc8f512594891fe9061f7bce1b550eed1e0f89",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97345,
+      "name": "Bandolier of the Night Watch",
+      "rule": {
+        "haste_percent": 11,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 11%.",
+        "spell_id": 14825,
+        "trigger": "equip",
+        "weapon_mask": 8,
+        "weapon_types": ["Gun"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [691878],
+      "verified_records": {
+        "equipment": [175822]
+      }
+    },
+    "3605": {
+      "client_digest": "921636476fb9336449eed5c9f145169dbe742b79cc64c43a631c81b5597bb645",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97347,
+      "name": "Quiver of the Night Watch",
+      "rule": {
+        "haste_percent": 11,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 11%.",
+        "spell_id": 29417,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705648],
+      "verified_records": {
+        "equipment": [186886]
+      }
+    },
+    "5439": {
+      "client_digest": "1bf5c68c6c141a49f7b61d9e3acb643dd3546aa5cd7271a48b7547e28c7c0fff",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97737,
+      "name": "Small Quiver",
+      "rule": {
+        "haste_percent": 10,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 10%.",
+        "spell_id": 29418,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705649],
+      "verified_records": {
+        "equipment": [186887]
+      }
+    },
+    "5441": {
+      "client_digest": "af90e4bb9bff767381b3afc2ed34aaa0b3854c61d0f7c92f202a1fc2f5071035",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97738,
+      "name": "Small Shot Pouch",
+      "rule": {
+        "haste_percent": 10,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 10%.",
+        "spell_id": 14824,
+        "trigger": "equip",
+        "weapon_mask": 8,
+        "weapon_types": ["Gun"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [690506],
+      "verified_records": {
+        "equipment": [174650]
+      }
+    },
+    "7278": {
+      "client_digest": "b1ad669b97b7a87093cbc8db4973496b2dbe613ebc4e4bcd91b09911a72b076f",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97768,
+      "name": "Light Leather Quiver",
+      "rule": {
+        "haste_percent": 10,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 10%.",
+        "spell_id": 29418,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705649],
+      "verified_records": {
+        "equipment": [186887]
+      }
+    },
+    "7279": {
+      "client_digest": "5dd85f6fb4c9c9f2a0e9ae1a0ae367e544a5867e01b426680f747c2d251521af",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 97774,
+      "name": "Small Leather Ammo Pouch",
+      "rule": {
+        "haste_percent": 10,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 10%.",
+        "spell_id": 14824,
+        "trigger": "equip",
+        "weapon_mask": 8,
+        "weapon_types": ["Gun"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [690506],
+      "verified_records": {
+        "equipment": [174650]
+      }
+    },
+    "7371": {
+      "client_digest": "22ed3d6e1eb13df0081819ba575083b22cef588053b33ad594a7b382a785c9b4",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 98006,
+      "name": "Heavy Quiver",
+      "rule": {
+        "haste_percent": 12,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 12%.",
+        "spell_id": 29416,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705647],
+      "verified_records": {
+        "equipment": [186885]
+      }
+    },
+    "7372": {
+      "client_digest": "ebf1aa6fdae9a87f2fbc63ac582bab804be60ae1e570299cbb8041c2b8a07383",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 98130,
+      "name": "Heavy Leather Ammo Pouch",
+      "rule": {
+        "haste_percent": 12,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 12%.",
+        "spell_id": 14826,
+        "trigger": "equip",
+        "weapon_mask": 8,
+        "weapon_types": ["Gun"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [691879],
+      "verified_records": {
+        "equipment": [175823]
+      }
+    },
+    "8217": {
+      "client_digest": "e99e6a745c857386ed2aae5be41592e76d52c0c6ead987da6790d232deff5184",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 98004,
+      "name": "Quickdraw Quiver",
+      "rule": {
+        "haste_percent": 13,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 13%.",
+        "spell_id": 29413,
+        "trigger": "equip",
+        "weapon_mask": 262148,
+        "weapon_types": ["Bow", "Crossbow"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [705679],
+      "verified_records": {
+        "equipment": [186912]
+      }
+    },
+    "8218": {
+      "client_digest": "107304da2f92820d7e4a98532786efde99aa21db0855182e9dae2abbae0fafe0",
+      "evidence": ["client", "quiver-simulator"],
+      "item_effect_id": 98005,
+      "name": "Thick Leather Ammo Pouch",
+      "rule": {
+        "haste_percent": 13,
+        "kind": "ranged_container_haste",
+        "label": "Equip: Increases ranged attack speed by 13%.",
+        "spell_id": 14827,
+        "trigger": "equip",
+        "weapon_mask": 8,
+        "weapon_types": ["Gun"]
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [691880],
+      "verified_records": {
+        "equipment": [175824]
+      }
+    },
+    "647": {
+      "client_digest": "d5071f38fd81eac504b5ba11fb69c9ebe15ddd5395e2843b62d2b03a9aa8d45b",
+      "evidence": ["client", "log-0132"],
+      "item_effect_id": 100305,
+      "notes": ["The current Forever spell 17152 declares 200 Strength for 12 seconds. EV-0132 used six warriors: 867 procs in 13,701 rolling hits. The estimated rate is normalized on the weapon's base speed. It is a provisional projection beyond the observed earlier build and action mix."],
+      "rate_evidence": {"kind": "combat_log", "product": "wowf", "source": "log-0132"},
+      "rule": {
+        "kind": "timed_stats",
+        "label": "Chance on hit: Increases Strength by 200 for 12 sec.",
+        "spell_id": 17152,
+        "spell_name": "Destiny",
+        "stats": {"strength": 200},
+        "duration": 12,
+        "ppm": 1.05,
+        "ppm_range": [0.96, 1.15],
+        "trigger": "weapon_hit",
+        "rate_model": "normalized_weapon"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [694541]
+    },
+    "13209": {
+      "client_digest": "0ea9ce3443a1a3ebd3ec4a79d54d7614d490e94f3995509852f62637545cf9cf",
+      "evidence": ["client", "dawn-tooltip", "dawn-simulator"],
+      "item_effect_id": 240494,
+      "notes": [
+        "23930 contains equal melee and ranged bonuses. Their shared magnitude adds 78 attack power to the matching channel once.",
+        "EV-0111 independently checks the exact item's tooltip. Its date and game build are unrecorded. The 71139 client binding supplies the target mask and value."
+      ],
+      "rule": {
+        "kind": "passive_stats",
+        "label": "Equip: +78 Attack Power against Undead.",
+        "spell_id": 23930,
+        "spell_name": "Seal of the Dawn",
+        "stats": {
+          "attack_power": 78
+        },
+        "target_family": "undead",
+        "bonus_targets": "Undead",
+        "trigger": "passive"
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [701288, 701289]
+    },
+    "19812": {
+      "client_digest": "6c812b995b87d387584713ed60522fa1bd11ba894960e2d2201b63cdfebc7ce7",
+      "evidence": ["client", "dawn-tooltip", "dawn-simulator"],
+      "item_effect_id": 240497,
+      "notes": [
+        "24198 declares damage against Undead. It does not increase healing or any spell damage against other creature types.",
+        "EV-0111 independently checks the exact item's tooltip. Its date and game build are unrecorded. The 71139 client binding supplies the target mask and value."
+      ],
+      "rule": {
+        "kind": "passive_stats",
+        "label": "Equip: +46 spell damage against Undead.",
+        "spell_id": 24198,
+        "spell_name": "Rune of the Dawn",
+        "stats": {
+          "spell_damage": 46
+        },
+        "target_family": "undead",
+        "bonus_targets": "Undead",
+        "trigger": "passive"
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [701041]
+    },
+    "871": {
+      "client_digest": "ccc4d656ec27c9fd88645a7bfe9075e46dcb76122f57802ac80a77578642caab",
+      "evidence": [
+        "client",
+        "flurry-axe-log",
+        "flurry-axe-swing",
+        "weapon-simulator"
+      ],
+      "item_effect_id": 97087,
+      "notes": [
+        "EV-0120 attributes 2,047 procs in 47,060 eligible off-hand hits. Pooled 1.74 [1.67, 1.81] normalized PPM, with class estimates 1.68 Rogue, 1.85 Warrior and 1.93 Hunter. The broader sensitivity includes those class centers.",
+        "The triggering hand supplies its weapon speed and landed hits. The award is one main-hand swing following that hit. A separate main-hand Paladin sample without Seal of Fury reads 1.41 [1.08, 1.84]. The Seal of Fury and Windfury interaction is unresolved and does not use the off-hand estimate.",
+        "The main log-order sample spans 70888–70938 and the later rate count through 71037 by dates. They do not identify applied hotfixes. The 71139 exact binding and extra-attack row match."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "flurry-axe-log"
+      },
+      "rule": {
+        "kind": "extra_attack",
+        "label": "Chance on hit: Grants 1 extra attack on your next swing.",
+        "spell_name": "Flurry Axe",
+        "spell_id": 18797,
+        "count": 1,
+        "extra_weapon_slot": 16,
+        "school": "physical",
+        "requires_weapon": true,
+        "ppm": 1.75,
+        "ppm_range": [
+          1.67,
+          1.93
+        ],
+        "trigger": "weapon_hit",
+        "rate_model": "normalized_weapon",
+        "proc_classes": {
+          "Rogue": true,
+          "Warrior": true,
+          "Hunter": true
+        },
+        "proc_positions": {
+          "17": true
+        },
+        "situational_clause": "Off-hand hits can grant a main-hand attack. Seal of Fury and Windfury interactions remain uncertain."
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [
+        696784
+      ]
+    },
+    "18321": {
+      "client_digest": "80aa5fcb9fab13f40dc0466705ef52eb7e1edc0213e200ac2dc44333a8f565e1",
+      "evidence": ["client", "rod-log", "rod-simulator"],
+      "item_effect_id": 235373,
+      "notes": [
+        "EV-0239 matches 1302191 to each initial successful harmful landing. The child restores 48 Mana and can energize more than once in a millisecond. Ticks, pulses, melee, damage shields, heals and totems gave no rolls. Arcane Missiles' repeat-roll rule for Blade of Eternal Darkness does not transfer.",
+        "The 59 reports include six Druids and span 70888–71139 by report date, with 19 reports on the 71139 date window. The players' hotfixes and a same-build-only denominator are unavailable. The untrimmed non-Paladin fit was 1.86 [1.62, 2.05] PPM, and the trimmed fit was 2.00 [1.78, 2.16]. Reference Druid casts use the 1.5-second floor with a 3-second upper case.",
+        "Explicit Druid cast timelines use separate empirical Faerie Fire and Insect Swarm rates where the base spell matches a player rank. The bounds are outward-rounded Wilson intervals on four of 408 and 53 of 1,388 landings, expressed as normalized PPM at the instant-cast floor.",
+        "The 1-second per-target opening of Hurricane is a projection from Moonshadow Stave. Rod logs observe 145 of 828 Hurricane casts with procs but do not resolve the opening-target denominator or the per-target rate. Non-Druid spells and the Paladin Judgement of Fury split are outside this rule."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "rod-log"
+      },
+      "rule": {
+        "area_cast_seconds": 1,
+        "cast_ppm_by_spell": {
+          "24974": [1.53, 1.17, 1.99],
+          "24975": [1.53, 1.17, 1.99],
+          "24976": [1.53, 1.17, 1.99],
+          "24977": [1.53, 1.17, 1.99],
+          "5570": [1.53, 1.17, 1.99],
+          "770": [0.39, 0.15, 1],
+          "778": [0.39, 0.15, 1],
+          "9749": [0.39, 0.15, 1],
+          "9907": [0.39, 0.15, 1]
+        },
+        "child_spell_id": 1302191,
+        "cooldown": 0,
+        "eligible_cast_actions": {
+          "channel_start": true,
+          "debuff": true,
+          "direct": true,
+          "instant": true
+        },
+        "independent_landings": true,
+        "kind": "mana_restore",
+        "label": "Equip: Chance on landing a damaging spell to restore 48 mana to you.",
+        "mana_amount": 48,
+        "min_cast_seconds": 1.5,
+        "ppm": 2,
+        "ppm_range": [1.62, 2.16],
+        "proc_classes": {
+          "Druid": true
+        },
+        "rate_model": "harmful_cast_time",
+        "reference_cast_upper": 3,
+        "situational_clause": "The opening Hurricane rolls are estimated. Its periodic hits give no Mana.",
+        "spell_id": 1302190,
+        "spell_name": "Demonic Energy",
+        "trigger": "spell_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 1,
+      "verified_effect_rows": [1327684, 1327685]
+    },
+    "19100": {
+      "client_digest": "769c7ff6496ad2b969321f31a878f30411316b29f03c36a593beb8de2b65ee92",
+      "evidence": ["client", "weapon-183-log", "weapon-simulator"],
+      "item_effect_id": 102153,
+      "notes": [
+        "EV-0183 Electrified Dagger lines 102–125 and its referenced November 13–26 count document 979 of 24,050 Rogue rolls and pooled 1.36 [1.27, 1.46] normalized PPM. The estimate matches the pinned simulator. The bounds retain the sparse specials sample, 15 of 454 at 1.10 [0.62, 1.82]. Same-hand white hits in dual wield give 1.33 [1.23, 1.48].",
+        "The individual reports run November 17–26 and include both sides of the November 23 hotfix. They read 1.30 [1.17, 1.44] and 1.40 [1.29, 1.52] with applied hotfix unrecorded. There is no Paladin or other class sample. The separate Glacial Blade binding is not assigned this rate."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "weapon-183-log"
+      },
+      "rule": {
+        "amount": 45,
+        "kind": "damage",
+        "label": "Chance on hit: Blasts a target for 45 Nature damage.",
+        "ppm": 1.35,
+        "ppm_range": [0.62, 1.82],
+        "proc_classes": {
+          "Rogue": true
+        },
+        "rate_model": "normalized_weapon",
+        "requires_weapon": true,
+        "school": "nature",
+        "situational_clause": "The Rogue estimate uses both successful white attacks and specials from the weapon’s hand. Specials have a wider measured range.",
+        "spell_id": 23592,
+        "spell_name": "Lightning Bolt",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [700541]
+    },
+    "2099": {
+      "client_digest": "45f8ddb500075c8e75d7d8dbc5c795117d855ba4e498cb08cef0850c77b5ecee",
+      "evidence": ["client", "weapon-136-log", "weapon-simulator"],
+      "item_effect_id": 97392,
+      "notes": [
+        "EV-0136 Dwarven Hand Cannon lines 972–986 uses its November 6–22 count. It reports 7,170 procs from 36,937 ranged hits by 43 Hunters and 4.02 [3.93, 4.10] PPM. The rates on isolated Auto Shots and specials support the broader bounds.",
+        "The item's reports are November 13–22, before 71139 by report date. The 71139 binding and 49 raw Fire outcome still match. The proc landed about 0.58 seconds after its hit in the sample."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "weapon-136-log"
+      },
+      "rule": {
+        "amount": 49,
+        "kind": "damage",
+        "label": "Chance on hit: Fires a Flaming Cannonball at your target for 39 to 59 Fire damage.",
+        "ppm": 4,
+        "ppm_range": [3.66, 4.1],
+        "proc_classes": {
+          "Hunter": true
+        },
+        "rate_model": "normalized_weapon",
+        "requires_weapon": true,
+        "school": "fire",
+        "situational_clause": "The estimate is for landed Hunter ranged attacks.",
+        "spell_id": 29639,
+        "spell_name": "Flaming Cannonball",
+        "trigger": "ranged_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [704922]
+    },
+    "2163": {
+      "client_digest": "b26b151d95fb60b0b91c23ebf826a80fd96262918b4d7e0d79edf0b6c495a482",
+      "evidence": ["client", "weapon-136-log", "weapon-simulator"],
+      "item_effect_id": 97455,
+      "notes": [
+        "EV-0136 Shadowblade lines 2797–2825 ties 4,339 procs among 142,069 landed hits in both hands to the November 13–26 count. Pooled 1.02 [0.99, 1.04] and late 0.95 [0.87, 1.01] overlap. The wider special-hit interval bounds comparisons when event mix varies.",
+        "The live exact spell uses an average 125 raw Shadow damage. The reports straddle the November 23 hotfix and do not identify each player's hotfix. The mixed class rates exclude Paladin."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "weapon-136-log"
+      },
+      "rule": {
+        "amount": 125,
+        "kind": "damage",
+        "label": "Chance on hit: Sends a shadowy bolt at the enemy causing 125 Shadow damage.",
+        "ppm": 1,
+        "ppm_range": [0.79, 1.35],
+        "proc_classes": {
+          "Hunter": true,
+          "Rogue": true,
+          "Warrior": true
+        },
+        "rate_model": "normalized_weapon",
+        "requires_weapon": true,
+        "school": "shadow",
+        "situational_clause": "The estimate covers sampled Rogue, Warrior and Hunter weapon hits.",
+        "spell_id": 18138,
+        "spell_name": "Shadow Bolt",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [695344]
+    },
+    "17780": {
+      "client_digest": "4f8aac9b517fce716abd03caa902d92d28d55358ba8207edfc82f782c84a51ad",
+      "evidence": ["client", "darkness-cast-log", "darkness-mana-log"],
+      "item_effect_id": 100512,
+      "notes": ["The client binds 21978 to the separate 27860 outcome, 112 raw Shadow damage and 104 Mana. EV-0025 fits 1.80 [1.65, 1.96] PPM by the cast time of an eligible landed harmful spell. The normalized rate, minimum 1.5 seconds and 1 second for each target at an area channel's start have distinct scopes. Arcane Missiles can roll at the channel start and on each missile. EV-0108 observed mana even when the projectile was fully resisted. The default preset prices unspecified successful casts at 1.5 seconds and tests the 3-second observed tier for sensitivity."],
+      "rate_evidence": {"kind": "combat_log", "product": "wowf", "source": "darkness-cast-log"},
+      "rule": {
+        "kind": "damage",
+        "label": "Equip: Landed harmful spells can deal 112 Shadow damage and restore 104 Mana.",
+        "spell_id": 21978,
+        "child_spell_id": 27860,
+        "spell_name": "Engulfing Shadows",
+        "school": "shadow",
+        "amount": 112,
+        "mana_amount": 104,
+        "cooldown": 0.1,
+        "ppm": 1.8,
+        "ppm_range": [1.65, 1.96],
+        "area_cast_seconds": 1,
+        "min_cast_seconds": 1.5,
+        "reference_cast_upper": 3,
+        "eligible_cast_actions": {"direct": true, "debuff": true, "instant": true, "missile": true, "channel_start": true},
+        "trigger": "spell_hit",
+        "rate_model": "harmful_cast_time"
+      },
+      "status": "bounded",
+      "trigger_type": 1,
+      "verified_effect_rows": [698542, 704163, 704164]
+    },
+    "11684": {
+      "client_digest": "1810c4bf4ebbaae66c6a0da2fca07928374fbfa940fed8042d4f8d5687a97bc0",
+      "evidence": ["client", "ironfoe-log", "ironfoe-simulator"],
+      "item_effect_id": 99055,
+      "notes": ["Forever declares the maximum 6%, the factor of 2 against Orcs, and a 100 ms cooldown. EV-0119 observed 61 procs in 1,846 hits against other creatures and 71 in 1,385 hits against Orcs on two Protection warriors wielding it in the main hand. The outcome grants two main-hand swings. The observations excluded shield attacks and did not independently qualify the off hand."],
+      "rate_evidence": {"kind": "client_declaration", "product": "wowf", "source": "client"},
+      "rule": {
+        "kind": "extra_attack",
+        "label": "Equip: Attacks have a chance to grant 2 extra attacks on your next swing. Attacks against Orcs are 2 times as likely to activate this effect.",
+        "spell_id": 1301046,
+        "spell_name": "Fury of Forgewright",
+        "child_spell_id": 15494,
+        "count": 2,
+        "cooldown": 0.1,
+        "chance": 0.03,
+        "chance_target_family": "orc",
+        "chance_target_multiplier": 2,
+        "extra_weapon_slot": 16,
+        "weapon_rolls": true,
+        "rate_model": "melee_extra_attack",
+        "trigger": "weapon_hit",
+        "situational_clause": "The observed trigger was scoped to eligible main-hand attacks. Orc targets double the chance."
+      },
+      "status": "bounded",
+      "trigger_type": 1,
+      "verified_effect_rows": [1325971, 1325972, 692942]
+    },
+    "272438": {
+      "client_digest": "1f9aef88b7eb6a22b32c83899ac52660c0d371fd25bd7ebafce42d3c966d6d69",
+      "evidence": ["client", "weakness-log"],
+      "item_effect_id": 232252,
+      "notes": ["Forever's current client binds 360 seconds personal cooldown, 20 seconds category 1141, 20 seconds aura duration, +5 percentage points of crit, and one charge. EV-0162 scopes consumption to direct crits, including an Arcane Missiles missile that can spend it while its channel is still running. Periodic effects and repeated area waves do not spend it. Expiry-or-death fraction is a reference for the expected window, not an individual player's crit rate."],
+      "rate_evidence": {"kind": "client_declaration", "product": "wowf", "source": "client"},
+      "rule": {
+        "kind": "timed_stats",
+        "label": "Use: Gain 5% critical strike chance for up to 20 sec. The next direct critical hit spends the charge. (6 Min Cooldown)",
+        "spell_id": 1291101,
+        "spell_name": "Analyzing Weaknesses",
+        "stats": {"crit_percent": 5},
+        "duration": 20,
+        "cooldown": 360,
+        "shared_cooldown": 20,
+        "trigger": "use",
+        "use_category": 1141,
+        "charge_actions": {"direct": true, "missile": true, "melee": true, "ranged": true},
+        "charge_expiry": {"Mage": 0.13692946058091286, "Priest": 0.5833333333333334, "Warlock": 0.7327823691460055}
+      },
+      "status": "bounded",
+      "trigger_type": 0,
+      "verified_effect_rows": [1310291]
+    },
+    "10804": {
+      "client_digest": "775d86d558a72985f97dd779e79cfe9dc51071338976bbd9718b159c85f0b04a",
+      "evidence": ["client", "log-0136", "fist-leech-log", "fist-item"],
+      "item_effect_id": 99353,
+      "notes": [
+        "The exact 71139 spell row steals 56 life as Shadow damage. EV-0251 confirms the separate self-heal event for 18084 and healing taken modifiers. The rule prices useful healing from damage dealt.",
+        "EV-0136 uses the Nov 6–22 count for this item. There were 5,955 procs from 61,469 eligible events across 45 wearers, pooled 3.06 normalized PPM (2.98–3.14) with a 3.04 Paladin white-hit check. The Fist report dates are November 13–22 within the 70790–71037 parent count. The sensitivity covers the lower dual-wield white interval and the small Rogue class estimate. The later heal corpus has no corresponding eligible-hit denominator."
+      ],
+      "rate_evidence": {"kind": "combat_log", "product": "wowf", "source": "log-0136"},
+      "rule": {
+        "amount": 56,
+        "kind": "damage",
+        "label": "Chance on hit: Steals 56 life from target enemy.",
+        "leech": true,
+        "ppm": 3.05,
+        "ppm_range": [2.62, 3.42],
+        "rate_model": "normalized_weapon",
+        "school": "shadow",
+        "spell_id": 18084,
+        "spell_name": "Drain Life",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [695354]
+    },
+    "276742": {
+      "client_digest": "0b770c26a223f2145b78299a8225537f24ca6f84e53d6d7b1d9eb79dd522cea3",
+      "evidence": ["client", "girdle-block-log", "shield-spike-test", "girdle-item"],
+      "item_effect_id": 236443,
+      "notes": [
+        "The 71139 shield-spike row deals 20–30 Physical damage per actual block. EV-0148 recorded 2,086 events in 2,100 block opportunities in 70938. Same-timestamp events and 487 gaps under one second contradict the five-second recovery field as a per-proc cooldown. The pinned simulator exercises successive blocks with the exact spell row and a non-block control."
+      ],
+      "rate_evidence": {"kind": "combat_log", "product": "wowf", "source": "girdle-block-log"},
+      "rule": {
+        "amount": 25,
+        "chance": 1,
+        "kind": "damage",
+        "label": "Equip: Deals 20 to 30 Physical damage every time you block.",
+        "rate_model": "actual_blocks",
+        "school": "physical",
+        "spell_id": 1308777,
+        "spell_name": "Shield Spike",
+        "trigger": "block"
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [1337499],
+      "verified_records": {"proc": [247236]}
+    },
+    "10847": {
+      "client_digest": "2c93bc7a516d45bc198cc44feed5c6046f4e7bb61a882f20e03797bf138fb252",
+      "evidence": ["client", "dragons-call-log", "weapons-test"],
+      "item_effect_id": 98739,
+      "notes": ["EV-0021 measured 41 summons in 220 landed weapon hits outside the cooldown on one level-57 Protection warrior. The log did not record its build. The whelp outcome subsection covers 71037–71139 and confirms fixed level 57 even at owner level 60. The 2.31 spits and 2.94 swings per completed summon come from clean full-duration observations. The separate equip script 1318108 remains unqualified."],
+      "rate_evidence": {"kind": "combat_log", "product": "wowf", "source": "dragons-call-log"},
+      "rule": {
+        "kind": "summon",
+        "label": "Chance on hit: Calls forth an Emerald Dragon Whelp to protect you in battle for a short period of time.",
+        "spell_id": 13049,
+        "spell_name": "Dragon's Call",
+        "guardian_spells": [9591],
+        "rate_model": "normalized_weapon",
+        "trigger": "weapon_hit",
+        "ppm": 4.5,
+        "ppm_range": [3.3, 5.9],
+        "cooldown": 45,
+        "situational_clause": "The fixed level-57 whelp's casts and melee contribution depend on target survival and level.",
+        "guardian": {
+          "duration": 15,
+          "raw_swing": 83,
+          "swings": 2.94,
+          "raw_cast": 249.7,
+          "casts": 2.31,
+          "glance_damage": {"51": 0.797, "52": 0.803, "53": 0.729, "54": 0.789, "55": 0.788, "56": 0.802, "57": 0.746, "58": 0.546, "59": 0.338, "60": 0.234, "61": 0.147, "62": 0.08}
+        }
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [691426, 680619]
+    },
+    "12592": {
+      "client_digest": "d951a15ff9321c1528689993949f06efcf8ba946a6d9e8be23f5ea730993629e",
+      "evidence": ["client", "shahram-log", "shahram-simulator"],
+      "item_effect_id": 99559,
+      "notes": ["EV-0125 Rate uses the Nov 13–24 count, 1.008 [0.953, 1.060] when same-swing summons are counted separately. The sample reaches 71037, and the Fist test crosses hotfix 114378. The 3,689 recorded picks support weights 7:5:2:2:2:2. Will stacks independently. Blessing reaches up to five players. The Fist model uses one 30% speed benefit when windows overlap because the logs could not resolve stacking. The reference price uses encounter damage mitigation for Flames and records stun, slow and ally resource demand separately."],
+      "rate_evidence": {"kind": "combat_log", "product": "wowf", "source": "shahram-log"},
+      "rule": {
+        "kind": "summon",
+        "label": "Chance on hit: Summons the infernal spirit of Shahram.",
+        "spell_id": 16602,
+        "spell_name": "Shahram",
+        "guardian_spells": [16596, 16597, 16598, 16599, 16600, 16601],
+        "rate_model": "normalized_weapon",
+        "trigger": "weapon_hit",
+        "ppm": 1,
+        "ppm_range": [0.919, 1.06],
+        "cast_delay": 2.42,
+        "situational_clause": "Blessing can aid mana- or health-limited party members. The stun and slow depend on whether the enemies are susceptible.",
+        "outcomes": [
+          {"spell_id": 16596, "share": 0.35, "damage": 125},
+          {"spell_id": 16598, "share": 0.25, "duration": 20, "stats": {"strength": 50, "agility": 50, "stamina": 50, "intellect": 50, "spirit": 50}, "stacks": true},
+          {"spell_id": 16600, "share": 0.1, "duration": 5, "stun": true},
+          {"spell_id": 16599, "share": 0.1, "amount_each_tick": 50, "tick_count": 4, "tick_period": 5, "max_party": 5},
+          {"spell_id": 16601, "share": 0.1, "duration": 8, "stats": {"melee_haste_percent": 30}},
+          {"spell_id": 16597, "share": 0.1, "duration": 10, "movement_slow_percent": 50, "attack_speed_slow_percent": 25}
+        ]
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [691643, 692766, 693034, 693035, 691847, 691775, 691776, 691610, 693406]
+    },
+    "13348": {
+      "client_digest": "a2a7aa2ca29ad6155d7cec08996873e3e6d98b740724350e8a721dd1d593b32b",
+      "evidence": [
+        "client",
+        "log-0003"
+      ],
+      "item_effect_id": 99583,
+      "notes": [
+        "EV-0003 listed 67 procs from one Forever dungeon run on landed swings and specials. It did not record the build or individual eligible hits. The 0.85–1.40 sensitivity envelope is a rounded Poisson count interval around the reported 1.1 normalized PPM; it does not establish cross-build stability. The 71139 live effect binds Shadow Bolt 17483 and both damage clauses."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "log-0003"
+      },
+      "rule": {
+        "amount": 150,
+        "kind": "damage",
+        "label": "Chance on hit: Deals 150 Shadow damage and 34 every 2 sec for 6 sec.",
+        "ppm": 1.1,
+        "ppm_range": [
+          0.85,
+          1.4
+        ],
+        "rate_model": "normalized_weapon",
+        "school": "shadow",
+        "spell_id": 17483,
+        "spell_name": "Shadow Bolt",
+        "tick_count": 3,
+        "tick_amount": 34,
+        "tick_period": 2,
+        "tick_school": "shadow",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [
+        696593,
+        696594
+      ]
+    },
+    "13952": {
+      "client_digest": "e58e42b236c0c4c324755ec13747edac53a3a784e31c9a0af4eacb2adf46fbe8",
+      "evidence": [
+        "client",
+        "log-0164"
+      ],
+      "item_effect_id": 234682,
+      "notes": [
+        "Exact equip trigger 1298413 casts 1298414 on each landed qualifying weapon hit. EV-0164 found zero misses, dodges, parries or blocks in 12,210 events and 18.0% melee crits among 12,062 non-immune events. The reference estimate retains ordinary resistance and uses the measured crit fraction when no encounter-specific crit fraction is supplied."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "log-0164"
+      },
+      "rule": {
+        "amount": 40.7,
+        "chance": 1,
+        "child_spell_id": 1298414,
+        "kind": "damage",
+        "label": "Equip: Melee attacks with this weapon deal 41 Frost damage.",
+        "melee_crit_multiplier": 2,
+        "observed_melee_crit": 0.18,
+        "rate_model": "landed_weapon",
+        "school": "frost",
+        "spell_id": 1298413,
+        "spell_name": "Iceblade Hacker",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 1,
+      "verified_effect_rows": [
+        1322066,
+        1322067
+      ],
+      "additional_effects": [
+        {
+          "client_digest": "71ebb23ea5c361560856a1d12691370a7c4296f646500e372ca290cfde402698",
+          "evidence": [
+            "client",
+            "log-0136"
+          ],
+          "item_effect_id": 234683,
+          "notes": [
+            "Separate 1298416 chance-on-hit Frostbolt. EV-0136 Iceblade Hacker uses the Nov 6–22 count and saw 1,714 in 25,785 landed eligible rolls. Pooled 1.99 [1.93, 2.06]. The broader envelope includes the dual-wield white cut. The 50% movement slow is separately declared."
+          ],
+          "rate_evidence": {
+            "kind": "combat_log",
+            "product": "wowf",
+            "source": "log-0136"
+          },
+          "rule": {
+            "amount": 105,
+            "kind": "damage",
+            "label": "Chance on hit: Deal an additional 74 to 137 Frost damage and slow movement speed by 50% for 5 sec.",
+            "ppm": 2,
+            "ppm_range": [
+              1.28,
+              2.06
+            ],
+            "rate_model": "normalized_weapon",
+            "school": "frost",
+            "situational_clause": "The movement slow helps when kiting a susceptible target.",
+            "spell_id": 1298416,
+            "spell_name": "Frostbolt",
+            "trigger": "weapon_hit"
+          },
+          "status": "bounded",
+          "trigger_type": 2,
+          "verified_effect_rows": [
+            1322069,
+            1322070
+          ]
+        }
+      ]
+    },
+    "811": {
+      "client_digest": "6aeb41d79d1f7024c3595b90e391c72d007060e5093ed9be3d5890de354be910",
+      "evidence": [
+        "client",
+        "log-0146"
+      ],
+      "item_effect_id": 99146,
+      "notes": [
+        "EV-0146 Axe of the Deep Woods and its Nov 6–22 count. Pooled 1.91 [1.87, 1.94] on 101,721 rolls. The envelope carries the observed dual-wield white and special intervals."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "log-0146"
+      },
+      "rule": {
+        "kind": "damage",
+        "amount": 126,
+        "school": "nature",
+        "label": "Chance on hit: Deals Nature damage (126 raw on average).",
+        "ppm": 1.9,
+        "ppm_range": [
+          1.64,
+          2.05
+        ],
+        "rate_model": "normalized_weapon",
+        "spell_id": 18104,
+        "spell_name": "Wrath",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [
+        695168
+      ]
+    },
+    "1263": {
+      "client_digest": "89c5769b87d2f890672f22bdd7a2636845a4c423a6486d149b723b09a5d63dec",
+      "evidence": [
+        "client",
+        "log-0132"
+      ],
+      "item_effect_id": 99147,
+      "notes": [
+        "EV-0132 Brain Hacker and its Nov 6–21 count. Pooled 0.93 [0.90, 0.96]. The chance-on-hit estimate is based on landed weapon attacks. The sample ends before 71139; the damage and cast-speed clause are bound on 71139."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "log-0132"
+      },
+      "rule": {
+        "kind": "damage",
+        "amount": 250,
+        "school": "physical",
+        "situational_clause": "Slower enemy casts only help against a target that casts and can be slowed.",
+        "label": "Chance on hit: Deals 250 average Physical damage and slows enemy casts for 30 sec.",
+        "ppm": 0.95,
+        "ppm_range": [
+          0.9,
+          1.04
+        ],
+        "rate_model": "normalized_weapon",
+        "spell_id": 17148,
+        "spell_name": "Brain Hacker",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [
+        694524,
+        694525
+      ]
+    },
+    "2915": {
+      "client_digest": "60ac42afbea8fe4c81207d53f4c2a70148fc59513bbbc9f159ab491a5aedb172",
+      "evidence": [
+        "client",
+        "log-0136"
+      ],
+      "item_effect_id": 97493,
+      "notes": [
+        "EV-0136 Taran Icebreaker uses the Nov 13–Dec 2 count. Pooled 0.98 [0.96, 1.01]. The form and paladin samples were excluded from the pooled rate. The high end includes the post-Nov 23 cut."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "log-0136"
+      },
+      "rule": {
+        "kind": "damage",
+        "amount": 300,
+        "school": "fire",
+        "tick_amount": 25,
+        "tick_period": 2,
+        "tick_count": 4,
+        "tick_school": "fire",
+        "label": "Chance on hit: Deals 300 average Fire damage and 25 Fire damage every 2 sec for 8 sec.",
+        "ppm": 1,
+        "ppm_range": [
+          0.96,
+          1.04
+        ],
+        "rate_model": "normalized_weapon",
+        "spell_id": 16415,
+        "spell_name": "Fireball",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [
+        693820,
+        693821
+      ]
+    },
+    "6622": {
+      "client_digest": "b57fe2d490e9175b706f9a9f16fc31e186a93d74d1817a09c0bbd6f9c20d0150",
+      "evidence": [
+        "client",
+        "log-0175"
+      ],
+      "item_effect_id": 98016,
+      "notes": [
+        "EV-0175 Sword of Zeal saw 9,519 procs on 102,544 rolling hits. The pooled 1.99 [1.96, 2.03] rate covers mains; the wider interval includes dual-wield white and specials. The effect's school selector 1 is Physical. The reference score credits +10 damage on weapon strikes."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "log-0175"
+      },
+      "rule": {
+        "kind": "timed_stats",
+        "duration": 15,
+        "stats": {
+          "weapon_damage": 10,
+          "armor": 150
+        },
+        "label": "Chance on hit: Grants 10 Physical damage and 150 Armor for 15 sec.",
+        "ppm": 2,
+        "ppm_range": [
+          1.58,
+          2.11
+        ],
+        "rate_model": "normalized_weapon",
+        "spell_id": 8191,
+        "spell_name": "Zeal",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [
+        687095,
+        687096
+      ]
+    },
+    "9418": {
+      "client_digest": "00bf68fa9514d833a831266c4d79508ae8c9b0de412ef397bad75f30c250023e",
+      "evidence": [
+        "client",
+        "log-0003"
+      ],
+      "item_effect_id": 98386,
+      "notes": [
+        "EV-0003 Stoneslayer-specific Nov 14–15 count on 70938 yields 537/4,200, 1.97 [1.82, 2.13]. The live dummy row 1315096 supplies the triple target condition. The ordinary amount is 196."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "log-0003"
+      },
+      "rule": {
+        "kind": "damage",
+        "amount": 196,
+        "school": "physical",
+        "target_family": "stone construct",
+        "bonus_multiplier": 3,
+        "bonus_targets": "Earth Elementals, Golems, and Titan-forged",
+        "label": "Chance on hit: Rend earth and stone, dealing 196 Physical damage. Deals 3 times as much damage to Earth Elementals, Golems, and Titan-forged.",
+        "ppm": 1.95,
+        "ppm_range": [
+          1.82,
+          2.13
+        ],
+        "rate_model": "normalized_weapon",
+        "spell_id": 12731,
+        "spell_name": "Strength of Stone",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [
+        690755,
+        1315096
+      ]
+    },
+    "12621": {
+      "client_digest": "662c0a70f051e7b6ef09937952772c2864f3bdf72cf9797df42d8c3ab6481de1",
+      "evidence": [
+        "client",
+        "log-0228"
+      ],
+      "item_effect_id": 99381,
+      "notes": [
+        "EV-0228 Demonfork in 71091 and 71139. The 934/6,112 one-wearer rate includes Seal of Fury and Windfury Totem. The verified simulator checks refresh and drains after an eligible weapon hit."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "log-0228"
+      },
+      "rule": {
+        "kind": "damage",
+        "amount": 0,
+        "school": "shadow",
+        "leech": true,
+        "tick_amount": 10,
+        "tick_period": 1,
+        "tick_count": 5,
+        "tick_school": "shadow",
+        "label": "Chance on hit: Transfers 10 health every 1 seconds from the target to the caster for 5 sec.",
+        "ppm": 3.25,
+        "ppm_range": [
+          3.07,
+          3.49
+        ],
+        "rate_model": "normalized_weapon",
+        "spell_id": 16603,
+        "spell_name": "Demonfork",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [
+        691801
+      ]
+    },
+    "13285": {
+      "client_digest": "d3b2ba282b42239d892910f952d0034200e7b3031c7e3f301d4f103a3720d2eb",
+      "evidence": [
+        "client",
+        "log-0136"
+      ],
+      "item_effect_id": 99639,
+      "notes": [
+        "EV-0136 Blackrock Slicer uses the Nov 6–22 count. Pooled 1.97 [1.91, 2.02]. Two-roll abilities and the paladin cut were outside the pooled read."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "log-0136"
+      },
+      "rule": {
+        "kind": "damage",
+        "amount": 100,
+        "school": "physical",
+        "tick_amount": 13,
+        "tick_period": 1,
+        "tick_count": 10,
+        "tick_school": "physical",
+        "label": "Chance on hit: Deals 100 average Physical damage and 13 additional damage each second for 10 sec.",
+        "ppm": 1.95,
+        "ppm_range": [
+          1.91,
+          2.02
+        ],
+        "rate_model": "normalized_weapon",
+        "spell_id": 17407,
+        "spell_name": "Wound",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [
+        694878,
+        694879
+      ]
+    },
+    "13361": {
+      "client_digest": "ae5634b7454da3ac6e417724551d828f0a2a446a78512f119c78848f0733c220",
+      "evidence": [
+        "client",
+        "log-0121",
+        "drains-simulator"
+      ],
+      "item_effect_id": 99564,
+      "notes": [
+        "EV-0121 Rate uses the Nov 6–22 count. Pooled 1.9 [1.76, 1.99], including 1.62 along the warrior cut. The target-side Shadow DoT and the caster-side 21-point HoT both require the application to land. Once applied, the HoT is separate from the damage resisted each tick. Refresh clips pending ticks."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "log-0121"
+      },
+      "rule": {
+        "kind": "damage",
+        "amount": 0,
+        "school": "shadow",
+        "healing_tick_amount": 21,
+        "tick_amount": 21,
+        "tick_period": 1,
+        "tick_count": 10,
+        "tick_school": "shadow",
+        "label": "Chance on hit: Drains target for 21 Shadow damage every 1 sec and transfers it to the caster. Lasts for 10 sec.",
+        "ppm": 1.9,
+        "ppm_range": [
+          1.62,
+          1.99
+        ],
+        "rate_model": "normalized_weapon",
+        "spell_id": 17484,
+        "spell_name": "Skullforge Brand",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [
+        696714,
+        696715
+      ]
+    },
+    "13393": {
+      "client_digest": "2d5e65d4a9f5a0158f9588e5a97032280da636f8fe001535c8558b191467ee27",
+      "evidence": [
+        "client",
+        "log-0150"
+      ],
+      "item_effect_id": 99917,
+      "notes": [
+        "EV-0150 combines the original hit-order study with the Nov 6–22 count, 2.01 [1.88, 2.14]. Each eligible proc grants 17499, including when its paired stun 17500 fails. The rate sample ends at 71037."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "log-0150"
+      },
+      "rule": {
+        "kind": "timed_stats",
+        "duration": 20,
+        "stats": {
+          "strength": 53
+        },
+        "child_spell_id": 17499,
+        "situational_clause": "The stun only helps against a target that can be stunned. Surge of Strength still triggers against immune targets.",
+        "label": "Chance on hit: Stuns for 2 sec and grants 53 Strength for 20 sec.",
+        "ppm": 2,
+        "ppm_range": [
+          1.88,
+          2.14
+        ],
+        "rate_model": "normalized_weapon",
+        "spell_id": 17500,
+        "spell_name": "Malown's Slam",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [
+        694738,
+        696090
+      ]
+    },
+    "14555": {
+      "client_digest": "ad9e10e4adeae0851553fe3fc6a2890b85b03ee43e9fe4d4e930770dd22f86d5",
+      "evidence": [
+        "client",
+        "log-0221"
+      ],
+      "item_effect_id": 99834,
+      "notes": [
+        "EV-0221 Alcor's Sunrazor observed 595 procs on 14,084 rolls in either hand and spans 70938–71139. The exact client outcome is 18833, distinct from Teebu's Firebolt 1300753."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "log-0221"
+      },
+      "rule": {
+        "kind": "damage",
+        "amount": 105,
+        "school": "fire",
+        "label": "Chance on hit: Blasts the target for 105 average Fire damage.",
+        "ppm": 1.95,
+        "ppm_range": [
+          1.84,
+          1.99
+        ],
+        "rate_model": "normalized_weapon",
+        "spell_id": 18833,
+        "spell_name": "Firebolt",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [
+        696289
+      ]
+    },
+    "17705": {
+      "client_digest": "25a318d95ea0848d06d1e503e0e849541823222da16e0c028528bc187f8871da",
+      "evidence": [
+        "client",
+        "log-0022"
+      ],
+      "item_effect_id": 100397,
+      "notes": [
+        "EV-0022 observed 61 procs across 1,425 landed main-hand hits in a single leveling log reported as 1.60.1. The off-hand activation projection is provisional. The accepted 71139 item effect identifies 21919 for one extra attack."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "log-0022"
+      },
+      "rule": {
+        "kind": "extra_attack",
+        "count": 1,
+        "extra_weapon_slot": 16,
+        "label": "Chance on hit: Grants an extra attack on your next swing.",
+        "ppm": 1,
+        "ppm_range": [
+          0.74,
+          1.21
+        ],
+        "rate_model": "normalized_weapon",
+        "spell_id": 21919,
+        "spell_name": "Thrash",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [
+        698774
+      ]
+    },
+    "19099": {
+      "client_digest": "d14ed227974f7436227d9eace6d8b920e83eb604848daf2d4a6c0ebc786ad228",
+      "evidence": [
+        "client",
+        "log-0183"
+      ],
+      "item_effect_id": 101856,
+      "notes": [
+        "EV-0183 Glacial Blade uses the Nov 13–Dec 2 count. Pooled 1.35 [1.31, 1.39] from 119,953 rolls in either hand, with trim bias taken out."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "log-0183"
+      },
+      "rule": {
+        "kind": "damage",
+        "amount": 45,
+        "school": "frost",
+        "label": "Chance on hit: Blasts a target for 45 Frost damage.",
+        "ppm": 1.35,
+        "ppm_range": [
+          1.31,
+          1.39
+        ],
+        "rate_model": "normalized_weapon",
+        "spell_id": 18398,
+        "spell_name": "Frost Blast",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [
+        695516
+      ]
+    },
+    "19324": {
+      "client_digest": "af34e1219acba46431f14a57641de2e0a62963f9a85272797973453cee155150",
+      "evidence": [
+        "client",
+        "log-0177"
+      ],
+      "item_effect_id": 102201,
+      "notes": [
+        "EV-0177 Lobotomizer uses the Nov 19–Dec 1 count. Pooled 0.49 [0.48, 0.51] in either hand and 0.494 after removing trim bias. The wider envelope covers dual-wield white and specials."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "log-0177"
+      },
+      "rule": {
+        "kind": "damage",
+        "amount": 250,
+        "school": "shadow",
+        "situational_clause": "The enemy cast slowdown is situational against susceptible casters.",
+        "label": "Chance on hit: Wounds the target for 200 to 300 damage and increases the casting time of all spells by 25% for 30 sec.",
+        "ppm": 0.5,
+        "ppm_range": [
+          0.45,
+          0.57
+        ],
+        "rate_model": "normalized_weapon",
+        "spell_id": 1290950,
+        "spell_name": "Brain Damage",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [
+        1310094,
+        1310095
+      ]
+    },
+    "1728": {
+      "client_digest": "c54192c2159eb8c997b4a3dca8cdc474bd3dd834cd5430815be9e75d0b38ce1a",
+      "evidence": [
+        "client",
+        "teebu-item"
+      ],
+      "item_effect_id": 97261,
+      "notes": [
+        "Forever binds item 1728 to Firebolt 1300753. Its Fire damage is a fixed 140 with zero coefficients. Treat a one-per-minute estimate or a Classic spell of the same name as unsupported.",
+        "The client attaches this outcome as a weapon proc without a proc-rate row. An effective procs-per-minute verdict leaves the root chance, odds by action, and trigger chaining unknown."
+      ],
+      "rule": {
+        "amount": 140,
+        "kind": "damage",
+        "label": "Chance on hit: Blasts a target for 140 Fire damage.",
+        "rate_model": "unknown_per_minute",
+        "school": "fire",
+        "spell_id": 1300753,
+        "spell_name": "Firebolt",
+        "trigger": "weapon_hit"
+      },
+      "status": "unmeasured",
+      "trigger_type": 2,
+      "verified_effect_rows": [
+        1325577
+      ]
+    },
+    "11815": {
+      "client_digest": "24e5bfd9286ecb788cd7e993cfdc0809e300ad728d26fb3c56c5fb21db3d5c0d",
+      "evidence": [
+        "client",
+        "justice-log",
+        "weapons-test"
+      ],
+      "item_effect_id": 99238,
+      "notes": [
+        "The build 71139 tooltip displays one third of the proc row's 3% and its second effect declares the Dwarf multiplier of 3. The aura has a 2,000 ms internal cooldown.",
+        "The item carries +12 attack power. The extra attack uses the wearer's main-hand weapon.",
+        "The log study is not build-pinned. It observed 106 of 10,977 ordinary hits and 12 of 437 hits against Dwarves outside the cooldown."
+      ],
+      "rate_evidence": {
+        "kind": "client_declaration",
+        "product": "wowf",
+        "source": "client"
+      },
+      "rule": {
+        "chance": 0.01,
+        "chance_target_family": "dwarf",
+        "chance_target_multiplier": 3,
+        "child_spell_id": 15601,
+        "cooldown": 2,
+        "count": 1,
+        "kind": "extra_attack",
+        "label": "Equip: 1% chance on Melee hit to gain 1 extra attack. Attacks against Dwarves are 3 times as likely to activate this effect. (Proc chance: 3%, 2s cooldown)",
+        "rate_model": "melee_extra_attack",
+        "spell_id": 15600,
+        "spell_name": "Hand of Justice",
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 1,
+      "verified_effect_rows": [
+        693067,
+        693890,
+        1325832
+      ]
+    },
+    "12583": {
+      "client_digest": "06642bf2b88e8ad7dff4c9b155688df01de310ed0c5c17e1ebe4de6cf639a5a8",
+      "evidence": [
+        "client",
+        "doomsaw-log",
+        "weapons-test"
+      ],
+      "item_effect_id": 99654,
+      "notes": [
+        "The overall weapon rate is provisional. The study measured 0.98 PPM on 4,376 qualifying hits and 0.94 PPM on pooled paw swings.",
+        "Landed white swings and eligible melee specials can roll it. The study excluded two-roll abilities from its ordinary rate estimate. Paw rolls use the form's swing period.",
+        "The measured build range ends at 1.60.1.71037. The damage and threshold declarations were confirmed at 1.60.1.71139."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "doomsaw-log"
+      },
+      "rule": {
+        "amount": 448,
+        "below_health_multiplier": 1.5,
+        "form_ppm": 0.94,
+        "form_ppm_range": [
+          0.82,
+          1.1
+        ],
+        "kind": "damage",
+        "label": "Chance on hit: Delivers a fatal wound for 373 to 523 Physical damage. Deals 50% increased damage to targets below 25% health.",
+        "ppm": 1,
+        "ppm_range": [
+          0.87,
+          1.16
+        ],
+        "rate_model": "normalized_weapon",
+        "school": "physical",
+        "spell_id": 16549,
+        "spell_name": "Fatal Wound",
+        "target_health_threshold": 0.25,
+        "trigger": "weapon_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [
+        694000,
+        1326520,
+        1326521
+      ]
+    },
+    "12590": {
+      "client_digest": "9c2ac82b545dacb3ae8c5585de20da71cdd91503887306a8260e513ad5f837f1",
+      "evidence": [
+        "client",
+        "felstriker-rate",
+        "felstriker-hit-order",
+        "felstriker-simulator"
+      ],
+      "item_effect_id": 99558,
+      "notes": [
+        "EV-0136 Felstriker section lines 1134–1140 uses the 2026-11-15 to 2026-12-01 count at lines 3947–3961. The sample spans builds 70938–71139 by report date and does not identify each player's applied hotfix. The pre-trim rate is 0.500 [0.488, 0.510] normalized PPM, and 0.505 after undoing the swap-drop bias. The sensitivity envelope covers the reported dual-wield white and melee-special intervals.",
+        "EV-0225 observes the three-second aura taking effect after the triggering strike's roll and before most Windfury Totem follow-ups. The clean sequence contains 110 crits in 170 follow-ups. The simulator also places the Hand of Justice swing after aura application. That extra attack's live hit order was not measured.",
+        "The reference melee estimate uses the difference between the observed 10,057/11,126 and 81,803/271,421 crit shares for hits and crits with the aura up and down. That difference is conditional on the logged strike mix. It excludes spell, ranged, and avoidance outcomes and is not a player-specific crit probability.",
+        "Rate study SHA-256 8b472c51405d657cc225c1a572f0cedae97ed77300eec7e428e31319a50aa5e0. Hit-order study SHA-256 30d396f3fd3421752a28904c57db4875a3ee21e7c05ec0dc6bcf41c30fd808b7."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "felstriker-rate"
+      },
+      "rule": {
+        "duration": 3,
+        "kind": "attack_window",
+        "label": "Chance on hit: All attacks are guaranteed to land and will be critical strikes for the next 3 sec.",
+        "melee_crit_gain": 60.25,
+        "physical_hit_bonus": 100,
+        "ppm": 0.5,
+        "ppm_range": [
+          0.45,
+          0.57
+        ],
+        "rate_model": "normalized_weapon",
+        "school": "physical",
+        "spell_id": 16551,
+        "spell_name": "Felstriker",
+        "trigger": "weapon_hit",
+        "window_attacks": {
+          "extra_swing": true,
+          "special": true,
+          "white": true,
+          "windfury": true
+        },
+        "window_triggers": {
+          "special": true,
+          "white": true
+        }
+      },
+      "status": "bounded",
+      "trigger_type": 2,
+      "verified_effect_rows": [
+        693837,
+        693838
+      ],
+      "verified_records": {
+        "classes": [
+          45510
+        ]
+      }
+    },
+    "13375": {
+      "client_digest": "3139f0dbe68edd8d8f45f3051eff1dd52d2eb257f215c5add8c96bfef3fb624a",
+      "evidence": [
+        "client",
+        "crest-log",
+        "crest-item"
+      ],
+      "item_effect_id": 99630,
+      "notes": [
+        "The equipped item has +6 block rating, equivalent to +1.2 percentage points under the Forever block conversion.",
+        "225 raw damage is the contribution from ten blocked attacks before the resulting strike's mitigation and outcome. This contribution is separate from the prevented attack damage."
+      ],
+      "rate_evidence": {
+        "kind": "client_declaration",
+        "product": "wowf",
+        "source": "client"
+      },
+      "rule": {
+        "amount": 22.5,
+        "chance": 1,
+        "child_spell_id": 17496,
+        "kind": "damage",
+        "label": "Equip: Deals 6 to 39 Physical damage every time you block.",
+        "rate_model": "actual_blocks",
+        "school": "physical",
+        "spell_id": 17495,
+        "spell_name": "Crest of Retribution",
+        "trigger": "block"
+      },
+      "status": "verified",
+      "trigger_type": 1,
+      "verified_effect_rows": [
+        694851,
+        694852
+      ]
+    },
+    "13968": {
+      "client_digest": "13b841b88345a1c15eb7fa754be14565508d637ce4ae1ca310e8480e63fe31a9",
+      "evidence": [
+        "client"
+      ],
+      "item_effect_id": 231536,
+      "notes": [
+        "The independent equipped effect 1318956 grants 1% spell critical strike. The on-use spell has a five-minute recharge and 20-second trinket category cooldown."
+      ],
+      "rate_evidence": {
+        "kind": "client_declaration",
+        "product": "wowf",
+        "source": "client"
+      },
+      "rule": {
+        "cooldown": 300,
+        "duration": 20,
+        "kind": "timed_stats",
+        "label": "Use: Increases your Spell Hit chance by 7% for 20 sec. (5 Min Cooldown)",
+        "shared_cooldown": 20,
+        "spell_id": 1287840,
+        "spell_name": "Eye of the Beast",
+        "stats": {
+          "spell_hit_percent": 7
+        },
+        "trigger": "use",
+        "use_category": 1141
+      },
+      "status": "verified",
+      "trigger_type": 0,
+      "verified_effect_rows": [
+        1305615
+      ]
+    },
+    "1713": {
+      "client_digest": "1eff16a3e6cfe8fa55a2104af1bcedccfb6598724b80ac22eabfc76fb6fdcd60",
+      "evidence": [
+        "client",
+        "ankh-item"
+      ],
+      "item_effect_id": 97284,
+      "notes": [
+        "Direct healing averages 720 before overhealing. The item binding independently declares a 300-second personal cooldown and a 120-second category cooldown."
+      ],
+      "rate_evidence": {
+        "kind": "client_declaration",
+        "product": "wowf",
+        "source": "client"
+      },
+      "rule": {
+        "amounts": {
+          "proc_hps": 720
+        },
+        "cooldown": 300,
+        "kind": "instant",
+        "label": "Use: Heal your target for 648 to 792. (5 Min Cooldown)",
+        "shared_cooldown": 120,
+        "spell_id": 1317424,
+        "spell_name": "Heal",
+        "trigger": "use",
+        "use_category": 1153
+      },
+      "status": "verified",
+      "trigger_type": 0,
+      "verified_effect_rows": [
+        1350488
+      ]
+    },
+    "19289": {
+      "client_digest": "6ac42983eadf17a7db0eee005628767404e54579a141ab9cd2b6ed1772daf9da",
+      "evidence": [
+        "client",
+        "maelstrom-item"
+      ],
+      "item_effect_id": 101796,
+      "notes": [
+        "The trigger has an undisclosed rate. The Forever simulator database explicitly sources its 1 PPM override from TBC.",
+        "The comparison measures effective melee-triggered lightning procs per minute of combat. It applies no assumed hit chance, normalization, or internal cooldown."
+      ],
+      "rule": {
+        "amount": 250,
+        "bonus_multiplier": 2,
+        "bonus_targets": "Aquatic enemies",
+        "child_spell_id": 23687,
+        "kind": "damage",
+        "label": "Equip: Chance to strike your melee target with lightning for 200 to 300 Nature damage. Deals double damage against Aquatic enemies.",
+        "rate_model": "unknown_per_minute",
+        "school": "nature",
+        "spell_id": 23686,
+        "spell_name": "Lightning Strike",
+        "target_family": "aquatic",
+        "trigger": "weapon_hit"
+      },
+      "status": "unmeasured",
+      "trigger_type": 1,
+      "verified_effect_rows": [
+        699545,
+        699862,
+        1372164
+      ]
+    },
+    "22268": {
+      "client_digest": "b3874e2eb028d79d5e0b42017d25eb701d9605b16d1267251d4ecd76c304c45a",
+      "evidence": [
+        "client",
+        "emblem-log",
+        "trinkets-test"
+      ],
+      "item_effect_id": 237973,
+      "notes": [
+        "58,762 procs in 735,654 qualifying lone landings. The pooled estimate is 7.99% with a 7.93–8.05% interval. Rates vary by class and spell.",
+        "A repeating area spell such as Consecration rolls once per enemy present at the cast. Its subsequent ticks do not roll. Each Arcane Missiles missile is a separately eligible hit. Healing-only casts do not trigger.",
+        "The Dragonkin clause doubles the damage bonus only. The buff still increases healing.",
+        "Consecration uses a separate effective per-target rate of 7.2%. It is fitted to the observed 1-, 2-, and 3-target casts. A 6.5–8.0% sensitivity interval covers the observed 4- and 5-target groups held out from the fit.",
+        "Direct-hit estimates use class means when observed. The 6.57–9.56% sensitivity interval spans the observed direct-hit class averages. The sources show further variation by attack spell."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "emblem-log"
+      },
+      "rule": {
+        "area_chance": {
+          "20116": [
+            0.072,
+            0.065,
+            0.08
+          ],
+          "20922": [
+            0.072,
+            0.065,
+            0.08
+          ],
+          "20923": [
+            0.072,
+            0.065,
+            0.08
+          ],
+          "20924": [
+            0.072,
+            0.065,
+            0.08
+          ],
+          "26573": [
+            0.072,
+            0.065,
+            0.08
+          ]
+        },
+        "chance": 0.07987722489104933,
+        "chance_range": [
+          0.0657,
+          0.0956
+        ],
+        "child_spell_id": 1318930,
+        "damage_target_family": "dragonkin",
+        "damage_target_multiplier": 2,
+        "direct_chance": {
+          "Druid": 0.0876,
+          "Mage": 0.082,
+          "Paladin": 0.078,
+          "Priest": 0.0657,
+          "Shaman": 0.0813,
+          "Warlock": 0.0956
+        },
+        "duration": 10,
+        "kind": "timed_stats",
+        "label": "Equip: Chance on harmful spellcast to increase your spell damage and healing by up to 35 for 10 sec. This spell damage increase is doubled against Dragonkin.",
+        "rate_model": "harmful_spell_hits",
+        "spell_id": 1318931,
+        "spell_name": "Draconic Infused Emblem",
+        "stats": {
+          "healing_power": 35,
+          "spell_damage": 35
+        },
+        "trigger": "spell_hit"
+      },
+      "status": "bounded",
+      "trigger_type": 1,
+      "verified_effect_rows": [
+        1352624,
+        1352625,
+        1352626,
+        1352627
+      ]
+    },
+    "272437": {
+      "client_digest": "93530fa9c94f3171cb3f4e5d342deb2d219c9e44a620729afa965b28b2735cd5",
+      "evidence": [
+        "client",
+        "assistant-item"
+      ],
+      "item_effect_id": 232251,
+      "notes": [
+        "The declaration supplies the cap, duration, and damage payload after the absorb is exhausted early. The number of uses exhausted early and targets in range depend on the encounter.",
+        "The refreshed tooltip declares 1.1 percentage points of expertise. The November snapshot printed two."
+      ],
+      "rate_evidence": {
+        "kind": "client_declaration",
+        "product": "wowf",
+        "source": "client"
+      },
+      "rule": {
+        "amount": 450,
+        "burst_amount": 100,
+        "child_spell_id": 1291099,
+        "cooldown": 300,
+        "duration": 15,
+        "kind": "absorb",
+        "label": "Use: Absorbs 450 damage for 15 sec. If this shield expires before 15 sec, 90 to 110 Nature damage will be dealt to all enemies in melee range. (5 Min Cooldown)",
+        "school": "nature",
+        "shared_cooldown": 15,
+        "spell_id": 1291097,
+        "spell_name": "Damage Sigmoid",
+        "trigger": "use",
+        "use_category": 1141
+      },
+      "status": "verified",
+      "trigger_type": 0,
+      "verified_effect_rows": [
+        1310285,
+        1310289
+      ]
+    },
+    "272439": {
+      "client_digest": "4b0032a042d7382c47cfc9915bdf1e48021f18aceb346e5fac5620aa4524ee44",
+      "evidence": [
+        "client",
+        "serenity-item"
+      ],
+      "item_effect_id": 232253,
+      "notes": [
+        "The item binding declares 360,000 ms personal cooldown and 15,000 ms category cooldown (1141). The archived item tooltip printed a 90-second personal cooldown.",
+        "The current Forever tooltip and export agree on +21 Healing and +7 Spell Damage. The November tooltip snapshot printed +42 and +14."
+      ],
+      "rate_evidence": {
+        "kind": "client_declaration",
+        "product": "wowf",
+        "source": "client"
+      },
+      "rule": {
+        "cooldown": 360,
+        "duration": 15,
+        "kind": "timed_stats",
+        "label": "Use: Increases Spirit by 72 for 15 sec. (6 Min Cooldown)",
+        "shared_cooldown": 15,
+        "spell_id": 1291103,
+        "spell_name": "Serenity",
+        "stats": {
+          "spirit": 72
+        },
+        "trigger": "use",
+        "use_category": 1141
+      },
+      "status": "verified",
+      "trigger_type": 0,
+      "verified_effect_rows": [
+        1310294
+      ]
+    }
+  },
+  "product": "wowf",
+  "simulator_revisions": [
+    "2c0626a7e0855cb4cbc60abd13b3bad722959586",
+    "c8d9a05d12182fd242e508ae3cf77c05e05cfb4b",
+    "d7a4d6760dc44264abc7cc1b43b9f0466c25f14d"
+  ],
+  "set_timed_rules": {
+    "450625": {
+      "spell_id": 450625,
+      "name": "Crusader's Wrath",
+      "class": "Paladin",
+      "child_spell_id": 27499,
+      "spell_power": 65,
+      "duration": 10,
+      "ppm": 1,
+      "ppm_range": [
+        0.86,
+        1.29
+      ],
+      "min_cast_seconds": 1.5,
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "dungeon-set-rate-log"
+      }
+    },
+    "450626": {
+      "spell_id": 450626,
+      "name": "The Furious Storm",
+      "class": "Shaman",
+      "child_spell_id": 27775,
+      "spell_power": 65,
+      "duration": 10,
+      "ppm": 1,
+      "ppm_range": [
+        0.81,
+        1.17
+      ],
+      "min_cast_seconds": 1.5,
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "dungeon-set-rate-log"
+      }
+    }
+  },
+  "set_resource_rules": {
+    "450577": {
+      "spell_id": 450577,
+      "child_spells": [
+        450554
+      ],
+      "class": "Hunter",
+      "event": "white_attack",
+      "mana_chance": 0.05,
+      "mana": 200
+    },
+    "450527": {
+      "spell_id": 450527,
+      "child_spells": [
+        450554
+      ],
+      "class": "Mage",
+      "event": "paid_cast",
+      "mana_chance": 0.05,
+      "mana": 200
+    },
+    "450576": {
+      "spell_id": 450576,
+      "child_spells": [
+        450554
+      ],
+      "class": "Priest",
+      "event": "paid_cast",
+      "mana_chance": 0.05,
+      "mana": 200
+    },
+    "natures_bounty": {
+      "spell_id": 450608,
+      "child_spells": [27782, 27783, 27784],
+      "mana": 200,
+      "mana_ppm": 1,
+      "min_cast_seconds": 1.5,
+      "energy_each_tick": 4,
+      "energy_tick_count": 5,
+      "energy_ppm": 1,
+      "rage": 10,
+      "rage_chance": 0.03333333333333333,
+      "excluded_casts": [768, 783, 1066, 5487, 9634, 24858, 775, 22842, 22895, 22896, 1322605]
+    }
+  },
+  "sets": {
+    "1669": {
+      "client_digest": "058f2a767138c00baf7b49f5fed6009654c349c677312e3568c78ed98510fb8e",
+      "evidence": [
+        "client",
+        "dungeon-set-rate-log",
+        "dungeon-set-simulator"
+      ],
+      "notes": [
+        "EV-0144 combines Beaststalker's and the reissued Beastmaster's wearers with this exact spell. Auto Shot fires gave 610 procs among 12,208 and landed white swings gave 245 among 5,163. Neither result supplies a rate for special attacks.",
+        "The early report-date scope is 70938, with applied hotfixes unrecorded. The exact 71139 spell binding, chance and Mana child supply the current declaration."
+      ],
+      "bonuses": {
+        "6310": {
+          "spell_id": 18679,
+          "text": "+8 to all magical resistances.",
+          "stats": {
+            "fire_resistance": 8,
+            "nature_resistance": 8,
+            "frost_resistance": 8,
+            "shadow_resistance": 8,
+            "arcane_resistance": 8
+          }
+        },
+        "6312": {
+          "spell_id": 450577,
+          "text": "Sudden Insight restores 200 Mana on eligible actions.",
+          "resource": "450577"
+        },
+        "7942": {
+          "spell_id": 1302712,
+          "text": "Beast Unleashed can remove a root.",
+          "unpriced": "Value depends on eligible roots in the encounter."
+        },
+        "7944": {
+          "spell_id": 18378,
+          "text": "Restores 8 Mana per 5 sec.",
+          "stats": {
+            "mp5": 8
+          }
+        },
+        "7950": {
+          "spell_id": 14049,
+          "text": "+40 attack power.",
+          "stats": {
+            "attack_power": 40
+          }
+        }
+      }
+    },
+    "1671": {
+      "client_digest": "9a6ed251374324609629f7090eeef4bf0950fce5bd24e0905a732337b04dc5ee",
+      "evidence": [
+        "client",
+        "dungeon-set-rate-log",
+        "dungeon-set-simulator"
+      ],
+      "notes": [
+        "EV-0144 identifies 39 child 450554 events on one Sorcerer's wearer. The pinned reissued parent and simulator use the declared 5%. The Magister's Counterspell subset does not supply a reissue-wide 7% rate.",
+        "The early report-date scope is 70938, with applied hotfixes unrecorded. The exact 71139 spell binding, chance and Mana child supply the current declaration."
+      ],
+      "bonuses": {
+        "6318": {
+          "spell_id": 18679,
+          "text": "+8 to all magical resistances.",
+          "stats": {
+            "fire_resistance": 8,
+            "nature_resistance": 8,
+            "frost_resistance": 8,
+            "shadow_resistance": 8,
+            "arcane_resistance": 8
+          }
+        },
+        "6320": {
+          "spell_id": 450527,
+          "text": "Sudden Insight restores 200 Mana on eligible actions.",
+          "resource": "450527"
+        },
+        "7945": {
+          "spell_id": 18378,
+          "text": "Restores 8 Mana per 5 sec.",
+          "stats": {
+            "mp5": 8
+          }
+        },
+        "7946": {
+          "spell_id": 27867,
+          "text": "Freeze can root an attacker.",
+          "unpriced": "Value depends on eligible attackers and useful root duration."
+        },
+        "7947": {
+          "spell_id": 14047,
+          "text": "+23 spell damage and healing.",
+          "stats": {
+            "spell_power": 23
+          }
+        }
+      }
+    },
+    "1675": {
+      "client_digest": "313c873ac1b59577d449822b0751757a41c25e979fdf5493663c47438e46bb6a",
+      "evidence": [
+        "client",
+        "dungeon-set-rate-log",
+        "dungeon-set-simulator"
+      ],
+      "notes": [
+        "EV-0144 ties 34 child energizes to the reissued wearer, and its matching Devout/Virtuous parent gives 188 procs in 3,832 Renew casts and 47 in 994 Flash Heals. Renew ticks are not new casts.",
+        "The early report-date scope is 70938, with applied hotfixes unrecorded. The exact 71139 spell binding, chance and Mana child supply the current declaration."
+      ],
+      "bonuses": {
+        "6333": {
+          "spell_id": 14047,
+          "text": "+23 spell damage and healing.",
+          "stats": {
+            "spell_power": 23
+          }
+        },
+        "6334": {
+          "spell_id": 18679,
+          "text": "+8 to all magical resistances.",
+          "stats": {
+            "fire_resistance": 8,
+            "nature_resistance": 8,
+            "frost_resistance": 8,
+            "shadow_resistance": 8,
+            "arcane_resistance": 8
+          }
+        },
+        "6336": {
+          "spell_id": 450576,
+          "text": "Sudden Insight restores 200 Mana on eligible actions.",
+          "resource": "450576"
+        },
+        "7962": {
+          "spell_id": 27778,
+          "text": "Divine Protection can absorb damage.",
+          "unpriced": "Usable absorption depends on striking events and incoming damage before it expires."
+        },
+        "7963": {
+          "spell_id": 18378,
+          "text": "Restores 8 Mana per 5 sec.",
+          "stats": {
+            "mp5": 8
+          }
+        }
+      }
+    },
+    "1673": {
+      "client_digest": "ef0f7a93c95782447dd444d3d5646338afca5756d007860921443b0c6d5aa30c",
+      "evidence": [
+        "client",
+        "dungeon-set-rate-log",
+        "dungeon-set-simulator"
+      ],
+      "notes": [
+        "The exact live set membership supplies the threshold. The same buff spell can be granted by a different number of pieces on the legacy set. The separately bound control effect has its own trigger and remains situational.",
+        "EV-0144's November 13–30 count observes 27499 at 1.00 [0.96, 1.03] PPM on landed white swings and 1.00 [0.98, 1.02] on paid spell casts. Seal strikes, Windfury follow-ups, melee and ranged abilities, Templar's Bulwark and free casts do not roll it. The wider rate envelope includes variation by swing speed and report window.",
+        "The report-date build range is 70938–71139. Applied hotfixes per wearer are unknown. Default score uses the caster and melee reference rates and tests the observed range. Explicit timelines use successful white swings and separately eligible Mana-paid spell casts."
+      ],
+      "bonuses": {
+        "6326": {
+          "spell_id": 18679,
+          "text": "+8 to all magical resistances.",
+          "stats": {
+            "fire_resistance": 8,
+            "nature_resistance": 8,
+            "frost_resistance": 8,
+            "shadow_resistance": 8,
+            "arcane_resistance": 8
+          }
+        },
+        "6328": {
+          "spell_id": 450625,
+          "text": "Crusader's Wrath grants +65 spell damage and healing for 10 sec.",
+          "timed": "450625"
+        },
+        "7951": {
+          "spell_id": 1302716,
+          "text": "Rebuke can silence a susceptible target.",
+          "unpriced": "The number and timing of useful silences depends on the target."
+        },
+        "7952": {
+          "spell_id": 18378,
+          "text": "Restores 8 Mana per 5 sec.",
+          "stats": {
+            "mp5": 8
+          }
+        },
+        "7953": {
+          "spell_id": 14047,
+          "text": "+23 spell damage and healing.",
+          "stats": {
+            "spell_power": 23
+          }
+        }
+      }
+    },
+    "1679": {
+      "client_digest": "1106e51dbd80ae8bfef69d8f0139f455d23967eddf31ced708efea2398253396",
+      "evidence": [
+        "client",
+        "dungeon-set-rate-log",
+        "dungeon-set-simulator"
+      ],
+      "notes": [
+        "The exact live set membership supplies the threshold. The same buff spell can be granted by a different number of pieces on the legacy set. The separately bound control effect has its own trigger and remains situational.",
+        "EV-0144's November 15–30 count observes 27775 at 0.99 [0.96, 1.02] PPM on reissued landed white swings and 0.99 [0.96, 1.01] on paid casts. The Elements read 1.07 [0.98, 1.17] and 0.99 [0.92, 1.06]. No sampled shaman dual-wields. Windfury follow-ups, Stormstrike and free casts do not roll it.",
+        "The report-date build range is 70938–71139. Applied hotfixes per wearer are unknown. Default score uses the caster and melee reference rates and tests the observed range. Explicit timelines use successful white swings and separately eligible Mana-paid spell casts."
+      ],
+      "bonuses": {
+        "6351": {
+          "spell_id": 18679,
+          "text": "+8 to all magical resistances.",
+          "stats": {
+            "fire_resistance": 8,
+            "nature_resistance": 8,
+            "frost_resistance": 8,
+            "shadow_resistance": 8,
+            "arcane_resistance": 8
+          }
+        },
+        "6353": {
+          "spell_id": 450626,
+          "text": "The Furious Storm grants +65 spell damage and healing for 10 sec.",
+          "timed": "450626"
+        },
+        "7959": {
+          "spell_id": 1302718,
+          "text": "Electrocute can interrupt an eligible caster.",
+          "unpriced": "The number and timing of useful interrupts depends on the target."
+        },
+        "7960": {
+          "spell_id": 18378,
+          "text": "Restores 8 Mana per 5 sec.",
+          "stats": {
+            "mp5": 8
+          }
+        },
+        "7961": {
+          "spell_id": 14047,
+          "text": "+23 spell damage and healing.",
+          "stats": {
+            "spell_power": 23
+          }
+        }
+      }
+    },
+    "187": {
+      "client_digest": "d93172bec5b1150707f327628e6b8e0681729f20dde0909060d2f825833c665d",
+      "evidence": [
+        "client",
+        "dungeon-set-rate-log",
+        "dungeon-set-simulator"
+      ],
+      "notes": [
+        "The exact live set membership supplies the threshold. The same buff spell can be granted by a different number of pieces on the legacy set. The separately bound control effect has its own trigger and remains situational.",
+        "EV-0144's November 15–30 count observes 27775 at 0.99 [0.96, 1.02] PPM on reissued landed white swings and 0.99 [0.96, 1.01] on paid casts. The Elements read 1.07 [0.98, 1.17] and 0.99 [0.92, 1.06]. No sampled shaman dual-wields. Windfury follow-ups, Stormstrike and free casts do not roll it.",
+        "The report-date build range is 70938–71139. Applied hotfixes per wearer are unknown. Default score uses the caster and melee reference rates and tests the observed range. Explicit timelines use successful white swings and separately eligible Mana-paid spell casts."
+      ],
+      "bonuses": {
+        "2464": {
+          "spell_id": 18679,
+          "text": "+8 to all magical resistances.",
+          "stats": {
+            "fire_resistance": 8,
+            "nature_resistance": 8,
+            "frost_resistance": 8,
+            "shadow_resistance": 8,
+            "arcane_resistance": 8
+          }
+        },
+        "7929": {
+          "spell_id": 9346,
+          "text": "+18 spell damage and healing.",
+          "stats": {
+            "spell_power": 18
+          }
+        },
+        "7930": {
+          "spell_id": 18378,
+          "text": "Restores 8 Mana per 5 sec.",
+          "stats": {
+            "mp5": 8
+          }
+        },
+        "7931": {
+          "spell_id": 450626,
+          "text": "The Furious Storm grants +65 spell damage and healing for 10 sec.",
+          "timed": "450626"
+        },
+        "7933": {
+          "spell_id": 1302718,
+          "text": "Electrocute can interrupt an eligible caster.",
+          "unpriced": "The number and timing of useful interrupts depends on the target."
+        }
+      }
+    },
+    "188": {
+      "client_digest": "2739df7ae504544d40384e398800a7a4465d5108867252bd493e1a713b4d4e0e",
+      "evidence": [
+        "client",
+        "dungeon-set-rate-log",
+        "dungeon-set-simulator"
+      ],
+      "notes": [
+        "The exact live set membership supplies the threshold. The same buff spell can be granted by a different number of pieces on the legacy set. The separately bound control effect has its own trigger and remains situational.",
+        "EV-0144's November 13–30 count observes 27499 at 1.00 [0.96, 1.03] PPM on landed white swings and 1.00 [0.98, 1.02] on paid spell casts. Seal strikes, Windfury follow-ups, melee and ranged abilities, Templar's Bulwark and free casts do not roll it. The wider rate envelope includes variation by swing speed and report window.",
+        "The report-date build range is 70938–71139. Applied hotfixes per wearer are unknown. Default score uses the caster and melee reference rates and tests the observed range. Explicit timelines use successful white swings and separately eligible Mana-paid spell casts."
+      ],
+      "bonuses": {
+        "2468": {
+          "spell_id": 18679,
+          "text": "+8 to all magical resistances.",
+          "stats": {
+            "fire_resistance": 8,
+            "nature_resistance": 8,
+            "frost_resistance": 8,
+            "shadow_resistance": 8,
+            "arcane_resistance": 8
+          }
+        },
+        "7923": {
+          "spell_id": 18378,
+          "text": "Restores 8 Mana per 5 sec.",
+          "stats": {
+            "mp5": 8
+          }
+        },
+        "7925": {
+          "spell_id": 1302716,
+          "text": "Rebuke can silence a susceptible target.",
+          "unpriced": "The number and timing of useful silences depends on the target."
+        },
+        "7926": {
+          "spell_id": 450625,
+          "text": "Crusader's Wrath grants +65 spell damage and healing for 10 sec.",
+          "timed": "450625"
+        },
+        "7928": {
+          "spell_id": 9346,
+          "text": "+18 spell damage and healing.",
+          "stats": {
+            "spell_power": 18
+          }
+        }
+      }
+    },
+    "185": {
+      "client_digest": "b68c8dab22181a07a415beac4af470c40d1b32896f3e4d7eb890172d97b61574",
+      "evidence": ["client", "druid-set-log", "druid-set-simulator"],
+      "bonuses": {
+        "2422": {"spell_id": 18679, "text": "+8 All Resistances.", "stats": {"arcane_resistance": 8, "fire_resistance": 8, "frost_resistance": 8, "nature_resistance": 8, "shadow_resistance": 8}},
+        "7913": {"spell_id": 9346, "text": "+18 Spell Damage and Healing.", "stats": {"spell_power": 18}},
+        "7914": {"spell_id": 9336, "text": "+30 Attack Power.", "stats": {"attack_power": 30}},
+        "7916": {"spell_id": 18378, "text": "Restores 8 mana per 5 sec.", "stats": {"mp5": 8}},
+        "7917": {"spell_id": 1302708, "text": "Landed incoming hits have a 5% chance to grant 10% movement speed for 8 sec. (1 min cooldown)", "situational": true},
+        "7918": {"spell_id": 450608, "text": "Nature's Bounty · 200 Mana per eligible cast proc, 4 Energy per second for 5 sec from white swings, or 10 Rage from incoming white swings.", "resource": "natures_bounty"}
+      }
+    },
+    "1667": {
+      "client_digest": "34b9a1997cbd2dea32efea4b65d91a98ec078dccc05b6a62cbf35d3ab9a073b5",
+      "evidence": ["client", "druid-set-log", "druid-set-simulator"],
+      "bonuses": {
+        "6301": {"spell_id": 18679, "text": "+8 All Resistances.", "stats": {"arcane_resistance": 8, "fire_resistance": 8, "frost_resistance": 8, "nature_resistance": 8, "shadow_resistance": 8}},
+        "6304": {"spell_id": 450608, "text": "Nature's Bounty · 200 Mana per eligible cast proc, 4 Energy per second for 5 sec from white swings, or 10 Rage from incoming white swings.", "resource": "natures_bounty"},
+        "7938": {"spell_id": 1302708, "text": "Landed incoming hits have a 5% chance to grant 10% movement speed for 8 sec. (1 min cooldown)", "situational": true},
+        "7941": {"spell_id": 18378, "text": "Restores 8 mana per 5 sec.", "stats": {"mp5": 8}},
+        "7948": {"spell_id": 14049, "text": "+40 Attack Power.", "stats": {"attack_power": 40}},
+        "7949": {"spell_id": 14047, "text": "+23 Spell Damage and Healing.", "stats": {"spell_power": 23}}
+      }
+    }
+  },
+  "sources": {
+    "oil-capped-damage": "https://github.com/wowsims/forever/blob/2c0626a7e0855cb4cbc60abd13b3bad722959586/docs/evidence/EV-0257-frost-oil-and-shadow-oil-hits-gain-their-per-level-points-from-base-level.md",
+    "shadow-oil-old-cooldown": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0016-shadow-oil-internal-cooldown.md",
+    "temporary-enchant-stats-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/assets/database/db.json",
+    "temporary-enchant-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/shared/consumable_imbues.go#L51-L89",
+    "quiver-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/hunter/hunter.go",
+    "dungeon-set-rate-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0144-reissued-dungeon-set-rows-and-dungeon-set-proc-rates.md",
+    "dungeon-set-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_sets.go",
+    "flurry-axe-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0120-flurry-axe-rate-from-log-order.md",
+    "flurry-axe-swing": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/shared/spell_data_extra_attack.go",
+    "dawn-tooltip": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0111-seal-of-the-dawn-tooltip-creature-type-stats.md",
+    "dawn-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_trinkets_test.go#L61-L84",
+    "rod-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0239-energetic-rod-proc-rate-on-cast-time.md",
+    "rod-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_weapons.go#L448-L474",
+    "weapon-136-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0136-proc-rates-from-the-warcraft-logs-sweep.md",
+    "weapon-183-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0183-proc-rates-of-fifteen-weapons-from-the-second-11-22-sweep.md",
+    "weapon-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/stat_bonus_procs_auto_gen.go",
+    "darkness-cast-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0025-blade-of-eternal-darkness-cast-time-rate.md",
+    "darkness-mana-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0108-blade-of-eternal-darkness-mana-on-every-proc.md",
+    "ironfoe-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0119-weapon-proc-rates-isolated-hits.md#ironfoe",
+    "ironfoe-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_weapons.go#L928-L950",
+    "weakness-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0162-weakness-analyzer-charge-and-channels.md",
+    "dragons-call-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0021-dragons-call-tablet-and-shield-hits-level-57.md",
+    "shahram-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0125-blackblade-of-shahram-rate-and-spells.md",
+    "shahram-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_blackblade_of_shahram.go",
+    "log-0164": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0164-on-hit-frost-damage-of-iceblade-hacker-and-warblade-always-lands.md",
+    "drains-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_weapons.go#L251-L290",
+    "log-0146": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0146-proc-rates-of-six-weapons-from-the-11-17-reports.md",
+    "log-0132": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0132-destiny-and-brain-hacker-rates.md",
+    "log-0136": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0136-proc-rates-from-the-warcraft-logs-sweep.md",
+    "log-0175": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0175-proc-rate-of-the-sword-of-zeal.md",
+    "log-0003": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0003-weapon-rates-end-game-dungeons.md",
+    "log-0228": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0228-shieldsworn-spell-blocks-demonfork-and-lifestealing.md",
+    "log-0121": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0121-skullforge-reaver-rate-from-log-order.md",
+    "log-0150": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0150-malowns-slam-surge-of-strength-rate.md",
+    "log-0221": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0221-proc-rates-of-two-weapons-from-the-11-26-sweep.md",
+    "log-0022": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0022-levelling-log-corpus-weapon-rates-and-paladin-procs.md",
+    "log-0183": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0183-proc-rates-of-fifteen-weapons-from-the-second-11-22-sweep.md",
+    "log-0177": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0177-proc-rates-of-five-weapons-and-red-whelp-gloves-from-the-11-22-sweep.md",
+    "ankh-item": "https://www.wowhead.com/forever/item=1713/ankh-of-life",
+    "assistant-item": "https://www.wowhead.com/forever/item=272437/adaptive-combat-assistant",
+    "client": "https://github.com/wowsims/gamedata/tree/b843e38cf07b9b669c9e11362855cbaab39a65f4",
+    "crest-item": "https://www.wowhead.com/forever/item=13375/crest-of-retribution",
+    "crest-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0149-revelation-which-hits-roll-the-chance-and-the-charge.md",
+    "crusader-rate": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0135-crusader-procs-per-minute.md",
+    "crusader-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/classic/enchants.go",
+    "doomsaw-log": "https://github.com/wowsims/forever/blob/d7a4d6760dc44264abc7cc1b43b9f0466c25f14d/docs/evidence/EV-0178-proc-rate-of-blackhand-doomsaw.md",
+    "druid-set-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0144-reissued-dungeon-set-rows-and-dungeon-set-proc-rates.md#natures-bounty-sets-185-and-1667",
+    "druid-set-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_sets.go#L285-L399",
+    "emblem-log": "https://github.com/wowsims/forever/blob/d7a4d6760dc44264abc7cc1b43b9f0466c25f14d/docs/evidence/EV-0115-chance-procs-whose-column-reads-100.md",
+    "felstriker-hit-order": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0225-felstriker-covers-the-extra-hits-of-the-swing-that-procs-it.md",
+    "felstriker-rate": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0136-proc-rates-from-the-warcraft-logs-sweep.md#felstriker-12590",
+    "felstriker-simulator": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_weapons_test.go#L530-L603",
+    "fiery-chain": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0145-weapon-proc-strike-chain-and-mutilator-lacerations-rate.md",
+    "fiery-rate": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0130-fiery-weapon-proc-rate.md",
+    "justice-log": "https://github.com/wowsims/forever/blob/d7a4d6760dc44264abc7cc1b43b9f0466c25f14d/docs/evidence/EV-0007-hand-of-justice-and-sweeping-strikes-copies.md",
+    "maelstrom-item": "https://www.wowhead.com/forever/item=19289/darkmoon-card-maelstrom",
+    "serenity-item": "https://www.wowhead.com/forever/item=272439/serenity-field",
+    "shield-spike-test": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_armor_test.go",
+    "girdle-block-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0148-unbridled-wrath-rolls-on-swings-alone.md#L93-L103",
+    "girdle-item": "https://www.wowhead.com/forever/item=276742/girdle-of-extracted-answers",
+    "fist-item": "https://www.wowhead.com/forever/item=10804/fist-of-the-damned",
+    "fist-leech-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0251-leech-heals-are-heals.md",
+    "teebu-item": "https://www.wowhead.com/forever/item=1728/teebus-blazing-longsword",
+    "trinkets-test": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_trinkets_test.go",
+    "weapon-enchant-test": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/enchants_test.go",
+    "weapons-test": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/sim/common/forever/items_weapons_test.go"
+  },
+  "version": 1
+}

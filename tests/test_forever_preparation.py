@@ -1000,6 +1000,23 @@ assert(rating:ReadBadge(scope, "gain") == nil and rating:ReadBadge(scope, "negat
 assert(addon:GetCharacterDB().guideComparisons.generation ~= before)
 ''')
 
+    def test_storage_badge_rechecks_only_legacy_conditional_positive_decisions(self):
+        self.lua_run(r'''
+local scope = "badge/2/storage"
+local function positive(conditional)
+    return {spec={name="Retribution",icon=135873,role="active"}, appearance={r=0,g=.4,b=.8},
+        result={status="best_owned", delta=2, conditional=conditional, placement={}}}
+end
+rating:SaveBadge(scope, "legacy-conditional", positive(true))
+rating:SaveBadge(scope, "legacy-definite", positive(false))
+rating:SaveBadge(scope, "legacy-negative", false)
+rating:SaveBadge(scope, "checked-situational", positive(true), true)
+assert(rating:ReadBadge(scope, "legacy-conditional") and not rating:ReadBadge(scope, "legacy-conditional", nil, nil, true))
+assert(rating:ReadBadge(scope, "legacy-definite", nil, nil, true))
+assert(rating:ReadBadge(scope, "legacy-negative", nil, nil, true) == false)
+assert(rating:ReadBadge(scope, "checked-situational", nil, nil, true))
+''')
+
     def test_unrelated_item_observation_keeps_completed_storage_tooltip_on_rehover(self):
         self.lua_run(r'''
 level, worn = 59, 12640

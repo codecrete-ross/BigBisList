@@ -911,8 +911,12 @@ end
 
 function BigBiSList:GetEncounterSignature()
     local assumptions = self:GetEncounterAssumptions()
-    return table.concat({assumptions.targets or "", assumptions.creature or "",
+    local signature = table.concat({assumptions.targets or "", assumptions.creature or "",
         assumptions.duration or "", assumptions.mana or ""}, "/")
+    if assumptions.areaCasts or assumptions.areaTargets then
+        signature = signature .. "/" .. (assumptions.areaCasts or "") .. "/" .. (assumptions.areaTargets or "")
+    end
+    return signature
 end
 
 function BigBiSList:SetEncounterAssumption(key, value)
@@ -921,6 +925,10 @@ function BigBiSList:SetEncounterAssumption(key, value)
     if assumptions[key] == value then return end
     assumptions[key] = value
     character.encounterAssumptions = assumptions
+    if self.UI and self.UI.Invalidate then
+        self.UI:Invalidate("query", "encounter")
+        self.UI:ScheduleRefresh(nil, "encounter")
+    end
     if self.AcquisitionHighlights then self.AcquisitionHighlights:InvalidateStorage() end
     if self.ScheduleItemTooltipRefresh then self:ScheduleItemTooltipRefresh() end
     if GameTooltip and GameTooltip.__bigBisGearAdvice then self.Widgets:RefreshTooltipSection(GameTooltip, true) end

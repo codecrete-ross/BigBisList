@@ -22,6 +22,39 @@ class WeeklyReleaseTests(unittest.TestCase):
         self.assertEqual(report["changed_sources"], [lead])
         self.assertTrue(weekly.effect_review_blocked(report))
 
+    def test_weekly_replays_staged_effect_changes_and_keeps_the_review_gate(self):
+        self.write(release.CANONICAL + "spell_effect_review.json", "{}")
+        index = self.root / release.CANONICAL / "gear_effect_index.json"
+        self.write(release.CANONICAL + "gear_effect_index.json", "{}")
+        guides = {"sources": []}
+        self.write("data/raw/forever-guides/recommendations.json", json.dumps(guides))
+        archive = self.root / "archive"
+        capture = archive / ("a" * 40)
+        capture.mkdir(parents=True)
+        database, log = capture / "export.sqlite", capture / "export.log"
+        packages = self.root / "before", self.root / "after"
+        pending = {"requires_export": True, "capture": {"directory": capture.name}}
+        changes = {"affected_items": ["22268"], "affected_rankings": [{"profile": "Mage/Frost"}]}
+        ranking = {"status": "replayed", "changed": 1}
+
+        with (patch("tools.forever_gear_effect_index.read_archived_check", return_value=pending),
+              patch("tools.forever_gear_effect_index.urlopen", side_effect=AssertionError("offline weekly replay requested a URL")),
+              patch("tools.forever_gear_effect_index.replay_capture", return_value=({}, dict(changes))) as export,
+              patch("tools.forever_effect_rankings.replay_rankings", return_value=ranking) as replay):
+            self.assertEqual(weekly.effect_review(self.root, archive=archive), {"gear_effect_index": pending})
+            with self.assertRaisesRegex(ValueError, "archived Forever export and log"):
+                weekly.effect_review(self.root, archive=archive, packages=packages)
+            export.assert_not_called()
+            replay.assert_not_called()
+            database.touch()
+            log.touch()
+            review = weekly.effect_review(self.root, archive=archive, packages=packages)
+
+        export.assert_called_once_with(capture, database, log, index, guides)
+        replay.assert_called_once_with(changes, guides, *packages)
+        self.assertEqual(review["changed_gear_effects"], {**changes, "ranking_replay": ranking})
+        self.assertTrue(weekly.effect_review_blocked(review))
+
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
@@ -131,11 +164,15 @@ class WeeklyReleaseTests(unittest.TestCase):
         state = self.root / ".git" / "winner-run"
         state.mkdir()
         report = state / "item-winners.json"
-        weekly.json_file(report, {"ok": True, "source_commit": source, "exact_commit": True, "mutation": {"caught": True}})
+        verified = state / "cache" / "last-verified-item-winners.json"
+        prior = {"ok": True, "source_commit": self.base, "exact_commit": True, "mutation": {"caught": True}}
+        weekly.json_file(verified, prior)
+        weekly.json_file(report, prior)
         with patch.object(weekly, "command"):
             stale = weekly.winner_gate(self.root, state, state / "prepare.log", exact=True)
         self.assertFalse(stale["ok"])
         self.assertFalse(report.exists())
+        self.assertEqual(json.loads(verified.read_text()), prior)
 
         def write_mismatched_receipt(*_, **__):
             weekly.json_file(report, {"ok": True, "source_commit": "f" * 40, "exact_commit": True, "mutation": {"caught": True}})
@@ -144,6 +181,14 @@ class WeeklyReleaseTests(unittest.TestCase):
             mismatched = weekly.winner_gate(self.root, state, state / "prepare.log", exact=True)
         self.assertFalse(mismatched["ok"])
         self.assertIn("exact candidate commit", mismatched["errors"][0])
+        self.assertEqual(json.loads(verified.read_text()), prior)
+
+        def retry(*_, **__):
+            weekly.json_file(report, {**prior, "source_commit": source})
+
+        with patch.object(weekly, "command", side_effect=retry):
+            self.assertTrue(weekly.winner_gate(self.root, state, state / "prepare.log", exact=True)["ok"])
+        self.assertEqual(json.loads(verified.read_text())["source_commit"], source)
 
     def test_failed_winner_and_source_checks_retain_the_pinned_commit(self):
         self.write("tools/forever_published_bis.py", "# source intake fixture\n")

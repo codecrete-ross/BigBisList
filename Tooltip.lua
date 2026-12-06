@@ -396,7 +396,7 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
     local args = info and readable(info.getterArgs)
     local extraCopy = EXTRA_COPY_GETTERS[getter]
     if offer then extraCopy = not offer.owned end
-    local storageId, storageGUID, equippedKey, linkedPreview
+    local storageId, storageGUID, equippedKey, equippedContainerPosition, linkedPreview
     if offer and offer.equippedKey then
         equippedKey = offer.equippedKey
     elseif offer and offer.owned then
@@ -411,6 +411,7 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
         for _, definition in ipairs(addon:GetEquipmentSlotDefinitions()) do
             if definition.inventorySlotId == slot then equippedKey = definition.key; break end
         end
+        if not equippedKey and candidate.facts.slot == "Quiver" then equippedContainerPosition = slot end
     elseif not extraCopy and addon.AcquisitionHighlights then
         local owner = readable(call(tooltip.GetOwner, tooltip))
         local _, source, guid, cachedLink = addon.AcquisitionHighlights:IsStorageTooltipCurrent(owner, candidate.entry.item_id,
@@ -420,6 +421,11 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
     if linkedPreview then extraCopy = true end
     local quantity = extraCopy and offerQuantity(tooltip, getter, args, offer, candidate)
     local snapshot = ui:GetOwnedSnapshot()
+    if equippedContainerPosition then
+        for key, entry in pairs(snapshot.equippedSlots or {}) do
+            if entry.bagId and entry.slotId == equippedContainerPosition then equippedKey = key; break end
+        end
+    end
     local offerAssessments = offer and offer.assessments or {}
     local checkpoint = rating:GetWorkCheckpoint()
     if checkpoint then checkpoint() end
@@ -637,6 +643,10 @@ local function tooltipStillMatches(tooltip, state)
     if itemId ~= state.itemId or link ~= state.link
         or tooltipSource(info) ~= state.source then return end
     if state.nativeGUID and BigBiSList.UI:GetStorageItemGUID(state.bag, state.bagSlot) ~= state.nativeGUID then return end
+    if state.inventoryBagSlot then
+        local currentLink = call(GetInventoryItemLink, "player", state.inventoryBagSlot)
+        if not BigBiSList.ForeverGearRating:SameExactItemLink(itemId, link, currentLink) then return end
+    end
     local highlights = BigBiSList.AcquisitionHighlights
     if highlights and state.offer and not state.offer.owned then
         local offer = highlights:GetTooltipOffer(state.owner, itemId, state.link)
@@ -1288,10 +1298,15 @@ function BigBiSList:AddTooltipInfo(tooltip, tooltipData)
         refreshForeverTooltip(self, tooltip, cached, info, tooltipData, settings, nil, true)
         return
     end
+    local bagButton = owner and type(owner.GetBagID) == "function"
+    local inventoryArgs = bagButton and info and readable(info.getterName) == "GetInventoryItem" and readable(info.getterArgs)
+    local inventoryBagSlot = type(inventoryArgs) == "table" and readable(inventoryArgs[1]) == "player" and readable(inventoryArgs[2])
+    inventoryBagSlot = type(inventoryBagSlot) == "number" and inventoryBagSlot or nil
     state = {itemId = itemId, link = itemLink, owner = owner, generation = generation, managedBinding = managed,
         stats = itemLink ~= nil,
         source = source, pending = {}, expanded = tooltipExpanded(self, settings), bag = bag, bagSlot = bagSlot,
-        nativeStorageRow = owner and (type(owner.GetBagID) == "function" or type(owner.GetBankTabID) == "function"),
+        nativeStorageRow = not inventoryBagSlot and owner and (bagButton or type(owner.GetBankTabID) == "function"),
+        inventoryBagSlot = inventoryBagSlot,
         nativeGUID = guid, identityPending = identityPending, identityInfo = identityPending and info or nil}
     state.sectionKey = table.concat({tostring(owner), tostring(itemLink), tostring(generation), tostring(source),
         tostring(managed), tostring(guid)}, "/")

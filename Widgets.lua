@@ -91,6 +91,16 @@ local function comparisonBasis(result)
     return trace and trace.reference or "owned"
 end
 
+function Widgets:GearEffectCondition(result)
+    result = result and (result.forecast or result)
+    if not result then return end
+    if result.procReversal then
+        local breakEven = result.procBreakEven
+        local short = breakEven and ("%.3f procs/min to tie"):format(breakEven.rate) or "Proc conditions matter"
+        return short, result.procReversal
+    end
+end
+
 -- Presentation consumes decisions, never their English explanations or scores.
 function Widgets:PurposeRows(result, view, advisory, expanded)
     local firstEquip = result and result.forecast
@@ -108,7 +118,7 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
         local conditional = decision.conditional or evaluation.confidence == "conditional" or decision.defenseWarning
         local weightTradeoff = decision.attackUncertainty == "Leveling stat weights uncertain"
             or decision.attackUncertainty == "Pre-Raid stat weights uncertain"
-        local verdict, tone
+        local verdict, tone, effectDetail
         if pending then verdict, tone = "Loading", "uncertain"
         elseif missing then verdict, tone = "Stats unavailable", "uncertain"
         elseif relation == "incompatible" or relation == "blocked" then
@@ -119,14 +129,16 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
         elseif relation == "upgrade" or (decision.delta or 0) > 0 or decision.alternativeGain then
             verdict, tone = conditional and "Possible upgrade" or "Upgrade", conditional and "uncertain" or "gain"
         elseif relation == "downgrade" or (decision.delta or 0) < 0 then
-            local possible = weightTradeoff or conditional and (evaluation.build or decision.namedBuildsCompared)
+            local possible = weightTradeoff or conditional and (evaluation.build or decision.namedBuildsCompared or decision.procReversal)
             verdict, tone = possible and "Possible downgrade" or "Downgrade", possible and "uncertain" or "loss"
         elseif decision.delta == 0 then verdict, tone = "Similar", "neutral"
         else verdict, tone = "Stats unavailable", "uncertain" end
         if decision.defenseWarning then
             qualify("Defense below " .. (decision.defenseWarning:match("%d+") or "requirement"), 1)
         elseif decision.blockReversal then qualify("Depends on melee attacks", 3)
-        elseif decision.procReversal then qualify("Proc conditions matter", 3)
+        elseif decision.procReversal then
+            local short, detail = self:GearEffectCondition(decision)
+            if expanded then effectDetail = detail else qualify(short, 3) end
         elseif decision.weightReversal then qualify("Short fights may differ", 3)
         elseif decision.purposeUncertainty then qualify("Block threat unmodeled", 3)
         elseif decision.attackUncertainty and not weightTradeoff then qualify(decision.attackUncertainty, 3)
@@ -139,7 +151,7 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
         end
         rows[#rows + 1] = {id = evaluation.id, purpose = labels[evaluation.id] or evaluation.label or "Damage",
             verdict = verdict, tone = tone, uncertain = conditional or pending or missing,
-            result = decision, projection = projection, baseline = evaluation.baseline,
+            result = decision, projection = projection, baseline = evaluation.baseline, effectDetail = effectDetail,
             comparisonBasis = basis or view and not projection and view.comparisonBasis or comparisonBasis(decision)}
         return rows[#rows]
     end
@@ -281,6 +293,7 @@ function Widgets:AddPurposeRows(tooltip, result, view, expanded, advisory, step)
             local lines = self:PurposeExplanationLines(row, true)
             for index, text in ipairs(lines) do detail(text, lines.wrap and lines.wrap[index] == true) end
             if row.qualification then detail(row.qualification, false) end
+            if row.effectDetail then detail(row.effectDetail, true) end
         end
     end
     if qualification then
@@ -325,6 +338,7 @@ function Widgets:GearAdviceSignature(view, expanded)
             for _, row in ipairs(rows) do
                 for _, line in ipairs(self:PurposeExplanationLines(row)) do fields[#fields + 1] = line end
                 fields[#fields + 1] = row.qualification or ""
+                if row.effectDetail then fields[#fields + 1] = row.effectDetail end
             end
         end
         return table.concat(fields, "\031")
