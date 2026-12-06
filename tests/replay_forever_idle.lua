@@ -15,7 +15,8 @@ local native = (hoverHost or os.getenv("BBL_NATIVE_REPLAY") == "1")
 local clock = os.clock
 debugprofilestop = function() return clock() * 1000 end
 GetTimePreciseSec = function() return H.now end
-GetBuildInfo = function() return "1.60.1", "71139", nil, 16001 end
+local clientBuild = os.getenv("BBL_REPLAY_BUILD") or "71139"
+GetBuildInfo = function() return "1.60.1", clientBuild, nil, 16001 end
 UnitClass = function() return "Paladin", "PALADIN" end
 UnitClassBase = function() return "PALADIN" end
 UnitRace = function() return "Human", "Human", 1 end

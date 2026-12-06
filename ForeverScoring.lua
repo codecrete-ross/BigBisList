@@ -440,7 +440,7 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
         for _, operation in ipairs(operations) do
             local rank = byId(scenario.reference_ranks, operation.entry) or 0
             if rank > 0 and level >= (operation.min_level or 1) and level <= (operation.max_level or 60) then
-                local factor = operation.factors[rank] or 0
+                local factor = (operation.reference_factors or operation.factors)[rank] or 0
                 if operation.kind == "convert" then
                     for _, stat in ipairs(operation.stats) do
                         coefficients[operation.from_stat] = (coefficients[operation.from_stat] or 0)
@@ -515,7 +515,7 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
         if active or referenced then
             if step then step(.075) end
             local factor = active and operation.factors[rank] or 0
-            local reference = referenced and operation.factors[referenceRank] or 0
+            local reference = referenced and (operation.reference_factors or operation.factors)[referenceRank] or 0
             local before = value()
             if active and operation.schools then
                 if coefficients == weights then coefficients = copy(weights) end
@@ -767,7 +767,7 @@ local function itemEffect(rule, observation, loadout, position, scenario)
                 stats.spell_damage = stats.spell_damage * rule.damage_target_multiplier
             end
             if observation.benchmark and stats.health then
-                stats.stamina, stats.health = (stats.stamina or 0) + stats.health / 10, nil
+                stats.stamina, stats.health = (stats.stamina or 0) + stats.health / (scenario.health_per_stamina or 10), nil
             end
             return stats, uptime * (observation.target_fraction or 1)
         end
@@ -846,6 +846,10 @@ local function procRateBound(rule, scenario)
     return byId(scenario.proc_rate_bounds, rule.review or rule.key) or scenario.proc_rate_bound
 end
 
+local function effectBuildMatches(model, build)
+    return not GetBuildInfo or readable(build) and contains(model.effect_client_builds, tonumber(build))
+end
+
 function Scoring:TemporaryWeaponEnchantRule(id)
     if not id then return end
     local model = BigBiSListData and BigBiSListData.character_scoring
@@ -853,7 +857,7 @@ function Scoring:TemporaryWeaponEnchantRule(id)
     if not rule or not rule.temporary_weapon then return end
     local _, build
     if GetBuildInfo then _, build = GetBuildInfo() end
-    if not GetBuildInfo or readable(build) and tonumber(build) == model.effect_client_build then return rule end
+    if effectBuildMatches(model, build) then return rule end
 end
 
 function Scoring:TemporaryWeaponDamageRange(rule, level)
@@ -1650,7 +1654,7 @@ function Scoring:GetExactStats(itemId, stats, link)
         local id = tonumber(fields[index]) or 0
         if id ~= 0 then
             local modifier = byId(index == 2 and model.enchants or model.gems, id)
-            local rule = index == 2 and model.effect_client_build and (not GetBuildInfo or tonumber(build) == model.effect_client_build)
+            local rule = index == 2 and effectBuildMatches(model, build)
                 and byId(model.enchant_rules, id)
             if index == 2 and byId(model.temporary_weapon_rules, id) then modifier, rule = nil, nil end
             if modifier then addStats(total, modifier)
@@ -1846,6 +1850,20 @@ function Scoring:PlayerTalentsChanged()
     return changed
 end
 
+local function clientTuning(model, build, key, profile, scenario)
+    local tuning = byId(model.build_tuning, tonumber(build))
+    if not tuning then return profile, scenario end
+    local scope = tuning.profiles[key]
+    if scope and scope.operations then
+        profile = copy(profile)
+        profile.operations = scope.operations
+    end
+    scenario = copy(scenario)
+    scenario.health_per_stamina = tuning.health_per_stamina
+    scenario.patch_uncertain_stats = scope and scope.uncertain_stats
+    return profile, scenario
+end
+
 function Scoring:GetContext(className, specName, mode, level, filters)
     local model = BigBiSListData and BigBiSListData.character_scoring
     if not model or model.version ~= VERSION then return nil, "build" end
@@ -1880,7 +1898,8 @@ function Scoring:GetContext(className, specName, mode, level, filters)
         if self.live[stateKey] then return self.live[stateKey] end
         local personal = self:WithGearEncounter(self:PersonalScenario(className, specName, scenario), encounter, className, level)
         if not encounter then personal = self:WithTargetFamily(personal, target) end
-        local context, missing = acquireContext(model, profile, personal, mode, level, race)
+        local activeProfile, activeScenario = clientTuning(model, build, key, profile, personal)
+        local context, missing = acquireContext(model, activeProfile, activeScenario, mode, level, race)
         if context then
             context.raceName, context.faction, context.mode = actor[1], actor[2], mode
             self.live = self.live or {}

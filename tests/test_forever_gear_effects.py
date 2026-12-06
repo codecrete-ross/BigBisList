@@ -47,15 +47,30 @@ class GearEffectTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_packaged_quiver_swaps(self):
-        self.lua_run('dofile("tests/replay_forever_quivers.lua")')
+        for build in ("71139", "71309"):
+            with self.subTest(build=build):
+                self.lua_run(f'arg = {{"", "{build}"}}; dofile("tests/replay_forever_quivers.lua")')
 
     def test_packaged_temporary_weapon_enchants(self):
-        self.lua_run('dofile("tests/replay_forever_temporary_enchants.lua")')
+        for build in ("71139", "71309"):
+            with self.subTest(build=build):
+                self.lua_run(f'arg = {{"", "{build}"}}; dofile("tests/replay_forever_temporary_enchants.lua")')
 
     def test_packaged_applied_weapon_stats(self):
-        for spec in ("fire", "holy", "combat"):
-            with self.subTest(spec=spec):
-                self.lua_run(f'arg = {{"{spec}"}}; dofile("tests/replay_forever_applied_weapon_stats.lua")')
+        for build in ("71139", "71309"):
+            for spec in ("fire", "holy", "combat"):
+                with self.subTest(build=build, spec=spec):
+                    self.lua_run(f'arg = {{"{spec}", "", "{build}"}}; dofile("tests/replay_forever_applied_weapon_stats.lua")')
+
+    def test_packaged_client_compatibility(self):
+        self.lua_run('dofile("tests/replay_forever_client_compatibility.lua")')
+
+    def test_older_effect_build_requires_the_unchanged_review_scope(self):
+        older = "1.60.1.71139"
+        compatibility = self.ledger["compatible_builds"]
+        bad_proof = {**compatibility[older], "scope_sha256": "0" * 64}
+        with self.assertRaisesRegex(ValueError, "compatibility for Forever"):
+            validate(self.index, {**self.ledger, "compatible_builds": {older: bad_proof}}, self.ledger["build"])
 
     def test_temporary_stat_enchants_reject_other_amounts_masks_and_items(self):
         entries = reviewed_enchants()
@@ -213,12 +228,14 @@ class GearEffectTests(unittest.TestCase):
             enchant_payload(self.index, "2714")
         with self.assertRaisesRegex(ValueError, "exact Forever client build"):
             validate({**self.index, "source": {**self.index["source"], "product": "wow_anniversary"}},
-                     self.ledger, "1.60.1.71139")
+                     self.ledger, self.ledger["build"])
+        with self.assertRaisesRegex(ValueError, "exact Forever client build"):
+            validate(self.index, self.ledger, "1.60.1.79999")
         sources = self.ledger["sources"]
         incorrect = {**sources, "felstriker-rate": sources["felstriker-rate"].replace(
             "c8d9a05d12182fd242e508ae3cf77c05e05cfb4b", "80ce9523e3dc583d0b8c6ce7d1409f23b2ea07e1")}
         with self.assertRaisesRegex(ValueError, "registered Forever revision"):
-            validate(self.index, {**self.ledger, "sources": incorrect}, "1.60.1.71139")
+            validate(self.index, {**self.ledger, "sources": incorrect}, self.ledger["build"])
         # The pinned Forever simulator prices 23686 at 1 PPM using a TBC carryover.
         # Its valid item and child spell declarations do not validate that rate.
         carried = {"item_effect_id": 101796, "trigger_type": 1, "status": "bounded",
@@ -227,18 +244,18 @@ class GearEffectTests(unittest.TestCase):
                    "rate_evidence": {"product": "wow_burning_crusade", "kind": "tbc-carryover", "source": "client"}}
         wrong = {**self.ledger, "items": {**self.ledger["items"], "19289": carried}}
         with self.assertRaisesRegex(ValueError, "activation rule requires Forever"):
-            validate(self.index, wrong, "1.60.1.71139")
+            validate(self.index, wrong, self.ledger["build"])
         carried["rate_evidence"] = {"product": "wowf", "kind": "client_declaration", "source": "client"}
         with self.assertRaisesRegex(ValueError, "does not declare the reviewed activation rate"):
-            validate(self.index, wrong, "1.60.1.71139")
+            validate(self.index, wrong, self.ledger["build"])
         hidden = self.ledger["items"]["19289"]
         injected = {**hidden, "rule": {**hidden["rule"], "ppm": 1}}
         with self.assertRaisesRegex(ValueError, "requires an undisclosed Forever rate"):
-            validate(self.index, {**self.ledger, "items": {**self.ledger["items"], "19289": injected}}, "1.60.1.71139")
+            validate(self.index, {**self.ledger, "items": {**self.ledger["items"], "19289": injected}}, self.ledger["build"])
         child = self.index["spells"]["1318930"]
         changed = {**self.index, "spells": {**self.index["spells"], "1318930": {**child, "effects": []}}}
         with self.assertRaisesRegex(ValueError, "child spell changed.*22268"):
-            validate(changed, self.ledger, "1.60.1.71139")
+            validate(changed, self.ledger, self.ledger["build"])
         changed = {**changed, "source": {**changed["source"], "push_list_sha256": "1" * 64}}
         guides = {"sources": [{"profile": "Mage/Frost", "publisher": "Wowhead",
                                "claims": [{"item": 22268}], "outfits": []}]}
@@ -664,15 +681,15 @@ assert(scorer:ProcReversal(before, after, {attack_power=1}, {}, {}, {effect_benc
         rod = self.ledger["items"]["18321"]
         wrong_rod = {**rod, "rule": {**rod["rule"], "child_spell_id": 1302190}}
         with self.assertRaisesRegex(ValueError, "exact Forever energize child"):
-            validate(self.index, {**self.ledger, "items": {**self.ledger["items"], "18321": wrong_rod}}, "1.60.1.71139")
+            validate(self.index, {**self.ledger, "items": {**self.ledger["items"], "18321": wrong_rod}}, self.ledger["build"])
         timed = self.ledger["set_timed_rules"]
         wrong_buff = {**timed["450626"], "child_spell_id": 27499}
         with self.assertRaisesRegex(ValueError, "Invalid timed spell binding"):
-            validate(self.index, {**self.ledger, "set_timed_rules": {**timed, "450626": wrong_buff}}, "1.60.1.71139")
+            validate(self.index, {**self.ledger, "set_timed_rules": {**timed, "450626": wrong_buff}}, self.ledger["build"])
         resources = self.ledger["set_resource_rules"]
         wrong_events = {**resources["450577"], "event": "paid_cast"}
         with self.assertRaisesRegex(ValueError, "Invalid Mana chance binding"):
-            validate(self.index, {**self.ledger, "set_resource_rules": {**resources, "450577": wrong_events}}, "1.60.1.71139")
+            validate(self.index, {**self.ledger, "set_resource_rules": {**resources, "450577": wrong_events}}, self.ledger["build"])
 
     def test_packaged_timed_sets_use_exact_threshold_and_distinct_events(self):
         self.lua_run(r'''
@@ -829,12 +846,13 @@ assert(before.delta * after.delta < 0 and after.conditional)
     def test_weekly_capture_retries_and_verifies_without_a_network(self):
         source = self.index["source"]
         state = {"version": source["build"], "forever": source["tool_revision"]}
+        build = int(source["build"].rsplit(".", 1)[-1])
         revision = "a" * 40
         manifest = b"114675 1\n"
         url = "https://storage.googleapis.com/raidbots-static/captured.bin"
-        listing = json.dumps({"data": [{"version": "forever", "verified": True, "build": 71139,
+        listing = json.dumps({"data": [{"version": "forever", "verified": True, "build": build,
                                         "pushIds": 1, "created": "2026-12-04", "url": url}]}).encode()
-        header = pack("<4sII32s", b"XFTH", 9, 71139, bytes(32))
+        header = pack("<4sII32s", b"XFTH", 9, build, bytes(32))
 
         def cache(push):
             return header + pack("<4siiiIiiB3x", b"XFTH", 1, push, 1, 42, 1, 4, 1) + b"gear"

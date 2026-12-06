@@ -11,14 +11,14 @@ from tools.forever_comparison import normalized_item_stats, reference_profiles
 from tools.forever_effect_benchmarks import policy as effect_policy, preset
 from tools.forever_item_effects import VERSION as ITEM_EFFECT_VERSION, attach_rules, resolve_spell_leads, set_catalog, unresolved_lines
 from tools.forever_leveling import eligibility_allows, eligible_item
-from tools.forever_reviewed_gear_effects import ledger as gear_effect_ledger, reviewed_enchants
+from tools.forever_reviewed_gear_effects import reviewed_enchants, supported_effect_builds
 from tools.forever_mechanics import snapshot_path
 from tools.forever_sources import check_evidence_refs, evidence_index, evidence_ref, source_provider
 from tools.project import FOREVER_CANONICAL_DIR, dataset_json, load_json
 from tools.recommend_leveling import materialized_items, slot_matches
 from tools.forever_stats import (SCHOOL_DAMAGE, hit_points, marginal_points, normalized_stats, profile_scenario,
                                  published_build_review, spell_rotation_weights, weight_review)
-from tools.forever_compatibility import supported_builds, supported_profile_builds
+from tools.forever_compatibility import profile_build_tuning, supported_builds, supported_profile_builds
 
 
 VERSION = "forever-character-scoring-2"
@@ -287,7 +287,7 @@ def base_loadout(loadout: dict[int, dict] | list[dict], weights: dict, operation
         rank = scenario.get("reference_ranks", {}).get(str(operation["entry"]), 0)
         if not rank or not operation.get("min_level", 1) <= level <= operation.get("max_level", 60):
             continue
-        factor = operation["factors"][rank - 1]
+        factor = operation.get("reference_factors", operation["factors"])[rank - 1]
         if operation["kind"] == "convert":
             for stat in operation["stats"]:
                 source = operation["from_stat"]
@@ -347,7 +347,7 @@ def base_loadout(loadout: dict[int, dict] | list[dict], weights: dict, operation
         if not active and not referenced:
             continue
         factor = operation["factors"][rank - 1] if active else 0
-        reference = operation["factors"][reference_rank - 1] if referenced else 0
+        reference = operation.get("reference_factors", operation["factors"])[reference_rank - 1] if referenced else 0
         basis = value()
         if schools := operation.get("schools"):
             scale_school_damage(coefficients, schools, 1 + factor)
@@ -480,7 +480,7 @@ def expected_item_effect(rule: dict, observation: dict, loadout: dict, position:
         if rule.get("damage_target_family") and scenario.get("target_family") == rule["damage_target_family"]:
             stats["spell_damage"] *= rule["damage_target_multiplier"]
         if observation.get("benchmark") and "health" in stats:
-            stats["stamina"] = stats.get("stamina", 0) + stats.pop("health") / 10
+            stats["stamina"] = stats.get("stamina", 0) + stats.pop("health") / scenario.get("health_per_stamina", 10)
         return stats, uptime * observation.get("target_fraction", 1)
     if rate is None:
         return {}, None
@@ -1158,9 +1158,10 @@ def compile_model(model: dict, snapshot: dict, documents: dict | None = None) ->
     return {"version": VERSION, "build": int(model["client_build"].rsplit(".", 1)[-1]),
             "supported_builds": supported_runtime,
             "supported_profiles": supported_scopes, "profiles": profiles,
+            "build_tuning": profile_build_tuning(snapshot, profiles),
             "traits": traits, "items": items, "enchants": enchants, "triggers": snapshot["ability_triggers"],
             "enchant_rules": enchant_rules, "temporary_weapon_rules": temporary_weapon_rules,
-            "effect_client_build": int(gear_effect_ledger()["build"].rsplit(".", 1)[-1]),
+            "effect_client_builds": supported_effect_builds(),
             **({"item_sets": item_sets} if item_sets else {}), **({"set_names": set_names} if set_names else {})}, bindings
 
 

@@ -62,6 +62,55 @@ def supported_profile_builds(snapshot: dict, model: dict) -> dict[int, dict[str,
     return accepted
 
 
+def profile_build_tuning(snapshot: dict, profiles: dict) -> dict:
+    """Keep patched talent operations separate from the calibrated reference build."""
+    from tools.forever import numeric
+
+    tuning_by_build = {}
+    for target in scoped_targets(dataset_json("forever", "runtime_compatibility")):
+        tuning = target.get("tuning")
+        if not tuning:
+            continue
+        health_per_stamina = tuning["health_per_stamina"]
+        if not numeric(health_per_stamina) or health_per_stamina <= 0:
+            raise ValueError("Invalid Forever health-per-Stamina observation")
+        changed_profiles = {}
+        for name, stats in tuning.get("uncertain_stats", {}).items():
+            if name not in target["profile_traits"] or not stats:
+                raise ValueError(f"Invalid Forever tuning scope for {name}")
+            changed_profiles[name] = {"uncertain_stats": stats}
+        for update in tuning.get("operations", ()):
+            entry, effect = update["entry"], update["effect"]
+            base = snapshot["traits"][str(entry)]
+            if mechanics_digest(base) != update["source_trait_sha256"]:
+                raise ValueError(f"Recheck Forever tuning for talent entry {entry}")
+            factors = update["ranks"]
+            if len(factors) != base["max_rank"] or not all(numeric(rank) and 0 <= rank <= 100 for rank in factors):
+                raise ValueError(f"Invalid patched ranks for talent entry {entry}")
+            for name in update["profiles"]:
+                profile = profiles[name]
+                if name not in target["profile_traits"] or entry not in profile["entries"]:
+                    raise ValueError(f"Unbound Forever tuning for {name}/{entry}")
+                scoped = changed_profiles.setdefault(name, {})
+                operations = scoped.setdefault("operations", list(profile["operations"]))
+                index = next((i for i, operation in enumerate(operations)
+                              if (operation["entry"], operation["effect"]) == (entry, effect)), None)
+                if index is None and update.get("stat") == "spell_hit_percent":
+                    operations.append({"entry": entry, "effect": effect, "kind": "add",
+                                       "stats": [update["stat"]], "name": base["name"], "factors": factors,
+                                       "reference_factors": [0] * len(factors)})
+                elif index is not None and operations[index]["kind"] == "offhand_damage" and "stat" not in update:
+                    operation = operations[index]
+                    operations[index] = {**operation, "reference_factors": operation["factors"],
+                                         "factors": [rank / 100 for rank in factors]}
+                else:
+                    raise ValueError(f"No supported Forever tuning operation for {name}/{entry}/{effect}")
+        tuning_by_build[int(target["client_build"].rsplit(".", 1)[1])] = {
+            "health_per_stamina": health_per_stamina, "profiles": changed_profiles,
+        }
+    return tuning_by_build
+
+
 def roll_scope(catalog: dict) -> dict:
     families = []
     for row in catalog["items"]:

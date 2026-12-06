@@ -162,7 +162,7 @@ if ($iconTexture) {
 # Runtime textures can be referenced from Lua without appearing in the TOC.
 $assetsRoot = Join-Path $repoRoot "assets"
 if (Test-Path -LiteralPath $assetsRoot -PathType Container) {
-    foreach ($asset in Get-ChildItem -LiteralPath $assetsRoot -File -Recurse) {
+    foreach ($asset in Get-ChildItem -LiteralPath $assetsRoot -File -Recurse -Force:$Prerelease) {
         $entry = $asset.FullName.Substring($repoRoot.Path.Length + 1)
         if (-not $deployEntries.Contains($entry)) {
             [void]$deployEntries.Add($entry)

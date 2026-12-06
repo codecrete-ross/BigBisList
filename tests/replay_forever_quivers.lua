@@ -24,7 +24,7 @@ UnitRace = function()
 end
 UnitFactionGroup = function() return horde and "Horde" or "Alliance" end
 UnitGUID = function() return "Player-1-ABC519" end
-GetBuildInfo = function() return "1.60.1", "71139", nil, 16001 end
+GetBuildInfo = function() return "1.60.1", arg[2] or "71139", nil, 16001 end
 GetInventoryItemID = function(_, position) return id(equipped[position]) end
 GetInventoryItemLink = function(_, position) if position ~= unreadableLink then return equipped[position] end end
 C_Container = {
@@ -233,7 +233,8 @@ if native then
     H.modifiers.alt = true
     addon:RefreshTooltipPlayerContext()
 
-    local source = assert(io.open("vendor/reference/forever-ui-source/Interface/AddOns/"
+    local uiSource = os.getenv("BBL_FOREVER_UI_SOURCE") or "vendor/reference/forever-ui-source"
+    local source = assert(io.open(uiSource .. "/Interface/AddOns/"
         .. "Blizzard_MainMenuBarBagButtons/Shared/MainMenuBarBagButtons.lua"))
     local code = source:read("*a"):gsub("\r\n", "\n")
     source:close()
