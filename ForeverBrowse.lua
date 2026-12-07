@@ -1366,6 +1366,15 @@ local function endgameRows(buckets, checkpoint)
     return {rows = rows, visited = visited, gains = gains}, items, waiting
 end
 
+function UI:IsForeverBisCandidate(row, faction)
+    local published = BigBiSListData.published_gear
+    local reviewed = published and published.variant_reviews and published.variant_reviews[tostring(row.item_id)]
+    if not reviewed then return true end
+    if reviewed.catalog_only and not row.published_pick then return false end
+    local side = reviewed.faction
+    return not side or side == "Both" or not faction or faction == "all" or side == faction
+end
+
 function UI:RenderPreparedEndgame(target, context, prepare)
     local request = target.request
     if not request or request.state == "cancelled" then
@@ -1414,20 +1423,22 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                     progress.itemSlot, progress.itemsDone, progress.itemTotal = slot, 0, #group.items
                     for _, row in ipairs(group.items) do
                         checkpoint()
-                        bucket.items[row.item_id] = true
-                        if request.player and request.player.class == context.class and row.stat_rank and row.stat_rank.item
-                            and row.stat_rank.item.stats then
-                            local verdict = rating:GetGuideTargetVerdict(row, context, request.player, owned)
-                            row.preparedLoss = rating:PreparedOwnedLoss(row, verdict)
-                            row.gearEffectCondition, row.gearEffectDetail = addon.Widgets:GearEffectCondition(verdict.swap)
-                            bucket.gains[row.stat_identity] = verdict.gain
-                            for id in pairs(verdict.pending or {}) do bucket.waiting[id] = true end
-                        end
-                        if row.published_pick then
-                            for _, variant in ipairs(authoredVariants(row, context, scoped)) do
-                                authored[variant.published_pick] = variant
+                        if self:IsForeverBisCandidate(row, scoped.faction or context.faction) then
+                            bucket.items[row.item_id] = true
+                            if request.player and request.player.class == context.class and row.stat_rank and row.stat_rank.item
+                                and row.stat_rank.item.stats then
+                                local verdict = rating:GetGuideTargetVerdict(row, context, request.player, owned)
+                                row.preparedLoss = rating:PreparedOwnedLoss(row, verdict)
+                                row.gearEffectCondition, row.gearEffectDetail = addon.Widgets:GearEffectCondition(verdict.swap)
+                                bucket.gains[row.stat_identity] = verdict.gain
+                                for id in pairs(verdict.pending or {}) do bucket.waiting[id] = true end
                             end
-                        else alternatives[#alternatives + 1] = row end
+                            if row.published_pick then
+                                for _, variant in ipairs(authoredVariants(row, context, scoped)) do
+                                    authored[variant.published_pick] = variant
+                                end
+                            else alternatives[#alternatives + 1] = row end
+                        end
                         progress.itemsDone = progress.itemsDone + 1
                     end
                     for index, claim in ipairs(published and published[slot] or {}) do
@@ -1736,12 +1747,14 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
             local groups, visited = addon:GetPhasePreviewRows(selection.class, selection.spec, selection.phase, filters, checkpoint, limit)
             for _, group in ipairs(groups) do
                 for _, row in ipairs(group.items) do
-                    if referenceOnly then
-                        local reference = {planner_reference_only = true}
-                        for key, value in pairs(row) do reference[key] = value end
-                        row = reference
+                    if self:IsForeverBisCandidate(row, filters.faction or context.faction) then
+                        if referenceOnly then
+                            local reference = {planner_reference_only = true}
+                            for key, value in pairs(row) do reference[key] = value end
+                            row = reference
+                        end
+                        rows[#rows + 1] = row
                     end
-                    rows[#rows + 1] = row
                 end
             end
             local model = self:BuildGroupedModel(rows, mode, grouping, referenceOnly and "Upgrades" or "BiS List", nil, target, checkpoint, visited)
@@ -1781,7 +1794,9 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
                     rows = {}
                     for _, group in ipairs(addon:GetPhaseRows(selection.class, selection.spec, selection.phase, filters)) do
                         checkpoint()
-                        for _, row in ipairs(group.items) do rows[#rows + 1] = row end
+                        for _, row in ipairs(group.items) do
+                            if self:IsForeverBisCandidate(row, filters.faction or context.faction) then rows[#rows + 1] = row end
+                        end
                     end
                 end
                 request.rows = rows
@@ -2568,7 +2583,10 @@ function UI:UpdateGuideViewport(cachedOnly)
                                 frame = bindGuideFrame(self, self.contentListLayer, entry, entryLayout(self, display, entry),
                                     not cachedOnly, cachedOnly)
                             end
-                            if frame then trackGuideFrame(self, display, frame, entry) end
+                            if frame then
+                                trackGuideFrame(self, display, frame, entry)
+                                self:QueueVisibleItemPresentation(frame)
+                            end
                             if frame and frame.guideIdentityOnly then visible[#visible + 1] = entry end
                         else
                             if frame then trackGuideFrame(self, display, frame, entry) end

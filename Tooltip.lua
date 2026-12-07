@@ -912,6 +912,10 @@ end
 
 local function retireHover(tooltip, state, reason)
     stopTooltipWork(state, reason)
+    if state and state.identityTimeout then
+        pcall(state.identityTimeout.Cancel, state.identityTimeout)
+        state.identityTimeout = nil
+    end
     if state then tooltip.__bigBisLastDiagnostic = state end
     if state and state.settled and state.normalAdvice and not state.waiting and not next(state.pending) then
         tooltip.__bigBisLastReady = state
@@ -929,18 +933,18 @@ function BigBiSList:CachedTooltipRebound(owner)
     self.Widgets:ClearTooltipSection(tooltip)
 end
 
-local function previewStorageAdvice(addon, state, settings, player)
+local function previewStorageAdvice(addon, state, settings, player, settled)
     local evidence
     if player and player.spec and state.link and player.phase ~= LEVELING_PHASE_KEY
         and tooltipSpecEnabled(settings, player.class, player.spec) then
         evidence = addon.ForeverGearRating:GetPublishedSituations(player.class, player.spec, player.phase, state.itemId, state.link)
     end
-    if not (state.identityPending or evidence and evidence.recommendation) then return end
+    if not (state.identityPending and not settled or evidence and evidence.recommendation) then return end
     local preview = evidence and evidence.recommendation and {class = player.class, spec = player.spec, evidence = evidence}
     local function present(expanded)
         local lines, signature = tooltipPresentation(addon, {selection = player or {}, matches = {}, rawCount = 0,
             maxRows = 0, phase = player and player.phase, guidePreview = preview, expanded = expanded,
-            pending = state.identityPending and "Loading item data…" or "Comparing your gear…"}, settings)
+            pending = not settled and (state.identityPending and "Loading item data…" or "Comparing your gear…") or nil}, settings)
         return {lines = lines, signature = signature}
     end
     state.normalAdvice = present(false)
@@ -1001,7 +1005,8 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
         end
         if warm.expanded or not settings.showAllOnAlt and settings.compact ~= false then
             stopTooltipWork(state, "prepared tooltip available")
-            state.settled = true
+            state.settled, state.pending, state.waiting = true, {}, nil
+            state.adviceStage = "prepared advice"
             return
         end
     end
@@ -1097,7 +1102,16 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
                 end
             end
         end, function(job)
-            if state.job == job then state.job = nil end
+            if state.job ~= job then return end
+            state.job = nil
+            if job.state == "failed" and current() and tooltipStillMatches(tooltip, state) then
+                state.pending, state.waiting, state.settled = {}, nil, true
+                state.normalAdvice, state.expandedAdvice = nil, nil
+                state.adviceStage = "comparison unavailable"
+                previewStorageAdvice(addon, state, settings, player, true)
+                if state.normalAdvice then publishHover(addon, tooltip, state, settings, false, nil, true)
+                else addon.Widgets:ClearTooltipSection(tooltip) end
+            end
         end)
         state.job = rating:TagWork(job, "item tooltip advice", "hover", state.itemId)
     end
@@ -1141,7 +1155,7 @@ function BigBiSList:ShowTooltipDiagnostic()
     local tooltip = GameTooltip
     local state = tooltip and (tooltip.__bigBisListState or tooltip.__bigBisPreviousState or tooltip.__bigBisLastDiagnostic)
     if not state then return print("Big BiS List: No bag item tooltip has been observed.") end
-    local stage = state.identityPending and "waiting for the exact item link"
+    local stage = state.identityPending and (state.adviceStage or "waiting for the exact item link")
         or state.job and "preparing advice"
         or (state.waiting or next(state.pending or {})) and "waiting for comparison data"
         or state.adviceStage or (state.normalAdvice and "cached advice" or "checking for cached advice")
@@ -1314,6 +1328,15 @@ function BigBiSList:AddTooltipInfo(tooltip, tooltipData)
     if identityPending then
         previewStorageAdvice(self, state, settings)
         publishHover(self, tooltip, state, settings, true)
+        local function expire()
+            state.identityTimeout = nil
+            if not pendingIdentityCurrent(tooltip, state) then return end
+            state.normalAdvice, state.expandedAdvice = nil, nil
+            state.adviceStage = "item link unavailable"
+            self.Widgets:ClearTooltipSection(tooltip)
+        end
+        if C_Timer and C_Timer.NewTimer then state.identityTimeout = C_Timer.NewTimer(5, expire)
+        elseif C_Timer and C_Timer.After then C_Timer.After(5, expire) end
         return
     end
     refreshForeverTooltip(self, tooltip, state, info, tooltipData, settings)

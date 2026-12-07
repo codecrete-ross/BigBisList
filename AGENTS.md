@@ -4,6 +4,10 @@ This is the canonical guidance for AI agents and automation working in this
 repository. The files here are internal development material and are excluded
 from CurseForge packaging.
 
+Use the [change owners and verification map](docs/internal/agent-governance.md)
+to find the accountable module, input evidence and check for a change. Use its
+completion criteria for player-facing plans and reviews.
+
 ## Approved plans and implementation chats
 
 - When the user approves a new plan for implementation, the planning chat

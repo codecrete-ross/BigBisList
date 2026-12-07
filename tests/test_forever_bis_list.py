@@ -13,6 +13,32 @@ class ForeverBisListTests(unittest.TestCase):
 
     lua_run = guide_tests.ForeverGuidePerformanceTests.lua_run
 
+    def test_visible_item_art_completes_after_a_slot_change(self):
+        setup = guide_tests.SETUP.replace("local level, worn = 49", "local level, worn = 60", 1)
+        self.lua_run('dofile("tests/replay_forever_visible_rows.lua")(H, ui, addon, rating)', setup)
+
+    def test_legacy_soulforge_has_exact_catalog_lookup_beside_the_reviewed_recommendation(self):
+        setup = guide_tests.SETUP.replace("local level, worn = 49", "local level, worn = 60", 1)
+        self.lua_run(r'''
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin", "Retribution", "PR", "By Slot")
+ui:Open(); H.settle()
+local function find(item)
+    for _, entry in ipairs(ui.renderModel.entries) do
+        if entry.data and entry.data.item_id == item then return entry.data end
+    end
+end
+assert(not find(22093), "Unresolved old shoulders appeared with the authored recommendation")
+local claim = assert(find(226969)).published_pick
+assert(claim.grade == "BiS - Set" and claim.condition == "Set bonus")
+ui.searchBox:SetFocus()
+ui.searchBox:Insert("22093")
+H.now = H.now + .2; H.settle()
+local old = assert(find(22093), "Exact old item was removed from the catalog")
+assert(old.catalogOnly and not old.published_pick and old.stat_identity == "22093")
+assert(ui.searchBox:HasFocus())
+''', setup)
+
     def test_legacy_gear_tabs_and_per_mode_preferences_migrate(self):
         setup = guide_tests.SETUP.split('local ui = H.load("forever", true)')[0] + '''
 BigBiSListCharDB = {forever = {defaultsVersion = 19, foreverLevelingMigrated = true,

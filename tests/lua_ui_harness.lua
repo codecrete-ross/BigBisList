@@ -337,7 +337,8 @@ GetItemInfo = function(id)
     id = tonumber(id) or tonumber(tostring(id):match("item:(%d+)"))
     if not id or H.coldItems[id] then return nil end
     local data = BigBiSList and BigBiSList.dataIndex and BigBiSList.dataIndex.itemsById[id]
-    return H.itemNames[id] or (data and data.name) or ("Fixture item " .. id), "item:" .. id, 4, 100, 70, "Armor", "Leather", 1, "INVTYPE_HEAD", "Interface\\Icons\\INV_Misc_QuestionMark", 0
+    return H.itemNames[id] or (data and data.name) or ("Fixture item " .. id), "item:" .. id, 4, 100, 70,
+        "Armor", "Leather", 1, "INVTYPE_HEAD", 100000 + id, 0
 end
 GetItemInfoInstant = function(id) return id, "Armor", "Leather", "INVTYPE_HEAD" end
 GetItemQualityColor = function() return .64, .21, .93 end

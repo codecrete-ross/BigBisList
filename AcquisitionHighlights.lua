@@ -2174,6 +2174,11 @@ bindOffers = function(kind)
     end
 end
 
+local function waitForWarmTooltip(warm, id)
+    warm.tooltipWaiters = warm.tooltipWaiters or {}
+    warm.tooltipWaiters[id] = true
+end
+
 function highlights:GetWarmTooltip(id, link, owner, info, offer)
     if not link or ui.ownershipUpdating then return end
     local warm = self.warm
@@ -2212,8 +2217,9 @@ function highlights:GetWarmTooltip(id, link, owner, info, offer)
         if working and sourceId and warm.positions and warm.positions[sourceId] then
             warm.nextSource = sourceId
             if warm.job then warm.job.priority = 0 end
-            return nil, true
+            building = true
         end
+        if building then waitForWarmTooltip(warm, id) end
         return nil, building
     end
     if not rating:SameExactItemLink(id, link, entry.link) then return end
@@ -2228,6 +2234,7 @@ function highlights:GetWarmTooltip(id, link, owner, info, offer)
         entry.firstHover = true
         warm.progress.firstHovers = warm.progress.firstHovers + 1
     end
+    if building then waitForWarmTooltip(warm, id) end
     return entry.tooltip, building
 end
 
@@ -2528,6 +2535,7 @@ function highlights:WarmOwnedAdvice(owned, retained)
                 ui:CountPerformance("adviceUnavailable")
             end
             warm.buildingSource = nil
+            if warm.tooltipWaiters then warm.tooltipWaiters[entry.itemId] = nil end
             addon:ScheduleItemTooltipRefresh(entry.itemId)
             ui:QueueStatLoads(batch.pending)
         end
@@ -2538,6 +2546,10 @@ function highlights:WarmOwnedAdvice(owned, retained)
         warm.progress.cpuMs = job.cpuMs
         warm.progress.state = warm.waiting and "waiting for client" or job.state == "completed" and
             (warm.progress.unavailable > 0 and "settled with unavailable inputs" or "complete") or job.state
+        -- The hovered source may never reach the normal per-entry publication.
+        -- Release any waiting hover when this particular producer stops.
+        for id in pairs(warm.tooltipWaiters or {}) do addon:ScheduleItemTooltipRefresh(id) end
+        warm.tooltipWaiters = nil
     end)
     rating:TagWork(warm.job, "owned badge and tooltip advice", "verified inventory changed or login", "owned equipment, bags and bank")
     warm.job.adviceBackground = true

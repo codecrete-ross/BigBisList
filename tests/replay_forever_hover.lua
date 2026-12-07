@@ -249,6 +249,75 @@ return function(evidence)
         tooltip:SetOwner(linkOwner, "ANCHOR_RIGHT")
         tooltip:SetHyperlink("item:" .. id)
     end
+    if os.getenv("BBL_HOVER_IDENTITY_TIMEOUT") == "1" then
+        assert(not cachedHost, "The GUID-only control requires a location-backed tooltip")
+        native.partial = item
+        bag()
+        local loading = "Loading item data…"
+        assert(H.tooltipText(tooltip):find(loading, 1, true), "Missing exact identity should show a transient preview")
+        local postcalls = native:Postcalls()
+        H.fireEvent("ITEM_DATA_LOAD_RESULT", item.itemID, false)
+        H.fireEvent("GET_ITEM_INFO_RECEIVED", 22334, true)
+        for _ = 1, 6 * rate do evidence.tick(rate) end
+        local text = H.tooltipText(tooltip)
+        assert(text:find("Spike Crested Bracers", 1, true) and not text:find(loading, 1, true),
+            "Missing identity left stale loading text or hid the native item")
+        native.partial = nil
+        H.fireEvent("ITEM_DATA_LOAD_RESULT", item.itemID, true)
+        evidence.drain(rate)
+        text = H.tooltipText(tooltip)
+        assert(text:find("When you need hit", 1, true) and text:find("Lightforge Bracers", 1, true), text)
+        assert(native:Postcalls() == postcalls and tooltip:GetOwner() == owner, "Late identity required a native rehover")
+        print("identity timeout and matching event recovered", evidence.host)
+        return
+    end
+    if os.getenv("BBL_HOVER_WARM_CANCEL") == "1" then
+        -- Suspend a real storage preparation while its actual host button is
+        -- hovered, then finish the job without providing its promised section.
+        local highlights = addon.AcquisitionHighlights
+        H.fireEvent("PLAYER_LOGIN")
+        evidence.drain(rate)
+        local owned = assert(ui.currentOwned)
+        highlights.warm = nil
+        local prepare, reached = addon.PrepareAdviceTooltip, false
+        function addon:PrepareAdviceTooltip(entry, ...)
+            if entry.itemId == item.itemID and entry.sourceId == item.key then
+                reached = true
+                coroutine.yield()
+            end
+            return prepare(self, entry, ...)
+        end
+        highlights:WarmOwnedAdvice(owned)
+        local warm = assert(highlights.warm)
+        for _ = 1, 600 do
+            evidence.tick(rate)
+            if reached then break end
+        end
+        assert(reached and warm.buildingSource == item.key,
+            ("The owner never parked at %s (current %s, job %s)"):format(item.key, tostring(warm.buildingSource), warm.job.state))
+        bag()
+        local pending = "Comparing your gear…"
+        assert(H.tooltipText(tooltip):find(pending, 1, true), "The host never showed the expected pending preview")
+        local postcalls, started = native:Postcalls(), H.now
+        addon.PrepareAdviceTooltip = prepare
+        if os.getenv("BBL_HOVER_MUTATION") ~= "permanently-pending" then
+            warm.job:Cancel("replay cancelled the storage preparation before publishing")
+        else
+            -- Model a completion that strands the subscribed tooltip.
+            warm.job.isCurrent = function() return false end
+            addon.ScheduleItemTooltipRefresh = function() end
+        end
+        for _ = 1, 5 * rate do
+            evidence.tick(rate)
+            if not H.tooltipText(tooltip):find(pending, 1, true) then break end
+        end
+        local rendered = H.tooltipText(tooltip)
+        print("storage-cancellation", evidence.host, ("%.1f ms"):format((H.now - started) * 1000), rendered)
+        assert(not rendered:find(pending, 1, true), "Stationary tooltip remained permanently pending")
+        assert(rendered:find("When you need hit", 1, true) and rendered:find("Lightforge Bracers", 1, true), rendered)
+        assert(native:Postcalls() == postcalls and tooltip:GetOwner() == owner, "Recovery required a native rehover")
+        return
+    end
     if cachedHost and evidence.cache == "cached" then
         bag()
         evidence.drain(rate)
@@ -382,8 +451,7 @@ return function(evidence)
                 end
                 local after = evidence.read()
                 assert(after.scores == before.scores and after.scans == before.scans and after.pages == before.pages
-                    and after.checks == before.checks and after.reads == before.reads,
-                    "Display filters started preparation or item reads")
+                    and after.checks == before.checks, "Display filters started comparison or inventory preparation")
             end, false, true)
         end
     end

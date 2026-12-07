@@ -11,7 +11,8 @@ from tempfile import TemporaryDirectory
 
 from tools.forever_guide_sources import CANONICAL, PUBLISHED_GUIDE, PUBLISHERS, REVIEW, SNAPSHOT, sources
 from tools.forever_published_gear import (PLANNER_EXTRAS, POSITIONS, bind_factions, digest, display_condition,
-                                        faction_for, guide_grade, item_link, normalized_reviews, reviewed_advice, situation_ids)
+                                        faction_for, guide_grade, item_link, normalized_reviews, reviewed_advice,
+                                        reviewed_variants, situation_ids)
 from tools.forever_refresh_http import write_json
 from tools.forever_scoring_checks import find_lua51
 from tools.project import ROOT, load_json, lua_value, write_text
@@ -22,7 +23,7 @@ MUTATIONS = {"remove": "Mage/Arcane", "same-name": "Rogue/Combat", "situation": 
              "planner": "Druid/Balance", "outfit-condition": "Paladin/Retribution",
              "removed-source": "Paladin/Retribution", "duplicate": "Paladin/Retribution",
              "conditional-grade": "Mage/Fire", "merge-variants": "Druid/Feral tank",
-             "lost-location": "Paladin/Retribution", "lost-partial": "Druid/Balance",
+             "duplicate-alternative": "Paladin/Retribution", "lost-location": "Paladin/Retribution", "lost-partial": "Druid/Balance",
              "lost-outfit-route": "Hunter/Beast mastery", "lost-dungeon-wing": "Paladin/Protection"}
 GUIDE_COLORS = {
     "bis": (1, 128 / 255, 0), "near": tuple(value / 255 for value in (163, 53, 238)),
@@ -73,7 +74,8 @@ def source_errors(document: dict, review: dict, root: Path) -> list[str]:
     return errors
 
 
-def expected_rows(document: dict, review: dict, factions: dict, equipment: dict, *, profile_only: str | None = None) -> dict:
+def expected_rows(document: dict, review: dict, factions: dict, equipment: dict, *, profile_only: str | None = None,
+                  variants: dict | None = None) -> dict:
     rows = {}
     recognized = normalized_reviews(review)
     group_index = equipment["fields"].index("group")
@@ -115,7 +117,9 @@ def expected_rows(document: dict, review: dict, factions: dict, equipment: dict,
                     hover.append("Outfit · " + " / ".join(claim["tabs"]))
             entry = (slot, item, tuple(claim["positions"]), tuple(bonuses), claim.get("suffix"),
                      family, claim["grade"], label, GUIDE_COLORS[tone], condition, hover, claim["kind"], identity)
-            side = faction_for(claim, factions)
+            side = (variants or {}).get(item, {}).get("faction")
+            if side not in FACTIONS:
+                side = faction_for(claim, factions)
             for faction in ([side] if side else FACTIONS):
                 cases = rows.setdefault(faction, {}).setdefault((profile, claim["phase"]), {})
                 for situation in ("all", *situations):
@@ -474,18 +478,52 @@ def crosscheck_sources(document: dict) -> dict:
     return comparisons
 
 
+def verify_combined(path: Path, variants: dict[int, dict], faction: str) -> tuple[int, int, list[str]]:
+    rows, errors = 0, []
+    groups = defaultdict(list)
+    with path.open(encoding="utf-8", newline="") as stream:
+        for cls, spec, phase, stage, slot, name, item, identity, origin, detail in csv.reader(stream, delimiter="\t"):
+            rows += 1
+            item = int(item)
+            version = variants.get(item, {})
+            scope = f"{cls}/{spec} {phase} {stage} {slot}"
+            if version.get("catalog_only") and origin == "addon":
+                errors.append(f"{scope}: catalog-only item {item} shown as an addon recommendation")
+            if version.get("faction") not in (None, "Both", faction):
+                errors.append(f"{scope}: item {item} shown to the wrong faction")
+            if level := version.get("level"):
+                if not detail.startswith(f"Level {level}"):
+                    errors.append(f"{scope}: exact bracket missing on visible item {item}")
+            groups[scope, name.casefold()].append((origin, item, identity, version, detail))
+    mixed = 0
+    for (scope, name), competitors in groups.items():
+        if not (any(row[0] == "addon" for row in competitors) and any(row[0] != "addon" for row in competitors)):
+            continue
+        mixed += 1
+        identities = {row[2] for row in competitors}
+        labels = {row[4] for row in competitors}
+        attributes = {(row[3].get("level"), row[3].get("faction")) for row in competitors}
+        if (len(identities) != len(competitors) or len(labels) != len(competitors)
+                or len(attributes) != len(competitors) or not all(row[3].get("level") for row in competitors)):
+            errors.append(f"{scope}: unresolved competing versions of {name}: {sorted(identities)}")
+    return rows, mixed, errors
+
+
 def audit(root: Path, lua: str, *, mutation: str = "", profile: str | None = None) -> dict:
     document, review = load_json(root / SNAPSHOT), load_json(root / REVIEW)
     errors = source_errors(document, review, root)
     from tools.generate_lua import forever_items
     items, _ = forever_items(load_json(root / CANONICAL / "items.json")["items"], [])
     equipment = load_json(root / CANONICAL / "guide_equipment.json")
-    by_faction = expected_rows(document, review, bind_factions(items, review), equipment)
+    variants = reviewed_variants(root)
+    by_faction = expected_rows(document, review, bind_factions(items, review), equipment, variants=variants)
     item_routes = committed_acquisition_evidence(root, {item["id"]: item.get("sources", []) for item in items},
                                                 {entry[1] for expected in by_faction.values() for cases in expected.values()
                                                  for entry in cases["all"].values()}, document)
     selected_profile = profile or MUTATIONS.get(mutation)
     receipts, total, acquisition, top_picks = [], 0, {}, set()
+    combined_count, mixed_count = 0, 0
+    build = load_json(root / "docs/internal/forever-api-builds.json")["live"]["build"].split(".")[-1]
     with TemporaryDirectory(dir=root / "build") as directory:
         stage = Path(directory)
         for faction, expected in by_faction.items():
@@ -493,9 +531,10 @@ def audit(root: Path, lua: str, *, mutation: str = "", profile: str | None = Non
             if selected_profile:
                 expected = {key: value for key, value in expected.items() if key[0] == selected_profile}
             cases = [[*key[0].split("/"), key[1], sorted(set(value) - {"all"})] for key, value in sorted(expected.items())]
-            case_file, export = stage / "cases.lua", stage / "rendered.tsv"
+            case_file, export, combined = stage / "cases.lua", stage / "rendered.tsv", stage / "combined.tsv"
             write_text(case_file, "return " + lua_value(cases) + "\n")
-            run = subprocess.run([lua, "tests/replay_forever_published_bis.lua", str(case_file), str(export), faction, mutation],
+            run = subprocess.run([lua, "tests/replay_forever_published_bis.lua", str(case_file), str(export), faction,
+                                  mutation, str(combined), build],
                                  cwd=root, capture_output=True, encoding="utf-8")
             if run.returncode:
                 errors.append(f"{faction}: render replay failed: {run.stdout}{run.stderr}")
@@ -506,7 +545,12 @@ def audit(root: Path, lua: str, *, mutation: str = "", profile: str | None = Non
             total += row_count
             top_picks.update(top)
             errors.extend(f"{faction}: {error}" for error in differences)
+            scanned, mixed, differences = verify_combined(combined, variants, faction)
+            combined_count += scanned
+            mixed_count += mixed
+            errors.extend(f"{faction}: {error}" for error in differences)
     return {"ok": not errors, "rows_verified": total, "top_picks_verified": len(top_picks), "source_inventory": digest(document),
+            "combined_rows": combined_count, "distinguished_groups": mixed_count,
             "replays": receipts, "errors": errors, "acquisition": acquisition, "publisher_crosscheck": crosscheck_sources(document)}
 
 
@@ -530,6 +574,7 @@ def main() -> int:
             "outfit-condition": r"Paladin/Retribution cold all 1:1: hover conditions differ: .*set-bonus",
             "removed-source": r"Paladin/Retribution 1:\d+: known acquisition route missing",
             "duplicate": r"Paladin/Retribution cold all 1:\d+: duplicate item row",
+            "duplicate-alternative": r"Paladin/Retribution PR cold Shoulder: catalog-only item 22093 shown as an? addon recommendation",
             "conditional-grade": r"Mage/Fire filtered .*visible guide rank or color differs",
             "merge-variants": r"Druid/Feral tank PR cold all 1:\d+: published pick absent",
             "lost-location": r"Paladin/Retribution PR cold 1:\d+ item 11726: supported location absent",
@@ -547,6 +592,7 @@ def main() -> int:
     for error in report["errors"][:20]:
         print(error)
     print(f"Published Forever BiS {'passed' if report['ok'] else 'failed'}: {report['rows_verified']} visible recommendation rows")
+    print(f"Combined BiS List: {report['combined_rows']} cold and restored rows, {report['distinguished_groups']} mixed-version groups")
     return int(not report["ok"])
 
 

@@ -406,6 +406,59 @@ function Invoke-LuaCompile {
     }
 }
 
+function Invoke-ReleaseStage {
+    param([string]$Name, [scriptblock]$Check)
+    $stage = $script:releaseStages[$Name]
+    try {
+        & $Check $stage
+        if ($stage.State -eq "skipped") {
+            $stage.State = "passed"
+            $stage.Detail = ""
+        }
+    } catch {
+        $stage.State = "failed"
+        $stage.Detail = $_.Exception.Message
+        Write-Host "FAILED $Name - $($stage.Detail)"
+    }
+}
+
+function Invoke-ForeverPublicationCheck {
+    param($Stage, [string]$Python, [string[]]$Arguments, [switch]$Leveling)
+    Write-Host "`n== $($Stage.Name) =="
+    $PSNativeCommandUseErrorActionPreference = $false
+    $output = & $Python @Arguments
+    $code = $LASTEXITCODE
+    $output | Write-Host
+    $report = ($output -join "`n") | ConvertFrom-Json -AsHashtable
+    if ($code -eq 0 -and $report["ok"] -eq $true) { return }
+    if ($code -eq 1 -and $report["ok"] -eq $false) {
+        if ($Leveling -and $report["release_exception"] -and -not $report["errors"] -and -not $report["review_issues"]) {
+            $Stage.State = "blocked"
+            $Stage.Detail = "Leveling coverage needs a reviewed release exception"
+            return
+        }
+        if (-not $Leveling -and $report["status"] -eq "pending") {
+            $Stage.State = "blocked"
+            $Stage.Detail = "Player gameplay acceptance is pending for this artifact"
+            return
+        }
+    }
+    throw "$($Stage.Name) failed with exit code $code. See the audit output."
+}
+
+$foreverFullDataStages = @("Forever exact-item winners", "Forever equipment corpus fidelity",
+    "Forever Guide index reproducibility", "Forever published and combined BiS coverage", "Forever leveling coverage",
+    "Forever scoring verification", "Forever gameplay acceptance")
+$script:releaseStages = [ordered]@{}
+if ($Flavor -eq "forever") {
+    foreach ($stageName in @("Preflight and release metadata", "Forever release suite", "Forever Lua compilation",
+            "Forever canonical validation", "Forever generated Lua consistency", "Forever canonical scrape audit",
+            "Forever strict manifest coverage") + $foreverFullDataStages) {
+        $detail = if (-not $FullData -and $stageName -in $foreverFullDataStages) { "-FullData was omitted" } else { "Preflight did not complete" }
+        $script:releaseStages[$stageName] = [pscustomobject]@{ Name = $stageName; State = "skipped"; Detail = $detail }
+    }
+}
+
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot ".."))
 $originalPath = $env:PATH
 Push-Location -LiteralPath $repoRoot
@@ -442,44 +495,69 @@ try {
         throw "-BaselineTag requires -Flavor forever and -FullData."
     }
     if ($Flavor -eq "forever") {
+        $preflight = $script:releaseStages["Preflight and release metadata"]
+        $preflight.State, $preflight.Detail = "passed", ""
+        Invoke-ReleaseStage "Forever release suite" {
+            Invoke-CheckedCommand -Label "Forever release suite" -Executable $python -Arguments @("-m", "tests.forever_release_suite")
+        }
+        Invoke-ReleaseStage "Forever Lua compilation" {
+            Invoke-LuaCompile -LuaCompiler $luaCompiler -LuaRuntime $luaRuntime -RepositoryRoot $repoRoot -TocName "BigBiSList_Camelot.toc"
+        }
+        Invoke-ReleaseStage "Forever canonical validation" {
+            Invoke-CanonicalValidation -PythonExecutable $python -RepositoryRoot $repoRoot -DataFlavor forever
+        }
+        Invoke-ReleaseStage "Forever generated Lua consistency" {
+            Invoke-CheckedCommand -Label "Forever generated Lua consistency" -Executable $python -Arguments @("tools/generate_lua.py", "--flavor", "forever", "--check")
+        }
+        Invoke-ReleaseStage "Forever canonical scrape audit" {
+            Invoke-CheckedCommand -Label "Forever canonical scrape audit" -Executable $python -Arguments @("tools/scrape_wowhead.py", "audit", "--flavor", "forever")
+        }
+        Invoke-ReleaseStage "Forever strict manifest coverage" {
+            Invoke-CheckedCommand -Label "Forever strict manifest coverage" -Executable $python -Arguments @("tools/scrape_wowhead.py", "coverage", "--flavor", "forever", "--family", "bis_lists", "--summary", "--strict")
+        }
         if ($FullData) {
-            Invoke-CheckedCommand -Label "Forever exact-item winners" -Executable $python -Arguments @("-m", "tools.forever_item_winners", "--lua", $luaRuntime, "--require-commit", "--self-test")
+            Invoke-ReleaseStage "Forever exact-item winners" {
+                Invoke-CheckedCommand -Label "Forever exact-item winners" -Executable $python -Arguments @("-m", "tools.forever_item_winners", "--lua", $luaRuntime, "--require-commit", "--self-test")
+            }
+            Invoke-ReleaseStage "Forever equipment corpus fidelity" {
+                Invoke-CheckedCommand -Label "Forever equipment corpus fidelity" -Executable $python -Arguments @("tools/scrape_wowhead.py", "coverage", "--flavor", "forever", "--family", "item_corpus", "--summary", "--strict")
+            }
+            Invoke-ReleaseStage "Forever Guide index reproducibility" {
+                Invoke-CheckedCommand -Label "Forever Guide index reproducibility" -Executable $python -Arguments @("-m", "tools.forever_guide_index", "--verify", "--lua", $luaRuntime)
+            }
+            Invoke-ReleaseStage "Forever published and combined BiS coverage" {
+                Invoke-CheckedCommand -Label "Forever published and combined BiS coverage" -Executable $python -Arguments @("-m", "tools.forever_published_bis", "--lua", $luaRuntime)
+            }
+            Invoke-ReleaseStage "Forever leveling coverage" {
+                param($stage)
+                Invoke-ForeverPublicationCheck -Stage $stage -Python $python -Leveling -Arguments @("tools/scrape_wowhead.py", "coverage", "--flavor", "forever", "--family", "leveling", "--summary", "--strict", "--release-version", $Version)
+            }
+            Invoke-ReleaseStage "Forever scoring verification" {
+                Invoke-CheckedCommand -Label "Forever scoring verification" -Executable $python -Arguments @("tools/scrape_wowhead.py", "scoring-audit", "--flavor", "forever", "--strict", "--lua", $luaRuntime)
+            }
+            Invoke-ReleaseStage "Forever gameplay acceptance" {
+                param($stage)
+                $acceptanceArgs = @("tools/scrape_wowhead.py", "live-acceptance-audit", "--flavor", "forever")
+                if ($BaselineTag) { $acceptanceArgs += @("--baseline-tag", $BaselineTag) }
+                Invoke-ForeverPublicationCheck -Stage $stage -Python $python -Arguments $acceptanceArgs
+            }
+        } else {
+            Write-Warning "Full-data audits were skipped. A release requires -FullData."
         }
-        $originalTestFlavor = $env:BBL_TEST_FLAVOR
-        try {
-            $env:BBL_TEST_FLAVOR = "forever"
-            Invoke-CheckedCommand -Label "Forever unit tests" -Executable $python -Arguments @("-m", "unittest", "discover", "-s", "tests", "-p", "test_forever*.py")
-            Invoke-CheckedCommand -Label "Forever gear workflows" -Executable $python -Arguments @("-m", "unittest", "tests.test_ui_gear_workflow")
-        } finally {
-            $env:BBL_TEST_FLAVOR = $originalTestFlavor
-        }
-        Invoke-CheckedCommand -Label "Shared release tests" -Executable $python -Arguments @("-m", "unittest", "tests.test_release_notes", "tests.test_project_io")
-        Invoke-LuaCompile -LuaCompiler $luaCompiler -LuaRuntime $luaRuntime -RepositoryRoot $repoRoot -TocName "BigBiSList_Camelot.toc"
-    } else {
-        Invoke-CheckedCommand -Label "Unit tests" -Executable $python -Arguments @("-m", "unittest", "discover", "-s", "tests")
-        Invoke-LuaCompile -LuaCompiler $luaCompiler -LuaRuntime $luaRuntime -RepositoryRoot $repoRoot -TocName "BigBiSList.toc"
+        if ($script:releaseStages.Values.State -contains "failed") { throw "Forever release verification failed." }
+        if ($script:releaseStages.Values.State -contains "blocked") { throw "Forever publication is blocked." }
+        Write-Host "`nRelease gate passed for $Version$(if ($FullData) { ' with full-data audits' } else { '' })."
+        return
     }
+    Invoke-CheckedCommand -Label "Unit tests" -Executable $python -Arguments @("-m", "unittest", "discover", "-s", "tests")
+    Invoke-LuaCompile -LuaCompiler $luaCompiler -LuaRuntime $luaRuntime -RepositoryRoot $repoRoot -TocName "BigBiSList.toc"
     Invoke-CanonicalValidation -PythonExecutable $python -RepositoryRoot $repoRoot -DataFlavor $Flavor
     Invoke-CheckedCommand -Label "$Flavor generated Lua consistency" -Executable $python -Arguments @("tools/generate_lua.py", "--flavor", $Flavor, "--check")
     Invoke-CheckedCommand -Label "$Flavor canonical scrape audit" -Executable $python -Arguments @("tools/scrape_wowhead.py", "audit", "--flavor", $Flavor)
     $coverageArgs = @("tools/scrape_wowhead.py", "coverage", "--flavor", $Flavor, "--summary", "--strict")
-    if ($Flavor -eq "forever") {
-        $coverageArgs += @("--family", "bis_lists")
-    }
     Invoke-CheckedCommand -Label "$Flavor strict manifest coverage" -Executable $python -Arguments $coverageArgs
 
-    if ($FullData -and $Flavor -eq "forever") {
-        Invoke-CheckedCommand -Label "Forever equipment corpus fidelity" -Executable $python -Arguments @("tools/scrape_wowhead.py", "coverage", "--flavor", "forever", "--family", "item_corpus", "--summary", "--strict")
-        Invoke-CheckedCommand -Label "Forever Guide index reproducibility" -Executable $python -Arguments @("-m", "tools.forever_guide_index", "--verify", "--lua", $luaRuntime)
-        Invoke-CheckedCommand -Label "Forever published BiS list coverage" -Executable $python -Arguments @("-m", "tools.forever_published_bis", "--lua", $luaRuntime)
-        Invoke-CheckedCommand -Label "Forever leveling coverage" -Executable $python -Arguments @("tools/scrape_wowhead.py", "coverage", "--flavor", "forever", "--family", "leveling", "--summary", "--strict", "--release-version", $Version)
-        Invoke-CheckedCommand -Label "Forever scoring verification" -Executable $python -Arguments @("tools/scrape_wowhead.py", "scoring-audit", "--flavor", "forever", "--strict", "--lua", $luaRuntime)
-        $acceptanceArgs = @("tools/scrape_wowhead.py", "live-acceptance-audit", "--flavor", "forever")
-        if ($BaselineTag) {
-            $acceptanceArgs += @("--baseline-tag", $BaselineTag)
-        }
-        Invoke-CheckedCommand -Label "Forever gameplay acceptance" -Executable $python -Arguments $acceptanceArgs
-    } elseif ($FullData) {
+    if ($FullData) {
         Invoke-CheckedCommand -Label "Progression and refresh evidence audit" -Executable $python -Arguments @("tools/progression_audit.py", "--check")
         Invoke-CheckedCommand -Label "Item corpus audit" -Executable $python -Arguments @("tools/scrape_wowhead.py", "item-corpus-audit", "--flavor", "anniversary")
         Invoke-CheckedCommand -Label "Random suffix audit" -Executable $python -Arguments @("tools/scrape_wowhead.py", "suffix-audit", "--flavor", "anniversary")
@@ -507,7 +585,20 @@ try {
     }
 
     Write-Host "`nRelease gate passed for $Version$(if ($FullData) { ' with full-data audits' } else { '' })."
+} catch {
+    if ($Flavor -eq "forever" -and $script:releaseStages["Preflight and release metadata"].State -eq "skipped") {
+        $script:releaseStages["Preflight and release metadata"].State = "failed"
+        $script:releaseStages["Preflight and release metadata"].Detail = $_.Exception.Message
+    }
+    throw
 } finally {
+    if ($Flavor -eq "forever") {
+        Write-Host "`n== Forever release stage summary =="
+        foreach ($stage in $script:releaseStages.Values) {
+            $detail = if ($stage.Detail) { " - $($stage.Detail -replace '[\r\n]+', ' ')" } else { "" }
+            Write-Host "$($stage.State.ToUpperInvariant()) $($stage.Name)$detail"
+        }
+    }
     $env:PATH = $originalPath
     Pop-Location
 }

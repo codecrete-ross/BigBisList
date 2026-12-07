@@ -3589,6 +3589,8 @@ function UI:PreparedViewKey(kind, selection, phase, level, filters, owned, scope
     local density = target and target.density or self:GetDensityMetrics()
     local state = target and target.state or self:GetViewState()
     local encounter = BigBiSList:GetEncounterSignature()
+    local published = BigBiSListData.published_gear
+    local variants = (kind == "bis-list-rows" or kind == "endgame-phase") and published and published.variant_signature
     return rating:SavedInputKey(kind, "complete-sections", selection.class, selection.spec, phase, level, filters, scope,
         state.groupBy, state.sort, state.sortDirection, state.activitySort,
         target and target.upgradesView or (not target and self.upgradesView), density, target and target.mode or selection.mode, self:GetProgressionCacheKey(), self:GetDefenseSignature(),
@@ -3596,7 +3598,8 @@ function UI:PreparedViewKey(kind, selection, phase, level, filters, owned, scope
         access.playerRace, access.playerSide, access.professions, BigBiSList:GetGuideMarket(access.playerSide),
         char.ignoredItems, char.wishlist,
         char.leveling and char.leveling.manualLevel, rating:SavedGearKey(owned), items,
-        kind == "wishlist" and rating.adviceFormatVersion or nil, encounter ~= "///" and encounter or nil)
+        kind == "wishlist" and rating.adviceFormatVersion or nil, encounter ~= "///" and encounter or nil,
+        variants or nil)
 end
 
 function UI:RequestViewQuery(key, build)
@@ -4822,10 +4825,79 @@ local function ensureEntityButtonScripts(button)
 end
 
 local function detachItemPresentation(button)
+    button.__bigBisNeedsPresentation = nil
     local pending = button.__bigBisItemLoad
     if not pending then return end
     pending.subscribers[button] = nil
     button.__bigBisItemLoad = nil
+end
+
+local function subscribeItemPresentation(button, pending)
+    pending.subscribers[button] = button.itemBindToken
+    button.__bigBisItemLoad = pending
+end
+
+local function loadItemPresentation(ui, button, presentationOnly)
+    local itemId, bindToken = button.itemId, button.itemBindToken
+    local pending = ui.pendingItemLoads[itemId]
+    if pending and (presentationOnly or BigBiSList.isForever) then
+        subscribeItemPresentation(button, pending)
+        return
+    end
+    local cached = ui.itemPresentationCache[itemId]
+    if not (cached and cached.loaded) then
+        local name, link, quality, _, _, _, _, _, _, texture, price = ui:GetItemInfo(itemId)
+        if name and texture then
+            cached = {name = name, link = link, quality = quality, texture = texture, price = price, loaded = true}
+            ui.itemPresentationCache[itemId] = cached
+        end
+    end
+    if cached and cached.loaded then
+        applyItemPresentation(button, itemId, bindToken, cached)
+        return
+    end
+    if not pending then
+        pending = {subscribers = {}, presentationOnly = presentationOnly}
+        ui.pendingItemLoads[itemId] = pending
+    end
+    subscribeItemPresentation(button, pending)
+    ui:RequestItemPresentation(itemId)
+end
+
+-- A prepared list draws from its current model immediately. Only committed,
+-- visible rows may ask for the piece of presentation the cache did not have.
+function UI:QueueVisibleItemPresentation(frame)
+    local button = frame.iconButton
+    if not (button and button.__bigBisNeedsPresentation) then return end
+    local queue = self.visibleItemPresentation
+    if queue then
+        queue[frame] = button.itemBindToken
+        return
+    end
+    queue = {[frame] = button.itemBindToken}
+    self.visibleItemPresentation = queue
+    local rating = BigBiSList.ForeverGearRating
+    local job = rating:QueueWork(0, function(checkpoint)
+        while next(queue) do
+            checkpoint(.12)
+            local row, token = next(queue)
+            queue[row] = nil
+            local icon = row.iconButton
+            local scroll, entry = self.contentScroll, row.__bigBisBoundRenderEntry
+            if icon.itemBindToken == token and icon.__bigBisNeedsPresentation and icon:IsVisible()
+                and entry and self.renderActiveMembership[row] and row.__bigBisBoundRenderModel == self.renderModel then
+                local offset = scroll:GetVerticalScroll()
+                if entry.bottom > offset and entry.top < offset + scroll:GetHeight() then
+                    icon.__bigBisNeedsPresentation = nil
+                    loadItemPresentation(self, icon, true)
+                end
+            end
+        end
+    end, function() return self.visibleItemPresentation == queue end, nil, false, function(work)
+        if self.visibleItemPresentation == queue then self.visibleItemPresentation = nil end
+        if work.state == "failed" then self:ReportGearWorkFailure(work.error) end
+    end)
+    rating:TagWork(job, "item artwork and rarity", "visible list rows", self:GetViewKey())
 end
 
 function UI:ResetEntityButton(button, nameText, fallbackName)
@@ -4887,28 +4959,14 @@ function UI:SetItemButton(button, itemId, nameText, fallbackName, fallbackQualit
     if cachedOnly then
         local pending = self.pendingItemLoads[itemId]
         if pending then
-            pending.subscribers[button] = bindToken
-            button.__bigBisItemLoad = pending
+            subscribeItemPresentation(button, pending)
+        elseif BigBiSList.isForever then
+            button.__bigBisNeedsPresentation = true
         end
         return
     end
 
-    local itemName, itemLink, itemQuality, _, _, _, _, _, _, itemTexture, sellPrice = self:GetItemInfo(itemId)
-    if itemName and itemTexture then
-        cached = { name = itemName, link = itemLink, quality = itemQuality, texture = itemTexture, price = sellPrice, loaded = true }
-        self.itemPresentationCache[itemId] = cached
-        applyItemPresentation(button, itemId, bindToken, cached)
-        return
-    end
-
-    local pending = self.pendingItemLoads[itemId]
-    if not pending then
-        pending = { subscribers = {} }
-        self.pendingItemLoads[itemId] = pending
-    end
-    pending.subscribers[button] = bindToken
-    button.__bigBisItemLoad = pending
-    self:RequestItemPresentation(itemId)
+    loadItemPresentation(self, button)
 end
 
 local function currentItemRequest(ui, itemId, pending, sequence)
@@ -5021,6 +5079,7 @@ function UI:CompleteItemPresentation(itemId, pending, sequence, itemObject, reco
         if subscriber.__bigBisItemLoad == completed then subscriber.__bigBisItemLoad = nil end
         applyItemPresentation(subscriber, itemId, token, presentation)
     end
+    if completed.presentationOnly and not (completed.statRating or completed.ownedMetadata) then return end
     local rating, owned = BigBiSList.ForeverGearRating, UI.currentOwned
     local unrelatedToGear = rating and owned and UI:GetViewKey() == "myGear"
         and (not owned[itemId] or not rating:IsPotentialGear(itemId, loadedLink))
@@ -6502,6 +6561,13 @@ function UI:FillDataRow(row, preparedOnly)
     local guideRow = self:IsPublishedGuideRow(data, mode)
     if mode == "phase" and guideRow then
         slot = data.published_pick and data.published_pick.condition or ""
+        local variants = BigBiSListData.published_gear.variant_reviews
+        local version = variants and variants[tostring(data.item_id)]
+        if version and version.level then
+            local label = "Level " .. version.level
+            if version.faction ~= "Both" then label = label .. " · " .. version.faction end
+            slot = slot ~= "" and label .. " · " .. slot or label
+        end
     elseif gearView and gearView.today then
         slot = self:GearRowText(gearView, data, nameWidth)
     end
@@ -7490,6 +7556,8 @@ function UI:UpdateVirtualList(force, cachedOnly)
                         frame.__bigBisBoundRenderEntry = entry
                         frame.__bigBisBoundRenderSerial = self.renderModelSerial
                         frame.__bigBisColumnSignature = columnLayout.signature
+                        if cachedOnly and BigBiSList.isForever and entry.bottom > scrollTop
+                            and entry.top < scrollTop + viewportHeight then self:QueueVisibleItemPresentation(frame) end
                         realized = realized + 1
                         if firstUsefulRow then
                             self:GetPerformanceStats().firstRowsMs = debugprofilestop() - self.firstRowsStarted
@@ -8379,7 +8447,13 @@ function UI:RenderPhaseTab()
     local groups = self:RequestViewQuery("phase", function() return BigBiSList:GetPhaseRows(selection.class, selection.spec, selection.phase, filters) end)
     if not groups then return end
     local rows = {}
-    for _, group in ipairs(groups) do for _, row in ipairs(group.items) do rows[#rows+1] = row end end
+    for _, group in ipairs(groups) do
+        for _, row in ipairs(group.items) do
+            if not self.IsForeverBisCandidate or self:IsForeverBisCandidate(row, filters.faction or BigBiSList:GetPlayerFactionName()) then
+                rows[#rows + 1] = row
+            end
+        end
+    end
     if #rows == 0 then self:RenderEmpty("No recommendations match this phase and filters."); return end
     self:RenderGroupedRows(rows, "phase", self:GetViewState().groupBy or "slot", "BiS List")
 end
