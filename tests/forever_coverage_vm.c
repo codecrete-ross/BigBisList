@@ -110,7 +110,8 @@ const char *bbl_cover_chunkname(lua_State *state, const char *name, char *buffer
     source = bbl_cover_source(getstr(caller->source));
     if (!source) return name;
     pc = (int)(call->savedpc - caller->code) - 1;
-    length = snprintf(buffer, size, "@%s/$generated/%s/%d/", root, source, pc);
+    length = snprintf(buffer, size, "@%s/$generated/%s/%d/%d/", root, source,
+                      caller->bbl_coverage ? caller->bbl_coverage->ordinal : 0, pc);
     if (length < 0 || (size_t)length >= size) fatal("generated chunk path is too long");
     /* Hex encoding keeps names unambiguous in the machine-readable ledger. */
     for (index = 0; name[index] && index < 100; index++) {

@@ -100,6 +100,7 @@ local function projectRows(rows, filters, phase, available, preparedPhase)
             and (not restrictive or addon:RowMatchesFilters(row, rowScope, not row.catalogOnly and phase or nil)) then
             local displayRow = row
             if routeFilter or scope.search and scope.search ~= "" and not row.name:lower():find(nameQuery, 1, true) then
+                rating:HydrateSavedRow(row)
                 displayRow = {}
                 for key, value in pairs(row) do displayRow[key] = value end
                 local route = addon:GetRowAcquisitionDisplay(row, rowScope, phase, row.catalogOnly or row.future_phase ~= nil, claim)
@@ -1621,14 +1622,25 @@ function UI:RenderPreparedEndgame(target, context, prepare)
     local search = filters.search or ""
     local catalog = self:GetBrowseSearchRows(target, context, search)
     local displayRevision = self.browseDisplayRevision or 0
+    local state = self:GetViewState(target.tab)
+    local checking = state.availableNow and (not request.data or request.repairing)
+    if state.availableNow and not checking then
+        for id in pairs(request.waitingFor or {}) do
+            local load = self.statLoadStates and self.statLoadStates[id]
+            if not (load and (load.ready or load.exhausted)) then
+                checking = true
+                break
+            end
+        end
+    end
+    local availability = state.availableNow and not checking
     local staged = self.guideStage and self.guideStage.model
     local sameStage = staged and (staged.sourceModel or staged) == request.model
     if request.drawnData == data and request.drawnRevision == displayRevision
-        and request.drawnCatalog == catalog
+        and request.drawnCatalog == catalog and request.drawnAvailability == availability
         and (sameStage or self.renderModel and not self.pendingNavigation) then return true end
-    request.drawnData, request.drawnRevision, request.drawnCatalog = data, displayRevision, catalog
-    local state = self:GetViewState(target.tab)
-    local availability = state.availableNow and request.data ~= nil and not request.repairing
+    request.drawnData, request.drawnRevision, request.drawnCatalog, request.drawnAvailability =
+        data, displayRevision, catalog, availability
     local available
     if availability then
         available = {}
@@ -1644,12 +1656,11 @@ function UI:RenderPreparedEndgame(target, context, prepare)
     if catalog then includeCatalogResults(rows, projectRows(catalog, filters, target.phase, available)) end
     local model = self:BuildGroupedModel(rows, "phase", state.groupBy or "slot", "BiS List", nil, presentation, nil, data.visited)
     model.columnMode = "phase"
-    local checking = state.availableNow and not availability and not request.error
-    if checking then model.resultText = "Checking available upgrades…" end
+    if checking then
+        model.resultText = request.error and "Availability could not be checked." or "Checking available upgrades…"
+    end
     if #rows == 0 then
-        local message = checking and model.resultText
-            or state.availableNow and request.error and not availability and "Availability could not be checked."
-            or available and "No available upgrades match your filters."
+        local message = model.resultText or available and "No available upgrades match your filters."
             or search ~= "" and "No matching equipment." or "No recommendations match your filters."
         self:AddListRenderEntry(model, {kind = "note", text = message, height = 28})
     end

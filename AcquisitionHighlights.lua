@@ -2213,7 +2213,47 @@ function highlights:GetWarmTooltip(id, link, owner, info, offer)
     local entry = sourceId and warm.entries[sourceId]
     local working = warm.job and not warm.job.finished
     local building = working and sourceId and warm.buildingSource == sourceId
-    if not entry or not entry.tooltip then
+    local function stillBound(candidate)
+        if not rating:SameExactItemLink(id, link, candidate.link) then return false end
+        if offer and offer.remoteBank then
+            return candidate.kind == "bank" and not ui.pendingPersonalBankScan and offer.sourceId == sourceId
+                and storageGUIDMatches(candidate.guid, offer.guid) and offer.decision == decisionFor(offer)
+                and liveStorageEntry(offer, addon:GetAccountDB().profile.gearHighlights)
+        elseif candidate.kind == "equipment" then
+            return rating:SameExactItemLink(id, link, call(GetInventoryItemLink, "player", candidate.slot))
+        end
+        return storageBindingMatches(candidate, candidate.bag, candidate.slot)
+    end
+    if entry and not stillBound(entry) then return end
+    local tooltip = entry and entry.tooltip
+    local bound = offer and offer.owned and offer.sourceId == sourceId and offer
+    if not tooltip and not bound and getter == "GetBagItem" and sourceId and args then
+        local bag, slot = read(args[1], "number"), read(args[2], "number")
+        local bags = warm.owned.carriedSlots
+        local copy = bag and slot and bags and bags[bag] and bags[bag][slot]
+        if copy and copy.item_id == id and warm.owned.locationReadability[sourceId] then
+            bound = {kind = "bags", sourceId = sourceId, bag = bag, slot = slot, itemId = id,
+                link = copy.item_link, guid = copy.guid}
+        end
+    end
+    if not tooltip and bound and stillBound(bound) and rating.snapshot == warm.owned and rating.inventory then
+        local scope = warm.scope or rating:AdviceScope(warm.owned, warm.player)
+        local key = scope and rating:SavedInputKey(bound.kind, sourceId, bound.link, bound.guid)
+        if key then
+            warm.earlyAdvice = warm.earlyAdvice or {}
+            local verified = warm.earlyAdvice[key]
+            if not verified then
+                local function current() return adviceCurrent(warm) and stillBound(bound) end
+                local saved, dependencies = rating:ReadAdvice(warm.owned, scope, key, current)
+                if saved and type(saved.tooltip) == "table" then
+                    verified = {saved = saved, dependencies = dependencies}
+                    warm.earlyAdvice[key] = verified
+                end
+            end
+            tooltip = verified and verified.saved.tooltip
+        end
+    end
+    if not tooltip then
         if working and sourceId and warm.positions and warm.positions[sourceId] then
             warm.nextSource = sourceId
             if warm.job then warm.job.priority = 0 end
@@ -2222,20 +2262,12 @@ function highlights:GetWarmTooltip(id, link, owner, info, offer)
         if building then waitForWarmTooltip(warm, id) end
         return nil, building
     end
-    if not rating:SameExactItemLink(id, link, entry.link) then return end
-    if offer and offer.remoteBank then
-        if entry.kind ~= "bank" or ui.pendingPersonalBankScan or offer.sourceId ~= sourceId
-            or not storageGUIDMatches(entry.guid, offer.guid) or offer.decision ~= decisionFor(offer)
-            or not liveStorageEntry(offer, addon:GetAccountDB().profile.gearHighlights) then return end
-    elseif entry.kind == "equipment" then
-        if not rating:SameExactItemLink(id, link, call(GetInventoryItemLink, "player", entry.slot)) then return end
-    elseif not storageBindingMatches(entry, entry.bag, entry.slot) then return end
-    if entry.tooltip and not entry.firstHover and warm.progress then
+    if entry and not entry.firstHover and warm.progress then
         entry.firstHover = true
         warm.progress.firstHovers = warm.progress.firstHovers + 1
     end
     if building then waitForWarmTooltip(warm, id) end
-    return entry.tooltip, building
+    return tooltip, building
 end
 
 function highlights:BindWarmStorage(panel, kind)
@@ -2420,10 +2452,14 @@ function highlights:WarmOwnedAdvice(owned, retained)
             local key = rating:SavedInputKey(entry.kind, entry.sourceId, entry.link, entry.guid)
             local direct = entry.kind ~= "equipment" and decisionFor(entry)
             local previous = retained and retained[entry.sourceId]
+            local early = warm.earlyAdvice and warm.earlyAdvice[key]
             local saved, dependencies
             if previous then
                 saved, dependencies = previous, previous.dependencies
                 entry.adviceNeedsSave = previous.adviceNeedsSave
+            elseif early then
+                saved, dependencies = early.saved, early.dependencies
+                warm.earlyAdvice[key] = nil
             else
                 saved, dependencies = rating:ReadAdvice(owned, scope, key, current, checkpoint)
             end

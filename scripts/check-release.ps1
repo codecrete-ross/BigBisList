@@ -455,13 +455,16 @@ function Invoke-ForeverRegressionCheck {
     if ($code -eq 2) {
         $Stage.State = "blocked"
         $Stage.Detail = "Exact-package regression obligations remain open. See $Check report."
+    } elseif ($code -eq 3 -and $Check -eq "captures" -and $env:GITHUB_ACTIONS -eq "true") {
+        $Stage.State = "skipped"
+        $Stage.Detail = "Private character saves are exercised on the Mac."
     } elseif ($code -ne 0) {
         throw "The Forever $Check regression check exited with code $code."
     }
 }
 
 $foreverFullDataStages = @("Forever packaged player controls", "Forever executable statements and branches",
-    "Forever UI transition coverage", "Forever exact-item winners", "Forever equipment corpus fidelity",
+    "Forever UI transition coverage", "Forever captured player workflows", "Forever exact-item winners", "Forever equipment corpus fidelity",
     "Forever Guide index reproducibility", "Forever published and combined BiS coverage", "Forever leveling coverage",
     "Forever scoring verification", "Forever gameplay acceptance")
 $script:releaseStages = [ordered]@{}
@@ -542,6 +545,10 @@ try {
             Invoke-ReleaseStage "Forever UI transition coverage" {
                 param($stage)
                 Invoke-ForeverRegressionCheck -Stage $stage -Python $python -LuaRuntime $luaRuntime -Check transitions
+            }
+            Invoke-ReleaseStage "Forever captured player workflows" {
+                param($stage)
+                Invoke-ForeverRegressionCheck -Stage $stage -Python $python -LuaRuntime $luaRuntime -Check captures
             }
             Invoke-ReleaseStage "Forever exact-item winners" {
                 Invoke-CheckedCommand -Label "Forever exact-item winners" -Executable $python -Arguments @("-m", "tools.forever_item_winners", "--lua", $luaRuntime, "--require-commit", "--self-test")

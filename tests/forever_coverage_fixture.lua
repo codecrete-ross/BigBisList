@@ -1,0 +1,23 @@
+-- Both interpreters must preserve the same results. The coverage runner also
+-- reports the short-circuit conditions and the statements after the resume.
+local function sample(a, b)
+    local choice = a and b or false
+    if a then a = false else a = true end; if b then b = false else b = true end
+    local sum = 0
+    for i = 1, 2 do sum = sum + i end
+    for _, value in ipairs({3, 4}) do sum = sum + value end
+    if true then sum = sum + 1 else error("constant branch executed") end
+    local resumed = coroutine.yield(sum)
+    if resumed == a then return choice end
+    return b
+end
+for _, first in ipairs({true, false}) do
+    for _, second in ipairs({true, false}) do
+        local thread = coroutine.create(sample)
+        local ok, initial = coroutine.resume(thread, first, second)
+        assert(ok and initial == 11)
+        local complete, result = coroutine.resume(thread, true)
+        assert(complete and result == (first and not second or false))
+        assert(coroutine.status(thread) == "dead")
+    end
+end

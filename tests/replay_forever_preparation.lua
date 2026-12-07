@@ -113,7 +113,8 @@ C_Item={IsItemDataCachedByID=function(id) return not cold[id] end}
 C_Item.GetItemInfo=function(link)
  infoReads=infoReads+1
  local f,id=facts(link)
- return f and f.name or 'Unknown','item:'..id,3,60,f and f.level or 1,'Armor',f and f.armor_type or 'Miscellaneous',1,f and locations[f.slot] or 'INVTYPE_HEAD','icon',100
+ local texture = os.getenv("BBL_REPLAY_SAVED_FILTERS") == "1" and (100000 + id) or "icon"
+ return f and f.name or 'Unknown','item:'..id,3,60,f and f.level or 1,'Armor',f and f.armor_type or 'Miscellaneous',1,f and locations[f.slot] or 'INVTYPE_HEAD',texture,100
 end
 C_Item.GetItemInfoInstant=function(link)
  local f,id=facts(link)
@@ -330,6 +331,8 @@ if os.getenv('BBL_TRACE_RESTORED_ADVICE') then
   return result
  end
 end
+local captureControls = os.getenv("BBL_REPLAY_SAVED_FILTERS") == "1"
+    and dofile("tests/replay_forever_saved_filters.lua")(H, addon, playerSpec, fps)
 local firstGear,allGear,visibleGearFirst,visibleGearAll
 local shell,firstViewport,firstGroup,validatedCachedViewport,complete
 local frames,addonTimes,activeTimes,activeFrames={},{},{},{}
@@ -658,6 +661,10 @@ for frame=1,fps*replaySeconds do
     and slots[slot] and query.completedSlots[slot] then firstGroup=frame end
   end)
   local endgameRequest = model and model.endgameRequest
+  if captureControls and not viewportVisible and model and model.complete and model.columnMode == "phase"
+   and model.rowCount == 0 and ui.resultCountText:GetText() == "0 results" then
+   viewportVisible, firstViewport = true, firstViewport or frame
+  end
   if viewportVisible and (model and model.validatedSearchRestore
    or query and query.validatedRestore and query.done and model.guideSlots
    or endgameRequest and endgameRequest.validatedRestore and model.complete)
@@ -843,6 +850,10 @@ if expectsHit then
   print('variant_review_upgrade=rebuilt_bis_list_page retained_views='..pageHits
    ..' retained_exact_comparisons='..counters.comparisonRestored)
  else
+  if captureControls then
+   print("matched_reload observed_exact_scores=" .. tostring(next(exactScores) ~= nil), "scores=" .. scores,
+    "scans=" .. scans, "projections=" .. projections, "restored_views=" .. pageHits)
+  end
   assert(pageHits>0 and scans==0 and scores==0 and projections==0,'A validated result repeated preparation work')
  end
  assert(saved.result==result,'Saved ordering or advice changed')
@@ -900,6 +911,7 @@ if privateCharacter then
  print('exact_comparisons_scored='..count..' repeated_exact_comparisons='..repeatedScores
   ..' miss_reasons='..table.concat(reasons, ','))
 end
+if captureControls and expectsHit then captureControls() end
 if savePath then
  local viewport
  if rememberScroll and mode=='seed' then

@@ -70,6 +70,12 @@ else
     for bag, contents in pairs(fixture.bags) do bags[bag] = contents; contents.size = #contents end
 end
 
+if os.getenv("BBL_HOVER_FIRST_SAVED") and not private then
+    local bracers = fixture.bags[1][7]
+    equipment = {[9] = {id = 16791, link = "item:16791"}}
+    bags = {[0] = {size = 2, [1] = bracers, [2] = {id = 22334, link = "item:22334"}}}
+end
+
 local originalGUID = BigBiSListCharDB and BigBiSListCharDB.forever.guideComparisons.generation:match("Player%-%d+%-%x+")
 UnitGUID = function(unit) if unit == "player" then return originalGUID or "Player-1-Plan21" end end
 if reload then
@@ -260,6 +266,22 @@ local function idle(label, seconds, rate)
     end
 end
 
+local function saveSession(path)
+    local function lua(value)
+        local kind = type(value)
+        if kind == "string" then return ("%q"):format(value) end
+        if kind == "number" or kind == "boolean" then return tostring(value) end
+        if kind ~= "table" then return "nil" end
+        local parts = {"{"}
+        for key, field in pairs(value) do parts[#parts + 1] = "[" .. lua(key) .. "]=" .. lua(field) .. "," end
+        parts[#parts + 1] = "}"
+        return table.concat(parts)
+    end
+    local out = assert(io.open(path, "w"))
+    out:write("return ", lua({character = BigBiSListCharDB, account = BigBiSListDB}), "\n")
+    out:close()
+end
+
 dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
     exactButtons = native ~= nil and native ~= false,
     before = function(scene)
@@ -349,7 +371,8 @@ dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
             return dofile(suite .. "/replay_forever_hover.lua")({harness = H, scene = scene, host = hoverHost,
                 cache = hoverCache, fps = fps or 60, baseline = baseline, tick = tick, drain = drain, count = count,
                 read = tally, cpu = function() return callbackMs end, work = workSnapshot, printWork = printWork,
-                native = native, idle = idle, duration = duration, invalidate = invalidateEquipment})
+                native = native, idle = idle, duration = duration, invalidate = invalidateEquipment,
+                saveSession = saveSession, reload = reload})
         end
         H.fireEvent("PLAYER_LOGIN")
         ui:PrepareRememberedWorkspace()
@@ -364,21 +387,7 @@ dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
         print("prepared_views=" .. ready .. " saved_page_hits=" .. savedViewHits)
         assert(ready == #ui.workspacePlan, "The remembered workspace views did not prepare")
         if reload then assert(savedViewHits > 0, "Reload did not use any saved workspace pages") end
-        if save then
-            local function lua(value)
-                local kind = type(value)
-                if kind == "string" then return ("%q"):format(value) end
-                if kind == "number" or kind == "boolean" then return tostring(value) end
-                if kind ~= "table" then return "nil" end
-                local parts = {"{"}
-                for key, field in pairs(value) do parts[#parts + 1] = "[" .. lua(key) .. "]=" .. lua(field) .. "," end
-                parts[#parts + 1] = "}"
-                return table.concat(parts)
-            end
-            local out = assert(io.open(save, "w"))
-            out:write("return ", lua({character = BigBiSListCharDB, account = BigBiSListDB}), "\n")
-            out:close()
-        end
+        if save then saveSession(save) end
         local rates = fps and {fps} or {20, 60, 144}
         for _, rate in ipairs(rates) do idle("bags-never-opened", duration, rate) end
         local before, probes = tally(), workSnapshot()

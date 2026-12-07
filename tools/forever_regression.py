@@ -145,8 +145,36 @@ def sites(path: Path):
     return modules, values
 
 
-def code(out, runtime, inputs, archive, order):
+def verify_runner(out, binary, lua, inputs):
+    directory = out / "self-test"
+    directory.mkdir(exist_ok=True)
+    original = ROOT / "tests" / "forever_coverage_fixture.lua"
+    fixture = directory / original.name
+    shutil.copyfile(original, fixture)
+    probe = out / "runner-self-test.tsv"
+    key = {**inputs, "runner": digest(binary), "fixture": digest(fixture)}
+    stock, _ = run_once(out, "stock-self-test", [lua, fixture], key)
+    traced, _ = run_once(out, "runner-self-test", [binary, fixture.as_posix()], key, files=(probe,),
+                        extra_env={"BBL_COVERAGE_ROOT": directory.as_posix(), "BBL_COVERAGE_LOG": str(probe)})
+    if stock["exit"] or traced["exit"]:
+        raise ValueError("Stock Lua and the coverage runner must both pass the VM control")
+    _, coverage = sites(probe)
+    observed = {}
+    for (_, proto, pc, line, opcode, const), hits in coverage.items():
+        observed.setdefault(opcode, []).append((proto, pc, line, const, hits))
+    def shows_both(opcode):
+        return any(site[-1] == 3 for site in observed.get(opcode, []))
+    same_line = [entry for entry in observed.get("BBLSTATEMENT", []) if entry[2] == 5 and entry[-1] == 1]
+    after_yield = any(entry[2] == 11 and entry[-1] == 1 for entry in observed.get("BBLSTATEMENT", []))
+    if (len(same_line) < 4 or not after_yield
+            or not all(shows_both(opcode) for opcode in ("TEST", "TESTSET", "EQ", "FORLOOP", "TFORLOOP"))
+            or (1, 2) not in {(entry[-2], entry[-1]) for entry in observed.get("BBLCONSTANT", [])}):
+        raise ValueError("The VM coverage control missed same-line, loop, short-circuit, constant or resumed execution")
+
+
+def code(out, runtime, inputs, archive, order, lua):
     binary = build(out / "runner", archive)
+    verify_runner(out, binary, lua, inputs)
     runs = [
         ("inventory", "forever_coverage_inventory.lua", []),
         ("retribution", "replay_forever_available_now.lua", ["Retribution"]),
@@ -240,8 +268,8 @@ def player_controls(out, lua, runtime, inputs):
     script = ROOT / "tests" / "replay_forever_available_now.lua"
     probes = [(spec.lower(), runtime, spec, None) for spec in ("Retribution", "Protection")]
     for name, before, after, expected in [
-        ("headerless", '    model.columnMode = "phase"\n    local checking',
-         '    if availability then model.columnMode = nil else model.columnMode = "phase" end\n    local checking',
+        ("headerless", '    model.columnMode = "phase"\n    if checking then',
+         '    if availability then model.columnMode = nil else model.columnMode = "phase" end\n    if checking then',
          "Available now replaced the gear table"),
         ("wrong-membership", "if (not available or available[identity]) and relevant",
          "if relevant", "Available now published the wrong item membership"),
@@ -282,13 +310,57 @@ def transitions(out, lua, runtime, inputs):
             "open_obligations": PENDING_UI}
 
 
+def captured_workflows(out, lua, runtime, inputs, capture):
+    if capture is None:
+        return {"status": "skipped" if os.getenv("GITHUB_ACTIONS") == "true" else "blocked",
+                "open_obligations": ["The two private December 7 saves and their matching inventory have not been supplied."]}
+    receipt = json.loads((capture / "capture.json").read_text(encoding="utf-8"))
+    saved = {file["label"]: file["sha256"] for file in receipt["files"] if file["captured"]}
+    driver = ROOT / "tests" / "replay_forever_preparation.lua"
+    checks = ROOT / "tests" / "replay_forever_saved_filters.lua"
+    results = []
+    for spec, suffix in (("Retribution", ".bak"), ("Protection", "")):
+        keys = {"BBL_SESSION_CHARACTER": "character.lua", "BBL_SESSION_ACCOUNT": "account.lua",
+                "BBL_SESSION_SYNDICATOR": "syndicator.lua"}
+        env, fixtures = {}, {}
+        for variable, name in keys.items():
+            label = name + suffix
+            path = capture / label
+            checksum = digest(path)
+            if saved.get(label) != checksum:
+                raise ValueError(f"{spec} saved bytes differ from the private capture receipt")
+            env[variable], fixtures[label] = str(path), checksum
+        env |= {"BBL_SESSION_KEEP_HISTORY": "1", "BBL_REPLAY_SAVED_FILTERS": "1"}
+        evidence = {**inputs, "spec": spec, "fixtures": fixtures, "driver": digest(driver), "checks": digest(checks)}
+        build_number = inputs["client"]["build"].rsplit(".", 1)[-1]
+        seed = out / f"{spec.lower()}-prepared-save.lua"
+        name = spec.lower()
+        case = [lua, driver, "60", "By Slot"]
+        common = ["-", "180", build_number, "-", "default"]
+        seed_result, _ = run_once(out, name + "-seed", [*case, "-", seed, *common, "seed", runtime.as_posix()],
+                                  evidence, extra_env=env, files=(seed,))
+        if seed_result["exit"]:
+            results.append({"spec": spec, "seed_exit": seed_result["exit"], "reload": "blocked by seed"})
+            continue
+        reload, output = run_once(out, name + "-reload", [*case, seed, "-", *common, "reload", runtime.as_posix()],
+                                  {**evidence, "seed": digest(seed)}, extra_env=env)
+        measured = output.read_text(encoding="utf-8")
+        results.append({"spec": spec, "seed_exit": 0, "reload_exit": reload["exit"],
+                        "unchanged_zero_scoring": "matched_reload observed_exact_scores=false\tscores=0" in measured,
+                        "clear_controls_passed": f"captured-filters pass\t{spec}\t" in measured})
+    success = all(case.get("reload_exit") == 0 and case["unchanged_zero_scoring"] and case["clear_controls_passed"]
+                  for case in results)
+    return {"status": "passed" if success else "failed", "cases": results}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("check", choices=("code", "controls", "transitions"))
+    parser.add_argument("check", choices=("code", "controls", "transitions", "captures"))
     parser.add_argument("--lua", required=True)
     parser.add_argument("--lua-source", type=Path, default=os.getenv("BBL_LUA_515_ARCHIVE"))
     parser.add_argument("--archive", type=Path, default=os.getenv("BBL_FOREVER_REGRESSION_ARCHIVE"))
     parser.add_argument("--out", type=Path, default=os.getenv("BBL_FOREVER_REGRESSION_EVIDENCE"))
+    parser.add_argument("--capture", type=Path, default=os.getenv("BBL_FOREVER_CAPTURED_WORKFLOWS"))
     args = parser.parse_args()
     commit = git("rev-parse", "HEAD").decode().strip()
     out = (args.out or ROOT / "build" / "forever-regression").resolve() / commit
@@ -301,15 +373,18 @@ def main() -> int:
     check = out / args.check
     check.mkdir(exist_ok=True)
     if args.check == "code":
-        result = code(check, runtime, inputs, args.lua_source, package["toc_order"])
+        result = code(check, runtime, inputs, args.lua_source, package["toc_order"], args.lua)
     elif args.check == "controls":
         result = player_controls(check, args.lua, runtime, inputs)
-    else:
+    elif args.check == "transitions":
         result = transitions(check, args.lua, runtime, inputs)
+    else:
+        capture = args.capture.resolve() if args.capture else None
+        result = captured_workflows(check, args.lua, runtime, inputs, capture)
     result |= {"inputs": inputs, "report": str(check / "report.json")}
     dump(check / "report.json", result)
     print(json.dumps({key: value for key, value in result.items() if key != "modules"}, sort_keys=True))
-    return {"passed": 0, "failed": 1, "blocked": 2}[result["status"]]
+    return {"passed": 0, "failed": 1, "blocked": 2, "skipped": 3}[result["status"]]
 
 
 if __name__ == "__main__":

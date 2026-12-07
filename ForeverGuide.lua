@@ -1171,6 +1171,9 @@ local endgameRowKeys = {"item_id", "item_link", "stat_identity", "variant_id", "
     "entity_type", "entity_id", "spell_id", "slot_key", "copyIdentity", "variant_label", "rank_label",
     "class", "spec", "guide_bis", "slotRank", "slotRankTie", "purposeLabel", "ownership_label", "preparedLoss",
     "gearEffectCondition", "gearEffectDetail"}
+local endgameOnDemand = {access_options = true, acquisition_display = true, bestUse = true, _access_context = true,
+    item = true, guide_source_unknown = true, source = true, published_claims = true, future_phase = true,
+    matched_access_option = true}
 local endgameProjectionFields = {}
 for _, key in ipairs(endgameRowKeys) do endgameProjectionFields[key] = true end
 
@@ -1656,6 +1659,18 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
                 end
                 meta.hydrate, meta.__index = hydrate, function(row, key)
                     if endgame and endgameProjectionFields[key] then return nil end
+                    if endgame and endgameOnDemand[key] then
+                        fields = fields or unpackFields(node, record.strings)
+                        if not fields then onDamagedRow(row); return end
+                        local earlier = bad
+                        bad = false
+                        local part = decode(fields[key], rating:GetWorkCheckpoint())
+                        local damaged = bad
+                        bad = earlier
+                        if damaged then onDamagedRow(row); return end
+                        rawset(row, key, part)
+                        return part
+                    end
                     if hydrate(row) then return rawget(row, key) end
                 end
                 setmetatable(out, meta)

@@ -249,6 +249,74 @@ return function(evidence)
         tooltip:SetOwner(linkOwner, "ANCHOR_RIGHT")
         tooltip:SetHyperlink("item:" .. id)
     end
+    local firstSaved = os.getenv("BBL_HOVER_FIRST_SAVED")
+    if firstSaved then
+        local highlights = addon.AcquisitionHighlights
+        local scope = rating.AdviceScope
+        local parked, waiting
+        if firstSaved == "reload" then
+            assert(evidence.reload, "A fresh saved-advice process requires the matching seed")
+            function rating:AdviceScope(...)
+                local warm = highlights.warm
+                while waiting and warm and rating.work == warm.job do
+                    parked = true
+                    rating.work.notBeforeFrame = GetTime()
+                    coroutine.yield()
+                end
+                return scope(self, ...)
+            end
+            waiting = true
+        end
+        H.fireEvent("PLAYER_LOGIN")
+        ui:PrepareRememberedWorkspace()
+        if firstSaved == "seed" then
+            evidence.drain(rate)
+            local warm = assert(highlights.warm)
+            local entry = warm.entries[item.key]
+            local owned = warm.owned
+            local inventory = rating.inventory
+            print("seed inputs", item.itemID, warm.scope ~= nil, entry ~= nil, entry and entry.tooltip ~= nil,
+                warm.progress.state, owned.inventoryIncomplete, owned.bagsIncomplete, owned.equippedOnly,
+                inventory and next(inventory.pending or {}) ~= nil, inventory and next(inventory.unresolvedCopies or {}) ~= nil)
+            assert(entry and entry.tooltip and warm.scope, "The seed did not produce portable advice for the measured item")
+            local seedKey = rating:SavedInputKey(entry.kind, entry.sourceId, entry.link, entry.guid)
+            local saved = rating:ReadAdvice(warm.owned, warm.scope, seedKey, function() return true end)
+            assert(saved and saved.tooltip and saved.tooltip.normal, "The seed did not write a valid saved tooltip record")
+            evidence.saveSession(assert(os.getenv("BBL_HOVER_FIRST_SAVE_PATH")))
+            print("first-draw seed saved", evidence.host, item.itemID)
+            return
+        end
+        local offer, mark
+        for _ = 1, 300 do
+            evidence.tick(rate)
+            offer, mark = highlights:GetTooltipOffer(owner, item.itemID, item.itemLink)
+            if parked and (not hosted or offer and mark) then break end
+        end
+        assert(parked, "The storage-advice producer did not park before publishing")
+        assert(not hosted or offer and mark, "The replay needs the exact item with its badge already settled")
+        local warm = assert(highlights.warm)
+        assert(not (warm.entries[item.key] and warm.entries[item.key].tooltip))
+        local scoreCalls = evidence.read().scores
+        local readAdvice = rating.ReadAdvice
+        function rating:ReadAdvice(...)
+            local saved, dependencies = readAdvice(self, ...)
+            print("first-storage-read", saved ~= nil, saved and saved.tooltip ~= nil)
+            return saved, dependencies
+        end
+        bag()
+        rating.ReadAdvice = readAdvice
+        local text = H.tooltipText(tooltip)
+        local drawn = tooltip.__bigBisListState
+        print("first-storage-draw", drawn and drawn.adviceStage, drawn and drawn.settled, rating.snapshot == warm.owned, text)
+        assert(drawn and drawn.itemId == item.itemID and drawn.settled
+            and text:find("When you need hit", 1, true) and text:find("Pre-Raid best owned", 1, true),
+            "Validated saved advice missed the first eligible tooltip draw")
+        assert(evidence.read().scores == scoreCalls, "First draw repeated scoring")
+        waiting = false
+        evidence.drain(rate)
+        print("first-draw saved advice", evidence.host, item.itemID)
+        return
+    end
     if os.getenv("BBL_HOVER_IDENTITY_TIMEOUT") == "1" then
         assert(not cachedHost, "The GUID-only control requires a location-backed tooltip")
         native.partial = item
