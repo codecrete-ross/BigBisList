@@ -1,7 +1,7 @@
 -- Bind the relevant XML scripts to simulated frames. The host chooses its
 -- template through Pools.lua and the client Lua controls hover and refresh.
 return function(root)
-    local client = "vendor/reference/forever-ui-source/Interface/AddOns/"
+    local client = (os.getenv("BBL_FOREVER_UI_SOURCE") or "vendor/reference/forever-ui-source") .. "/Interface/AddOns/"
     local function read(path)
         local file = assert(io.open(path, "r"))
         local text = file:read("*a"):gsub("\r\n", "\n")

@@ -92,7 +92,7 @@ pwsh -File scripts/check-release.ps1 -Version <next-version> -Flavor forever -Py
 ```
 
 Pass `-PythonPath <path>` when the release interpreter is not available as
-`python`, `python3`, or `py`. The script is fail-fast and non-destructive. It
+`python`, `python3`, or `py`. The script stops on a failed preflight. It
 preflights declared Python dependencies and Lua 5.1 tooling, requires a clean
 Git state and consistent release metadata, checks README data counts against
 canonical validation, and owns the exact unit, compile, generation, scrape,
@@ -102,6 +102,15 @@ which validates the full changelog and compares the generated notes without
 writing files. Use a full checkout with all tags; CI uses `fetch-depth: 0`.
 The behavior-topic guard catches common development notes, but release review
 must still assess whether each entry describes an actual player-visible impact.
+
+`python -m tests.forever_release_suite --list` prints the exact Forever and
+shared unit cases. The inventory checks explicit scope for mixed modules and
+includes Forever cases from older modules. Lua 5.1 replays exercise the combined
+BiS List, including addon alternatives, restored views and the version labels
+that distinguish eligible same-name items. A FullData report lists each stage
+as passed, failed, skipped or blocked. Independent stages continue after a
+known publication hold, including scoring and gameplay acceptance. Any failed
+or blocked stage keeps the release gate nonzero. [Test selection](../../tests/forever_release_suite.py)
 
 The 0.12.3 migration restores earlier history from tags, reconstructs missing
 0.3.0/0.4.0 notes, and removes development details. From that baseline onward,

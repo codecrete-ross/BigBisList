@@ -1,3 +1,4 @@
+import os
 import re
 import subprocess
 import unittest
@@ -27,7 +28,6 @@ class AddonUIStaticTests(unittest.TestCase):
         lua_files = [
             "Config.lua",
             "Core.lua",
-            "Data.lua",
             "DataIndex.lua",
             "DataForever.lua",
             "ForeverScoring.lua",
@@ -36,6 +36,8 @@ class AddonUIStaticTests(unittest.TestCase):
             "Tooltip.lua",
             "Minimap.lua",
         ]
+        if os.environ.get("BBL_TEST_FLAVOR") != "forever":
+            lua_files.append("Data.lua")
         result = subprocess.run(
             [lua, "-e", "for path in io.lines() do assert(loadfile(path)) end"],
             input="\n".join(lua_files) + "\n",
@@ -73,7 +75,7 @@ class AddonUIStaticTests(unittest.TestCase):
         config = self.read_lua("Config.lua")
         for token in [
             "BigBiSList.maxLevelingLevel = (datasetMeta.level_cap or 70) - 1",
-            "local DEFAULTS_VERSION = 19",
+            "local DEFAULTS_VERSION = BigBiSList.isForever and 20 or 19",
             "local MAX_LEVELING_LEVEL = BigBiSList.maxLevelingLevel",
             "window = {",
             "width = 1160",
@@ -87,12 +89,12 @@ class AddonUIStaticTests(unittest.TestCase):
             "selection = {",
             'selectedPhase = "PR"',
             'lastDetectedPhase = "PR"',
-            'selectedTab = "Upgrades"',
+            'selectedTab = MODE_DEFAULT_TABS.endgame',
             'phase = "PR"',
             'mode = DEFAULT_CONTENT_MODE',
-            'tab = "Upgrades"',
+            'tab = MODE_DEFAULT_TABS.endgame',
             "lastTabs = {",
-            'endgame = "Upgrades"',
+            'endgame = BigBiSList.isForever and "By Slot" or "Upgrades"',
             'leveling = "Gear Guide"',
             "leveling = {",
             "selectedLevel = MAX_LEVELING_LEVEL",
@@ -379,14 +381,16 @@ class AddonUIStaticTests(unittest.TestCase):
     def test_wishlist_uses_expansion_wide_data_rows(self):
         ui = self.read_lua("UI.lua")
         data_index = self.read_lua("DataIndex.lua")
-        body = ui.split("function UI:RenderWishlistTab()", 1)[1].split("function UI:CreateSettingToggle", 1)[0]
-        for token in [
+        build = self.ui_function("BuildWishlistModel")
+        self.require_tokens(build, [
             "BigBiSList:GetWishlistRows(wishlist, selection.class, selection.spec, selection.phase, filters)",
+            'self:BuildGroupedModel(rows, "wishlist", state.groupBy or "none", "Wishlist", nil, target)',
+        ])
+        self.require_tokens(self.ui_function("RenderWishlistTab"), [
             'self:RequestViewQuery("wishlist", function()',
-            'self:BuildGroupedModel(rows, "wishlist", self:GetViewState().groupBy or "none", "Wishlist")',
+            'self:BuildWishlistModel(selection, filters)',
             'self:RenderListModel(model)',
-        ]:
-            self.assertIn(token, body)
+        ])
         self.assertIn("function UI:GetWishlistExpansionText(data)", ui)
         for token in [
             "function BigBiSList:GetWishlistExpansionSummary",
@@ -400,7 +404,7 @@ class AddonUIStaticTests(unittest.TestCase):
             "source_live_future",
         ]:
             self.assertIn(token, data_index)
-        self.assertNotIn("GetItemNextLevelingUseForSpec", body)
+        self.assertNotIn("GetItemNextLevelingUseForSpec", build)
 
     def test_status_summary_reports_leveling_recommendation_counts(self):
         core = self.read_lua("Core.lua")
@@ -848,13 +852,17 @@ class AddonUIStaticTests(unittest.TestCase):
         self.assertNotIn("self:ScheduleRefresh", size_changed_body)
         self.assertRegex(size_changed_body, r"width\s*[-~=<>]+\s*self\.[A-Za-z0-9_]*[Ww]idth|self\.[A-Za-z0-9_]*[Ww]idth\s*[-~=<>]+\s*width")
 
-        for setter in ["SetClass", "SetSpec", "SetPhase", "SetTab", "SetFilter", "ToggleSlot", "ClearFilters"]:
+        for setter in ["SetClass", "SetSpec", "SetPhase", "SetTab"]:
             body = ui.split(f"function UI:{setter}", 1)[1].split("function UI:", 1)[0]
             self.assertTrue(
                 "self:Invalidate(" in body or "self:ClearTransientCaches(" in body,
                 f"{setter} must invalidate cached state",
             )
             self.assertIn("self:ScheduleRefresh(", body)
+        for setter in ["SetFilter", "ToggleSlot", "ClearFilters"]:
+            self.assertIn("self:RefreshListChoice(", self.ui_function(setter))
+        display = self.ui_function("RefreshListChoice")
+        self.assertLess(display.index("self:ScheduleBrowseDisplay"), display.index("self:Invalidate"))
 
     def test_ui_refresh_guards_layout_and_reuses_managed_row_widgets(self):
         ui = self.read_lua("UI.lua")
@@ -940,7 +948,7 @@ class AddonUIStaticTests(unittest.TestCase):
     def test_enhance_tracks_applied_gems_and_enchants_from_item_links(self):
         ui = self.read_lua("UI.lua")
         data_index = self.read_lua("DataIndex.lua")
-        data_lua = self.read_lua("Data.lua")
+        data_lua = self.read_lua("DataForever.lua" if os.environ.get("BBL_TEST_FLAVOR") == "forever" else "Data.lua")
 
         for token in [
             "parseItemLinkEnhancements",
@@ -1096,7 +1104,7 @@ class AddonUIStaticTests(unittest.TestCase):
 
     def test_phase_rows_filter_future_acquisition_phases(self):
         data_index = self.read_lua("DataIndex.lua")
-        body = data_index.split("function BigBiSList:GetPhaseRows", 1)[1].split("function BigBiSList:GetPlannerRows", 1)[0]
+        body = data_index.split("function LEVELING_HELPERS.phaseRows(", 1)[1].split("\nfunction ", 1)[0]
         self.assertIn("local selectedIndex = self:GetAvailabilityPhaseIndex(phaseKey)", body)
         self.assertIn("use.acquisitionPhaseIndex <= selectedIndex", body)
         self.assertLess(body.index("local selectedIndex = self:GetAvailabilityPhaseIndex(phaseKey)"), body.index("use.acquisitionPhaseIndex <= selectedIndex"))
@@ -1224,7 +1232,8 @@ class AddonUIStaticTests(unittest.TestCase):
             "if showExpanded == nil then showExpanded = tooltipExpanded(self, settings) end",
             "matches = groupedMatches",
             "rawDiffersFromGrouped",
-            "itemLinkFromTooltip(tooltip, nil, itemId, info) ~= state.link",
+            "itemId ~= state.itemId or link ~= state.link",
+            "tooltipSource(info) ~= state.source",
             "tooltip.__bigBisListState == state",
         ]:
             self.assertIn(token, tooltip)
@@ -1232,11 +1241,11 @@ class AddonUIStaticTests(unittest.TestCase):
         self.assertNotIn("pcall(UnitClassBase", tooltip)
         self.assertNotIn("pcall(GetTalentTabInfo", tooltip)
         self.assertIn("function BigBiSList:GetLevelingTooltipMatches(itemId, selectedClass, selectedSpec, level, selectedSpecFirst, specFilters, priorityContext, itemLink)", data_index)
-        self.assertIn("function BigBiSList:GetGroupedLevelingTooltipMatches(itemId, selectedClass, selectedSpec, level, selectedSpecFirst, specFilters, priorityContext, expanded, itemLink)", data_index)
+        self.assertIn("function BigBiSList:GetGroupedLevelingTooltipMatches(itemId, selectedClass, selectedSpec, level, selectedSpecFirst, specFilters, priorityContext, expanded, itemLink, rawMatches)", data_index)
         self.assertIn("use.tooltip_level_label or use.level_label or \"Leveling\"", data_index)
         self.assertIn("if group and group.leveling then", data_index)
         self.assertIn("function BigBiSList:GetTooltipMatches(itemId, selectedClass, selectedSpec, selectedSpecFirst, specFilters, priorityContext)", data_index)
-        self.assertIn("function BigBiSList:GetGroupedTooltipMatches(itemId, selectedClass, selectedSpec, selectedSpecFirst, specFilters, priorityContext, expanded)", data_index)
+        self.assertIn("function BigBiSList:GetGroupedTooltipMatches(itemId, selectedClass, selectedSpec, selectedSpecFirst, specFilters, priorityContext, expanded, rawMatches)", data_index)
         self.assertIn('local playerClass = type(priorityContext) == "table" and priorityContext.playerClass or nil', data_index)
         self.assertIn('local playerSpec = type(priorityContext) == "table" and priorityContext.playerSpec or nil', data_index)
         self.assertIn("local aPlayerClass = a.class == playerClass and 1 or 0", data_index)
@@ -1441,17 +1450,14 @@ class AddonUIStaticTests(unittest.TestCase):
 
     def test_filter_payloads_keep_shared_state_dormant_and_reset_local_state(self):
         ui = self.read_lua("UI.lua")
-        sanitize_body = ui.split("function UI:SanitizeFilterPayloadForView(payload)", 1)[1].split("function UI:SaveWindow", 1)[0]
-        for token in [
+        sanitize_body = self.ui_function("SanitizeFilterPayloadForView")
+        self.require_tokens(sanitize_body, [
             'tabName == "Enhance"',
             'tabName == "Wishlist"',
             'tabName == "Gear Guide"',
-            'self.currentFilterPayload.enhancementType',
-            'self.currentFilterPayload.appliedState',
-            'self.currentFilterPayload.wishlistRelevance',
-            'self.currentFilterPayload.recommendationCategory',
-        ]:
-            self.assertIn(token, ui)
+            'payload.ownedState = "all"',
+            'payload.rankGroup = payload.recommendationCategory or "all"',
+        ])
         self.assertNotIn("self:GetFilters()", sanitize_body)
 
         chips_body = ui.split("function UI:GetActiveFilterChips()", 1)[1].split("function UI:ActiveFilterBarHeight", 1)[0]
@@ -1476,7 +1482,7 @@ class AddonUIStaticTests(unittest.TestCase):
             'self:GetViewState("Wishlist")',
             'filters.upgradeMode = "candidates"',
             'filters.longevity = "all"',
-            'recommendationCategory = "all"',
+            '.recommendationCategory = "all"',
             'type = "all"',
             'appliedState = "all"',
             'relevance = "all"',
@@ -1550,7 +1556,7 @@ class AddonUIStaticTests(unittest.TestCase):
             "self.listToolbar:SetShown(supportsFilters)",
             "self.filterDrawer:SetShown(supportsFilters and self.filterDrawerOpen == true)",
             '"Filters (" .. count .. ")"',
-            'label = "Search: " .. filters.search',
+            'label = "Search: " .. (filters.search:match(',
             "self:ClearFilters()",
         ]:
             self.assertIn(token, ui)
@@ -1706,8 +1712,8 @@ class AddonUIStaticTests(unittest.TestCase):
             "option.vendor_details_status",
             "isReportedOnlyAccessOption",
             'local missing = "Unavailable in committed source data"',
-            "function UI:GetRowSellerDisplayGroups(data, selectedOption)",
-            "BigBiSList:GetRowSellerGroups(data, selectedOption, phaseKey)",
+            "function UI:GetRowSellerDisplayGroups(data, selectedOption, target)",
+            "BigBiSList:GetRowSellerGroups(data, selectedOption, phaseKey, applicable)",
             "dedupeSellerOptions",
             "function UI:ShowAcquisitionTooltip(owner, data)",
             "UI:ShowAcquisitionTooltip(selfBadge, selfBadge.boundData)",

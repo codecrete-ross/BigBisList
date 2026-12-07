@@ -1,0 +1,264 @@
+{
+  "reviewed_at": "2026-12-07",
+  "phase": "PR",
+  "evidence": {
+    "build": "1.60.1.71309",
+    "export": "https://github.com/wowsims/gamedata/blob/96e67e5e08546bd67e2470cf91f95dadcb0c816b/state.json",
+    "export_sqlite_sha256": "ac60ec34bc2b669efdf55fdfde20274e3ee5a2a6ed8543e5cb19cd694cae1ccd",
+    "questie": "data/raw/forever/questiedb/uestiedb-80866960788084ae1592abf66a08f0d306458a95-data-forever-foreveritemdb-lua-208a662aaa37e77e.json",
+    "guide_snapshot": "data/raw/forever-guides/recommendations.json",
+    "vendor_pages": {
+      "14753": {
+        "url": "https://guide.wow4ever.se/en/npc/14753",
+        "sha256": "ae595fae0914536d35281dc87b64a7667906a3eecf77ca8120787b143a956706",
+        "seller": "Illiyana Moonblaze",
+        "faction": "Alliance"
+      },
+      "14754": {
+        "url": "https://guide.wow4ever.se/en/npc/14754",
+        "sha256": "ab4436a8a292783118007613591571dac8b9bcca9110d565c7b44d2fe1f5552c",
+        "seller": "Kelm Hargunth",
+        "faction": "Horde"
+      },
+      "15126": {
+        "url": "https://guide.wow4ever.se/en/npc/15126",
+        "sha256": "893dc8b8f6dc8993fb03a6b5ab19a6eff64c9503494dcdea8440c6680dc47445",
+        "seller": "Rutherford Twing",
+        "faction": "Horde"
+      },
+      "15127": {
+        "url": "https://guide.wow4ever.se/en/npc/15127",
+        "sha256": "841861b8a07284cdecf79e17a99c54c18f78cc7bcff229e5476ef53b284e23d0",
+        "seller": "Samuel Hawke",
+        "faction": "Alliance"
+      },
+      "263569": {
+        "url": "https://guide.wow4ever.se/en/npc/263569",
+        "sha256": "ad06e924d31e375c3cb392990d9876253c1f829be05f9fda4924a2c68967fc54",
+        "seller": "Bryanna Embreeze",
+        "faction": "Alliance"
+      },
+      "263570": {
+        "url": "https://guide.wow4ever.se/en/npc/263570",
+        "sha256": "eaf202bb1d58f9657be742f03f611bba917c9c6d49a89c95bd8f32e4c288f8c7",
+        "seller": "Creeg Bothunk",
+        "faction": "Horde"
+      }
+    },
+    "supplemental_vendor_records": {
+      "20179": "https://www.wowhead.com/forever/item=20179/defilers-lamellar-girdle",
+      "271941": "https://foreverdb.net/item/271941-theramore-gauntlets",
+      "271949": "https://foreverchanges.pro/item/271949/theramore-gloves",
+      "272084": "https://foreverdb.net/item/272084-darkspear-insurgents-spellblade"
+    }
+  },
+  "legacy_quest_decision": "The client retains the old ID and the Questie archive retains a quest relationship. Where the publisher recommends the distinct Forever ID, exclude the unresolved old grant from addon alternatives. Retain exact catalog search and explicit publisher claims in the profiles that cite the old ID.",
+  "groups": [
+    {"name": "Battle Healer's Cloak", "versions": [
+      {"item": 19526, "item_level": 63, "required_level": 58, "reputation_id": 0, "standing": 5, "class_mask": -1, "status": "distinct", "faction": "Horde", "stock": [{"vendor": 14754, "basis": "listed-stock"}]},
+      {"item": 19527, "item_level": 53, "required_level": 48, "reputation_id": 0, "standing": 5, "class_mask": -1, "status": "distinct", "faction": "Horde", "stock": [{"vendor": 14754, "basis": "listed-stock"}]},
+      {"item": 19528, "item_level": 43, "required_level": 38, "reputation_id": 0, "standing": 5, "class_mask": -1, "status": "distinct", "faction": "Horde", "stock": [{"vendor": 14754, "basis": "listed-stock"}]}
+    ]},
+    {"name": "Beastmaster's Bindings", "versions": [
+      {"item": 22011, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226885, "quest_leads": [8906, 8914]},
+      {"item": 226885, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 4, "status": "authored", "replaces_unresolved": [22011]}
+    ]},
+    {"name": "Beastmaster's Cap", "versions": [
+      {"item": 22013, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226887, "quest_leads": [9000, 9008]},
+      {"item": 226887, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 4, "status": "authored", "replaces_unresolved": [22013]}
+    ]},
+    {"name": "Beastmaster's Pants", "versions": [
+      {"item": 22017, "item_level": 66, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226882, "quest_leads": [8952, 9017]},
+      {"item": 226882, "item_level": 66, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 4, "status": "authored", "replaces_unresolved": [22017]}
+    ]},
+    {"name": "Beastmaster's Tunic", "versions": [
+      {"item": 22060, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226886, "quest_leads": [9000, 9008]},
+      {"item": 226886, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 4, "status": "authored", "replaces_unresolved": [22060]}
+    ]},
+    {"name": "Breastplate of Heroism", "versions": [
+      {"item": 21997, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226862, "quest_leads": [9006, 9013]},
+      {"item": 226862, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 1, "status": "authored", "replaces_unresolved": [21997]}
+    ]},
+    {"name": "Caretaker's Cape", "versions": [
+      {"item": 19530, "item_level": 63, "required_level": 58, "reputation_id": 0, "standing": 5, "class_mask": -1, "status": "distinct", "faction": "Alliance", "stock": [{"vendor": 14753, "basis": "listed-stock"}]},
+      {"item": 19531, "item_level": 53, "required_level": 48, "reputation_id": 0, "standing": 5, "class_mask": -1, "status": "distinct", "faction": "Alliance", "stock": [{"vendor": 14753, "basis": "listed-stock"}]},
+      {"item": 19532, "item_level": 43, "required_level": 38, "reputation_id": 0, "standing": 5, "class_mask": -1, "status": "distinct", "faction": "Alliance", "stock": [{"vendor": 14753, "basis": "listed-stock"}]}
+    ]},
+    {"name": "Clever Expeditionary's Spellblade", "versions": [
+      {"item": 271928, "item_level": 63, "required_level": 58, "reputation_id": 2799, "standing": 6, "class_mask": -1, "status": "distinct", "faction": "Alliance", "stock": [{"vendor": 263569, "basis": "player-reported-stock"}]},
+      {"item": 271929, "item_level": 53, "required_level": 48, "reputation_id": 2799, "standing": 6, "class_mask": -1, "status": "distinct", "faction": "Alliance", "stock": [{"vendor": 263569, "basis": "player-reported-stock"}]}
+    ]},
+    {"name": "Coif of The Five Thunders", "versions": [
+      {"item": 22097, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 227002, "quest_leads": [9011]},
+      {"item": 227002, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 64, "status": "authored", "replaces_unresolved": [22097]}
+    ]},
+    {"name": "Cord of The Five Thunders", "versions": [
+      {"item": 22098, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 227008, "quest_leads": [8942]},
+      {"item": 227008, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 64, "status": "authored", "replaces_unresolved": [22098]}
+    ]},
+    {"name": "Darkmantle Bracers", "versions": [
+      {"item": 22004, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226830, "quest_leads": [8910, 8917]},
+      {"item": 226830, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 8, "status": "authored", "replaces_unresolved": [22004]}
+    ]},
+    {"name": "Darkmantle Cap", "versions": [
+      {"item": 22005, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226829, "quest_leads": [9004, 9010]},
+      {"item": 226829, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 8, "status": "authored", "replaces_unresolved": [22005]}
+    ]},
+    {"name": "Darkmantle Pants", "versions": [
+      {"item": 22007, "item_level": 66, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226827, "quest_leads": [8956, 9020]},
+      {"item": 226827, "item_level": 66, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 8, "status": "authored", "replaces_unresolved": [22007]}
+    ]},
+    {"name": "Darkmantle Tunic", "versions": [
+      {"item": 22009, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226825, "quest_leads": [9004, 9010]},
+      {"item": 226825, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 8, "status": "authored", "replaces_unresolved": [22009]}
+    ]},
+    {"name": "Darkspear Insurgent's Spellblade", "versions": [
+      {"item": 272083, "item_level": 63, "required_level": 58, "reputation_id": 2798, "standing": 6, "class_mask": -1, "status": "distinct", "faction": "Horde", "stock": [{"vendor": 263570, "basis": "listed-stock"}]},
+      {"item": 272084, "item_level": 53, "required_level": 48, "reputation_id": 2798, "standing": 6, "class_mask": -1, "status": "distinct", "faction": "Horde", "stock": [{"vendor": 263570, "basis": "listed-stock"}]}
+    ]},
+    {"name": "Defiler's Cloth Girdle", "versions": [
+      {"item": 20163, "item_level": 63, "required_level": 58, "reputation_id": 510, "standing": 5, "class_mask": -1, "status": "distinct", "faction": "Horde", "stock": [{"vendor": 15126, "basis": "listed-stock"}]},
+      {"item": 20165, "item_level": 53, "required_level": 48, "reputation_id": 510, "standing": 5, "class_mask": -1, "status": "distinct", "faction": "Horde", "stock": [{"vendor": 15126, "basis": "listed-stock"}]},
+      {"item": 20166, "item_level": 43, "required_level": 38, "reputation_id": 510, "standing": 5, "class_mask": -1, "status": "distinct", "faction": "Horde", "stock": [{"vendor": 15126, "basis": "listed-stock"}]}
+    ]},
+    {"name": "Defiler's Lamellar Girdle", "versions": [
+      {"item": 20177, "item_level": 63, "required_level": 58, "reputation_id": 510, "standing": 5, "class_mask": -1, "status": "authored", "faction": "Horde", "replaces_unresolved": [20179]},
+      {"item": 20179, "item_level": 53, "required_level": 48, "reputation_id": 510, "standing": 5, "class_mask": -1, "status": "catalog-only", "authored_peer": 20177, "vendor_leads": [15126], "uncertainty": "The exact Forever tooltip establishes the Defilers requirement. Rutherford's available catalog lists different plate girdle IDs and does not establish a grant for 20179."}
+    ]},
+    {"name": "Defiler's Talisman", "versions": [
+      {"item": 20072, "item_level": 63, "required_level": 58, "reputation_id": 510, "standing": 4, "class_mask": -1, "status": "distinct", "faction": "Horde", "stock": [{"vendor": 15126, "basis": "listed-stock"}]},
+      {"item": 21115, "item_level": 53, "required_level": 48, "reputation_id": 510, "standing": 4, "class_mask": -1, "status": "distinct", "faction": "Horde", "stock": [{"vendor": 15126, "basis": "listed-stock"}]},
+      {"item": 21116, "item_level": 43, "required_level": 38, "reputation_id": 510, "standing": 4, "class_mask": -1, "status": "distinct", "faction": "Horde", "stock": [{"vendor": 15126, "basis": "listed-stock"}]},
+      {"item": 21120, "item_level": 33, "required_level": 28, "reputation_id": 510, "standing": 4, "class_mask": -1, "status": "distinct", "faction": "Horde", "stock": [{"vendor": 15126, "basis": "listed-stock"}]}
+    ]},
+    {"name": "Dryad's Wrist Bindings", "versions": [
+      {"item": 19595, "item_level": 65, "required_level": 60, "reputation_id": 0, "standing": 7, "class_mask": -1, "status": "distinct", "faction": "Both", "stock": [{"vendor": 14753, "basis": "listed-stock"}, {"vendor": 14754, "basis": "listed-stock"}]},
+      {"item": 19596, "item_level": 55, "required_level": 50, "reputation_id": 0, "standing": 7, "class_mask": -1, "status": "distinct", "faction": "Both", "stock": [{"vendor": 14753, "basis": "listed-stock"}, {"vendor": 14754, "basis": "listed-stock"}]},
+      {"item": 19597, "item_level": 45, "required_level": 40, "reputation_id": 0, "standing": 7, "class_mask": -1, "status": "distinct", "faction": "Both", "stock": [{"vendor": 14753, "basis": "listed-stock"}, {"vendor": 14754, "basis": "listed-stock"}]}
+    ]},
+    {"name": "Forest Stalker's Bracers", "versions": [
+      {"item": 19587, "item_level": 65, "required_level": 60, "reputation_id": 0, "standing": 7, "class_mask": -1, "status": "distinct", "faction": "Both", "stock": [{"vendor": 14753, "basis": "listed-stock"}, {"vendor": 14754, "basis": "listed-stock"}]},
+      {"item": 19589, "item_level": 55, "required_level": 50, "reputation_id": 0, "standing": 7, "class_mask": -1, "status": "distinct", "faction": "Both", "stock": [{"vendor": 14753, "basis": "listed-stock"}, {"vendor": 14754, "basis": "listed-stock"}]},
+      {"item": 19590, "item_level": 45, "required_level": 40, "reputation_id": 0, "standing": 7, "class_mask": -1, "status": "distinct", "faction": "Both", "stock": [{"vendor": 14753, "basis": "listed-stock"}, {"vendor": 14754, "basis": "listed-stock"}]}
+    ]},
+    {"name": "Gauntlets of Heroism", "versions": [
+      {"item": 21998, "item_level": 55, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226861, "quest_leads": [8937, 8944]},
+      {"item": 226861, "item_level": 55, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 1, "status": "authored", "replaces_unresolved": [21998]}
+    ]},
+    {"name": "Highlander's Cloth Girdle", "versions": [
+      {"item": 20047, "item_level": 63, "required_level": 58, "reputation_id": 509, "standing": 5, "class_mask": -1, "status": "distinct", "faction": "Alliance", "stock": [{"vendor": 15127, "basis": "player-reported-stock"}]},
+      {"item": 20097, "item_level": 53, "required_level": 48, "reputation_id": 509, "standing": 5, "class_mask": -1, "status": "distinct", "faction": "Alliance", "stock": [{"vendor": 15127, "basis": "player-reported-stock"}]},
+      {"item": 20098, "item_level": 43, "required_level": 38, "reputation_id": 509, "standing": 5, "class_mask": -1, "status": "distinct", "faction": "Alliance", "stock": [{"vendor": 15127, "basis": "player-reported-stock"}]}
+    ]},
+    {"name": "Highlander's Lamellar Girdle", "versions": [
+      {"item": 20042, "item_level": 63, "required_level": 58, "reputation_id": 509, "standing": 5, "class_mask": -1, "status": "distinct", "faction": "Alliance", "stock": [{"vendor": 15127, "basis": "player-reported-stock"}]},
+      {"item": 20106, "item_level": 53, "required_level": 48, "reputation_id": 509, "standing": 5, "class_mask": -1, "status": "distinct", "faction": "Alliance", "stock": [{"vendor": 15127, "basis": "player-reported-stock"}]}
+    ]},
+    {"name": "Ironbark Staff", "versions": [
+      {"item": 20069, "item_level": 60, "required_level": 55, "reputation_id": 509, "standing": 7, "class_mask": -1, "status": "distinct", "faction": "Alliance", "stock": [{"vendor": 15127, "basis": "player-reported-stock"}]},
+      {"item": 20220, "item_level": 60, "required_level": 55, "reputation_id": 510, "standing": 7, "class_mask": -1, "status": "distinct", "faction": "Horde", "stock": [{"vendor": 15126, "basis": "listed-stock"}]}
+    ]},
+    {"name": "Legionnaire's Band", "versions": [
+      {"item": 19510, "item_level": 63, "required_level": 58, "reputation_id": 0, "standing": 5, "class_mask": -1, "status": "distinct", "faction": "Horde", "stock": [{"vendor": 14754, "basis": "listed-stock"}]},
+      {"item": 19511, "item_level": 53, "required_level": 48, "reputation_id": 0, "standing": 5, "class_mask": -1, "status": "distinct", "faction": "Horde", "stock": [{"vendor": 14754, "basis": "listed-stock"}]},
+      {"item": 19512, "item_level": 43, "required_level": 38, "reputation_id": 0, "standing": 5, "class_mask": -1, "status": "distinct", "faction": "Horde", "stock": [{"vendor": 14754, "basis": "listed-stock"}]},
+      {"item": 19513, "item_level": 33, "required_level": 28, "reputation_id": 0, "standing": 5, "class_mask": -1, "status": "distinct", "faction": "Horde", "stock": [{"vendor": 14754, "basis": "listed-stock"}]}
+    ]},
+    {"name": "Legplates of Heroism", "versions": [
+      {"item": 22000, "item_level": 66, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226859, "quest_leads": [8959, 9022]},
+      {"item": 226859, "item_level": 66, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 1, "status": "authored", "replaces_unresolved": [22000]}
+    ]},
+    {"name": "Pauldrons of The Five Thunders", "versions": [
+      {"item": 22101, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 227003, "quest_leads": [8957]},
+      {"item": 227003, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 64, "status": "authored", "replaces_unresolved": [22101]}
+    ]},
+    {"name": "Protector's Band", "versions": [
+      {"item": 19514, "item_level": 63, "required_level": 58, "reputation_id": 0, "standing": 5, "class_mask": -1, "status": "distinct", "faction": "Alliance", "stock": [{"vendor": 14753, "basis": "listed-stock"}]},
+      {"item": 19515, "item_level": 43, "required_level": 38, "reputation_id": 0, "standing": 5, "class_mask": -1, "status": "distinct", "faction": "Alliance", "stock": [{"vendor": 14753, "basis": "listed-stock"}]},
+      {"item": 19516, "item_level": 53, "required_level": 48, "reputation_id": 0, "standing": 5, "class_mask": -1, "status": "distinct", "faction": "Alliance", "stock": [{"vendor": 14753, "basis": "listed-stock"}]},
+      {"item": 19517, "item_level": 33, "required_level": 28, "reputation_id": 0, "standing": 5, "class_mask": -1, "status": "distinct", "faction": "Alliance", "stock": [{"vendor": 14753, "basis": "listed-stock"}]}
+    ]},
+    {"name": "Sorcerer's Belt", "versions": [
+      {"item": 22062, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226934, "quest_leads": [8932, 8939]},
+      {"item": 226934, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 128, "status": "authored", "replaces_unresolved": [22062]}
+    ]},
+    {"name": "Sorcerer's Bindings", "versions": [
+      {"item": 22063, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226929, "quest_leads": [8907, 8915]},
+      {"item": 226929, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 128, "status": "authored", "replaces_unresolved": [22063]}
+    ]},
+    {"name": "Sorcerer's Crown", "versions": [
+      {"item": 22065, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226935, "quest_leads": [9001, 9014]},
+      {"item": 226935, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 128, "status": "authored", "replaces_unresolved": [22065]}
+    ]},
+    {"name": "Sorcerer's Leggings", "versions": [
+      {"item": 22067, "item_level": 66, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226933, "quest_leads": [8953, 9018]},
+      {"item": 226933, "item_level": 66, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 128, "status": "authored", "replaces_unresolved": [22067]}
+    ]},
+    {"name": "Sorcerer's Mantle", "versions": [
+      {"item": 22068, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226936, "quest_leads": [8953, 9018]},
+      {"item": 226936, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 128, "status": "authored", "replaces_unresolved": [22068]}
+    ]},
+    {"name": "Soulforge Belt", "versions": [
+      {"item": 22086, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226971, "quest_leads": [8933]},
+      {"item": 226971, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 2, "status": "authored", "replaces_unresolved": [22086]}
+    ]},
+    {"name": "Soulforge Bracers", "versions": [
+      {"item": 22088, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226970, "quest_leads": [8908]},
+      {"item": 226970, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 2, "status": "authored", "replaces_unresolved": [22088]}
+    ]},
+    {"name": "Soulforge Breastplate", "versions": [
+      {"item": 22089, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226973, "quest_leads": [9002]},
+      {"item": 226973, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 2, "status": "authored", "replaces_unresolved": [22089]}
+    ]},
+    {"name": "Soulforge Spaulders", "versions": [
+      {"item": 22093, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226969, "quest_leads": [8954]},
+      {"item": 226969, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 2, "status": "authored", "replaces_unresolved": [22093], "reviewed_quests": [84182, 97413]}
+    ]},
+    {"name": "Talisman of Arathor", "versions": [
+      {"item": 20071, "item_level": 63, "required_level": 58, "reputation_id": 509, "standing": 4, "class_mask": -1, "status": "distinct", "faction": "Alliance", "stock": [{"vendor": 15127, "basis": "player-reported-stock"}]},
+      {"item": 21117, "item_level": 53, "required_level": 48, "reputation_id": 509, "standing": 4, "class_mask": -1, "status": "distinct", "faction": "Alliance", "stock": [{"vendor": 15127, "basis": "player-reported-stock"}]},
+      {"item": 21118, "item_level": 43, "required_level": 38, "reputation_id": 509, "standing": 4, "class_mask": -1, "status": "distinct", "faction": "Alliance", "stock": [{"vendor": 15127, "basis": "player-reported-stock"}]},
+      {"item": 21119, "item_level": 33, "required_level": 28, "reputation_id": 509, "standing": 4, "class_mask": -1, "status": "distinct", "faction": "Alliance", "stock": [{"vendor": 15127, "basis": "player-reported-stock"}]}
+    ]},
+    {"name": "Theramore Gauntlets", "versions": [
+      {"item": 271940, "item_level": 65, "required_level": 60, "reputation_id": 2799, "standing": 7, "class_mask": -1, "status": "distinct", "faction": "Alliance", "stock": [{"vendor": 263569, "basis": "player-reported-stock"}]},
+      {"item": 271941, "item_level": 55, "required_level": 50, "reputation_id": 2799, "standing": 7, "class_mask": -1, "status": "distinct", "faction": "Alliance", "stock": [{"vendor": 263569, "basis": "player-reported-stock"}]}
+    ]},
+    {"name": "Theramore Gloves", "versions": [
+      {"item": 271948, "item_level": 65, "required_level": 60, "reputation_id": 2799, "standing": 7, "class_mask": -1, "status": "distinct", "faction": "Alliance", "stock": [{"vendor": 263569, "basis": "player-reported-stock"}]},
+      {"item": 271949, "item_level": 55, "required_level": 50, "reputation_id": 2799, "standing": 7, "class_mask": -1, "status": "distinct", "faction": "Alliance", "stock": [{"vendor": 263569, "basis": "player-reported-stock"}]}
+    ]},
+    {"name": "Vest of The Five Thunders", "versions": [
+      {"item": 22102, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 227004, "quest_leads": [9011]},
+      {"item": 227004, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 64, "status": "authored", "replaces_unresolved": [22102]}
+    ]},
+    {"name": "Virtuous Belt", "versions": [
+      {"item": 22078, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226948, "quest_leads": [8934, 8940]},
+      {"item": 226948, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 16, "status": "authored", "replaces_unresolved": [22078]}
+    ]},
+    {"name": "Virtuous Bracers", "versions": [
+      {"item": 22079, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226949, "quest_leads": [8909, 8916]},
+      {"item": 226949, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 16, "status": "authored", "replaces_unresolved": [22079]}
+    ]},
+    {"name": "Virtuous Crown", "versions": [
+      {"item": 22080, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226947, "quest_leads": [9003, 9009]},
+      {"item": 226947, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 16, "status": "authored", "replaces_unresolved": [22080]}
+    ]},
+    {"name": "Virtuous Mantle", "versions": [
+      {"item": 22082, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226951, "quest_leads": [8955, 9019]},
+      {"item": 226951, "item_level": 65, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 16, "status": "authored", "replaces_unresolved": [22082]}
+    ]},
+    {"name": "Virtuous Robe", "versions": [
+      {"item": 22083, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226945, "quest_leads": [9003, 9009]},
+      {"item": 226945, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 16, "status": "authored", "replaces_unresolved": [22083]}
+    ]},
+    {"name": "Virtuous Sandals", "versions": [
+      {"item": 22084, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226952, "quest_leads": [8955, 9019]},
+      {"item": 226952, "item_level": 60, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 16, "status": "authored", "replaces_unresolved": [22084]}
+    ]},
+    {"name": "Virtuous Skirt", "versions": [
+      {"item": 22085, "item_level": 66, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": -1, "status": "catalog-only", "authored_peer": 226946, "quest_leads": [8955, 9019]},
+      {"item": 226946, "item_level": 66, "required_level": 0, "reputation_id": 0, "standing": 0, "class_mask": 16, "status": "authored", "replaces_unresolved": [22085]}
+    ]}
+  ]
+}

@@ -8,6 +8,7 @@ assert(packaged, "Forever TOC omits the published picks")
 local cases = dofile(assert(arg[1]))
 local output = assert(io.open(assert(arg[2]), "w"))
 local faction = assert(arg[3])
+local combined = arg[5] and assert(io.open(arg[5], "w"))
 local race = faction == "Alliance" and "Human" or "Orc"
 local activeClass, activeSpec = "Hunter", "Beast mastery"
 UnitGUID = function() return "Player-1-PublishedBiS" end
@@ -16,7 +17,7 @@ UnitClass = function() return activeClass, activeClass:upper() end
 UnitClassBase = function() return activeClass:upper() end
 UnitRace = function() return race, race, faction == "Alliance" and 1 or 2 end
 UnitFactionGroup = function() return faction end
-GetBuildInfo = function() return "1.60.1", "71139", "2026-11-30", 16001 end
+GetBuildInfo = function() return "1.60.1", arg[6] or "71139", nil, 16001 end
 local ui = H.load("forever", true)
 local addon, rating = BigBiSList, BigBiSList.ForeverGearRating
 local widgets = addon.Widgets
@@ -92,12 +93,19 @@ elseif mutation == "conditional-grade" then
             claim.guide_rank, claim.guide_rank_tone = "Good", "good"
         end
     end
-elseif mutation == "duplicate" then
+elseif mutation == "duplicate" or mutation == "duplicate-alternative" then
     local buildModel = ui.BuildGroupedModel
     function ui:BuildGroupedModel(rows, mode, ...)
         if mode == "phase" then
             for index, row in ipairs(rows) do
-                if row.item_id == 12640 and row.published_pick then
+                if mutation == "duplicate-alternative" and row.item_id == 226969 and row.published_pick then
+                    local alternative = {}
+                    for key, value in pairs(row) do alternative[key] = value end
+                    alternative.item_id, alternative.item_link, alternative.stat_identity = 22093, "item:22093", "22093"
+                    alternative.published_pick = nil
+                    table.insert(rows, index + 1, alternative)
+                    break
+                elseif mutation == "duplicate" and row.item_id == 12640 and row.published_pick then
                     table.insert(rows, index + 1, row)
                     break
                 end
@@ -211,18 +219,25 @@ local function exported(case, stage, situation)
     local model, scroll = ui.renderModel, ui.contentScroll
     local originalOffset, limit, height = scroll:GetVerticalScroll(), scroll:GetVerticalScrollRange(), scroll:GetHeight()
     local observed = {}
+    local versions = BigBiSListData.published_gear.variant_reviews or {}
+    local visibleVersions = {}
     local function capture(offset)
         scroll:SetVerticalScroll(offset)
         if ui.guideDisplay and ui.guideDisplay.fill then H.settle() end
         for _, frame in ipairs(ui.activeRenderFrames) do
             local entry, row = frame.__bigBisBoundRenderEntry, frame.boundData
-            if entry and entry.kind == "row" and row and row.published_pick and frame:IsVisible()
+            if entry and entry.kind == "row" and row and frame:IsVisible()
                 and entry.bottom > offset and entry.top < offset + height then
-                assert(ui:IsCurrentRenderFrame(frame), "An obsolete BiS row was visible")
-                local button, grade = frame.iconButton, frame.cells.stat_rank
-                assert(button.itemId == row.item_id and button.itemLink == row.item_link,
-                    "The visible item button disagrees with its published item")
-                if not observed[entry] then
+                local version = versions[tostring(row.item_id)]
+                if combined and version and version.level and not visibleVersions[entry] then
+                    local detail = frame.subText:IsShown() and frame.subText:GetText() or ""
+                    visibleVersions[entry] = detail
+                end
+                if row.published_pick and not observed[entry] then
+                    assert(ui:IsCurrentRenderFrame(frame), "An obsolete BiS row was visible")
+                    local button, grade = frame.iconButton, frame.cells.stat_rank
+                    assert(button.itemId == row.item_id and button.itemLink == row.item_link,
+                        "The visible item button disagrees with its published item")
                     assert(grade and grade:IsVisible(), "The guide rank was missing on a visible item")
                     local r, g, b = unpack(grade.textColor)
                     local text = grade:GetText()
@@ -231,9 +246,16 @@ local function exported(case, stage, situation)
                     local route = frame.cells.acquisition
                     local option, access = ui:GetSelectedAcquisitionRoute(row)
                     local source = option and option.source or {}
+                    local condition = frame.subText:IsShown() and frame.subText.fullText or ""
+                    if version and version.level then
+                        local prefix = "Level " .. version.level .. (version.faction ~= "Both" and " · " .. version.faction or "")
+                        local withSeparator = prefix .. " · "
+                        if condition == prefix then condition = ""
+                        elseif condition:sub(1, #withSeparator) == withSeparator then condition = condition:sub(#withSeparator + 1) end
+                    end
                     observed[entry] = {row = row, item = button.itemId, link = button.itemLink, grade = rank or text,
                         color = ("%f,%f,%f"):format(r, g, b),
-                        condition = frame.subText:IsShown() and frame.subText.fullText or "",
+                        condition = condition,
                         acquisitionStatus = option and ((access.status == "ready" or access.status == "ready_alternate")
                             and "ready" or "unknown") or "missing",
                         routeKind = source.type or "", routeID = source.quest_id or source.spell_id or source.entity_id or "",
@@ -253,6 +275,13 @@ local function exported(case, stage, situation)
             local key = data.slot .. "/" .. (data.stat_identity or data.variant_id or tostring(data.item_id))
             assert(not identities[key], "The visible list contains duplicate item " .. key)
             identities[key] = true
+        end
+        if combined and data and situation == "all" and (stage == "cold" or stage == "saved") then
+            local version = versions[tostring(data.item_id)]
+            if version and version.level and not visibleVersions[entry] then capture(math.min(limit, entry.top)) end
+            combined:write(table.concat({class, spec, phase, stage, data.slot, data.name, data.item_id,
+                data.stat_identity or data.item_id, data.published_pick and data.published_pick.kind or "addon",
+                visibleVersions[entry] or ""}, "\t"), "\n")
         end
         if data and data.published_pick then
             if not observed[entry] then capture(math.min(limit, entry.top)) end
@@ -404,4 +433,5 @@ if not mutation or mutation == "" then
     end
 end
 output:close()
+if combined then combined:close() end
 print(faction .. " published BiS saved view restorations: " .. restored)

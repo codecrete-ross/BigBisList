@@ -18,6 +18,7 @@ from tools.project import ROOT, load_json
 
 
 ITEM_LINK = re.compile(r"(?:/item[=/]|/items/)(\d+)(?=\D|$)")
+VARIANT_REVIEW = CANONICAL / "bis_variant_reviews.json"
 ACQUISITION_LINK = re.compile(r"/forever/(npc|quest|spell|item|zone|object|currency)=(\d+)(?:/|$)")
 POSITIONS = {
     1: "Head", 2: "Neck", 3: "Shoulder", 5: "Chest", 6: "Waist", 7: "Legs",
@@ -643,6 +644,41 @@ def bind_factions(items: list[dict], review: dict) -> dict[int, str]:
     return factions
 
 
+def reviewed_variants(root: Path) -> dict[int, dict]:
+    path = root / VARIANT_REVIEW
+    if not path.is_file():
+        return {}
+    review = load_json(path)
+    packed = {}
+    for group in review["groups"]:
+        versions = group["versions"]
+        peers = {row["item"]: row for row in versions}
+        if len(peers) < 2 or len(peers) != len(versions):
+            raise ValueError(f"Variant review requires distinct exact IDs for {group['name']}")
+        for row in versions:
+            item, state = row["item"], row["status"]
+            if item in packed:
+                raise ValueError(f"Repeated Forever variant review for item {item}")
+            if state == "catalog-only":
+                peer = peers.get(row.get("authored_peer"))
+                if not peer or peer["status"] != "authored" or not (row.get("quest_leads") or row.get("vendor_leads")):
+                    raise ValueError(f"Missing unresolved legacy grant or authored peer for item {item}")
+                packed[item] = {"catalog_only": True}
+            elif state == "distinct":
+                level, side = row["required_level"], row["faction"]
+                if not 1 <= level <= 60 or side not in ("Alliance", "Horde", "Both") or not row.get("stock"):
+                    raise ValueError(f"Missing exact vendor eligibility for item {item}")
+                packed[item] = {"level": level, "faction": side}
+            elif state == "authored":
+                side = row.get("faction")
+                if side is not None and side not in ("Alliance", "Horde", "Both"):
+                    raise ValueError(f"Unknown published item faction for {item}: {side}")
+                packed[item] = {"faction": side} if side else {}
+            else:
+                raise ValueError(f"Unknown Forever variant disposition for item {item}: {state}")
+    return packed
+
+
 def item_link(item: int, bonuses: list[int], suffix: int | None) -> tuple[str, str]:
     key = str(item)
     fields = [key, "", "", "", "", "", str(suffix or ""), "", "", "", "", "", str(len(bonuses))]
@@ -1170,7 +1206,11 @@ def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
               "acquisition": acquisition, "reviewed_acquisition": reviewed_routes,
               "situations": {key: {name: value for name, value in row.items() if name != "matches"}
                              for key, row in situations.items()}}
-    return {"signature": digest(packed), **packed}
+    variants = reviewed_variants(root)
+    # Variant rows change the BiS List's eligibility. Exact owned advice and
+    # authored claims retain their existing cache identity.
+    return {"signature": digest(packed), **packed, "variant_reviews": variants,
+            "variant_signature": digest(variants)}
 
 
 def main() -> int:
