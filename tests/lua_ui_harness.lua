@@ -544,17 +544,19 @@ end
 
 function H.load(flavor, fullGuide)
     local forever = flavor == "forever"
-    assert(loadfile(forever and "DataForever.lua" or "Data.lua"))("BigBiSList")
-    if forever then dofile("PublishedGearForever.lua") end
+    local root = forever and os.getenv("BBL_FOREVER_RUNTIME_ROOT")
+    local function chunk(name) return loadfile(root and root .. "/" .. name or name) end
+    assert(chunk(forever and "DataForever.lua" or "Data.lua"))("BigBiSList")
+    if forever then assert(chunk("PublishedGearForever.lua"))() end
     if forever and fullGuide then
-        dofile("GuideDataForever.lua")
-        local continuation = loadfile("GuideRanksForever.lua")
+        assert(chunk("GuideDataForever.lua"))()
+        local continuation = chunk("GuideRanksForever.lua")
         if continuation then continuation() end
     end
-    assert(loadfile("Config.lua"))("BigBiSList")
+    assert(chunk("Config.lua"))("BigBiSList")
     if forever then
-        assert(loadfile("ForeverScoring.lua"))("BigBiSList")
-        assert(loadfile("ForeverGearRating.lua"))("BigBiSList")
+        assert(chunk("ForeverScoring.lua"))("BigBiSList")
+        assert(chunk("ForeverGearRating.lua"))("BigBiSList")
         -- Existing offline scoring fixtures use the published rolls and omit the live talent APIs.
         if not GetBuildInfo then
             GetBuildInfo = function() return "Forever", BigBiSListData.stat_rank.roll_build end
@@ -562,10 +564,10 @@ function H.load(flavor, fullGuide)
             GetBuildInfo = nil
         end
     end
-    for _, file in ipairs({ "DataIndex.lua", "Widgets.lua", "UI.lua", "DetailsSources.lua", "ComparisonUI.lua", "Tooltip.lua" }) do assert(loadfile(file))("BigBiSList") end
+    for _, file in ipairs({ "DataIndex.lua", "Widgets.lua", "UI.lua", "DetailsSources.lua", "ComparisonUI.lua", "Tooltip.lua" }) do assert(chunk(file))("BigBiSList") end
     if forever then
         for _, file in ipairs({"ForeverGuide.lua", "ForeverBrowse.lua", "BadgeDiagnostics.lua", "BadgeDependencies.lua", "BaganatorBank.lua", "AcquisitionHighlights.lua"}) do
-            assert(loadfile(file))("BigBiSList")
+            assert(chunk(file))("BigBiSList")
         end
     end
     BigBiSList:EnsureDatabase()

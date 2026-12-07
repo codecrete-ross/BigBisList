@@ -110,10 +110,11 @@ def run_once(out: Path, name: str, command, key, *, extra_env=None, files=(), ti
             return record, output
     for file in files:
         file.unlink(missing_ok=True)
+    environment = {name: value for name, value in {**os.environ, **(extra_env or {})}.items() if value is not None}
     with output.open("wb") as stream:
         try:
             exit_code = subprocess.run(command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT,
-                                       env={**os.environ, **(extra_env or {})}, timeout=timeout).returncode
+                                       env=environment, timeout=timeout).returncode
         except subprocess.TimeoutExpired:
             exit_code = 124
     record = {"inputs": key, "exit": exit_code, "output": digest(output),
@@ -175,19 +176,26 @@ def verify_runner(out, binary, lua, inputs):
 def code(out, runtime, inputs, archive, order, lua):
     binary = build(out / "runner", archive)
     verify_runner(out, binary, lua, inputs)
+    exact_root = runtime.as_posix()
+    build_number = inputs["client"]["build"].rsplit(".", 1)[-1]
     runs = [
-        ("inventory", "forever_coverage_inventory.lua", []),
-        ("retribution", "replay_forever_available_now.lua", ["Retribution"]),
-        ("protection", "replay_forever_available_now.lua", ["Protection"]),
+        ("inventory", "forever_coverage_inventory.lua", [exact_root]),
+        ("retribution", "replay_forever_available_now.lua", [exact_root, "Retribution"]),
+        ("protection", "replay_forever_available_now.lua", [exact_root, "Protection"]),
+        ("filter-transitions", "replay_forever_available_now.lua", [exact_root, "Retribution", "transitions"]),
     ]
-    env = {"BBL_COVERAGE_ROOT": runtime.as_posix()}
+    for name, view in (("cold-list", "By Slot"), ("cold-guide", "Gear Guide"), ("cold-my-gear", "Equipped")):
+        runs.append((name, "replay_forever_preparation.lua",
+                     ["60", view, "-", "-", "-", "180", build_number, "-", "default", "seed", exact_root]))
+    # The Windows timing DLL is built for stock Lua and must not load in the coverage VM.
+    env = {"BBL_COVERAGE_ROOT": exact_root, "BBL_REPLAY_CLOCK": None}
     ledgers = {}
     cases = []
     for name, script, extra in runs:
         probe = out / f"{name}.tsv"
         test = ROOT / "tests" / script
         key = {**inputs, "runner": digest(binary), "script": digest(test), "args": extra}
-        record, _ = run_once(out, name, [binary, test, runtime.as_posix(), *extra], key,
+        record, _ = run_once(out, name, [binary, test, *extra], key,
                              extra_env={**env, "BBL_COVERAGE_LOG": str(probe)}, files=(probe,))
         cases.append({"name": name, "exit": record["exit"]})
         if probe.is_file():
@@ -266,7 +274,8 @@ def mutation_copy(runtime, out, name, before, after):
 
 def player_controls(out, lua, runtime, inputs):
     script = ROOT / "tests" / "replay_forever_available_now.lua"
-    probes = [(spec.lower(), runtime, spec, None) for spec in ("Retribution", "Protection")]
+    probes = [(spec.lower(), runtime, [spec], None) for spec in ("Retribution", "Protection")]
+    probes.extend((case, runtime, ["Retribution", case], None) for case in ("pending-single", "pending-all"))
     for name, before, after, expected in [
         ("headerless", '    model.columnMode = "phase"\n    if checking then',
          '    if availability then model.columnMode = nil else model.columnMode = "phase" end\n    if checking then',
@@ -275,11 +284,11 @@ def player_controls(out, lua, runtime, inputs):
          "if relevant", "Available now published the wrong item membership"),
     ]:
         target = mutation_copy(runtime, out, name, before, after)
-        probes.append((name, target, "Retribution", expected))
+        probes.append((name, target, ["Retribution"], expected))
     results = []
-    for name, target, spec, expected in probes:
-        record, output = run_once(out, name, [lua, script, target.as_posix(), spec],
-                                  {**inputs, "spec": spec, "fault": expected, "driver": digest(script)})
+    for name, target, arguments, expected in probes:
+        record, output = run_once(out, name, [lua, script, target.as_posix(), *arguments],
+                                  {**inputs, "args": arguments, "fault": expected, "driver": digest(script)})
         confirmed = record["exit"] == 0 if expected is None else record["exit"] != 0 and expected in output.read_text()
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": confirmed})
     return {"status": "passed" if all(case["detected_as_expected"] for case in results) else "failed", "cases": results}
@@ -353,9 +362,68 @@ def captured_workflows(out, lua, runtime, inputs, capture):
     return {"status": "passed" if success else "failed", "cases": results}
 
 
+def files_digest(root: Path, paths) -> str:
+    manifest = {path.relative_to(root).as_posix(): digest(path) for path in sorted(paths)}
+    return hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()
+
+
+def host_performance(out, lua, runtime, inputs):
+    required = ("BBL_HOST_ADDONS", "BBL_FOREVER_UI_SOURCE", "BBL_FOREVER_HOST_FIXTURE")
+    missing = [variable for variable in required if not os.getenv(variable)]
+    if missing:
+        return {"status": "skipped" if os.getenv("GITHUB_ACTIONS") == "true" else "blocked",
+                "open_obligations": [f"Private host performance inputs missing: {', '.join(missing)}"]}
+    host_root, ui_source, fixture = (Path(os.environ[variable]).resolve(strict=True) for variable in required)
+    hosts = {"Baganator": "870", "Syndicator": "293"}
+    for host, version in hosts.items():
+        toc = (host_root / host / f"{host}.toc").read_text(encoding="utf-8-sig")
+        if not re.search(rf"^## Version:\s*{version}[ \t]*$", toc, re.MULTILINE):
+            raise ValueError(f"Expected {host} {version}")
+    if (ui_source / "version.txt").read_text().strip() != inputs["client"]["build"]:
+        raise ValueError("The pinned Blizzard fixture does not match the client build")
+    driver = ROOT / "tests" / "replay_forever_idle.lua"
+    suite = ROOT / "tests"
+    evidence = {
+        **inputs, "host_sources": files_digest(host_root, (
+            file for host in hosts for file in (host_root / host).rglob("*") if file.is_file())),
+        "blizzard_sources": files_digest(ui_source, (
+            file for source in ("Blizzard_SharedXMLGame/Tooltip", "Blizzard_UIPanels_Game/Mainline")
+            for file in (ui_source / "Interface/AddOns" / source).rglob("*.lua"))),
+        "fixture": files_digest(fixture, (path for path in fixture.iterdir() if path.is_file())),
+        "replays": files_digest(suite, suite.glob("*.lua")),
+    }
+    env = {"BBL_FOREVER_RUNTIME_ROOT": runtime.as_posix(),
+           "BBL_HOST_ADDONS": str(host_root), "BBL_FOREVER_UI_SOURCE": str(ui_source),
+           "BBL_REPLAY_BUILD": inputs["client"]["build"].rsplit(".", 1)[-1]}
+    cases = []
+    for host in ("native", "baganator", "baganator-cached"):
+        for window, cache in (("closed", "cached"), ("open", "cold"), ("combat", "invalidated")):
+            for fps in (20, 60, 144):
+                key = {"host": host, "window": window, "cache": cache, "fps": fps, "idle_seconds": 600}
+                case_env = {**env, "BBL_HOVER_HOST": host, "BBL_HOVER_WINDOW": window, "BBL_HOVER_CACHE": cache}
+                name = f"{host}-{window}-{cache}-{fps}"
+                result, output = run_once(out, name, [lua, driver, "check", fixture, "-", "-", str(fps), "600"],
+                                         {**evidence, **key}, extra_env=case_env, timeout=240)
+                log = output.read_text(encoding="utf-8")
+                stages = re.findall(r"frame_max_ms=([0-9.]+) frame_budget_ms=([0-9.]+) over_budget_frames=(\d+)", log)
+                peak = max((float(ms) for ms, _, _ in stages), default=None)
+                overruns = sum(int(over) for _, _, over in stages)
+                idle = f"stationary-bracers/{fps}fps" in log
+                cases.append({**key, "exit": result["exit"], "peak_ms": peak, "over_budget_samples": overruns,
+                              "ten_minute_idle_passed": idle and result["exit"] == 0})
+    if any(case["exit"] or not case["ten_minute_idle_passed"] or case["peak_ms"] is None for case in cases):
+        status = "failed"
+    else:
+        status = "blocked"
+    return {"status": status, "host_versions": hosts, "cases": cases,
+            "all_measured_frames_within_budget": all(not case["over_budget_samples"] for case in cases),
+            "qualification": "Behavior and timings are measured in the pinned offline hosts.",
+            "outstanding": ["Whole-addon contention across hovered bags, live table filtering and background completion"]}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("check", choices=("code", "controls", "transitions", "captures"))
+    parser.add_argument("check", choices=("code", "controls", "transitions", "captures", "hosts"))
     parser.add_argument("--lua", required=True)
     parser.add_argument("--lua-source", type=Path, default=os.getenv("BBL_LUA_515_ARCHIVE"))
     parser.add_argument("--archive", type=Path, default=os.getenv("BBL_FOREVER_REGRESSION_ARCHIVE"))
@@ -378,9 +446,11 @@ def main() -> int:
         result = player_controls(check, args.lua, runtime, inputs)
     elif args.check == "transitions":
         result = transitions(check, args.lua, runtime, inputs)
-    else:
+    elif args.check == "captures":
         capture = args.capture.resolve() if args.capture else None
         result = captured_workflows(check, args.lua, runtime, inputs, capture)
+    else:
+        result = host_performance(check, args.lua, runtime, inputs)
     result |= {"inputs": inputs, "report": str(check / "report.json")}
     dump(check / "report.json", result)
     print(json.dumps({key: value for key, value in result.items() if key != "modules"}, sort_keys=True))

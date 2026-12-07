@@ -137,6 +137,44 @@ framesUntil(function() return events[#events] and events[#events].list == "18718
 local tableBefore = events[#events]
 assert(tableBefore.mode == "phase" and tableBefore.columns ~= "", "Missing pending gear-table columns")
 
+local duringPreparation = arg[3] == "pending-single" or arg[3] == "pending-all"
+if duringPreparation then
+    local request = ui.currentWorkspaceTarget.request
+    local initial = #events
+    local bar = ui.fixedActiveFilterBar
+    if arg[3] == "pending-all" then
+        assert(bar.clearButton:IsVisible())
+        bar.clearButton:Click()
+    else
+        local clicked
+        for _, card in ipairs(bar.chipButtons) do
+            if card:IsVisible() and card.clear.chip.label == "Hide worse than owned" then
+                card.clear:Click()
+                clicked = true
+                break
+            end
+        end
+        assert(clicked)
+    end
+    framesUntil(function() return #events > initial and not ui.guideStage end)
+    assert(ui.currentWorkspaceTarget.request == request and not ui:GetFilters().hideWorseThanOwned,
+        "Clearing a filter restarted unfinished availability")
+    assert(events[#events].list == "18718,22334" and not events[#events].complete)
+    readyToEquip = true
+    framesUntil(function() return events[#events].complete end)
+    local clearedAll = arg[3] == "pending-all"
+    assert((ui:GetViewState().availableNow == true) ~= clearedAll
+        and ui:GetFilters().ownedState == (clearedAll and "all" or "missing"))
+    assert(events[#events].list == (clearedAll and "18718,22334" or "18718"),
+        "The finished request published membership from its previous filters")
+    for _, event in ipairs(events) do
+        assert(event.mode == "phase" and event.columns == tableBefore.columns,
+            "A pending filter transition dropped a table publication")
+    end
+    print("pass filters cleared during availability preparation", arg[3])
+    return
+end
+
 readyToEquip = true
 framesUntil(function() return events[#events] and events[#events].complete end)
 local settled = events[#events]
