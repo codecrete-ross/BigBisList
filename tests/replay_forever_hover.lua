@@ -283,6 +283,8 @@ return function(evidence)
         function addon:PrepareAdviceTooltip(entry, ...)
             if entry.itemId == item.itemID and entry.sourceId == item.key then
                 reached = true
+                -- The dispatcher can resume a job again within this frame.
+                rating.work.notBeforeFrame = GetTime()
                 coroutine.yield()
             end
             return prepare(self, entry, ...)
