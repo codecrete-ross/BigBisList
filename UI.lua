@@ -3380,6 +3380,12 @@ function UI:IsPreparedBisList(tab)
         and self.HasIndexedGear and self:HasIndexedGear()
 end
 
+function UI:HasAvailableNowFilter(tab)
+    tab = tab or self:GetSelection().tab
+    return tab == "By Slot" and not self:IsLevelingMode() and self:GetEffectivePhaseKey() == "PR"
+        and self:IsPreparedBisList(tab)
+end
+
 function UI:ScheduleBrowseDisplay(reason)
     if not self:IsPreparedBisList() then return false end
     local target = self.currentWorkspaceTarget
@@ -4645,7 +4651,9 @@ function UI:ClearFilters()
     filters.situation = "all"
 
     local tabName = normalizeTabName((self:GetSelection() or {}).tab)
-    if tabName == "Gear Guide" then
+    if self:HasAvailableNowFilter(tabName) then
+        self:GetViewState(tabName).availableNow = false
+    elseif tabName == "Gear Guide" then
         self.levelingSlotReference = nil
         self:GetViewState("Gear Guide").recommendationCategory = "all"
     elseif tabName == "Enhance" then
@@ -6436,7 +6444,7 @@ local function layoutDataRowName(row, iconSize, maxLines, hasSubText)
     BigBiSList.Widgets:SetCellText(name, name.fullText or "", nameLines, 14, name.cellWidth)
 end
 
-function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainIdentity, preparedLayout, identityOnly, cachedOnly)
+function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainIdentity, preparedLayout, identityOnly, cachedOnly, availableAction)
     local widgets = BigBiSList.Widgets
     local densityHeight, iconSize, maxLines = self:GetDensityMetrics()
     local rowHeight = fixedHeight or densityHeight
@@ -6481,6 +6489,7 @@ function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainI
     row.boundData = data; row.boundMode = mode; row.boundEntityId = entityId
     row.itemId = data.item_id; row.entityType = entityType; row.entityId = entityId
     row.detailData = data; row.detailMode = mode; row.columnLayout = layout
+    row.availableAction = availableAction
     if not retainIdentity then
         row:SetHovered(false)
         row.iconButton:SetHovered(false)
@@ -6601,6 +6610,10 @@ function UI:FillDataRow(row, preparedOnly)
             widgets:BindTooltip(hover, function(frame, tooltip)
                 if frame.cellKey == "source" or frame.cellKey == "location" or frame.cellKey == "acquisition" then
                     if not BigBiSList.isForever then tooltip:AddLine(frame.label.fullText or "", 0.88, 0.88, 0.90, true) end
+                    if row.availableAction then
+                        tooltip:AddLine(row.availableAction.reason, 0.91, 0.87, 0.76, true)
+                        tooltip:AddLine(row.availableAction.source, 0.70, 0.77, 0.84, true)
+                    end
                     UI:AddSelectedRouteTooltipLines(tooltip, row.boundData, UI:GetAccessEvaluation(row.boundData))
                 elseif frame.cellKey == "rank" then
                     tooltip:AddLine(frame.label.fullText or "", 0.88,0.88,0.90,true)
@@ -6667,6 +6680,10 @@ function UI:FillDataRow(row, preparedOnly)
     if layout.acquisition and BigBiSList.isForever and self.GetSourceNextStep then
         if savedPaint then nextStep, where = savedPaint.step, savedPaint.where
         else nextStep, where = self:GetSourceNextStep(data) end
+    end
+    local availableAction = row.availableAction
+    if availableAction and (availableAction.priority == 1 or not nextStep) then
+        nextStep, where = availableAction.reason, availableAction.source
     end
     if nextStep then
         if where and where ~= "" then nextStep = nextStep .. "\n" .. where end
@@ -6915,6 +6932,9 @@ function UI:GetActiveFilterChips()
     if supportsOwned and filters.ownedState and filters.ownedState ~= "all" then
         table.insert(chips, { label = "Owned: " .. ownedFilterLabel(filters.ownedState), clear = function() self:SetFilter("ownedState", "all") end })
     end
+    if self:HasAvailableNowFilter(tabName) and self:GetViewState(tabName).availableNow then
+        chips[#chips + 1] = {label = "Available now", clear = function() self:ToggleUpgradesView() end}
+    end
     if tabName == "Upgrades" and filters.upgradeMode and filters.upgradeMode ~= "actual" and filters.upgradeMode ~= "candidates" then
         table.insert(chips, { label = "Targets: " .. upgradeModeLabel(filters.upgradeMode), clear = function() self:SetFilter("upgradeMode", "candidates") end })
     end
@@ -7026,7 +7046,7 @@ function UI:AddListSection(model, title, mode, defaultCollapsed, savedTitle, par
     return entry
 end
 
-function UI:AddListRow(model, data, mode, rowHeight)
+function UI:AddListRow(model, data, mode, rowHeight, availableAction)
     rowHeight = rowHeight or self:GetDensityMetrics()
     model.rowCount = (model.rowCount or 0) + 1
     if model.activeSection then
@@ -7035,7 +7055,7 @@ function UI:AddListRow(model, data, mode, rowHeight)
     model.columnMode = model.columnMode or mode
     self:AddListRenderEntry(model, {
         kind = "row", data = data, mode = mode, height = rowHeight,
-        rowHeight = rowHeight, sectionKey = model.activeSection and model.activeSection.sectionKey,
+        rowHeight = rowHeight, sectionKey = model.activeSection and model.activeSection.sectionKey, availableAction = availableAction,
     })
 end
 
@@ -7197,6 +7217,7 @@ function UI:BuildGroupedModel(rows, mode, groupBy, defaultTitle, notes, target, 
     local guide = BigBiSList.isForever and mode == "leveling"
     local state = target and target.state or self:GetViewState()
     local opportunities = target and target.opportunities
+    local actions = target and target.availableActions
     if state.sort == "best_upgrade" and not previewCheckpoint and not (target and target.displayOnly) then
         local level = target and target.level or self:IsLevelingMode() and BigBiSList:GetSelectedLevelingLevel() or 60
         opportunities = self:RequestGearOpportunities(rows, target and target.selection or self:GetSelection(),
@@ -7217,7 +7238,8 @@ function UI:BuildGroupedModel(rows, mode, groupBy, defaultTitle, notes, target, 
         else
             for _, row in ipairs(sorted) do
                 if checkpoint then checkpoint() end
-                self:AddListRow(model, row, mode, target and target.density)
+                self:AddListRow(model, row, mode, target and target.density,
+                    actions and actions[row.stat_identity or row.variant_id or tostring(row.item_id)])
             end
         end
     else
@@ -7284,7 +7306,8 @@ function UI:BuildGroupedModel(rows, mode, groupBy, defaultTitle, notes, target, 
             else
                 for _, row in ipairs(sorted) do
                     if checkpoint then checkpoint() end
-                    self:AddListRow(model, row, mode, target and target.density)
+                    self:AddListRow(model, row, mode, target and target.density,
+                        actions and actions[row.stat_identity or row.variant_id or tostring(row.item_id)])
                 end
             end
             self:AddListGap(model)
@@ -7470,14 +7493,16 @@ function UI:BindListEntry(parent, entry, frame, layout, identityOnly, cachedOnly
         and rating and rating.GetSavedPhasePresentation and rating:GetSavedPhasePresentation(data)
     if presentation then
         local row, height = self:CreateDataRow(parent, -entry.top, presentation, entry.mode, frame,
-            entry.rowHeight, false, layout, identityOnly, true)
+            entry.rowHeight, false, layout, identityOnly, true, entry.availableAction)
         row.boundData, row.detailData, row.iconButton.detailData = data, data, data
         return row, height
     end
     if rating and rating.HydrateSavedRow and (entry.data or entry.item)
         and not rating:HydrateSavedRow(entry.data or entry.item) then return end
     if entry.nextAction then return self:CreateNextUpgradeCard(parent, -entry.top, entry.nextAction, frame, entry.rowHeight, identityOnly)
-    elseif entry.kind == "row" then return self:CreateDataRow(parent, -entry.top, entry.data, entry.mode, frame, entry.rowHeight, false, layout, identityOnly, cachedOnly)
+    elseif entry.kind == "row" then
+        return self:CreateDataRow(parent, -entry.top, entry.data, entry.mode, frame, entry.rowHeight,
+            false, layout, identityOnly, cachedOnly, entry.availableAction)
     elseif entry.kind == "section" then return self:CreateVirtualSectionHeader(parent, -entry.top, entry.title, frame, entry)
     elseif entry.kind == "note" then return self:CreateVirtualNote(parent, -entry.top, entry.text, frame, entry.height, entry.tooltip)
     elseif entry.kind == "action" or entry.kind == "item-action" then return self:CreateVirtualListAction(parent, -entry.top, entry, frame, cachedOnly) end
@@ -12258,7 +12283,9 @@ function UI:LayoutPrimaryControls()
     for _, button in ipairs(self.enhancementSwitchButtons or {}) do button:Hide() end
     local browse = self:IsPreparedBisList(tab)
     local search = self:GetFilters().search
-    local switchUpgradesView = (tab == "Upgrades" or browse and (not search or search == "")) and self.hasNextUpgradeActions
+    local availabilityFilter = self:HasAvailableNowFilter(tab)
+    local switchUpgradesView = not availabilityFilter and (tab == "Upgrades" or browse and (not search or search == ""))
+        and self.hasNextUpgradeActions
     local showingActions = switchUpgradesView and (browse and self:GetViewState().availableNow == true
         or not browse and self.upgradesView ~= "list")
     local sortVisible = not showingActions
@@ -12286,8 +12313,9 @@ function UI:LayoutPrimaryControls()
         place(self.slotPickerButton, x, 0)
         x = x + self.slotPickerButton:GetWidth() + gap
     end
-    self.upgradesViewButton:SetShown(switchUpgradesView)
-    if switchUpgradesView then
+    self.upgradesViewButton:SetShown(availabilityFilter or switchUpgradesView)
+    self.upgradesViewButton:SetSelected(availabilityFilter and self:GetViewState().availableNow == true)
+    if availabilityFilter or switchUpgradesView then
         self.upgradesViewButton.label:SetText(showingActions and "Browse items" or "Available now")
         place(self.upgradesViewButton, x, 0)
         x = x + self.upgradesViewButton:GetWidth() + gap

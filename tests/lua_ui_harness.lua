@@ -163,7 +163,12 @@ function methods:GetVerticalScrollRange() return math.max(0, (self.scrollChild a
 function methods:HasFocus() return self.focused == true end
 function methods:SetFocus() self.focused = true end
 function methods:ClearFocus() self.focused = false end
-function methods:Click(button) if self.scripts.OnClick then self.scripts.OnClick(self, button or "LeftButton") end end
+function methods:Click(button)
+    if self.kind == "CheckButton" and self:IsEnabled() then
+        self.checked = not (self.checked == true or self.checked == 1)
+    end
+    if self.scripts.OnClick then self.scripts.OnClick(self, button or "LeftButton") end
+end
 function methods:SetTexture(texture) self.texture = texture end
 function methods:GetTexture() return self.texture end
 function methods:SetNormalTexture(texture) self.normalTexture = make("Texture", nil, self); self.normalTexture:SetTexture(texture) end

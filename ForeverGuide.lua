@@ -1457,24 +1457,29 @@ local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice
         viewportInputs = viewportPage and inputs or nil}
 end
 
-function rating:IsWorseThanOwned(row, filters)
+local function authoredOwnedException(row)
     local claim = row.published_pick
-    if claim and (claim.condition or #(claim.situations or {}) > 0) then return false end
+    if claim and (claim.condition or #(claim.situations or {}) > 0) then return true end
     for _, alternative in ipairs(row.published_claims or {}) do
-        if alternative.condition or #(alternative.situations or {}) > 0 then return false end
+        if alternative.condition or #(alternative.situations or {}) > 0 then return true end
     end
-    local verdict = row.targetVerdict
-    if verdict and (verdict.kind == "situational" or verdict.kind == "utility") then return false end
+end
+
+function rating:IsWorseThanOwned(row, filters)
     local selected = filters.purposes or {}
     local hasSelection
     for _, enabled in pairs(selected) do if enabled then hasSelection = true; break end end
-    if row.preparedLoss then
-        if not hasSelection then return row.preparedLoss.all == true end
+    local loss = row.preparedLoss
+    if loss then
+        if not hasSelection and loss.all ~= true then return false end
         for id, enabled in pairs(selected) do
-            if enabled and not row.preparedLoss[id] then return false end
+            if enabled and not loss[id] then return false end
         end
-        return true
+        return not authoredOwnedException(row)
     end
+    if authoredOwnedException(row) then return false end
+    local verdict = row.targetVerdict
+    if verdict and (verdict.kind == "situational" or verdict.kind == "utility") then return false end
     local function loses(result)
         if not result or result.forecast or result.blocker or result.pending and next(result.pending)
             or result.status == "loading" or result.status == "unavailable" or result.status == "blocked"

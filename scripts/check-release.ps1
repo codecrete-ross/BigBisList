@@ -446,7 +446,22 @@ function Invoke-ForeverPublicationCheck {
     throw "$($Stage.Name) failed with exit code $code. See the audit output."
 }
 
-$foreverFullDataStages = @("Forever exact-item winners", "Forever equipment corpus fidelity",
+function Invoke-ForeverRegressionCheck {
+    param($Stage, [string]$Python, [string]$LuaRuntime, [string]$Check)
+    $PSNativeCommandUseErrorActionPreference = $false
+    $output = & $Python -m tools.forever_regression $Check --lua $LuaRuntime
+    $code = $LASTEXITCODE
+    $output | Write-Host
+    if ($code -eq 2) {
+        $Stage.State = "blocked"
+        $Stage.Detail = "Exact-package regression obligations remain open. See $Check report."
+    } elseif ($code -ne 0) {
+        throw "The Forever $Check regression check exited with code $code."
+    }
+}
+
+$foreverFullDataStages = @("Forever packaged player controls", "Forever executable statements and branches",
+    "Forever UI transition coverage", "Forever exact-item winners", "Forever equipment corpus fidelity",
     "Forever Guide index reproducibility", "Forever published and combined BiS coverage", "Forever leveling coverage",
     "Forever scoring verification", "Forever gameplay acceptance")
 $script:releaseStages = [ordered]@{}
@@ -516,6 +531,18 @@ try {
             Invoke-CheckedCommand -Label "Forever strict manifest coverage" -Executable $python -Arguments @("tools/scrape_wowhead.py", "coverage", "--flavor", "forever", "--family", "bis_lists", "--summary", "--strict")
         }
         if ($FullData) {
+            Invoke-ReleaseStage "Forever packaged player controls" {
+                param($stage)
+                Invoke-ForeverRegressionCheck -Stage $stage -Python $python -LuaRuntime $luaRuntime -Check controls
+            }
+            Invoke-ReleaseStage "Forever executable statements and branches" {
+                param($stage)
+                Invoke-ForeverRegressionCheck -Stage $stage -Python $python -LuaRuntime $luaRuntime -Check code
+            }
+            Invoke-ReleaseStage "Forever UI transition coverage" {
+                param($stage)
+                Invoke-ForeverRegressionCheck -Stage $stage -Python $python -LuaRuntime $luaRuntime -Check transitions
+            }
             Invoke-ReleaseStage "Forever exact-item winners" {
                 Invoke-CheckedCommand -Label "Forever exact-item winners" -Executable $python -Arguments @("-m", "tools.forever_item_winners", "--lua", $luaRuntime, "--require-commit", "--self-test")
             }

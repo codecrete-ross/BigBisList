@@ -1,0 +1,283 @@
+-- Exercise /bbl, toolbar and filter controls against a two-item result delivered
+-- in stages. Substitute inputs at the data-query boundary, then let the shipped
+-- preparation and rendering jobs publish their own models.
+local runtime = assert(arg[1], "Pass the extracted Forever addon directory")
+local suite = (os.getenv("BBL_REPLAY_SUITE") or "tests") .. "/"
+local H = dofile(suite .. "lua_ui_harness.lua")
+local spec = arg[2] or "Retribution"
+
+GetBuildInfo = function() return "1.60.1", "71309", nil, 16001 end
+UnitClass = function() return "Paladin", "PALADIN" end
+UnitClassBase = function() return "PALADIN" end
+UnitRace = function() return "Human", "Human", 1 end
+UnitFactionGroup = function() return "Alliance" end
+UnitLevel = function() return 60 end
+SlashCmdList = {}
+strmatch = string.match
+H.installMinimap()
+
+local private = {}
+for entry in io.lines(runtime .. "/BigBiSList_Camelot.toc") do
+    local path = entry:match("^%s*(.-%.lua)%s*$")
+    if path then assert(loadfile(runtime .. "/" .. path:gsub("\\", "/")))("BigBiSList", private) end
+end
+local addon, ui = BigBiSList, BigBiSList.UI
+H.usePaladinReferenceTalents(spec)
+local band, helm = 22334, 18718
+local ringSlot = "Ring"
+local function gear(id, slot, name, state, route)
+    local access = {source_type = "drop", source_summary = route, acquisition_phase = "PR", acquisitionPhaseIndex = 1,
+        is_primary = true, source = {type = "drop", entity_name = route, zone = "Fixture location", phase = "PR"}}
+    return {item_id = id, stat_identity = tostring(id), name = name, slot = slot, class = "Paladin",
+        spec = spec, rank_label = "BiS", quality = 4, item_link = "item:" .. id,
+        ownership_state = state, access_options = {access},
+        acquisition_display = {source_label = route, location_label = "Fixture location", status = "ready", option = access}}
+end
+local ready = gear(helm, "Head", "Grand Crusader's Helm", "missing", "Ready Helm Route")
+local pending = gear(band, ringSlot, "Band of Mending", "missing", "Conditional Band Route")
+local readyToEquip = false
+local getPhaseRows, getPlannerRows = addon.GetPhaseRows, addon.GetPlannerRows
+local rating = addon.ForeverGearRating
+function addon:GetPhaseRows(class, chosen, phase, filters)
+    if not (rating.work and rating.work.owner == "BiS List rows") then
+        return getPhaseRows(self, class, chosen, phase, filters)
+    end
+    local slot = next(filters.slots)
+    local row = slot == "Head" and ready or slot == ringSlot and pending
+    return row and {{slot = slot, items = {row}}} or {}
+end
+function addon:GetPlannerRows(class, chosen, phase, filters)
+    if not (rating.work and rating.work.owner == "BiS List rows") then
+        return getPlannerRows(self, class, chosen, phase, filters)
+    end
+    while not readyToEquip do coroutine.yield() end
+    local action = gear(helm, "Head", ready.name, "missing", "Ready Helm Route")
+    action.hasCurrent = true
+    action.planner_swap = {equipNow = true, equipSwap = {delta = 2}}
+    return {action}
+end
+
+H.fireEvent("ADDON_LOADED", "BigBiSList")
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin", spec, "PR", "By Slot")
+ui:GetFilters().ownedState, ui:GetFilters().hideWorseThanOwned = "missing", true
+local state = ui:GetViewState()
+state.availableNow, state.groupBy, state.sort, state.sortDirection = true, "slot", "stat_rank", "asc"
+H.fireEvent("PLAYER_LOGIN")
+H.fireEvent("PLAYER_ENTERING_WORLD", false, true)
+local before = GetItemInfo
+GetItemQualityColor = nil
+GetItemInfo = function(query)
+    local id = tonumber(query) or tonumber(tostring(query):match("item:(%d+)"))
+    if not id then return end
+    local name, link, quality, itemLevel, required, kind, subtype, count, slot, _, price = before(query)
+    return name, link, (id == band or id == helm) and 4 or quality, itemLevel, required, kind, subtype, count, slot,
+        100000 + id, price
+end
+
+local events = {}
+local function ids(rows)
+    local values = {}
+    for index, row in ipairs(rows) do values[index] = tostring(row) end
+    return table.concat(values, ",")
+end
+local function observe()
+    local rows, columns, painted, grouping = {}, {}, {}, {}
+    local model = ui.renderModel
+    if model then
+        ui:VisitListEntries(model, 0, math.huge, function(entry)
+            if entry.kind == "row" then rows[#rows + 1] = entry.data.item_id end
+            if entry.kind == "section" then grouping[#grouping + 1] = entry.title end
+        end)
+    end
+    for _, button in ipairs(ui.stickyColumnHeader and ui.stickyColumnHeader.columnButtons or {}) do
+        if button:IsVisible() then columns[#columns + 1] = button.label:GetText() end
+    end
+    local r, g, b = addon.Widgets:GetRankColor(4)
+    for _, frame in ipairs(ui.activeRenderFrames or {}) do
+        local entry = frame.__bigBisBoundRenderEntry
+        if entry and entry.kind == "row" and frame:IsVisible() then
+            local id = entry.data.item_id
+            if id == band or id == helm then
+                local color = frame.nameText.textColor
+                local correctColor = color and color[1] == r and color[2] == g and color[3] == b
+                local acquisition = frame.cells and (frame.cells.acquisition or frame.cells.source)
+                local grade = frame.cells and frame.cells.stat_rank
+                painted[id] = {texture = frame.iconButton.icon.texture, color = correctColor,
+                    source = acquisition and acquisition.fullText or "", grade = grade and grade.fullText or ""}
+            end
+        end
+    end
+    events[#events + 1] = {list = ids(rows), columns = table.concat(columns, "|"),
+        mode = ui.stickyHeaderMode, complete = model and model.complete, painted = painted,
+        group = table.concat(grouping, "|"),
+        status = ui.resultCountText and ui.resultCountText:GetText()}
+    local last = events[#events]
+    print(("publication %d mode=%s complete=%s rows=%s columns=%s status=%s"):format(
+        #events, tostring(last.mode), tostring(last.complete), last.list, last.columns, tostring(last.status)))
+end
+local publish = ui.PublishGuidePage
+function ui:PublishGuidePage(page)
+    local prior = self.renderModelSerial
+    publish(self, page)
+    if self.renderModelSerial ~= prior and page.model.endgameRequest then observe() end
+end
+
+SlashCmdList.BIGBISLIST("")
+local function framesUntil(predicate)
+    for _ = 1, 300 do
+        H.now = H.now + 1/60
+        H.tick()
+        assert(#H.errors == 0, table.concat(H.errors, "\n"))
+        if predicate() then return end
+    end
+    error("The controlled publication did not arrive")
+end
+framesUntil(function() return events[#events] and events[#events].list == "18718,22334" end)
+local tableBefore = events[#events]
+assert(tableBefore.mode == "phase" and tableBefore.columns ~= "", "Missing pending gear-table columns")
+
+readyToEquip = true
+framesUntil(function() return events[#events] and events[#events].complete end)
+local settled = events[#events]
+assert(settled.mode == "phase" and settled.columns == tableBefore.columns,
+    "Available now replaced the gear table when the same request completed")
+assert(settled.list == "18718", "Available now published the wrong item membership")
+assert(tableBefore.status == "Checking available upgrades…", "Pending acquisition work was not visible")
+for _, event in ipairs(events) do
+    assert(event.mode == "phase" and event.columns == tableBefore.columns, "An intervening publication lost its header")
+    for id, paint in pairs(event.painted) do
+        assert(paint.texture == 100000 + id, "Published row has wrong artwork")
+        assert(paint.color, "Published row lost its rarity color")
+        assert(paint.grade ~= "", "The gear grade was not painted")
+        assert(paint.source ~= "", "Acquisition details were not painted")
+    end
+end
+assert(settled.painted[helm], "The available item was absent from the painted viewport")
+assert(ui.upgradesViewButton:IsVisible() and ui.sortDropdown:IsVisible() and ui.groupDropdown:IsVisible(),
+    "The availability filter hid the toolbar's sort or grouping")
+
+local request = ui.currentWorkspaceTarget.request
+local filters, state = ui:GetFilters(), ui:GetViewState()
+local bar = ui.fixedActiveFilterBar
+local removed
+for _, card in ipairs(bar.chipButtons) do
+    if card:IsVisible() and card.clear.chip.label == "Hide worse than owned" then
+        card.clear:Click()
+        removed = true
+        break
+    end
+end
+assert(removed, "The saved hide-worse filter chip was unavailable")
+framesUntil(function() return not ui.browseDisplayPending and ui.guideStage == nil end)
+assert(filters.hideWorseThanOwned == false and filters.ownedState == "missing" and state.availableNow == true,
+    "Clearing one filter changed another choice")
+assert(events[#events].list == "18718" and events[#events].mode == "phase")
+assert(bar.clearButton:IsVisible(), "The Clear all control was unavailable")
+bar.clearButton:Click()
+framesUntil(function() return not ui.browseDisplayPending and ui.guideStage == nil end)
+assert(filters.ownedState == "all" and not state.availableNow, "Clear all did not clear the availability filter")
+assert(state.sort == "stat_rank" and state.sortDirection == "asc" and state.groupBy == "slot"
+    and ui:GetSelection().tab == "By Slot", "Clear all changed view, sort or grouping")
+assert(ui.currentWorkspaceTarget.request == request, "Clearing display filters restarted preparation")
+assert(events[#events].list == "18718,22334" and events[#events].columns == tableBefore.columns)
+local publication = #events
+for _ = 1, 60 do H.now = H.now + 1/60; H.tick() end
+assert(#events == publication, "Leaving the settled window untouched unexpectedly republished the table")
+assert(#H.errors == 0, table.concat(H.errors, "\n"))
+print("pass Available now, one-filter clear and Clear all")
+
+if arg[3] ~= "transitions" then return end
+
+-- Each dimension remains persistent across the direct actions below. This is
+-- the settled two-item view. Cold preparation and other views are separate
+-- obligations, so these pairs cannot stand in for the full addon model.
+local function key(available, worse, drawer)
+    return (available and "1" or "0") .. (worse and "1" or "0") .. (drawer and "1" or "0")
+end
+local function observed()
+    local state = ui:GetViewState()
+    return key(state.availableNow, ui:GetFilters().hideWorseThanOwned, ui.filterDrawerOpen)
+end
+local function chip(label)
+    for _, card in ipairs(ui.fixedActiveFilterBar.chipButtons) do
+        if card:IsVisible() and card.clear.chip.label == label then return card.clear end
+    end
+end
+local actions = {
+    {name = "available", control = function() return ui.upgradesViewButton end,
+        predict = function(a, w, d) return key(not a, w, d) end},
+    {name = "drawer", control = function() return ui.filterToggleButton end,
+        predict = function(a, w, d) return key(a, w, not d) end},
+    {name = "worse", control = function() return ui.hideWorseCheckbox end,
+        predict = function(a, w, d) if d then return key(a, not w, d) end end},
+    {name = "clearWorse", control = function() return chip("Hide worse than owned") end,
+        predict = function(a, w, d) if w then return key(a, false, d) end end},
+    {name = "clearAll", control = function() return ui.fixedActiveFilterBar.clearButton end,
+        predict = function(a, w) if a or w then return "000" end end},
+}
+local states = {"000", "001", "010", "011", "100", "101", "110", "111"}
+local function expected(state, action)
+    return action.predict(state:sub(1, 1) == "1", state:sub(2, 2) == "1", state:sub(3, 3) == "1")
+end
+local function click(action, from)
+    assert(observed() == from, "The action started from the wrong UI state")
+    local destination = expected(from, action)
+    local control = action.control()
+    local visible = control and control:IsVisible() and control:IsEnabled()
+    assert(not not visible == (destination ~= nil), "Control availability disagrees with the model: " .. action.name)
+    local before = #events
+    if visible then control:Click() end
+    framesUntil(function() return not ui.browseDisplayPending and ui.guideStage == nil and not ui.layoutRefreshScheduled end)
+    local actual = observed()
+    assert(actual == (destination or from), "Observed transition " .. from .. " " .. action.name .. " " .. actual)
+    local expectedRows = actual:sub(1, 1) == "1" and "18718" or "18718,22334"
+    for index = before + 1, #events do
+        local event = events[index]
+        assert(event.list == expectedRows and event.mode == "phase" and event.columns == tableBefore.columns,
+            "A filter transition published a different table before settling")
+    end
+    assert(events[#events].list == expectedRows and events[#events].mode == "phase",
+        "A filter transition settled on the wrong table")
+    return actual
+end
+local function pathsFrom(from)
+    local queue, paths = {from}, {[from] = {}}
+    local nextIndex = 1
+    while nextIndex <= #queue do
+        local start = queue[nextIndex]
+        nextIndex = nextIndex + 1
+        for _, action in ipairs(actions) do
+            local finish = expected(start, action)
+            if finish and not paths[finish] then
+                local path = {unpack(paths[start])}
+                path[#path + 1], paths[finish] = action, path
+                queue[#queue + 1] = finish
+            end
+        end
+    end
+    return paths
+end
+local function follow(path)
+    local names = {}
+    for _, action in ipairs(path) do
+        click(action, observed())
+        names[#names + 1] = action.name
+    end
+    return table.concat(names, ",")
+end
+local routes = {}
+for _, from in ipairs(states) do routes[from] = pathsFrom(from) end
+for _, from in ipairs(states) do
+    for _, action in ipairs(actions) do
+        follow(assert(routes[observed()][from]))
+        local finish = click(action, from)
+        print(table.concat({"model", "direct", from, action.name, expected(from, action) or "unavailable", finish}, "\t"))
+    end
+    for _, to in ipairs(states) do
+        follow(assert(routes[observed()][from]))
+        local path = follow(assert(routes[from][to]))
+        assert(observed() == to)
+        print(table.concat({"model", "pair", from, path, to, observed()}, "\t"))
+    end
+end

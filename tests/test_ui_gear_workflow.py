@@ -1028,9 +1028,14 @@ local fourth = candidate(990057, "ready", {label = "Quartermaster", zone = "Town
 local marginal = candidate(990058, "ready", live)
 marginal.planner_swap.delta = 0.002
 local rows = {upcoming, guideOnly, available, available, unknown, higher, fourth, marginal, bag}
+local tableRows = {upcoming, unknown, guideOnly, available, higher, fourth, marginal, bag}
 GetContainerNumSlots = function(bagId) return bagId == 0 and 1 or 0 end
 GetContainerItemID = function() return bag.item_id end
 BigBiSList.GetPlannerRows = function() return rows end
+BigBiSList.GetPhaseRows = function(_, _, _, _, filters)
+    if not filters.slots or filters.slots.Head then return {{slot = "Head", items = tableRows}} end
+    return {}
+end
 BigBiSList.IsAccessOptionPhaseAvailable = function(_, option) return option ~= future end
 ui.GetAccessEvaluation = function(_, row) return row.access or {status = "unknown", options = {}} end
 UnitLevel = function() return 60 end
@@ -1040,35 +1045,42 @@ BigBiSList:RefreshTooltipPlayerContext()
 BigBiSList:SetContentMode("endgame")
 BigBiSList:SetSelection("Paladin", "Protection", "PR", "Upgrades")
 ui:Open(); H.settle(); ui:SetTab("Upgrades"); H.settle()
-local function actionFrames()
-    local actions = {}
-    for _, frame in ipairs(ui.activeRenderFrames) do
-        if frame.__bigBisBoundRenderEntry.nextAction then actions[#actions + 1] = frame end
-    end
-    return actions
+local function availableRows()
+    local active = {}
+    ui:VisitListEntries(ui.renderModel, 0, math.huge, function(entry)
+        if entry.kind == "row" then active[#active + 1] = entry end
+    end)
+    return active
 end
-local active = actionFrames()
-assert(#active == 4 and active[1].boundData == bag and active[2].boundData == available)
-assert(active[3].boundData == higher and active[4].boundData == fourth)
-assert(active[1].sourceText:GetText() == "In your bags" and active[2].sourceText:GetText():find("Live Dungeon", 1, true))
-assert(not ui.sortDropdown:IsVisible() and not (ui.groupDropdown and ui.groupDropdown:IsVisible()))
-active[2].iconButton:Click(); H.settle()
+local active = availableRows()
+assert(#active == 4 and active[1].data == available and active[2].data == higher
+    and active[3].data == fourth and active[4].data == bag)
+assert(active[1].availableAction.source:find("Live Dungeon", 1, true))
+assert(active[4].availableAction.source == "In your bags")
+assert(ui.renderModel.columnMode == "phase" and ui.sortDropdown:IsVisible() and ui.groupDropdown:IsVisible())
+local function selectRow(item)
+    for _, frame in ipairs(ui.activeRenderFrames) do
+        if frame.boundData == item then frame.iconButton:Click(); H.settle(); return end
+    end
+    error("The item was not in the actual viewport")
+end
+selectRow(available)
 local fields, recommendation = ui.detailsWidgetPools.fields[1], ui.detailsWidgetPools.text[1]
 assert(recommendation:GetBottom() > fields:GetTop() and fields.fields[1].value:GetText() == "Keeper")
-ui.activeRenderFrames[1].iconButton:Click(); H.settle()
+selectRow(bag)
 assert(recommendation:GetBottom() > fields:GetTop(), "owned item should lead with comparison and ownership")
 local queryBuilds, target = ui:GetPerformanceStats().queryBuilds, ui.currentWorkspaceTarget
 local request = target.request
 ui.upgradesViewButton:Click(); H.settle()
 assert(ui.renderModel.columnMode == "phase" and ui:GetPerformanceStats().queryBuilds == queryBuilds)
 assert(ui.currentWorkspaceTarget == target and target.request == request and not ui:GetViewState().availableNow)
-assert(ui.sortDropdown:IsVisible() and ui.groupDropdown:IsVisible())
+assert(ui.sortDropdown:IsVisible() and ui.groupDropdown:IsVisible() and #availableRows() == #tableRows)
 ui.upgradesViewButton:Click(); H.settle()
-assert(actionFrames()[1].boundData == bag and ui:GetViewState().availableNow)
+assert(#availableRows() == 4 and ui:GetViewState().availableNow)
 rows = {upcoming, unknown}
 function BigBiSList.ForeverGearRating:GetSavedPreparedPage() end
 ui:Invalidate("query", "unavailable-actions"); ui:Refresh(); H.settle()
-assert(ui.renderModel.columnMode == "phase" and not ui.upgradesViewButton:IsVisible())
+assert(ui.renderModel.columnMode == "phase" and ui.upgradesViewButton:IsVisible() and #availableRows() == 0)
 ''')
 
     def test_leveling_activity_counts_routes_and_previews_filtered_levels(self):

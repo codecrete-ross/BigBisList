@@ -41,7 +41,7 @@ local function gearIdentity(row)
     return row.stat_identity or row.variant_id or tostring(row.item_id)
 end
 
-local function projectRows(rows, filters, phase)
+local function projectRows(rows, filters, phase, available, preparedPhase)
     local search = filters.search or ""
     local linkId = tonumber(search:match("item:(%d+)"))
     local id = linkId or tonumber(search:match("^(%d+)$"))
@@ -59,6 +59,7 @@ local function projectRows(rows, filters, phase)
     for key, value in pairs(filters) do scope[key] = value end
     if id then scope.search = nil end
     scope.slots = nil
+    scope._displayPreparedPhase = preparedPhase
     local routeFilter
     for _, name in ipairs({"sourceType", "zone", "cost", "vendor", "reputation"}) do
         routeFilter = routeFilter or scope[name] and scope[name] ~= "all"
@@ -93,7 +94,7 @@ local function projectRows(rows, filters, phase)
             end
         end
         local explicit = id or nameQuery and (row.catalogOnly or row.exactLookup) and row.name:lower() == nameQuery
-        if relevant and (not exact or exact == identity)
+        if (not available or available[identity]) and relevant and (not exact or exact == identity)
             and (not slotMask or slotMask[row.slot] or row.slot == "One Hand" and slotMask["Main Hand"] or explicit)
             and not (filters.hideWorseThanOwned and rating:IsWorseThanOwned(row, filters))
             and (not restrictive or addon:RowMatchesFilters(row, rowScope, not row.catalogOnly and phase or nil)) then
@@ -1627,58 +1628,34 @@ function UI:RenderPreparedEndgame(target, context, prepare)
         and (sameStage or self.renderModel and not self.pendingNavigation) then return true end
     request.drawnData, request.drawnRevision, request.drawnCatalog = data, displayRevision, catalog
     local state = self:GetViewState(target.tab)
-    local actionsAvailable = data.hasActions
-    if actionsAvailable == nil then actionsAvailable = data.actions and #data.actions > 0 or false end
+    local availability = state.availableNow and request.data ~= nil and not request.repairing
+    local available
+    if availability then
+        available = {}
+        for _, action in ipairs(data.actions or {}) do
+            local key = action.data.stat_identity or action.key
+            if key then available[key] = action end
+        end
+    end
     local presentation = {selection = target.selection, filters = filters, state = state, density = self:GetDensityMetrics(),
         opportunities = state.sort == "best_upgrade" and {gains = data.gains}, displayOnly = true,
-        owned = target.owned, level = target.level, phase = target.phase}
-    local model
-    if state.availableNow and actionsAvailable and search == "" then
-        local preparedActions = data.actions or {}
-        local rows, visible = {}, {}
-        local function restoreAction(row)
-            if row.acquisition_display then return end
-            row.item = addon:GetItemData(row.item_id)
-            local route = addon:GetRowAcquisitionDisplay(row, target.filters, target.phase, row.future_phase ~= nil, true)
-            row.acquisition_display, row.matched_access_option = route, route.option
-        end
-        for index, action in ipairs(preparedActions) do
-            local row = action.data
-            if request.validatedRestore then rating:RestoreSavedAction(row, restoreAction) end
-            rows[index] = row
-        end
-        for _, row in ipairs(projectRows(rows, filters, target.phase)) do
-            visible[row.stat_identity or row.variant_id or tostring(row.item_id)] = row
-        end
-        local actions = {}
-        for _, action in ipairs(preparedActions) do
-            local row = visible[action.data.stat_identity or action.key]
-            if row then
-                local filtered = {}
-                for key, value in pairs(action) do filtered[key] = value end
-                filtered.data = row
-                local route = row.acquisition_display and row.acquisition_display.option
-                if action.priority > 1 and row ~= action.data and route then filtered.source = self:GetAccessOptionDisplayText(route) end
-                actions[#actions + 1] = filtered
-            end
-        end
-        if #actions > 0 then
-            presentation.upgradesView = "actions"
-            model = self:BuildPlannerModel(rows, actions, presentation)
-        else
-            model = self:NewListRenderModel()
-            model.emptyMessage = "No available upgrades match your filters."
-        end
-    else
-        local rows = projectRows(data.rows, filters, target.phase)
-        if catalog then includeCatalogResults(rows, projectRows(catalog, filters, target.phase)) end
-        model = self:BuildGroupedModel(rows, "phase", state.groupBy or "slot", "BiS List", nil, presentation, nil, data.visited)
-        if #rows == 0 then model.emptyMessage = search ~= "" and "No matching equipment." or "No recommendations match your filters." end
+        owned = target.owned, level = target.level, phase = target.phase, availableActions = available}
+    local rows = projectRows(data.rows, filters, target.phase, available, true)
+    if catalog then includeCatalogResults(rows, projectRows(catalog, filters, target.phase, available)) end
+    local model = self:BuildGroupedModel(rows, "phase", state.groupBy or "slot", "BiS List", nil, presentation, nil, data.visited)
+    model.columnMode = "phase"
+    local checking = state.availableNow and not availability and not request.error
+    if checking then model.resultText = "Checking available upgrades…" end
+    if #rows == 0 then
+        local message = checking and model.resultText
+            or state.availableNow and request.error and not availability and "Availability could not be checked."
+            or available and "No available upgrades match your filters."
+            or search ~= "" and "No matching equipment." or "No recommendations match your filters."
+        self:AddListRenderEntry(model, {kind = "note", text = message, height = 28})
     end
     model.workspaceKey, model.packed, model.endgame, model.complete, model.preparedOwned =
         target.key, true, true, request.data ~= nil, target.owned
     model.endgameRequest = request
-    model.actionsAvailable = actionsAvailable
     model.cachedOnly, model.unified = self.drawingBrowseDisplay == true or request.validatedRestore == true, true
     request.model = model
     self:RenderListModel(model)
@@ -2535,7 +2512,9 @@ end
 local function sameDisplayedEntry(first, second)
     if first == second then return true end
     if first.kind ~= second.kind or first.height ~= second.height then return false end
-    if first.data then return first.data == second.data and first.mode == second.mode end
+    if first.data then
+        return first.data == second.data and first.mode == second.mode and first.availableAction == second.availableAction
+    end
     if first.kind == "section" then
         return first.sectionKey == second.sectionKey and first.title == second.title
             and first.collapsed == second.collapsed and first.count == second.count
@@ -2875,7 +2854,7 @@ function UI:PublishGuidePage(page)
             frame:Hide()
             self:PoolRenderFrame(frame.__bigBisListRenderKind, frame)
             frame = self:CreateDataRow(self.contentListLayer, -entry.top, entry.data, entry.mode, pointed,
-                entry.rowHeight, true, page.layout, nil, model.cachedOnly)
+                entry.rowHeight, true, page.layout, nil, model.cachedOnly, entry.availableAction)
             page.frames[index] = frame
         elseif frame:GetParent() ~= self.contentListLayer then frame:SetParent(self.contentListLayer) end
         trackGuideFrame(self, page, frame, entry)

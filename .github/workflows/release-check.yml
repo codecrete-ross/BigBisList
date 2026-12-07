@@ -150,6 +150,18 @@ jobs:
           pwsh -NoProfile -File scripts/check-release.ps1 @arguments
           exit $LASTEXITCODE
 
+      - name: Publish Forever regression evidence
+        if: ${{ !cancelled() && (inputs.flavor || 'forever') == 'forever' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: forever-regression-${{ github.run_attempt }}
+          if-no-files-found: warn
+          path: |
+            build/forever-regression/*/*/report.json
+            build/forever-regression/*/code/coverage.tsv
+            build/forever-regression/*/transitions/transitions.json
+            build/forever-regression/*/controls/*.log
+
       - name: Report Forever timing failures
         if: ${{ !cancelled() && steps.forever-timing.outcome == 'failure' }}
         shell: pwsh
