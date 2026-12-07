@@ -9,7 +9,7 @@ local fractions = {
 }
 local function changed() H.epoch = H.epoch + 1 end
 local function plain(text)
-    return (tostring(text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "XX"))
+    return (tostring(text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cnIQ%d+:", ""):gsub("|r", ""):gsub("|T.-|t", "XX"))
 end
 local function intrinsic(node)
     local longest, lines = 0, 0
@@ -80,6 +80,9 @@ function methods:GetTop() return self:GetBottom() + self:GetHeight() end
 function methods:GetCenter() return self:GetLeft() + self:GetWidth() / 2, self:GetBottom() + self:GetHeight() / 2 end
 function methods:ClearAllPoints() self.points = {}; changed() end
 function methods:SetPoint(point, relative, relativePoint, x, y)
+    if type(relative) == "table" and type(relativePoint) == "number" then
+        x, y, relativePoint = relativePoint, x, point
+    end
     if type(relative) == "number" then x, y, relative, relativePoint = relative, relativePoint, self.parent, point end
     relative = type(relative) == "string" and _G[relative] or relative or self.parent
     relativePoint = relativePoint or point
@@ -95,18 +98,33 @@ function methods:HookScript(event, callback)
     local previous = self.scripts[event]
     self.scripts[event] = function(...) if previous then previous(...) end; callback(...) end
 end
-function methods:Show() local was = self.shown; self.shown = true; if not was and self.scripts.OnShow then self.scripts.OnShow(self) end end
+function methods:Show()
+    if self.kind == "GameTooltip" and H.layoutTooltip then H.layoutTooltip(self) end
+    local was = self.shown; self.shown = true
+    if not was and self.scripts.OnShow then self.scripts.OnShow(self) end
+end
 function methods:Hide() local was = self.shown; self.shown = false; if was and self.scripts.OnHide then self.scripts.OnHide(self) end end
 function methods:SetShown(shown) if shown then self:Show() else self:Hide() end end
 function methods:IsShown() return self.shown end
 function methods:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
-function methods:CreateFontString(name) return make("FontString", name, self) end
-function methods:CreateTexture(name) return make("Texture", name, self) end
+function methods:CreateFontString(name, layer, template)
+    local node = make("FontString", name, self)
+    node.fontTemplate = template
+    node.fontSize = H.fontSizes and H.fontSizes[template] or 12
+    return node
+end
+function methods:CreateTexture(name, layer)
+    local texture = make("Texture", name, self)
+    texture.drawLayer = layer or "ARTWORK"
+    return texture
+end
 function methods:GetChildren() return unpack(self.children) end
 function methods:GetRegions() return unpack(self.regions) end
 function methods:SetText(text)
     local different = self.text ~= tostring(text or "")
     self.text = tostring(text or ""); changed()
+    if self.kind == "EditBox" then self.cursor, self.selection = #self.text, nil end
+    if self.tooltip and self.tooltip.lines then self.tooltip.lines[self.tooltipIndex] = self.text end
     if different and self.scripts.OnTextChanged then self.scripts.OnTextChanged(self, false) end
 end
 function methods:GetText() return self.text or "" end
@@ -114,7 +132,7 @@ function methods:GetStringWidth() return intrinsic(self) end
 function methods:GetStringHeight()
     local width, height = intrinsic(self)
     if self.wordWrap ~= false and self:GetWidth() > 0 then height = math.max(height, math.ceil(width / self:GetWidth()) * (self.fontSize or 12)) end
-    return height
+    return height + (self.fontLeading or H.fontLeading or 0)
 end
 function methods:SetFont(font, size, flags) self.font, self.fontSize, self.fontFlags = font, size, flags end
 function methods:GetFont() return self.font or "Fonts\\FRIZQT__.TTF", self.fontSize or 12, self.fontFlags or "" end
@@ -122,6 +140,8 @@ function methods:SetWordWrap(wrap) self.wordWrap = wrap end
 function methods:SetScale(scale) self.scale = scale end
 function methods:GetScale() return self.scale or 1 end
 function methods:GetEffectiveScale() return self:GetScale() * (self.parent and self.parent:GetEffectiveScale() or 1) end
+function methods:GetAlpha() return self.alpha or 1 end
+function methods:GetEffectiveAlpha() return self:GetAlpha() * (self.parent and self.parent:GetEffectiveAlpha() or 1) end
 function methods:SetFrameLevel(level) self.frameLevel = level end
 function methods:GetFrameLevel() return self.frameLevel or (self.parent and self.parent:GetFrameLevel() + 1) or 0 end
 function methods:SetFrameStrata(strata) self.strata = strata end
@@ -152,13 +172,119 @@ function methods:SetHighlightTexture(texture) self.highlightTexture = make("Text
 function methods:GetHighlightTexture() return self.highlightTexture end
 function methods:SetPushedTexture(texture) self.pushedTexture = make("Texture", nil, self); self.pushedTexture:SetTexture(texture) end
 function methods:GetPushedTexture() return self.pushedTexture end
+function methods:SetCheckedTexture(texture) self.checkedTexture = make("Texture", nil, self); self.checkedTexture:SetTexture(texture) end
+function methods:GetCheckedTexture() return self.checkedTexture end
 function methods:SetClampedToScreen(value) self.clamped = value end
 function methods:IsClampedToScreen() return self.clamped end
-for _, name in ipairs({ "EnableMouse", "EnableMouseWheel", "RegisterForClicks", "RegisterEvent", "SetToplevel", "SetMovable", "SetResizable", "SetResizeBounds", "SetMinResize", "SetMaxResize", "RegisterForDrag", "StartMoving", "StartSizing", "StopMovingOrSizing", "SetBackdrop", "SetBackdropColor", "SetBackdropBorderColor", "SetTexCoord", "SetColorTexture", "SetVertexColor", "SetTextColor", "SetJustifyH", "SetJustifyV", "SetAlpha", "SetBlendMode", "SetDesaturated", "SetDrawLayer", "SetAutoFocus", "SetNumeric", "SetMaxLetters", "SetTextInsets", "SetMultiLine", "SetCursorPosition", "HighlightText", "SetValueStep", "SetObeyStepOnDrag", "SetOrientation", "SetThumbTexture", "SetHitRectInsets", "SetClipsChildren", "SetPropagateKeyboardInput", "EnableKeyboard", "SetFontObject", "SetDisabledFontObject", "SetNormalFontObject", "SetHighlightFontObject", "SetDisabledTexture", "SetButtonState", "SetAllPointsToParent", "SetMaxLines", "SetIndentedWordWrap" }) do
+for _, name in ipairs({ "EnableMouse", "EnableMouseWheel", "RegisterForClicks", "SetToplevel", "SetMovable", "SetResizable", "SetResizeBounds", "SetMinResize", "SetMaxResize", "RegisterForDrag", "StartMoving", "StartSizing", "StopMovingOrSizing", "SetBackdrop", "SetBackdropColor", "SetBackdropBorderColor", "SetTexCoord", "SetColorTexture", "SetVertexColor", "SetTextColor", "SetJustifyH", "SetJustifyV", "SetAlpha", "SetBlendMode", "SetDesaturated", "SetDrawLayer", "SetAutoFocus", "SetNumeric", "SetMaxLetters", "SetTextInsets", "SetMultiLine", "SetCursorPosition", "HighlightText", "SetValueStep", "SetObeyStepOnDrag", "SetOrientation", "SetThumbTexture", "SetHitRectInsets", "SetClipsChildren", "SetPropagateKeyboardInput", "EnableKeyboard", "SetFontObject", "SetDisabledFontObject", "SetNormalFontObject", "SetHighlightFontObject", "SetDisabledTexture", "SetButtonState", "SetAllPointsToParent", "SetMaxLines", "SetIndentedWordWrap" }) do
     methods[name] = function() end
+end
+function methods:SetColorTexture(r, g, b, a) self.colorTexture = { r, g, b, a } end
+function methods:SetVertexColor(r, g, b, a) self.vertexColor = { r, g, b, a } end
+function methods:SetAlpha(value) self.alpha = value end
+function methods:SetDesaturated(value) self.desaturated = value end
+function methods:SetTexCoord(...) self.texCoord = {...} end
+function methods:SetDrawLayer(layer) self.drawLayer = layer end
+function methods:SetTextColor(r, g, b, a) self.textColor = { r, g, b, a } end
+function methods:RegisterEvent(event)
+    self.events = self.events or {}
+    self.events[event] = true
+end
+function methods:RegisterUnitEvent(event, ...)
+    self:RegisterEvent(event)
+    self.eventUnits = self.eventUnits or {}
+    local units = {}
+    for _, unit in ipairs({...}) do units[unit] = true end
+    self.eventUnits[event] = units
+end
+function methods:GetCursorPosition() return self.cursor or 0 end
+function methods:SetCursorPosition(position) self.cursor, self.selection = position, nil end
+function methods:HighlightText(first, last) self.selection = {first or 0, last or #self:GetText()} end
+function methods:Insert(text)
+    assert(self:HasFocus() and self:IsVisible(), "User input needs a visible, focused edit box")
+    local first, last = self:GetCursorPosition(), self:GetCursorPosition()
+    if self.selection then first, last = unpack(self.selection) end
+    local old = self:GetText()
+    self.text = old:sub(1, first) .. text .. old:sub(last + 1)
+    self.cursor, self.selection = first + #text, nil
+    changed()
+    if self.text ~= old and self.scripts.OnTextChanged then self.scripts.OnTextChanged(self, true) end
+end
+function methods:Backspace()
+    if not self.selection then
+        local pos = self:GetCursorPosition()
+        self:HighlightText(math.max(0, pos - 1), pos)
+    end
+    self:Insert("")
+end
+function methods:UnregisterEvent(event)
+    if self.events then self.events[event] = nil end
+end
+function H.installMinimap()
+    Minimap = CreateFrame("Frame", "Minimap", UIParent)
+    Minimap:SetSize(140, 140)
+    function methods:GetVertexColor() return 1, 1, 1 end
+    function methods:CreateAnimationGroup() return make("AnimationGroup", nil) end
+    function methods:CreateAnimation() return make("Animation", nil) end
+    for _, name in ipairs({"SetOrder", "SetDuration", "SetFromAlpha", "SetToAlpha", "SetOffset", "SetStartDelay",
+        "SetToFinalAlpha", "Play", "Stop"}) do methods[name] = function() end end
+end
+function H.fireEvent(event, ...)
+    for index = 1, #H.frames do
+        local frame = H.frames[index]
+        local units = frame.eventUnits and frame.eventUnits[event]
+        if frame.events and frame.events[event] and frame.scripts.OnEvent and (not units or units[(...)]) then
+            frame.scripts.OnEvent(frame, event, ...)
+        end
+    end
 end
 CreateFrame = function(kind, name, parent, template)
     local node = make(kind, name, parent)
+    if template == "SearchBoxTemplate" then
+        node.Instructions = node:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        node.clearButton = make("Button", nil, node)
+        node.clearButton:Hide()
+        node:SetScript("OnTextChanged", function(edit)
+            local empty = edit:GetText() == ""
+            edit.Instructions:SetShown(empty)
+            edit.clearButton:SetShown(not empty)
+        end)
+        node.clearButton:SetScript("OnClick", function() node:SetText(""); node:ClearFocus() end)
+        node:SetScript("OnEscapePressed", methods.ClearFocus)
+        node:SetScript("OnEnterPressed", methods.ClearFocus)
+    end
+    if template == "UIPanelButtonTemplate" then
+        node.Text = node:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        function node:GetFontString() return self.Text end
+        function node:SetNormalFontObject(font) self.normalFontObject = font end
+        node:SetScript("OnMouseDown", function(self) self.nativePressed = self:IsEnabled() end)
+        node:SetScript("OnMouseUp", function(self) self.nativePressed = false end)
+        node:SetScript("OnShow", function(self) self.nativePressed = false end)
+    end
+    if template == "PortraitFrameTemplate" then
+        if H.noPortraitTemplate then error("PortraitFrameTemplate unavailable") end
+        local title = make("Frame", nil, node)
+        title:SetFrameLevel(510); title:SetHeight(20)
+        title:SetPoint("TOPLEFT", node, "TOPLEFT", 58, -1); title:SetPoint("TOPRIGHT", node, "TOPRIGHT", -24, -1)
+        title.TitleText = title:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        title.TitleText:SetPoint("TOP", title, "TOP", 0, -5)
+        node.TitleContainer = title
+        function node:SetTitle(text) self.TitleContainer.TitleText:SetText(text) end
+        node.PortraitContainer = make("Frame", nil, node)
+        node.PortraitContainer:SetFrameLevel(400)
+        local portrait = node.PortraitContainer:CreateTexture(nil, "OVERLAY")
+        portrait:SetSize(62, 62); portrait:SetPoint("TOPLEFT", node, "TOPLEFT", -5, 7)
+        node.PortraitContainer.portrait = portrait
+        node.CloseButton = make("Button", nil, node)
+        node.CloseButton:SetSize(24, 24); node.CloseButton:SetPoint("TOPRIGHT", node, "TOPRIGHT")
+        node.CloseButton:SetScript("OnClick", function() node:Hide() end)
+    end
+    if template and template:find("UICheckButtonTemplate", 1, true) then
+        node:SetNormalTexture("Check-Normal")
+        node:SetPushedTexture("Check-Pressed")
+        node:SetHighlightTexture("Check-Highlight")
+        node:SetCheckedTexture("Check-Checked")
+    end
     if template and template:find("UIDropDownMenuTemplate", 1, true) then
         node:SetSize(160, 32)
         node.Button = make("Button", name and name .. "Button", node)
@@ -172,11 +298,16 @@ CreateFrame = function(kind, name, parent, template)
 end
 UIParent = make("Frame", "UIParent")
 UIParent:SetSize(1920, 1080)
+GameFontHighlight = {}
 UISpecialFrames = {}
 UIDROPDOWNMENU_MAXLEVELS = 2
 UIDropDownMenu_SetWidth = function(frame, width) frame:SetWidth(width + 40) end
 UIDropDownMenu_SetText = function(frame, text) frame.dropdownText = text end
-UIDropDownMenu_Initialize = function(frame, callback) frame.initialize = callback end
+UIDropDownMenu_Initialize = function(frame, callback, displayMode, level, menuList)
+    frame.initialize, frame.displayMode, frame.menuList = callback, displayMode, menuList
+    -- The client populates a dropdown during initialization, before it opens.
+    if callback then callback(frame, level, menuList) end
+end
 UIDropDownMenu_CreateInfo = function() return {} end
 UIDropDownMenu_AddButton = function() end
 ToggleDropDownMenu = function(_, _, frame) if frame and frame.initialize then frame.initialize(frame, 1) end end
@@ -206,7 +337,8 @@ GetItemInfo = function(id)
     id = tonumber(id) or tonumber(tostring(id):match("item:(%d+)"))
     if not id or H.coldItems[id] then return nil end
     local data = BigBiSList and BigBiSList.dataIndex and BigBiSList.dataIndex.itemsById[id]
-    return H.itemNames[id] or (data and data.name) or ("Fixture item " .. id), "item:" .. id, 4, 100, 70, "Armor", "Leather", 1, "INVTYPE_HEAD", "Interface\\Icons\\INV_Misc_QuestionMark", 0
+    return H.itemNames[id] or (data and data.name) or ("Fixture item " .. id), "item:" .. id, 4, 100, 70,
+        "Armor", "Leather", 1, "INVTYPE_HEAD", 100000 + id, 0
 end
 GetItemInfoInstant = function(id) return id, "Armor", "Leather", "INVTYPE_HEAD" end
 GetItemQualityColor = function() return .64, .21, .93 end
@@ -223,10 +355,45 @@ SetItemRef = function(link) H.referenceLink = link end
 DEFAULT_CHAT_FRAME = { AddMessage = function() end }
 GameTooltip = make("GameTooltip", "GameTooltip")
 ItemRefTooltip = make("GameTooltip", "ItemRefTooltip")
+local function tooltipLine(tooltip, index)
+    tooltip.nativeRows = tooltip.nativeRows or {}
+    local row = tooltip.nativeRows[index]
+    if not row then
+        row = tooltip:CreateFontString(tooltip.name and tooltip.name .. "TextLeft" .. index, "ARTWORK", "GameTooltipText")
+        row.tooltip, row.tooltipIndex = tooltip, index
+        tooltip.nativeRows[index] = row
+    end
+    return row
+end
+function H.layoutTooltip(tooltip)
+    local width, height = 140, 10
+    for index, text in ipairs(tooltip.lines or {}) do
+        local row = tooltipLine(tooltip, index)
+        row:SetText(text)
+        -- Inline textures reserve real native line geometry, including an
+        -- embedded addon section. Do not infer geometry from that section.
+        local textureHeight, textureWidth = text:match("ui%-icons%.tga:(%d+):(%d+)")
+        local lineWidth = tonumber(textureWidth) or row:GetStringWidth()
+        width = math.max(width, lineWidth + 20)
+        row:ClearAllPoints(); row:SetPoint("TOPLEFT", tooltip, "TOPLEFT", 10, -height)
+        row:SetWidth(lineWidth)
+        row:SetHeight(tonumber(textureHeight) or select(2, intrinsic(row)))
+        row:Show()
+        height = height + row:GetHeight() + 2
+    end
+    for index = #(tooltip.lines or {}) + 1, #(tooltip.nativeRows or {}) do tooltip.nativeRows[index]:Hide() end
+    tooltip:SetSize(width, height + 8)
+end
 function methods:SetOwner(owner) self.owner = owner; self.lines = {}; if self.scripts.OnTooltipCleared then self.scripts.OnTooltipCleared(self) end end
 function methods:GetOwner() return self.owner end
 function methods:IsOwned(owner) return self.owner == owner end
-function methods:AddLine(text) self.lines = self.lines or {}; table.insert(self.lines, text) end
+function methods:AddLine(text, r, g, b, wrap)
+    self.lines = self.lines or {}; table.insert(self.lines, text)
+    if self.kind == "GameTooltip" then
+        local row = tooltipLine(self, #self.lines)
+        row:SetText(text); row:SetTextColor(r or 1, g or 1, b or 1); row:SetWordWrap(wrap)
+    end
+end
 function methods:AddDoubleLine(left, right) self:AddLine(left .. " " .. right) end
 function methods:SetHyperlink(link)
     self.hyperlink = link; self.lines = { "Native: " .. link }
@@ -237,32 +404,195 @@ function methods:SetItemByID(id) self:SetHyperlink("item:" .. tostring(id)) end
 function methods:SetSpellByID(id) self:SetHyperlink("spell:" .. tostring(id)) end
 function methods:GetItem() return "Fixture", self.hyperlink end
 function methods:NumLines() return #(self.lines or {}) end
-function H.settle()
-    for pass = 1, 30 do
-        local activity = false
-        for _, node in ipairs(H.frames) do
-            local width, height = node:GetWidth(), node:GetHeight()
-            if node.lastWidth ~= width or node.lastHeight ~= height then
-                node.lastWidth, node.lastHeight = width, height
-                if node.scripts.OnSizeChanged then node.scripts.OnSizeChanged(node, width, height); activity = true end
-            end
+function H.tooltipSectionLines(tooltip)
+    local lines = {}
+    local section = tooltip.__bigBisSection
+    if section and section:IsVisible() then
+        for _, row in ipairs(section.rows) do
+            if row:IsShown() then lines[#lines + 1] = (row.__bigBisIndent == 24 and "    " or row.__bigBisIndent == 12 and "  " or "") .. plain(row:GetText()) end
         end
-        local pending = H.timers
-        H.timers = {}
-        for _, timer in ipairs(pending) do
-            if timer.at <= H.now then timer.callback(); activity = true else table.insert(H.timers, timer) end
-        end
-        if not activity then return end
+    elseif tooltip.__bigBisTextSection and tooltip:IsShown() then
+        local text = tooltip.__bigBisTextSection.slot and tooltip.__bigBisTextSection.slot:GetText()
+        for line in plain(text):gmatch("[^\n]+") do lines[#lines + 1] = line end
     end
-    error("UI geometry or refresh timers did not settle after 30 passes")
+    return lines
 end
-function H.load()
-    for _, file in ipairs({ "Data.lua", "Config.lua", "DataIndex.lua", "Widgets.lua", "UI.lua", "Tooltip.lua" }) do assert(loadfile(file))("BigBiSList") end
+function H.tooltipLines(tooltip)
+    local lines = {}
+    local section = tooltip.__bigBisSection
+    local function addSection()
+        if section and section:IsShown() then
+            for _, line in ipairs(H.tooltipSectionLines(tooltip)) do lines[#lines + 1] = line end
+        end
+    end
+    local embedded
+    for _, text in ipairs(tooltip.lines or {}) do
+        if section and text == section.slotText then addSection(); embedded = true
+        else lines[#lines + 1] = plain(text) end
+    end
+    if not embedded then addSection() end
+    return lines
+end
+function H.tooltipText(tooltip) return table.concat(H.tooltipLines(tooltip), "\n") end
+function H.tooltipPurposeColor(tooltip, purpose)
+    for _, group in ipairs(tooltip.__bigBisSection and tooltip.__bigBisSection.groups or {}) do
+        if group:IsShown() and group.purpose == purpose then return group.fill.colorTexture end
+    end
+end
+function H.tooltipRowColor(tooltip, text)
+    for _, row in ipairs(tooltip.__bigBisSection and tooltip.__bigBisSection.rows or {}) do
+        if row:IsShown() and plain(row:GetText()) == text then return row.textColor end
+    end
+    return tooltip.rowColors and tooltip.rowColors[text]
+end
+function H.tick()
+    local activity = false
+    for _, node in ipairs(H.frames) do
+        local width, height = node:GetWidth(), node:GetHeight()
+        if node.lastWidth ~= width or node.lastHeight ~= height then
+            node.lastWidth, node.lastHeight = width, height
+            if node.scripts.OnSizeChanged then node.scripts.OnSizeChanged(node, width, height); activity = true end
+        end
+    end
+    local pending = H.timers
+    H.timers = {}
+    for _, timer in ipairs(pending) do
+        if timer.at <= H.now then
+            local done = H.onWork and H.onWork("timers", timer.callback)
+            timer.callback(); activity = true
+            if done then done() end
+        else table.insert(H.timers, timer) end
+    end
+    for _, node in ipairs(H.frames) do
+        if node.scripts.OnUpdate and node:IsVisible() and node.lastUpdate ~= H.now then
+            local elapsed = H.now - (node.lastUpdate or H.now - 1/60)
+            node.lastUpdate = H.now
+            local done = H.onWork and H.onWork("frames", node.scripts.OnUpdate)
+            node.scripts.OnUpdate(node, elapsed)
+            if done then done() end
+            local observer = BigBiSList and BigBiSList.BadgeDiagnostics
+            if not observer or node ~= observer.intervalFrame then activity = true end
+        end
+    end
+    return activity
+end
+
+function H.settle()
+    -- Each visible tooltip can project up to 58 levels per spec.
+    for pass = 1, 600 do
+        if not H.tick() then
+            local nextFrameTimer = false
+            for _, timer in ipairs(H.timers) do
+                if timer.at <= H.now + 1/60 then nextFrameTimer = true; break end
+            end
+            for _, frame in ipairs(H.frames) do
+                local observer = BigBiSList and BigBiSList.BadgeDiagnostics
+                if (not observer or frame ~= observer.intervalFrame) and frame:IsVisible() and frame.scripts.OnUpdate then
+                    nextFrameTimer = true; break
+                end
+            end
+            for _, tooltip in ipairs({GameTooltip, ItemRefTooltip}) do
+                if tooltip.__bigBisSectionRefresh then nextFrameTimer = true end
+            end
+            if not nextFrameTimer then return end
+        end
+        -- Each active pass is a new rendered frame. Keeping GetTime frozen
+        -- would starve work correctly deferred after a spent frame budget.
+        H.now = H.now + 1/60
+    end
+    error("UI geometry or refresh timers did not settle after 600 passes")
+end
+function H.useReferenceTalents(className, spec, recorded)
+    local model = BigBiSListData.character_scoring
+    local profile = model.profiles[className .. "/" .. spec]
+    local ranks = profile.scenarios.pre_raid.reference_ranks
+    if recorded then
+        ranks = {}
+        local index = 0
+        for rank in recorded:gmatch("%d+") do
+            index = index + 1
+            ranks[tostring(assert(profile.entries[index]))] = tonumber(rank)
+        end
+        assert(index == #profile.entries, "The captured talent ranks do not match the active profile")
+    end
+    local nodes, definitions = {}, {}
+    for entry, trait in pairs(model.traits) do
+        nodes[trait.node_id], definitions[trait.definition_id] = tonumber(entry), trait.spell_id
+    end
+    C_ClassTalents = {GetActiveConfigID = function() return 1 end}
+    C_Traits = {
+        GetConfigInfo = function() return {treeIDs = {1100}} end,
+        GetGroupDisplayInfoByTreeID = function() return {{groupID = 1, displayName = spec}} end,
+        GetGroupCurrencyInfo = function() return {{traitNodeGroupID = 1, currencyInfos = {{spent = 31}}}} end,
+        GetNodeInfo = function(_, node)
+            local entry = assert(nodes[node])
+            local rank = ranks[tostring(entry)] or 0
+            return {entryIDs = {entry}, activeEntry = rank > 0 and {entryID = entry, rank = rank} or nil}
+        end,
+        GetDefinitionInfo = function(id) return {spellID = definitions[id]} end,
+    }
+end
+
+function H.usePaladinReferenceTalents(spec, recorded)
+    return H.useReferenceTalents("Paladin", spec, recorded)
+end
+
+function H.load(flavor, fullGuide)
+    local forever = flavor == "forever"
+    assert(loadfile(forever and "DataForever.lua" or "Data.lua"))("BigBiSList")
+    if forever then dofile("PublishedGearForever.lua") end
+    if forever and fullGuide then
+        dofile("GuideDataForever.lua")
+        local continuation = loadfile("GuideRanksForever.lua")
+        if continuation then continuation() end
+    end
+    assert(loadfile("Config.lua"))("BigBiSList")
+    if forever then
+        assert(loadfile("ForeverScoring.lua"))("BigBiSList")
+        assert(loadfile("ForeverGearRating.lua"))("BigBiSList")
+        -- Existing offline scoring fixtures use the published rolls and omit the live talent APIs.
+        if not GetBuildInfo then
+            GetBuildInfo = function() return "Forever", BigBiSListData.stat_rank.roll_build end
+            BigBiSList.ForeverGearRating:GetCatalog(BigBiSListData.stat_rank)
+            GetBuildInfo = nil
+        end
+    end
+    for _, file in ipairs({ "DataIndex.lua", "Widgets.lua", "UI.lua", "DetailsSources.lua", "ComparisonUI.lua", "Tooltip.lua" }) do assert(loadfile(file))("BigBiSList") end
+    if forever then
+        for _, file in ipairs({"ForeverGuide.lua", "ForeverBrowse.lua", "BadgeDiagnostics.lua", "BadgeDependencies.lua", "BaganatorBank.lua", "AcquisitionHighlights.lua"}) do
+            assert(loadfile(file))("BigBiSList")
+        end
+    end
     BigBiSList:EnsureDatabase()
     BigBiSList:InitTooltip()
     return BigBiSList.UI
 end
 function H.rect(frame) return rect(frame) end
+function H.expectBadgeArt(frame, art, expected, color)
+    local clock = expected == "clock"
+    local coin = expected == "Interface\\MoneyFrame\\UI-GoldIcon"
+    local oldGeometry = clock or coin
+    local size = oldGeometry and 14 or 12
+    local anchor = oldGeometry and "BOTTOMLEFT" or "CENTER"
+    local background = frame.background
+    assert(background:IsVisible() and art:IsVisible(), "Badge backing or glyph is hidden")
+    assert(background.drawLayer == "BACKGROUND" and art.drawLayer == "ARTWORK", "Badge layers changed")
+    assert(not frame.tint and not art.desaturated and art:GetAlpha() == 1 and
+        table.concat(art.vertexColor, ",") == "1,1,1,1", "Badge glyph lost its original colors")
+    local x, y, w, h = H.rect(frame)
+    local bx, by, bw, bh = H.rect(background)
+    assert(w == 16 and h == 16 and x == bx and y == by and w == bw and h == bh, "Backing must fill the 16-unit badge")
+    local point, relative, relativePoint, dx, dy = art:GetPoint()
+    assert(point == anchor and relative == frame and relativePoint == anchor and dx == 0 and dy == 0 and not art:GetPoint(2),
+        "Badge artwork kept a pooled anchor")
+    assert(art:GetWidth() == size and art:GetHeight() == size, "Badge glyph has wrong dimensions")
+    local rgba = background.colorTexture
+    assert(rgba[4] == 1, "Badge backing is translucent")
+    for channel, value in ipairs(color or {}) do assert(math.abs(rgba[channel] - value) < .001, "Badge backing lost its tier color") end
+    assert((art.iconKey or art:GetTexture()) == expected, "Badge has the wrong artwork")
+    local crop = clock and {.125,.25,.25,.375} or expected == "upgradeArrow" and {.125,.25,.375,.5} or {0,1,0,1}
+    assert(table.concat(art.texCoord, ",") == table.concat(crop, ","), "Badge artwork kept a pooled crop")
+end
 function H.expectBounded(frame, parent, label)
     local x, y, width, height = rect(frame)
     local px, py, pw, ph = rect(parent)

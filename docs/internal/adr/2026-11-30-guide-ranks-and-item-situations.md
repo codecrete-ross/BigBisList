@@ -1,0 +1,9 @@
+# Use the authored grade and the selected entry's conditions
+
+Accepted on November 30, 2026 for [the guide presentation revision](../approved-plans/19-guide-ranks-and-item-situations.md). This updates the [Plan 17 decision on guide coverage and modeled ratings](2026-11-30-guide-backed-bis-coverage.md) and carries forward the [Plan 18 choice of Wowhead as the editorial source](2026-11-30-wowhead-builds-and-scorer-verification.md).
+
+Wowhead supplies the single visible grade for a published Endgame pick. The guide tier determines its text color on every surface that presents the rank. The addon keeps the reference-model grade, position and percent-of-best internally. Personal comparisons identify the equipped or best-owned baseline and explain the signed change and uncertainty. A weak or missing modeled score leaves the published pick visible in the author’s order.
+
+The ranked-entry hover for Lionheart Helm reproduced three labels. Its ranked Wowhead entry documents single-target use. Two planner outfits include the helm alongside Soulforge pieces, and a separate Icy Veins outfit uses it in an Unsealed Wrath build. Merging every entry mentioning the item had presented outfit membership as a property of the helm. The Wowhead-only control retained the spurious set label. Soulforge Greathelm’s own ranked entry explicitly documents the four- or six-piece condition. [Wowhead’s source table](https://www.wowhead.com/forever/guide/classes/paladin/retribution/bis-gear)
+
+Carry the selected published entry through Guide, Compare, hover refresh and cached presentation. Show conditions supported by that entry, preserve outfit information with its outfit, and describe a personal set gain or loss when the legal before-and-after equipment establishes it. Keep potential gear uses available for dependency tracking. Test the grade, its color and the source of each visible condition through the packaged UI.

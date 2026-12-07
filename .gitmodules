@@ -1,0 +1,5 @@
+[submodule "forever-ui-source"]
+	path = vendor/reference/forever-ui-source
+	url = https://github.com/Gethe/wow-ui-source.git
+	branch = forever
+	shallow = true

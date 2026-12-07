@@ -1,31 +1,32 @@
 # Internal Agent Governance
 
-This playbook expands the root `AGENTS.md` guidance. It is for maintainers and
-automation agents, not addon users.
+Start here after reading `AGENTS.md`. Use the owner, input and verification
+path for the behavior being changed. Higher-level release and installation
+decisions belong to the linked playbooks.
 
-## Repo Map
+## Change owners and verification
 
-- Root Lua files are the packaged addon runtime. Keep the root layout because
-  CurseForge packaging reads `BigBiSList.toc` from the repository root.
-- `Data.lua` is generated runtime data. It should only change as the result of
-  canonical data changes and `tools/generate_lua.py`.
-- `Config.lua`, `Core.lua`, `DataIndex.lua`, `Widgets.lua`, `UI.lua`,
-  `Tooltip.lua`, and `Minimap.lua` divide runtime behavior by responsibility.
-- `data/canonical` contains the committed canonical data model used to generate
-  runtime data.
-- `data/raw/wowhead` contains normalized source snapshots and audit inputs.
-- `data/schema` documents expected JSON shapes for key canonical files.
-- `tools` contains scrapers, importers, validation, generation, source
-  derivation, manifest coverage, reference counts, and parity reporting.
-- `tests` contains Python static/runtime-adjacent checks for data, tooling, and
-  addon Lua structure.
-- `vendor/reference/BIS-TBC-1.15` is a reference addon kept for parity and
-  provenance review.
+| Change | Owner and valid inputs | Verification entry point |
+| --- | --- | --- |
+| Client and host API calls | The module calling the API owns its timing and restrictions. `Core.lua` owns startup and the diagnostics commands. `BaganatorBank.lua` handles the remote-bank integration. | Follow the [build-pinned API reference](forever-api.md). Verify the installed build and any affected verified preview using native and paired host replays. |
+| Exact item facts and tier or faction eligibility | `ForeverGearRating.lua` normalizes links and reads exact facts, including random rolls. `UI.lua` coordinates the native item request. `DataIndex.lua` builds the endgame shortlist. `ForeverBrowse.lua` applies the reviewed versions when preparing BiS List recommendations. Catalog search receives the exact identities from the same catalog. | Run the relevant `tests.test_forever_recovery` cases and `python -m tools.forever_published_bis --lua <lua51>`. Review levels, faction, variant link, grant evidence and the unresolved disposition independently. |
+| Personal comparisons and retained records | `ForeverScoring.lua` owns scoring. `ForeverGearRating.lua` owns comparison keys and contexts. `ForeverGuide.lua` owns the portable prepared views, saved comparisons and reuse. `Config.lua` owns saved-variable schema and migration. | Run `python -m tools.forever_item_winners --lua <lua51> --self-test` and the affected controls in `tests/replay_forever_preparation.lua`. Follow [retention and cross-session verification](adr/2026-12-02-retain-valid-forever-comparisons.md). |
+| Lists, selection, visible item facts and inspectors | `ForeverBrowse.lua` owns prepared requests, viewport binding and paint scheduling. `UI.lua` binds pooled rows, presents item art and rarity and manages interaction. `Widgets.lua` owns reusable painting and tooltip sections. `ComparisonUI.lua` and `DetailsSources.lua` own the respective layouts. | Run `python -m unittest tests.test_forever_bis_list tests.test_ui_gear_workflow` and the affected scroll, search, slot picker and saved-view replays. [Runtime quality review](adr/2026-12-02-forever-runtime-quality.md) |
+| Standing hover and storage badge | `Tooltip.lua` owns the tooltip identity and rendered advice. `AcquisitionHighlights.lua` owns verified bag and bank bindings and their shared comparison subscribers. `BadgeDependencies.lua` tracks invalidation from exact comparison inputs. | Run `python -m unittest tests.test_forever_tooltips tests.test_forever_badge_lifecycle`. Replay native and actual Baganator live and cached rows using `tests/replay_forever_idle.lua` and the private fixtures. |
+| Source intake, generation and a weekly candidate | Registered normalized evidence lives under `data/raw`. Review decisions and datasets live under `data/canonical/forever`. The importer and generator own shipped Lua. `tools.forever_weekly` owns source checkpoints, review holds and disposable patch preparation. | Use the [data and weekly release workflow](release-process.md#weekly-forever-data-releases) and the importer, cache and weekly recovery tests. Use `python tools/generate_lua.py --flavor forever --check` on generated changes. |
+| Public gate and local installation | `scripts/check-release.ps1` owns release checks. The Mac builds the package at the verified commit. The Windows installer verifies the staged and installed file sets and the ordinary player's access. | Run the [authoritative release gate](release-process.md#automated-release-gate). Follow the [Forever G-drive procedure](forever-client-installation.md) for preflight, rollback rehearsal and ordinary-player file reads. |
+
+The root is the CurseForge addon layout. Forever loads `BigBiSList_Camelot.toc`,
+`DataForever.lua`, `PublishedGearForever.lua` and the Guide archives. Anniversary
+uses `BigBiSList.toc` and `Data.lua` for explicitly scoped work. The reference
+addon under `vendor/reference/BIS-TBC-1.15` serves parity and provenance.
 
 ## Change Decisions
 
 - For UI/runtime behavior, edit the smallest responsible Lua module and add or
-  adjust static tests when behavior can be asserted without a WoW client.
+  adjust a replay of the player interaction. Use the exact-build declarations,
+  Blizzard UI code and host fixtures in the [Forever API reference](forever-api.md)
+  to check the harness assumptions. Static checks can supplement a replay.
 - For data correctness, prefer source snapshots and importer changes over
   hand-editing large canonical files. Use overrides only for reviewed
   exceptions.
@@ -41,6 +42,29 @@ automation agents, not addon users.
 - For internal governance, use `AGENTS.md` for concise rules and
   `docs/internal` for deeper policy. Keep `CLAUDE.md` as a pointer only.
 
+## Define completion before implementation
+
+For each player-facing change, record the first useful result, the finished
+result, the result when an expected input never arrives, and the adjacent
+views or controls that must keep working. Name the owner of every pending
+operation, the event that finishes it, and how it releases its consumer when
+cancelled, failed, closed or rebound. Keep reviewed grades, catalog identities,
+observed client facts and personal comparisons distinct in the evidence.
+
+Review those outcomes independently of the patch. Make the regression fail
+at the affected control on the known runtime, then verify the corrected
+outcome on the candidate. Use faults that the test must detect for combined
+recommendations, artwork and stationary advice. An unreproduced report stays
+open with the cases already exercised. Preserve dates, builds, item links,
+source variants and host mode in the replay receipt.
+
+Use the same finished screen to judge both behavior and timing. Time the
+input callback and work it starts through final visible publication. Check
+focus, selected values, scroll position, quality color, exact link, rank and
+advice through actual controls. Measure cold, cached, invalidated and idle
+cases. For saved behavior, open the save in fresh processes and identify
+which records reused their validated inputs. [Review findings and repairs](forever-development-review.md)
+
 ## Worktree Discipline
 
 - Start by checking `git status --short --branch`.
@@ -52,20 +76,22 @@ automation agents, not addon users.
 
 ## Review Checklist
 
-- The change preserves TBC Anniversary targeting and root addon packaging.
+- The change preserves the Forever target and root addon packaging. Anniversary
+  review requires explicit player direction.
 - User-facing docs, addon text, slash commands, saved variables, and globals are
   unchanged unless explicitly requested.
 - Data lineage remains traceable through manifest entries, snapshots,
   canonical JSON, overrides, and generated Lua.
 - Manual data corrections have an override record with id, target, reason,
   reviewer, reviewed date, and source URL.
-- `Data.lua` is current if canonical data changed.
+- The selected flavor's generated data is current if its canonical inputs changed.
 - `.pkgmeta` excludes internal-only docs and development-only directories.
 - The authoritative release gate was run with `-FullData` for a release, and
   its result is recorded.
-- Official Blizzard content schedules were reviewed against canonical phase
-  metadata when timing could have changed.
-- Runtime, UI, or migration changes have dated in-game smoke-test evidence.
+- The client scope and any applicable official schedule review are recorded.
+- Runtime and UI reports identify offline verification and the player's dated
+  in-game observations separately. Mark gameplay acceptance pending until
+  the player supplies a result.
 - Any skipped check records the reason, risk, owner, and follow-up rather than
   being silently omitted.
 

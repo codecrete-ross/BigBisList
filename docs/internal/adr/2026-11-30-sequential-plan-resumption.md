@@ -1,0 +1,5 @@
+# Resume the scoring plan before the Guide rank revision
+
+On November 30, 2026 the owner authorized both stopped Forever plans to resume on the Mac and specified their order. The Guide and item presentation in Plan 19 depend on the scoring and generated data delivered by Plan 18. Both plans also touch the packed Guide. Their separate Windows checkpoints and evidence are available in the private migration archive. [Owner’s planning chat](thread://01a22f0d-b3fb-7e13-8eb3-190c2582075f?hostId=local)
+
+The original Plan 18 chat owns implementation through verification, integration on `codex/wow-forever`, local prerelease deployment and its direct completion report. That report gives the planning chat the verified commit and triggers the handoff to the original Plan 19 chat. Plan 19 integrates its restored work with that commit. The owner’s instruction authorizes the handoff. Run one heavy implementation at a time. The player supplies in-game acceptance. [Plan 18](../approved-plans/18-wowhead-build-scoring-and-weekly-winners.md) · [Plan 19](../approved-plans/19-guide-ranks-and-item-situations.md) · [Implementation status](../approved-plans/status.md)

@@ -1,0 +1,4364 @@
+[
+  {
+    "class": "Druid",
+    "spec": "Balance",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "damage",
+    "race": "Night Elf",
+    "faction": "Alliance",
+    "race_id": 4,
+    "slot": "Chest",
+    "physical": "Chest",
+    "baseline": [
+      5767,
+      "Violet Robes"
+    ],
+    "offer": [
+      6239,
+      "Red Linen Vest"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 6.0,
+      "intellect": 2.0,
+      "spell_power": 1.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Druid",
+    "spec": "Balance",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "damage",
+    "race": "Night Elf",
+    "faction": "Alliance",
+    "race_id": 4,
+    "slot": "Legs",
+    "physical": "Legs",
+    "baseline": [
+      201,
+      "Thick Cloth Pants"
+    ],
+    "offer": [
+      4316,
+      "Heavy Woolen Pants"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "spell_power": 3.0,
+      "spirit": 6.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Druid",
+    "spec": "Balance",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "damage",
+    "race": "Night Elf",
+    "faction": "Alliance",
+    "race_id": 4,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3889,
+      "Russet Hat"
+    ],
+    "offer": [
+      2620,
+      "Augural Shroud"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 4.0,
+      "intellect": 10.0,
+      "spell_power": 11.0,
+      "stamina": 5.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Druid",
+    "spec": "Balance",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "damage",
+    "race": "Night Elf",
+    "faction": "Alliance",
+    "race_id": 4,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3893,
+      "Reinforced Leather Cap"
+    ],
+    "offer": [
+      282049,
+      "Deathmaw's Guise"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 15.0,
+      "agility": 16.0,
+      "crit_percent": 1.0,
+      "stamina": 6.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Druid",
+    "spec": "Balance",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "damage",
+    "race": "Night Elf",
+    "faction": "Alliance",
+    "race_id": 4,
+    "slot": "Chest",
+    "physical": "Chest",
+    "baseline": [
+      6226,
+      "Bloody Apron"
+    ],
+    "offer": [
+      9415,
+      "Grimlok's Tribal Vestments"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "healing_power": 16.0,
+      "spell_damage": 6.0,
+      "armor": 26.0,
+      "intellect": 5.0,
+      "spirit": 14.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Druid",
+    "spec": "Feral dps",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "damage",
+    "race": "Night Elf",
+    "faction": "Alliance",
+    "race_id": 4,
+    "slot": "Chest",
+    "physical": "Chest",
+    "baseline": [
+      5767,
+      "Violet Robes"
+    ],
+    "offer": [
+      6239,
+      "Red Linen Vest"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 6.0,
+      "intellect": 2.0,
+      "spell_power": 1.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Druid",
+    "spec": "Feral dps",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "damage",
+    "race": "Night Elf",
+    "faction": "Alliance",
+    "race_id": 4,
+    "slot": "Feet",
+    "physical": "Feet",
+    "baseline": [
+      238,
+      "Cured Leather Boots"
+    ],
+    "offer": [
+      1121,
+      "Feet of the Lynx"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 10.0,
+      "agility": 8.0,
+      "strength": 3.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Druid",
+    "spec": "Feral dps",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "damage",
+    "race": "Night Elf",
+    "faction": "Alliance",
+    "race_id": 4,
+    "slot": "Shoulder",
+    "physical": "Shoulder",
+    "baseline": [
+      6685,
+      "Death Speaker Mantle"
+    ],
+    "offer": [
+      6697,
+      "Batwing Mantle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "agility": 3.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Druid",
+    "spec": "Feral dps",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "damage",
+    "race": "Night Elf",
+    "faction": "Alliance",
+    "race_id": 4,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3893,
+      "Reinforced Leather Cap"
+    ],
+    "offer": [
+      282049,
+      "Deathmaw's Guise"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 15.0,
+      "agility": 16.0,
+      "crit_percent": 1.0,
+      "stamina": 6.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Druid",
+    "spec": "Feral dps",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "damage",
+    "race": "Night Elf",
+    "faction": "Alliance",
+    "race_id": 4,
+    "slot": "Shoulder",
+    "physical": "Shoulder",
+    "baseline": [
+      6685,
+      "Death Speaker Mantle"
+    ],
+    "offer": [
+      6697,
+      "Batwing Mantle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "agility": 3.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Druid",
+    "spec": "Feral tank",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "solo",
+    "race": "Night Elf",
+    "faction": "Alliance",
+    "race_id": 4,
+    "slot": "Legs",
+    "physical": "Legs",
+    "baseline": [
+      798,
+      "Rough Leather Pants"
+    ],
+    "offer": [
+      7280,
+      "Rugged Leather Pants"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 5.0,
+      "stamina": 1.0
+    },
+    "reason": "Pre-Bear solo gear trades on available attack, survival and recovery mechanics."
+  },
+  {
+    "class": "Druid",
+    "spec": "Feral tank",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "survival",
+    "race": "Night Elf",
+    "faction": "Alliance",
+    "race_id": 4,
+    "slot": "Back",
+    "physical": "Back",
+    "baseline": [
+      4792,
+      "Spirit Cloak"
+    ],
+    "offer": [
+      4793,
+      "Sylvan Cloak"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "stamina": 2.0
+    },
+    "reason": "Physical survival improves with more protection and/or health."
+  },
+  {
+    "class": "Druid",
+    "spec": "Feral tank",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "survival",
+    "race": "Night Elf",
+    "faction": "Alliance",
+    "race_id": 4,
+    "slot": "Legs",
+    "physical": "Legs",
+    "baseline": [
+      4832,
+      "Mystic Sarong"
+    ],
+    "offer": [
+      4050,
+      "Emblazoned Leggings"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "stamina": 1.0,
+      "armor": 3.0
+    },
+    "reason": "Physical survival improves with more protection and/or health."
+  },
+  {
+    "class": "Druid",
+    "spec": "Feral tank",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "survival",
+    "race": "Night Elf",
+    "faction": "Alliance",
+    "race_id": 4,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3893,
+      "Reinforced Leather Cap"
+    ],
+    "offer": [
+      282049,
+      "Deathmaw's Guise"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 15.0,
+      "agility": 16.0,
+      "crit_percent": 1.0,
+      "stamina": 6.0
+    },
+    "reason": "Physical survival improves with more protection and/or health."
+  },
+  {
+    "class": "Druid",
+    "spec": "Feral tank",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "survival",
+    "race": "Night Elf",
+    "faction": "Alliance",
+    "race_id": 4,
+    "slot": "Back",
+    "physical": "Back",
+    "baseline": [
+      6340,
+      "Fenrus' Hide"
+    ],
+    "offer": [
+      22269,
+      "Shadow Prowler's Cloak"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "agility": 12.0,
+      "stamina": 3.0,
+      "armor": 23.0
+    },
+    "reason": "Physical survival improves with more protection and/or health."
+  },
+  {
+    "class": "Druid",
+    "spec": "Restoration",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "sustained",
+    "race": "Night Elf",
+    "faction": "Alliance",
+    "race_id": 4,
+    "slot": "Legs",
+    "physical": "Legs",
+    "baseline": [
+      2958,
+      "Journeyman's Pants"
+    ],
+    "offer": [
+      3291,
+      "Ancestral Woollies"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "spirit": 2.0,
+      "armor": 5.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Druid",
+    "spec": "Restoration",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "sustained",
+    "race": "Night Elf",
+    "faction": "Alliance",
+    "race_id": 4,
+    "slot": "Legs",
+    "physical": "Legs",
+    "baseline": [
+      201,
+      "Thick Cloth Pants"
+    ],
+    "offer": [
+      4316,
+      "Heavy Woolen Pants"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "spell_power": 3.0,
+      "spirit": 6.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Druid",
+    "spec": "Restoration",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "sustained",
+    "race": "Night Elf",
+    "faction": "Alliance",
+    "race_id": 4,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3889,
+      "Russet Hat"
+    ],
+    "offer": [
+      2620,
+      "Augural Shroud"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 4.0,
+      "intellect": 10.0,
+      "spell_power": 11.0,
+      "stamina": 5.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Druid",
+    "spec": "Restoration",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "sustained",
+    "race": "Night Elf",
+    "faction": "Alliance",
+    "race_id": 4,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3893,
+      "Reinforced Leather Cap"
+    ],
+    "offer": [
+      282049,
+      "Deathmaw's Guise"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 15.0,
+      "agility": 16.0,
+      "crit_percent": 1.0,
+      "stamina": 6.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Druid",
+    "spec": "Restoration",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "sustained",
+    "race": "Night Elf",
+    "faction": "Alliance",
+    "race_id": 4,
+    "slot": "Chest",
+    "physical": "Chest",
+    "baseline": [
+      6226,
+      "Bloody Apron"
+    ],
+    "offer": [
+      9415,
+      "Grimlok's Tribal Vestments"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "healing_power": 16.0,
+      "spell_damage": 6.0,
+      "armor": 26.0,
+      "intellect": 5.0,
+      "spirit": 14.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Hunter",
+    "spec": "Beast mastery",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Legs",
+    "physical": "Legs",
+    "baseline": [
+      798,
+      "Rough Leather Pants"
+    ],
+    "offer": [
+      2303,
+      "Handstitched Leather Pants"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 2.0,
+      "agility": 1.0
+    },
+    "reason": "Damage from a trained ranged weapon or its AP/crit conversion increases."
+  },
+  {
+    "class": "Hunter",
+    "spec": "Beast mastery",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Feet",
+    "physical": "Feet",
+    "baseline": [
+      238,
+      "Cured Leather Boots"
+    ],
+    "offer": [
+      1121,
+      "Feet of the Lynx"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 10.0,
+      "agility": 8.0,
+      "strength": 3.0
+    },
+    "reason": "Damage from a trained ranged weapon or its AP/crit conversion increases."
+  },
+  {
+    "class": "Hunter",
+    "spec": "Beast mastery",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Shoulder",
+    "physical": "Shoulder",
+    "baseline": [
+      6685,
+      "Death Speaker Mantle"
+    ],
+    "offer": [
+      6697,
+      "Batwing Mantle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "agility": 3.0
+    },
+    "reason": "Damage from a trained ranged weapon or its AP/crit conversion increases."
+  },
+  {
+    "class": "Hunter",
+    "spec": "Beast mastery",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3893,
+      "Reinforced Leather Cap"
+    ],
+    "offer": [
+      282049,
+      "Deathmaw's Guise"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 15.0,
+      "agility": 16.0,
+      "crit_percent": 1.0,
+      "stamina": 6.0
+    },
+    "reason": "Damage from a trained ranged weapon or its AP/crit conversion increases."
+  },
+  {
+    "class": "Hunter",
+    "spec": "Beast mastery",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Shoulder",
+    "physical": "Shoulder",
+    "baseline": [
+      6685,
+      "Death Speaker Mantle"
+    ],
+    "offer": [
+      6697,
+      "Batwing Mantle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "agility": 3.0
+    },
+    "reason": "Damage from a trained ranged weapon or its AP/crit conversion increases."
+  },
+  {
+    "class": "Hunter",
+    "spec": "Marksmanship",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Legs",
+    "physical": "Legs",
+    "baseline": [
+      798,
+      "Rough Leather Pants"
+    ],
+    "offer": [
+      2303,
+      "Handstitched Leather Pants"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 2.0,
+      "agility": 1.0
+    },
+    "reason": "Damage from a trained ranged weapon or its AP/crit conversion increases."
+  },
+  {
+    "class": "Hunter",
+    "spec": "Marksmanship",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Feet",
+    "physical": "Feet",
+    "baseline": [
+      238,
+      "Cured Leather Boots"
+    ],
+    "offer": [
+      1121,
+      "Feet of the Lynx"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 10.0,
+      "agility": 8.0,
+      "strength": 3.0
+    },
+    "reason": "Damage from a trained ranged weapon or its AP/crit conversion increases."
+  },
+  {
+    "class": "Hunter",
+    "spec": "Marksmanship",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Shoulder",
+    "physical": "Shoulder",
+    "baseline": [
+      6685,
+      "Death Speaker Mantle"
+    ],
+    "offer": [
+      6697,
+      "Batwing Mantle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "agility": 3.0
+    },
+    "reason": "Damage from a trained ranged weapon or its AP/crit conversion increases."
+  },
+  {
+    "class": "Hunter",
+    "spec": "Marksmanship",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3893,
+      "Reinforced Leather Cap"
+    ],
+    "offer": [
+      282049,
+      "Deathmaw's Guise"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 15.0,
+      "agility": 16.0,
+      "crit_percent": 1.0,
+      "stamina": 6.0
+    },
+    "reason": "Damage from a trained ranged weapon or its AP/crit conversion increases."
+  },
+  {
+    "class": "Hunter",
+    "spec": "Marksmanship",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Shoulder",
+    "physical": "Shoulder",
+    "baseline": [
+      6685,
+      "Death Speaker Mantle"
+    ],
+    "offer": [
+      6697,
+      "Batwing Mantle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "agility": 3.0
+    },
+    "reason": "Damage from a trained ranged weapon or its AP/crit conversion increases."
+  },
+  {
+    "class": "Hunter",
+    "spec": "Survival",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Waist",
+    "physical": "Waist",
+    "baseline": [
+      4690,
+      "Hunting Belt"
+    ],
+    "offer": [
+      6147,
+      "Ratty Old Belt"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "strength": 2.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Hunter",
+    "spec": "Survival",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Feet",
+    "physical": "Feet",
+    "baseline": [
+      238,
+      "Cured Leather Boots"
+    ],
+    "offer": [
+      1121,
+      "Feet of the Lynx"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 10.0,
+      "agility": 8.0,
+      "strength": 3.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Hunter",
+    "spec": "Survival",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Shoulder",
+    "physical": "Shoulder",
+    "baseline": [
+      6685,
+      "Death Speaker Mantle"
+    ],
+    "offer": [
+      6697,
+      "Batwing Mantle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "agility": 3.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Hunter",
+    "spec": "Survival",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3893,
+      "Reinforced Leather Cap"
+    ],
+    "offer": [
+      282049,
+      "Deathmaw's Guise"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 15.0,
+      "agility": 16.0,
+      "crit_percent": 1.0,
+      "stamina": 6.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Hunter",
+    "spec": "Survival",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Shoulder",
+    "physical": "Shoulder",
+    "baseline": [
+      6685,
+      "Death Speaker Mantle"
+    ],
+    "offer": [
+      6697,
+      "Batwing Mantle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "agility": 3.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Mage",
+    "spec": "Arcane",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Chest",
+    "physical": "Chest",
+    "baseline": [
+      5767,
+      "Violet Robes"
+    ],
+    "offer": [
+      6239,
+      "Red Linen Vest"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 6.0,
+      "intellect": 2.0,
+      "spell_power": 1.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Mage",
+    "spec": "Arcane",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Legs",
+    "physical": "Legs",
+    "baseline": [
+      201,
+      "Thick Cloth Pants"
+    ],
+    "offer": [
+      4316,
+      "Heavy Woolen Pants"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "spell_power": 3.0,
+      "spirit": 6.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Mage",
+    "spec": "Arcane",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3889,
+      "Russet Hat"
+    ],
+    "offer": [
+      2620,
+      "Augural Shroud"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 4.0,
+      "intellect": 10.0,
+      "spell_power": 11.0,
+      "stamina": 5.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Mage",
+    "spec": "Arcane",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3892,
+      "Embroidered Hat"
+    ],
+    "offer": [
+      3075,
+      "Eye of Flame"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 20.0,
+      "fire_damage": 43.0,
+      "fire_resistance": 15.0,
+      "intellect": 10.0,
+      "spirit": 10.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Mage",
+    "spec": "Arcane",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Chest",
+    "physical": "Chest",
+    "baseline": [
+      6226,
+      "Bloody Apron"
+    ],
+    "offer": [
+      9415,
+      "Grimlok's Tribal Vestments"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "healing_power": 16.0,
+      "spell_damage": 6.0,
+      "armor": 26.0,
+      "intellect": 5.0,
+      "spirit": 14.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Mage",
+    "spec": "Fire",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Chest",
+    "physical": "Chest",
+    "baseline": [
+      5767,
+      "Violet Robes"
+    ],
+    "offer": [
+      6239,
+      "Red Linen Vest"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 6.0,
+      "intellect": 2.0,
+      "spell_power": 1.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Mage",
+    "spec": "Fire",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Legs",
+    "physical": "Legs",
+    "baseline": [
+      201,
+      "Thick Cloth Pants"
+    ],
+    "offer": [
+      4316,
+      "Heavy Woolen Pants"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "spell_power": 3.0,
+      "spirit": 6.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Mage",
+    "spec": "Fire",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3889,
+      "Russet Hat"
+    ],
+    "offer": [
+      2620,
+      "Augural Shroud"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 4.0,
+      "intellect": 10.0,
+      "spell_power": 11.0,
+      "stamina": 5.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Mage",
+    "spec": "Fire",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3892,
+      "Embroidered Hat"
+    ],
+    "offer": [
+      3075,
+      "Eye of Flame"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 20.0,
+      "fire_damage": 43.0,
+      "fire_resistance": 15.0,
+      "intellect": 10.0,
+      "spirit": 10.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Mage",
+    "spec": "Fire",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Chest",
+    "physical": "Chest",
+    "baseline": [
+      6226,
+      "Bloody Apron"
+    ],
+    "offer": [
+      9415,
+      "Grimlok's Tribal Vestments"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "healing_power": 16.0,
+      "spell_damage": 6.0,
+      "armor": 26.0,
+      "intellect": 5.0,
+      "spirit": 14.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Mage",
+    "spec": "Frost",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Chest",
+    "physical": "Chest",
+    "baseline": [
+      5767,
+      "Violet Robes"
+    ],
+    "offer": [
+      6239,
+      "Red Linen Vest"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 6.0,
+      "intellect": 2.0,
+      "spell_power": 1.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Mage",
+    "spec": "Frost",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Legs",
+    "physical": "Legs",
+    "baseline": [
+      201,
+      "Thick Cloth Pants"
+    ],
+    "offer": [
+      4316,
+      "Heavy Woolen Pants"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "spell_power": 3.0,
+      "spirit": 6.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Mage",
+    "spec": "Frost",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3889,
+      "Russet Hat"
+    ],
+    "offer": [
+      2620,
+      "Augural Shroud"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 4.0,
+      "intellect": 10.0,
+      "spell_power": 11.0,
+      "stamina": 5.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Mage",
+    "spec": "Frost",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3892,
+      "Embroidered Hat"
+    ],
+    "offer": [
+      3075,
+      "Eye of Flame"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 20.0,
+      "fire_damage": 43.0,
+      "fire_resistance": 15.0,
+      "intellect": 10.0,
+      "spirit": 10.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Mage",
+    "spec": "Frost",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Chest",
+    "physical": "Chest",
+    "baseline": [
+      6226,
+      "Bloody Apron"
+    ],
+    "offer": [
+      9415,
+      "Grimlok's Tribal Vestments"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "healing_power": 16.0,
+      "spell_damage": 6.0,
+      "armor": 26.0,
+      "intellect": 5.0,
+      "spirit": 14.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Paladin",
+    "spec": "Holy",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "sustained",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Waist",
+    "physical": "Waist",
+    "baseline": [
+      15480,
+      "War Torn Girdle"
+    ],
+    "offer": [
+      2546,
+      "Royal Frostmane Girdle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 4.0,
+      "intellect": 2.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Paladin",
+    "spec": "Holy",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "sustained",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Legs",
+    "physical": "Legs",
+    "baseline": [
+      201,
+      "Thick Cloth Pants"
+    ],
+    "offer": [
+      4316,
+      "Heavy Woolen Pants"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "spell_power": 3.0,
+      "spirit": 6.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Paladin",
+    "spec": "Holy",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "sustained",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3889,
+      "Russet Hat"
+    ],
+    "offer": [
+      2620,
+      "Augural Shroud"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 4.0,
+      "intellect": 10.0,
+      "spell_power": 11.0,
+      "stamina": 5.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Paladin",
+    "spec": "Holy",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "sustained",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3893,
+      "Reinforced Leather Cap"
+    ],
+    "offer": [
+      282049,
+      "Deathmaw's Guise"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 15.0,
+      "agility": 16.0,
+      "crit_percent": 1.0,
+      "stamina": 6.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Paladin",
+    "spec": "Holy",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "sustained",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Chest",
+    "physical": "Chest",
+    "baseline": [
+      6226,
+      "Bloody Apron"
+    ],
+    "offer": [
+      9415,
+      "Grimlok's Tribal Vestments"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "healing_power": 16.0,
+      "spell_damage": 6.0,
+      "armor": 26.0,
+      "intellect": 5.0,
+      "spirit": 14.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Paladin",
+    "spec": "Protection",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "survival",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Waist",
+    "physical": "Waist",
+    "baseline": [
+      15480,
+      "War Torn Girdle"
+    ],
+    "offer": [
+      2546,
+      "Royal Frostmane Girdle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 4.0,
+      "intellect": 2.0
+    },
+    "reason": "Physical survival improves with more protection and/or health."
+  },
+  {
+    "class": "Paladin",
+    "spec": "Protection",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "survival",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Shoulder",
+    "physical": "Shoulder",
+    "baseline": [
+      1445,
+      "Blackrock Pauldrons"
+    ],
+    "offer": [
+      6579,
+      "Defender Spaulders"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 2.0
+    },
+    "reason": "Physical survival improves with more protection and/or health."
+  },
+  {
+    "class": "Paladin",
+    "spec": "Protection",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "survival",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Feet",
+    "physical": "Feet",
+    "baseline": [
+      2420,
+      "Augmented Chain Boots"
+    ],
+    "offer": [
+      19509,
+      "Dusty Mail Boots"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 127.0,
+      "stamina": 14.0
+    },
+    "reason": "Physical survival improves with more protection and/or health."
+  },
+  {
+    "class": "Paladin",
+    "spec": "Protection",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "survival",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Wrist",
+    "physical": "Wrist",
+    "baseline": [
+      8090,
+      "Platemail Bracers"
+    ],
+    "offer": [
+      18754,
+      "Fel Hardened Bracers"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 83.0,
+      "defense": 3.0,
+      "stamina": 12.0,
+      "strength": 12.0
+    },
+    "reason": "Physical survival improves with more protection and/or health."
+  },
+  {
+    "class": "Paladin",
+    "spec": "Protection",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "survival",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Back",
+    "physical": "Back",
+    "baseline": [
+      6340,
+      "Fenrus' Hide"
+    ],
+    "offer": [
+      22269,
+      "Shadow Prowler's Cloak"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "agility": 12.0,
+      "stamina": 3.0,
+      "armor": 23.0
+    },
+    "reason": "Physical survival improves with more protection and/or health."
+  },
+  {
+    "class": "Paladin",
+    "spec": "Retribution",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Waist",
+    "physical": "Waist",
+    "baseline": [
+      4690,
+      "Hunting Belt"
+    ],
+    "offer": [
+      6147,
+      "Ratty Old Belt"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "strength": 2.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Paladin",
+    "spec": "Retribution",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Feet",
+    "physical": "Feet",
+    "baseline": [
+      238,
+      "Cured Leather Boots"
+    ],
+    "offer": [
+      1121,
+      "Feet of the Lynx"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 10.0,
+      "agility": 8.0,
+      "strength": 3.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Paladin",
+    "spec": "Retribution",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Hands",
+    "physical": "Hands",
+    "baseline": [
+      2422,
+      "Augmented Chain Gloves"
+    ],
+    "offer": [
+      7724,
+      "Gauntlets of Divinity"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 38.0,
+      "attack_power": 32.0,
+      "stamina": 7.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Paladin",
+    "spec": "Retribution",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Wrist",
+    "physical": "Wrist",
+    "baseline": [
+      8090,
+      "Platemail Bracers"
+    ],
+    "offer": [
+      18754,
+      "Fel Hardened Bracers"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 83.0,
+      "defense": 3.0,
+      "stamina": 12.0,
+      "strength": 12.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Paladin",
+    "spec": "Retribution",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Shoulder",
+    "physical": "Shoulder",
+    "baseline": [
+      6685,
+      "Death Speaker Mantle"
+    ],
+    "offer": [
+      6697,
+      "Batwing Mantle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "agility": 3.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Priest",
+    "spec": "Discipline",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "sustained",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Legs",
+    "physical": "Legs",
+    "baseline": [
+      2958,
+      "Journeyman's Pants"
+    ],
+    "offer": [
+      3291,
+      "Ancestral Woollies"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "spirit": 2.0,
+      "armor": 5.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Priest",
+    "spec": "Discipline",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "sustained",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Legs",
+    "physical": "Legs",
+    "baseline": [
+      201,
+      "Thick Cloth Pants"
+    ],
+    "offer": [
+      4316,
+      "Heavy Woolen Pants"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "spell_power": 3.0,
+      "spirit": 6.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Priest",
+    "spec": "Discipline",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "sustained",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3889,
+      "Russet Hat"
+    ],
+    "offer": [
+      2620,
+      "Augural Shroud"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 4.0,
+      "intellect": 10.0,
+      "spell_power": 11.0,
+      "stamina": 5.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Priest",
+    "spec": "Discipline",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "sustained",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3892,
+      "Embroidered Hat"
+    ],
+    "offer": [
+      3075,
+      "Eye of Flame"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 20.0,
+      "fire_damage": 43.0,
+      "fire_resistance": 15.0,
+      "intellect": 10.0,
+      "spirit": 10.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Priest",
+    "spec": "Discipline",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "sustained",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Chest",
+    "physical": "Chest",
+    "baseline": [
+      6226,
+      "Bloody Apron"
+    ],
+    "offer": [
+      9415,
+      "Grimlok's Tribal Vestments"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "healing_power": 16.0,
+      "spell_damage": 6.0,
+      "armor": 26.0,
+      "intellect": 5.0,
+      "spirit": 14.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Priest",
+    "spec": "Holy",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "sustained",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Legs",
+    "physical": "Legs",
+    "baseline": [
+      2958,
+      "Journeyman's Pants"
+    ],
+    "offer": [
+      3291,
+      "Ancestral Woollies"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "spirit": 2.0,
+      "armor": 5.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Priest",
+    "spec": "Holy",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "sustained",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Legs",
+    "physical": "Legs",
+    "baseline": [
+      201,
+      "Thick Cloth Pants"
+    ],
+    "offer": [
+      4316,
+      "Heavy Woolen Pants"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "spell_power": 3.0,
+      "spirit": 6.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Priest",
+    "spec": "Holy",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "sustained",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3889,
+      "Russet Hat"
+    ],
+    "offer": [
+      2620,
+      "Augural Shroud"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 4.0,
+      "intellect": 10.0,
+      "spell_power": 11.0,
+      "stamina": 5.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Priest",
+    "spec": "Holy",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "sustained",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3892,
+      "Embroidered Hat"
+    ],
+    "offer": [
+      3075,
+      "Eye of Flame"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 20.0,
+      "fire_damage": 43.0,
+      "fire_resistance": 15.0,
+      "intellect": 10.0,
+      "spirit": 10.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Priest",
+    "spec": "Holy",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "sustained",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Chest",
+    "physical": "Chest",
+    "baseline": [
+      6226,
+      "Bloody Apron"
+    ],
+    "offer": [
+      9415,
+      "Grimlok's Tribal Vestments"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "healing_power": 16.0,
+      "spell_damage": 6.0,
+      "armor": 26.0,
+      "intellect": 5.0,
+      "spirit": 14.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Priest",
+    "spec": "Shadow",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Chest",
+    "physical": "Chest",
+    "baseline": [
+      5767,
+      "Violet Robes"
+    ],
+    "offer": [
+      6239,
+      "Red Linen Vest"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 6.0,
+      "intellect": 2.0,
+      "spell_power": 1.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Priest",
+    "spec": "Shadow",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Legs",
+    "physical": "Legs",
+    "baseline": [
+      201,
+      "Thick Cloth Pants"
+    ],
+    "offer": [
+      4316,
+      "Heavy Woolen Pants"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "spell_power": 3.0,
+      "spirit": 6.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Priest",
+    "spec": "Shadow",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3889,
+      "Russet Hat"
+    ],
+    "offer": [
+      2620,
+      "Augural Shroud"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 4.0,
+      "intellect": 10.0,
+      "spell_power": 11.0,
+      "stamina": 5.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Priest",
+    "spec": "Shadow",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3892,
+      "Embroidered Hat"
+    ],
+    "offer": [
+      3075,
+      "Eye of Flame"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 20.0,
+      "fire_damage": 43.0,
+      "fire_resistance": 15.0,
+      "intellect": 10.0,
+      "spirit": 10.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Priest",
+    "spec": "Shadow",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Chest",
+    "physical": "Chest",
+    "baseline": [
+      6226,
+      "Bloody Apron"
+    ],
+    "offer": [
+      9415,
+      "Grimlok's Tribal Vestments"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "healing_power": 16.0,
+      "spell_damage": 6.0,
+      "armor": 26.0,
+      "intellect": 5.0,
+      "spirit": 14.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Rogue",
+    "spec": "Assassination",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Waist",
+    "physical": "Waist",
+    "baseline": [
+      4690,
+      "Hunting Belt"
+    ],
+    "offer": [
+      6147,
+      "Ratty Old Belt"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "strength": 2.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Rogue",
+    "spec": "Assassination",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Feet",
+    "physical": "Feet",
+    "baseline": [
+      238,
+      "Cured Leather Boots"
+    ],
+    "offer": [
+      1121,
+      "Feet of the Lynx"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 10.0,
+      "agility": 8.0,
+      "strength": 3.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Rogue",
+    "spec": "Assassination",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Shoulder",
+    "physical": "Shoulder",
+    "baseline": [
+      6685,
+      "Death Speaker Mantle"
+    ],
+    "offer": [
+      6697,
+      "Batwing Mantle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "agility": 3.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Rogue",
+    "spec": "Assassination",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3893,
+      "Reinforced Leather Cap"
+    ],
+    "offer": [
+      282049,
+      "Deathmaw's Guise"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 15.0,
+      "agility": 16.0,
+      "crit_percent": 1.0,
+      "stamina": 6.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Rogue",
+    "spec": "Assassination",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Shoulder",
+    "physical": "Shoulder",
+    "baseline": [
+      6685,
+      "Death Speaker Mantle"
+    ],
+    "offer": [
+      6697,
+      "Batwing Mantle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "agility": 3.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Rogue",
+    "spec": "Combat",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Waist",
+    "physical": "Waist",
+    "baseline": [
+      4690,
+      "Hunting Belt"
+    ],
+    "offer": [
+      6147,
+      "Ratty Old Belt"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "strength": 2.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Rogue",
+    "spec": "Combat",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Feet",
+    "physical": "Feet",
+    "baseline": [
+      238,
+      "Cured Leather Boots"
+    ],
+    "offer": [
+      1121,
+      "Feet of the Lynx"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 10.0,
+      "agility": 8.0,
+      "strength": 3.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Rogue",
+    "spec": "Combat",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Shoulder",
+    "physical": "Shoulder",
+    "baseline": [
+      6685,
+      "Death Speaker Mantle"
+    ],
+    "offer": [
+      6697,
+      "Batwing Mantle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "agility": 3.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Rogue",
+    "spec": "Combat",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3893,
+      "Reinforced Leather Cap"
+    ],
+    "offer": [
+      282049,
+      "Deathmaw's Guise"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 15.0,
+      "agility": 16.0,
+      "crit_percent": 1.0,
+      "stamina": 6.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Rogue",
+    "spec": "Combat",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Shoulder",
+    "physical": "Shoulder",
+    "baseline": [
+      6685,
+      "Death Speaker Mantle"
+    ],
+    "offer": [
+      6697,
+      "Batwing Mantle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "agility": 3.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Rogue",
+    "spec": "Subtlety",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Waist",
+    "physical": "Waist",
+    "baseline": [
+      4690,
+      "Hunting Belt"
+    ],
+    "offer": [
+      6147,
+      "Ratty Old Belt"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "strength": 2.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Rogue",
+    "spec": "Subtlety",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Feet",
+    "physical": "Feet",
+    "baseline": [
+      238,
+      "Cured Leather Boots"
+    ],
+    "offer": [
+      1121,
+      "Feet of the Lynx"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 10.0,
+      "agility": 8.0,
+      "strength": 3.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Rogue",
+    "spec": "Subtlety",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Shoulder",
+    "physical": "Shoulder",
+    "baseline": [
+      6685,
+      "Death Speaker Mantle"
+    ],
+    "offer": [
+      6697,
+      "Batwing Mantle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "agility": 3.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Rogue",
+    "spec": "Subtlety",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3893,
+      "Reinforced Leather Cap"
+    ],
+    "offer": [
+      282049,
+      "Deathmaw's Guise"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 15.0,
+      "agility": 16.0,
+      "crit_percent": 1.0,
+      "stamina": 6.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Rogue",
+    "spec": "Subtlety",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Shoulder",
+    "physical": "Shoulder",
+    "baseline": [
+      6685,
+      "Death Speaker Mantle"
+    ],
+    "offer": [
+      6697,
+      "Batwing Mantle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "agility": 3.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Shaman",
+    "spec": "Elemental",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "damage",
+    "race": "Orc",
+    "faction": "Horde",
+    "race_id": 2,
+    "slot": "Waist",
+    "physical": "Waist",
+    "baseline": [
+      4690,
+      "Hunting Belt"
+    ],
+    "offer": [
+      283460,
+      "Decaying Flesh Belt"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "intellect": 2.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Shaman",
+    "spec": "Elemental",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "damage",
+    "race": "Orc",
+    "faction": "Horde",
+    "race_id": 2,
+    "slot": "Waist",
+    "physical": "Waist",
+    "baseline": [
+      4436,
+      "Jewel-encrusted Sash"
+    ],
+    "offer": [
+      2911,
+      "Keller's Girdle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "intellect": 3.0,
+      "stamina": 1.0,
+      "armor": 2.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Shaman",
+    "spec": "Elemental",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "damage",
+    "race": "Orc",
+    "faction": "Horde",
+    "race_id": 2,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3889,
+      "Russet Hat"
+    ],
+    "offer": [
+      2620,
+      "Augural Shroud"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 4.0,
+      "intellect": 10.0,
+      "spell_power": 11.0,
+      "stamina": 5.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Shaman",
+    "spec": "Elemental",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "damage",
+    "race": "Orc",
+    "faction": "Horde",
+    "race_id": 2,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3893,
+      "Reinforced Leather Cap"
+    ],
+    "offer": [
+      282049,
+      "Deathmaw's Guise"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 15.0,
+      "agility": 16.0,
+      "crit_percent": 1.0,
+      "stamina": 6.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Shaman",
+    "spec": "Elemental",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "damage",
+    "race": "Orc",
+    "faction": "Horde",
+    "race_id": 2,
+    "slot": "Chest",
+    "physical": "Chest",
+    "baseline": [
+      6226,
+      "Bloody Apron"
+    ],
+    "offer": [
+      9415,
+      "Grimlok's Tribal Vestments"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "healing_power": 16.0,
+      "spell_damage": 6.0,
+      "armor": 26.0,
+      "intellect": 5.0,
+      "spirit": 14.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Shaman",
+    "spec": "Enhancement",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "damage",
+    "race": "Orc",
+    "faction": "Horde",
+    "race_id": 2,
+    "slot": "Waist",
+    "physical": "Waist",
+    "baseline": [
+      15302,
+      "Grizzly Belt"
+    ],
+    "offer": [
+      4237,
+      "Handstitched Leather Belt"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "strength": 1.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Shaman",
+    "spec": "Enhancement",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "damage",
+    "race": "Orc",
+    "faction": "Horde",
+    "race_id": 2,
+    "slot": "Wrist",
+    "physical": "Wrist",
+    "baseline": [
+      1850,
+      "Cured Leather Bracers"
+    ],
+    "offer": [
+      3202,
+      "Forest Leather Bracers"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 3.0,
+      "agility": 5.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Shaman",
+    "spec": "Enhancement",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "damage",
+    "race": "Orc",
+    "faction": "Horde",
+    "race_id": 2,
+    "slot": "Shoulder",
+    "physical": "Shoulder",
+    "baseline": [
+      6685,
+      "Death Speaker Mantle"
+    ],
+    "offer": [
+      6697,
+      "Batwing Mantle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "agility": 3.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Shaman",
+    "spec": "Enhancement",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "damage",
+    "race": "Orc",
+    "faction": "Horde",
+    "race_id": 2,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3893,
+      "Reinforced Leather Cap"
+    ],
+    "offer": [
+      282049,
+      "Deathmaw's Guise"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 15.0,
+      "agility": 16.0,
+      "crit_percent": 1.0,
+      "stamina": 6.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Shaman",
+    "spec": "Enhancement",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "damage",
+    "race": "Orc",
+    "faction": "Horde",
+    "race_id": 2,
+    "slot": "Shoulder",
+    "physical": "Shoulder",
+    "baseline": [
+      6685,
+      "Death Speaker Mantle"
+    ],
+    "offer": [
+      6697,
+      "Batwing Mantle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "agility": 3.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Shaman",
+    "spec": "Restoration",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "sustained",
+    "race": "Orc",
+    "faction": "Horde",
+    "race_id": 2,
+    "slot": "Waist",
+    "physical": "Waist",
+    "baseline": [
+      4690,
+      "Hunting Belt"
+    ],
+    "offer": [
+      283460,
+      "Decaying Flesh Belt"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "intellect": 2.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Shaman",
+    "spec": "Restoration",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "sustained",
+    "race": "Orc",
+    "faction": "Horde",
+    "race_id": 2,
+    "slot": "Waist",
+    "physical": "Waist",
+    "baseline": [
+      4436,
+      "Jewel-encrusted Sash"
+    ],
+    "offer": [
+      2911,
+      "Keller's Girdle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "intellect": 3.0,
+      "stamina": 1.0,
+      "armor": 2.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Shaman",
+    "spec": "Restoration",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "sustained",
+    "race": "Orc",
+    "faction": "Horde",
+    "race_id": 2,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3889,
+      "Russet Hat"
+    ],
+    "offer": [
+      2620,
+      "Augural Shroud"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 4.0,
+      "intellect": 10.0,
+      "spell_power": 11.0,
+      "stamina": 5.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Shaman",
+    "spec": "Restoration",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "sustained",
+    "race": "Orc",
+    "faction": "Horde",
+    "race_id": 2,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3892,
+      "Embroidered Hat"
+    ],
+    "offer": [
+      287017,
+      "Chaplain's Mitre"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 12.0,
+      "healing_power": 26.0,
+      "spirit": 10.0,
+      "stamina": 22.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Shaman",
+    "spec": "Restoration",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "sustained",
+    "race": "Orc",
+    "faction": "Horde",
+    "race_id": 2,
+    "slot": "Chest",
+    "physical": "Chest",
+    "baseline": [
+      6226,
+      "Bloody Apron"
+    ],
+    "offer": [
+      9415,
+      "Grimlok's Tribal Vestments"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "healing_power": 16.0,
+      "spell_damage": 6.0,
+      "armor": 26.0,
+      "intellect": 5.0,
+      "spirit": 14.0
+    },
+    "reason": "More healing per cast or a larger recoverable mana budget improves sustained healing."
+  },
+  {
+    "class": "Warlock",
+    "spec": "Affliction",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Chest",
+    "physical": "Chest",
+    "baseline": [
+      5767,
+      "Violet Robes"
+    ],
+    "offer": [
+      6239,
+      "Red Linen Vest"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 6.0,
+      "intellect": 2.0,
+      "spell_power": 1.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Warlock",
+    "spec": "Affliction",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Legs",
+    "physical": "Legs",
+    "baseline": [
+      201,
+      "Thick Cloth Pants"
+    ],
+    "offer": [
+      4316,
+      "Heavy Woolen Pants"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "spell_power": 3.0,
+      "spirit": 6.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Warlock",
+    "spec": "Affliction",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3889,
+      "Russet Hat"
+    ],
+    "offer": [
+      2620,
+      "Augural Shroud"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 4.0,
+      "intellect": 10.0,
+      "spell_power": 11.0,
+      "stamina": 5.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Warlock",
+    "spec": "Affliction",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3892,
+      "Embroidered Hat"
+    ],
+    "offer": [
+      3075,
+      "Eye of Flame"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 20.0,
+      "fire_damage": 43.0,
+      "fire_resistance": 15.0,
+      "intellect": 10.0,
+      "spirit": 10.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Warlock",
+    "spec": "Affliction",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Chest",
+    "physical": "Chest",
+    "baseline": [
+      6226,
+      "Bloody Apron"
+    ],
+    "offer": [
+      9415,
+      "Grimlok's Tribal Vestments"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "healing_power": 16.0,
+      "spell_damage": 6.0,
+      "armor": 26.0,
+      "intellect": 5.0,
+      "spirit": 14.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Warlock",
+    "spec": "Demonology",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Chest",
+    "physical": "Chest",
+    "baseline": [
+      5767,
+      "Violet Robes"
+    ],
+    "offer": [
+      6239,
+      "Red Linen Vest"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 6.0,
+      "intellect": 2.0,
+      "spell_power": 1.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Warlock",
+    "spec": "Demonology",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Legs",
+    "physical": "Legs",
+    "baseline": [
+      201,
+      "Thick Cloth Pants"
+    ],
+    "offer": [
+      4316,
+      "Heavy Woolen Pants"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "spell_power": 3.0,
+      "spirit": 6.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Warlock",
+    "spec": "Demonology",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3889,
+      "Russet Hat"
+    ],
+    "offer": [
+      2620,
+      "Augural Shroud"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 4.0,
+      "intellect": 10.0,
+      "spell_power": 11.0,
+      "stamina": 5.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Warlock",
+    "spec": "Demonology",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3892,
+      "Embroidered Hat"
+    ],
+    "offer": [
+      3075,
+      "Eye of Flame"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 20.0,
+      "fire_damage": 43.0,
+      "fire_resistance": 15.0,
+      "intellect": 10.0,
+      "spirit": 10.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Warlock",
+    "spec": "Demonology",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Chest",
+    "physical": "Chest",
+    "baseline": [
+      6226,
+      "Bloody Apron"
+    ],
+    "offer": [
+      9415,
+      "Grimlok's Tribal Vestments"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "healing_power": 16.0,
+      "spell_damage": 6.0,
+      "armor": 26.0,
+      "intellect": 5.0,
+      "spirit": 14.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Warlock",
+    "spec": "Destruction",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Chest",
+    "physical": "Chest",
+    "baseline": [
+      5767,
+      "Violet Robes"
+    ],
+    "offer": [
+      6239,
+      "Red Linen Vest"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 6.0,
+      "intellect": 2.0,
+      "spell_power": 1.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Warlock",
+    "spec": "Destruction",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Legs",
+    "physical": "Legs",
+    "baseline": [
+      201,
+      "Thick Cloth Pants"
+    ],
+    "offer": [
+      4316,
+      "Heavy Woolen Pants"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "spell_power": 3.0,
+      "spirit": 6.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Warlock",
+    "spec": "Destruction",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3889,
+      "Russet Hat"
+    ],
+    "offer": [
+      2620,
+      "Augural Shroud"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 4.0,
+      "intellect": 10.0,
+      "spell_power": 11.0,
+      "stamina": 5.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Warlock",
+    "spec": "Destruction",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Head",
+    "physical": "Head",
+    "baseline": [
+      3892,
+      "Embroidered Hat"
+    ],
+    "offer": [
+      3075,
+      "Eye of Flame"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 20.0,
+      "fire_damage": 43.0,
+      "fire_resistance": 15.0,
+      "intellect": 10.0,
+      "spirit": 10.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Warlock",
+    "spec": "Destruction",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Chest",
+    "physical": "Chest",
+    "baseline": [
+      6226,
+      "Bloody Apron"
+    ],
+    "offer": [
+      9415,
+      "Grimlok's Tribal Vestments"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "healing_power": 16.0,
+      "spell_damage": 6.0,
+      "armor": 26.0,
+      "intellect": 5.0,
+      "spirit": 14.0
+    },
+    "reason": "More spell output or the level table's Intellect-to-crit conversion improves spell damage."
+  },
+  {
+    "class": "Warrior",
+    "spec": "Arms",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Waist",
+    "physical": "Waist",
+    "baseline": [
+      4690,
+      "Hunting Belt"
+    ],
+    "offer": [
+      6147,
+      "Ratty Old Belt"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "strength": 2.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Warrior",
+    "spec": "Arms",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Feet",
+    "physical": "Feet",
+    "baseline": [
+      238,
+      "Cured Leather Boots"
+    ],
+    "offer": [
+      1121,
+      "Feet of the Lynx"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 10.0,
+      "agility": 8.0,
+      "strength": 3.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Warrior",
+    "spec": "Arms",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Hands",
+    "physical": "Hands",
+    "baseline": [
+      2422,
+      "Augmented Chain Gloves"
+    ],
+    "offer": [
+      7724,
+      "Gauntlets of Divinity"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 38.0,
+      "attack_power": 32.0,
+      "stamina": 7.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Warrior",
+    "spec": "Arms",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Wrist",
+    "physical": "Wrist",
+    "baseline": [
+      8090,
+      "Platemail Bracers"
+    ],
+    "offer": [
+      18754,
+      "Fel Hardened Bracers"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 83.0,
+      "defense": 3.0,
+      "stamina": 12.0,
+      "strength": 12.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Warrior",
+    "spec": "Arms",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Shoulder",
+    "physical": "Shoulder",
+    "baseline": [
+      6685,
+      "Death Speaker Mantle"
+    ],
+    "offer": [
+      6697,
+      "Batwing Mantle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "agility": 3.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Warrior",
+    "spec": "Fury",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Waist",
+    "physical": "Waist",
+    "baseline": [
+      4690,
+      "Hunting Belt"
+    ],
+    "offer": [
+      6147,
+      "Ratty Old Belt"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "strength": 2.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Warrior",
+    "spec": "Fury",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Feet",
+    "physical": "Feet",
+    "baseline": [
+      238,
+      "Cured Leather Boots"
+    ],
+    "offer": [
+      1121,
+      "Feet of the Lynx"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 10.0,
+      "agility": 8.0,
+      "strength": 3.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Warrior",
+    "spec": "Fury",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Hands",
+    "physical": "Hands",
+    "baseline": [
+      2422,
+      "Augmented Chain Gloves"
+    ],
+    "offer": [
+      7724,
+      "Gauntlets of Divinity"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 38.0,
+      "attack_power": 32.0,
+      "stamina": 7.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Warrior",
+    "spec": "Fury",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Wrist",
+    "physical": "Wrist",
+    "baseline": [
+      8090,
+      "Platemail Bracers"
+    ],
+    "offer": [
+      18754,
+      "Fel Hardened Bracers"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 83.0,
+      "defense": 3.0,
+      "stamina": 12.0,
+      "strength": 12.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Warrior",
+    "spec": "Fury",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "damage",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Shoulder",
+    "physical": "Shoulder",
+    "baseline": [
+      6685,
+      "Death Speaker Mantle"
+    ],
+    "offer": [
+      6697,
+      "Batwing Mantle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 1.0,
+      "agility": 3.0
+    },
+    "reason": "Higher weapon DPS at the same speed or additional physical AP/crit increases attack damage."
+  },
+  {
+    "class": "Warrior",
+    "spec": "Protection",
+    "phase": "LEVELING",
+    "band": [
+      1,
+      9
+    ],
+    "level": 9,
+    "purpose": "survival",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Waist",
+    "physical": "Waist",
+    "baseline": [
+      15480,
+      "War Torn Girdle"
+    ],
+    "offer": [
+      2546,
+      "Royal Frostmane Girdle"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 4.0,
+      "intellect": 2.0
+    },
+    "reason": "Physical survival improves with more protection and/or health."
+  },
+  {
+    "class": "Warrior",
+    "spec": "Protection",
+    "phase": "LEVELING",
+    "band": [
+      10,
+      19
+    ],
+    "level": 19,
+    "purpose": "survival",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Shoulder",
+    "physical": "Shoulder",
+    "baseline": [
+      1445,
+      "Blackrock Pauldrons"
+    ],
+    "offer": [
+      6579,
+      "Defender Spaulders"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 2.0
+    },
+    "reason": "Physical survival improves with more protection and/or health."
+  },
+  {
+    "class": "Warrior",
+    "spec": "Protection",
+    "phase": "LEVELING",
+    "band": [
+      20,
+      39
+    ],
+    "level": 39,
+    "purpose": "survival",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Feet",
+    "physical": "Feet",
+    "baseline": [
+      2420,
+      "Augmented Chain Boots"
+    ],
+    "offer": [
+      19509,
+      "Dusty Mail Boots"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 127.0,
+      "stamina": 14.0
+    },
+    "reason": "Physical survival improves with more protection and/or health."
+  },
+  {
+    "class": "Warrior",
+    "spec": "Protection",
+    "phase": "LEVELING",
+    "band": [
+      40,
+      59
+    ],
+    "level": 59,
+    "purpose": "survival",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Wrist",
+    "physical": "Wrist",
+    "baseline": [
+      8090,
+      "Platemail Bracers"
+    ],
+    "offer": [
+      18754,
+      "Fel Hardened Bracers"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "armor": 83.0,
+      "defense": 3.0,
+      "stamina": 12.0,
+      "strength": 12.0
+    },
+    "reason": "Physical survival improves with more protection and/or health."
+  },
+  {
+    "class": "Warrior",
+    "spec": "Protection",
+    "phase": "PR",
+    "band": [
+      60,
+      60
+    ],
+    "level": 60,
+    "purpose": "survival",
+    "race": "Human",
+    "faction": "Alliance",
+    "race_id": 1,
+    "slot": "Back",
+    "physical": "Back",
+    "baseline": [
+      6340,
+      "Fenrus' Hide"
+    ],
+    "offer": [
+      22269,
+      "Shadow Prowler's Cloak"
+    ],
+    "expected": "gain",
+    "raw_gain": {
+      "agility": 12.0,
+      "stamina": 3.0,
+      "armor": 23.0
+    },
+    "reason": "Physical survival improves with more protection and/or health."
+  }
+]

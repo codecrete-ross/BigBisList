@@ -2,6 +2,12 @@ name: Release check
 
 on:
   workflow_dispatch:
+    inputs:
+      flavor:
+        description: Client dataset to verify
+        type: choice
+        options: [forever, anniversary]
+        default: forever
   pull_request:
   push:
     tags:
@@ -13,13 +19,17 @@ permissions:
 jobs:
   release-check:
     runs-on: windows-latest
-    timeout-minutes: 30
+    # FullData rebuilds the Forever Guide one class at a time.
+    timeout-minutes: ${{ (inputs.flavor || 'forever') == 'forever' && 240 || 90 }}
+    env:
+      BBL_GUIDE_WORKERS: '1'
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -35,6 +45,75 @@ jobs:
         uses: leafo/gh-actions-lua@v13
         with:
           luaVersion: "5.1.5"
+
+      - name: Build the Forever replay clock
+        if: ${{ (inputs.flavor || 'forever') == 'forever' }}
+        shell: pwsh
+        run: |
+          $lua = (Get-Command lua -CommandType Application).Source
+          $luaRoot = Split-Path (Split-Path $lua -Parent) -Parent
+          $clock = Join-Path $env:RUNNER_TEMP "bbl-replay-clock.dll"
+          $object = Join-Path $env:RUNNER_TEMP "bbl-replay-clock.obj"
+          $library = Join-Path $env:RUNNER_TEMP "bbl-replay-clock.lib"
+          & cl.exe /nologo /LD /O2 /W4 /MD /DLUA_BUILD_AS_DLL "/I$luaRoot\include" "/Fo$object" `
+              tests/replay_clock.c "$luaRoot\lib\lua51.lib" /link "/OUT:$clock" "/IMPLIB:$library"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:BBL_REPLAY_CLOCK = $clock
+          & $lua -e "local clock = assert(package.loadlib(os.getenv('BBL_REPLAY_CLOCK'), 'luaopen_bbl_replay_clock'))(); assert(clock() >= 0)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "BBL_REPLAY_CLOCK=$clock" >> $env:GITHUB_ENV
+
+      - name: Exercise the Forever timing regressions
+        id: forever-timing
+        if: ${{ (inputs.flavor || 'forever') == 'forever' }}
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $replay = "tests/replay_forever_preparation.lua"
+          $list = Join-Path $env:RUNNER_TEMP "bbl-replay-list.lua"
+          $bags = Join-Path $env:RUNNER_TEMP "bbl-replay-bags.lua"
+          $failed = $false
+          $env:BBL_REMEMBER_SCROLL = "1"
+          & lua $replay 60 "By Slot" - $list - 180
+          if ($LASTEXITCODE -eq 0) {
+              & lua $replay 60 "By Slot" $list - - 180 71139 - default reload
+          }
+          if ($LASTEXITCODE -ne 0) { $failed = $true }
+          $env:BBL_TRACE_RESTORED_ADVICE = "1"
+          $env:BBL_REQUIRE_GUIDE_TARGET = "1"
+          $pinnedVersion = (Get-Content -Raw docs/internal/forever-api-builds.json | ConvertFrom-Json).live.build
+          $testedBuilds = @("71139", ($pinnedVersion -split "\.")[-1]) | Select-Object -Unique
+          foreach ($build in $testedBuilds) {
+              Write-Host "Guide timing for Forever $build"
+              foreach ($variant in "large", "search", "activity") {
+                  & lua $replay 60 "Gear Guide" - $list - 300 $build - $variant seed
+                  if ($LASTEXITCODE -eq 0) {
+                      & lua $replay 60 "Gear Guide" $list - - 300 $build - $variant relog
+                  }
+                  if ($LASTEXITCODE -ne 0) { $failed = $true }
+              }
+          }
+          Remove-Item Env:BBL_TRACE_RESTORED_ADVICE
+          Remove-Item Env:BBL_REQUIRE_GUIDE_TARGET
+          Remove-Item Env:BBL_REMEMBER_SCROLL
+          & lua $replay 60 "Gear Guide" - $bags - 300 71139 - default seed - - bags
+          if ($LASTEXITCODE -eq 0) {
+              & lua $replay 60 "Gear Guide" $bags - - 300 71139 - default vendor-change - - bags
+              if ($LASTEXITCODE -ne 0) { $failed = $true }
+              & lua $replay 144 "Gear Guide" $bags - - 300 71139 - default vendor-change - - bags - variable
+              if ($LASTEXITCODE -ne 0) { $failed = $true }
+              & lua $replay 144 "Gear Guide" $bags - - 300 71139 - default mixed - - bags - variable
+              if ($LASTEXITCODE -ne 0) { $failed = $true }
+              foreach ($rate in 20, 60, 144) {
+                  $cadence = if ($rate -eq 144) { "variable" } else { "fixed" }
+                  & lua $replay $rate "Gear Guide" $bags - - 300 71139 - default chest-change - - bags - $cadence
+                  if ($LASTEXITCODE -ne 0) { $failed = $true }
+              }
+              & lua $replay 60 "Gear Guide" $bags - - 300 71139 - default chest-after - - bags
+              if ($LASTEXITCODE -ne 0) { $failed = $true }
+              & lua $replay 60 "Gear Guide" $bags - - 300 71139 - default chest-overlap - - bags
+          }
+          if ($failed -or $LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Install Python dependencies
         shell: pwsh
@@ -57,9 +136,21 @@ jobs:
 
       - name: Run full release check
         shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.value }}
+          RELEASE_FLAVOR: ${{ inputs.flavor || 'forever' }}
+          FOREVER_BASELINE: ${{ vars.FOREVER_LIVE_BASELINE_TAG }}
         run: |
           $python = (Get-Command python -CommandType Application | Select-Object -First 1).Source
-          ./scripts/check-release.ps1 `
-            -Version '${{ steps.version.outputs.value }}' `
-            -PythonPath $python `
-            -FullData
+          $arguments = @("-Version", $env:RELEASE_VERSION, "-Flavor", $env:RELEASE_FLAVOR, "-PythonPath", $python, "-FullData")
+          if ($env:RELEASE_FLAVOR -eq "forever" -and $env:FOREVER_BASELINE) {
+              & $python -m tools.forever_weekly eligible --baseline-tag $env:FOREVER_BASELINE *> $null
+              if ($LASTEXITCODE -eq 0) { $arguments += @("-BaselineTag", $env:FOREVER_BASELINE) }
+          }
+          pwsh -NoProfile -File scripts/check-release.ps1 @arguments
+          exit $LASTEXITCODE
+
+      - name: Report Forever timing failures
+        if: ${{ !cancelled() && steps.forever-timing.outcome == 'failure' }}
+        shell: pwsh
+        run: throw "Forever timing regressions failed. The FullData step reports the independent release checks."

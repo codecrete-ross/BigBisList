@@ -18,8 +18,13 @@ Optional Python executable path or command name. The interpreter must be
 Python 3.10 or newer and have the dependencies declared in pyproject.toml.
 
 .PARAMETER FullData
-Runs every committed-snapshot and generated-recommendation audit. This switch
+Runs every committed-snapshot and generated-recommendation audit for the client. This switch
 is required by the release process before tagging.
+.PARAMETER Flavor
+The selected client. Anniversary data checks require an explicit selection.
+.PARAMETER BaselineTag
+A live-tested Forever tag for a data-only patch. Ordinary release candidates
+require recorded live acceptance for their own artifacts.
 #>
 [CmdletBinding()]
 param(
@@ -29,7 +34,13 @@ param(
 
     [string]$PythonPath,
 
-    [switch]$FullData
+    [switch]$FullData,
+
+    [ValidateSet("forever", "anniversary")]
+    [string]$Flavor = "forever",
+
+    [ValidatePattern('^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$')]
+    [string]$BaselineTag
 )
 
 Set-StrictMode -Version Latest
@@ -89,7 +100,8 @@ function Get-LuaTool {
         [Parameter(Mandatory = $true)][string[]]$CommandNames,
         [Parameter(Mandatory = $true)][string[]]$KnownPaths,
         [Parameter(Mandatory = $true)][string[]]$ProbeArguments,
-        [Parameter(Mandatory = $true)][string]$ExpectedPattern
+        [Parameter(Mandatory = $true)][string]$ExpectedPattern,
+        [switch]$Optional
     )
 
     $candidates = [System.Collections.Generic.List[string]]::new()
@@ -107,7 +119,8 @@ function Get-LuaTool {
     }
 
     foreach ($candidate in $candidates) {
-        $probeOutput = & $candidate @ProbeArguments 2>&1
+        try { $probeOutput = & $candidate @ProbeArguments 2>&1 }
+        catch { Write-Warning "${Label} could not launch at ${candidate}: $($_.Exception.Message)"; continue }
         $probeText = ($probeOutput | Out-String).Trim()
         if ($LASTEXITCODE -eq 0 -and $probeText -match $ExpectedPattern) {
             Write-Host "${Label}: $candidate"
@@ -115,6 +128,7 @@ function Get-LuaTool {
         }
     }
 
+    if ($Optional) { return $null }
     throw "$Label for Lua 5.1 was not found. Install Lua 5.1 and ensure its runtime and compiler are available on PATH."
 }
 
@@ -270,9 +284,11 @@ function Assert-VersionMetadata {
         throw "README.md release references must consistently use $ReleaseVersion (found: $found)."
     }
 
-    $toc = Get-Content -Raw -LiteralPath (Join-Path $RepositoryRoot "BigBiSList.toc")
-    if ($toc -notmatch '(?m)^##\s+Version:\s+@project-version@\s*$') {
-        throw "BigBiSList.toc must keep ## Version: @project-version@ for tag packaging."
+    foreach ($tocName in @("BigBiSList.toc", "BigBiSList_Camelot.toc")) {
+        $toc = Get-Content -Raw -LiteralPath (Join-Path $RepositoryRoot $tocName)
+        if ($toc -notmatch '(?m)^##\s+Version:\s+@project-version@\s*$') {
+            throw "$tocName must keep ## Version: @project-version@ for tag packaging."
+        }
     }
 }
 
@@ -333,11 +349,12 @@ function Assert-ReadmeDataCounts {
 function Invoke-CanonicalValidation {
     param(
         [Parameter(Mandatory = $true)][string]$PythonExecutable,
-        [Parameter(Mandatory = $true)][string]$RepositoryRoot
+        [Parameter(Mandatory = $true)][string]$RepositoryRoot,
+        [Parameter(Mandatory = $true)][string]$DataFlavor
     )
 
     Write-Host "`n== Canonical data validation =="
-    $jsonText = & $PythonExecutable "tools/validate_data.py" "--json" | Out-String
+    $jsonText = & $PythonExecutable "tools/validate_data.py" "--flavor" $DataFlavor "--json" | Out-String
     $exitCode = $LASTEXITCODE
     Write-Host $jsonText.TrimEnd()
     if ($exitCode -ne 0) {
@@ -349,16 +366,23 @@ function Invoke-CanonicalValidation {
     } catch {
         throw "Canonical validation did not return valid JSON: $($_.Exception.Message)"
     }
-    Assert-ReadmeDataCounts -ValidationPayload $payload -ReadmePath (Join-Path $RepositoryRoot "README.md")
+    if (-not $payload.ok) {
+        throw "Canonical validation did not report success."
+    }
+    if ($DataFlavor -eq "anniversary") {
+        Assert-ReadmeDataCounts -ValidationPayload $payload -ReadmePath (Join-Path $RepositoryRoot "README.md")
+    }
 }
 
 function Invoke-LuaCompile {
     param(
-        [Parameter(Mandatory = $true)][string]$LuaCompiler,
-        [Parameter(Mandatory = $true)][string]$RepositoryRoot
+        [AllowEmptyString()][string]$LuaCompiler,
+        [Parameter(Mandatory = $true)][string]$LuaRuntime,
+        [Parameter(Mandatory = $true)][string]$RepositoryRoot,
+        [Parameter(Mandatory = $true)][string]$TocName
     )
 
-    $tocPath = Join-Path $RepositoryRoot "BigBiSList.toc"
+    $tocPath = Join-Path $RepositoryRoot $TocName
     $luaFiles = [System.Collections.Generic.List[string]]::new()
     foreach ($tocLine in Get-Content -LiteralPath $tocPath) {
         $entry = $tocLine.Trim()
@@ -372,10 +396,67 @@ function Invoke-LuaCompile {
         [void]$luaFiles.Add($luaPath)
     }
     if ($luaFiles.Count -eq 0) {
-        throw "BigBiSList.toc contains no Lua files to compile."
+        throw "$TocName contains no Lua files to compile."
     }
 
-    Invoke-CheckedCommand -Label "Lua 5.1 compilation" -Executable $LuaCompiler -Arguments (@("-p") + $luaFiles.ToArray())
+    if ($LuaCompiler) {
+        Invoke-CheckedCommand -Label "$TocName Lua 5.1 compilation" -Executable $LuaCompiler -Arguments (@("-p") + $luaFiles.ToArray())
+    } else {
+        Invoke-CheckedCommand -Label "$TocName Lua 5.1 compilation through loadfile" -Executable $LuaRuntime -Arguments (@("tools/check_lua.lua") + $luaFiles.ToArray())
+    }
+}
+
+function Invoke-ReleaseStage {
+    param([string]$Name, [scriptblock]$Check)
+    $stage = $script:releaseStages[$Name]
+    try {
+        & $Check $stage
+        if ($stage.State -eq "skipped") {
+            $stage.State = "passed"
+            $stage.Detail = ""
+        }
+    } catch {
+        $stage.State = "failed"
+        $stage.Detail = $_.Exception.Message
+        Write-Host "FAILED $Name - $($stage.Detail)"
+    }
+}
+
+function Invoke-ForeverPublicationCheck {
+    param($Stage, [string]$Python, [string[]]$Arguments, [switch]$Leveling)
+    Write-Host "`n== $($Stage.Name) =="
+    $PSNativeCommandUseErrorActionPreference = $false
+    $output = & $Python @Arguments
+    $code = $LASTEXITCODE
+    $output | Write-Host
+    $report = ($output -join "`n") | ConvertFrom-Json -AsHashtable
+    if ($code -eq 0 -and $report["ok"] -eq $true) { return }
+    if ($code -eq 1 -and $report["ok"] -eq $false) {
+        if ($Leveling -and $report["release_exception"] -and -not $report["errors"] -and -not $report["review_issues"]) {
+            $Stage.State = "blocked"
+            $Stage.Detail = "Leveling coverage needs a reviewed release exception"
+            return
+        }
+        if (-not $Leveling -and $report["status"] -eq "pending") {
+            $Stage.State = "blocked"
+            $Stage.Detail = "Player gameplay acceptance is pending for this artifact"
+            return
+        }
+    }
+    throw "$($Stage.Name) failed with exit code $code. See the audit output."
+}
+
+$foreverFullDataStages = @("Forever exact-item winners", "Forever equipment corpus fidelity",
+    "Forever Guide index reproducibility", "Forever published and combined BiS coverage", "Forever leveling coverage",
+    "Forever scoring verification", "Forever gameplay acceptance")
+$script:releaseStages = [ordered]@{}
+if ($Flavor -eq "forever") {
+    foreach ($stageName in @("Preflight and release metadata", "Forever release suite", "Forever Lua compilation",
+            "Forever canonical validation", "Forever generated Lua consistency", "Forever canonical scrape audit",
+            "Forever strict manifest coverage") + $foreverFullDataStages) {
+        $detail = if (-not $FullData -and $stageName -in $foreverFullDataStages) { "-FullData was omitted" } else { "Preflight did not complete" }
+        $script:releaseStages[$stageName] = [pscustomobject]@{ Name = $stageName; State = "skipped"; Detail = $detail }
+    }
 }
 
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot ".."))
@@ -397,9 +478,12 @@ try {
         -CommandNames @("luac", "luac5.1", "luac51") `
         -KnownPaths @("C:\Program Files (x86)\Lua\5.1\luac.exe", "C:\Program Files\Lua\5.1\luac.exe") `
         -ProbeArguments @("-v") `
-        -ExpectedPattern '\bLua 5\.1\b'
+        -ExpectedPattern '\bLua 5\.1\b' -Optional
 
-    $toolDirectories = @((Split-Path -Parent $luaRuntime), (Split-Path -Parent $luaCompiler)) | Sort-Object -Unique
+    $toolDirectories = @((Split-Path -Parent $luaRuntime))
+    if ($luaCompiler) { $toolDirectories += Split-Path -Parent $luaCompiler }
+    else { Write-Host "Using the verified Lua 5.1 runtime compiler (loadfile); compilation is required." }
+    $toolDirectories = $toolDirectories | Sort-Object -Unique
     $env:PATH = (($toolDirectories + @($env:PATH)) -join [System.IO.Path]::PathSeparator)
 
     Test-PythonEnvironment -PythonExecutable $python -PyprojectPath (Join-Path $repoRoot "pyproject.toml")
@@ -407,18 +491,77 @@ try {
     Assert-VersionMetadata -ReleaseVersion $Version -RepositoryRoot $repoRoot
     Invoke-CheckedCommand -Label "Changelog history and generated release notes" -Executable $python -Arguments @("tools/generate_release_notes.py", "--version", $Version, "--check")
 
+    if ($BaselineTag -and ($Flavor -ne "forever" -or -not $FullData)) {
+        throw "-BaselineTag requires -Flavor forever and -FullData."
+    }
+    if ($Flavor -eq "forever") {
+        $preflight = $script:releaseStages["Preflight and release metadata"]
+        $preflight.State, $preflight.Detail = "passed", ""
+        Invoke-ReleaseStage "Forever release suite" {
+            Invoke-CheckedCommand -Label "Forever release suite" -Executable $python -Arguments @("-m", "tests.forever_release_suite")
+        }
+        Invoke-ReleaseStage "Forever Lua compilation" {
+            Invoke-LuaCompile -LuaCompiler $luaCompiler -LuaRuntime $luaRuntime -RepositoryRoot $repoRoot -TocName "BigBiSList_Camelot.toc"
+        }
+        Invoke-ReleaseStage "Forever canonical validation" {
+            Invoke-CanonicalValidation -PythonExecutable $python -RepositoryRoot $repoRoot -DataFlavor forever
+        }
+        Invoke-ReleaseStage "Forever generated Lua consistency" {
+            Invoke-CheckedCommand -Label "Forever generated Lua consistency" -Executable $python -Arguments @("tools/generate_lua.py", "--flavor", "forever", "--check")
+        }
+        Invoke-ReleaseStage "Forever canonical scrape audit" {
+            Invoke-CheckedCommand -Label "Forever canonical scrape audit" -Executable $python -Arguments @("tools/scrape_wowhead.py", "audit", "--flavor", "forever")
+        }
+        Invoke-ReleaseStage "Forever strict manifest coverage" {
+            Invoke-CheckedCommand -Label "Forever strict manifest coverage" -Executable $python -Arguments @("tools/scrape_wowhead.py", "coverage", "--flavor", "forever", "--family", "bis_lists", "--summary", "--strict")
+        }
+        if ($FullData) {
+            Invoke-ReleaseStage "Forever exact-item winners" {
+                Invoke-CheckedCommand -Label "Forever exact-item winners" -Executable $python -Arguments @("-m", "tools.forever_item_winners", "--lua", $luaRuntime, "--require-commit", "--self-test")
+            }
+            Invoke-ReleaseStage "Forever equipment corpus fidelity" {
+                Invoke-CheckedCommand -Label "Forever equipment corpus fidelity" -Executable $python -Arguments @("tools/scrape_wowhead.py", "coverage", "--flavor", "forever", "--family", "item_corpus", "--summary", "--strict")
+            }
+            Invoke-ReleaseStage "Forever Guide index reproducibility" {
+                Invoke-CheckedCommand -Label "Forever Guide index reproducibility" -Executable $python -Arguments @("-m", "tools.forever_guide_index", "--verify", "--lua", $luaRuntime)
+            }
+            Invoke-ReleaseStage "Forever published and combined BiS coverage" {
+                Invoke-CheckedCommand -Label "Forever published and combined BiS coverage" -Executable $python -Arguments @("-m", "tools.forever_published_bis", "--lua", $luaRuntime)
+            }
+            Invoke-ReleaseStage "Forever leveling coverage" {
+                param($stage)
+                Invoke-ForeverPublicationCheck -Stage $stage -Python $python -Leveling -Arguments @("tools/scrape_wowhead.py", "coverage", "--flavor", "forever", "--family", "leveling", "--summary", "--strict", "--release-version", $Version)
+            }
+            Invoke-ReleaseStage "Forever scoring verification" {
+                Invoke-CheckedCommand -Label "Forever scoring verification" -Executable $python -Arguments @("tools/scrape_wowhead.py", "scoring-audit", "--flavor", "forever", "--strict", "--lua", $luaRuntime)
+            }
+            Invoke-ReleaseStage "Forever gameplay acceptance" {
+                param($stage)
+                $acceptanceArgs = @("tools/scrape_wowhead.py", "live-acceptance-audit", "--flavor", "forever")
+                if ($BaselineTag) { $acceptanceArgs += @("--baseline-tag", $BaselineTag) }
+                Invoke-ForeverPublicationCheck -Stage $stage -Python $python -Arguments $acceptanceArgs
+            }
+        } else {
+            Write-Warning "Full-data audits were skipped. A release requires -FullData."
+        }
+        if ($script:releaseStages.Values.State -contains "failed") { throw "Forever release verification failed." }
+        if ($script:releaseStages.Values.State -contains "blocked") { throw "Forever publication is blocked." }
+        Write-Host "`nRelease gate passed for $Version$(if ($FullData) { ' with full-data audits' } else { '' })."
+        return
+    }
     Invoke-CheckedCommand -Label "Unit tests" -Executable $python -Arguments @("-m", "unittest", "discover", "-s", "tests")
-    Invoke-LuaCompile -LuaCompiler $luaCompiler -RepositoryRoot $repoRoot
-    Invoke-CanonicalValidation -PythonExecutable $python -RepositoryRoot $repoRoot
-    Invoke-CheckedCommand -Label "Generated Lua consistency" -Executable $python -Arguments @("tools/generate_lua.py", "--check")
-    Invoke-CheckedCommand -Label "Canonical scrape audit" -Executable $python -Arguments @("tools/scrape_wowhead.py", "audit")
-    Invoke-CheckedCommand -Label "Strict manifest coverage" -Executable $python -Arguments @("tools/scrape_wowhead.py", "coverage", "--summary", "--strict")
+    Invoke-LuaCompile -LuaCompiler $luaCompiler -LuaRuntime $luaRuntime -RepositoryRoot $repoRoot -TocName "BigBiSList.toc"
+    Invoke-CanonicalValidation -PythonExecutable $python -RepositoryRoot $repoRoot -DataFlavor $Flavor
+    Invoke-CheckedCommand -Label "$Flavor generated Lua consistency" -Executable $python -Arguments @("tools/generate_lua.py", "--flavor", $Flavor, "--check")
+    Invoke-CheckedCommand -Label "$Flavor canonical scrape audit" -Executable $python -Arguments @("tools/scrape_wowhead.py", "audit", "--flavor", $Flavor)
+    $coverageArgs = @("tools/scrape_wowhead.py", "coverage", "--flavor", $Flavor, "--summary", "--strict")
+    Invoke-CheckedCommand -Label "$Flavor strict manifest coverage" -Executable $python -Arguments $coverageArgs
 
     if ($FullData) {
         Invoke-CheckedCommand -Label "Progression and refresh evidence audit" -Executable $python -Arguments @("tools/progression_audit.py", "--check")
-        Invoke-CheckedCommand -Label "Item corpus audit" -Executable $python -Arguments @("tools/scrape_wowhead.py", "item-corpus-audit")
-        Invoke-CheckedCommand -Label "Random suffix audit" -Executable $python -Arguments @("tools/scrape_wowhead.py", "suffix-audit")
-        Invoke-CheckedCommand -Label "Leveling recommendation audit" -Executable $python -Arguments @("tools/scrape_wowhead.py", "recommendation-audit")
+        Invoke-CheckedCommand -Label "Item corpus audit" -Executable $python -Arguments @("tools/scrape_wowhead.py", "item-corpus-audit", "--flavor", "anniversary")
+        Invoke-CheckedCommand -Label "Random suffix audit" -Executable $python -Arguments @("tools/scrape_wowhead.py", "suffix-audit", "--flavor", "anniversary")
+        Invoke-CheckedCommand -Label "Leveling recommendation audit" -Executable $python -Arguments @("tools/scrape_wowhead.py", "recommendation-audit", "--flavor", "anniversary")
 
         $dataFamilies = @(
             @{ Name = "bis_lists"; InputDirectory = "data/raw/wowhead/full_bis" },
@@ -431,18 +574,31 @@ try {
             Invoke-CheckedCommand `
                 -Label "$($family.Name) snapshot audit" `
                 -Executable $python `
-                -Arguments @("tools/scrape_wowhead.py", "snapshot-audit", "--input-dir", $family.InputDirectory, "--family", $family.Name)
+                -Arguments @("tools/scrape_wowhead.py", "snapshot-audit", "--flavor", "anniversary", "--input-dir", $family.InputDirectory, "--family", $family.Name)
             Invoke-CheckedCommand `
                 -Label "$($family.Name) requirements audit" `
                 -Executable $python `
-                -Arguments @("tools/scrape_wowhead.py", "requirements-audit", "--input-dir", $family.InputDirectory, "--family", $family.Name)
+                -Arguments @("tools/scrape_wowhead.py", "requirements-audit", "--flavor", "anniversary", "--input-dir", $family.InputDirectory, "--family", $family.Name)
         }
     } else {
         Write-Warning "Full-data audits were skipped. This run is not sufficient for a release; record the reason for any intentional skip."
     }
 
     Write-Host "`nRelease gate passed for $Version$(if ($FullData) { ' with full-data audits' } else { '' })."
+} catch {
+    if ($Flavor -eq "forever" -and $script:releaseStages["Preflight and release metadata"].State -eq "skipped") {
+        $script:releaseStages["Preflight and release metadata"].State = "failed"
+        $script:releaseStages["Preflight and release metadata"].Detail = $_.Exception.Message
+    }
+    throw
 } finally {
+    if ($Flavor -eq "forever") {
+        Write-Host "`n== Forever release stage summary =="
+        foreach ($stage in $script:releaseStages.Values) {
+            $detail = if ($stage.Detail) { " - $($stage.Detail -replace '[\r\n]+', ' ')" } else { "" }
+            Write-Host "$($stage.State.ToUpperInvariant()) $($stage.Name)$detail"
+        }
+    }
     $env:PATH = $originalPath
     Pop-Location
 }

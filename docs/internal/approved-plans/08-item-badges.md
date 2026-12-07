@@ -1,0 +1,31 @@
+# Make Forever’s item badges ready when the items appear
+
+**Opening your bags with unchanged gear should show every earned badge on the first draw of its item, with the mouse still and the Guide closed.** The same rule applies to your bank, quest rewards, and other supported item displays. The redesign keeps the current scoring, spec precedence, badge artwork, and recommendation thresholds.
+
+## Replace how a verdict reaches an item button
+
+- **Give each visible button a direct lookup.** It supplies the exact item and whether you own that copy or are being offered another one. A validated result paints immediately. On a miss, request that comparison once and notify every matching visible button when it finishes. The Guide and tooltips can contribute comparisons they already computed. Opening either stays optional. This follows the item-provider pattern used by BetterBags and Pawn. [BetterBags’ Pawn integration](https://github.com/Cidan/BetterBags/blob/main/integrations/pawn.lua)
+- **Save the badge decision independently of tooltip text.** Persist both earned badges and confirmed no-badge results per character. Validate the worn setup and relevant owned competitors once and share that work across buttons. Moving an item rebinds its button. Acquiring a ring updates competing rings and both ring positions. An equipment swap also updates other decisions affected by caps, sets, Defense, or weapon compatibility. A routine bag event with identical contents leaves valid results available.
+- **Let the host draw its own buttons.** Use the native bind, reuse, and release hooks for bags, personal bank, rewards, vendors, loot, rolls, exact auction listings, incoming trades, mail attachments, and supported crafting outputs. In Baganator, register the constant-time lookup as a fast corner widget. On a miss, subscribe once and request one coalesced widget refresh when the answer changes. I verified this route against the installed category-layout code with a reused grouped button and a competing corner addon. Visible comparisons receive a bounded share of processing time even with the Guide closed. [Installed Baganator widget API](<G:/Battle.net Games/World of Warcraft/_forever_/Interface/AddOns/Baganator/API/Main.lua:211>)
+- **Invalidate the right advice immediately.** Recheck the current copy and button assignment before publishing. For quests, an individual upgrade can appear once its own comparison and mandatory rewards settle. Changing the choices immediately clears old **Best reward**, **Best for …**, and coin decisions. A late vendor price delays only the decision that needs it. [Forever reward rules](D:/codecrete-dev/BigBisList/build/forever-readiness-deploy/docs/internal/forever-scoring.md:129)
+
+## Measure what happens in your client
+
+The existing diagnostics start the badge clock when background work is queued. They cannot establish how long you waited after opening your bags. The prerelease will extend the installed addon’s local diagnostics to answer that question directly. [Current diagnostic writer](D:/codecrete-dev/BigBisList/build/forever-readiness-deploy/UI.lua:2861)
+
+1. **Count the items on screen before counting badges.** At panel open and layout changes, enumerate the host’s displayed rows independently of BigBiSList’s badge callbacks. This catches an item whose callback never ran. A grouped item counts once. Collapsed categories, recycled buttons, and other bank tabs are tracked separately.
+2. **Follow the same item through the whole opening.** Record when the addon first observed the panel open, when the host displayed the item, when required facts were available, when the verdict was ready, and when the host showed the correct widget inside the viewport. Record elapsed milliseconds from the client clock, actual frame intervals, and any hover request. A redraw request alone never counts as a displayed badge. [Blizzard timing API](https://github.com/Gethe/wow-ui-source/blob/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns/Blizzard_APIDocumentationGenerated/OsDocumentation.lua#L27) · [Blizzard region API](https://github.com/Gethe/wow-ui-source/blob/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns/Blizzard_APIDocumentationGenerated/SimpleScriptRegionAPIDocumentation.lua#L193)
+3. **Keep the failures in the record.** Save first and last badge times, earned badges still missing at close, items never classified, and genuine waits for WoW data. If the panel closes early or WoW restricts geometry, record the observation as incomplete. Keep bounded summaries of the last three sessions locally across reloads and relogs. Ordinary play produces the capture without a command or hover.
+
+## Acceptance and delivery
+
+| Scenario | Passing result |
+|---|---|
+| Unchanged gear on login, reload, relog, or reopening | Every earned badge appears on its item’s first onscreen host draw. Zero repeated scans or scoring. Verify the **last** eligible badge as well as the first. |
+| Gear swap, new gear, or first-seen offer with readable inputs | Affected badges update by the next rendered frame and within 50 ms in the controlled 20/60 FPS replays. Unaffected badges stay visible. Also exercise high and variable FPS, and report actual elapsed time. |
+| Late item data, reward quantities, or prices | Only dependent decisions wait. They publish on the next eligible host draw. Addon queue time and WoW data wait are measured separately. |
+| Scrolling, switching quests, changing bank tabs, or restricted flight-path inputs | Zero stale marks or winner labels. Reused buttons recover without hovering. Restricted visibility stays explicitly unverified. |
+
+Run the recorded six-badge inventory, actual Baganator callback and category-layout paths, cold and warm caches, and the reproduced starvation and stale-row cases. Compare settled decisions with the existing scorer and measure tracing overhead against the existing frame budgets.
+
+Offline checks gate the **local prerelease**. Live acceptance requires an ordinary opening on your client where the recorded results and the badges you see agree. Once authorized, one independent **GPT‑6.2 Astra xhigh** implementation chat will commit the verified build to `codex/wow-forever` and deploy that exact commit to your Forever client.

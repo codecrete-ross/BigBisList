@@ -72,15 +72,28 @@ for _, density in ipairs({"comfortable", "compact"}) do
     UI:AddListSection(model, "Hidden", "wishlist")
     UI:AddListRow(model, {item_id=1}, "wishlist")
     UI:AddListRow(model, {item_id=2}, "wishlist")
-    equal(#model.entries, 1, "collapsed section contains no row entries")
+    equal(#model.entries, 3, "prepared model retains collapsed row entries")
     equal(model.entries[1].count, 2, "collapsed count includes its results")
     UI:AddListSection(model, "Visible", "wishlist")
     local data = {item_id=3,name=string.rep("Long name ",100),relevant_spec_rankings={}}
     for i=1,30 do data.relevant_spec_rankings[i]={rank="BiS"} end
     UI:AddListRow(model, data, "wishlist")
     equal(model.rowCount, 3, "result count includes collapsed and visible rows")
-    equal(model.entries[2].count, 1, "visible section count")
-    equal(model.entries[3].height, rowHeight, "long content never expands a list row")
+    local display = UI:ProjectListSections(model)
+    equal(#display.entries, 3, "only visible entries occupy display space")
+    equal(display.entries[2].count, 1, "visible section count")
+    equal(display.entries[3].height, rowHeight, "long content never expands a list row")
+    local nested = UI:NewListRenderModel()
+    local parent = UI:AddListSection(nested, "Parent", "leveling")
+    UI:AddListRow(nested, data, "leveling")
+    local child = UI:AddListSection(nested, "More options", "leveling", true, nil, parent)
+    UI:AddListRow(nested, data, "leveling")
+    UI:GetViewState().collapsedGroups = { [parent.sectionKey] = true, [child.sectionKey] = false }
+    local hidden = UI:ProjectListSections(nested)
+    equal(#hidden.entries, 1, "collapsed parent hides the open nested group")
+    equal(hidden.hiddenSections[child.sectionKey], parent.sectionKey, "nested anchor falls back to the parent")
+    UI:GetViewState().collapsedGroups = { [child.sectionKey] = false }
+    equal(#UI:ProjectListSections(nested).entries, 4, "reopening the parent restores the nested state and row")
 end
 ''')
 
@@ -92,8 +105,8 @@ local raid = {source_filter_key="raid_drop",zone="Karazhan"}
 local dungeon = {source_filter_key="dungeon_drop",zone="The Slave Pens"}
 local rows = {
     {item_id=1,name="Zulu",rank_group="ranked",rank=2,acquisition_display={option=dungeon}},
-    {item_id=2,name="Beta",rank_group="ranked",rank=2,acquisition_display={option=raid}},
-    {item_id=3,name="Gamma",rank_group="bis",rank=1,acquisition_display={option=raid}},
+    {item_id=2,name="Beta",rank_group="ranked",rank=1,guide_evidence={{table_id="shared",grade=2}},acquisition_display={option=raid}},
+    {item_id=3,name="Gamma",rank_group="bis",rank=2,guide_evidence={{table_id="shared",grade=1}},acquisition_display={option=raid}},
 }
 function UI:RenderListModel(model) self.lastModel=model end
 UI:RenderGroupedRows(rows, "phase", "activity", "Items")

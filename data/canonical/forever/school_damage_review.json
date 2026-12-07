@@ -1,0 +1,91 @@
+{
+  "version": "forever-school-damage-1",
+  "client_build": "1.60.1.71139",
+  "leveling_bands": [1, 10, 20, 40],
+  "spell_effect_sources": {
+    "tables": ["SpellMisc", "SpellEffect", "SpellName"],
+    "exports_sha256": {
+      "SpellMisc.csv": "f57f7cd3c95d829ae90fe450b8068545beece192a112693da4ce81ee29034690",
+      "SpellEffect.csv": "970158fb0ea34695b1d59837a8a612d72b76592f941324372095e1566ea461f2",
+      "SpellName.csv": "02128e7f52b8741d2bd144f273cad5e29da384636096087f567db8734a939934"
+    },
+    "arcane_damage": [8921, 2912, 1449],
+    "fire_damage": [133, 348, 5676, 8050],
+    "frost_damage": [116],
+    "holy_damage": [20187, 879, 24275, 585],
+    "nature_damage": [5176, 403, 421, 8042],
+    "shadow_damage": [686, 172, 589, 15407]
+  },
+  "profiles": {
+    "Druid/Balance": {
+      "leveling": [{"nature": 0.75, "arcane": 0.25}, {"nature": 0.75, "arcane": 0.25}, {"nature": 0.35, "arcane": 0.65}, {"nature": 0.35, "arcane": 0.65}],
+      "pre_raid": {"benchmark": "balance", "schools": ["arcane", "nature"]}
+    },
+    "Druid/Feral dps": {
+      "leveling": [{"nature": 0.75, "arcane": 0.25}, {}, {}, {}],
+      "pre_raid": {}
+    },
+    "Druid/Feral tank": {
+      "leveling": [{"nature": 0.75, "arcane": 0.25}, {}, {}, {}],
+      "pre_raid": {}
+    },
+    "Druid/Restoration": {"leveling": [{}], "pre_raid": {}},
+    "Hunter/Beast mastery": {"leveling": [{}], "pre_raid": {}},
+    "Hunter/Marksmanship": {"leveling": [{}], "pre_raid": {}},
+    "Hunter/Survival": {"leveling": [{}], "pre_raid": {}},
+    "Mage/Arcane": {
+      "leveling": [{"fire": 0.75, "frost": 0.25}, {"arcane": 0.7, "fire": 0.2, "frost": 0.1}, {"arcane": 0.8, "fire": 0.1, "frost": 0.1}, {"arcane": 0.8, "fire": 0.1, "frost": 0.1}],
+      "pre_raid": {"benchmark": "arcane", "schools": ["arcane", "fire"]}
+    },
+    "Mage/Fire": {
+      "leveling": [{"fire": 1}],
+      "pre_raid": {"benchmark": "fire", "schools": ["arcane", "fire"]}
+    },
+    "Mage/Frost": {
+      "leveling": [{"fire": 0.5, "frost": 0.5}, {"frost": 1}, {"frost": 1}, {"frost": 1}],
+      "pre_raid": {"benchmark": "frost", "schools": ["arcane", "fire", "frost"]}
+    },
+    "Paladin/Holy": {"leveling": [{}], "pre_raid": {}},
+    "Paladin/Protection": {
+      "leveling": [{"holy": 1}],
+      "pre_raid": {"schools": ["holy"]}
+    },
+    "Paladin/Retribution": {
+      "leveling": [{"holy": 1}],
+      "pre_raid": {"benchmark": "retribution", "schools": ["holy"]}
+    },
+    "Priest/Discipline": {"leveling": [{}], "pre_raid": {}},
+    "Priest/Holy": {"leveling": [{}], "pre_raid": {}},
+    "Priest/Shadow": {
+      "leveling": [{"holy": 0.65, "shadow": 0.35}, {"holy": 0.35, "shadow": 0.65}, {"holy": 0.15, "shadow": 0.85}, {"shadow": 1}],
+      "pre_raid": {"schools": ["shadow"]}
+    },
+    "Rogue/Assassination": {"leveling": [{}], "pre_raid": {}},
+    "Rogue/Combat": {"leveling": [{}], "pre_raid": {}},
+    "Rogue/Subtlety": {"leveling": [{}], "pre_raid": {}},
+    "Shaman/Elemental": {
+      "leveling": [{"nature": 1}, {"nature": 0.75, "fire": 0.25}, {"nature": 0.75, "fire": 0.25}, {"nature": 0.75, "fire": 0.25}],
+      "pre_raid": {"benchmark": "elemental", "schools": ["fire", "nature"]}
+    },
+    "Shaman/Enhancement": {
+      "leveling": [{"nature": 1}, {"fire": 0.6, "nature": 0.4}, {"fire": 0.6, "nature": 0.4}, {"fire": 0.6, "nature": 0.4}],
+      "pre_raid": {"schools": ["fire", "nature"]}
+    },
+    "Shaman/Restoration": {"leveling": [{}], "pre_raid": {}},
+    "Warlock/Affliction": {
+      "leveling": [{"fire": 0.333333, "shadow": 0.666667}],
+      "pre_raid": {"benchmark": "affliction", "schools": ["fire", "shadow"]}
+    },
+    "Warlock/Demonology": {
+      "leveling": [{"fire": 0.333333, "shadow": 0.666667}],
+      "pre_raid": {"published_builds": true}
+    },
+    "Warlock/Destruction": {
+      "leveling": [{"fire": 0.2, "shadow": 0.8}, {"fire": 0.2, "shadow": 0.8}, {"fire": 0.2, "shadow": 0.8}, {"fire": 0.65, "shadow": 0.35}],
+      "pre_raid": {"schools": ["fire", "shadow"]}
+    },
+    "Warrior/Arms": {"leveling": [{}], "pre_raid": {}},
+    "Warrior/Fury": {"leveling": [{}], "pre_raid": {}},
+    "Warrior/Protection": {"leveling": [{}], "pre_raid": {}}
+  }
+}

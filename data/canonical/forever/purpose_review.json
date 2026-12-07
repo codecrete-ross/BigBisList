@@ -1,0 +1,2714 @@
+{
+  "version": "forever-purposes-2",
+  "client_build": "1.60.1.71037",
+  "reviewed_at": "2026-11-24",
+  "method": "Damage uses the reviewed leveling offense coefficients against a fully trained target two levels higher. Solo uses the full original leveling reference against a same-level target, including the last band at 60. Pre-Raid uses the existing level-63 benchmark. Unpriced attack channels qualify affected swaps.",
+  "units": "Existing normalized addon points, not DPS, HPS, or a percentage increase in performance. Points from different purposes are not comparable.",
+  "sources": [
+    "https://www.wowhead.com/forever/guide/classes/paladin/protection/stat-priority-pve-tank",
+    "https://www.method.gg/wow-forever/class-guides/protection-warrior/bis-gear-and-stats",
+    "https://www.icy-veins.com/wow-forever/restoration-druid-healer-pve-stat-priority",
+    "https://sixtysim.com/method/",
+    "https://raw.githubusercontent.com/wowsims/forever/master/sim/core/target.go",
+    "https://raw.githubusercontent.com/wowsims/forever/master/sim/core/constants.go"
+  ],
+  "roles": {
+    "tank": [
+      {
+        "id": "survival",
+        "label": "Survivability"
+      },
+      {
+        "id": "threat",
+        "label": "Threat"
+      }
+    ],
+    "healer": [
+      {
+        "id": "sustained",
+        "label": "Sustain"
+      },
+      {
+        "id": "throughput",
+        "label": "Throughput"
+      }
+    ],
+    "caster": [
+      {
+        "id": "damage",
+        "label": "Damage"
+      },
+      {
+        "id": "short_fight",
+        "label": "Short fights"
+      }
+    ],
+    "melee": [
+      {
+        "id": "damage",
+        "label": "Damage"
+      },
+      {
+        "id": "short_fight",
+        "label": "Short fights"
+      }
+    ],
+    "ranged": [
+      {
+        "id": "damage",
+        "label": "Damage"
+      },
+      {
+        "id": "short_fight",
+        "label": "Short fights"
+      }
+    ]
+  },
+  "profiles": {
+    "Druid/Balance": {
+      "role": "caster",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/balance-druid/bis-gear-and-stats",
+      "qualification": "Fight length, target count, and rotation can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Target resistance and weapon skill can change hit value; the reference is fully trained and does not model target resistance.",
+        "Leveling Damage prices offensive stats and verified offensive conversions. Solo retains direct mana recovery and defensive stats under the original weights."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Druid/Balance",
+        "validation": "scoring_model.json approvals/Druid/Balance",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "effect": 1,
+          "entry": 129582,
+          "kind": "scale",
+          "stats": [
+            "spell_power",
+            "spell_damage",
+            "arcane_damage",
+            "nature_damage"
+          ]
+        },
+        {
+          "effect": 0,
+          "entry": 129596,
+          "kind": "scale",
+          "stats": [
+            "spell_power",
+            "spell_damage",
+            "arcane_damage",
+            "nature_damage"
+          ]
+        },
+        {
+          "effect": 1,
+          "entry": 129589,
+          "kind": "add",
+          "stats": [
+            "melee_hit_percent"
+          ]
+        },
+        {
+          "effect": 2,
+          "entry": 129589,
+          "kind": "add",
+          "stats": [
+            "spell_hit_percent"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Arcane/Nature spell mix and downranking",
+        "Moonkin crit, periodic effects and Omen cadence"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Druid/Feral dps": {
+      "role": "melee",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/feral-dps-druid/bis-gear-and-stats",
+      "qualification": "Fight length, target count, and rotation can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Leveling Damage prices offensive stats and verified offensive conversions. Solo retains direct mana recovery and defensive stats under the original weights."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Druid/Feral dps",
+        "validation": "scoring_model.json approvals/Druid/Feral dps",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "effect": 2,
+          "entry": 129618,
+          "kind": "scale",
+          "min_level": 20,
+          "stats": [
+            "strength"
+          ]
+        },
+        {
+          "effect": 1,
+          "entry": 129618,
+          "kind": "scale",
+          "max_level": 19,
+          "min_level": 10,
+          "stats": [
+            "stamina"
+          ]
+        },
+        {
+          "effect": 1,
+          "entry": 129582,
+          "kind": "scale",
+          "stats": [
+            "dps",
+            "attack_power",
+            "strength"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Cat Form uses item weapon DPS and a 1.0 s base swing",
+        "Bleeds, crit multipliers, and shifting energy"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Druid/Feral tank": {
+      "role": "tank",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/feral-tank-druid/bis-gear-and-stats",
+      "qualification": "Survival uses a physical-damage budget; threat uses a separate offensive estimate. Leveling assumes enemies two levels higher; Pre-Raid assumes raid bosses. Magic damage, target count, and pull duration can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "level_appropriate_group_pve",
+          "status": "source_reviewed",
+          "live_acceptance": "pending",
+          "enemy_level_delta": 2
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "level_appropriate_group_pve",
+          "status": "source_reviewed",
+          "live_acceptance": "pending",
+          "enemy_level_delta": 2
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "level_appropriate_group_pve",
+          "status": "source_reviewed",
+          "live_acceptance": "pending",
+          "enemy_level_delta": 2
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "level_appropriate_group_pve",
+          "status": "source_reviewed",
+          "live_acceptance": "pending",
+          "enemy_level_delta": 2
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Agility retains its mixed existing coefficient; this is not an isolated avoidance conversion. Block and avoidance do not model magical damage.",
+        "Tank purposes start at level 10 with Bear Form; earlier advice keeps the caster leveling reference.",
+        "Target resistance and weapon skill can change hit value; the reference is fully trained and does not model target resistance.",
+        "Strength-to-block and Agility-to-avoidance components are not independently calibrated. Survival retains the existing Agility budget and does not claim an effective-health simulation."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Druid/Feral tank",
+        "validation": "scoring_model.json approvals/Druid/Feral tank",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "effect": 1,
+          "entry": 129618,
+          "kind": "scale",
+          "min_level": 10,
+          "stats": [
+            "stamina"
+          ]
+        },
+        {
+          "effect": 1,
+          "entry": 129582,
+          "kind": "scale",
+          "stats": [
+            "dps",
+            "attack_power",
+            "strength"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Bear and Dire Bear have 2.5 s base swings",
+        "Armor mitigation at the target level, bleeds, and rage feedback"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Druid/Restoration": {
+      "role": "healer",
+      "priority_url": "https://www.icy-veins.com/wow-forever/restoration-druid-healer-pve-stat-priority",
+      "qualification": "Sustained healing includes mana recovery; throughput uses a short-fight reference at Level 60 and a healing-stat projection while leveling. Fight length and overhealing can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "same_level",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "same_level",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "same_level",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "same_level",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Target resistance and weapon skill can change hit value; the reference is fully trained and does not model target resistance.",
+        "Personal healing purposes exclude direct offensive and survival budgets. Leveling throughput excludes direct mana weights; supported talent conversions still apply. Base Intellect-to-crit is not separately calibrated."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Druid/Restoration",
+        "validation": "scoring_model.json approvals/Druid/Restoration",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "effect": 1,
+          "entry": 129610,
+          "from_stat": "intellect",
+          "kind": "convert",
+          "stats": [
+            "healing_power"
+          ]
+        },
+        {
+          "effect": 0,
+          "entry": 129576,
+          "kind": "scale",
+          "stats": [
+            "spell_power",
+            "healing_power"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Wild Growth partial coverage and the five-second rule",
+        "Periodic healing, cast mix and overhealing"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Hunter/Beast mastery": {
+      "role": "ranged",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/beast-mastery-hunter/bis-gear-and-stats",
+      "qualification": "Fight length, target count, and rotation can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Leveling Damage prices offensive stats and verified offensive conversions. Solo retains direct mana recovery and defensive stats under the original weights."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Hunter/Beast mastery",
+        "validation": "scoring_model.json approvals/Hunter/Beast mastery",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "effect": 1,
+          "entry": 129672,
+          "from_stat": "intellect",
+          "kind": "convert",
+          "stats": [
+            "ranged_attack_power"
+          ]
+        },
+        {
+          "effect": 0,
+          "entry": 129662,
+          "kind": "scale",
+          "stats": [
+            "ranged_dps",
+            "ranged_attack_power"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Hunter-derived pet scaling is confirmed. Pet uptime, family, and actual damage share need encounter evidence.",
+        "Frenzy and Focus recovery"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Hunter/Marksmanship": {
+      "role": "ranged",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/marksmanship-hunter/bis-gear-and-stats",
+      "qualification": "Fight length, target count, and rotation can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Leveling Damage prices offensive stats and verified offensive conversions. Solo retains direct mana recovery and defensive stats under the original weights."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Hunter/Marksmanship",
+        "validation": "scoring_model.json approvals/Hunter/Marksmanship",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "effect": 1,
+          "entry": 129672,
+          "from_stat": "intellect",
+          "kind": "convert",
+          "stats": [
+            "ranged_attack_power"
+          ]
+        },
+        {
+          "effect": 0,
+          "entry": 129662,
+          "kind": "scale",
+          "stats": [
+            "ranged_dps",
+            "ranged_attack_power"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Ranged Weapon Specialization applies to ranged output. Pet damage share and ranged skill tables vary by encounter.",
+        "Mortal Shots, Steady Shot and mana refund cadence"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Hunter/Survival": {
+      "role": "ranged",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/survival-hunter/bis-gear-and-stats",
+      "qualification": "Fight length, target count, and rotation can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Leveling Damage prices offensive stats and verified offensive conversions. Solo retains direct mana recovery and defensive stats under the original weights."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Hunter/Survival",
+        "validation": "scoring_model.json approvals/Hunter/Survival",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "effect": 0,
+          "entry": 129672,
+          "from_stat": "intellect",
+          "kind": "convert",
+          "stats": [
+            "attack_power"
+          ]
+        },
+        {
+          "effect": 0,
+          "entry": 129662,
+          "kind": "scale",
+          "stats": [
+            "ranged_dps",
+            "ranged_attack_power"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Melee and ranged weapons have separate DPS channels. This preset uses the existing mixed Survival weighting.",
+        "Pet damage share, trap hit and Resourcefulness recovery"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Mage/Arcane": {
+      "role": "caster",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/arcane-mage/bis-gear-and-stats",
+      "qualification": "Fight length, target count, and rotation can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Target resistance and weapon skill can change hit value; the reference is fully trained and does not model target resistance.",
+        "Leveling Damage prices offensive stats and verified offensive conversions. Solo retains direct mana recovery and defensive stats under the original weights."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Mage/Arcane",
+        "validation": "scoring_model.json approvals/Mage/Arcane",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "effect": 0,
+          "entry": 130528,
+          "kind": "scale",
+          "stats": [
+            "spell_power",
+            "spell_damage",
+            "arcane_damage"
+          ]
+        },
+        {
+          "effect": 1,
+          "entry": 130529,
+          "kind": "scale",
+          "stats": [
+            "crit_percent"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Arcane Blast stacks, crit thresholds, and Missile Barrage uptime"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Mage/Fire": {
+      "role": "caster",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/fire-mage/bis-gear-and-stats",
+      "qualification": "Fight length, target count, and rotation can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Target resistance and weapon skill can change hit value; the reference is fully trained and does not model target resistance.",
+        "Leveling Damage prices offensive stats and verified offensive conversions. Solo retains direct mana recovery and defensive stats under the original weights."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Mage/Fire",
+        "validation": "scoring_model.json approvals/Mage/Fire",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "effect": 0,
+          "entry": 130528,
+          "kind": "scale",
+          "stats": [
+            "spell_power",
+            "spell_damage",
+            "fire_damage"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Fire Power depends on the number of the caster's current Fire effects and excludes mixed schools.",
+        "Ignite, critical mana recovery and Frostfire spell share"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Mage/Frost": {
+      "role": "caster",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/frost-mage/bis-gear-and-stats",
+      "qualification": "Fight length, target count, and rotation can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Target resistance and weapon skill can change hit value; the reference is fully trained and does not model target resistance.",
+        "Leveling Damage prices offensive stats and verified offensive conversions. Solo retains direct mana recovery and defensive stats under the original weights."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Mage/Frost",
+        "validation": "scoring_model.json approvals/Mage/Frost",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "effect": 0,
+          "entry": 130528,
+          "kind": "scale",
+          "stats": [
+            "spell_power",
+            "spell_damage",
+            "frost_damage"
+          ]
+        },
+        {
+          "effect": 0,
+          "entry": 130506,
+          "kind": "scale",
+          "stats": [
+            "crit_percent"
+          ]
+        },
+        {
+          "effect": 0,
+          "entry": 130501,
+          "kind": "efficiency",
+          "stats": [
+            "intellect",
+            "mp5",
+            "spirit"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Fingers of Frost, shatter conditions and Winter's Chill uptime",
+        "Frostfire spell share"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Paladin/Holy": {
+      "role": "healer",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/holy-paladin/bis-gear-and-stats",
+      "qualification": "Sustained healing includes mana recovery; throughput uses a short-fight reference at Level 60 and a healing-stat projection while leveling. Fight length and overhealing can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "same_level",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "same_level",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "same_level",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "same_level",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Target resistance and weapon skill can change hit value; the reference is fully trained and does not model target resistance.",
+        "Personal healing purposes exclude direct offensive and survival budgets. Leveling throughput excludes direct mana weights; supported talent conversions still apply. Base Intellect-to-crit is not separately calibrated."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Paladin/Holy",
+        "validation": "scoring_model.json approvals/Paladin/Holy",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "effect": 0,
+          "entry": 130027,
+          "kind": "scale",
+          "stats": [
+            "spell_power",
+            "healing_power"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Direct Holy Light, Flash of Light and Holy Shock healing preset",
+        "Light's Vigil and other non-Healing Light casts, Illumination and Oath uptime"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Paladin/Protection": {
+      "role": "tank",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/protection-paladin/bis-gear-and-stats",
+      "leveling_threat_ap_per_strength": 2,
+      "qualification": "Survival uses a physical-damage budget; threat uses a separate offensive estimate. Leveling assumes enemies two levels higher; Pre-Raid assumes raid bosses. Magic damage, target count, and pull duration can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "level_appropriate_group_pve",
+          "status": "source_reviewed",
+          "live_acceptance": "pending",
+          "enemy_level_delta": 2
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "level_appropriate_group_pve",
+          "status": "source_reviewed",
+          "live_acceptance": "pending",
+          "enemy_level_delta": 2
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "level_appropriate_group_pve",
+          "status": "source_reviewed",
+          "live_acceptance": "pending",
+          "enemy_level_delta": 2
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "level_appropriate_group_pve",
+          "status": "source_reviewed",
+          "live_acceptance": "pending",
+          "enemy_level_delta": 2
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Agility retains its mixed existing coefficient; this is not an isolated avoidance conversion. Block and avoidance do not model magical damage.",
+        "Target resistance and weapon skill can change hit value; the reference is fully trained and does not model target resistance.",
+        "Strength-to-block and Agility-to-avoidance components are not independently calibrated. Survival retains the existing Agility budget and does not claim an effective-health simulation."
+      ],
+      "defense_reference": {
+        "skill": 440,
+        "minimum_level": 60,
+        "enemy_level": 63,
+        "assumption": "Fully trained Defense and no other critical-strike reduction; use live Defense when available. This is a raid-boss reference, not a cap on avoidance value."
+      },
+      "block_review": "The single boss benchmark has a slightly negative Block Chance derivative. It is not used as a universal offensive penalty. Changed block stats with a shield are qualified because Holy Shield, resource returns, and attacker count are not independently calibrated.",
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Paladin/Protection",
+        "validation": "scoring_model.json approvals/Paladin/Protection",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "effect": 0,
+          "entry": 130354,
+          "kind": "scale",
+          "stats": [
+            "armor"
+          ]
+        },
+        {
+          "condition": "shield",
+          "effect": 0,
+          "entry": 137872,
+          "kind": "scale",
+          "stats": [
+            "block_value"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Block-based mana returns and Shieldsworn uptime",
+        "Ability-specific Holy versus physical hit tables and passive critical strike protection beyond the explicit base Defense reference",
+        "Encounter damage mix and Holy Strike threat rates",
+        "On-use damage over full leveling pulls"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Paladin/Retribution": {
+      "role": "melee",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/retribution-paladin/bis-gear-and-stats",
+      "qualification": "Fight length, target count, and rotation can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Leveling Damage prices offensive stats and verified offensive conversions. Solo retains direct mana recovery and defensive stats under the original weights."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Paladin/Retribution",
+        "validation": "scoring_model.json approvals/Paladin/Retribution",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "effect": 0,
+          "entry": 137880,
+          "from_stat": "intellect",
+          "kind": "convert",
+          "stats": [
+            "spell_damage"
+          ]
+        },
+        {
+          "condition": "two_hand",
+          "effect": 0,
+          "entry": 130426,
+          "kind": "scale",
+          "stats": [
+            "dps",
+            "attack_power",
+            "strength",
+            "spell_power",
+            "spell_damage",
+            "holy_damage"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Judgement of Command proc rates and weapon interactions",
+        "Hammer of Wrath uptime",
+        "Encounter hit caps"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Priest/Discipline": {
+      "role": "healer",
+      "priority_url": "https://www.icy-veins.com/wow-forever/discipline-priest-healer-pve-stat-priority",
+      "qualification": "Sustained healing includes mana recovery; throughput uses a short-fight reference at Level 60 and a healing-stat projection while leveling. Fight length and overhealing can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "same_level",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "same_level",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "same_level",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "same_level",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Target resistance and weapon skill can change hit value; the reference is fully trained and does not model target resistance.",
+        "Personal healing purposes exclude direct offensive and survival budgets. Leveling throughput excludes direct mana weights; supported talent conversions still apply. Base Intellect-to-crit is not separately calibrated."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Priest/Discipline",
+        "validation": "scoring_model.json approvals/Priest/Discipline",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "effect": 0,
+          "entry": 130581,
+          "kind": "scale",
+          "stats": [
+            "spell_power",
+            "healing_power"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Effective healing and mana use the Discipline reference preset.",
+        "Divine Aegis, absorption share, Crit and Meditation uptime"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Priest/Holy": {
+      "role": "healer",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/holy-priest/bis-gear-and-stats",
+      "qualification": "Sustained healing includes mana recovery; throughput uses a short-fight reference at Level 60 and a healing-stat projection while leveling. Fight length and overhealing can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "same_level",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "same_level",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "same_level",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "same_level",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Target resistance and weapon skill can change hit value; the reference is fully trained and does not model target resistance.",
+        "Personal healing purposes exclude direct offensive and survival budgets. Leveling throughput excludes direct mana weights; supported talent conversions still apply. Base Intellect-to-crit is not separately calibrated."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Priest/Holy",
+        "validation": "scoring_model.json approvals/Priest/Holy",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "effect": 0,
+          "entry": 130581,
+          "kind": "scale",
+          "stats": [
+            "spell_power",
+            "healing_power"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Spiritual Guidance's healing and damage conversions are separate from effective healing.",
+        "Meditation, Divine Aegis and overheal rates"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Priest/Shadow": {
+      "role": "caster",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/shadow-priest/bis-gear-and-stats",
+      "qualification": "Fight length, target count, and rotation can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Target resistance and weapon skill can change hit value; the reference is fully trained and does not model target resistance.",
+        "Leveling Damage prices offensive stats and verified offensive conversions. Solo retains direct mana recovery and defensive stats under the original weights."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Priest/Shadow",
+        "validation": "scoring_model.json approvals/Priest/Shadow",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "effect": 0,
+          "entry": 130547,
+          "kind": "scale",
+          "stats": [
+            "spell_power",
+            "spell_damage",
+            "shadow_damage"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Shadow-only casting preset with independently weighted Wand DPS.",
+        "Dark Inspiration, Shadowform uptime, Spirit Tap and cast mix"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Rogue/Assassination": {
+      "role": "melee",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/assassination-rogue/bis-gear-and-stats",
+      "qualification": "Fight length, target count, and rotation can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Leveling Damage prices offensive stats and verified offensive conversions. Solo retains direct mana recovery and defensive stats under the original weights."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Rogue/Assassination",
+        "validation": "scoring_model.json approvals/Rogue/Assassination",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [],
+      "remaining_mechanics": [
+        "Off-hand contribution uses the autoattack portion. Mutilate requires two daggers.",
+        "Vile Poisons buffs poison damage. Poison DPS, hit, target immunity and Venom uptime remain encounter-dependent."
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Rogue/Combat": {
+      "role": "melee",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/combat-rogue/bis-gear-and-stats",
+      "qualification": "Fight length, target count, and rotation can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Leveling Damage prices offensive stats and verified offensive conversions. Solo retains direct mana recovery and defensive stats under the original weights."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Rogue/Combat",
+        "validation": "scoring_model.json approvals/Rogue/Combat",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [],
+      "remaining_mechanics": [
+        "Off-hand contribution uses the autoattack portion. Hack and Slash varies by weapon type.",
+        "Extra attacks, energy return and poison uptime require target and rotation evidence."
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Rogue/Subtlety": {
+      "role": "melee",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/subtlety-rogue/bis-gear-and-stats",
+      "qualification": "Fight length, target count, and rotation can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Leveling Damage prices offensive stats and verified offensive conversions. Solo retains direct mana recovery and defensive stats under the original weights."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Rogue/Subtlety",
+        "validation": "scoring_model.json approvals/Rogue/Subtlety",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [],
+      "remaining_mechanics": [
+        "Off-hand contribution uses the autoattack portion. Damage and recovery from stealth depend on opener, armor and bleed uptime."
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Shaman/Elemental": {
+      "role": "caster",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/elemental-shaman/bis-gear-and-stats",
+      "qualification": "Fight length, target count, and rotation can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Target resistance and weapon skill can change hit value; the reference is fully trained and does not model target resistance.",
+        "Leveling Damage prices offensive stats and verified offensive conversions. Solo retains direct mana recovery and defensive stats under the original weights."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Shaman/Elemental",
+        "validation": "scoring_model.json approvals/Shaman/Elemental",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "effect": 0,
+          "entry": 129432,
+          "kind": "scale",
+          "stats": [
+            "spell_power",
+            "spell_damage",
+            "nature_damage"
+          ]
+        },
+        {
+          "effect": 0,
+          "entry": 129433,
+          "kind": "efficiency",
+          "stats": [
+            "intellect",
+            "mp5",
+            "spirit"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Lightning Bolt, Chain Lightning and Earth Shock output preset",
+        "Fire and Frost shocks, Overload, Clearcasting and totem uptime"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Shaman/Enhancement": {
+      "role": "melee",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/enhancement-shaman/bis-gear-and-stats",
+      "qualification": "Fight length, target count, and rotation can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Leveling Damage prices offensive stats and verified offensive conversions. Solo retains direct mana recovery and defensive stats under the original weights."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Shaman/Enhancement",
+        "validation": "scoring_model.json approvals/Shaman/Enhancement",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "effect": 0,
+          "entry": 129415,
+          "from_stat": "intellect",
+          "kind": "convert",
+          "stats": [
+            "attack_power"
+          ]
+        },
+        {
+          "effect": 1,
+          "entry": 129404,
+          "from_stat": "intellect",
+          "kind": "convert",
+          "stats": [
+            "spell_damage"
+          ]
+        },
+        {
+          "effect": 0,
+          "entry": 129404,
+          "from_stat": "intellect",
+          "kind": "convert",
+          "stats": [
+            "healing_power"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Windfury, Maelstrom Weapon and Stormstrike uptime",
+        "Encounter hit and expertise caps"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Shaman/Restoration": {
+      "role": "healer",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/restoration-shaman/bis-gear-and-stats",
+      "qualification": "Sustained healing includes mana recovery; throughput uses a short-fight reference at Level 60 and a healing-stat projection while leveling. Fight length and overhealing can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "same_level",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "same_level",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "same_level",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "same_level",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Target resistance and weapon skill can change hit value; the reference is fully trained and does not model target resistance.",
+        "Personal healing purposes exclude direct offensive and survival budgets. Leveling throughput excludes direct mana weights; supported talent conversions still apply. Base Intellect-to-crit is not separately calibrated."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Shaman/Restoration",
+        "validation": "scoring_model.json approvals/Shaman/Restoration",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "effect": 0,
+          "entry": 129385,
+          "kind": "scale",
+          "stats": [
+            "healing_power",
+            "spell_power"
+          ]
+        },
+        {
+          "effect": 0,
+          "entry": 129389,
+          "kind": "efficiency",
+          "stats": [
+            "intellect",
+            "mp5",
+            "spirit"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Water Shield and Mana Tide uptime",
+        "Encounter-specific overhealing and mana recovery",
+        "Time in the five-second rule for Mindfulness"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Warlock/Affliction": {
+      "role": "caster",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/affliction-warlock/bis-gear-and-stats",
+      "qualification": "Fight length, target count, and rotation can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Target resistance and weapon skill can change hit value; the reference is fully trained and does not model target resistance.",
+        "Leveling Damage prices offensive stats and verified offensive conversions. Solo retains direct mana recovery and defensive stats under the original weights."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Warlock/Affliction",
+        "validation": "scoring_model.json approvals/Warlock/Affliction",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "effect": 0,
+          "entry": 130640,
+          "kind": "scale",
+          "stats": [
+            "spell_power",
+            "spell_damage",
+            "shadow_damage"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Shadow damage preset. Uptime from Wrack, Shadow Trance and periodic effects is encounter-dependent.",
+        "Life Tap and pet uptime"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Warlock/Demonology": {
+      "role": "caster",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/demonology-warlock/bis-gear-and-stats",
+      "qualification": "Fight length, target count, and rotation can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Target resistance and weapon skill can change hit value; the reference is fully trained and does not model target resistance.",
+        "Leveling Damage prices offensive stats and verified offensive conversions. Solo retains direct mana recovery and defensive stats under the original weights."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Warlock/Demonology",
+        "validation": "scoring_model.json approvals/Warlock/Demonology",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "effect": 0,
+          "entry": 130640,
+          "kind": "scale",
+          "stats": [
+            "shadow_damage"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Fel Vitality increases the owner's mana and the pet's health and mana independently.",
+        "Pet damage inheritance, pet selection, sacrifice effects and Decimation uptime"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Warlock/Destruction": {
+      "role": "caster",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/destruction-warlock/bis-gear-and-stats",
+      "qualification": "Fight length, target count, and rotation can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Target resistance and weapon skill can change hit value; the reference is fully trained and does not model target resistance.",
+        "Leveling Damage prices offensive stats and verified offensive conversions. Solo retains direct mana recovery and defensive stats under the original weights."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Warlock/Destruction",
+        "validation": "scoring_model.json approvals/Warlock/Destruction",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "effect": 1,
+          "entry": 130609,
+          "kind": "scale",
+          "stats": [
+            "spell_power",
+            "spell_damage",
+            "fire_damage",
+            "shadow_damage"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Destruction spell contribution under the existing fire/Shadow weights.",
+        "Shadow and Flame stacks, hit and Life Tap cadence and Ruin crit share"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Warrior/Arms": {
+      "role": "melee",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/arms-warrior/bis-gear-and-stats",
+      "qualification": "Fight length, target count, and rotation can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Leveling Damage prices offensive stats and verified offensive conversions. Solo retains direct mana recovery and defensive stats under the original weights."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Warrior/Arms",
+        "validation": "scoring_model.json approvals/Warrior/Arms",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "condition": "shield",
+          "effect": 0,
+          "entry": 130692,
+          "kind": "scale",
+          "stats": [
+            "dps",
+            "attack_power",
+            "strength"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Two-handed weapon damage is separate from off-hand damage.",
+        "Weaponmaster, Deep Wounds, and target-dependent rage feedback"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Warrior/Fury": {
+      "role": "melee",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/fury-warrior/bis-gear-and-stats",
+      "qualification": "Fight length, target count, and rotation can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "two_levels_higher",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Leveling Damage prices offensive stats and verified offensive conversions. Solo retains direct mana recovery and defensive stats under the original weights."
+      ],
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Warrior/Fury",
+        "validation": "scoring_model.json approvals/Warrior/Fury",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [],
+      "remaining_mechanics": [
+        "Dual Wield Specialization increases the off-hand damage component.",
+        "Off-hand rage and separate Hit, Flurry uptime, Enrage and Reckless Swings require encounter observations."
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    },
+    "Warrior/Protection": {
+      "role": "tank",
+      "priority_url": "https://www.method.gg/wow-forever/class-guides/protection-warrior/bis-gear-and-stats",
+      "qualification": "Survival uses a physical-damage budget; threat uses a separate offensive estimate. Leveling assumes enemies two levels higher; Pre-Raid assumes raid bosses. Magic damage, target count, and pull duration can change the choice.",
+      "contexts": [
+        {
+          "mode": "leveling",
+          "level_min": 1,
+          "level_max": 9,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "level_appropriate_group_pve",
+          "status": "source_reviewed",
+          "live_acceptance": "pending",
+          "enemy_level_delta": 2
+        },
+        {
+          "mode": "leveling",
+          "level_min": 10,
+          "level_max": 19,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "level_appropriate_group_pve",
+          "status": "source_reviewed",
+          "live_acceptance": "pending",
+          "enemy_level_delta": 2
+        },
+        {
+          "mode": "leveling",
+          "level_min": 20,
+          "level_max": 39,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "level_appropriate_group_pve",
+          "status": "source_reviewed",
+          "live_acceptance": "pending",
+          "enemy_level_delta": 2
+        },
+        {
+          "mode": "leveling",
+          "level_min": 40,
+          "level_max": 59,
+          "coefficient_basis": "reviewed_leveling_estimate",
+          "enemy": "level_appropriate_group_pve",
+          "status": "source_reviewed",
+          "live_acceptance": "pending",
+          "enemy_level_delta": 2
+        },
+        {
+          "mode": "pre_raid",
+          "level_min": 60,
+          "level_max": 60,
+          "coefficient_basis": "published_marginals_and_role_formula",
+          "enemy": "first_tier_raid_boss",
+          "status": "source_reviewed",
+          "live_acceptance": "pending"
+        }
+      ],
+      "review_notes": [
+        "Keep normalized rating units and active talent operations.",
+        "Recompute legal owned baselines independently for each purpose.",
+        "Treat shared simulator ancestry as one model family.",
+        "Do not extrapolate boss marginal weights to leveling, multiple targets, or magic mitigation.",
+        "Agility retains its mixed existing coefficient; this is not an isolated avoidance conversion. Block and avoidance do not model magical damage.",
+        "Target resistance and weapon skill can change hit value; the reference is fully trained and does not model target resistance.",
+        "Strength-to-block and Agility-to-avoidance components are not independently calibrated. Survival retains the existing Agility budget and does not claim an effective-health simulation."
+      ],
+      "defense_reference": {
+        "skill": 440,
+        "minimum_level": 60,
+        "enemy_level": 63,
+        "assumption": "Fully trained Defense and no other critical-strike reduction; use live Defense when available. This is a raid-boss reference, not a cap on avoidance value."
+      },
+      "block_review": "Pre-Raid threat retains positive simulator Block Value and Block Chance coefficients (Shield Slam and block-triggered mechanics); leveling does not transplant those derivatives. Physical survival scaling is disabled in threat.",
+      "coefficient_evidence": {
+        "leveling": "leveling_scoring_profiles.json (editorial estimates)",
+        "pre_raid": "stat_weight_review.json profiles/Warrior/Protection",
+        "validation": "scoring_model.json approvals/Warrior/Protection",
+        "source_family": "WoWSims-derived benchmarks and reviewed role formulas; not independent engines"
+      },
+      "supported_talent_operations": [
+        {
+          "condition": "shield",
+          "effect": 0,
+          "entry": 137848,
+          "kind": "scale",
+          "stats": [
+            "dps",
+            "attack_power"
+          ]
+        }
+      ],
+      "remaining_mechanics": [
+        "Block rage from Shield Specialization and defensive cooldown uptime; Defense remains valuable beyond critical-strike protection",
+        "Direct Attack Power scaling of Sunder Armor, Thunder Clap and Revenge",
+        "Encounter-specific parry and dodge behavior beyond the documented level-63 reference"
+      ],
+      "mechanics_review": {
+        "ratings": "Client 70959 gametable units verified against 71037; tooltip percentages supersede raw ratings.",
+        "caps": "Loadout-wide physical/spell hit and expertise, scoped enemy level; Defense reference only for level-60 shield tanks.",
+        "equipment": "Exact suffix/enchant identity, legal paired slots, unique items, two-hand/off-hand replacement.",
+        "effects": "Verified enchants, gems, set thresholds and benchmarked procs; unresolved effects qualify advice.",
+        "conversion_check": "140 level/spec contexts replayed with pinned talent ranks plus untalented marginal checks; these are mechanic invariants, not calibration of ratios."
+      }
+    }
+  },
+  "dungeon_reference": {
+    "enemy_level_delta": 2,
+    "physical_hit_percent": 6,
+    "spell_hit_percent": 6,
+    "expertise_percent": 6,
+    "assumptions": "Representative enemy two levels above the player, fully trained weapon skill, no target spell resistance. Encounter selection is explicit model scope; entering a zone does not change weights."
+  }
+}

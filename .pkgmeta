@@ -8,6 +8,7 @@ ignore:
   - CLAUDE.md
   - docs
   - .gitignore
+  - .gitmodules
   - .pkgmeta
   - .pytest_cache
   - __pycache__
