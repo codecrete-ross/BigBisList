@@ -48,6 +48,9 @@ local workspace = arg[13] == 'workspace' or arg[13] == 'workspace-mid'
 local openDuringWarmup = arg[13] == 'workspace-mid'
 assert(not baselineControl or lateTotal, 'Baseline control requires a late-fact slot count')
 local expectsHit = mode == 'reload' or mode == 'relog'
+local variantReviewUpgrade = os.getenv('BBL_EXPECT_VARIANT_REVIEW_UPGRADE') == '1'
+assert(not variantReviewUpgrade or (privateCharacter and mode=='relog' and view=='Gear Guide' and variant=='search'),
+ 'Use the same captured character on both sides of the variant-review upgrade')
 local expectsMiss = mode == 'gear' or mode == 'bank' or mode == 'native' or mode == 'character' or mode == 'damaged'
 local savedPath,savePath=arg[3]~='-' and arg[3],arg[4]~='-' and arg[4]
 local ledgerPath=arg[5]~='-' and arg[5]
@@ -221,6 +224,7 @@ end
 local cacheHits,cacheReads,pageHits,pageReads=0,0,0,0
 local inherited, inheritedHits = {}, 0
 local firstGuideRestore
+local viewMisses = {}
 for _, record in pairs(original and original.guideComparisons and original.guideComparisons.views or {}) do
  inherited[record] = true
 end
@@ -238,6 +242,9 @@ function rating:GetSavedPreparedPage(owned,key,checkpoint,options,purpose)
  if result then
   pageHits=pageHits+1
   if inherited[record] then inheritedHits=inheritedHits+1 end
+ elseif variantReviewUpgrade then
+  kind=kind or 'unknown'
+  viewMisses[kind]=(viewMisses[kind] or 0)+1
  end
  return result,dependencies
 end
@@ -828,7 +835,16 @@ end
 for _,line in ipairs(adviceTrace) do print('saved-advice '..line) end
 if variant=='large' then assert(rowCount>100,'The large Guide fixture must exceed 100 rows') end
 if expectsHit then
- assert(pageHits>0 and scans==0 and scores==0 and projections==0,'A validated result repeated preparation work')
+ if variantReviewUpgrade then
+  assert(pageHits > 0 and pageReads-pageHits == 1 and viewMisses['bis-list-rows'] == 1,
+   'Only the prepared BiS List page may miss during the variant-review upgrade')
+  assert(projections == 0 and next(exactScores) == nil and scores == (scoreWork['BiS List rows'] or 0)
+   and (counters.comparisonRestored or 0) > 0, 'The variant review discarded valid personal comparisons')
+  print('variant_review_upgrade=rebuilt_bis_list_page retained_views='..pageHits
+   ..' retained_exact_comparisons='..counters.comparisonRestored)
+ else
+  assert(pageHits>0 and scans==0 and scores==0 and projections==0,'A validated result repeated preparation work')
+ end
  assert(saved.result==result,'Saved ordering or advice changed')
  if view=='Gear Guide' and variant=='search' then
   assert(firstGuideRestore=='bis-list-search','The remembered exact search did not start validation first')

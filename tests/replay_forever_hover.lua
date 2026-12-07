@@ -292,6 +292,8 @@ return function(evidence)
         for _ = 1, 600 do
             evidence.tick(rate)
             if reached then break end
+            -- Test cancellation at this source without first timing the rest of the bag.
+            if warm.positions and warm.positions[item.key] then warm.nextSource = item.key end
         end
         assert(reached and warm.buildingSource == item.key,
             ("The owner never parked at %s (current %s, job %s)"):format(item.key, tostring(warm.buildingSource), warm.job.state))
