@@ -923,14 +923,11 @@ local function parseItemLinkEnhancements(itemLink)
         return nil
     end
 
-    local fields = {}
-    for field in string.gmatch(itemString .. ":", "([^:]*):") do
-        table.insert(fields, field)
-    end
-
+    local nextField = string.gmatch(itemString .. ":", "([^:]*):")
+    local itemId, enchantId = nextField(), nextField()
     local parsed = {
-        item_id = tonumber(fields[1]),
-        enchant_id = tonumber(fields[2]),
+        item_id = tonumber(itemId),
+        enchant_id = tonumber(enchantId),
         gem_ids = {},
     }
     if not parsed.item_id then
@@ -939,8 +936,9 @@ local function parseItemLinkEnhancements(itemLink)
     if parsed.enchant_id == 0 then
         parsed.enchant_id = nil
     end
-    for index = 3, 6 do
-        local gemId = tonumber(fields[index])
+    for _ = 1, 4 do
+        local field = nextField()
+        local gemId = tonumber(field)
         if gemId and gemId > 0 then
             table.insert(parsed.gem_ids, gemId)
         end
@@ -1727,9 +1725,7 @@ function UI:BuildOwnedItems(equippedOnly, progress, previous, dirty, checkpoint)
 
     local function addEnhancedItem(itemLink, state, locationLabel, slotDefinition)
         local parsed = parseItemLinkEnhancements(itemLink)
-        if not parsed then
-            return
-        end
+        if not parsed or not parsed.enchant_id and #parsed.gem_ids == 0 then return end
 
         local equipLocation = getItemEquipLocation(parsed.item_id)
         local slots = slotDefinition and slotDefinition.slots or enhancementSlotsForEquipLocation(equipLocation)
@@ -1835,13 +1831,14 @@ function UI:BuildOwnedItems(equippedOnly, progress, previous, dirty, checkpoint)
                 itemId, slotReadable, itemLink, linkReadable = readSlot(slot)
                 if owned.gearCopies and itemLink then guid = ownedItemGUID(bag, slot) end
             end
-            if BigBiSList.isForever and not itemId and itemLink then
-                itemId = tonumber(itemLink:match("item:(%d+)"))
+            local linkId = itemLink and tonumber(itemLink:match("item:(%d+)"))
+            if BigBiSList.isForever and not itemId then itemId = linkId end
+            -- A typed carried record already retains the exact link and ID.
+            if not contents then
+                owned.locationKeys[location] = tostring(itemId or "") .. "/" .. tostring(itemLink or "")
             end
-            owned.locationKeys[bag .. ":" .. slot] = tostring(itemId or "") .. "/" .. tostring(itemLink or "")
             local complete = reuseSlot and slotReadable or not reuseSlot and
-                (itemId and itemLink and tonumber(itemLink:match("item:(%d+)")) == itemId
-                    or not itemId and slotReadable and linkReadable)
+                (itemId and linkId == itemId or not itemId and slotReadable and linkReadable)
             owned.locationReadability[location] = not not complete
             if BigBiSList.isForever and not complete then owned.bagsIncomplete = true end
             if itemId and not owned[itemId] then
@@ -11807,8 +11804,15 @@ function UI:ScheduleRefresh(delay, reason)
             if self.refreshJob == job then self.refreshJob, self.refreshScheduled = nil, false end
             if job.state == "failed" then self:ReportGearWorkFailure(job.error) end
         end)
-        service:TagWork(self.refreshJob, "view refresh", reason or "display changed", self:GetViewKey())
+        local view = self:GetViewKey()
+        service:TagWork(self.refreshJob, "view refresh", reason or "display changed", view)
         self.refreshJob.notBeforeFrame = self.lastRefreshFrame
+        -- First open can use the remaining frame for the saved viewport's controls.
+        if not self.hasRenderedContent and self:IsWindowRequested()
+            and (view == "bisList" or view == "gearGuide") and service:HasSavedViews() then
+            self.refreshJob.restoringView, self.refreshJob.viewportBuild = true, true
+            self.refreshJob.stepReserveMs = .20
+        end
     elseif C_Timer and C_Timer.After then C_Timer.After(0, refreshNow)
     else refreshNow() end
 end
@@ -13412,6 +13416,11 @@ local function openWindow(self)
     if rating then rating:ResumeWork() end
     if rating and self.workspacePreparation and not self.hasRenderedContent and rating:HasSavedViews() then
         self.workspacePreparation.priority = 0
+        local view = self:GetViewKey()
+        if view == "bisList" or view == "gearGuide" then
+            self.workspacePreparation.restoringView = true
+            self.workspacePreparation.viewportBuild = true
+        end
     end
     if self.frameConstruction and not self.framePreparing then self:StartFrameConstruction() end
     local guide = self.HasIndexedGear and self:HasIndexedGear() and self:GetViewKey() == "gearGuide"
@@ -13585,12 +13594,13 @@ function UI:OwnedLocationsMatch(owned, all)
                     local id, slotReadable, link, linkReadable = readSlot(slot)
                     if prior and (prior.guid or dirty.visibleRecovery and prior.item_link)
                         and ownedItemGUID(bag, slot) ~= prior.guid then return false end
-                    id = id or link and tonumber(link:match("item:(%d+)"))
-                    local complete = id and link and tonumber(link:match("item:(%d+)")) == id
-                        or not id and slotReadable and linkReadable
+                    local linkId = link and tonumber(link:match("item:(%d+)"))
+                    id = id or linkId
+                    local complete = id and linkId == id or not id and slotReadable and linkReadable
                     local location = bag .. ":" .. slot
+                    if owned.locationReadability and owned.locationReadability[location] ~= not not complete then return false end
+                    if contents then return (prior and prior.item_id) == id and (prior and prior.item_link) == link end
                     return owned.locationKeys[location] == tostring(id or "") .. "/" .. tostring(link or "")
-                        and (not owned.locationReadability or owned.locationReadability[location] == not not complete)
                 end
                 local slots = not all and dirty.bags ~= true and dirty.bags[bag]
                 if type(slots) == "table" then
