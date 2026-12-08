@@ -41,7 +41,7 @@ local function gearIdentity(row)
     return row.stat_identity or row.variant_id or tostring(row.item_id)
 end
 
-local function projectRows(rows, filters, phase, available, preparedPhase)
+local function projectRows(rows, filters, phase, available)
     local search = filters.search or ""
     local linkId = tonumber(search:match("item:(%d+)"))
     local id = linkId or tonumber(search:match("^(%d+)$"))
@@ -59,7 +59,6 @@ local function projectRows(rows, filters, phase, available, preparedPhase)
     for key, value in pairs(filters) do scope[key] = value end
     if id then scope.search = nil end
     scope.slots = nil
-    scope._displayPreparedPhase = preparedPhase
     local routeFilter
     for _, name in ipairs({"sourceType", "zone", "cost", "vendor", "reputation"}) do
         routeFilter = routeFilter or scope[name] and scope[name] ~= "all"
@@ -1623,25 +1622,36 @@ function UI:RenderPreparedEndgame(target, context, prepare)
     local catalog = self:GetBrowseSearchRows(target, context, search)
     local displayRevision = self.browseDisplayRevision or 0
     local state = self:GetViewState(target.tab)
-    local checking = state.availableNow and (not request.data or request.repairing)
-    if state.availableNow and not checking then
-        for id in pairs(request.waitingFor or {}) do
-            local load = self.statLoadStates and self.statLoadStates[id]
-            if not (load and (load.ready or load.exhausted)) then
-                checking = true
-                break
+    local status
+    local availableNow = state.availableNow == true
+    if availableNow then
+        if request.error then
+            status = "Availability could not be checked."
+        elseif not request.data or request.repairing then
+            status = "Checking available upgrades…"
+        elseif not request.personal then
+            status = "Availability is unavailable for this character."
+        else
+            for id in pairs(request.waitingFor or {}) do
+                local load = self.statLoadStates and self.statLoadStates[id]
+                if not (load and (load.ready or load.exhausted)) then
+                    status = "Checking available upgrades…"
+                    break
+                end
             end
         end
     end
-    local availability = state.availableNow and not checking
+    local availability = availableNow and not status
     local staged = self.guideStage and self.guideStage.model
     local sameStage = staged and (staged.sourceModel or staged) == request.model
     if request.drawnData == data and request.drawnRevision == displayRevision
         and request.drawnCatalog == catalog and request.drawnAvailability == availability
+        and request.drawnAvailabilityStatus == status
         and (sameStage or self.renderModel and not self.pendingNavigation) then return true end
     request.drawnData, request.drawnRevision, request.drawnCatalog, request.drawnAvailability =
         data, displayRevision, catalog, availability
     local available
+    request.drawnAvailabilityStatus = status
     if availability then
         available = {}
         for _, action in ipairs(data.actions or {}) do
@@ -1652,16 +1662,14 @@ function UI:RenderPreparedEndgame(target, context, prepare)
     local presentation = {selection = target.selection, filters = filters, state = state, density = self:GetDensityMetrics(),
         opportunities = state.sort == "best_upgrade" and {gains = data.gains}, displayOnly = true,
         owned = target.owned, level = target.level, phase = target.phase, availableActions = available}
-    local rows = projectRows(data.rows, filters, target.phase, available, true)
+    local rows = projectRows(data.rows, filters, target.phase, available)
     if catalog then includeCatalogResults(rows, projectRows(catalog, filters, target.phase, available)) end
     local model = self:BuildGroupedModel(rows, "phase", state.groupBy or "slot", "BiS List", nil, presentation, nil, data.visited)
     model.columnMode = "phase"
-    if checking then
-        model.resultText = request.error and "Availability could not be checked." or "Checking available upgrades…"
-    end
+    model.resultText = status
     if #rows == 0 then
-        local message = model.resultText or available and "No available upgrades match your filters."
-            or search ~= "" and "No matching equipment." or "No recommendations match your filters."
+        local message = available and "No available upgrades match your filters."
+            or search ~= "" and "No matching equipment." or status or "No recommendations match your filters."
         self:AddListRenderEntry(model, {kind = "note", text = message, height = 28})
     end
     model.workspaceKey, model.packed, model.endgame, model.complete, model.preparedOwned =

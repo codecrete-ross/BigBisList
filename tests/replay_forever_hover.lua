@@ -12,6 +12,7 @@ return function(evidence)
     local peak, inputCpu = 0, 0
     local window = os.getenv("BBL_HOVER_WINDOW") or "closed"
     local pauseGC = os.getenv("BBL_HOVER_PAUSE_GC") == "1"
+    local control = os.getenv("BBL_HOVER_CONTROL")
     local frameDetails
     local function measure(kind, duration)
         if not frameDetails then return end
@@ -218,15 +219,25 @@ return function(evidence)
         bagFrame.GetID = function() return item.bagID end
         owner = CreateFrame("ItemButton", nil, bagFrame, template)
         owner:Show()
+        if control == "badge-stability" then
+            owner:SetSize(37, 37)
+            owner:SetPoint("CENTER", UIParent)
+            owner:SetID(item.slotID)
+            bagFrame.EnumerateValidItems = function() return ipairs({owner}) end
+            bagFrame.UpdateItems = function() end
+            ContainerFrameUtil_EnumerateContainerFrames = function() return ipairs({bagFrame}) end
+        end
     end
     local getter = cachedHost and "GetHyperlink" or "GetBagItem"
     print("bag-button-template", evidence.host, owner.replayTemplate, getter)
     if evidence.cache == "cached" or evidence.cache == "invalidated" then
-        H.fireEvent("PLAYER_LOGIN")
+        evidence.enterWorld()
         addon.UI:PrepareRememberedWorkspace()
         evidence.drain(rate)
     end
-    if window == "open" then addon.UI:Open(); evidence.drain(rate)
+    if window == "open" then
+        if SlashCmdList and SlashCmdList.BIGBISLIST then SlashCmdList.BIGBISLIST("") else ui:Open() end
+        evidence.drain(rate)
     elseif window == "combat" then InCombatLockdown = function() return true end end
     H.modifiers.alt = true
     local function bag()
@@ -267,7 +278,7 @@ return function(evidence)
             end
             waiting = true
         end
-        H.fireEvent("PLAYER_LOGIN")
+        evidence.enterWorld()
         ui:PrepareRememberedWorkspace()
         if firstSaved == "seed" then
             evidence.drain(rate)
@@ -343,7 +354,7 @@ return function(evidence)
         -- Suspend a real storage preparation while its actual host button is
         -- hovered, then finish the job without providing its promised section.
         local highlights = addon.AcquisitionHighlights
-        H.fireEvent("PLAYER_LOGIN")
+        evidence.enterWorld()
         evidence.drain(rate)
         local owned = assert(ui.currentOwned)
         highlights.warm = nil
@@ -468,6 +479,52 @@ return function(evidence)
         assert(not H.tooltipText(tooltip):find("Big BiS List In bags", 1, true), "A cached row without the corner widget claimed ownership")
     end
     evidence.drain(rate)
+    if control == "stale-callback" then
+        local previous = assert(tooltip.__bigBisListState)
+        UnitDefense = function() return 300, 1 end
+        H.fireEvent("SKILL_LINES_CHANGED")
+        local queued = assert(addon.queuedItemTooltips and addon.queuedItemTooltips[tooltip])
+        assert(queued.state == previous, "The old binding did not own a queued tooltip update")
+        local original, originalOwner = item, owner
+        item = scene:ReplaceSlot(original, anotherGear())
+        if hosted then refreshBag() end
+        bag()
+        local rebound = assert(tooltip.__bigBisListState)
+        assert(owner == originalOwner and rebound.itemId == item.itemID and rebound ~= previous,
+            "The stale callback control did not reuse the same item button")
+        evidence.tick(rate)
+        assert(tooltip:GetOwner() == originalOwner and tooltip.__bigBisListState == rebound and tooltip:IsShown(),
+            "A queued tooltip callback cleared the recycled button's current advice")
+        evidence.drain(rate)
+        assert(visible(), "No advice settled for the new item")
+        print("queued tooltip callback respected the recycled button", evidence.host)
+        return
+    end
+    if control == "badge-stability" then
+        local highlights = addon.AcquisitionHighlights
+        local function badge()
+            local _, mark = highlights:GetTooltipOffer(owner, item.itemID, item.itemLink)
+            local widget = hosted and owner.cornerPlugins.big_bis_list
+            if not hosted then
+                for _, frame in ipairs(H.frames) do
+                    if frame.parent == owner and frame.visualKey and frame.icon and frame.background then widget = frame; break end
+                end
+            end
+            assert(mark and widget and widget:IsVisible(), "An unchanged settled badge disappeared")
+            return widget.visualKey, widget.icon:GetTexture()
+        end
+        local visual, texture = badge()
+        local before = evidence.read()
+        for _ = 1, 5 do
+            if hosted then refreshBag() else bagFrame:UpdateItems() end
+            evidence.tick(rate)
+            local current, art = badge()
+            assert(current == visual and art == texture, "An unchanged settled badge changed appearance")
+        end
+        assert(evidence.read().scores == before.scores, "An unchanged settled badge repeated scoring")
+        print("settled badge survived unchanged host redraws", evidence.host)
+        return
+    end
     phase("native-rebuild", function()
         local postcalls = native:Postcalls()
         tooltip:RebuildFromTooltipInfo()
@@ -515,7 +572,11 @@ return function(evidence)
                 local before = evidence.read()
                 local request = assert(ui.currentWorkspaceTarget and ui.currentWorkspaceTarget.request)
                 for _, slot in ipairs({"Head", "Wrist"}) do
-                    ui:SetFilter("slots", {[slot] = true})
+                    ui.slotPickerButton:Click()
+                    local choice = assert(ui.slotPickerOverlay.popup.slots[slot])
+                    assert(choice:IsVisible(), "The active view could not reach the slot filter")
+                    choice:Click()
+                    ui.slotPickerButton:Click()
                     evidence.tick(rate)
                     evidence.drain(rate)
                     assert(ui.currentWorkspaceTarget.request == request, "Filter replaced the prepared request")
@@ -525,6 +586,27 @@ return function(evidence)
                 assert(after.scores == before.scores and after.scans == before.scans and after.pages == before.pages
                     and after.checks == before.checks, "Display filters started comparison or inventory preparation")
             end, false, true)
+            if os.getenv("BBL_FOREVER_EXACT_HOST_PACKAGE") then
+                local previous = ui.currentOwned
+                local revision = addon.ForeverScoring.revision
+                local expected = item.itemID
+                phase("hover-filter-ownership-completion", function()
+                    evidence.invalidate()
+                    assert(ui.ownershipCheck, "The equipment event did not queue ownership work")
+                    ui.slotPickerButton:Click()
+                    local hands = assert(ui.slotPickerOverlay.popup.slots.Hands)
+                    assert(hands:IsVisible())
+                    hands:Click()
+                    ui.slotPickerButton:Click()
+                    bag()
+                end, true, false, function(state)
+                    return state.itemId == expected and state.revision ~= revision and ui.currentOwned ~= previous
+                end)
+                evidence.drain(rate)
+                assert(ui.currentOwned ~= previous and not ui.ownershipCheck and visible()
+                    and tooltip.__bigBisListState.itemId == expected, "Hover did not settle after filtering and the equipment event")
+                print("simultaneous hover, filter and inventory publication", evidence.host)
+            end
         end
     end
     phase("unchanged-double-clear", function() for _ = 1, 60 do bag(); evidence.tick(rate) end end, false, true)

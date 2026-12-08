@@ -337,7 +337,11 @@ local firstGear,allGear,visibleGearFirst,visibleGearAll
 local shell,firstViewport,firstGroup,validatedCachedViewport,complete
 local frames,addonTimes,activeTimes,activeFrames={},{},{},{}
 local openStart, openFrame
-if not workspace then openStart=os.clock();ui:Open();print('open_ms='..((os.clock()-openStart)*1000)) end
+if not workspace then
+ openStart=os.clock()
+ if captureControls then SlashCmdList.BIGBISLIST("") else ui:Open() end
+ print('open_ms='..((os.clock()-openStart)*1000))
+end
 local function shellVisible()
  local frame=ui.frame
  return frame and frame:IsVisible() and frame:GetWidth()>0 and frame:GetHeight()>0
@@ -881,7 +885,14 @@ if cycleSpecs then
   playerSpec=spec
   H.usePaladinReferenceTalents(spec,ranks)
   H.fireEvent('TRAIT_CONFIG_UPDATED',1)
-  ui:SetSpec(spec)
+  local selected, addButton = nil, UIDropDownMenu_AddButton
+  UIDropDownMenu_AddButton = function(info)
+   if info.value == spec and not info.disabled then selected = info.func end
+  end
+  assert(ui.specDropdown and ui.specDropdown.clickCover:IsVisible(), 'The spec menu is unavailable')
+  ui.specDropdown.clickCover:Click()
+  UIDropDownMenu_AddButton = addButton
+  assert(selected, 'The spec menu did not offer '..spec)()
   for frame=1,replaySeconds*fps do
    H.now=H.now+1/fps;H.tick()
    local active=ui.currentWorkspaceTarget
@@ -891,12 +902,40 @@ if cycleSpecs then
   error('Changing specialization did not settle for '..spec)
  end
  selectSpec(alternative)
- local before, variantMisses = scores, missReasons.variant or 0
+ local before, repeats = scores, repeatedScores
+ local priorOwners, newInputs = {}, {}
+ for owner, count in pairs(scoreWork) do priorOwners[owner] = count end
+ local validate = rating.ValidateSavedNative
+ function rating:ValidateSavedNative(dependencies, checkpoint, options)
+  local owner = self.work and self.work.owner or 'outside work dispatcher'
+  local observed = {}
+  for key, value in pairs(options or {}) do observed[key] = value end
+  observed.current = observed.current or function() return true end
+  observed.usesObservation = function(key, item, inputs)
+   local used = not options or options.usesObservation(key, item, inputs)
+   if used then
+    newInputs[owner] = newInputs[owner] or {}
+    newInputs[owner][key] = item.slot
+   end
+   return used
+  end
+  return validate(self, dependencies, checkpoint, observed)
+ end
  selectSpec(originalSpec,fixture.talentRanks)
+ rating.ValidateSavedNative = validate
  assert(addon.ForeverScoring:GetPlayerTalentSignature()==originalTalents, 'Returning changed the recorded talents')
- local discovered=(missReasons.variant or 0)-variantMisses
- print('scores_after_first_spec_return='..(scores-before)..' newly_observed_variants='..discovered)
- assert(scores==before or discovered>0, 'The first spec return scored without newly observed variants')
+ for owner, total in pairs(scoreWork) do
+  local calls = total - (priorOwners[owner] or 0)
+  if calls > 0 then
+   local facts = {}
+   for identity, slot in pairs(newInputs[owner] or {}) do facts[#facts+1] = identity .. '/' .. slot end
+   table.sort(facts)
+   print('spec_return_work='..owner..' score_calls='..calls..' changed_native_inputs='..table.concat(facts,','))
+   assert(#facts > 0, 'A spec return rescored without a changed native input in '..owner)
+  end
+ end
+ print('scores_after_first_spec_return='..(scores-before)..' repeated_exact_comparisons='..(repeatedScores-repeats))
+ assert(repeats==repeatedScores, 'Restoring the spec repeated an identical exact comparison')
  selectSpec(alternative)
  before=scores
  selectSpec(originalSpec,fixture.talentRanks)

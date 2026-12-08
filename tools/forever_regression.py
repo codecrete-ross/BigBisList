@@ -183,23 +183,36 @@ def code(out, runtime, inputs, archive, order, lua):
         ("retribution", "replay_forever_available_now.lua", [exact_root, "Retribution"]),
         ("protection", "replay_forever_available_now.lua", [exact_root, "Protection"]),
         ("filter-transitions", "replay_forever_available_now.lua", [exact_root, "Retribution", "transitions"]),
+        ("unavailable", "replay_forever_available_now.lua", [exact_root, "Retribution", "unavailable"]),
     ]
     for name, view in (("cold-list", "By Slot"), ("cold-guide", "Gear Guide"), ("cold-my-gear", "Equipped")):
         runs.append((name, "replay_forever_preparation.lua",
                      ["60", view, "-", "-", "-", "180", build_number, "-", "default", "seed", exact_root]))
     # The Windows timing DLL is built for stock Lua and must not load in the coverage VM.
     env = {"BBL_COVERAGE_ROOT": exact_root, "BBL_REPLAY_CLOCK": None}
+    runs.append(("visible-artwork", "replay_forever_packaged_art.lua", [exact_root]))
     ledgers = {}
     cases = []
+    remaining = [name for name, _, _ in runs]
+    dump(out / "progress.json", {"pending": remaining, "recorded": cases})
     for name, script, extra in runs:
         probe = out / f"{name}.tsv"
         test = ROOT / "tests" / script
         key = {**inputs, "runner": digest(binary), "script": digest(test), "args": extra}
         record, _ = run_once(out, name, [binary, test, *extra], key,
                              extra_env={**env, "BBL_COVERAGE_LOG": str(probe)}, files=(probe,))
-        cases.append({"name": name, "exit": record["exit"]})
+        case = {"name": name, "exit": record["exit"], "ledger_complete": False}
         if probe.is_file():
-            ledgers[name] = sites(probe)
+            try:
+                ledgers[name] = sites(probe)
+                case["ledger_complete"] = True
+            except ValueError as error:
+                case["problem"] = str(error)
+        cases.append(case)
+        remaining.remove(name)
+        dump(out / "progress.json", {"pending": remaining, "recorded": cases})
+    if "inventory" not in ledgers:
+        return {"status": "failed", "cases": cases, "problem": "The compile-only inventory is incomplete"}
     modules, inventory = ledgers["inventory"]
     if modules != set(order) or any(inventory.values()):
         raise ValueError("Compile-only inventory disagrees with the TOC or executed a statement")
@@ -244,13 +257,13 @@ def code(out, runtime, inputs, archive, order, lua):
     for name in order:
         if "loadstring(" in (runtime / name).read_text(encoding="utf-8"):
             dynamic.append(name)
-    failed = any(case["exit"] for case in cases)
+    failed = any(case["exit"] or not case["ledger_complete"] for case in cases)
     blocked = any(row["unexplained"] for row in totals.values()) or dynamic
     return {"status": "failed" if failed else "blocked" if blocked else "passed",
             "totals": totals, "modules": summary, "cases": cases, "generated_callers_pending": dynamic}
 
 
-def mutation_copy(runtime, out, name, before, after):
+def mutation_copy(runtime, out, name, module, changes):
     destination = out / name
     destination.mkdir(exist_ok=True)
     for file in runtime.rglob("*"):
@@ -259,11 +272,13 @@ def mutation_copy(runtime, out, name, before, after):
             path.parent.mkdir(parents=True, exist_ok=True)
             if path.exists():
                 path.unlink()
-            if file.name == "ForeverBrowse.lua":
-                text = file.read_text(encoding="utf-8")
-                if text.count(before) != 1:
-                    raise ValueError(f"Cannot apply {name} at its expected location")
-                write_text(path, text.replace(before, after))
+            if file.relative_to(runtime).as_posix() == module:
+                contents = file.read_text(encoding="utf-8")
+                for before, after in changes:
+                    if contents.count(before) != 1:
+                        raise ValueError(f"Cannot apply {name} at its expected location")
+                    contents = contents.replace(before, after)
+                write_text(path, contents)
             else:
                 try:
                     os.link(file, path)
@@ -275,45 +290,66 @@ def mutation_copy(runtime, out, name, before, after):
 def player_controls(out, lua, runtime, inputs):
     script = ROOT / "tests" / "replay_forever_available_now.lua"
     probes = [(spec.lower(), runtime, [spec], None) for spec in ("Retribution", "Protection")]
-    probes.extend((case, runtime, ["Retribution", case], None) for case in ("pending-single", "pending-all"))
+    probes.extend((case, runtime, ["Retribution", case], None)
+                  for case in ("pending-single", "pending-all", "unavailable"))
     for name, before, after, expected in [
-        ("headerless", '    model.columnMode = "phase"\n    if checking then',
-         '    if availability then model.columnMode = nil else model.columnMode = "phase" end\n    if checking then',
-         "Available now replaced the gear table"),
-        ("wrong-membership", "if (not available or available[identity]) and relevant",
+        ("headerless", '    model.columnMode = "phase"\n    model.resultText = status',
+         '    if availability then model.columnMode = nil else model.columnMode = "phase" end\n    model.resultText = status',
+         "Available now replaced the gear table when the same request completed"),
+        ("membership", "if (not available or available[identity]) and relevant",
          "if relevant", "Available now published the wrong item membership"),
     ]:
-        target = mutation_copy(runtime, out, name, before, after)
+        target = mutation_copy(runtime, out, name, "ForeverBrowse.lua", [(before, after)])
         probes.append((name, target, ["Retribution"], expected))
     results = []
     for name, target, arguments, expected in probes:
         record, output = run_once(out, name, [lua, script, target.as_posix(), *arguments],
                                   {**inputs, "args": arguments, "fault": expected, "driver": digest(script)})
-        confirmed = record["exit"] == 0 if expected is None else record["exit"] != 0 and expected in output.read_text()
+        confirmed = record["exit"] == 0 if expected is None else record["exit"] != 0 and expected in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": confirmed})
+    driver = ROOT / "tests" / "replay_forever_packaged_art.lua"
+    artwork = ROOT / "tests" / "replay_forever_visible_rows.lua"
+    expected = "Stranded artwork for item 226969"
+    stranded = mutation_copy(runtime, out, "stranded-icon", "UI.lua", [(
+        "        local completed, problem = pcall(self.CompleteItemPresentation,",
+        "        if itemId == 226969 then return end\n        local completed, problem = pcall(self.CompleteItemPresentation,",
+    )])
+    for name, target, fault in (("visible-artwork", runtime, None), ("stranded-icon", stranded, expected)):
+        command = [lua, driver, target.as_posix()]
+        record, output = run_once(out, name, command, {**inputs, "driver": digest(driver), "fixture": digest(artwork), "fault": fault})
+        detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     return {"status": "passed" if all(case["detected_as_expected"] for case in results) else "failed", "cases": results}
 
 
 def transitions(out, lua, runtime, inputs):
     script = ROOT / "tests" / "replay_forever_available_now.lua"
-    record, output = run_once(out, "transitions", [lua, script, runtime.as_posix(), "Retribution", "transitions"],
-                              {**inputs, "driver": digest(script), "subset": "settled By Slot filter controls"})
-    states = {f"{number:03b}" for number in range(8)}
-    actions = {"available", "drawer", "worse", "clearWorse", "clearAll"}
-    direct, pairs = {}, {}
-    published = []
-    for row in output.read_text().splitlines():
-        if not row.startswith("model\t"):
-            continue
-        _, kind, source, sequence, expected, seen = row.split("\t")
-        key = (source, sequence) if kind == "direct" else (source, expected)
-        (direct if kind == "direct" else pairs)[key] = (expected, seen)
-        published.append({"kind": kind, "start": source, "actions": sequence.split(",") if sequence else [],
-                          "expected": expected, "observed": seen})
-    dump(out / "transitions.json", published)
+    states = [f"{number:03b}" for number in range(8)]
+    actions = ("available", "drawer", "worse", "clearWorse", "clearAll")
     all_direct = {(source, action) for source in states for action in actions}
     all_pairs = {(source, destination) for source in states for destination in states}
-    return {"status": "failed" if record["exit"] or all_direct != direct.keys() or all_pairs != pairs.keys() else "blocked",
+    direct, pairs, published, runs = {}, {}, [], {}
+    def checkpoint():
+        dump(out / "transitions.json", published)
+        dump(out / "outstanding.json", {"source_replays": {source: runs.get(source, "pending") for source in states},
+                                       "direct": sorted(all_direct - direct.keys()), "pairs": sorted(all_pairs - pairs.keys())})
+    checkpoint()
+    for start in states:
+        record, output = run_once(out, f"from-{start}", [lua, script, runtime.as_posix(), "Retribution", "transitions", start],
+                                  {**inputs, "driver": digest(script), "state": start, "states": states, "actions": list(actions)})
+        runs[start] = record["exit"]
+        for row in output.read_text(encoding="utf-8").splitlines():
+            if not row.startswith("model\t"):
+                continue
+            _, kind, source, sequence, expected, seen = row.split("\t")
+            ledger, key = (direct, (source, sequence)) if kind == "direct" else (pairs, (source, expected))
+            if source != start or key in ledger or seen != (source if expected == "unavailable" else expected):
+                raise ValueError(f"Invalid observed transition {row}")
+            ledger[key] = (expected, seen)
+            published.append({"kind": kind, "start": source, "actions": sequence.split(",") if sequence else [],
+                              "expected": expected, "observed": seen})
+        checkpoint()
+    return {"status": "failed" if any(runs.values()) or all_direct != direct.keys() or all_pairs != pairs.keys() else "blocked",
             "states": len(states), "direct_checked": len(direct), "direct_total": len(all_direct),
             "ordered_pairs_checked": len(pairs), "ordered_pairs_total": len(all_pairs),
             "open_obligations": PENDING_UI}
@@ -354,11 +390,35 @@ def captured_workflows(out, lua, runtime, inputs, capture):
         reload, output = run_once(out, name + "-reload", [*case, seed, "-", *common, "reload", runtime.as_posix()],
                                   {**evidence, "seed": digest(seed)}, extra_env=env)
         measured = output.read_text(encoding="utf-8")
-        results.append({"spec": spec, "seed_exit": 0, "reload_exit": reload["exit"],
-                        "unchanged_zero_scoring": "matched_reload observed_exact_scores=false\tscores=0" in measured,
-                        "clear_controls_passed": f"captured-filters pass\t{spec}\t" in measured})
+        result = {"spec": spec, "seed_exit": 0, "reload_exit": reload["exit"],
+                  "unchanged_zero_scoring": "matched_reload observed_exact_scores=false\tscores=0" in measured,
+                  "clear_controls_passed": f"captured-filters pass\t{spec}\t" in measured}
+        if spec == "Retribution" and not reload["exit"]:
+            result_key = {**evidence, "seed": digest(seed)}
+            cycle, cycle_log = run_once(out, "retribution-protection-cycle",
+                [*case, seed, "-", *common, "reload", runtime.as_posix(), "-", "session-cycle"],
+                result_key, extra_env=env)
+            result["spec_cycle"] = {"exit": cycle["exit"], "unchanged_return_zero_scoring":
+                                    "scores_after_restoring_original_spec=0" in cycle_log.read_text(encoding="utf-8")}
+            duplicate = mutation_copy(runtime, out, "duplicate-scoring", "ForeverGuide.lua", [
+                ('function rating:GetSavedPreparedPage(owned, key, checkpoint, options, page)\n',
+                 'function rating:GetSavedPreparedPage(owned, key, checkpoint, options, page)\n    if key then return end\n'),
+                ('function rating:ReadSavedOpportunity(context, item, key, missing, shared)\n',
+                 'function rating:ReadSavedOpportunity(context, item, key, missing, shared)\n    if key then return end\n'),
+            ])
+            duplicate_run, duplicate_log = run_once(out, "duplicate-scoring-reload",
+                [*case, seed, "-", *common, "reload", duplicate.as_posix()], result_key, extra_env=env)
+            contents = duplicate_log.read_text(encoding="utf-8")
+            calls = re.search(r"candidate_scans=\d+ score_calls=(\d+)", contents)
+            result["duplicate_scoring"] = {"exit": duplicate_run["exit"], "score_calls": int(calls[1]) if calls else None,
+                "detected": bool(duplicate_run["exit"] and calls and int(calls[1]) > 0
+                                 and "A validated result repeated preparation work" in contents)}
+        results.append(result)
     success = all(case.get("reload_exit") == 0 and case["unchanged_zero_scoring"] and case["clear_controls_passed"]
                   for case in results)
+    ret = results[0]
+    success = success and ret["spec_cycle"]["exit"] == 0 and ret["spec_cycle"]["unchanged_return_zero_scoring"]
+    success = success and ret["duplicate_scoring"]["detected"]
     return {"status": "passed" if success else "failed", "cases": results}
 
 
@@ -367,13 +427,17 @@ def files_digest(root: Path, paths) -> str:
     return hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()
 
 
-def host_performance(out, lua, runtime, inputs):
-    required = ("BBL_HOST_ADDONS", "BBL_FOREVER_UI_SOURCE", "BBL_FOREVER_HOST_FIXTURE")
+def host_replay_inputs(runtime, inputs, check):
+    required = ["BBL_HOST_ADDONS", "BBL_FOREVER_UI_SOURCE"]
+    if check == "hosts":
+        required.append("BBL_FOREVER_HOST_FIXTURE")
     missing = [variable for variable in required if not os.getenv(variable)]
     if missing:
         return {"status": "skipped" if os.getenv("GITHUB_ACTIONS") == "true" else "blocked",
                 "open_obligations": [f"Private host performance inputs missing: {', '.join(missing)}"]}
-    host_root, ui_source, fixture = (Path(os.environ[variable]).resolve(strict=True) for variable in required)
+    locations = [Path(os.environ[variable]).resolve(strict=True) for variable in required]
+    host_root, ui_source = locations[:2]
+    fixture = locations[2] if len(locations) == 3 else None
     hosts = {"Baganator": "870", "Syndicator": "293"}
     for host, version in hosts.items():
         toc = (host_root / host / f"{host}.toc").read_text(encoding="utf-8-sig")
@@ -387,14 +451,79 @@ def host_performance(out, lua, runtime, inputs):
         **inputs, "host_sources": files_digest(host_root, (
             file for host in hosts for file in (host_root / host).rglob("*") if file.is_file())),
         "blizzard_sources": files_digest(ui_source, (
-            file for source in ("Blizzard_SharedXMLGame/Tooltip", "Blizzard_UIPanels_Game/Mainline")
-            for file in (ui_source / "Interface/AddOns" / source).rglob("*.lua"))),
-        "fixture": files_digest(fixture, (path for path in fixture.iterdir() if path.is_file())),
+            file for source in ("Blizzard_SharedXMLGame/Tooltip", "Blizzard_UIPanels_Game/Mainline", "Blizzard_ProjectConstants/Camelot",
+                           "Blizzard_ItemButton/Mainline", "Blizzard_GameTooltip/Mainline")
+            for file in (ui_source / "Interface/AddOns" / source).rglob("*") if file.suffix in {".lua", ".xml"})),
+        "fixture": files_digest(fixture, (path for path in fixture.iterdir() if path.is_file())) if fixture else "bundled test inventory",
         "replays": files_digest(suite, suite.glob("*.lua")),
     }
-    env = {"BBL_FOREVER_RUNTIME_ROOT": runtime.as_posix(),
+    env = {"BBL_FOREVER_EXACT_HOST_PACKAGE": runtime.as_posix(),
            "BBL_HOST_ADDONS": str(host_root), "BBL_FOREVER_UI_SOURCE": str(ui_source),
            "BBL_REPLAY_BUILD": inputs["client"]["build"].rsplit(".", 1)[-1]}
+    return driver, fixture, evidence, env, hosts
+
+
+def host_controls(out, lua, runtime, inputs):
+    setup = host_replay_inputs(runtime, inputs, "host-controls")
+    if isinstance(setup, dict):
+        return setup
+    driver, _, evidence, env, host_versions = setup
+    cases = []
+    def run(name, host, extra_env, *, saved=None, fps=60, fault=None, variant=None, files=()):
+        case_env = {**env, "BBL_HOVER_HOST": host, **extra_env}
+        if variant:
+            case_env["BBL_FOREVER_EXACT_HOST_PACKAGE"] = variant.as_posix()
+        result, output = run_once(out, name, [lua, driver, "check", "-", saved or "-", "-", str(fps), "1"],
+                                  {**evidence, "host": host, "controls": extra_env, "saved": digest(saved) if saved else None,
+                                   "fps": fps, "fault": fault}, extra_env=case_env, files=files)
+        detected = result["exit"] == 0 if fault is None else result["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        cases.append({"case": name, "host": host, "exit": result["exit"], "detected_as_expected": detected})
+        return result["exit"] == 0
+
+    seed = out / "saved-advice.lua"
+    seeded = run("seed", "baganator", {"BBL_HOVER_FIRST_SAVED": "seed", "BBL_HOVER_FIRST_SAVE_PATH": str(seed)}, files=(seed,))
+    if seeded:
+        for host in ("native", "baganator"):
+            for fps in (20, 60, 144):
+                run(f"{host}-first-draw-{fps}", host, {"BBL_HOVER_FIRST_SAVED": "reload"}, saved=seed, fps=fps)
+
+    missing = mutation_copy(runtime, out, "missing-tooltip", "Tooltip.lua", [(
+        '        readable(info.getterName), readable(info.getterArgs)) then return end\n    addTooltipInfoSafely(tooltip)',
+        '        readable(info.getterName), readable(info.getterArgs)) then return end',
+    )])
+    stale = mutation_copy(runtime, out, "stale-callback", "Tooltip.lua", [(
+        '            if tooltip.__bigBisListState == state then\n                local matches, info',
+        '            do\n                local matches, info',
+    )])
+    for host in ("native", "baganator"):
+        if host == "native":
+            before = '    if badge.visualKey == visualKey then\n        if not badge.managed then badge:Show() end'
+            after = '    if badge.visualKey == visualKey then\n        if not badge.managed then badge:Hide() end'
+        else:
+            before = '        local result = bindButton(row, state, details, true)\n        -- Baganator retries'
+            after = ('        local priorVisual = widget.visualKey\n        local result = bindButton(row, state, details, true)\n'
+                     '        if priorVisual and priorVisual == widget.visualKey then result = false end\n        -- Baganator retries')
+        flicker = mutation_copy(runtime, out, f"{host}-flicker", "AcquisitionHighlights.lua", [(before, after)])
+        for control, flags, variant, fault in (
+            ("identity-wake", {"BBL_GUID_ONLY_REPLAY": "1"}, missing, "Matching item events left the stationary bracers tooltip unannotated"),
+            ("queued-recycle", {"BBL_HOVER_CONTROL": "stale-callback", "BBL_HOVER_CACHE": "cached"}, stale,
+             "A queued tooltip callback cleared the recycled button's current advice"),
+            ("badge-stability", {"BBL_HOVER_CONTROL": "badge-stability", "BBL_HOVER_CACHE": "cached"}, flicker,
+             "An unchanged settled badge disappeared"),
+        ):
+            run(f"{host}-{control}", host, flags)
+            run(f"{host}-{control}-fault", host, flags, fault=fault, variant=variant)
+    success = all(case["detected_as_expected"] for case in cases)
+    return {"status": "blocked" if success else "failed", "cases": cases, "host_versions": host_versions,
+            "open_obligations": ["First draw with a validated cached Baganator bank copy",
+                                 "The historical missing-tooltip trigger still requires player verification"]}
+
+
+def host_performance(out, lua, runtime, inputs):
+    setup = host_replay_inputs(runtime, inputs, "hosts")
+    if isinstance(setup, dict):
+        return setup
+    driver, fixture, evidence, env, hosts = setup
     cases = []
     for host in ("native", "baganator", "baganator-cached"):
         for window, cache in (("closed", "cached"), ("open", "cold"), ("combat", "invalidated")):
@@ -410,20 +539,25 @@ def host_performance(out, lua, runtime, inputs):
                 overruns = sum(int(over) for _, _, over in stages)
                 idle = f"stationary-bracers/{fps}fps" in log
                 cases.append({**key, "exit": result["exit"], "peak_ms": peak, "over_budget_samples": overruns,
-                              "ten_minute_idle_passed": idle and result["exit"] == 0})
+                              "ten_minute_idle_passed": idle and result["exit"] == 0,
+                              "contention_exercised": "simultaneous hover, filter and inventory publication" in log})
     if any(case["exit"] or not case["ten_minute_idle_passed"] or case["peak_ms"] is None for case in cases):
         status = "failed"
-    else:
+    elif any(case["over_budget_samples"] for case in cases):
+        status = "failed"
+    elif any(case["window"] == "open" and not case["contention_exercised"] for case in cases):
         status = "blocked"
+    else:
+        status = "passed"
     return {"status": status, "host_versions": hosts, "cases": cases,
             "all_measured_frames_within_budget": all(not case["over_budget_samples"] for case in cases),
             "qualification": "Behavior and timings are measured in the pinned offline hosts.",
-            "outstanding": ["Whole-addon contention across hovered bags, live table filtering and background completion"]}
+            "open_window_contention_cases": sum(case["contention_exercised"] for case in cases)}
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("check", choices=("code", "controls", "transitions", "captures", "hosts"))
+    parser.add_argument("check", choices=("code", "controls", "transitions", "captures", "host-controls", "hosts"))
     parser.add_argument("--lua", required=True)
     parser.add_argument("--lua-source", type=Path, default=os.getenv("BBL_LUA_515_ARCHIVE"))
     parser.add_argument("--archive", type=Path, default=os.getenv("BBL_FOREVER_REGRESSION_ARCHIVE"))
@@ -449,6 +583,8 @@ def main() -> int:
     elif args.check == "captures":
         capture = args.capture.resolve() if args.capture else None
         result = captured_workflows(check, args.lua, runtime, inputs, capture)
+    elif args.check == "host-controls":
+        result = host_controls(check, args.lua, runtime, inputs)
     else:
         result = host_performance(check, args.lua, runtime, inputs)
     result |= {"inputs": inputs, "report": str(check / "report.json")}

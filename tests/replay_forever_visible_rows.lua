@@ -26,7 +26,8 @@ return function(H, ui, addon, rating)
     addon:SetSelection("Paladin", "Retribution", "PR", "By Slot")
     addon:RefreshTooltipPlayerContext()
     ui:GetFilters().slots = {Head = true}
-    ui:Open(); H.settle()
+    if SlashCmdList and SlashCmdList.BIGBISLIST then SlashCmdList.BIGBISLIST("") else ui:Open() end
+    H.settle()
     local request = assert(ui.currentWorkspaceTarget.request)
     assert(request.state == "ready" and ui.renderModel.complete)
 

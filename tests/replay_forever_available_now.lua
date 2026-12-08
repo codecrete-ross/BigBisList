@@ -51,6 +51,7 @@ function addon:GetPlannerRows(class, chosen, phase, filters)
         return getPlannerRows(self, class, chosen, phase, filters)
     end
     while not readyToEquip do coroutine.yield() end
+    if arg[3] == "unavailable" then error("Fixture availability lookup failed") end
     local action = gear(helm, "Head", ready.name, "missing", "Ready Helm Route")
     action.hasCurrent = true
     action.planner_swap = {equipNow = true, equipSwap = {delta = 2}}
@@ -128,7 +129,9 @@ local function framesUntil(predicate)
     for _ = 1, 300 do
         H.now = H.now + 1/60
         H.tick()
-        assert(#H.errors == 0, table.concat(H.errors, "\n"))
+        if arg[3] == "unavailable" and H.errors[1] then
+            assert(#H.errors == 1 and H.errors[1]:find("Fixture availability lookup failed", 1, true), table.concat(H.errors, "\n"))
+        else assert(#H.errors == 0, table.concat(H.errors, "\n")) end
         if predicate() then return end
     end
     error("The controlled publication did not arrive")
@@ -136,6 +139,21 @@ end
 framesUntil(function() return events[#events] and events[#events].list == "18718,22334" end)
 local tableBefore = events[#events]
 assert(tableBefore.mode == "phase" and tableBefore.columns ~= "", "Missing pending gear-table columns")
+
+if arg[3] == "unavailable" then
+    readyToEquip = true
+    framesUntil(function() return events[#events].status == "Availability could not be checked." end)
+    for _, event in ipairs(events) do
+        assert(event.mode == "phase" and event.columns == tableBefore.columns and event.list == "18718,22334",
+            "A failed availability request removed usable gear rows")
+    end
+    local publications = #events
+    for _ = 1, 60 do H.now = H.now + 1/60; H.tick() end
+    assert(#H.errors == 1, "The injected lookup failure was not handled")
+    assert(#events == publications, "A failed availability request republished while idle")
+    print("pass failed availability keeps the gear table")
+    return
+end
 
 local duringPreparation = arg[3] == "pending-single" or arg[3] == "pending-all"
 if duringPreparation then
@@ -306,7 +324,9 @@ local function follow(path)
 end
 local routes = {}
 for _, from in ipairs(states) do routes[from] = pathsFrom(from) end
-for _, from in ipairs(states) do
+local requested = arg[4]
+assert(not requested or routes[requested], "Unknown transition source state")
+for _, from in ipairs(requested and {requested} or states) do
     for _, action in ipairs(actions) do
         follow(assert(routes[observed()][from]))
         local finish = click(action, from)

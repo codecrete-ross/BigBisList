@@ -542,6 +542,18 @@ function H.usePaladinReferenceTalents(spec, recorded)
     return H.useReferenceTalents("Paladin", spec, recorded)
 end
 
+function H.loadForeverPackage(root)
+    SlashCmdList = {}
+    strmatch = string.match
+    H.installMinimap()
+    local private = {}
+    for entry in io.lines(root .. "/BigBiSList_Camelot.toc") do
+        local file = entry:match("^%s*(.-%.lua)%s*$")
+        if file then assert(loadfile(root .. "/" .. file:gsub("\\", "/")))("BigBiSList", private) end
+    end
+    return BigBiSList.UI
+end
+
 function H.load(flavor, fullGuide)
     local forever = flavor == "forever"
     local root = forever and os.getenv("BBL_FOREVER_RUNTIME_ROOT")

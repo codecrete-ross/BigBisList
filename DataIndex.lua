@@ -3942,7 +3942,7 @@ end
 
 local function includeByFilter(row, filters, selectedPhaseIndex)
     filters = filters or {}
-    if not filters._displayPreparedPhase and row.faction and filters.faction and filters.faction ~= "all"
+    if row.faction and filters.faction and filters.faction ~= "all"
         and row.faction ~= "Both" and row.faction ~= filters.faction then return false end
     if BigBiSList.isForever and filters._leveling then
         if not raceMatches(row.race, filters.race) then return false end
@@ -3951,9 +3951,7 @@ local function includeByFilter(row, filters, selectedPhaseIndex)
         if not FILTER_FACETS.eligibilityMatchesCharacter(eligibility, filters, row.stat_rank ~= nil) then return false end
     end
 
-    -- Prepared By Slot rows already crossed this phase and source-eligibility
-    -- boundary. Recheck the editable facets below without reopening saved routes.
-    if selectedPhaseIndex and not row.published_pick and not filters._displayPreparedPhase then
+    if selectedPhaseIndex and not row.published_pick then
         local options = buildRowAccessOptions(BigBiSList:GetDataIndex(), row) or {}
         local available = #options == 0
         for _, option in ipairs(options) do
@@ -3962,7 +3960,7 @@ local function includeByFilter(row, filters, selectedPhaseIndex)
         if not available then return false end
     end
 
-    if filters._pre_raid and not row.published_pick and not row.guide_source_unknown and not filters._displayPreparedPhase then
+    if filters._pre_raid and not row.published_pick and not row.guide_source_unknown then
         local eligible = false
         for _, option in ipairs(buildRowAccessOptions(BigBiSList:GetDataIndex(), row) or {}) do
             if optionMatchesSourceContext(option, filters, selectedPhaseIndex) then eligible = true; break end
@@ -3999,21 +3997,19 @@ local function includeByFilter(row, filters, selectedPhaseIndex)
         return false
     end
 
-    if not filters._displayPreparedPhase or hasActiveSourceContextFilter(filters) then
-        local structuredOptions = buildRowAccessOptions(BigBiSList:GetDataIndex(), row)
-        if not structuredOptions or #structuredOptions == 0 then
-            if not rowMatchesSourceFilter(row, filters.sourceType, selectedPhaseIndex) then
-                return false
-            end
-            if not rowMatchesAnySelectedSourceType(row, filters.sourceTypes, selectedPhaseIndex) then
-                return false
-            end
-            if not rowMatchesZoneFilter(row, filters.zone, selectedPhaseIndex) then
-                return false
-            end
-            if not rowMatchesAnySelectedZone(row, filters.zones, selectedPhaseIndex) then
-                return false
-            end
+    local structuredOptions = buildRowAccessOptions(BigBiSList:GetDataIndex(), row)
+    if not structuredOptions or #structuredOptions == 0 then
+        if not rowMatchesSourceFilter(row, filters.sourceType, selectedPhaseIndex) then
+            return false
+        end
+        if not rowMatchesAnySelectedSourceType(row, filters.sourceTypes, selectedPhaseIndex) then
+            return false
+        end
+        if not rowMatchesZoneFilter(row, filters.zone, selectedPhaseIndex) then
+            return false
+        end
+        if not rowMatchesAnySelectedZone(row, filters.zones, selectedPhaseIndex) then
+            return false
         end
     end
     if not FILTER_FACETS.rowMatchesCostFilter(row, filters.cost, selectedPhaseIndex) then
@@ -4071,13 +4067,17 @@ local function includeByFilter(row, filters, selectedPhaseIndex)
         end
     end
 
-    local ownership = filters.ownedState
-    if ownership and ownership ~= "all" then
-        local owned = FILTER_FACETS.rowOwnedState(filters.ownedItems, row)
-        if ownership == "owned" and not owned or ownership == "missing" and owned
-            or (ownership == "equipped" or ownership == "bag" or ownership == "bank") and owned ~= ownership then
-            return false
-        end
+    local owned = FILTER_FACETS.rowOwnedState(filters.ownedItems, row)
+    if filters.ownedState == "owned" and not owned then
+        return false
+    elseif filters.ownedState == "missing" and owned then
+        return false
+    elseif filters.ownedState == "equipped" and owned ~= "equipped" then
+        return false
+    elseif filters.ownedState == "bag" and owned ~= "bag" then
+        return false
+    elseif filters.ownedState == "bank" and owned ~= "bank" then
+        return false
     end
 
     if filters.binding and filters.binding ~= "all" and row.binding ~= filters.binding then

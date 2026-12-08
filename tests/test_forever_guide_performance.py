@@ -700,7 +700,13 @@ assert(not ui.slotComparison and ui.contentRegion:IsVisible())
 ui:SetTab("Upgrades"); H.tick(); ui:SetTab("Wishlist"); H.settle()
 assert(ui:GetViewKey() == "wishlist" and not (ui.renderModel and ui.renderModel.endgame))
 ui:SetTab("Upgrades"); ui:SetFilter("search", "nosuchforeveritem"); H.settle()
-assert(ui.emptyLabel:IsVisible() and not ui.guideStage)
+assert(ui.renderModel.columnMode == "phase" and ui.renderModel.rowCount == 0 and not ui.guideStage)
+local emptyMessage
+for _, entry in ipairs(ui.renderModel.entries) do
+    if entry.kind == "note" and (entry.text == "No available upgrades match your filters."
+        or entry.text == "No matching equipment.") then emptyMessage = true end
+end
+assert(emptyMessage and ui.stickyColumnHeader:IsVisible(), "An empty search lost the gear table")
 ui:SetTab("Equipped"); H.settle()
 assert(ui:GetViewKey() == "myGear")
 ui.settingsButton:Click(); H.settle(); ui.settingsBackButton:Click(); H.settle()

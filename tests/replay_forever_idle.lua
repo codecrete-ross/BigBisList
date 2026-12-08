@@ -70,7 +70,7 @@ else
     for bag, contents in pairs(fixture.bags) do bags[bag] = contents; contents.size = #contents end
 end
 
-if os.getenv("BBL_HOVER_FIRST_SAVED") and not private then
+if not private and (os.getenv("BBL_HOVER_FIRST_SAVED") or os.getenv("BBL_HOVER_CONTROL") == "badge-stability") then
     local bracers = fixture.bags[1][7]
     equipment = {[9] = {id = 16791, link = "item:16791"}}
     bags = {[0] = {size = 2, [1] = bracers, [2] = {id = 22334, link = "item:22334"}}}
@@ -85,7 +85,9 @@ elseif BigBiSListCharDB then
     BigBiSListCharDB.forever.guideComparisons = nil
 end
 
-local ui = H.load("forever", true)
+local archive = os.getenv("BBL_FOREVER_EXACT_HOST_PACKAGE")
+local ui = archive and H.loadForeverPackage(archive) or H.load("forever", true)
+if archive then BigBiSList:EnsureDatabase() end
 local addon = BigBiSList
 local rating, highlights, observer = addon.ForeverGearRating, addon.AcquisitionHighlights, addon.BadgeDiagnostics
 local savedViewHits, readPage = 0, rating.GetSavedPreparedPage
@@ -159,8 +161,10 @@ local addonFile = {UI=true, ForeverBrowse=true, ForeverGuide=true, ForeverGearRa
     Tooltip=true, BadgeDiagnostics=true, Widgets=true, ComparisonUI=true, DetailsSources=true, Core=true}
 local callbackMs = 0
 H.onWork = function(kind, work)
-    local source = debug.getinfo(work, "S").source:gsub("^@", ""):match("([^/]+)%.lua$")
-    if addonFile[source] then
+    local source = debug.getinfo(work, "S").source:gsub("^@", "")
+    local addonWork = archive and source:sub(1, #archive + 1) == archive .. "/"
+        or not archive and addonFile[source:match("([^/]+)%.lua$")]
+    if addonWork then
         totals[kind] = totals[kind] + 1
         local started = clock()
         return function() callbackMs = callbackMs + (clock() - started) * 1000 end
@@ -361,8 +365,15 @@ dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
             return result
         end
         scene.host.ItemButtonUtil.UpdateSettings()
-        addon:InitUIEvents()
-        addon:RefreshTooltipPlayerContext()
+        if archive then H.fireEvent("ADDON_LOADED", "BigBiSList")
+        else
+            addon:InitUIEvents()
+            addon:RefreshTooltipPlayerContext()
+        end
+        local function enterWorld()
+            H.fireEvent("PLAYER_LOGIN")
+            if archive then H.fireEvent("PLAYER_ENTERING_WORLD", reload == nil, reload ~= nil) end
+        end
         if hoverHost then
             local function invalidateEquipment()
                 equipment[11] = nil
@@ -372,10 +383,10 @@ dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
                 cache = hoverCache, fps = fps or 60, baseline = baseline, tick = tick, drain = drain, count = count,
                 read = tally, cpu = function() return callbackMs end, work = workSnapshot, printWork = printWork,
                 native = native, idle = idle, duration = duration, invalidate = invalidateEquipment,
-                saveSession = saveSession, reload = reload})
+                saveSession = saveSession, reload = reload, enterWorld = enterWorld})
         end
-        H.fireEvent("PLAYER_LOGIN")
-        ui:PrepareRememberedWorkspace()
+        enterWorld()
+        if not archive then ui:PrepareRememberedWorkspace() end
         local warm, warmWork = tally(), workSnapshot()
         drain()
         printDelta("login-warmup", warm)
