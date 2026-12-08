@@ -281,6 +281,9 @@ assert(#events == publication, "Leaving the settled window untouched unexpectedl
 assert(#H.errors == 0, table.concat(H.errors, "\n"))
 print("pass Available now, one-filter clear and Clear all")
 
+if case == "hidden-items" then
+    return dofile(suite .. "replay_forever_hidden_items.lua")(H, addon, ui)
+end
 if arg[3] ~= "transitions" then return end
 
 -- Each dimension remains persistent across the direct actions below. This is

@@ -3386,6 +3386,10 @@ function UI:HasAvailableNowFilter(tab)
         and self:IsPreparedBisList(tab)
 end
 
+function UI:MarkBrowseDisplayChanged()
+    self.browseDisplayRevision = (self.browseDisplayRevision or 0) + 1
+end
+
 function UI:ScheduleBrowseDisplay(reason)
     if not self:IsPreparedBisList() then return false end
     local target = self.currentWorkspaceTarget
@@ -3394,7 +3398,7 @@ function UI:ScheduleBrowseDisplay(reason)
     else
         self.currentFilterPayload = nil
     end
-    self.browseDisplayRevision = (self.browseDisplayRevision or 0) + 1
+    self:MarkBrowseDisplayChanged()
     self:CountPerformance("browseDisplayChanges", 1, reason)
     if self.browseDisplayPending or not self:IsWindowRequested() then return true end
     self.browseDisplayPending = true
@@ -4681,10 +4685,14 @@ function UI:SetItemCollectionState(collectionName, itemId, value, message, reaso
     if previous == value then return end
     local item = BigBiSList.GetItemData and BigBiSList:GetItemData(itemId)
     local name = displayName or (item and item.name) or ("Item " .. key)
-    char[collectionName][key] = value
+    local function setValue(entry)
+        char[collectionName][key] = entry
+        if BigBiSList.isForever and collectionName == "ignoredItems" then self:MarkBrowseDisplayChanged() end
+    end
+    setValue(value)
     self:SetStatusMessage(message .. name, {
         label = "Undo: " .. message .. name,
-        callback = function() char[collectionName][key] = previous end,
+        callback = function() setValue(previous) end,
     })
     self:Invalidate("query", reason)
     self:ScheduleRefresh(nil, reason)
@@ -4754,10 +4762,14 @@ end
 function UI:RestoreAllHiddenItems()
     local char = BigBiSList:GetCharacterDB()
     local previous = copyStateValues(char.ignoredItems)
-    char.ignoredItems = {}
+    local function setHiddenItems(items)
+        char.ignoredItems = items
+        if BigBiSList.isForever then self:MarkBrowseDisplayChanged() end
+    end
+    setHiddenItems({})
     self:SetStatusMessage("All hidden items restored", {
         label = "Undo restoring hidden items",
-        callback = function() char.ignoredItems = previous end,
+        callback = function() setHiddenItems(previous) end,
     })
     self:Invalidate("query", "restore-items")
     self:ScheduleRefresh(nil, "restore-items")

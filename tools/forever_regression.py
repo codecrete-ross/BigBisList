@@ -186,6 +186,7 @@ def code(out, runtime, inputs, archive, order, lua):
         ("unavailable", "replay_forever_available_now.lua", [exact_root, "Retribution", "unavailable"]),
         ("no-input", "replay_forever_available_now.lua", [exact_root, "Retribution", "no-input"]),
         ("acquisition", "replay_forever_available_now.lua", [exact_root, "Retribution", "acquisition"]),
+        ("hidden-items", "replay_forever_available_now.lua", [exact_root, "Retribution", "hidden-items"]),
     ]
     for name, view in (("cold-list", "By Slot"), ("cold-guide", "Gear Guide"), ("cold-my-gear", "Equipped")):
         runs.append((name, "replay_forever_preparation.lua",
@@ -304,7 +305,13 @@ def player_controls(out, lua, runtime, inputs):
     script = ROOT / "tests" / "replay_forever_available_now.lua"
     probes = [(spec.lower(), runtime, [spec], None) for spec in ("Retribution", "Protection")]
     probes.extend((case, runtime, ["Retribution", case], None)
-                  for case in ("pending-single", "pending-all", "unavailable", "no-input", "acquisition"))
+                  for case in ("pending-single", "pending-all", "unavailable", "no-input", "acquisition", "hidden-items"))
+    ignored_display = mutation_copy(runtime, out, "stale-hidden-item-display", "UI.lua", [(
+        '        if BigBiSList.isForever and collectionName == "ignoredItems" then self:MarkBrowseDisplayChanged() end\n',
+        '',
+    )])
+    probes.append(("hidden-items-fault", ignored_display, ["Retribution", "hidden-items"],
+                   "Restoring an item in Settings left the gear table filtered"))
     for name, before, after, expected in [
         ("headerless", '    model.columnMode = "phase"\n    model.resultText = status',
          '    if availability then model.columnMode = nil else model.columnMode = "phase" end\n    model.resultText = status',
