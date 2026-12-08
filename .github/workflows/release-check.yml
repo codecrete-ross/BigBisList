@@ -160,6 +160,10 @@ jobs:
             build/forever-regression/*/*/report.json
             build/forever-regression/*/code/coverage.tsv
             build/forever-regression/*/code/progress.json
+            build/forever-regression/*/code/generated-callers.json
+            build/forever-regression/*/code/*.log
+            build/forever-regression/*/transitions/input-surfaces/inventory.json
+            build/forever-regression/*/transitions/input-surfaces/*-sites.tsv
             build/forever-regression/*/transitions/*/transitions.json
             build/forever-regression/*/transitions/*/outstanding.json
             build/forever-regression/*/controls/*.log

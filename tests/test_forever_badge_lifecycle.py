@@ -43,11 +43,12 @@ class BadgeLifecycleTests(unittest.TestCase):
     setUpClass = classmethod(acquisition.AcquisitionHighlightTests.setUpClass.__func__)
     run_lua = acquisition.AcquisitionHighlightTests.run_lua
 
-    def test_longer_slice_is_reserved_for_visible_badges(self):
+    def test_visible_badge_work_shares_the_active_frame_budget(self):
         self.run_lua(r'''
-local elapsed, visible, combat = 0, true, false
+local elapsed, visible, combat, window = 0, true, false, false
 debugprofilestop = function() return elapsed end
 InCombatLockdown = function() return combat end
+ui.IsWindowRequested = function() return window end
 highlights.HasVisibleBindings = function() return visible end
 local function oneFrame(phase, alreadySpent)
     H.now = H.now + 1/60
@@ -61,11 +62,17 @@ local function oneFrame(phase, alreadySpent)
     job:Cancel()
     return elapsed - before
 end
-assert(oneFrame("comparison", 0.25) == highlights.visibleBudgetMs - 0.25)
-assert(oneFrame("comparison", 0.625) == highlights.visibleBudgetMs - 0.625)
-assert(oneFrame("ownership", 0.625) == highlights.visibleBudgetMs - 0.625)
-assert(oneFrame(nil, 0) == 0.5)
-visible = false
+assert(oneFrame("comparison", 0.25) == 0.125, "Closed-window badges missed their remaining slice")
+assert(oneFrame("comparison", 0.625) == 0 and oneFrame("ownership", 0.625) == 0,
+    "Badge work ran after a closed-window callback exhausted the frame")
+assert(oneFrame(nil, 0) <= 0.5)
+window = true
+for _, phase in ipairs({"comparison", "ownership"}) do
+    local spent = oneFrame(phase, 0.625)
+    assert(spent >= highlights.visibleBudgetMs - 0.625 and spent + 0.625 <= 2,
+        "Open-window badges did not share the active frame")
+end
+window, visible = false, false
 assert(oneFrame("ownership", 0) == 0.375)
 visible, combat = true, true
 assert(oneFrame("quest", 0) == 0.375, "Combat left no headroom for dispatcher overhead")
@@ -73,24 +80,36 @@ assert(oneFrame("quest", 0) == 0.375, "Combat left no headroom for dispatcher ov
 
     def test_oldest_visible_job_advances_while_higher_priorities_keep_arriving(self):
         self.run_lua(r'''
-local elapsed, completed = 0, false
+local elapsed, window = 0, false
 debugprofilestop = function() return elapsed end
+ui.IsWindowRequested = function() return window end
 highlights.HasVisibleBindings = function() return true end
-local job = rating:QueueWork(-3, function(step)
-    for _ = 1, 16 do elapsed = elapsed + 0.125; step() end
-    completed = true
-end, function() return true end)
-highlights:ConfigureBadgeJob(job, "comparison")
-for frame = 1, 12 do
-    H.now = H.now + 1/60
-    ui:RecordAddonTime("earlier callback", 0.625)
-    local prerequisite = rating:QueueWork(-5, function(step)
-        for _ = 1, 12 do elapsed = elapsed + 0.125; step() end
+local function underPressure(priorCost)
+    local completed = false
+    local job = rating:QueueWork(-3, function(step)
+        for _ = 1, 16 do step(); elapsed = elapsed + 0.125 end
+        completed = true
     end, function() return true end)
-    highlights:ConfigureBadgeJob(prerequisite, "ownership")
-    rating:DispatchWork()
+    highlights:ConfigureBadgeJob(job, "comparison")
+    local arrivals = {}
+    for _ = 1, 80 do
+        H.now = H.now + 1/60
+        ui:RecordAddonTime("earlier callback", priorCost)
+        local prerequisite = rating:QueueWork(-5, function(step)
+            for _ = 1, 2 do step(); elapsed = elapsed + 0.125 end
+        end, function() return true end)
+        highlights:ConfigureBadgeJob(prerequisite, "ownership")
+        arrivals[#arrivals + 1] = prerequisite
+        rating:DispatchWork()
+        assert(ui:GetPerformanceStats().frameTime <= rating:GetFrameBudget(), "Visible work exceeded the frame budget")
+        if completed then break end
+    end
+    assert(completed, "Higher-priority arrivals starved the oldest visible comparison")
+    for _, arrival in ipairs(arrivals) do if not arrival.finished then arrival:Cancel() end end
 end
-assert(completed, "Higher-priority arrivals starved the oldest visible comparison")
+underPressure(0.125)
+window = true
+underPressure(0.625)
 ''')
 
     def test_exact_tooltip_and_waiting_badges_share_dispatcher_work(self):
@@ -136,9 +155,9 @@ assert(plugin.update(badge, button.BGR) == true and badge.icon:GetTexture() == 1
 assert(repeated <= 1)
 local completed = repeated
 GameTooltip:Hide()
-for _ = 1, 90 do
+for frame = 1, 90 do
     H.now = H.now + 1/60
-    ui:RecordAddonTime("earlier callback", 0.6)
+    ui:RecordAddonTime("earlier callback", frame % 3 == 0 and 0.6 or 0.125)
     H.tick()
 end
 assert(not ui:IsWindowRequested() and mark(native[3], 901007), "Unhovered visible work stalled under pressure")

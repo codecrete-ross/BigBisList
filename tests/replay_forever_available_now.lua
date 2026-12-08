@@ -11,6 +11,7 @@ local expectedFailure = ({
     ["no-input"] = "Preparation stopped making progress",
 })[case]
 
+if case == "slot-events" then C_Item = {GetWeaponEnchantInfo = function() end} end
 GetBuildInfo = function() return "1.60.1", "71309", nil, 16001 end
 UnitClass = function() return "Paladin", "PALADIN" end
 UnitClassBase = function() return "PALADIN" end
@@ -198,6 +199,41 @@ if duringPreparation then
     return
 end
 
+if case == "presentation" then
+    local request = assert(ui.currentWorkspaceTarget.request)
+    local function choose(dropdown, value)
+        local selected, add = nil, UIDropDownMenu_AddButton
+        UIDropDownMenu_AddButton = function(info)
+            if info.value == value and not info.disabled then selected = info.func end
+            return add(info)
+        end
+        assert(dropdown:IsVisible())
+        dropdown.clickCover:Click()
+        UIDropDownMenu_AddButton = add
+        assert(selected, "The toolbar menu did not expose " .. value)()
+    end
+    choose(ui.groupDropdown, "none")
+    framesUntil(function() return events[#events].group == "" end)
+    choose(ui.sortDropdown, "item")
+    framesUntil(function() return events[#events].list == "22334,18718" end)
+    local ascending = events[#events]
+    assert(not ascending.complete and ui.currentWorkspaceTarget.request == request)
+    assert(state.groupBy == "none" and state.sort == "item" and state.sortDirection == "asc")
+    local beforeCompletion = #events
+    readyToEquip = true
+    framesUntil(function() return events[#events] and events[#events].complete end)
+    for index = beforeCompletion + 1, #events do
+        local record = events[index]
+        assert(record.list == (record.complete and "18718" or "22334,18718") and record.group == ""
+            and record.mode == "phase" and record.columns == tableBefore.columns,
+            "A publication replaced the selected list presentation")
+    end
+    assert(ui.currentWorkspaceTarget.request == request and state.groupBy == "none" and state.sort == "item"
+        and state.sortDirection == "asc", "Completing availability changed the selected presentation")
+    print("pass pending availability uses the selected grouping and sort")
+    return
+end
+
 readyToEquip = true
 framesUntil(function() return events[#events] and events[#events].complete end)
 local settled = events[#events]
@@ -287,6 +323,12 @@ end
 if case == "wishlist" then
     return dofile(suite .. "replay_forever_wishlist.lua")(H, addon, ui, arg[4])
 end
+if case == "slot-events" then
+    return dofile(suite .. "replay_forever_slot_events.lua")(H, addon, ui, events, tableBefore.columns)
+end
+if case == "connected" then
+    return dofile(suite .. "replay_forever_connected.lua")(H, addon, ui, events, tableBefore.columns, arg[4])
+end
 if arg[3] ~= "transitions" then return end
 
 -- Each dimension remains persistent across the direct actions below. This is
@@ -328,7 +370,11 @@ local function click(action, from)
     assert(not not visible == (destination ~= nil), "Control availability disagrees with the model: " .. action.name)
     local before = #events
     if visible then control:Click() end
-    framesUntil(function() return not ui.browseDisplayPending and ui.guideStage == nil and not ui.layoutRefreshScheduled end)
+    framesUntil(function()
+        local projection = request.displayProjection
+        return not ui.browseDisplayPending and ui.guideStage == nil and not ui.layoutRefreshScheduled
+            and not (projection and projection.job)
+    end)
     local actual = observed()
     assert(actual == (destination or from), "Observed transition " .. from .. " " .. action.name .. " " .. actual)
     local expectedRows = actual:sub(1, 1) == "1" and "18718" or "18718,22334"

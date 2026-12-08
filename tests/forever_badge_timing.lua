@@ -37,7 +37,8 @@ return function(H, addon)
     end
     function timing:start()
         active = {start=H.now, frame=0, samples={}, seen={}, host={}, jobs={}, startCost=spent(), first=nil, last=nil,
-            firstFrame=nil, lastFrame=nil, hostWait=0, trace=(addon.BadgeDiagnostics or {}).traceMs or 0}
+            firstFrame=nil, lastFrame=nil, hostWait=0, trace=(addon.BadgeDiagnostics or {}).traceMs or 0,
+            budget=rating:GetFrameBudget()}
     end
     function timing:nextFrame(delta)
         if active then
@@ -93,7 +94,7 @@ return function(H, addon)
                 name,p.slices,p.cpu,p.publish,p.last or 0)) end
         end
         print(string.format("badge_timing case=%s fps=%d cadence=%s budget=%.2f first_frame=%d last_frame=%d first_ms=%.2f last_ms=%.2f client_ms=%.2f host_wait_ms=%.2f addon_ms=%.3f p95_ms=%.3f peak_ms=%.3f trace_ms=%.3f",
-            case,fps,arg[15] or "fixed",addon.AcquisitionHighlights.visibleBudgetMs or 0.5,m.firstFrame or -1,m.lastFrame or -1,
+            case,fps,arg[15] or "fixed",m.budget,m.firstFrame or -1,m.lastFrame or -1,
             m.first or -1,m.last or -1,clientMs or 0,m.hostWait,total,m.samples[math.ceil(#m.samples*.95)],m.samples[#m.samples],
             ((addon.BadgeDiagnostics or {}).traceMs or 0)-m.trace))
         return m

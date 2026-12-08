@@ -508,6 +508,9 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
     for id, request in pairs(ui.pendingItemLoads or {}) do
         if request.ownedMetadata then block.pending[id] = true end
     end
+    local _, unavailable = rating:UnresolvedEquippedAdvice(snapshot)
+    block.unavailableFacts = unavailable
+    for id in pairs(unavailable or {}) do block.pending[id] = nil end
     if #block.rows > 0 then return block end
 end
 
@@ -751,6 +754,19 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
     }
 end
 
+local function unresolvedGearLabel(addon, pending, label)
+    if not next(pending or {}) then return end
+    local names = {}
+    for id in pairs(pending) do
+        local item = addon.ForeverGearRating:GetPublishedFacts(tostring(id))
+        names[#names + 1] = item and item.name or ("item " .. tostring(id))
+    end
+    table.sort(names)
+    local items = table.concat(names, ", ", 1, math.min(3, #names))
+    if #names > 3 then items = items .. (" and %d more"):format(#names - 3) end
+    return label .. items
+end
+
 local function tooltipPresentation(self, prepared, settings, checkpoint)
     local offer, statBlock, mark = prepared.offer, prepared.statBlock, prepared.mark
     local live, selection, matches = prepared.live, prepared.selection, prepared.matches
@@ -778,7 +794,10 @@ local function tooltipPresentation(self, prepared, settings, checkpoint)
 
     if self.isForever then
         renderSpecBlocks(tooltip, statBlock, matches, selection, showExpanded, prepared, checkpoint)
-        if prepared.pending then tooltip:AddLine(prepared.pending, 0.76, 0.8, 0.86, false) end
+        local pending = prepared.pending or statBlock and unresolvedGearLabel(self, statBlock.pending, "Waiting for item data: ")
+        local unavailable = statBlock and unresolvedGearLabel(self, statBlock.unavailableFacts, "Item data unavailable: ")
+        if pending then tooltip:AddLine(pending, 0.76, 0.8, 0.86, true) end
+        if unavailable then tooltip:AddLine(unavailable, 0.76, 0.8, 0.86, true) end
     else
         for index = 1, math.min(#matches, maxRows) do
             local match = matches[index]
@@ -938,18 +957,18 @@ function BigBiSList:CachedTooltipRebound(owner)
     self.Widgets:ClearTooltipSection(tooltip)
 end
 
-local function previewStorageAdvice(addon, state, settings, player, settled)
+local function previewStorageAdvice(addon, state, settings, player, settled, pending)
     local evidence
     if player and player.spec and state.link and player.phase ~= LEVELING_PHASE_KEY
         and tooltipSpecEnabled(settings, player.class, player.spec) then
         evidence = addon.ForeverGearRating:GetPublishedSituations(player.class, player.spec, player.phase, state.itemId, state.link)
     end
-    if not (state.identityPending and not settled or evidence and evidence.recommendation) then return end
+    if not (pending or state.identityPending and not settled or evidence and evidence.recommendation) then return end
     local preview = evidence and evidence.recommendation and {class = player.class, spec = player.spec, evidence = evidence}
     local function present(expanded)
         local lines, signature = tooltipPresentation(addon, {selection = player or {}, matches = {}, rawCount = 0,
             maxRows = 0, phase = player and player.phase, guidePreview = preview, expanded = expanded,
-            pending = not settled and (state.identityPending and "Loading item data…" or "Comparing your gear…") or nil}, settings)
+            pending = pending or not settled and (state.identityPending and "Loading item data…" or "Comparing your gear…") or nil}, settings)
         return {lines = lines, signature = signature}
     end
     state.normalAdvice = present(false)
@@ -973,9 +992,11 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
         state.storageOffer = offer and offer.owned
         state.warmNormal, state.warmExpanded = nil, nil
         state.normalAdvice, state.expandedAdvice, state.settled = nil, nil, nil
-        state.pending, state.waiting = {}, nil
+        state.pending, state.waiting, state.unavailableFacts = {}, nil, nil
     elseif invalidated then
-        if next(state.pending) then stopTooltipWork(state, "tooltip facts arrived") end
+        if next(state.pending) or state.unavailableFacts and state.unavailableFacts[invalidated] then
+            stopTooltipWork(state, "tooltip facts arrived")
+        end
         if not state.job then state.settled = nil end
     elseif rehover then
         publishHover(addon, tooltip, state, settings, true)
@@ -1010,14 +1031,23 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
         end
         if warm.expanded or not settings.showAllOnAlt and settings.compact ~= false then
             stopTooltipWork(state, "prepared tooltip available")
-            state.settled, state.pending, state.waiting = true, {}, nil
+            state.settled, state.pending, state.waiting, state.unavailableFacts = true, {}, nil, nil
             state.adviceStage = "prepared advice"
             return
         end
     end
-    if not state.normalAdvice and (state.bag or state.managedBinding) then
-        previewStorageAdvice(addon, state, settings, player)
-        if state.normalAdvice then publishHover(addon, tooltip, state, settings, true) end
+    if (not state.normalAdvice or invalidated) and (state.bag or state.managedBinding) then
+        local pending, unavailable = rating:UnresolvedEquippedAdvice(ui.currentOwned)
+        local label = unresolvedGearLabel(addon, pending, "Waiting for item data: ")
+            or unresolvedGearLabel(addon, unavailable, "Item data unavailable: ")
+        if pending then ui:QueueStatLoads(pending) end
+        if pending or unavailable then
+            state.pending, state.unavailableFacts = pending or {}, unavailable
+        end
+        if not state.normalAdvice or label then
+            previewStorageAdvice(addon, state, settings, player, false, label)
+            if state.normalAdvice then publishHover(addon, tooltip, state, settings, true) end
+        end
     end
     if warming or state.job or state.settled then return end
     local source = {offer = offer, mark = mark, expanded = false}
@@ -1095,6 +1125,7 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
             local statBlock = result.block
             state.pending = statBlock and statBlock.pending or {}
             state.waiting = statBlock and statBlock.waiting
+            state.unavailableFacts = statBlock and statBlock.unavailableFacts
             ui:QueueStatLoads(state.pending)
             publishHover(addon, tooltip, state, settings, false, nil, true)
             for _, row in ipairs(statBlock and statBlock.rows or {}) do
@@ -1202,7 +1233,8 @@ function BigBiSList:ScheduleItemTooltipRefresh(itemId)
     local queued = self.queuedItemTooltips
     for _, tooltip in pairs({GameTooltip, ItemRefTooltip}) do
         local state = tooltip.__bigBisListState
-        if state and (not itemId or not state.identityPending and (state.itemId == itemId or state.pending[itemId])) then
+        if state and (not itemId or not state.identityPending and (state.itemId == itemId or state.pending[itemId]
+            or state.unavailableFacts and state.unavailableFacts[itemId])) then
             queued = queued or {}
             local prior = queued[tooltip]
             queued[tooltip] = {state = state, changedItem = itemId or prior and prior.state == state and prior.changedItem}

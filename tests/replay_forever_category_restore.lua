@@ -72,9 +72,17 @@ return function(H, addon, root, mode, path, withSituation)
                     assert(art,"saved winner missed host draw")
                     H.expectBadgeArt(badge, badge.icon, 135893)
                     if mode ~= "seed" then
-                        local observed=assert(addon.BadgeDiagnostics.rows[button]).data
-                        assert(observed.expectedGlyph == 135893 and observed.expectedGlyph == observed.actualGlyph)
-                        assert(observed.presentedFrame == observed.shownFrame, "diagnostics missed draw one")
+                        local diagnostics = addon.BadgeDiagnostics
+                        local draw = assert(diagnostics.hostDraws[button], "The restored glyph missed its first host callback")
+                        local location = assert(button.BGR.itemLocation)
+                        local source = location.bagID .. ":" .. location.slotIndex
+                        assert(draw.visual == badge.visualKey and draw.source == source and draw.frame <= GetTime(),
+                            "The host callback recorded the wrong restored glyph or storage copy")
+                        local exposure = diagnostics.rows[button]
+                        if exposure and exposure.data.shownMs then
+                            local observed = exposure.data
+                            assert(observed.expectedGlyph == 135893 and observed.expectedGlyph == observed.actualGlyph)
+                        end
                     end
                 elseif withSituation then
                     assert(art and badge.situationArt:GetTexture() == 132330 and badge.situationArt:IsVisible(),
@@ -111,6 +119,15 @@ return function(H, addon, root, mode, path, withSituation)
         for _=1,8 do draw();verify();H.now=H.now+1/60;H.tick();verify() end
         for _=1,3 do
             scene.panel:Hide();H.tick();scene.panel:Show();draw();verify();H.tick();verify()
+        end
+        H.settle()
+        for _, button in ipairs(assert(scene.panel.activeLayouts[1]).buttons) do
+            if button.BGR.itemID == 901002 then
+                local observed = assert(addon.BadgeDiagnostics.rows[button]).data
+                assert(observed.expectedGlyph == 135893 and observed.actualGlyph == 135893
+                    and observed.hostDrawMs and observed.shownMs and observed.hostDrawMs <= observed.shownMs,
+                    "The scheduled visibility probe did not confirm the restored first draw")
+            end
         end
         assert(comparisons==0 and scores==0 and scans==0, "unchanged presentation repeated comparison work")
         assert(not ui:IsWindowRequested() and not select(2, GameTooltip:GetItem()), "restoration required opening or hovering")

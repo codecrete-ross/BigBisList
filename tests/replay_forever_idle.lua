@@ -69,6 +69,10 @@ else
     equipment = fixture.equipment
     for bag, contents in pairs(fixture.bags) do bags[bag] = contents; contents.size = #contents end
 end
+if os.getenv("BBL_HOVER_CONDITIONED_PICK") == "1" then
+    assert(bags[0] and bags[0][13] and bags[0][13].id == 2901)
+    bags[0][13] = nil
+end
 
 if not private and (os.getenv("BBL_HOVER_FIRST_SAVED") or os.getenv("BBL_HOVER_CONTROL") == "badge-stability") then
     local bracers = fixture.bags[1][7]
@@ -92,12 +96,12 @@ local addon = BigBiSList
 local rating, highlights, observer = addon.ForeverGearRating, addon.AcquisitionHighlights, addon.BadgeDiagnostics
 local savedViewHits, readPage = 0, rating.GetSavedPreparedPage
 function rating:GetSavedPreparedPage(...)
-    local page, inputs = readPage(self, ...)
+    local page, inputs, record = readPage(self, ...)
     if page then savedViewHits = savedViewHits + 1 end
-    return page, inputs
+    return page, inputs, record
 end
 local control = os.getenv("BBL_HOVER_CONTROL")
-if control == "band-workflow" or control == "storage-settings" then
+if control == "band-workflow" or control == "band-relevant" or control == "storage-settings" then
     H.usePaladinReferenceTalents("Protection")
 else
     addon.DetectPlayerSpec = function() return "Retribution" end
@@ -117,6 +121,17 @@ local locations = {Head="HEAD", Neck="NECK", Shoulder="SHOULDER", Back="CLOAK", 
     Waist="WAIST", Legs="LEGS", Feet="FEET", Wrist="WRIST", Hands="HAND", Ring="FINGER", Trinket="TRINKET",
     ["One Hand"]="WEAPON", ["Main Hand"]="WEAPONMAINHAND", ["Off Hand"]="SHIELD", ["Two Hand"]="2HWEAPON", Ranged="RANGED"}
 local catalog = rating:GetCatalog(BigBiSListData.stat_rank)
+local relevantRing
+if control == "band-relevant" then
+    assert(equipment[12] and equipment[12].id == 20505, "The captured Finger1 must hold Chivalrous Signet")
+    relevantRing = 20505
+    local ring = assert(catalog.items[tostring(relevantRing)])
+    assert(ring.slot == "Ring")
+    -- Hold the exact equipped ring's native stats at the client boundary.
+    -- Keep its published facts and exact worn link for when the client responds.
+    ring.stats_unavailable = true
+    cold[relevantRing] = true
+end
 local function facts(link)
     local id = tonumber(link) or tonumber(tostring(link):match("item:(%d+)"))
     local identity = type(link) == "string" and rating:NormalizeLink(id, link) or tostring(id)
@@ -257,9 +272,10 @@ local function tick(rate)
     end
     assert(#H.errors == 0, table.concat(H.errors, "\n"))
 end
-local function drain(rate)
+local function drain(rate, observe)
     for _ = 1, 30000 do
         tick(rate or 60)
+        if observe then observe() end
         local work, timers = rating.workScheduled, #H.timers
         if not work and timers == 0 and not observer.scheduled then return end
     end
@@ -267,12 +283,22 @@ local function drain(rate)
 end
 local function idle(label, seconds, rate)
     local start, before = callbackMs, tally()
+    local lastWork = ui:GetPerformanceStats().timingFrame
     local frames = seconds * rate
     for _ = 1, frames do tick(rate) end
     local after = printDelta(label .. "/" .. rate .. "fps", before, frames, callbackMs - start)
     if not baseline then
         for key, prior in pairs(before) do assert(after[key] == prior, label .. " performed idle " .. key) end
+        assert(ui:GetPerformanceStats().timingFrame == lastWork, label .. " recorded addon CPU on a settled frame")
     end
+end
+
+local function completeItem(id)
+    local waiting = callbacks[id] or {}
+    cold[id], callbacks[id] = nil, nil
+    H.fireEvent("ITEM_DATA_LOAD_RESULT", id, true)
+    for _, done in ipairs(waiting) do C_Timer.After(0, done) end
+    return #waiting
 end
 
 local function saveSession(path)
@@ -388,7 +414,8 @@ dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
                 cache = hoverCache, fps = fps or 60, baseline = baseline, tick = tick, drain = drain, count = count,
                 read = tally, cpu = function() return callbackMs end, work = workSnapshot, printWork = printWork,
                 native = native, idle = idle, duration = duration, invalidate = invalidateEquipment,
-                saveSession = saveSession, reload = reload, enterWorld = enterWorld})
+                saveSession = saveSession, reload = reload, enterWorld = enterWorld,
+                relevantRing = relevantRing, completeItem = completeItem})
         end
         enterWorld()
         if not archive then ui:PrepareRememberedWorkspace() end

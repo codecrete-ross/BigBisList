@@ -9,16 +9,80 @@ return function(evidence, item, row, bag, phase)
     local function badgeResult(label)
         local record = observer.rows[row]
         local widget = row.cornerPlugins and row.cornerPlugins.big_bis_list
+        if evidence.host == "native" then
+            for _, frame in ipairs(H.frames) do
+                if frame.parent == row and frame.visualKey and frame.icon and frame.background then widget = frame; break end
+            end
+        end
         local rendered = widget and widget:IsVisible() and record and record.data.outcome == "shown"
         assert(rendered, "Band of Mending lost its settled badge")
         print(label, "visible", rendered, "outcome", record.data.outcome)
     end
-    local look, hits = rating.ReadAdvice, 0
-    function rating:ReadAdvice(...)
-        local value, dependencies = look(self, ...)
-        if value and value.tooltip then hits = hits + 1 end
+    local calls = {requests = 0, compute = 0, scores = 0, comparisonHits = 0, adviceRequests = 0, adviceHits = 0}
+    local mainThread, scoringThreads = {}, setmetatable({}, {__mode = "k"})
+    local calculate, score = rating.CompareOnce, addon.ForeverScoring.ScoreLoadout
+    function rating:CompareOnce(context, facts, link, question, held, compare, groups, migrate)
+        if facts.id ~= item.itemID then return calculate(self, context, facts, link, question, held, compare, groups, migrate) end
+        calls.requests = calls.requests + 1
+        return calculate(self, context, facts, link, question, held, function()
+            calls.compute = calls.compute + 1
+            local thread = coroutine.running() or mainThread
+            local prior = scoringThreads[thread]
+            scoringThreads[thread] = true
+            local function finish(...)
+                scoringThreads[thread] = prior
+                return ...
+            end
+            return finish(compare())
+        end, groups, migrate)
+    end
+    function addon.ForeverScoring.ScoreLoadout(...)
+        if scoringThreads[coroutine.running() or mainThread] then calls.scores = calls.scores + 1 end
+        return score(...)
+    end
+    local look = rating.ReadSavedOpportunity
+    function rating:ReadSavedOpportunity(context, facts, ...)
+        local value, damaged = look(self, context, facts, ...)
+        if facts.id == item.itemID and value then calls.comparisonHits = calls.comparisonHits + 1 end
+        return value, damaged
+    end
+    local readAdvice = rating.ReadAdvice
+    function rating:ReadAdvice(owned, scope, key, ...)
+        local selected = type(key) == "string" and key:find("item:22334", 1, true)
+        if selected then calls.adviceRequests = calls.adviceRequests + 1 end
+        local value, dependencies = readAdvice(self, owned, scope, key, ...)
+        if selected and value and value.tooltip then calls.adviceHits = calls.adviceHits + 1 end
         return value, dependencies
     end
+    local publications = {list = 0, gear = 0, compare = 0}
+    local list, gear, compare = ui.PublishGuidePage, ui.RenderGearTab, ui.RenderSlotComparison
+    function ui:PublishGuidePage(page)
+        local serial = self.renderModelSerial
+        list(self, page)
+        if self.renderModelSerial ~= serial and self:GetSelection().tab == "By Slot" then publications.list = publications.list + 1 end
+    end
+    function ui:RenderGearTab(...)
+        local result = gear(self, ...)
+        if self.gearFrame and self.gearFrame:IsVisible() then publications.gear = publications.gear + 1 end
+        return result
+    end
+    function ui:RenderSlotComparison(...)
+        local result = compare(self, ...)
+        if self.comparisonFrame and self.comparisonFrame:IsVisible() then publications.compare = publications.compare + 1 end
+        return result
+    end
+    local previous = {}
+    local function record(label)
+        local counters = {nativeDraws = evidence.native:Postcalls(), listPublications = publications.list,
+            gearDraws = publications.gear, compareDraws = publications.compare}
+        for name, value in pairs(calls) do counters[name] = value end
+        local report = {}
+        for name, value in pairs(counters) do report[#report + 1] = name .. "=" .. (value - (previous[name] or 0)) end
+        table.sort(report)
+        print("band-surface-counters", label, table.concat(report, " "))
+        previous = counters
+    end
+    previous.nativeDraws = evidence.native:Postcalls()
     badgeResult("band-badge-first")
     phase("band-paired-bag", bag, true)
     evidence.drain(rate)
@@ -28,13 +92,14 @@ return function(evidence, item, row, bag, phase)
     assert(advice:find("Threat best owned", 1, true) and advice:find("+3 estimated points", 1, true)
         and advice:find("Band of Mending replaces Chivalrous Signet", 1, true), advice)
     print("band-tip-settled", advice)
-    local previous = evidence.read().scores
+    local priorScores = evidence.read().scores
     phase("band-unchanged-bag-redraw", function()
         for _ = 1, 20 do bag(); evidence.tick(rate) end
     end, true, true)
-    local repeated = evidence.read().scores - previous
+    local repeated = evidence.read().scores - priorScores
     assert(repeated == 0, "Unchanged Band of Mending hover repeated scoring")
-    print("band-repeated-scores", repeated, "saved-advice-hits", hits)
+    print("band-repeated-scores", repeated, "saved-advice-hits", calls.adviceHits)
+    record("badge and tooltip")
     tooltip:Hide()
 
     SlashCmdList.BIGBISLIST("")
@@ -54,6 +119,7 @@ return function(evidence, item, row, bag, phase)
     assert(band and band:IsVisible(), "The captured Band of Mending search did not show its table row")
     assert(rating:SameExactItemLink(item.itemID, item.itemLink, band.boundData.item_link))
     print("band-bis-list", band.boundData.stat_identity, band.subText:GetText())
+    record("By Slot")
     local before = UIDropDownMenu_AddButton
     local selectCompare
     UIDropDownMenu_AddButton = function(info)
@@ -101,6 +167,7 @@ return function(evidence, item, row, bag, phase)
     local fromList = compareBand("band-bis-list-compare-threat")
     assert(math.abs(fromList.delta - 2.983115) < 0.000001
         and fromList.replacements[1].name == "Chivalrous Signet" and fromList.conditional)
+    record("By Slot Compare")
     assert(ui.tabButtons.Equipped:IsVisible())
     ui.tabButtons.Equipped:Click()
     evidence.drain(rate)
@@ -112,6 +179,8 @@ return function(evidence, item, row, bag, phase)
     local nextStep = data.gearAction
     print("band-my-gear", ui:GetSelection().tab, data.item_id, data.name,
         nextStep and nextStep.delta, ui.gearFrame.summary.rating:GetText())
+    record("My Gear")
+    local comparisonWork, comparisonScores = calls.compute, calls.scores
     local open = ui.gearFrame.summary.statCompare
     assert(open:IsVisible())
     open:Click()
@@ -122,5 +191,8 @@ return function(evidence, item, row, bag, phase)
     local fromGear = compareBand("band-my-gear-compare-threat")
     assert(fromGear.delta == fromList.delta and fromGear.basis == fromList.basis
         and fromGear.replacements[1].key == fromList.replacements[1].key)
+    assert(calls.compute == comparisonWork and calls.scores == comparisonScores,
+        "Opening the identical ring comparison from My Gear repeated scoring")
+    record("My Gear Compare")
     print("band-workflow-passed", fromGear.delta)
 end

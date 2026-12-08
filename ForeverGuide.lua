@@ -896,6 +896,8 @@ end
 
 -- These compiler changes left every packed catalog and class byte-for-byte intact.
 local compatibleCacheGenerations = {
+    ["b6d049c89151e8fbf1c3364e680f31732645d3cdaf99dcd3d5fad28b0564e55d"] =
+        "f02749873e3dd469363b28b80b9074671ba33a1e0479a03e4b6159dac11b9c05",
     ["36f9820796fff7d7ba61fb68a808eb921af5d1dafdd3b46aa60d7025383834ab"] =
         "ece6b0eae91c98bc21291586dd83084960f88f4968e67f5586321aa1a7362482",
     ["1f2eaff23fcde2f4397c33fc746823acd67347f151a1ffac8d1dcddd09cceadc"] =
@@ -1528,6 +1530,12 @@ function rating:HydrateSavedRow(row, checkpoint)
     return row
 end
 
+function rating:SavedRowMayMatchZone(row, zone, zones, phaseIndex, checkpoint)
+    local meta = getmetatable(row)
+    if not (meta and meta.matchZone) then return true end
+    return meta.matchZone(zone, zones, phaseIndex, checkpoint) ~= false
+end
+
 function rating:GetSavedPhasePresentation(row)
     local meta = getmetatable(row)
     local projection = meta and meta.phasePresentation
@@ -1577,6 +1585,39 @@ end
 local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
     if type(record.nodeCount) ~= "number" or #record.nodes ~= record.nodeCount or type(record.root) ~= "string" then return end
     local nodes, decoded, bad = record.nodes, {}, false
+    local function packedTable(code, checkpoint)
+        local id = type(code) == "string" and code:sub(1, 1) == reference and tonumber(code:sub(2))
+        local node = id and nodes[id]
+        if type(node) == "string" then return unpackFields(node, record.strings, checkpoint) end
+    end
+    local function matchesPreparedZone(fields, zone, zones, phase, checkpoint)
+        if not fields then return end
+        local options = packedTable(fields.access_options, checkpoint)
+        if not options then return end
+        for _, option in pairs(options) do
+            local value = packedTable(option, checkpoint)
+            local context = value and packedTable(value._path_context, checkpoint)
+            local paths = context and context.phase == phase and packedTable(context.paths, checkpoint)
+            if not paths then return end
+            for _, path in pairs(paths) do
+                local prepared = packedTable(path, checkpoint)
+                local candidate = prepared and packedTable(prepared.candidate, checkpoint)
+                if not candidate then return end
+                local single = not zone or candidate.zone == zone
+                local multiple = not zones or candidate.zone ~= nil and zones[candidate.zone]
+                if candidate.zones then
+                    local list = packedTable(candidate.zones, checkpoint)
+                    if not list then return end
+                    for _, area in pairs(list) do
+                        single = single or area == zone
+                        multiple = multiple or zones and zones[area]
+                    end
+                end
+                if single and multiple then return true end
+            end
+        end
+        return false
+    end
     local decode
     local function projectedClaim(code)
         local node = type(code) == "string" and nodes[tonumber(code:sub(2)) or 0]
@@ -1642,6 +1683,14 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
                     end
                 end
                 local meta = {phasePresentation = type(viewport) == "table" and viewport.savedPhasePaint and viewport or nil}
+                if endgame then
+                    -- The saved path context came from the same access matcher.
+                    -- Use it only to reject rows that cannot match the zone.
+                    function meta.matchZone(zone, zones, phase, step)
+                        fields = fields or unpackFields(node, record.strings, step)
+                        return matchesPreparedZone(fields, zone, zones, phase, step)
+                    end
+                end
                 local function hydrate(row, step)
                     setmetatable(row, nil)
                     fields = fields or unpackFields(node, record.strings)
@@ -1678,25 +1727,35 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
                 -- By Slot can publish from its validated rows without reading
                 -- every Available Now card and its tooltip data on login.
                 local actions = fields.actions
-                local gains = fields.gains
-                fields.actions = nil
-                fields.gains = nil
+                local lazy = {actions = actions, gains = fields.gains}
+                fields.actions, fields.gains = nil, nil
+                local encodedRows = type(record.browseProjection) == "table" and fields.rows
+                if type(encodedRows) == "string" then
+                    local rowNode = nodes[tonumber(encodedRows:sub(2)) or 0]
+                    local rowFields = type(rowNode) == "string" and unpackFields(rowNode, record.strings, checkpoint)
+                    if not rowFields then bad = true; return out end
+                    fields.rows = nil
+                    function out.readPreparedRow(index, step)
+                        return decode(rowFields[index], step)
+                    end
+                    lazy.rows = encodedRows
+                end
                 local actionNode = nodes[tonumber(actions:sub(2)) or 0]
                 local actionFields = type(actionNode) == "string" and unpackFields(actionNode, record.strings)
                 if not actionFields then bad = true; return out end
                 out.hasActions = next(actionFields) ~= nil
                 fill(out, fields, checkpoint)
-                setmetatable(out, {__index = function(page, key)
-                    if key == "actions" then
-                        local entries = decode(actions, rating:GetWorkCheckpoint())
-                        page.actions = entries
-                        return entries
-                    elseif key == "gains" then
-                        local values = decode(gains, rating:GetWorkCheckpoint())
-                        page.gains = values
-                        return values
+                local function readPreparedField(page, key, step)
+                    local value = rawget(page, key)
+                    if value ~= nil then return value end
+                    if lazy[key] then
+                        value = decode(lazy[key], step)
+                        rawset(page, key, value)
+                        return value
                     end
-                end})
+                end
+                out.readPreparedField = readPreparedField
+                setmetatable(out, {__index = function(page, key) return readPreparedField(page, key) end})
             else fill(out, fields, checkpoint) end
             return out
         end
@@ -2415,7 +2474,7 @@ function rating:GetSavedPreparedPage(owned, key, checkpoint, options, page)
             if job then job.restoringView = nil end
             if options and not options.current() then return end
             checkEffectEntry(cache, entry)
-            return result, dependencies
+            return result, dependencies, entry.record
         end
         leave(true)
         return
@@ -2428,10 +2487,13 @@ function rating:SavePreparedPage(owned, key, value, inputs, current, checkpoint)
     local cache = savedCache()
     local compact = value.workspaceKey == "endgame/By Slot" and type(value.rows) == "table"
     local record = cache and encodeRecord(value, owned, key, inputs, checkpoint, false, compact)
-    if record and cache == savedCache() and current() then storeRecord(cache, "views", key, record) end
+    if record and cache == savedCache() and current() then
+        storeRecord(cache, "views", key, record)
+        return record
+    end
 end
 
-function rating:QueuePreparedPage(owned, key, value, inputs, current)
+function rating:QueuePreparedPage(owned, key, value, inputs, current, onSaved)
     if not key or not inputs or inputs.changed then return end
     for identity, item in pairs(self.catalog and self.catalog.observed or {}) do
         if item.statLink and inputs.native[item.statLink] == nativeValue(item.nativeFacts) then
@@ -2439,25 +2501,168 @@ function rating:QueuePreparedPage(owned, key, value, inputs, current)
         end
     end
     local job = self:QueueWork(5, function(checkpoint)
-        self:SavePreparedPage(owned, key, value, inputs, current, checkpoint)
+        local record = self:SavePreparedPage(owned, key, value, inputs, current, checkpoint)
+        if record and onSaved then onSaved(record) end
     end, current)
     self:TagWork(job, "saved view page", "view completed", value.workspaceKey or value.columnMode)
+end
+
+-- One display projection is attached to the prepared page whose dependencies
+-- were validated. The projection cannot outlive a replacement of that page.
+function rating:GetSavedBrowseProjection(record, key, owned, checkpoint)
+    local saved = record and record.browseProjection
+    if type(saved) ~= "table" or saved.key ~= key or type(saved.nodes) ~= "table" or type(saved.rows) ~= "number" then return end
+    local decode, valid = decodeRecord(saved, owned)
+    local view = decode and decode(saved.root, checkpoint)
+    if type(view) == "table" and #view == saved.rows and valid() then return view end
+end
+
+function rating:QueueSavedBrowseProjection(record, pageKey, key, owned, rows, current)
+    local cache = savedCache()
+    local function valid()
+        local entry = cache and cache.views[pageKey]
+        return cache == savedCache() and entry and entry.record == record and current()
+    end
+    local job = self:QueueWork(5, function(checkpoint)
+        local saved = encodeRecord(rows, owned, key, {}, checkpoint)
+        if not saved or not valid() then return end
+        local previous = record.browseProjection
+        local bytes = saved.bytes - (type(previous) == "table" and tonumber(previous.bytes) or 0)
+        saved.key, saved.rows = key, #rows
+        record.browseProjection = saved
+        record.bytes = record.bytes + bytes
+        cache.root.bytes = cache.root.bytes + bytes
+        cache.bytes.views = cache.bytes.views + bytes
+    end, valid)
+    job.stepReserveMs = .10
+    self:TagWork(job, "saved browse projection", "display completed", "By Slot")
 end
 
 -- Settled display records use the same graph format as personal comparisons.
 rating.adviceFormatVersion = 5
 
-function rating:AdviceScope(owned, player)
+local function wornFactsIncomplete(inventory)
+    if inventory.wornFactsIncomplete == nil then
+        for _, instance in pairs(inventory.equipment) do
+            if not instance.facts or not instance.facts.level or instance.status then
+                inventory.wornFactsIncomplete = true
+                return true
+            end
+        end
+        inventory.wornFactsIncomplete = false
+    end
+    return inventory.wornFactsIncomplete
+end
+
+local function inventoryIncomplete(inventory)
+    return next(inventory.pending or {}) or next(inventory.unresolvedCopies or {}) or wornFactsIncomplete(inventory)
+end
+
+local function hasCrossSlotConstraint(item)
+    local sets = BigBiSListData.character_scoring.item_sets or {}
+    return item.set_id or item.set_key or item.effect_set or sets[item.id] or sets[tostring(item.id)]
+        or item.unique_group or item.unique_group_id
+end
+
+-- Worn gear always contributes to the score. A storage copy with unreadable
+-- stats is local to its catalog slot only when its exact identity and lack of
+-- cross-slot constraints are known. Unknown copies keep every group provisional.
+local function missingStorageGroups(self, inventory)
+    if inventory.missingStorageGroups ~= nil then return inventory.missingStorageGroups end
+    local blocked, missing, linked = {}, {}, {}
+    local checkpoint = self:GetWorkCheckpoint()
+    local function add(entry)
+        local item = inventory.catalog.items[tostring(entry.item_id)]
+        local exact = self:NormalizeLink(entry.item_id, entry.item_link)
+        local group = item and self:GetComparisonGroup(item)
+        if not group or exact ~= item.key or item.has_random_stats or item.unreadable_effects
+            or hasCrossSlotConstraint(item) then return false end
+        blocked[group], missing[entry.item_id] = true, true
+        return true
+    end
+    local function classify()
+        if wornFactsIncomplete(inventory) then return false end
+        for _, copy in ipairs(inventory.unresolvedCopies) do
+            if checkpoint then checkpoint() end
+            if not add(copy.entry) then return false end
+        end
+        for _, instance in ipairs(inventory.copies) do
+            if checkpoint then checkpoint() end
+            if instance.status then
+                if not add(instance.entry) then return false end
+            elseif hasCrossSlotConstraint(instance.facts) then
+                local group = self:GetComparisonGroup(instance.facts)
+                if group then linked[group] = true end
+            end
+        end
+        for id in pairs(inventory.pending) do if not missing[id] then return false end end
+        return blocked
+    end
+    inventory.missingStorageGroups, inventory.adviceLinkedGroups = classify(), linked
+    return inventory.missingStorageGroups
+end
+
+local function scopedInventoryReady(self, inventory, groups)
+    if not inventoryIncomplete(inventory) then return true end
+    if not groups then return false end
+    local blocked = missingStorageGroups(self, inventory)
+    if not blocked then return false end
+    for group in pairs(groups) do
+        if blocked[group] or group == "Ranged" and blocked.Quiver or group == "Quiver" and blocked.Ranged then return false end
+    end
+    return true
+end
+
+function rating:UnresolvedEquippedAdvice(owned)
+    local inventory = owned and self.snapshot == owned and self.inventory
+    if not inventory then return end
+    local pending, unavailable
+    local states = addon.UI.statLoadStates
+    for _, instance in pairs(inventory.equipment) do
+        local id = instance.entry.item_id
+        local state = states and states[id]
+        if (inventory.pending[id] or instance.status == "unavailable") and not (state and state.ready) then
+            if instance.status == "unavailable" or state and state.exhausted then
+                unavailable = unavailable or {}
+                unavailable[id] = true
+            else
+                pending = pending or {}
+                pending[id] = true
+            end
+        end
+    end
+    return pending, unavailable
+end
+
+function rating:AdviceScope(owned, player, entry)
     if not (owned and player and source and source.guide_signature) or owned.equippedOnly or owned.inventoryIncomplete
-        or owned.bagsIncomplete then return end
+        or owned.bagsIncomplete or next(owned.unreadableEquipmentSlots or {}) then return end
     local inventory = self:ResolveOwnedInventory(owned)
-    if not inventory or next(inventory.pending or {}) or next(inventory.unresolvedCopies or {}) then return end
+    if not inventory then return end
+    if inventoryIncomplete(inventory) then
+        if not entry then return end
+        local instance = inventory.bySource[entry.sourceId] or inventory.equipment[entry.equippedKey]
+        local group = instance and not instance.status and self:GetComparisonGroup(instance.facts)
+        if not group or not scopedInventoryReady(self, inventory, {[group] = true}) then return end
+        -- Display advice covers several purposes and builds. Admit a partial
+        -- save only when no alternative in the group can bring in a peer.
+        if inventory.adviceLinkedGroups[group] then return end
+    end
+    local race, faction = addon:GetPlayerRaceName(), addon:GetPlayerFactionName()
+    local phase = addon:GetAvailabilityPhaseIndex(player.phase)
+    local talents, defense = addon.ForeverScoring.talentSignature, addon.UI:GetDefenseSignature()
+    local tooltips, locale = addon:GetAccountDB().profile.tooltips, GetLocale and GetLocale()
+    local encounter, version = addon:GetEncounterSignature(), self.adviceFormatVersion
+    local inputs = self:SavedInputKey(version, player.class, player.level, player.specs, player.phase,
+        race, faction, phase, talents, defense, tooltips, locale, encounter)
+    local previous = inventory.adviceScope
+    if previous and previous.inputs == inputs then return previous.scope end
     if not inventory.adviceSignature then inventory.adviceSignature = self:SavedInputKey(inventory.nativeInputs or {}) end
-    return "advice/" .. self:SavedInputKey(self.adviceFormatVersion, inventory.adviceSignature, self:SavedGearKey(owned), player.class, player.level,
-        player.specs, player.phase, addon:GetPlayerRaceName(), addon:GetPlayerFactionName(),
-        addon:GetAvailabilityPhaseIndex(player.phase), addon.ForeverScoring.talentSignature,
-        addon.UI:GetDefenseSignature(), addon:GetAccountDB().profile.tooltips, GetLocale and GetLocale(), addon:GetEncounterSignature(),
+    local scope = "advice/" .. self:SavedInputKey(version, inventory.adviceSignature, self:SavedGearKey(owned), player.class,
+        player.level, player.specs, player.phase, race, faction, phase, talents, defense, tooltips, locale, encounter,
         ownedEffectKey(owned, self:GetWorkCheckpoint()))
+    inventory.adviceScope = {inputs = inputs, scope = scope}
+    return scope
 end
 
 function rating:HasSavedRewardSet(scope, id)
@@ -2726,7 +2931,7 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
     local owned, inventory = physical.owned, self.inventory
     if not (owned and self.snapshot == owned and inventory and physical.equipmentFacts == inventory.equipment)
         or context.guaranteedRewards or owned.equippedOnly or owned.inventoryIncomplete or owned.bagsIncomplete
-        or next(context.owned.unreadableEquipmentSlots or {}) or next(context.pending or {}) or next(context.unresolvedCopies or {})
+        or next(owned.unreadableEquipmentSlots or {}) or not scopedInventoryReady(self, inventory, groups)
         or item.stats_unavailable then
         addon.UI:CountPerformance("comparisonDeferred")
         return compare()

@@ -7810,6 +7810,16 @@ function UI:SortDisplayRows(rows, mode, target, opportunities)
         return sortedRows
     end
     local direction = state.sortDirection or "asc"
+    local rankSort
+    if BigBiSList.isForever and mode == "phase" and sortKey == "stat_rank" and target and target.displayOnly then
+        rankSort = {}
+        local rating = BigBiSList.ForeverGearRating
+        for _, row in ipairs(sortedRows) do
+            local projection = rating:GetSavedPhasePresentation(row)
+            local placement = (projection or row).stat_rank
+            rankSort[row] = placement and placement.rank or false
+        end
+    end
     if sortKey == "priority" and (mode == "leveling" or mode == "wishlist") then
         if direction == "desc" then
             for index = 1, math.floor(#sortedRows/2) do
@@ -7848,7 +7858,9 @@ function UI:SortDisplayRows(rows, mode, target, opportunities)
                 if aSlot ~= bSlot then return aSlot < bSlot end
                 return (a.slot or "") < (b.slot or "")
             end
-            local aRank, bRank = a.stat_rank and a.stat_rank.rank, b.stat_rank and b.stat_rank.rank
+            local aRank, bRank
+            if rankSort then aRank, bRank = rankSort[a] or nil, rankSort[b] or nil
+            else aRank, bRank = a.stat_rank and a.stat_rank.rank, b.stat_rank and b.stat_rank.rank end
             if aRank ~= bRank then
                 if not aRank or not bRank then return aRank ~= nil end
                 if direction == "desc" then return aRank > bRank end

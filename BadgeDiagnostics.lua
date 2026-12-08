@@ -3,7 +3,8 @@ local addon = BigBiSList
 local function wallTime()
     return GetServerTime and GetServerTime() or time and time()
 end
-local observer = {panels = {}, rows = {}, pendingProbes = {}, watched = setmetatable({}, {__mode = "k"}), openings = {}, totals = {},
+local observer = {panels = {}, rows = {}, pendingProbes = {}, hostDraws = setmetatable({}, {__mode = "k"}),
+    watched = setmetatable({}, {__mode = "k"}), openings = {}, totals = {},
     serial = 0, frames = 0, cpuMs = 0, startedAt = wallTime()}
 addon.BadgeDiagnostics = observer
 local function now()
@@ -287,11 +288,31 @@ function observer:Stage(button, stage, value)
         end
     end
 end
+-- A widget's show callback is separate from proof that its art is on screen.
+function observer:RecordHostDraw(button, art, mark)
+    if not GetTimePreciseSec or not mark or not art or art.visualKey ~= mark.visualKey then return end
+    local entry = mark.entry
+    local prior = self.hostDraws[button]
+    if not prior or prior.source ~= entry.sourceId or prior.link ~= entry.link
+        or prior.guid ~= entry.guid or prior.visual ~= mark.visualKey then
+        self.hostDraws[button] = {source = entry.sourceId, link = entry.link, guid = entry.guid,
+            visual = mark.visualKey, at = now(), frame = GetTime()}
+    end
+    local row = self.rows[button]
+    if row and not row.data.shownMs then self:RequestProbe(button) end
+end
+
 function observer:Probe(button, art, mark, competitor)
     local row = self.rows[button]
     if not row or not mark or row.link ~= mark.entry.link or tostring(row.source) ~= tostring(mark.entry.sourceId)
         or row.guid and mark.entry.guid and row.guid ~= mark.entry.guid then return end
     local d, panel = row.data, row.panel
+    local draw = self.hostDraws[button]
+    if not d.hostDrawMs and draw and draw.source == mark.entry.sourceId and draw.link == mark.entry.link
+        and draw.guid == mark.entry.guid and draw.visual == mark.visualKey and draw.at >= panel.start then
+        d.hostDrawMs = draw.at - panel.start
+        d.hostDrawConfirmedSameFrame = draw.frame == GetTime() or nil
+    end
     if mark.glyph then d.expectedGlyph = mark.glyph end
     self:Stage(button, "verdict", true)
     local result, actual = visibleArt(button, panel.viewport, art, mark.visualKey, mark.glyph)
@@ -313,33 +334,33 @@ end
 
 function observer:ClearProbe(button)
     self.pendingProbes[button] = nil
-    if self.scheduled and not next(self.pendingProbes) then
-        self.frame:SetScript("OnUpdate", nil)
-        self.scheduled = nil
-    end
+    if self.activeProbes then self.activeProbes[button] = nil end
 end
 
 function observer:Schedule()
-    if self.scheduled or not GetTimePreciseSec or not next(self.pendingProbes) then return end
-    self.scheduled = true
-    if not self.frame then self.frame = CreateFrame("Frame") end
-    self.frame:SetScript("OnUpdate", function(frame)
-        frame:SetScript("OnUpdate", nil)
-        self.scheduled = nil
-        local pending = self.pendingProbes
-        self.pendingProbes = {}
-        local start = debugprofilestop and debugprofilestop()
-        self.probes = (self.probes or 0) + 1
-        if self.probeRows then self:Measure(self.probeRows, pending) end
-        if start then
-            local cost = debugprofilestop() - start
-            self.cpuMs = self.cpuMs + cost
+    if self.scheduled or not GetTimePreciseSec or not self.probeRows or not next(self.pendingProbes) then return end
+    local rating = addon.ForeverGearRating
+    local job = rating:QueueWork(3, function(checkpoint)
+        while next(self.pendingProbes) do
+            local pending = self.pendingProbes
+            self.pendingProbes, self.activeProbes = {}, pending
+            self.probes = (self.probes or 0) + 1
+            self.probeRows(pending, checkpoint)
+            self.activeProbes = nil
         end
+    end, function() return self.scheduled ~= nil end, nil, false, function()
+        self.scheduled, self.activeProbes = nil, nil
     end)
+    self.scheduled = job
+    job.stepReserveMs = .12
+    rating:TagWork(job, "badge visibility", "host draw or layout changed")
 end
 function observer:Save(db)
     if not GetTimePreciseSec then return end
-    if self.probeRows then self.probeRows(self.pendingProbes) end
+    if self.probeRows then
+        if self.activeProbes then self.probeRows(self.activeProbes) end
+        self.probeRows(self.pendingProbes)
+    end
     for panel in pairs(self.panels) do self:Close(panel, "logout") end
     local history = db.badgeDiagnostics
     if type(history) ~= "table" or history.version ~= 1 or type(history.sessions) ~= "table" then
@@ -353,7 +374,7 @@ function observer:Save(db)
     history.sessions = {sessions[#sessions - 1], sessions[#sessions],
         {totals = self.totals, openings = self.openings, observedFrames = self.frames, probes = self.probes,
             probeMs = self.cpuMs, traceMs = self.traceMs,
-            schema = 3, addonVersion = addon.version, modelRevision = addon.ForeverScoring.adviceModelRevision,
+            schema = 4, addonVersion = addon.version, modelRevision = addon.ForeverScoring.adviceModelRevision,
             modelVersion = model.version, modelBuild = model.build,
             clientVersion = clientVersion, clientBuild = clientBuild, interface = interface,
             startedAt = self.startedAt, endedAt = wallTime(), uptimeMs = now(),

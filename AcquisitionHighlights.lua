@@ -14,7 +14,7 @@ addon.AcquisitionHighlights = highlights
 highlights.visibleBudgetMs = 1.5
 function highlights:ConfigureBadgeJob(job, phase)
     job.badgePhase = phase
-    job.stepReserveMs = math.max(job.stepReserveMs or 0, .10)
+    job.stepReserveMs = math.max(job.stepReserveMs or 0, .08)
 end
 
 local marks = {}
@@ -448,10 +448,11 @@ local function liveGUIDMatches(expected, actual)
     return storageGUIDMatches(expected, actual)
 end
 
-local function storageBindingMatches(entry, bag, slot)
+local function storageBindingMatches(entry, bag, slot, preservingBadge)
     if not bag or not slot or entry.sourceId ~= bag .. ":" .. slot then return false end
     if entry.kind == "bank" and not ui.personalBankOpen then return false end
-    if not entry.decision and (ui.ownershipUpdating or entry.kind == "bank" and ui.pendingPersonalBankScan) then return false end
+    if not entry.decision and (ui.ownershipUpdating and not preservingBadge
+        or entry.kind == "bank" and ui.pendingPersonalBankScan) then return false end
     local owned = ui.currentOwned
     if entry.kind == "bags" and owned and owned.carriedSlots then
         local copy = owned.carriedSlots[bag] and owned.carriedSlots[bag][slot]
@@ -485,11 +486,12 @@ local function watchStoragePanel(panel, kind)
         end
         highlights:ScheduleRefresh(nil, true)
     end
-    panel:HookScript("OnShow", refreshBindings)
-    panel:HookScript("OnHide", function() releaseStoragePanel(panel) end)
+    local function onPresentation() return runTimed("native storage presentation", refreshBindings) end
+    panel:HookScript("OnShow", onPresentation)
+    panel:HookScript("OnHide", function() runTimed("native storage release", releaseStoragePanel, panel) end)
     for _, method in ipairs({ "UpdateItems", "GenerateItemSlotsForSelectedTab", "RefreshAllItemsForSelectedTab" }) do
         if type(panel[method]) == "function" then
-            hooksecurefunc(panel, method, refreshBindings)
+            hooksecurefunc(panel, method, onPresentation)
         end
     end
     return true
@@ -1038,11 +1040,12 @@ end
 
 local function recordVisible(row, badge)
     local mark, progress = marks[row], highlights.adviceProgress
-    if observer and observer.rows[row] then
-        if mark then observer:Probe(row, badge, mark) end
-        observer:Schedule()
+    local visible = mark and shown(badge)
+    if observer then
+        if visible then observer:RecordHostDraw(row, badge, mark) end
+        if observer.rows[row] then observer:Schedule() end
     end
-    if not mark or not progress or not shown(badge) then return end
+    if not visible or not progress then return end
     local entry = mark.entry
     if badge.publishedSource == entry.sourceId and badge.publishedLink == entry.link and badge.publishedGUID == entry.guid
         and badge.publishedVisual == mark.visualKey and badge.publishedContext == entry.context then return end
@@ -1316,7 +1319,7 @@ local function selectStorageContext(owned, player)
     return current
 end
 
-local function liveStorageEntry(entry, settings)
+local function liveStorageEntry(entry, settings, preservingBadge)
     local row, kind = entry.row, entry.kind
     if settings[kind] == false or not shown(row) then return false end
     if entry.remoteBank then
@@ -1345,7 +1348,7 @@ local function liveStorageEntry(entry, settings)
         end
         bag, slot = storagePosition(row, kind)
     end
-    return storageBindingMatches(entry, bag, slot)
+    return storageBindingMatches(entry, bag, slot, preservingBadge)
 end
 
 local function cachedStorage(entry)
@@ -1418,7 +1421,10 @@ local function releaseStorageRow(row, state)
     state.awaiting, state.owned, state.details = nil, nil, nil
     state.expected, state.expectedGUID, state.bag, state.slot = nil, nil, nil, nil
     state.waitingForLink, state.waitingItem = nil, nil
-    if observer then observer:Release(row, "hidden") end
+    if observer then
+        observer.hostDraws[row] = nil
+        observer:Release(row, "hidden")
+    end
     clearMark(row, false, true)
 end
 
@@ -1787,10 +1793,14 @@ requestDecision = function(entry, binding, publish)
             if next(request[2].bindings) then return true end
         end
         return false
-    end, nil, false, function()
+    end, nil, false, function(finished)
         inputs.requests[group] = nil
         for _, request in ipairs(queue) do
             if request[2].queued == inputs then request[2].queued, request[2].dispatched = nil, nil end
+        end
+        if finished.state == "cancelled" and badgeInputs == inputs and not inputsCurrent(inputs)
+            and highlights:HasVisibleBindings() then
+            refreshDecisionBindings(true)
         end
     end)
     job.visibleBadge = true
@@ -1919,6 +1929,17 @@ local function bindButton(row, state, details, immediate)
     local guid = id and ui:GetStorageItemGUID(bag, slot)
     local kind = state.kind or (bag and bag >= 0 and bag <= ui:GetLastCarriedBagID() and "bags" or "bank")
     local enabled = addon:GetAccountDB().profile.gearHighlights[kind] ~= false
+    local dirty = ui.ownershipDirty and ui.ownershipDirty.badgeGroups
+    local previous = state.decision
+    local offer = offers[row]
+    if managed and immediate and enabled and not state.ineligible and source and link and expected == link
+        and source == state.source and link == state.link and guid == state.guid and liveGUIDMatches(expectedGUID, guid)
+        and (kind ~= "bank" or ui.personalBankOpen) and previous and previous.mark ~= nil and offer
+        and offer.decision == previous and state.inputs == badgeInputs and (not dirty or previous.group and not dirty[previous.group])
+        and (previous.mark == false or marks[row]) and inputsCurrent(badgeInputs) then
+        if marks[row] and marks[row].situation then display(marks[row], false, immediate) end
+        return previous.mark ~= false
+    end
     if observer and state.panel then
         observer:Present(state.panel, kind, row, source, link or expected, guid, state.viewport)
         if not link and (expected or not linkReadable) then observer:Stage(row, "client") end
@@ -2010,7 +2031,6 @@ local function bindButton(row, state, details, immediate)
     end
     pendingButtons[row], state.recoverySource, state.recoveryLink = nil, nil, nil
     state.waitingItem = nil
-    local dirty = ui.ownershipDirty and ui.ownershipDirty.badgeGroups
     local position = badgeInputs and badgeInputs.positions[source]
     local group = state.decision and state.decision.group or position and position.group
     if dirty and (not group or dirty[group]) then
@@ -2237,7 +2257,7 @@ function highlights:GetWarmTooltip(id, link, owner, info, offer)
         end
     end
     if not tooltip and bound and stillBound(bound) and rating.snapshot == warm.owned and rating.inventory then
-        local scope = warm.scope or rating:AdviceScope(warm.owned, warm.player)
+        local scope = warm.scope or rating:AdviceScope(warm.owned, warm.player, bound)
         local key = scope and rating:SavedInputKey(bound.kind, sourceId, bound.link, bound.guid)
         if key then
             warm.earlyAdvice = warm.earlyAdvice or {}
@@ -2420,9 +2440,7 @@ function highlights:WarmOwnedAdvice(owned, retained)
                 warm.progress.waitingSince = GetTime()
                 ui:QueueStatLoads(warm.waiting)
                 if next(visibleSources) then highlights:ScheduleRefresh(nil, true) end
-                return
-            end
-            warm.waiting = nil
+            else warm.waiting = nil end
         end
         local context = selectStorageContext(owned, player)
         local batch = newBatch(player, owned)
@@ -2449,6 +2467,7 @@ function highlights:WarmOwnedAdvice(owned, retained)
         warm.positions = {}
         for index, entry in ipairs(roster) do warm.positions[entry.sourceId] = index end
         local function resolve(entry, verdictOnly)
+            local entryScope = scope or rating:AdviceScope(owned, player, entry)
             local key = rating:SavedInputKey(entry.kind, entry.sourceId, entry.link, entry.guid)
             local direct = entry.kind ~= "equipment" and decisionFor(entry)
             local previous = retained and retained[entry.sourceId]
@@ -2461,7 +2480,7 @@ function highlights:WarmOwnedAdvice(owned, retained)
                 saved, dependencies = early.saved, early.dependencies
                 warm.earlyAdvice[key] = nil
             else
-                saved, dependencies = rating:ReadAdvice(owned, scope, key, current, checkpoint)
+                saved, dependencies = rating:ReadAdvice(owned, entryScope, key, current, checkpoint)
             end
             local mark, ready, inputs
             batch.pending = {}
@@ -2499,7 +2518,7 @@ function highlights:WarmOwnedAdvice(owned, retained)
                     publishDecision(currentDecision, entry, mark, "prepared")
                 end
             end
-            return {key = key, inputs = inputs, mark = mark, ready = ready, pending = batch.pending}
+            return {key = key, scope = entryScope, inputs = inputs, mark = mark, ready = ready, pending = batch.pending}
         end
         -- Visible verdicts go first. Defer their richer hover models so one
         -- tooltip forecast cannot hold the remaining visible badges behind it.
@@ -2561,7 +2580,7 @@ function highlights:WarmOwnedAdvice(owned, retained)
                 end
                 -- An unrelated item update can keep a completed tooltip while
                 -- cancelling the suspended encoder that was saving it.
-                if entry.adviceNeedsSave and rating:SaveAdvice(owned, scope, key, {tooltip = entry.tooltip,
+                if entry.adviceNeedsSave and rating:SaveAdvice(owned, result.scope, key, {tooltip = entry.tooltip,
                     assessmentKey = entry.assessmentKey, mark = ready and portableMark(mark) or nil,
                     unavailable = entry.unavailable}, entry.dependencies, current, checkpoint) then
                     entry.adviceNeedsSave = nil
@@ -3171,8 +3190,21 @@ local function refresh()
             clearMark(row, true)
         elseif entry.decision and (entry.owned or offerBindings[row] == entry) then
             -- The exact binding owns this decision across background passes.
-        elseif entry.owned and not currentOffers[row] and storageContextMatches(entry) and liveStorageEntry(entry, settings) then
-            currentOffers[row] = entry
+        elseif entry.owned and not currentOffers[row] then
+            -- A warm result can own the glyph without a compact decision
+            -- binding. Keep the exact copy visible while the new ownership
+            -- snapshot is checked by the input job.
+            local inputs = badgeInputs
+            local position = inputs and inputs.positions[entry.sourceId]
+            local dirty = ui.ownershipDirty and ui.ownershipDirty.badgeGroups
+            local reconciling = marks[row] and position and entry.context and entry.context.owned == inputs.owned
+                and (highlights.reconcilingOwned == inputs.owned or dirty and ui.currentOwned == inputs.owned)
+                and (not dirty or not dirty[position.group]) and not inputs.stale
+                and inputs.talents == addon.ForeverScoring.talentSignature and inputs.defense == ui.defenseSignature
+                and samePlayerContext(inputs.player, addon:GetTooltipPlayerContext())
+            if not (storageContextMatches(entry) or reconciling) or not liveStorageEntry(entry, settings, reconciling) then
+                clearMark(row, true)
+            end
         elseif entry.kind ~= "quest" and (not currentOffers[row] or (not entry.owned and marks[row] and not results[row])) then
             clearMark(row, true)
         end
@@ -3492,6 +3524,19 @@ local function migrateBaganatorCorner()
     settings.baganatorCornerVersion = 1
 end
 
+local function pendingManagedDraw(details, expected)
+    local data = read(details, "table")
+    local location = data and read(data.itemLocation, "table")
+    local link, guid = data and read(data.itemLink, "string"), data and read(data.guid, "string")
+    local id = data and read(data.itemID, "number")
+    local bag, slot = location and read(location.bagID, "number"), location and read(location.slotIndex, "number")
+    if expected then
+        return expected.details == data and expected.bag == bag and expected.slot == slot
+            and expected.link == link and expected.guid == guid and expected.id == id
+    end
+    return {details = data, bag = bag, slot = slot, link = link, guid = guid, id = id}
+end
+
 local function hookBaganator()
     local api = Baganator and Baganator.API
     local attempts = highlights.baganatorRegistrationAttempts or 0
@@ -3504,19 +3549,12 @@ local function hookBaganator()
         if not state or state.widget ~= widget or details ~= row.BGR
             or state.panel and not shown(state.panel) and not shown(row) then return false end
         state.active = true
-        local pending = state.pendingDraw
-        local data = read(details, "table")
-        local location = data and read(data.itemLocation, "table")
-        local link, guid = data and read(data.itemLink, "string"), data and read(data.guid, "string")
-        local id = data and read(data.itemID, "number")
-        local bag, slot = location and read(location.bagID, "number"), location and read(location.slotIndex, "number")
-        if pending and pending.details == data and pending.bag == bag and pending.slot == slot
-            and pending.link == link and pending.guid == guid and pending.id == id then return false end
+        if state.pendingDraw and pendingManagedDraw(details, state.pendingDraw) then return false end
         state.pendingDraw = nil
         local result = bindButton(row, state, details, true)
         -- Baganator retries a nil result every frame. The pending binding is
         -- resumed by item, inventory or host data events and redraws on a mark.
-        if result == nil then state.pendingDraw = {details = data, bag = bag, slot = slot, link = link, guid = guid, id = id} end
+        if result == nil then state.pendingDraw = pendingManagedDraw(details) end
         return result == true
     end
     local function initialize(row)
@@ -3533,33 +3571,41 @@ local function hookBaganator()
             if _G[name] and row.SetItemDetails == _G[name].SetItemDetails then state.ineligible = true end
         end
         baganatorItems[row] = state
-        widget:HookScript("OnShow", function() recordVisible(row, widget) end)
-        row:HookScript("OnHide", function()
-            releaseStorageRow(row, state)
-        end)
+        widget:HookScript("OnShow", function() runTimed("Baganator badge shown", recordVisible, row, widget) end)
+        row:HookScript("OnHide", function() runTimed("Baganator row release", releaseStorageRow, row, state) end)
         -- GetInfo arbitrates during the host's show/layout pass. A callback
         -- that lost to an earlier corner must not request another layout.
-        row:HookScript("OnShow", function()
+        local function onRowShow()
             if not state.cached and not state.active then
                 state.active = true
                 bindButton(row, state, row.BGR, true)
             elseif not state.cached and (state.waitingForLink or pendingButtons[row]) then retryVisible(row, state) end
-        end)
+        end
+        row:HookScript("OnShow", function() runTimed("Baganator row shown", onRowShow) end)
         -- Live category layouts call SetID after rebinding a pooled location,
         -- including their fast path that skips all corner callbacks.
         if not state.cached and type(row.SetID) == "function" then
-            pcall(hooksecurefunc, row, "SetID", function()
+            local function onLocation()
                 if not shown(row) then return end
                 local details = read(row.BGR, "table")
-                local location = details and read(details.itemLocation, "table")
-                if not location or state.bag ~= read(location.bagID, "number")
-                    or state.slot ~= read(location.slotIndex, "number")
-                    or state.link ~= read(details.itemLink, "string")
-                    or not storageGUIDMatches(state.guid, read(details.guid, "string")) then
-                    retryVisible(row, state)
-                    redrawCorners()
+                local bag, slot = managedPosition(row, state, details)
+                local mark = marks[row]
+                if bag and slot and state.bag == bag and state.slot == slot then
+                    local link = details and read(details.itemLink, "string")
+                    local guid = details and read(details.guid, "string")
+                    if storageGUIDMatches(state.guid, guid) then
+                        if state.link == link then return end
+                        if mark and not link and state.live and details and read(details.itemID, "number") == mark.entry.itemId
+                            and storageBindingMatches(mark.entry, bag, slot, true) then return end
+                    end
                 end
-            end)
+                if mark then widget:Hide() end
+                clearMark(row, true, true)
+                state.pendingDraw = nil
+                pendingButtons[row] = state
+                redrawCorners()
+            end
+            pcall(hooksecurefunc, row, "SetID", function() runTimed("Baganator row location", onLocation) end)
         end
         return widget
     end
@@ -3588,7 +3634,8 @@ local function hookBaganator()
         end
         local registry = Baganator.CallbackRegistry
         if observer and registry and registry.RegisterCallback then
-            local function visitCategory(panel, pane, kind)
+            local inspections = setmetatable({}, {__mode = "k"})
+            local function visitCategory(panel, pane, kind, checkpoint)
                 local container = pane and pane.Container
                 local layouts = pane and (call(pane.GetActiveLayouts, pane) or pane.activeLayouts)
                     or container and container.Layouts
@@ -3597,9 +3644,11 @@ local function hookBaganator()
                 local opening = observer:Open(panel, kind, viewport)
                 if not opening then return end
                 local seen = {}
+                local enabled = addon:GetAccountDB().profile.gearHighlights[kind] ~= false
                 for _, layout in ipairs(layouts) do
                     if shown(layout) then
                         for _, row in ipairs(layout.buttons or {}) do
+                            checkpoint()
                             local details = read(row.BGR, "table")
                             if not row.isDummy and not seen[row] then
                                 seen[row] = true
@@ -3622,7 +3671,6 @@ local function hookBaganator()
                                 local exposure = observer:Present(panel, kind, row, source, link, guid, viewport)
                                 if exposure and reason then exposure.data.outcome = reason end
                                 local id = itemIdFromLink(link) or details and read(details.itemID, "number")
-                                local enabled = addon:GetAccountDB().profile.gearHighlights[kind] ~= false
                                 if not enabled or not id or state and state.ineligible or not rating:IsPotentialGear(id, link) then
                                     observer:Stage(row, "ineligible")
                                 elseif exposure then
@@ -3660,27 +3708,48 @@ local function hookBaganator()
                         end
                     end
                 end
-                local changed = {}
-                for row in pairs(opening.rows) do
-                    if not seen[row] then observer:Release(row, "released")
-                    elseif observer.pendingProbes[row] then changed[row] = observer.pendingProbes[row] end
+                local released = {}
+                for row, exposure in pairs(opening.rows) do
+                    checkpoint()
+                    if not seen[row] then released[row] = exposure end
                 end
-                if next(changed) and observer.probeRows then
-                    observer.probeRows(changed)
-                    for row in pairs(changed) do observer:ClearProbe(row) end
+                for row, exposure in pairs(released) do
+                    checkpoint()
+                    if observer.rows[row] == exposure then observer:Release(row, "released") end
                 end
+                observer:Schedule()
             end
+
+            local function inspect(panel, pane, kind)
+                local previous = inspections[panel]
+                if previous then previous:Cancel("host layout changed") end
+                local job
+                local function current()
+                    return inspections[panel] == job and shown(panel) and shown(pane)
+                        and (kind ~= "bank" or panel.currentTab == pane)
+                end
+                job = rating:QueueWork(1, function(checkpoint)
+                    visitCategory(panel, pane, kind, checkpoint)
+                end, current, nil, false, function(finished)
+                    observer.traceMs = (observer.traceMs or 0) + (finished.cpuMs or 0)
+                    if inspections[panel] == job then inspections[panel] = nil end
+                end)
+                inspections[panel] = job
+                job.stepReserveMs = .16
+                rating:TagWork(job, "Baganator row observation", "host layout completed", kind)
+            end
+
             local function observeCategories()
                 highlights.cornerRefreshPending = nil
                 local skin = api.Skins and read(call(api.Skins.GetCurrentSkin), "string")
                 if not skin then return end
                 local bags = _G["Baganator_CategoryViewBackpackViewFrame" .. skin]
                 local bank = _G["Baganator_CategoryViewBankViewFrame" .. skin]
-                if shown(bags) and bags.isLive ~= false then observer:Measure(visitCategory, bags, bags, "bags") end
+                if shown(bags) and bags.isLive ~= false then inspect(bags, bags, "bags") end
                 local pane = bank and bank.currentTab
                 if shown(bank) and shown(pane) and pane == bank.Character and (ui.personalBankOpen and pane.isLive ~= false or
                     pane.isLive == false and Syndicator and Syndicator.API and pane.lastCharacter == call(Syndicator.API.GetCurrentCharacter)) then
-                    observer:Measure(visitCategory, bank, pane, "bank")
+                    inspect(bank, pane, "bank")
                 elseif bank and observer.panels[bank] then releaseStoragePanel(bank) end
                 observer:Schedule()
             end
@@ -3702,8 +3771,9 @@ local function hookBaganator()
                 for _, details in ipairs(call(api.Skins.GetAllFrames) or {}) do watchView(details) end
                 call(api.Skins.RegisterListener, watchView)
             end
+            local function onHostLayout() runTimed("Baganator layout event", observeCategories) end
             for _, event in ipairs({"ViewComplete", "BankViewChanged", "FrameGroupSwapped"}) do
-                pcall(registry.RegisterCallback, registry, event, observeCategories, observer)
+                pcall(registry.RegisterCallback, registry, event, onHostLayout, observer)
             end
         end
         if not pcall(migrateBaganatorCorner) then ui:CountPerformance("baganatorCornerMigrationFailures") end
@@ -3721,10 +3791,12 @@ local function bindNativeBags()
 end
 
 if observer then
-    observer.probeRows = function(pending)
+    observer.probeRows = function(pending, checkpoint)
         local api = Baganator and Baganator.API
         for row, exposure in pairs(pending) do
-            if observer.rows[row] == exposure and shown(exposure.panel.frame) then
+            if checkpoint then checkpoint() end
+            if pending[row] == exposure and observer.rows[row] == exposure and shown(exposure.panel.frame) then
+                local start = debugprofilestop and debugprofilestop()
                 local mark, badge = marks[row], overlays[row]
                 local state = baganatorItems[row]
                 local other
@@ -3742,6 +3814,11 @@ if observer then
                     and state.link == exposure.link then observer:Stage(row, "verdict", false)
                 elseif other and exposure.data.earned then exposure.data.outcome = "otherCorner"
                 elseif not badge then exposure.data.outcome = exposure.data.outcome or "missingWidget" end
+                if start then
+                    local duration = debugprofilestop() - start
+                    observer.cpuMs = observer.cpuMs + duration
+                    ui:RecordAddonTime("badge diagnostics", duration)
+                end
             end
         end
     end

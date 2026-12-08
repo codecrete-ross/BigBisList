@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from csv import DictReader
 import hashlib
 import json
 import os
@@ -15,15 +16,16 @@ import tempfile
 import zipfile
 
 from tools.forever_coverage_vm import build, digest
-from tools.project import ROOT, write_text
+from tools.project import ROOT, lua_value, write_text
 
 TOC = "BigBiSList_Camelot.toc"
 PACKAGE_ROOT = "BigBiSList"
 PENDING_UI = (
-    "Compare, item details, settings sections, and navigation inside My Gear, Gear Guide, and Wishlist",
-    "Bank, native bags, live and cached Baganator, tooltips, badge state, and context menus",
-    "Saved selections, focus, scroll, combat, cache history, and interrupted or failed fact resolution",
-    "Recycled controls and alternate event orderings across the full model",
+    "Compare purposes, reference choices, results, details and origins beyond the connected Head example",
+    "Settings sections, persistent collections, Gear Guide activities, My Gear slots and Wishlist filters",
+    "Native bags and bank, live and cached Baganator, tooltips, badges, corner competitors and context menus",
+    "Crossing saved focus and scroll with combat, cache history, interrupted requests and failed facts",
+    "Recycled controls and alternate event orderings across the connected model and external hosts",
 )
 
 
@@ -173,7 +175,44 @@ def verify_runner(out, binary, lua, inputs):
         raise ValueError("The VM coverage control missed same-line, loop, short-circuit, constant or resumed execution")
 
 
-def code(out, runtime, inputs, archive, order, lua):
+def locked_forever_outcomes(runtime, order, covered):
+    sources = {name: (runtime / name).read_text(encoding="utf-8") for name in order}
+    data = sources.get("DataForever.lua", "")
+    config = sources.get("Config.lua", "")
+    metadata = data.partition('\n    ["meta"] = {\n')[2].partition('\n    },\n')[0]
+    flavor = re.search(r'(?m)^ *\["flavor"\] = "forever",\s*$', metadata)
+    expected = ('BigBiSList.flavor = datasetMeta.flavor or "anniversary"',
+                'BigBiSList.isForever = BigBiSList.flavor == "forever"')
+    reads_metadata = "local datasetMeta = BigBiSListData and BigBiSListData.meta or {}"
+    if not flavor or not all(line in config.splitlines() for line in (reads_metadata, *expected)):
+        return {}
+    if order.index("DataForever.lua") > order.index("Config.lua"):
+        return {}
+    # A direct test of the packaged flavor flag cannot switch branches when
+    # the exact runtime has no writer after Config. Keep all compound tests
+    # and tests with an unobserved arm pair outside this narrow proof.
+    field_write = re.compile(r'''(?:\.(?:isForever|flavor)|\[\s*["'](?:isForever|flavor)["']\s*\])\s*=(?!=)''')
+    writes = sorted((name, line.strip()) for name, source in sources.items() for line in source.splitlines()
+                    if field_write.search(line))
+    allowed = sorted([("Config.lua", line) for line in expected] + [("DataForever.lua", '["flavor"] = "forever",')])
+    if writes != allowed:
+        return {}
+    if any(re.search(r'''rawset\([^,]+,\s*["'](?:flavor|isForever)["']''', source) for source in sources.values()):
+        return {}
+    lines = {name: source.splitlines() for name, source in sources.items()}
+    decisions = {}
+    simple = re.compile(r"if (?:not )?BigBiSList\.isForever then(?: return(?: (?:true|false|nil))? end)?")
+    for site, hits in covered.items():
+        member, _, _, line, opcode, _ = site
+        if opcode == "TEST" and member in lines and line and simple.fullmatch(lines[member][line - 1]):
+            decisions.setdefault((member, line), []).append((site, hits))
+    witness = ("The Forever TOC loads DataForever.lua metadata before Config.lua. Config assigns the flavor flag once. "
+               "The packaged runtime has no later writer. This isolated TEST reads that flag.")
+    return {entries[0][0]: (2 - entries[0][1], witness)
+            for entries in decisions.values() if len(entries) == 1 and entries[0][1] in (1, 2)}
+
+
+def code(out, runtime, inputs, archive, order, lua, capture):
     binary = build(out / "runner", archive)
     verify_runner(out, binary, lua, inputs)
     exact_root = runtime.as_posix()
@@ -187,22 +226,54 @@ def code(out, runtime, inputs, archive, order, lua):
         ("no-input", "replay_forever_available_now.lua", [exact_root, "Retribution", "no-input"]),
         ("acquisition", "replay_forever_available_now.lua", [exact_root, "Retribution", "acquisition"]),
         ("hidden-items", "replay_forever_available_now.lua", [exact_root, "Retribution", "hidden-items"]),
+        ("slot-events", "replay_forever_available_now.lua", [exact_root, "Retribution", "slot-events"]),
+        ("available-presentation", "replay_forever_available_now.lua", [exact_root, "Retribution", "presentation"]),
         ("wishlist-actions", "replay_forever_available_now.lua", [exact_root, "Protection", "wishlist", "list--"]),
+        ("connected-navigation", "replay_forever_available_now.lua", [exact_root, "Protection", "connected", "L00"]),
+        ("packaged-libraries", "replay_forever_packaged_libraries.lua", [exact_root]),
     ]
     for name, view in (("cold-list", "By Slot"), ("cold-guide", "Gear Guide"), ("cold-my-gear", "Equipped")):
         runs.append((name, "replay_forever_preparation.lua",
                      ["60", view, "-", "-", "-", "180", build_number, "-", "default", "seed", exact_root]))
+    for mode in ("partial", "vendor-change"):
+        runs.append((f"bags-{mode}", "replay_forever_preparation.lua",
+                     ["60", "Gear Guide", "-", "-", "-", "300", build_number, "-", "default", mode,
+                      exact_root, "-", "bags", "-", "fixed"]))
     # The Windows timing DLL is built for stock Lua and must not load in the coverage VM.
-    env = {"BBL_COVERAGE_ROOT": exact_root, "BBL_REPLAY_CLOCK": None}
+    env = {"BBL_COVERAGE_ROOT": exact_root, "BBL_REPLAY_CLOCK": None,
+           "BBL_FOREVER_RUNTIME_ROOT": exact_root, "BBL_TEST_EXACT_TOC": "1"}
+    for name in ("guide_ranks", "scrolling", "shortlist", "temporary_enchants", "client_compatibility"):
+        runs.append((name.replace("_", "-"), f"replay_forever_{name}.lua", []))
+    for level in ("58", "60"):
+        runs.append((f"endgame-{level}", "replay_forever_endgame.lua", [level]))
+    for spec in ("fire", "holy", "combat"):
+        runs.append((f"applied-weapon-stats-{spec}", "replay_forever_applied_weapon_stats.lua", [spec, "", build_number]))
+    stat_swap_driver = out / "stat-swap-driver.lua"
+    fixture = ROOT / "tests/fixtures/forever_stat_advice_swaps.json"
+    stat_swap_script = ROOT / "tests/replay_forever_stat_advice.lua"
+    write_text(stat_swap_driver, "local cases = " + lua_value(json.loads(fixture.read_text(encoding="utf-8")))
+               + "\nassert(loadfile('tests/replay_forever_stat_advice.lua'))(cases)\n")
+    runs.append(("stat-advice", stat_swap_driver, []))
     runs.append(("visible-artwork", "replay_forever_packaged_art.lua", [exact_root]))
     runs.append(("workspace-navigation", "replay_forever_workspace_states.lua", [exact_root, "E11W", build_number]))
+    paired = {}
     paired_host = host_replay_inputs(runtime, inputs, "host-controls")
-    paired_environment, paired_inputs = {}, {}
     if not isinstance(paired_host, dict):
-        driver, fixture, paired_inputs, paired_environment, _ = paired_host
+        driver, fixture, base_inputs, base_env, _ = paired_host
         if fixture:
-            runs.append(("cold-host-tooltip", driver.name, ["check", str(fixture), "-", "-", "60", "1"]))
-            paired_environment |= {"BBL_HOVER_HOST": "baganator", "BBL_HOVER_CONTROL": "pending-host-binding"}
+            def cover_host(name, host, settings, witness):
+                runs.append((name, driver, ["check", str(fixture), "-", "-", "60", "1"]))
+                paired[name] = ({**base_env, "BBL_HOVER_HOST": host, **settings}, {**base_inputs, **witness})
+            cover_host("cold-host-tooltip", "baganator", {"BBL_HOVER_CONTROL": "pending-host-binding"}, {})
+            cover_host("cold-native-tooltip", "native", {"BBL_GUID_ONLY_REPLAY": "1"}, {})
+            if capture:
+                capture_env, hashes = captured_files(capture, {
+                    "BBL_CAPTURE_ACCOUNT": "account.lua", "BBL_CAPTURE_CHARACTER": "character.lua",
+                    "BBL_CAPTURE_SYNDICATOR": "syndicator.lua",
+                })
+                for host in ("native", "baganator"):
+                    cover_host(f"dependent-ring-{host}", host, {**capture_env, "BBL_HOVER_CONTROL": "band-relevant",
+                        "BBL_HOVER_RELEVANT_TIMEOUT": "1"}, {"captured_inputs": hashes})
     ledgers = {}
     cases = []
     remaining = [name for name, _, _ in runs]
@@ -210,11 +281,22 @@ def code(out, runtime, inputs, archive, order, lua):
     for name, script, extra in runs:
         probe = out / f"{name}.tsv"
         test = ROOT / "tests" / script
-        key = {**inputs, "runner": digest(binary), "script": digest(test), "args": extra}
+        key = {**inputs, "runner": digest(binary), "script": digest(test), "args": extra,
+               "harness": digest(ROOT / "tests/lua_ui_harness.lua")}
         if name == "wishlist-actions":
             key["model"] = digest(ROOT / "tests/replay_forever_wishlist.lua")
+        elif name == "connected-navigation":
+            key["model"] = digest(ROOT / "tests/replay_forever_connected.lua")
+        elif name == "slot-events":
+            key["model"] = digest(ROOT / "tests/replay_forever_slot_events.lua")
+        elif name == "stat-advice":
+            key["replay"] = digest(stat_swap_script)
+        elif name.startswith("bags-"):
+            key["replay"] = digest(ROOT / "tests/replay_forever_bags.lua")
+            key["fixture"] = digest(ROOT / "tests/fixtures/forever_ret59_gear.lua")
         replay_env = {**env, "BBL_COVERAGE_LOG": str(probe)}
-        if name == "cold-host-tooltip":
+        if name in paired:
+            paired_environment, paired_inputs = paired[name]
             key["host"] = paired_inputs
             replay_env.update(paired_environment)
         record, _ = run_once(out, name, [binary, test, *extra], key, extra_env=replay_env, files=(probe,))
@@ -244,6 +326,7 @@ def code(out, runtime, inputs, archive, order, lua):
         for site, hits in covered.items():
             all_sites[site] = all_sites.get(site, 0) | hits
 
+    flavor_proofs = locked_forever_outcomes(runtime, order, all_sites)
     summary = {}
     ledger = ["module\tproto\tpc\tline\tkind\toutcome\thit\tproof"]
     for (module, proto, pc, line, opcode, const), hits in sorted(all_sites.items()):
@@ -258,6 +341,8 @@ def code(out, runtime, inputs, archive, order, lua):
                 if executed:
                     raise ValueError("A compile-time constant produced both outcomes")
                 proof = f"Lua compiler emitted a constant {const} decision"
+            if (site := (module, proto, pc, line, opcode, const)) in flavor_proofs and flavor_proofs[site][0] == outcome:
+                proof = flavor_proofs[site][1]
             kind["total"] += 1
             if executed:
                 kind["hit"] += 1
@@ -270,14 +355,30 @@ def code(out, runtime, inputs, archive, order, lua):
     totals = {kind: {field: sum(m[kind][field] for m in summary.values())
                     for field in ("total", "hit", "proved_unreachable", "unexplained")}
               for kind in ("statements", "branch_outcomes")}
-    dynamic = []
-    for name in order:
-        if "loadstring(" in (runtime / name).read_text(encoding="utf-8"):
-            dynamic.append(name)
-    failed = any(case["exit"] or not case["ledger_complete"] for case in cases)
+    dynamic = [name for name in order if "loadstring(" in (runtime / name).read_text(encoding="utf-8")]
+    publishers = []
+    for name in ("lib/LibDataBroker-1.1/LibDataBroker-1.1.lua", "lib/LibDBIcon-1.0/LibDBIcon-1.0.lua"):
+        for line, source in enumerate((runtime / name).read_text(encoding="utf-8").splitlines(), 1):
+            fire = re.search(r"\bcallbacks:Fire\(([^)]+)\)", source)
+            if fire:
+                publishers.append({"member": name, "line": line, "dispatcher_arity": len(fire[1].split(","))})
+    arities = set()
+    for site in all_sites:
+        if site[0].startswith("$generated/lib/CallbackHandler-1.0/"):
+            source_name = bytes.fromhex(site[0].rsplit("/", 1)[-1]).decode()
+            match = re.fullmatch(r"safecall Dispatcher\[(\d+)\]", source_name)
+            if match:
+                arities.add(int(match[1]))
+    missing_arities = sorted({site["dispatcher_arity"] for site in publishers} - arities)
+    generated = {"packaged_publishers": publishers, "generated_arities": sorted(arities),
+                 "packaged_arities_missing": missing_arities,
+                 "open_api": "CallbackHandler:New returns a registry; third-party Fire callers still need a reachability boundary."}
+    dump(out / "generated-callers.json", generated)
+    failed = any(case["exit"] or not case["ledger_complete"] for case in cases) or bool(missing_arities)
     blocked = any(row["unexplained"] for row in totals.values()) or dynamic
     return {"status": "failed" if failed else "blocked" if blocked else "passed",
-            "totals": totals, "modules": summary, "cases": cases, "generated_callers_pending": dynamic}
+            "totals": totals, "modules": summary, "cases": cases, "generated_callers_pending": dynamic,
+            "bundled_dispatchers": generated}
 
 
 def mutation_copy(runtime, out, name, module, changes):
@@ -308,7 +409,8 @@ def player_controls(out, lua, runtime, inputs):
     script = ROOT / "tests" / "replay_forever_available_now.lua"
     probes = [(spec.lower(), runtime, [spec], None) for spec in ("Retribution", "Protection")]
     probes.extend((case, runtime, ["Retribution", case], None)
-                  for case in ("pending-single", "pending-all", "unavailable", "no-input", "acquisition", "hidden-items"))
+                  for case in ("pending-single", "pending-all", "unavailable", "no-input", "acquisition", "hidden-items", "slot-events",
+                               "presentation"))
     ignored_display = mutation_copy(runtime, out, "stale-hidden-item-display", "UI.lua", [(
         '    local changesBrowseDisplay = BigBiSList.isForever and collectionName == "ignoredItems"\n'
         '    if changesBrowseDisplay then self:MarkBrowseDisplayChanged() end\n',
@@ -323,8 +425,8 @@ def player_controls(out, lua, runtime, inputs):
     probes.extend((("wishlist-actions", runtime, wishlist, None),
                    ("stale-wishlist-star", stale_star, wishlist, "The visible Wishlist star stayed stale after the action")))
     for name, before, after, expected in [
-        ("headerless", '    model.columnMode = "phase"\n    model.resultText = status',
-         '    if availability then model.columnMode = nil else model.columnMode = "phase" end\n    model.resultText = status',
+        ("headerless", '        model.columnMode, model.resultText = "phase", status',
+         '        model.columnMode, model.resultText = not availability and "phase" or nil, status',
          "Available now replaced the gear table when the same request completed"),
         ("membership", "if (not available or available[identity]) and relevant",
          "if relevant", "Available now published the wrong item membership"),
@@ -334,8 +436,9 @@ def player_controls(out, lua, runtime, inputs):
     results = []
     for name, target, arguments, expected in probes:
         key = {**inputs, "args": arguments, "fault": expected, "driver": digest(script)}
-        if len(arguments) > 1 and arguments[1] == "wishlist":
-            key["model"] = digest(ROOT / "tests/replay_forever_wishlist.lua")
+        if len(arguments) > 1 and arguments[1] in {"wishlist", "slot-events"}:
+            model = arguments[1].replace("-", "_")
+            key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         record, output = run_once(out, name, [lua, script, target.as_posix(), *arguments], key)
         confirmed = record["exit"] == 0 if expected is None else record["exit"] != 0 and expected in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": confirmed})
@@ -356,7 +459,8 @@ def player_controls(out, lua, runtime, inputs):
 
 def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, model=None):
     out.mkdir(exist_ok=True)
-    all_direct = {(source, action) for source in states for action in actions}
+    by_source = actions if isinstance(actions, dict) else dict.fromkeys(states, actions)
+    all_direct = {(source, action) for source in states for action in by_source[source]}
     all_pairs = {(source, destination) for source in states for destination in states}
     direct, pairs, published, runs = {}, {}, [], {}
     def checkpoint():
@@ -367,7 +471,8 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
     for start in states:
         driver_args = args(start)
         key = {**inputs, "driver": digest(script), "state": start, "states": states,
-               "actions": list(actions), "args": driver_args}
+               "actions": list(by_source[start]), "args": driver_args,
+               "harness": digest(ROOT / "tests/lua_ui_harness.lua")}
         if model is not None:
             key["model"] = digest(model)
         record, output = run_once(out, f"from-{start}", [lua, script, runtime.as_posix(), *driver_args], key)
@@ -388,6 +493,75 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
             "ordered_pairs_checked": len(pairs), "ordered_pairs_total": len(all_pairs)}
 
 
+def ui_surface_inventory(out, lua, runtime, inputs):
+    out.mkdir(exist_ok=True)
+    observer = ROOT / "tests/observe_forever_surfaces.lua"
+    order = {safe_path(line) for raw in (runtime / TOC).read_text(encoding="utf-8").splitlines()
+             if (line := raw.strip()) and not line.startswith("#")}
+    observed, delivered, frame_scripts, failures = set(), set(), set(), []
+    runs = [
+        ("connected", "replay_forever_available_now.lua", ["Protection", "connected", "L00"]),
+        ("workspace", "replay_forever_workspace_states.lua", ["E11W", inputs["client"]["build"].rsplit(".", 1)[-1]]),
+        ("no-input", "replay_forever_available_now.lua", ["Retribution", "no-input"]),
+        ("slot-events", "replay_forever_available_now.lua", ["Retribution", "slot-events"]),
+    ]
+    for name, driver, arguments in runs:
+        script = ROOT / "tests" / driver
+        trace = out / (name + "-sites.tsv")
+        key = {**inputs, "driver": digest(script), "observer": digest(observer),
+               "harness": digest(ROOT / "tests/lua_ui_harness.lua"), "arguments": arguments}
+        if name in {"connected", "slot-events"}:
+            model = name.replace("-", "_")
+            key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
+        record, _ = run_once(out, name, [lua, observer, script, runtime.as_posix(), trace, runtime.as_posix(), *arguments],
+                             key, files=(trace,))
+        if record["exit"]:
+            failures.append({"name": name, "exit": record["exit"]})
+        if trace.is_file():
+            with trace.open(newline="", encoding="utf-8") as rows:
+                for row in DictReader(rows, delimiter="\t"):
+                    kind, key, member = (row[field] for field in ("kind", "key", "member"))
+                    if member not in order:
+                        raise ValueError(f"The UI witness traced a member outside the TOC: {member}")
+                    if kind in ("RegisterEvent", "RegisterUnitEvent"):
+                        observed.add((member, key))
+                    elif kind == "event-delivered":
+                        delivered.add((member, key))
+                    elif kind in ("SetScript", "HookScript"):
+                        frame_scripts.add((member, int(row["line"]), kind, key))
+    events, bindings = set(), set()
+    for member in order:
+        source = (runtime / member).read_text(encoding="utf-8")
+        for number, line in enumerate(source.splitlines(), 1):
+            if line.lstrip().startswith("--"):
+                continue
+            for event in re.findall(r'(?:[.:]Register(?:Unit)?Event[,(](?:\s*\w+,)?|\bregisterEventSafe\()\s*"([A-Z_]+)"', line):
+                events.add((member, number, event))
+            for kind, hook in re.findall(r':(SetScript|HookScript)\(\s*"(On\w+)"', line):
+                bindings.add((member, number, kind, hook))
+        if member == "AcquisitionHighlights.lua":
+            match = re.search(r'for _, event in ipairs\(\{([^}]+)\}\) do\s*pcall\(frame.RegisterEvent, frame, event\)', source)
+            if not match:
+                raise ValueError("Review acquisition event declarations")
+            for offset, line in enumerate(match[1].splitlines(), source[:match.start(1)].count("\n") + 1):
+                for event in re.findall(r'"([A-Z_]+)"', line):
+                    events.add((member, offset, event))
+    event_names = {event for _, _, event in events}
+    registered_names = {event for _, event in observed}
+    delivered_names = {event for _, event in delivered}
+    dump(out / "inventory.json", {
+        "registered_sites": sorted(observed), "delivered_handlers": sorted(delivered),
+        "declarations": sorted(events), "frame_hook_declarations": sorted(bindings),
+        "observed_frame_hooks": sorted(frame_scripts),
+        "static_names_without_observed_delivery": sorted(event_names - delivered_names),
+        "registrations_without_static_declaration": sorted(registered_names - event_names),
+        "failures": failures,
+    })
+    return {"recorded": not failures, "declared_event_sites": len(events), "declared_event_names": len(event_names),
+            "registered_event_names": len(registered_names), "delivered_event_names": len(delivered_names),
+            "observed_frame_hook_sites": len(frame_scripts)}
+
+
 def transitions(out, lua, runtime, inputs):
     tests = ROOT / "tests"
     build = inputs["client"]["build"].rsplit(".", 1)[-1]
@@ -406,9 +580,23 @@ def transitions(out, lua, runtime, inputs):
         [f"{view}{saved}{undo}" for view in ("list", "wishlist") for saved in "-+" for undo in "-u"],
         ("list", "wishlist", "star", "menu", "undo", "expire"), lambda start: ["Protection", "wishlist", start],
         model=tests / "replay_forever_wishlist.lua")
-    models = {"by-slot": filters, "workspace": workspace, "wishlist": wishlist}
-    return {"status": "blocked" if all(model["complete"] for model in models.values()) else "failed",
-            "models": models, "open_obligations": PENDING_UI}
+    connected_actions = {
+        "L": ("available", "wishlist", "gear", "leveling", "settings", "inspect", "compare", "focus", "star", "back"),
+        "W": ("list", "gear", "settings", "star", "back"),
+        "G": ("list", "wishlist", "back"), "D": ("endgame",),
+        "I": ("back",), "C": ("back",), "F": ("back",), "S": ("back", "list"), "T": ("back", "list"),
+    }
+    connected_states = {f"{surface}{available}{saved}": actions for surface, actions in connected_actions.items()
+                        for available in range(2) for saved in range(2)}
+    connected = transition_ledger(
+        out / "connected", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
+        list(connected_states), connected_states, lambda start: ["Protection", "connected", start],
+        model=tests / "replay_forever_connected.lua")
+    models = {"by-slot": filters, "workspace": workspace, "wishlist": wishlist, "connected": connected}
+    inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
+    complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
+    status = ("blocked" if PENDING_UI else "passed") if complete else "failed"
+    return {"status": status, "models": models, "input_surfaces": inventory, "open_obligations": PENDING_UI}
 
 
 def captured_files(capture, keys, suffix=""):
@@ -425,26 +613,72 @@ def captured_files(capture, keys, suffix=""):
     return env, fixtures
 
 
-def captured_workflows(out, lua, runtime, inputs, capture):
-    if capture is None:
-        return {"status": "skipped" if os.getenv("GITHUB_ACTIONS") == "true" else "blocked",
-                "open_obligations": ["The two private December 7 saves and their matching inventory have not been supplied."]}
+def missing_captured_workflows():
+    return {"status": "skipped" if os.getenv("GITHUB_ACTIONS") == "true" else "blocked",
+            "open_obligations": ["The two private December 7 saves and their matching inventory have not been supplied."]}
+
+
+def captured_preparation(out, lua, runtime, inputs, capture, spec, suffix):
+    out.mkdir(exist_ok=True)
     driver = ROOT / "tests" / "replay_forever_preparation.lua"
     checks = ROOT / "tests" / "replay_forever_saved_filters.lua"
+    keys = {"BBL_SESSION_CHARACTER": "character.lua", "BBL_SESSION_ACCOUNT": "account.lua",
+            "BBL_SESSION_SYNDICATOR": "syndicator.lua"}
+    env, fixtures = captured_files(capture, keys, suffix)
+    env |= {"BBL_SESSION_KEEP_HISTORY": "1", "BBL_REPLAY_SAVED_FILTERS": "1"}
+    evidence = {**inputs, "spec": spec, "fixtures": fixtures, "driver": digest(driver), "checks": digest(checks)}
+    build_number = inputs["client"]["build"].rsplit(".", 1)[-1]
+    seed = out / f"{spec.lower()}-prepared-save.lua"
+    case = [lua, driver, "60", "By Slot"]
+    common = ["-", "180", build_number, "-", "default"]
+    seed_result, _ = run_once(out, spec.lower() + "-seed", [*case, "-", seed, *common, "seed", runtime.as_posix()],
+                              evidence, extra_env=env, files=(seed,))
+    return seed_result, seed, case, common, env, evidence
+
+
+# Ordered item and slot identities from the prior verified, time-matched
+# replay. The candidate cannot establish its own expected filter membership.
+CAPTURE_PUBLICATION_REFERENCE = "4d9b5e731281230e5708298fb41ea2c5bccd7882"
+EMPTY_ITEMS = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+PROTECTION_FILTERED = "888b711c08b334839912ebd2f582ea1907d7a52a9bf57f3b3d223279cfca7ed6"
+CAPTURE_PUBLICATIONS = {
+    "Retribution": {
+        "unchanged reload": (0, EMPTY_ITEMS),
+        "clear one": (0, EMPTY_ITEMS),
+        "clear all": (163, "a61e3ce21607c8bc334a9339064f2e196a4c1a4efbb0c9bf54ac892cc77d479f"),
+    },
+    "Protection": {
+        "unchanged reload": (1, PROTECTION_FILTERED),
+        "clear one": (1, PROTECTION_FILTERED),
+        "clear all": (159, "4b1be86f8a2b0935f32574d78d3db40d1d074d494f18d34dfd208853291ef7f1"),
+    },
+}
+
+
+def captured_publications(log, spec):
+    expected = CAPTURE_PUBLICATIONS[spec]
+    records = []
+    for line in log.splitlines():
+        if not line.startswith("captured-publication\t"):
+            continue
+        _, observed_spec, phase, settled, count, items, _ = line.split("\t")
+        key = hashlib.sha256(items.encode()).hexdigest()
+        seen = int(count), key
+        records.append({"phase": phase, "count": seen[0], "membership_sha256": key,
+                        "match": observed_spec == spec and settled == "true" and expected.get(phase) == seen})
+    order = list(dict.fromkeys(row["phase"] for row in records))
+    return {"reference": CAPTURE_PUBLICATION_REFERENCE, "expected": expected, "observed": records,
+            "passed": order == list(expected) and all(row["match"] for row in records)}
+
+
+def captured_workflows(out, lua, runtime, inputs, capture):
+    if capture is None:
+        return missing_captured_workflows()
     results = []
     for spec, suffix in (("Retribution", ".bak"), ("Protection", "")):
-        keys = {"BBL_SESSION_CHARACTER": "character.lua", "BBL_SESSION_ACCOUNT": "account.lua",
-                "BBL_SESSION_SYNDICATOR": "syndicator.lua"}
-        env, fixtures = captured_files(capture, keys, suffix)
-        env |= {"BBL_SESSION_KEEP_HISTORY": "1", "BBL_REPLAY_SAVED_FILTERS": "1"}
-        evidence = {**inputs, "spec": spec, "fixtures": fixtures, "driver": digest(driver), "checks": digest(checks)}
-        build_number = inputs["client"]["build"].rsplit(".", 1)[-1]
-        seed = out / f"{spec.lower()}-prepared-save.lua"
+        seed_result, seed, case, common, env, evidence = captured_preparation(out, lua, runtime, inputs, capture, spec, suffix)
         name = spec.lower()
-        case = [lua, driver, "60", "By Slot"]
-        common = ["-", "180", build_number, "-", "default"]
-        seed_result, _ = run_once(out, name + "-seed", [*case, "-", seed, *common, "seed", runtime.as_posix()],
-                                  evidence, extra_env=env, files=(seed,))
+        env["BBL_SAVED_VIEWPORT_REPORT_ONLY"] = "1"
         if seed_result["exit"]:
             results.append({"spec": spec, "seed_exit": seed_result["exit"], "reload": "blocked by seed"})
             continue
@@ -453,7 +687,8 @@ def captured_workflows(out, lua, runtime, inputs, capture):
         measured = output.read_text(encoding="utf-8")
         result = {"spec": spec, "seed_exit": 0, "reload_exit": reload["exit"],
                   "unchanged_zero_scoring": "matched_reload observed_exact_scores=false\tscores=0" in measured,
-                  "clear_controls_passed": f"captured-filters pass\t{spec}\t" in measured}
+                  "clear_controls_passed": f"captured-filters pass\t{spec}\t" in measured,
+                  "publications": captured_publications(measured, spec)}
         if spec == "Retribution" and not reload["exit"]:
             result_key = {**evidence, "seed": digest(seed)}
             cycle, cycle_log = run_once(out, "retribution-protection-cycle",
@@ -476,12 +711,49 @@ def captured_workflows(out, lua, runtime, inputs, capture):
                                  and "A validated result repeated preparation work" in contents)}
         results.append(result)
     success = all(case.get("reload_exit") == 0 and case["unchanged_zero_scoring"] and case["clear_controls_passed"]
-                  for case in results)
+                  and case["publications"]["passed"] for case in results)
     ret = results[0]
     cycle = ret.get("spec_cycle", {})
     success = success and cycle.get("exit") == 0 and cycle.get("unchanged_return_zero_scoring") is True
     success = success and ret.get("duplicate_scoring", {}).get("detected") is True
     return {"status": "passed" if success else "failed", "cases": results}
+
+
+def saved_viewport_performance(out, lua, runtime, inputs, capture):
+    if capture is None:
+        return missing_captured_workflows()
+    cases = []
+    for spec, suffix in (("Retribution", ".bak"), ("Protection", "")):
+        seed_result, seed, case, common, env, evidence = captured_preparation(
+            out.parent / "captures", lua, runtime, inputs, capture, spec, suffix)
+        if seed_result["exit"]:
+            cases.append({"spec": spec, "seed_exit": seed_result["exit"], "status": "blocked"})
+            continue
+        env["BBL_SAVED_VIEWPORT_REPORT_ONLY"] = "1"
+        name = spec.lower() + "-saved-viewport"
+        ledger = out / (name + ".csv")
+        reload_args = [*case, seed, "-", ledger, *common[1:], "reload", runtime.as_posix()]
+        run, output = run_once(out, name, reload_args, {**evidence, "seed": digest(seed), "viewport_only": True},
+                               extra_env=env, files=(ledger,))
+        log = output.read_text(encoding="utf-8")
+        view = re.search(r"\bvalidated_cached_viewport_ms=([0-9.]+)", log)
+        start = re.search(r"^open_frame_addon_ms=([0-9.]+)", log, re.MULTILINE)
+        active = []
+        if ledger.is_file():
+            with ledger.open(newline="", encoding="utf-8") as stream:
+                active = [float(row["addon_ms"]) for row in DictReader(stream) if row["addon_active"] == "1"]
+        if start:
+            active.insert(0, float(start[1]))
+        viewport = float(view[1]) if view else None
+        peak = max(active, default=None)
+        overruns = sum(ms > 2.000001 for ms in active)
+        cases.append({"spec": spec, "fps": 60, "exit": run["exit"], "viewport_ms": viewport,
+                      "peak_ms": peak, "active_frames": len(active), "over_budget_frames": overruns,
+                      "status": "passed" if run["exit"] == 0 and viewport is not None and viewport <= 100
+                      and peak is not None and not overruns else "failed"})
+    status = "failed" if any(case["status"] == "failed" for case in cases) else (
+        "blocked" if any(case["status"] == "blocked" for case in cases) else "passed")
+    return {"status": status, "cases": cases}
 
 
 def files_digest(root: Path, paths) -> str:
@@ -525,12 +797,53 @@ def host_replay_inputs(runtime, inputs, check):
     return driver, fixture, evidence, env, hosts
 
 
+def storage_settings_transitions(log):
+    states = {"00", "01", "10", "11"}
+    direct, pairs = {}, {}
+    for line in log.splitlines():
+        fields = line.split("\t")
+        if fields[0] not in {"storage-settings-direct", "storage-settings-pair"}:
+            continue
+        kind, surface, start, sequence, expected, observed = fields
+        if surface not in {"bags", "bank"} or start not in states or expected not in states or observed != expected:
+            raise ValueError(f"Invalid storage Settings transition {line}")
+        if kind == "storage-settings-direct":
+            key = (start, sequence)
+            if key in direct or sequence not in {"bags", "bank"}:
+                raise ValueError(f"Invalid direct storage Settings transition {line}")
+            index = int(sequence == "bank")
+            target = start[:index] + ("0" if start[index] == "1" else "1") + start[index + 1:]
+            if expected != target:
+                raise ValueError(f"Wrong storage Settings toggle destination {line}")
+            direct[key] = {"kind": "direct", "start": start, "actions": [sequence], "expected": target, "observed": observed}
+        else:
+            key = (start, expected)
+            if key in pairs:
+                raise ValueError(f"Duplicate storage Settings path {line}")
+            pairs[key] = {"kind": "pair", "start": start, "actions": sequence.split(",") if sequence else [],
+                          "expected": expected, "observed": observed}
+    return {"complete": len(direct) == 8 and len(pairs) == 16,
+            "direct_checked": len(direct), "direct_total": 8, "ordered_pairs_checked": len(pairs),
+            "ordered_pairs_total": 16, "records": [*direct.values(), *pairs.values()]}
+
+
 def host_controls(out, lua, runtime, inputs, saved_capture):
     setup = host_replay_inputs(runtime, inputs, "host-controls")
     if isinstance(setup, dict):
         return setup
     driver, fixture, evidence, env, host_versions = setup
     cases = []
+    settings_routes = {}
+    storage_states = tuple(sorted(page + hover for page in "LWGClwgc" for hover in "01"))
+    storage_actions = ("open", "close", "hover", "leave", "list", "wishlist", "gear", "compare", "back", "otherFact")
+    storage_routes = {"native": {}, "baganator": {}}
+    def checkpoint_storage():
+        dump(out / "storage-route-progress.json", {
+            host: {state: finished.get(state, "pending") for state in storage_states}
+            for host, finished in storage_routes.items()
+        })
+    checkpoint_storage()
+
     def run(name, host, extra_env, *, saved=None, fps=60, fault=None, variant=None, files=(), capture=None):
         case_env = {**env, "BBL_HOVER_HOST": host, **extra_env}
         if variant:
@@ -608,9 +921,11 @@ assert(#H.errors == 0, table.concat(H.errors, "\n"))
 
     name = "baganator-cached-bank-settings"
     bank_settings, output = run_once(out, name, [lua, bank_driver, "settings", bank_save], bank_key, extra_env=env)
+    log = output.read_text(encoding="utf-8")
+    settings_routes["baganator-cached"] = storage_settings_transitions(log)
     cases.append({"case": name, "host": "baganator-cached", "exit": bank_settings["exit"],
-                  "detected_as_expected": bank_settings["exit"] == 0
-                  and "storage-settings-passed" in output.read_text(encoding="utf-8")})
+                  "detected_as_expected": bank_settings["exit"] == 0 and "storage-settings-passed" in log
+                  and settings_routes["baganator-cached"]["complete"]})
 
     open_cases = []
     if fixture and saved_capture:
@@ -618,6 +933,48 @@ assert(#H.errors == 0, table.concat(H.errors, "\n"))
             "BBL_CAPTURE_ACCOUNT": "account.lua", "BBL_CAPTURE_CHARACTER": "character.lua",
             "BBL_CAPTURE_SYNDICATOR": "syndicator.lua",
         })
+        band_seed = out / "intact-band-advice.lua"
+        band_flags = {**capture_env, "BBL_HOVER_CONTROL": "band-workflow"}
+        if run("intact-band-seed", "baganator", {**band_flags, "BBL_HOVER_FIRST_SAVED": "seed",
+                "BBL_HOVER_FIRST_SAVE_PATH": str(band_seed)}, files=(band_seed,), capture=fixture):
+            for host in ("native", "baganator"):
+                reload_flags = {**band_flags, "BBL_HOVER_FIRST_SAVED": "reload"}
+                run(f"{host}-intact-band-first-draw", host, reload_flags, saved=band_seed, capture=fixture)
+                for state in storage_states:
+                    name = f"{host}-storage-route-{state}"
+                    passed = run(name, host, {**reload_flags, "BBL_HOVER_SURFACE_START": state},
+                                 saved=band_seed, capture=fixture)
+                    records = []
+                    for line in (out / f"{name}.log").read_text(encoding="utf-8").splitlines():
+                        if line.startswith("model\t"):
+                            _, kind, source, actions, goal, seen = line.split("\t")
+                            if source != state or seen != (source if goal == "unavailable" else goal):
+                                raise ValueError(f"Invalid storage transition {line}")
+                            records.append({"kind": kind, "start": source, "actions": actions.split(",") if actions else [],
+                                            "expected": goal, "observed": seen})
+                    direct = {tuple(row["actions"]) for row in records if row["kind"] == "direct"}
+                    pairs = {row["expected"] for row in records if row["kind"] == "pair"}
+                    complete = (passed and len(records) == len(storage_actions) + len(storage_states)
+                                and direct == {(action,) for action in storage_actions} and pairs == set(storage_states))
+                    cases[-1]["detected_as_expected"] = complete
+                    checked_actions = {action[0] for action in direct if len(action) == 1}
+                    storage_routes[host][state] = {"complete": complete, "records": records,
+                                                   "outstanding_actions": sorted(set(storage_actions) - checked_actions),
+                                                   "outstanding_destinations": sorted(set(storage_states) - pairs)}
+                    checkpoint_storage()
+        for host in ("native", "baganator"):
+            relevant = {**capture_env, "BBL_HOVER_CONTROL": "band-relevant"}
+            run(f"{host}-band-relevant-fact", host, relevant, capture=fixture)
+            run(f"{host}-band-relevant-timeout", host, {**relevant, "BBL_HOVER_RELEVANT_TIMEOUT": "1"}, capture=fixture)
+            run(f"{host}-band-relevant-workspace-recovery", host,
+                {**relevant, "BBL_HOVER_RELEVANT_TIMEOUT": "1", "BBL_HOVER_RELEVANT_WORKSPACE": "1"}, capture=fixture)
+        conditioned = out / "conditioned-band-advice.lua"
+        conditioned_flags = {**band_flags, "BBL_HOVER_CONDITIONED_PICK": "1"}
+        if run("conditioned-band-seed", "baganator", {**conditioned_flags, "BBL_HOVER_FIRST_SAVED": "seed",
+                "BBL_HOVER_FIRST_SAVE_PATH": str(conditioned)}, files=(conditioned,), capture=fixture):
+            for host in ("native", "baganator"):
+                run(f"{host}-conditioned-band-first-draw", host, {**conditioned_flags, "BBL_HOVER_FIRST_SAVED": "reload"},
+                    saved=conditioned, capture=fixture)
         stale_settings = mutation_copy(runtime, out, "stale-storage-settings", "UI.lua", [(
             "                highlights:SettingsChanged(key)",
             "                highlights:ScheduleRefresh()",
@@ -636,6 +993,9 @@ assert(#H.errors == 0, table.concat(H.errors, "\n"))
             log = output.read_text(encoding="utf-8")
             detected = result["exit"] != 0 and fault in log if fault else (
                 result["exit"] == 0 and ("band-workflow-passed" in log or "storage-settings-passed" in log))
+            if control == "storage-settings" and not fault:
+                settings_routes[host] = storage_settings_transitions(log)
+                detected = detected and settings_routes[host]["complete"]
             cases.append({"case": name, "host": host, "exit": result["exit"], "detected_as_expected": detected})
     else:
         open_cases.append("Band of Mending and storage Settings require the saved Protection inventory and host fixture")
@@ -656,9 +1016,19 @@ assert(#H.errors == 0, table.concat(H.errors, "\n"))
     else:
         open_cases.append("Cold Baganator binding requires the captured host inventory")
     success = all(case["detected_as_expected"] for case in cases)
+    storage_counts = {}
+    for host, finished in storage_routes.items():
+        records = [row for start in finished.values() for row in start["records"]]
+        storage_counts[host] = {"states": len(storage_states), "states_completed": sum(
+            start["complete"] for start in finished.values()),
+            "direct_checked": sum(row["kind"] == "direct" for row in records),
+            "direct_total": len(storage_states) * len(storage_actions),
+            "ordered_pairs_checked": sum(row["kind"] == "pair" for row in records),
+            "ordered_pairs_total": len(storage_states) ** 2}
     return {"status": ("blocked" if open_cases else "passed") if success else "failed",
             "cases": cases, "host_versions": host_versions, "open_obligations": open_cases,
-            "player_verification": "The historical missing-tooltip trigger remains open."}
+            "storage_route_models": storage_routes, "storage_route_coverage": storage_counts,
+            "storage_settings_models": settings_routes, "player_verification": "The historical missing-tooltip trigger remains open."}
 
 
 def host_performance(out, lua, runtime, inputs):
@@ -671,16 +1041,22 @@ def host_performance(out, lua, runtime, inputs):
         for window, cache in (("closed", "cached"), ("open", "cold"), ("combat", "invalidated")):
             for fps in (20, 60, 144):
                 key = {"host": host, "window": window, "cache": cache, "fps": fps, "idle_seconds": 600}
-                case_env = {**env, "BBL_HOVER_HOST": host, "BBL_HOVER_WINDOW": window, "BBL_HOVER_CACHE": cache}
                 name = f"{host}-{window}-{cache}-{fps}"
+                ledger = out / f"{name}-frames.csv"
+                case_env = {**env, "BBL_HOVER_HOST": host, "BBL_HOVER_WINDOW": window, "BBL_HOVER_CACHE": cache,
+                            "BBL_HOVER_FRAME_LEDGER": str(ledger)}
                 result, output = run_once(out, name, [lua, driver, "check", fixture, "-", "-", str(fps), "600"],
-                                         {**evidence, **key}, extra_env=case_env, timeout=240)
+                                         {**evidence, **key}, extra_env=case_env, files=(ledger,), timeout=240)
                 log = output.read_text(encoding="utf-8")
-                stages = re.findall(r"frame_max_ms=([0-9.]+) frame_budget_ms=([0-9.]+) over_budget_frames=(\d+)", log)
-                peak = max((float(ms) for ms, _, _ in stages), default=None)
-                overruns = sum(int(over) for _, _, over in stages)
+                frames = []
+                if ledger.is_file():
+                    with ledger.open(newline="", encoding="utf-8") as stream:
+                        frames = list(DictReader(stream))
+                peak = max((float(row["addon_ms"]) for row in frames), default=None)
+                overruns = sum(int(row["over_budget"]) for row in frames)
                 idle = f"stationary-bracers/{fps}fps" in log
                 cases.append({**key, "exit": result["exit"], "peak_ms": peak, "over_budget_samples": overruns,
+                              "measured_active_frames": len(frames),
                               "ten_minute_idle_passed": idle and result["exit"] == 0,
                               "contention_exercised": "simultaneous hover, filter and inventory publication" in log})
     if any(case["exit"] or not case["ten_minute_idle_passed"] or case["peak_ms"] is None for case in cases):
@@ -699,7 +1075,7 @@ def host_performance(out, lua, runtime, inputs):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("check", choices=("code", "controls", "transitions", "captures", "host-controls", "hosts"))
+    parser.add_argument("check", choices=("code", "controls", "transitions", "captures", "host-controls", "hosts", "viewport"))
     parser.add_argument("--lua", required=True)
     parser.add_argument("--lua-source", type=Path, default=os.getenv("BBL_LUA_515_ARCHIVE"))
     parser.add_argument("--archive", type=Path, default=os.getenv("BBL_FOREVER_REGRESSION_ARCHIVE"))
@@ -717,7 +1093,7 @@ def main() -> int:
     check = out / args.check
     check.mkdir(exist_ok=True)
     if args.check == "code":
-        result = code(check, runtime, inputs, args.lua_source, package["toc_order"], args.lua)
+        result = code(check, runtime, inputs, args.lua_source, package["toc_order"], args.lua, args.capture.resolve() if args.capture else None)
     elif args.check == "controls":
         result = player_controls(check, args.lua, runtime, inputs)
     elif args.check == "transitions":
@@ -727,6 +1103,8 @@ def main() -> int:
         result = captured_workflows(check, args.lua, runtime, inputs, capture)
     elif args.check == "host-controls":
         result = host_controls(check, args.lua, runtime, inputs, args.capture.resolve() if args.capture else None)
+    elif args.check == "viewport":
+        result = saved_viewport_performance(check, args.lua, runtime, inputs, args.capture.resolve() if args.capture else None)
     else:
         result = host_performance(check, args.lua, runtime, inputs)
     result |= {"inputs": inputs, "report": str(check / "report.json")}

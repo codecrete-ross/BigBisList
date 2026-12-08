@@ -557,6 +557,17 @@ end
 function H.load(flavor, fullGuide)
     local forever = flavor == "forever"
     local root = forever and os.getenv("BBL_FOREVER_RUNTIME_ROOT")
+    if root and fullGuide and os.getenv("BBL_TEST_EXACT_TOC") == "1" then
+        local ui = H.loadForeverPackage(root)
+        if not GetBuildInfo then
+            GetBuildInfo = function() return "Forever", BigBiSListData.stat_rank.roll_build end
+            BigBiSList.ForeverGearRating:GetCatalog(BigBiSListData.stat_rank)
+            GetBuildInfo = nil
+        end
+        BigBiSList:EnsureDatabase()
+        BigBiSList:InitTooltip()
+        return ui
+    end
     local function chunk(name) return loadfile(root and root .. "/" .. name or name) end
     assert(chunk(forever and "DataForever.lua" or "Data.lua"))("BigBiSList")
     if forever then assert(chunk("PublishedGearForever.lua"))() end

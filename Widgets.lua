@@ -862,10 +862,9 @@ end
 
 function Widgets:QueueTooltipWork(build, current, ready, finished)
     local rating = BigBiSList.ForeverGearRating
-    -- Combat shares one budget with badge workers. Resolve the held pointer first.
-    local priority = InCombatLockdown and InCombatLockdown() and -5 or 0
-    local job = rating:QueueWork(priority, build, current, ready, false, finished)
-    job.stepReserveMs = .10
+    -- A held pointer participates in the same fair dispatch as visible badges.
+    local job = rating:QueueWork(-5, build, current, ready, false, finished)
+    job.badgePhase, job.stepReserveMs = "hover", .10
     return job
 end
 

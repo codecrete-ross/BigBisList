@@ -22,6 +22,13 @@ return function(H, addon, spec, fps)
     local function measure(model)
         assert(model.columnMode == "phase" and ui.stickyHeaderMode == "phase"
             and ui.contentHeaderHost:IsVisible(), "A captured filter publication changed the gear table layout")
+        local columns = {}
+        for _, button in ipairs(ui.stickyColumnHeader.columnButtons) do
+            if button:IsVisible() then columns[#columns + 1] = button.label:GetText() end
+        end
+        local labels = table.concat(columns, "|")
+        local acquisition = labels == "Item|Guide rank|Where to go|Owned|"
+        assert(acquisition or labels == "Item|Guide rank|Owned|", "The captured gear table published the wrong columns")
         local actual, last, count = {}, 0, 0
         ui:VisitListEntries(model, 0, math.huge, function(entry)
             if entry.data and entry.kind == "row" then
@@ -45,6 +52,15 @@ return function(H, addon, spec, fps)
                     "A captured row lost its visible guide-grade column")
                 assert(frame.cells.owned and frame.cells.owned:IsShown() and frame.cells.owned.fullText ~= "",
                     "A captured row lost its ownership column")
+                if acquisition then
+                    local source = frame.cells.acquisition
+                    assert(source and source:IsShown() and source.fullText ~= "", "A captured row lost its acquisition text")
+                end
+                if phase ~= "clear all" then
+                    assert(frame.cells.owned.fullText == "Missing", "A Missing result published the wrong ownership")
+                end
+                assert(icon == 100000 + id or icon == "Interface\\Icons\\INV_Misc_QuestionMark",
+                    "A captured row drew another item's artwork")
                 local color = frame.nameText.textColor or {}
                 painted[#painted + 1] = table.concat({id, tostring(icon), tostring(color[1]), tostring(color[2]), tostring(color[3])}, ":")
             end

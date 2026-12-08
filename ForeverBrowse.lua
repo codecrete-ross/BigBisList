@@ -41,13 +41,60 @@ local function gearIdentity(row)
     return row.stat_identity or row.variant_id or tostring(row.item_id)
 end
 
-local function projectRows(rows, filters, phase, available)
+local function rowWithRoute(row, route)
+    local display = {}
+    for key, value in pairs(row) do display[key] = value end
+    display.acquisition_display, display.matched_access_option = route, route.option
+    return display
+end
+
+local function restoredRouteRow(row, route, paint)
+    local basePaint = rating:GetSavedPhasePresentation(row)
+    if not basePaint or type(paint) ~= "table" or type(paint.source) ~= "string" or type(paint.location) ~= "string" then return end
+    local display = {acquisition_display = route, matched_access_option = route.option}
+    local function hydrate(data, checkpoint)
+        if not rating:HydrateSavedRow(row, checkpoint) then return end
+        for key, value in pairs(row) do
+            if rawget(data, key) == nil then data[key] = value end
+        end
+        setmetatable(data, nil)
+        return true
+    end
+    return setmetatable(display, {__index = row, hydrate = hydrate,
+        phasePresentation = setmetatable({savedPhasePaint = paint}, {__index = basePaint})})
+end
+
+local function restoreProjectedRows(base, saved, checkpoint)
+    local rows, seen = {}, {}
+    for index, reference in ipairs(saved) do
+        checkpoint()
+        local ordinal = type(reference) == "table" and reference[1]
+        local row
+        if type(ordinal) == "number" then
+            if base.readPreparedRow then row = base.readPreparedRow(ordinal, checkpoint)
+            else row = base.rows[ordinal] end
+        end
+        if not row or seen[ordinal] or gearIdentity(row) ~= reference[2] then return end
+        seen[ordinal] = true
+        local route = reference[3]
+        if route ~= nil then
+            if type(route) ~= "table" then return end
+            row = restoredRouteRow(row, route, reference[4])
+            if not row then return end
+        end
+        rows[index] = row
+    end
+    return rows
+end
+
+local function projectRows(rows, filters, phase, available, checkpoint, references)
     local search = filters.search or ""
     local linkId = tonumber(search:match("item:(%d+)"))
     local id = linkId or tonumber(search:match("^(%d+)$"))
     if id then
         local matches = {}
         for _, row in ipairs(rows or {}) do
+            if checkpoint then checkpoint() end
             if row.item_id == id then matches[#matches + 1] = row end
         end
         if #matches == 0 then return matches end
@@ -67,6 +114,9 @@ local function projectRows(rows, filters, phase, available)
         routeFilter = routeFilter or any(scope[name])
     end
     local restrictive = filtered(scope)
+    local zone = scope.zone and scope.zone ~= "all" and scope.zone or nil
+    local zones = any(scope.zones) and scope.zones or nil
+    local phaseIndex = (zone or zones) and phase and addon:GetAvailabilityPhaseIndex(phase)
     local slotMask
     if any(filters.slots) then
         slotMask = {}
@@ -78,9 +128,11 @@ local function projectRows(rows, filters, phase, available)
         for slot, enabled in pairs(filters.slots) do if enabled then slotMask[slot] = true end end
     end
     local situation, results, claims = filters.situation, {}, {}
+    local requiresFacts = restrictive or filters.hideWorseThanOwned
     local replaced
     local nameQuery = search ~= "" and search:lower()
-    for _, row in ipairs(rows or {}) do
+    for ordinal, row in ipairs(rows or {}) do
+        if checkpoint then checkpoint() end
         local claim, identity = row.published_pick, gearIdentity(row)
         local rowScope = scope
         if row.leveling and row.guide_route_level and scope.level and row.guide_route_level > scope.level then
@@ -95,16 +147,23 @@ local function projectRows(rows, filters, phase, available)
         local explicit = id or nameQuery and (row.catalogOnly or row.exactLookup) and row.name:lower() == nameQuery
         if (not available or available[identity]) and relevant and (not exact or exact == identity)
             and (not slotMask or slotMask[row.slot] or row.slot == "One Hand" and slotMask["Main Hand"] or explicit)
+            and (not phaseIndex or row.catalogOnly or rating:SavedRowMayMatchZone(row, zone, zones, phaseIndex, checkpoint))
+            and (not requiresFacts or rating:HydrateSavedRow(row, checkpoint))
             and not (filters.hideWorseThanOwned and rating:IsWorseThanOwned(row, filters))
             and (not restrictive or addon:RowMatchesFilters(row, rowScope, not row.catalogOnly and phase or nil)) then
-            local displayRow = row
+            local displayRow, reference = row, nil
             if routeFilter or scope.search and scope.search ~= "" and not row.name:lower():find(nameQuery, 1, true) then
-                rating:HydrateSavedRow(row)
-                displayRow = {}
-                for key, value in pairs(row) do displayRow[key] = value end
+                rating:HydrateSavedRow(row, checkpoint)
                 local route = addon:GetRowAcquisitionDisplay(row, rowScope, phase, row.catalogOnly or row.future_phase ~= nil, claim)
-                displayRow.acquisition_display, displayRow.matched_access_option = route, route.option
-            end
+                displayRow = rowWithRoute(row, route)
+                if references then
+                    local ui = addon.UI
+                    local source, location = ui:GetRowAcquisitionDisplay(displayRow)
+                    local step, where = ui:GetSourceNextStep(displayRow)
+                    reference = {ordinal, identity, route, {source = source, location = location, step = step, where = where,
+                        sourceSummary = displayRow.source_summary}}
+                end
+            elseif references then reference = {ordinal, identity} end
             if claim then
                 local key = row.slot .. "/" .. identity
                 local priority = claim.kind == "ranked" and ((not claim.condition or situation and situation ~= "all") and 1 or 2)
@@ -113,22 +172,28 @@ local function projectRows(rows, filters, phase, available)
                 if not prior or priority < prior.priority then
                     if prior then results[prior.index], replaced = false, true end
                     results[#results + 1] = displayRow
+                    if references then references[#results] = reference end
                     claims[key] = {index = #results, priority = priority}
                 end
             else
                 results[#results + 1] = displayRow
+                if references then references[#results] = reference end
             end
         end
     end
     if replaced then
         local count = 0
-        for _, row in ipairs(results) do
+        for index, row in ipairs(results) do
             if row then
                 count = count + 1
                 results[count] = row
+                if references then references[count] = references[index] end
             end
         end
-        for index = count + 1, #results do results[index] = nil end
+        for index = count + 1, #results do
+            results[index] = nil
+            if references then references[index] = nil end
+        end
     end
     return results
 end
@@ -1319,7 +1384,7 @@ function UI:GetBrowseSearchRows(target, context, search)
         if self.currentWorkspaceTarget ~= target or not self.currentFilterPayload or self.framePreparing then return end
         if request.validatedRestore and request.exactLookup and #result.exact > 0 and target.mode == "leveling"
             and not self.hasRenderedContent and not (InCombatLockdown and InCombatLockdown())
-            and rating:GetFrameSpent() < rating:GetRestoreFrameBudget() then
+            and rating:GetFrameSpent() < rating:GetFrameBudget() then
             self:RenderLevelingTab()
         else
             self:ScheduleBrowseDisplay("catalog search ready")
@@ -1462,11 +1527,15 @@ function UI:RenderPreparedEndgame(target, context, prepare)
             for _, slot in ipairs(addon.slotOrder) do
                 request.buckets[slot] = {rows = {}, gains = {}, waiting = {}, items = {}}
             end
-            for _, row in ipairs(result.rows) do
+            local checkpoint = rating:GetWorkCheckpoint()
+            local rows = result.readPreparedField and result:readPreparedField("rows", checkpoint) or result.rows
+            local gains = result.readPreparedField and result:readPreparedField("gains", checkpoint) or result.gains
+            for _, row in ipairs(rows) do
+                if checkpoint then checkpoint() end
                 local bucket = request.buckets[row.slot]
                 if bucket then
                     bucket.rows[#bucket.rows + 1], bucket.items[row.item_id] = row, true
-                    if row.stat_identity then bucket.gains[row.stat_identity] = result.gains and result.gains[row.stat_identity] end
+                    if row.stat_identity then bucket.gains[row.stat_identity] = gains and gains[row.stat_identity] end
                     request.items[row.item_id] = request.items[row.item_id] or {}
                     request.items[row.item_id][row.slot] = true
                 end
@@ -1481,7 +1550,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                 request.cacheChecked, request.items = true, {}
                 progress.title = "Restoring results"
                 local observedSinceSave = {}
-                local restored, savedInputs = rating:GetSavedPreparedPage(owned, key, checkpoint, {
+                local restored, savedInputs, record = rating:GetSavedPreparedPage(owned, key, checkpoint, {
                     current = current, usesObservation = function(_, item, inputs)
                         if type(inputs.comparisonItems) ~= "table" then return true end
                         if owned[item.id] or inputs.comparisonItems[item.id] then observedSinceSave[item.id] = item end
@@ -1493,8 +1562,9 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                         self:ScheduleRefresh(nil, "saved results unreadable")
                     end,
                 }, "bis-list-rows")
-                if restored and type(restored.rows) == "table" and self:CanPublishOwned(owned) then
+                if restored and (restored.readPreparedRow or type(restored.rows) == "table") and self:CanPublishOwned(owned) then
                     request.savedInputs, request.restoredInputs, request.validatedRestore = savedInputs, savedInputs, true
+                    request.savedDisplayPage = {key = key, record = record, data = restored}
                     progress.completed = progress.total
                     request.partial = restored
                     if next(observedSinceSave) then
@@ -1560,7 +1630,13 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                         local revision = request.factsRevision
                         rating:QueuePreparedPage(owned, key, {rows = result.rows, actions = savedActions or actions,
                             gains = result.gains, workspaceKey = target.key}, inputs,
-                            function() return target.current() and target.request == request and request.factsRevision == revision end)
+                            function() return target.current() and target.request == request and request.factsRevision == revision end,
+                            function(record)
+                                local page = {key = key, record = record, data = result}
+                                request.savedDisplayPage = page
+                                local display = request.displayProjection
+                                if display and display.data == result and display.save then display.save(page) end
+                            end)
                     end
                     return result
                 end
@@ -1574,7 +1650,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                 request.data, request.partial, request.repairing = result, nil, nil
                 request.awaitingPaint = visible() and result ~= nil
                 if request.awaitingPaint and request.validatedRestore and self.currentWorkspaceTarget == target
-                    and self.currentFilterPayload and rating:GetFrameSpent() < rating:GetRestoreFrameBudget()
+                    and self.currentFilterPayload and rating:GetFrameSpent() < rating:GetFrameBudget()
                     and not (InCombatLockdown and InCombatLockdown()) then
                     self:RenderPreparedEndgame(target, context)
                 end
@@ -1642,42 +1718,104 @@ function UI:RenderPreparedEndgame(target, context, prepare)
         end
     end
     local availability = availableNow and not status
+    local previous = request.displayProjection
+    local revision = request.factsRevision
     local staged = self.guideStage and self.guideStage.model
     local sameStage = staged and (staged.sourceModel or staged) == request.model
-    if request.drawnData == data and request.drawnRevision == displayRevision
-        and request.drawnCatalog == catalog and request.drawnAvailability == availability
-        and request.drawnAvailabilityStatus == status
-        and (sameStage or self.renderModel and not self.pendingNavigation) then return true end
-    request.drawnData, request.drawnRevision, request.drawnCatalog, request.drawnAvailability =
-        data, displayRevision, catalog, availability
-    local available
-    request.drawnAvailabilityStatus = status
-    if availability then
-        available = {}
-        for _, action in ipairs(data.actions or {}) do
-            local key = action.data.stat_identity or action.key
-            if key then available[key] = action end
+    local held = self.pendingGuideModel
+    local sameHeld = held and (held.sourceModel or held) == request.model
+    local shown = self.renderModel and (self.renderModel.sourceModel or self.renderModel)
+    if previous and previous.data == data and previous.revision == displayRevision and previous.catalog == catalog
+        and previous.available == availability and previous.status == status and previous.facts == revision
+        and (previous.job or sameStage or sameHeld or shown and shown.endgameDisplay == previous and not self.pendingNavigation) then return true end
+    if previous and previous.job then previous.job:Cancel("display inputs changed") end
+    local display = {data = data, revision = displayRevision, catalog = catalog, available = availability,
+        status = status, facts = revision}
+    request.displayProjection = display
+    local function inputsMatch()
+        return self.currentWorkspaceTarget == target and self:IsWorkspaceTargetActive(target)
+            and target.request == request and request.displayProjection == display
+            and (request.data or request.partial) == data and (self.browseDisplayRevision or 0) == displayRevision
+            and request.factsRevision == revision
+    end
+    local function current() return self:IsWindowRequested() and inputsMatch() end
+    local cachedOnly = self.drawingBrowseDisplay == true or request.validatedRestore == true
+    local persist = data == request.data and not request.repairing and not request.error and not next(request.waitingFor or {})
+        and search == "" and not catalog
+    local function build(checkpoint)
+        local available
+        if availability then
+            available = {}
+            local actions = data.readPreparedField and data:readPreparedField("actions", checkpoint) or data.actions
+            for _, action in ipairs(actions or {}) do
+                checkpoint()
+                local key = action.data.stat_identity or action.key
+                if key then available[key] = action end
+            end
         end
+        local key
+        if persist then
+            local scope = {}
+            for field, value in pairs(filters) do
+                if field ~= "wishlistItems" then scope[field] = value end
+            end
+            key = rating:SavedInputKey("bis-display/3", scope, availability)
+        end
+        local page = request.savedDisplayPage
+        local base = page and page.data == data and page.record
+        local saved = key and rating:GetSavedBrowseProjection(base, key, target.owned, checkpoint)
+        local rows = saved and restoreProjectedRows(data, saved, checkpoint)
+        local references
+        if not rows then
+            references = key and {} or nil
+            local baseRows = data.readPreparedField and data:readPreparedField("rows", checkpoint) or data.rows
+            rows = projectRows(baseRows, filters, target.phase, available, checkpoint, references)
+        end
+        if catalog then includeCatalogResults(rows, projectRows(catalog, filters, target.phase, available, checkpoint)) end
+        local opportunities
+        if state.sort == "best_upgrade" then
+            local gains = data.readPreparedField and data:readPreparedField("gains", checkpoint) or data.gains
+            opportunities = {gains = gains}
+        end
+        local presentation = {selection = target.selection, filters = filters, state = state, density = self:GetDensityMetrics(),
+            opportunities = opportunities, displayOnly = true,
+            owned = target.owned, level = target.level, phase = target.phase, availableActions = available}
+        local model = self:BuildGroupedModel(rows, "phase", state.groupBy or "slot", "BiS List", nil, presentation, checkpoint, data.visited)
+        model.columnMode, model.resultText = "phase", status
+        if #rows == 0 then
+            local message = available and "No available upgrades match your filters."
+                or search ~= "" and "No matching equipment." or status or "No recommendations match your filters."
+            self:AddListRenderEntry(model, {kind = "note", text = message, height = 28})
+        end
+        model.workspaceKey, model.packed, model.endgame, model.complete, model.preparedOwned =
+            target.key, true, true, request.data ~= nil, target.owned
+        model.endgameRequest, model.endgameDisplay = request, display
+        model.cachedOnly, model.unified = cachedOnly, true
+        if references then
+            display.save = function(page)
+                if display.saved or not inputsMatch() or page.data ~= data then return end
+                display.saved = true
+                rating:QueueSavedBrowseProjection(page.record, page.key, key, target.owned, references, inputsMatch)
+            end
+        end
+        return model
     end
-    local presentation = {selection = target.selection, filters = filters, state = state, density = self:GetDensityMetrics(),
-        opportunities = state.sort == "best_upgrade" and {gains = data.gains}, displayOnly = true,
-        owned = target.owned, level = target.level, phase = target.phase, availableActions = available}
-    local rows = projectRows(data.rows, filters, target.phase, available)
-    if catalog then includeCatalogResults(rows, projectRows(catalog, filters, target.phase, available)) end
-    local model = self:BuildGroupedModel(rows, "phase", state.groupBy or "slot", "BiS List", nil, presentation, nil, data.visited)
-    model.columnMode = "phase"
-    model.resultText = status
-    if #rows == 0 then
-        local message = available and "No available upgrades match your filters."
-            or search ~= "" and "No matching equipment." or status or "No recommendations match your filters."
-        self:AddListRenderEntry(model, {kind = "note", text = message, height = 28})
-    end
-    model.workspaceKey, model.packed, model.endgame, model.complete, model.preparedOwned =
-        target.key, true, true, request.data ~= nil, target.owned
-    model.endgameRequest = request
-    model.cachedOnly, model.unified = self.drawingBrowseDisplay == true or request.validatedRestore == true, true
-    request.model = model
-    self:RenderListModel(model)
+    request.awaitingPaint = request.data ~= nil
+    local job = rating:QueueWork(0, build, current, function(model)
+        request.model = model
+        if display.save and request.savedDisplayPage then display.save(request.savedDisplayPage) end
+        self:RenderListModel(model)
+    end, nil, function(job)
+        display.job = nil
+        if job.state == "failed" and current() then
+            request.awaitingPaint = nil
+            self:ReportGearWorkFailure(job.error)
+        end
+    end)
+    display.job = job
+    job.restoringView = request.validatedRestore == true and not self.guideDisplay
+    job.viewportBuild, job.stepReserveMs = job.restoringView, .17
+    rating:TagWork(job, "BiS List display", "prepared results or filters", target.key)
     return true
 end
 
@@ -2273,7 +2411,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
         end
         if query.awaitingPaint and query.validatedRestore and target and self.currentWorkspaceTarget == target
             and self.currentFilterPayload and not self.hasRenderedContent and not (InCombatLockdown and InCombatLockdown())
-            and rating:GetFrameSpent() < rating:GetRestoreFrameBudget() then
+            and rating:GetFrameSpent() < rating:GetFrameBudget() then
             self:RenderLevelingTab()
         elseif not priming and not target then self:ScheduleRefresh(nil, "gear targets ready") end
     end
@@ -2640,8 +2778,12 @@ local function currentGuidePage(ui, model)
     if model.workspaceKey then
         local target = ui.currentWorkspaceTarget
         local request = target and target.request
+        local projection = model.endgameDisplay
         return target and target.key == model.workspaceKey and ui:IsWorkspaceTargetActive(target) and request
             and (request.model == model or request.result == model or request.preview == model)
+            and (not projection or request.displayProjection == projection
+                and projection.data == (request.data or request.partial) and projection.facts == request.factsRevision
+                and projection.revision == (ui.browseDisplayRevision or 0))
     end
     if not query then return true end
     if ui.activePackedGuide == query and query.owned then
@@ -2711,7 +2853,8 @@ function UI:QueueGuidePage(model, apply)
             page.updateProgress.title = "Showing results"
         end
     end
-    if self.guidePainting then self:ScheduleGuidePaint() else self:PaintGuidePage() end
+    if self.guidePainting or model.endgameDisplay and not rating:HasFrameBudget() then self:ScheduleGuidePaint()
+    else self:PaintGuidePage() end
     if page.updateProgress or query then self:UpdateStatusBar() end
 end
 
@@ -2797,9 +2940,10 @@ function UI:PaintGuideSlice()
     -- Leave room for the refresh bookkeeping and the background work sharing
     -- this interaction frame; a paint can finish on the next frame.
     local firstRestored = not display and page.restored
-    local paintBudget = firstRestored and rating:GetRestoreFrameBudget() or rating:GetFrameBudget()
+    local paintBudget = rating:GetFrameBudget()
+    local reserve = page.model.endgameDisplay and math.min(.35, paintBudget / 3) or 0
     while page.index <= #page.entries do
-        if C_Timer and C_Timer.After and start and spent + debugprofilestop() - start >= paintBudget then break end
+        if C_Timer and C_Timer.After and start and spent + debugprofilestop() - start >= paintBudget - reserve then break end
         local entry = page.entries[page.index]
         local prior = display and display.byTop[entry.top]
         local reused = prior and prior.__bigBisBoundRenderEntry

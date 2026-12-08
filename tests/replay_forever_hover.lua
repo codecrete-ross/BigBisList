@@ -70,10 +70,19 @@ return function(evidence)
         end
     end
     local frames, startFrame, previousSpent, queuePeak, heapStart, heapDelta
+    local ledgerPath = os.getenv("BBL_HOVER_FRAME_LEDGER")
+    local wholeFrames = ledgerPath and {}
     local function recordFrame()
         local stats = ui:GetPerformanceStats()
         if stats.timingFrame == H.now then
             frames[H.now] = stats.frameTime - (H.now == startFrame and previousSpent or 0)
+            if wholeFrames then
+                local existing, budget = wholeFrames[H.now], rating:GetFrameBudget()
+                if existing then
+                    existing.ms = math.max(existing.ms, stats.frameTime)
+                    existing.budget = math.min(existing.budget, budget)
+                else wholeFrames[H.now] = {ms = stats.frameTime, budget = budget} end
+            end
         end
         if heapStart then
             local heap = collectgarbage("count")
@@ -87,6 +96,15 @@ return function(evidence)
         if frames then recordFrame() end
         tick(rate)
         if frames then recordFrame() end
+    end
+    local drain = evidence.drain
+    evidence.drain = function(rate, observe)
+        if not frames then return drain(rate, observe) end
+        recordFrame()
+        return drain(rate, function()
+            recordFrame()
+            if observe then observe() end
+        end)
     end
     local function phase(label, input, settle, unchanged, currentResult)
         if pauseGC then
@@ -183,7 +201,8 @@ return function(evidence)
 
     local owner, bagFrame
     local item
-    local targetId = (control == "band-workflow" or control == "storage-settings") and 22334 or 280061
+    local band = control == "band-workflow" or control == "band-relevant"
+    local targetId = (band or control == "storage-settings") and 22334 or 280061
     for _, candidate in ipairs(scene.cache) do
         if candidate.itemID == targetId then item = candidate; break end
         if not item and rating:IsPotentialGear(candidate.itemID, candidate.itemLink) then item = candidate end
@@ -220,7 +239,7 @@ return function(evidence)
         bagFrame.GetID = function() return item.bagID end
         owner = CreateFrame("ItemButton", nil, bagFrame, template)
         owner:Show()
-        if control == "badge-stability" or control == "storage-settings" then
+        if band or control == "badge-stability" or control == "storage-settings" then
             owner:SetSize(37, 37)
             owner:SetPoint("CENTER", UIParent)
             owner:SetID(item.slotID)
@@ -279,10 +298,82 @@ return function(evidence)
         return dofile("tests/replay_forever_storage_settings.lua")(H, "bags", getBadge,
             function() evidence.drain(rate) end, nativeHover)
     end
-    if control == "band-workflow" then
+    local firstSaved = os.getenv("BBL_HOVER_FIRST_SAVED")
+    if band then
+        local pick = scene.slots["0:13"]
+        local conditioned = os.getenv("BBL_HOVER_CONDITIONED_PICK") == "1"
+        assert(item.itemID == 22334 and item.key == "1:8")
+        assert(conditioned and not pick or not conditioned and pick and pick.itemID == 2901, "Wrong Mining Pick control input")
+    end
+    if control == "band-relevant" then
+        local id = assert(evidence.relevantRing)
+        evidence.enterWorld()
+        ui:PrepareRememberedWorkspace()
+        for _ = 1, 20 do evidence.tick(rate) end
+        bag()
+        local state = assert(tooltip.__bigBisListState)
+        local postcalls = native:Postcalls()
+        local text = H.tooltipText(tooltip)
+        assert(state.itemId == 22334 and tooltip:GetOwner() == owner and text:find("Band of Mending", 1, true), text)
+        print("band-relevant-before", evidence.host, id, state.adviceStage, tostring(state.settled), text)
+        assert(text:find("Waiting for item data: Chivalrous Signet", 1, true)
+            and not text:find("Threat best owned", 1, true), "The tooltip did not name the missing equipped ring")
+        local entry = {kind = "bags", sourceId = item.key, itemId = item.itemID, link = item.itemLink}
+        assert(not rating:AdviceScope(assert(ui.currentOwned), addon:GetTooltipPlayerContext(), entry),
+            "A missing equipped ring allowed portable advice")
+        H.fireEvent("ITEM_DATA_LOAD_RESULT", 2901, true)
+        for _ = 1, 15 do evidence.tick(rate) end
+        text = H.tooltipText(tooltip)
+        assert(text:find("Waiting for item data: Chivalrous Signet", 1, true)
+            and not text:find("Threat best owned", 1, true), "An unrelated item event settled the ring comparison")
+        if os.getenv("BBL_HOVER_RELEVANT_TIMEOUT") == "1" then
+            H.fireEvent("ITEM_DATA_LOAD_RESULT", id, false)
+            for _ = 1, 7 * rate do evidence.tick(rate) end
+            text = H.tooltipText(tooltip)
+            assert(text:find("Band of Mending", 1, true) and text:find("Item data unavailable: Chivalrous Signet", 1, true)
+                and not text:find("Waiting for item data:", 1, true), text)
+            assert(native:Postcalls() == postcalls and tooltip:GetOwner() == owner, "Timeout moved the native hover")
+            print("band-relevant-timed-out", evidence.host, id, text)
+        end
+        local visitWorkspace = os.getenv("BBL_HOVER_RELEVANT_WORKSPACE") == "1"
+        if visitWorkspace then
+            SlashCmdList.BIGBISLIST("")
+            for _ = 1, rate do
+                if ui.tabButtons and ui.tabButtons.Equipped:IsVisible() then break end
+                evidence.tick(rate)
+            end
+            assert(ui.tabButtons.Equipped:IsVisible())
+            ui.tabButtons.Equipped:Click()
+            assert(ui:GetSelection().tab == "Equipped" and tooltip:GetOwner() == owner)
+            assert(H.tooltipText(tooltip):find("Item data unavailable: Chivalrous Signet", 1, true),
+                "My Gear changed the failed bag tooltip before the matching event")
+        end
+        local requests = evidence.completeItem(id)
+        evidence.drain(rate, function()
+            if visitWorkspace then
+                assert(tooltip:IsShown() and tooltip:GetOwner() == owner and native:Postcalls() == postcalls,
+                    "Workspace publication changed the stationary native tooltip")
+            end
+        end)
+        text = H.tooltipText(tooltip)
+        local settled = assert(tooltip.__bigBisListState)
+        assert(settled.settled and settled.itemId == 22334 and tooltip:GetOwner() == owner and native:Postcalls() == postcalls,
+            "The matching ring event failed to complete the stationary tooltip")
+        assert(text:find("Survivability downgrade", 1, true) and text:find("Threat best owned", 1, true)
+            and text:find("Band of Mending replaces Chivalrous Signet", 1, true), text)
+        assert(rating:AdviceScope(assert(ui.currentOwned), addon:GetTooltipPlayerContext(), entry),
+            "The verified ring did not reopen the exact storage-advice scope")
+        if visitWorkspace then
+            assert(ui.gearFrame:IsVisible(), "My Gear failed to settle after the matching facts")
+            SlashCmdList.BIGBISLIST("")
+            assert(not ui:IsWindowRequested() and H.tooltipText(tooltip) == text, "Closing My Gear changed the recovered advice")
+        end
+        print("band-relevant-recovered", evidence.host, id, requests, text)
+        return
+    end
+    if control == "band-workflow" and not firstSaved then
         return dofile("tests/replay_forever_band_workflow.lua")(evidence, item, owner, bag, phase)
     end
-    local firstSaved = os.getenv("BBL_HOVER_FIRST_SAVED")
     if firstSaved then
         local highlights = addon.AcquisitionHighlights
         local scope = rating.AdviceScope
@@ -311,9 +402,10 @@ return function(evidence)
             print("seed inputs", item.itemID, warm.scope ~= nil, entry ~= nil, entry and entry.tooltip ~= nil,
                 warm.progress.state, owned.inventoryIncomplete, owned.bagsIncomplete, owned.equippedOnly,
                 inventory and next(inventory.pending or {}) ~= nil, inventory and next(inventory.unresolvedCopies or {}) ~= nil)
-            assert(entry and entry.tooltip and warm.scope, "The seed did not produce portable advice for the measured item")
+            local seedScope = entry and rating:AdviceScope(warm.owned, warm.player, entry)
+            assert(entry and entry.tooltip and seedScope, "The seed did not produce portable advice for the measured item")
             local seedKey = rating:SavedInputKey(entry.kind, entry.sourceId, entry.link, entry.guid)
-            local saved = rating:ReadAdvice(warm.owned, warm.scope, seedKey, function() return true end)
+            local saved = rating:ReadAdvice(warm.owned, seedScope, seedKey, function() return true end)
             assert(saved and saved.tooltip and saved.tooltip.normal, "The seed did not write a valid saved tooltip record")
             evidence.saveSession(assert(os.getenv("BBL_HOVER_FIRST_SAVE_PATH")))
             print("first-draw seed saved", evidence.host, item.itemID)
@@ -330,9 +422,12 @@ return function(evidence)
         local warm = assert(highlights.warm)
         assert(not (warm.entries[item.key] and warm.entries[item.key].tooltip))
         local scoreCalls = evidence.read().scores
-        local readAdvice = rating.ReadAdvice
+        local readAdvice, requests, hits = rating.ReadAdvice, 0, 0
+        local draws = native:Postcalls()
         function rating:ReadAdvice(...)
+            requests = requests + 1
             local saved, dependencies = readAdvice(self, ...)
+            if saved and saved.tooltip then hits = hits + 1 end
             print("first-storage-read", saved ~= nil, saved and saved.tooltip ~= nil)
             return saved, dependencies
         end
@@ -341,13 +436,24 @@ return function(evidence)
         local text = H.tooltipText(tooltip)
         local drawn = tooltip.__bigBisListState
         print("first-storage-draw", drawn and drawn.adviceStage, drawn and drawn.settled, rating.snapshot == warm.owned, text)
-        assert(drawn and drawn.itemId == item.itemID and drawn.settled
-            and text:find("When you need hit", 1, true) and text:find("Pre-Raid best owned", 1, true),
+        local known = band and text:find("Survivability downgrade", 1, true) and text:find("Threat best owned", 1, true)
+            or not band and text:find("When you need hit", 1, true) and text:find("Pre-Raid best owned", 1, true)
+        assert(drawn and drawn.itemId == item.itemID and drawn.settled and known,
             "Validated saved advice missed the first eligible tooltip draw")
         assert(evidence.read().scores == scoreCalls, "First draw repeated scoring")
+        assert(requests == 1 and hits == 1 and native:Postcalls() - draws == 1,
+            "First eligible draw did not use a single matching saved record")
+        print("first-draw counters", evidence.host, requests, hits, evidence.read().scores - scoreCalls, native:Postcalls() - draws)
         waiting = false
         evidence.drain(rate)
         print("first-draw saved advice", evidence.host, item.itemID)
+        local routeStart = os.getenv("BBL_HOVER_SURFACE_START")
+        if band and routeStart then
+            return dofile("tests/replay_forever_storage_routes.lua")(evidence, item, owner, bag, function() buttons:Leave() end, routeStart)
+        end
+        if band then
+            return dofile("tests/replay_forever_band_workflow.lua")(evidence, item, owner, bag, phase)
+        end
         return
     end
     if os.getenv("BBL_HOVER_IDENTITY_TIMEOUT") == "1" or control == "pending-host-binding" then
@@ -556,6 +662,19 @@ return function(evidence)
             local current, art = badge()
             assert(current == visual and art == texture, "An unchanged settled badge changed appearance")
         end
+        if hosted then
+            local data = assert(owner.BGR)
+            local link, location, guid = data.itemLink, data.itemLocation, data.guid
+            assert(link and location and owner:GetBagID() == item.bagID and owner:GetID() == item.slotID)
+            data.itemLink, data.itemLocation, data.guid = nil, nil, nil
+            owner:SetID(item.slotID)
+            local current, art = badge()
+            assert(current == visual and art == texture, "A host metadata rebuild changed an unchanged settled badge")
+            data.itemLink, data.itemLocation, data.guid = link, location, guid
+            refreshBag()
+            evidence.tick(rate)
+            badge()
+        end
         assert(evidence.read().scores == before.scores, "An unchanged settled badge repeated scoring")
         print("settled badge survived unchanged host redraws", evidence.host)
         return
@@ -718,4 +837,16 @@ return function(evidence)
     end
     local classification = os.getenv("BBL_CLASSIFY_BAGS")
     if classification == "observe" or classification == "1" then classifyBags(classification) end
+    if ledgerPath then
+        local ledger = assert(io.open(ledgerPath, "w"))
+        local order = {}
+        for frame in pairs(wholeFrames) do order[#order + 1] = frame end
+        table.sort(order)
+        ledger:write("simulated_seconds,addon_ms,budget_ms,over_budget\n")
+        for _, frame in ipairs(order) do
+            local sample = wholeFrames[frame]
+            ledger:write(("%.9f,%.9f,%.2f,%d\n"):format(frame, sample.ms, sample.budget, sample.ms > sample.budget and 1 or 0))
+        end
+        assert(ledger:close())
+    end
 end

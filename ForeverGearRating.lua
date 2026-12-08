@@ -352,13 +352,6 @@ function rating:HasFrameBudget()
     return self:GetFrameSpent() < self:GetFrameBudget()
 end
 
-function rating:GetRestoreFrameBudget()
-    local ordinary, cadence = self:GetFrameBudget(), self.frameCadence
-    if ordinary <= 0.5 or self.slowFrame == GetTime() or not cadence or cadence > .022 then return ordinary end
-    if self.inputAt and GetTime() - self.inputAt <= .05 then return ordinary end
-    return math.max(ordinary, math.min(6.5, cadence * 390))
-end
-
 function rating:DispatchWork(elapsed)
     local frame = GetTime and GetTime()
     if self.dispatchedFrame == frame then return end
@@ -375,19 +368,17 @@ function rating:DispatchWork(elapsed)
         self.frameCadence = (self.frameCadence or sample) * .85 + sample * .15
     end
     local spare = not combat and not slow and (not self.inputAt or not frame or frame - self.inputAt > .05)
-    local badgeBudget = highlights and highlights.visibleBudgetMs > 0.5 and highlights:HasVisibleBindings()
-        and not combat and highlights.visibleBudgetMs
+    local badgeBudget = highlights and highlights:HasVisibleBindings() and not combat
+        and math.min(frameBudget, highlights.visibleBudgetMs)
     local beforeDispatch = spent
     local mayStart = beforeDispatch < frameBudget
     local mayStartBadge = badgeBudget and spent < badgeBudget
     -- Give time-sensitive visible decisions a share of a healthy frame.
-    local badgeCeiling = badgeBudget and spare and self.frameCadence
-        and math.min(4.25, self.frameCadence * 340)
+    local badgeCeiling = badgeBudget and spare and frameBudget
     self.dispatchStarted, self.dispatching = debugprofilestop and debugprofilestop(), true
     local queue, resumes, backgroundSpent = self.workQueue, 0, 0
     local ui = addon.UI
-    local restoreBudget = not combat and ui and ui:IsWindowRequested() and not ui.hasRenderedContent
-        and self:GetRestoreFrameBudget() - .08
+    local restoreBudget = not combat and ui and ui:IsWindowRequested() and not ui.hasRenderedContent and frameBudget
     local function visibleRestore(job)
         return restoreBudget and not ui.hasRenderedContent and job.restoringView and (job.viewportBuild
             or job.workspaceTarget and (job.workspaceTarget.tab == "By Slot" or job.workspaceTarget.tab == "Gear Guide"))
@@ -412,7 +403,8 @@ function rating:DispatchWork(elapsed)
         local restore = restoreBudget and spent < restoreBudget
         -- A saturated frame can still give the oldest visible request one
         -- cooperative step at a bounded cadence. Charge its actual cost.
-        local overdue = badgeBudget and resumes == 0 and (not self.lastBadgeSlice or frame - self.lastBadgeSlice >= 0.1)
+        local overdue = badgeBudget and ordinary and resumes == 0
+            and (not self.lastBadgeSlice or frame - self.lastBadgeSlice >= 0.1)
         if not (ordinary or badge or boost or overdue or restore) then break end
         local first, best, hiddenFirst, hiddenOrder, preferred, preferredOrder
         local badgeFirst, badgeOrder, oldestBadge, oldestAt, oldestOrder
@@ -425,14 +417,16 @@ function rating:DispatchWork(elapsed)
             local hidden = background(job)
             local reserve = job.nextReserveMs or job.stepReserveMs
             local lane = hidden and (job.adviceBackground and "advice" or "workspace")
+            local badgeLimit = job.badgePhase and (boostFor(job) or (badge or overdue) and badgeBudget)
             if job.notBeforeFrame ~= frame then
-                if job.badgePhase and (badge or overdue or boostFor(job)) then
+                if badgeLimit and (not reserve or badgeLimit - spent > reserve) then
                     local last = job.lastRun or job.queuedAt or frame
                     if not badgeOrder or order < badgeOrder then badgeFirst, badgeOrder = index, order end
                     if not oldestAt or last < oldestAt or last == oldestAt and order < oldestOrder then
                         oldestBadge, oldestAt, oldestOrder = index, last, order
                     end
-                elseif not hidden and (ordinary or restore and visibleRestore(job)) then
+                elseif not hidden and (ordinary or restore and visibleRestore(job))
+                    and (not reserve or frameBudget - spent > reserve) then
                     if not best or order < best then first, best = index, order end
                 elseif ordinary and spare and backgroundSpent < 0.5
                     and (not reserve or math.min(spareBudget, 0.5 - backgroundSpent) > reserve) then
@@ -445,25 +439,25 @@ function rating:DispatchWork(elapsed)
         end
         hiddenFirst, hiddenOrder = preferred or hiddenFirst, preferredOrder or hiddenOrder
         first = first or hiddenFirst
-        if badgeFirst then
-            -- Keep immediate dependencies ahead of ordinary visible work.
-            -- Regularly grant the oldest request a turn even as new work arrives.
-            local turns = self.badgePriorityTurns or 0
-            if not (badge or boost) or turns >= 3 then
-                badgeFirst, self.badgePriorityTurns = oldestBadge, 0
-            else self.badgePriorityTurns = turns + 1 end
-        end
+        local turns = self.badgePriorityTurns or 0
+        local takeOldest = badgeFirst and (not (badge or boost) or turns >= 3)
+        if takeOldest then badgeFirst = oldestBadge end
         first = badgeFirst or first
         if not first then break end
         local job = table.remove(queue, first)
         local start = debugprofilestop and debugprofilestop()
-        job.lastRun = frame
         local hidden = not badgeFirst and background(job)
-        if badgeFirst then self.lastBadgeSlice = frame end
         local budget = not hidden and visibleRestore(job) and restoreBudget or frameBudget
         local badgeAllowance = badgeFirst and (boostFor(job) or badge and badgeBudget)
         local pending = runWorkSlice(self, job, start, budget, badgeAllowance,
             hidden and 0.5 - backgroundSpent or nil)
+        if job.steps > 0 or not pending then
+            job.lastRun = frame
+            if badgeFirst then
+                -- A scheduler turn counts only when the job advanced or settled.
+                self.badgePriorityTurns, self.lastBadgeSlice = takeOldest and 0 or turns + 1, frame
+            end
+        end
         if hidden and (job.adviceBackground or job.workspaceTarget) and self.lastBackgroundFrame ~= frame then
             self.lastBackgroundFrame = frame
             self.backgroundTurn = job.adviceBackground and "workspace" or "advice"

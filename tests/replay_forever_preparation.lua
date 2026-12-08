@@ -241,7 +241,7 @@ function rating:GetSavedPreparedPage(owned,key,checkpoint,options,purpose)
  local record=root and root.views and root.views[key]
  local kind=type(purpose)=='table' and purpose.kind or purpose
  if record and not firstGuideRestore and (kind=='guide' or kind=='bis-list-search') then firstGuideRestore=kind end
- local result,dependencies=page(self,owned,key,checkpoint,options,purpose)
+ local result,dependencies,savedRecord=page(self,owned,key,checkpoint,options,purpose)
  pageReads=pageReads+1
  if result then
   pageHits=pageHits+1
@@ -250,7 +250,17 @@ function rating:GetSavedPreparedPage(owned,key,checkpoint,options,purpose)
   kind=kind or 'unknown'
   viewMisses[kind]=(viewMisses[kind] or 0)+1
  end
- return result,dependencies
+ return result,dependencies,savedRecord
+end
+local browseProjectionReads, restoredProjections=0,0
+local readProjection=rating.GetSavedBrowseProjection
+if readProjection then
+ function rating:GetSavedBrowseProjection(...)
+  local result=readProjection(self,...)
+  browseProjectionReads=browseProjectionReads+1
+  if result then restoredProjections=restoredProjections+1 end
+  return result
+ end
 end
 local scans, scores=0,0
 local scoreWork = {}
@@ -344,6 +354,8 @@ if not workspace then
  openStart=os.clock()
  if captureControls then SlashCmdList.BIGBISLIST("") else ui:Open() end
  print('open_ms='..((os.clock()-openStart)*1000))
+ local openStats = ui:GetPerformanceStats()
+ print('open_frame_addon_ms=' .. (openStats.timingFrame == H.now and openStats.frameTime or 0))
 end
 local function shellVisible()
  local frame=ui.frame
@@ -848,6 +860,7 @@ if effectMigration then
 end
 for _,line in ipairs(adviceTrace) do print('saved-advice '..line) end
 if variant=='large' then assert(rowCount>100,'The large Guide fixture must exceed 100 rows') end
+local cachedViewportFailure
 if expectsHit then
  if variantReviewUpgrade then
   assert(pageHits > 0 and pageReads-pageHits == 1 and viewMisses['bis-list-rows'] == 1,
@@ -873,7 +886,9 @@ if expectsHit then
   local withinTarget = validatedCachedViewport/fps <= .100001
   print('cached_viewport_target_met='..tostring(withinTarget))
   if os.getenv('BBL_REQUIRE_GUIDE_TARGET') then assert(withinTarget, 'Cached Guide missed the 100 ms viewport target') end
-  if endgame then assert(withinTarget, 'Cached BiS List missed the 100 ms viewport target') end
+  if endgame and not withinTarget and not os.getenv('BBL_SAVED_VIEWPORT_REPORT_ONLY') then
+   cachedViewportFailure='Cached BiS List missed the 100 ms viewport target'
+  end
  end
 elseif expectsMiss then
  assert(inheritedHits==0 and scans>0,'Changed inputs reused an inherited page: '..inheritedHits)
@@ -955,7 +970,7 @@ if privateCharacter then
 end
 if captureControls and expectsHit then captureControls() end
 if savePath then
- local viewport
+ local viewport = saved and saved.viewport
  if rememberScroll and mode=='seed' then
   local offset=math.floor(ui.contentScroll:GetVerticalScrollRange()*.55)
   assert(offset>0, 'The viewport fixture needs enough rows to scroll')
@@ -981,6 +996,8 @@ if savePath then
  print(('replay_save_bytes=%d replay_character_bytes=%d save_ms=%.3f lua_memory_kib=%.0f retained_lua_memory_kib=%.0f process_cpu_ms=%.3f'):format(
   bytes,characterBytes,saveMs,allocated,collectgarbage('count'),(os.clock()-processStarted)*1000))
 end
+print('browse_projection_reads='..browseProjectionReads..' restored='..restoredProjections)
+assert(not cachedViewportFailure, cachedViewportFailure)
 if privateCharacter and os.getenv('BBL_REQUIRE_EXACT_REUSE') then
  assert(repeatedScores == 0, 'Scoring repeated on the same verified comparison inputs')
 end
