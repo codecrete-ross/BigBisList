@@ -15,6 +15,8 @@ local native = (hoverHost or os.getenv("BBL_NATIVE_REPLAY") == "1")
 local clock = os.clock
 debugprofilestop = function() return clock() * 1000 end
 GetTimePreciseSec = function() return H.now end
+GetCursorPosition = function() return H.pointerX or 0, H.pointerY or 0 end
+IsMouseButtonDown = function() return H.mouseDown == true end
 local clientBuild = os.getenv("BBL_REPLAY_BUILD") or "71139"
 GetBuildInfo = function() return "1.60.1", clientBuild, nil, 16001 end
 UnitClass = function() return "Paladin", "PALADIN" end
@@ -101,7 +103,7 @@ function rating:GetSavedPreparedPage(...)
     return page, inputs, record
 end
 local control = os.getenv("BBL_HOVER_CONTROL")
-if control == "band-workflow" or control == "band-relevant" or control == "storage-settings" then
+if control == "band-workflow" or control == "band-relevant" or control == "storage-settings" or control == "adaptive-band" then
     H.usePaladinReferenceTalents("Protection")
 else
     addon.DetectPlayerSpec = function() return "Retribution" end
@@ -204,9 +206,9 @@ count(observer, "RecordFrameCost", "recorder")
 totals.pages, names[#names + 1] = 0, "pages"
 count(rating, "QueuePreparedPage", "pages")
 local dispatch = rating.DispatchWork
-function rating:DispatchWork()
+function rating:DispatchWork(elapsed)
     local before = ui:GetPerformanceStats().workSlices or 0
-    dispatch(self)
+    dispatch(self, elapsed)
     totals.resumes = totals.resumes + (ui:GetPerformanceStats().workSlices or 0) - before
 end
 local completed, enqueue = {}, rating.QueueWork
@@ -259,8 +261,9 @@ local function printDelta(label, before, frames, cpu)
     print(table.concat(parts, " "))
     return after
 end
-local function tick(rate)
+local function tick(rate, before)
     H.now = H.now + 1 / rate
+    if before then before() end
     H.tick()
     if #H.errors > 0 then
         for _, job in ipairs(rating.recentWork or {}) do

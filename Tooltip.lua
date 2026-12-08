@@ -1443,6 +1443,7 @@ function BigBiSList:InitTooltip()
             if event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
                 return itemIdentityEvent(key, success)
             end
+            if self.ForeverGearRating then self.ForeverGearRating:NotePlayerInput() end
             if key == "LALT" or key == "RALT" or key == "ALT" then
                 refreshTooltipForModifier(GameTooltip)
                 refreshTooltipForModifier(ItemRefTooltip)

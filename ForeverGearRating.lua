@@ -313,7 +313,7 @@ local function workCurrent(job)
     return true
 end
 
-local function runWorkSlice(self, job, start, frameBudget, badgeBudget, backgroundBudget)
+local function runWorkSlice(self, job, start, frameBudget, badgeBudget, backgroundBudget, extendedComparison)
     if not workCurrent(job) then return end
     job.state = "running"
     job.slices = (job.slices or 0) + 1
@@ -322,14 +322,22 @@ local function runWorkSlice(self, job, start, frameBudget, badgeBudget, backgrou
         local spent = self:GetFrameSpent()
         local remaining = math.max(0, frameBudget - spent)
         job.frameDeadline = start + math.min(remaining, backgroundBudget or remaining)
-        job.deadline = job.restoringView and job.frameDeadline or math.min(start + 0.5, job.frameDeadline)
+        job.deadline = (job.restoringView or extendedComparison) and job.frameDeadline
+            or math.min(start + 0.5, job.frameDeadline)
         if badgeBudget then
             local deadline = start + math.max(0, badgeBudget - spent)
             job.frameDeadline, job.deadline = math.max(job.frameDeadline, deadline), math.max(job.deadline, deadline)
         end
     end
-    self.work = job
+    self.work, job.extendedComparison = job, extendedComparison
+    local phase = job.comparisonPhase
+    local phaseStart = start and phase and debugprofilestop()
     local ok, result = coroutine.resume(job.thread, job.checkpoint)
+    if phaseStart then
+        local timing = self.comparisonFrame
+        timing[phase] = timing[phase] + (debugprofilestop() - phaseStart)
+    end
+    job.extendedComparison = nil
     self.work = nil
     if start then
         local duration = debugprofilestop() - start
@@ -375,15 +383,58 @@ function rating:HasFrameBudget()
     return self:GetFrameSpent() < self:GetFrameBudget()
 end
 
+function rating:NotePlayerInput()
+    self.comparisonInputAt = GetTime and GetTime()
+end
+
+local function comparisonAllowance(self, frame, elapsed, previous, combat, viewportPending, ordinary, spent)
+    if combat or not frame or not debugprofilestop then
+        self.comparisonSteadyFrames = 0
+        return
+    end
+    local pointerX, pointerY = call(GetCursorPosition)
+    local knownPointer = finite(pointerX) and finite(pointerY)
+    if knownPointer then
+        if self.comparisonPointerX and (pointerX ~= self.comparisonPointerX or pointerY ~= self.comparisonPointerY) then
+            self.comparisonInputAt = frame
+        end
+        self.comparisonPointerX, self.comparisonPointerY = pointerX, pointerY
+    end
+    local timing = self.comparisonFrame
+    if timing and timing.actual and timing.actual > timing.allowance then self.comparisonSteadyFrames = 0 end
+    local steady = knownPointer and elapsed and elapsed > 0 and elapsed <= .040
+        and previous and elapsed <= previous * 1.25
+    self.comparisonSteadyFrames = steady and math.min(3, (self.comparisonSteadyFrames or 0) + 1) or 0
+    local inputAt = math.max(self.inputAt or -math.huge, self.comparisonInputAt or -math.huge)
+    if not (self.comparisonSteadyFrames == 3 and not viewportPending
+        and spent < ordinary - .08 and frame - inputAt >= .15) then return end
+    local down = call(IsMouseButtonDown)
+    if not readable(down) or down ~= false then return end
+    local cap = math.min(4, math.min(previous, elapsed) * 320)
+    if cap > ordinary then return cap end
+end
+
 function rating:DispatchWork(elapsed)
     local frame = GetTime and GetTime()
     if self.dispatchedFrame == frame then return end
     self.dispatchedFrame = frame
+    local beforeDispatch = self:GetFrameSpent()
+    self.dispatchStarted, self.dispatching = debugprofilestop and debugprofilestop(), true
     -- Checkpoints cannot interrupt a Lua call. Leave time for the queue walk,
     -- coroutine bookkeeping, and publication after the final checkpoint.
-    local frameBudget, spent = self:GetFrameBudget() - .08, self:GetFrameSpent()
+    local ordinaryCap = self:GetFrameBudget()
+    local frameBudget, spent = ordinaryCap - .08, beforeDispatch
     local highlights = addon.AcquisitionHighlights
     local combat = InCombatLockdown and InCombatLockdown()
+    local ui = addon.UI
+    local viewportPending = ui and ui:IsWindowRequested() and not ui.hasRenderedContent
+    local comparisonCap = comparisonAllowance(self, frame, elapsed, self.frameCadence, combat,
+        viewportPending, ordinaryCap, beforeDispatch)
+    local timing = self.comparisonFrame or {}
+    self.comparisonFrame = timing
+    timing.frame, timing.ordinary, timing.allowance, timing.eligible = frame, ordinaryCap, ordinaryCap, comparisonCap
+    timing.before = beforeDispatch
+    timing.score, timing.save = 0, 0
     local slow = elapsed and self.frameCadence and elapsed > math.max(.022, self.frameCadence * 1.6)
     self.slowFrame = slow and frame or nil
     if elapsed and elapsed > 0 then
@@ -393,14 +444,11 @@ function rating:DispatchWork(elapsed)
     local spare = not combat and not slow and (not self.inputAt or not frame or frame - self.inputAt > .05)
     local badgeBudget = highlights and highlights:HasVisibleBindings() and not combat
         and math.min(frameBudget, highlights.visibleBudgetMs)
-    local beforeDispatch = spent
     local mayStart = beforeDispatch < frameBudget
     local mayStartBadge = badgeBudget and spent < badgeBudget
     -- Give time-sensitive visible decisions a share of a healthy frame.
     local badgeCeiling = badgeBudget and spare and frameBudget
-    self.dispatchStarted, self.dispatching = debugprofilestop and debugprofilestop(), true
     local queue, resumes, backgroundSpent = self.workQueue, 0, 0
-    local ui = addon.UI
     local restoreBudget = not combat and ui and ui:IsWindowRequested() and not ui.hasRenderedContent and frameBudget
     local function visibleRestore(job)
         return restoreBudget and not ui.hasRenderedContent and job.restoringView and (job.viewportBuild
@@ -424,13 +472,17 @@ function rating:DispatchWork(elapsed)
         local badge = badgeBudget and (spent < badgeBudget or resumes == 0 and mayStartBadge)
         local boost = badgeCeiling and (spent < badgeCeiling or resumes == 0 and beforeDispatch < badgeCeiling)
         local restore = restoreBudget and spent < restoreBudget
+        local ordinarySpent = spent - timing.score - timing.save
+        local extra = comparisonCap and self.comparisonInputAt ~= frame and ordinarySpent < frameBudget
+            and comparisonCap - .14 - spent
         -- A saturated frame can still give the oldest visible request one
         -- cooperative step at a bounded cadence. Charge its actual cost.
         local overdue = badgeBudget and ordinary and resumes == 0
             and (not self.lastBadgeSlice or frame - self.lastBadgeSlice >= 0.1)
-        if not (ordinary or badge or boost or overdue or restore) then break end
+        if not (ordinary or badge or boost or overdue or restore or extra and extra > 0) then break end
         local first, best, hiddenFirst, hiddenOrder, preferred, preferredOrder
         local badgeFirst, badgeOrder, oldestBadge, oldestAt, oldestOrder
+        local comparisonFirst, comparisonOrder, visibleOrdinary
         for index = #queue, 1, -1 do
             if not workCurrent(queue[index]) then table.remove(queue, index) end
         end
@@ -442,7 +494,12 @@ function rating:DispatchWork(elapsed)
             local lane = hidden and (job.adviceBackground and "advice" or "workspace")
             local badgeLimit = job.badgePhase and (boostFor(job) or (badge or overdue) and badgeBudget)
             if job.notBeforeFrame ~= frame then
+                if extra and job.comparisonPhase and extra > (reserve or 0)
+                    and (not comparisonOrder or order < comparisonOrder) then
+                    comparisonFirst, comparisonOrder = index, order
+                end
                 if badgeLimit and (not reserve or badgeLimit - spent > reserve) then
+                    if not job.comparisonPhase then visibleOrdinary = true end
                     local last = job.lastRun or job.queuedAt or frame
                     if not badgeOrder or order < badgeOrder then badgeFirst, badgeOrder = index, order end
                     if not oldestAt or last < oldestAt or last == oldestAt and order < oldestOrder then
@@ -450,6 +507,7 @@ function rating:DispatchWork(elapsed)
                     end
                 elseif not hidden and (ordinary or restore and visibleRestore(job))
                     and (not reserve or frameBudget - spent > reserve) then
+                    if not job.comparisonPhase then visibleOrdinary = true end
                     if not best or order < best then first, best = index, order end
                 elseif ordinary and spare and backgroundSpent < 0.5
                     and (not reserve or math.min(spareBudget, 0.5 - backgroundSpent) > reserve) then
@@ -466,14 +524,21 @@ function rating:DispatchWork(elapsed)
         local takeOldest = badgeFirst and (not (badge or boost) or turns >= 3)
         if takeOldest then badgeFirst = oldestBadge end
         first = badgeFirst or first
+        local extendedComparison = comparisonFirst and (not first or queue[first].comparisonPhase and not visibleOrdinary)
+        if extendedComparison then
+            first = comparisonFirst
+            if first ~= badgeFirst then badgeFirst, takeOldest = nil, nil end
+        end
         if not first then break end
         local job = table.remove(queue, first)
         local start = debugprofilestop and debugprofilestop()
         local hidden = not badgeFirst and background(job)
-        local budget = not hidden and visibleRestore(job) and restoreBudget or frameBudget
+        local budget = extendedComparison and comparisonCap - .14
+            or not hidden and visibleRestore(job) and restoreBudget or frameBudget
+        if extendedComparison then timing.allowance = comparisonCap end
         local badgeAllowance = badgeFirst and (boostFor(job) or badge and badgeBudget)
         local pending = runWorkSlice(self, job, start, budget, badgeAllowance,
-            hidden and 0.5 - backgroundSpent or nil)
+            not extendedComparison and hidden and 0.5 - backgroundSpent or nil, extendedComparison)
         if job.steps > 0 or not pending then
             job.lastRun = frame
             if badgeFirst then
@@ -491,6 +556,7 @@ function rating:DispatchWork(elapsed)
     end
     local duration = self.dispatchStarted and debugprofilestop() - self.dispatchStarted
     self.dispatchStarted, self.dispatching = nil, nil
+    timing.actual = duration and beforeDispatch + duration
     if duration and addon.UI then addon.UI:RecordAddonTime("dispatcher", duration) end
     local pause = combat and #queue > 0
     if pause then
@@ -500,6 +566,7 @@ function rating:DispatchWork(elapsed)
     end
     if #queue == 0 or pause then
         self.workScheduled = nil
+        self.comparisonSteadyFrames, self.comparisonPointerX, self.comparisonPointerY = nil, nil, nil
         self.workFrame:SetScript("OnUpdate", nil)
         self.workFrame:Hide()
     end
@@ -522,6 +589,10 @@ function rating:QueueWork(priority, build, isCurrent, onReady, firstSlice, onFin
         finishWork(self, "cancelled")
     end
     job.checkpoint = function(reserve)
+        if job.extendedComparison and self.comparisonInputAt == GetTime() then
+            job.notBeforeFrame = self.comparisonInputAt
+            coroutine.yield()
+        end
         local now = job.started and debugprofilestop()
         local required = job.stepReserveMs and (reserve or job.stepReserveMs)
         while now and required and now + required >= job.deadline do

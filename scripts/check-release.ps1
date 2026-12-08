@@ -456,7 +456,7 @@ function Invoke-ForeverRegressionCheck {
     if ($code -eq 2) {
         $Stage.State = "blocked"
         $Stage.Detail = "Exact-package regression obligations remain open. See $Check report."
-    } elseif ($code -eq 3 -and $Check -in @("captures", "host-controls", "hosts", "viewport") -and $env:GITHUB_ACTIONS -eq "true") {
+    } elseif ($code -eq 3 -and $Check -in @("captures", "host-controls", "hosts", "viewport", "adaptive") -and $env:GITHUB_ACTIONS -eq "true") {
         $Stage.State = "skipped"
         $Stage.Detail = "Private replay inputs are exercised on the Mac."
     } elseif ($code -ne 0) {
@@ -466,7 +466,7 @@ function Invoke-ForeverRegressionCheck {
 
 $foreverFullDataStages = @("Forever packaged player controls", "Forever executable statements and branches",
     "Forever UI transition coverage", "Forever captured player workflows", "Forever storage host controls", "Forever saved viewport timing",
-    "Forever native and Baganator timing",
+    "Forever native and Baganator timing", "Forever dynamic comparison timing",
     "Forever exact-item winners", "Forever equipment corpus fidelity",
     "Forever Guide index reproducibility", "Forever published and combined BiS coverage", "Forever leveling coverage",
     "Forever scoring verification", "Forever gameplay acceptance")
@@ -564,6 +564,10 @@ try {
             Invoke-ReleaseStage "Forever native and Baganator timing" {
                 param($stage)
                 Invoke-ForeverRegressionCheck -Stage $stage -Python $python -LuaRuntime $luaRuntime -Check hosts
+            }
+            Invoke-ReleaseStage "Forever dynamic comparison timing" {
+                param($stage)
+                Invoke-ForeverRegressionCheck -Stage $stage -Python $python -LuaRuntime $luaRuntime -Check adaptive
             }
             Invoke-ReleaseStage "Forever exact-item winners" {
                 Invoke-CheckedCommand -Label "Forever exact-item winners" -Executable $python -Arguments @("-m", "tools.forever_item_winners", "--lua", $luaRuntime, "--require-commit", "--self-test")

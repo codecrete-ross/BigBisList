@@ -77,11 +77,19 @@ return function(evidence)
         if stats.timingFrame == H.now then
             frames[H.now] = stats.frameTime - (H.now == startFrame and previousSpent or 0)
             if wholeFrames then
-                local existing, budget = wholeFrames[H.now], rating:GetFrameBudget()
+                local combat = InCombatLockdown and InCombatLockdown()
+                local base = not combat and ui:IsWindowRequested() and 2 or 0.5
+                local timing = rating.comparisonFrame
+                local comparison = not combat and timing and timing.frame == H.now and timing
+                local budget = comparison and comparison.allowance or base
+                local ordinary = stats.frameTime - (comparison and comparison.score + comparison.save or 0)
+                local existing = wholeFrames[H.now]
                 if existing then
                     existing.ms = math.max(existing.ms, stats.frameTime)
-                    existing.budget = math.min(existing.budget, budget)
-                else wholeFrames[H.now] = {ms = stats.frameTime, budget = budget} end
+                    existing.ordinary = math.max(existing.ordinary, ordinary)
+                    existing.base = math.min(existing.base, base)
+                    existing.budget = combat and base or math.max(existing.budget, budget)
+                else wholeFrames[H.now] = {ms = stats.frameTime, budget = budget, ordinary = ordinary, base = base} end
             end
         end
         if heapStart then
@@ -92,9 +100,9 @@ return function(evidence)
         queuePeak = math.max(queuePeak, #(rating.workQueue or {}))
     end
     local tick = evidence.tick
-    evidence.tick = function(rate)
+    evidence.tick = function(rate, before)
         if frames then recordFrame() end
-        tick(rate)
+        tick(rate, before)
         if frames then recordFrame() end
     end
     local drain = evidence.drain
@@ -201,7 +209,7 @@ return function(evidence)
 
     local owner, bagFrame
     local item
-    local band = control == "band-workflow" or control == "band-relevant"
+    local band = control == "band-workflow" or control == "band-relevant" or control == "adaptive-band"
     local targetId = (band or control == "storage-settings") and 22334 or 280061
     for _, candidate in ipairs(scene.cache) do
         if candidate.itemID == targetId then item = candidate; break end
@@ -255,7 +263,7 @@ return function(evidence)
         addon.UI:PrepareRememberedWorkspace()
         evidence.drain(rate)
     end
-    if window == "open" then
+    if window == "open" and control ~= "adaptive-band" then
         if SlashCmdList and SlashCmdList.BIGBISLIST then SlashCmdList.BIGBISLIST("") else ui:Open() end
         evidence.drain(rate)
     elseif window == "combat" then InCombatLockdown = function() return true end end
@@ -304,6 +312,9 @@ return function(evidence)
         local conditioned = os.getenv("BBL_HOVER_CONDITIONED_PICK") == "1"
         assert(item.itemID == 22334 and item.key == "1:8")
         assert(conditioned and not pick or not conditioned and pick and pick.itemID == 2901, "Wrong Mining Pick control input")
+    end
+    if control == "adaptive-band" then
+        return dofile("tests/replay_forever_adaptive.lua")(evidence, item, owner, bag, window)
     end
     if control == "band-relevant" then
         local id = assert(evidence.relevantRing)
@@ -921,10 +932,11 @@ return function(evidence)
         local order = {}
         for frame in pairs(wholeFrames) do order[#order + 1] = frame end
         table.sort(order)
-        ledger:write("simulated_seconds,addon_ms,budget_ms,over_budget\n")
+        ledger:write("simulated_seconds,addon_ms,budget_ms,ordinary_ms,ordinary_budget_ms,over_budget,ordinary_over_budget\n")
         for _, frame in ipairs(order) do
             local sample = wholeFrames[frame]
-            ledger:write(("%.9f,%.9f,%.2f,%d\n"):format(frame, sample.ms, sample.budget, sample.ms > sample.budget and 1 or 0))
+            ledger:write(("%.9f,%.9f,%.9f,%.9f,%.2f,%d,%d\n"):format(frame, sample.ms, sample.budget, sample.ordinary,
+                sample.base, sample.ms > sample.budget and 1 or 0, sample.ordinary > sample.base and 1 or 0))
         end
         assert(ledger:close())
     end

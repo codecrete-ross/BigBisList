@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from tests.test_addon_runtime_lua import find_lua51
 from tests.test_forever_tooltips import FIXTURE
 from tests.test_forever_guide_performance import SETUP
+from tools.forever_regression import adaptive_frame_report
 from tools.project import ADDON_DIR
 
 
@@ -81,6 +82,109 @@ assert(completed == 1, 'A completion callback bypassed the reserved dispatcher')
 H.settle()
 assert(completed == 5 and not rating.workScheduled and #rating.workQueue == 0)
 ''')
+
+    def test_fresh_comparison_budget_yields_to_the_viewport_and_player_input(self):
+        self.run_lua(r'''
+addon:InitUIEvents()
+H.settle()
+local clock, pointer, button, combat, window = 0, 50, false, false, false
+debugprofilestop = function() return clock end
+GetCursorPosition = function() return pointer, 80 end
+IsMouseButtonDown = function() return button end
+InCombatLockdown = function() return combat end
+ui.IsWindowRequested = function() return window end
+rating.frameCadence, rating.comparisonSteadyFrames = nil, nil
+local scored, cached, expectCached = 0, 0, false
+local fresh = rating:QueueWork(1, function(step)
+    rating.work.comparisonPhase = "score"
+    coroutine.yield()
+    while true do
+        assert(not expectCached, "The scheduler outbid an ordinary visible job")
+        scored = scored + 1
+        clock = clock + .02
+        step()
+    end
+end, function() return true end)
+fresh.stepReserveMs = .05
+
+local function frame(seconds, cap, spend, input)
+    H.now = H.now + seconds
+    if input then input() end
+    local stats = ui:GetPerformanceStats()
+    if spend then stats.timingFrame, stats.frameTime = H.now, spend end
+    H.tick()
+    local sample = rating.comparisonFrame
+    local whole = stats.timingFrame == H.now and stats.frameTime or 0
+    assert(sample.frame == H.now and math.abs(sample.allowance - cap) < .00001,
+        ("Expected %.3f ms at %.3f, got %.3f"):format(cap, H.now, sample.allowance))
+    assert(whole <= cap + .001, "The entire frame exceeded the selected cap")
+    assert(whole - sample.score - sample.save <= (combat and .5 or window and 2 or .5) + .001,
+        "The work classified as ordinary exceeded its base cap")
+    return whole
+end
+
+for _ = 1, 3 do frame(1/60, .5) end
+assert(frame(1/60, 4) > 3, "A cold comparison cannot use healthy closed-window time")
+local before = scored
+window, ui.hasRenderedContent = true, false
+frame(1/60, 2)
+assert(scored > before)
+ui.hasRenderedContent = true
+expectCached = true
+rating:QueueWork(0, function()
+    cached = cached + 1
+    clock = clock + .3
+    expectCached = false
+end, function() return true end)
+frame(1/60, 4)
+assert(cached == 1 and rating.comparisonFrame.score > 0)
+window = false
+frame(1/60, .5, nil, function() H.fireEvent("GLOBAL_MOUSE_DOWN", "LeftButton") end)
+for _ = 1, 8 do frame(1/60, .5) end
+frame(1/60, .5, nil, function() pointer = 51 end)
+for _ = 1, 9 do frame(1/60, .5, nil, function() button = true end) end
+button = false
+frame(1/60, 4)
+frame(1/60, .5, .45)
+frame(.085, .5)
+for _ = 1, 2 do frame(1/60, .5) end
+frame(1/60, 4)
+combat = true
+frame(1/60, .5)
+combat = false
+for _ = 1, 2 do frame(1/60, .5) end
+frame(1/60, 4)
+fresh:Cancel()
+H.now = H.now + 1/60
+H.tick()
+assert(not rating.workScheduled, "A settled worker retained its frame callback")
+''')
+
+    def test_adaptive_timing_gate_rejects_protected_spending_and_charges_ordinary_work(self):
+        base = {"signal": "steady", "combat": "0", "viewport_pending": "0", "mouse_held": "0", "input_age": "inf",
+                "work_pending": "1", "dispatch": "1", "prior_ms": "0", "eligible_cap": "0", "allowance_ms": "0.5",
+                "addon_ms": "0.4", "score_ms": "0", "save_ms": "0", "dispatch_frame_ms": "0.4"}
+        rows = [dict(base, seconds=str(index / 60)) for index in range(1, 6)]
+        extended = dict(rows[-1], eligible_cap="4", allowance_ms="4", addon_ms="3.7", score_ms="3.2", save_ms="0.1")
+        matched = adaptive_frame_report([*rows[:-1], extended], "closed")
+        self.assertEqual(matched["spent_extended_frames"], 1)
+        self.assertEqual(matched["policy_violations"], [])
+        self.assertEqual(matched["ordinary_overruns"], [])
+        cases = {
+            "combat": {"combat": "1"},
+            "input": {"input_age": "0"},
+            "saved viewport": {"viewport_pending": "1"},
+            "slow or uncertain cadence": {"seconds": "0.152"},
+            "ordinary work already spent": {"prior_ms": "0.45"},
+        }
+        for reason, mutation in cases.items():
+            with self.subTest(reason=reason):
+                failed = adaptive_frame_report([*rows[:-1], extended | mutation], "closed")
+                self.assertIn(reason, failed["policy_violations"][0]["protected"])
+        excessive_ordinary = adaptive_frame_report([*rows[:-1], dict(extended, score_ms="2.9")], "closed")
+        self.assertEqual(excessive_ordinary["policy_violations"], [])
+        self.assertEqual(excessive_ordinary["whole_overruns"], [])
+        self.assertEqual(len(excessive_ordinary["ordinary_overruns"]), 1)
 
     def test_native_load_completion_event_does_not_request_itself_again(self):
         for synchronous in (False, True):

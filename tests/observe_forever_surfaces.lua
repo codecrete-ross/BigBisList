@@ -30,7 +30,8 @@ local observedScripts = {
     OnEvent = true, OnClick = true, OnEnter = true, OnLeave = true, OnMouseDown = true, OnMouseUp = true,
     OnDragStart = true, OnDragStop = true, OnMouseWheel = true, OnVerticalScroll = true, OnValueChanged = true,
     OnShow = true, OnHide = true, OnTextChanged = true, OnEnterPressed = true, OnEscapePressed = true,
-    OnEditFocusGained = true, OnEditFocusLost = true,
+    OnEditFocusGained = true, OnEditFocusLost = true, OnKeyDown = true, OnKeyUp = true, OnSizeChanged = true,
+    OnUpdate = true,
 }
 
 local function observeScript(key, callback)

@@ -3030,6 +3030,18 @@ local function finishComparisonWrite(writes, key, write, checkpoint)
     if writes[key] == write then writes[key] = nil end
 end
 
+local function switchComparisonPhase(job, phase)
+    if job and job.comparisonPhase ~= phase then
+        local previous = job.comparisonPhase
+        job.comparisonPhase = phase
+        job.steps = job.steps + 1
+        job.progress = (job.progress or 0) + 1
+        -- End a timed phase before ordinary work can resume. Enter a new
+        -- phase separately when this frame can offer an extended allowance.
+        if previous or rating.comparisonFrame and rating.comparisonFrame.eligible then coroutine.yield() end
+    end
+end
+
 function rating:FlushCompletedComparisons()
     local writes = self.comparisonWrites
     if not writes then return end
@@ -3039,21 +3051,26 @@ function rating:FlushCompletedComparisons()
     end
 end
 
-local function queueComparisonWrite(self, key, inventory, value, save)
+local function queueComparisonWrite(self, key, inventory, value, save, fresh)
     local writes = self.comparisonWrites or {}
     self.comparisonWrites = writes
-    local write = {thread = coroutine.create(function() save(coroutine.yield) end), inventory = inventory, value = value}
+    local write = {thread = coroutine.create(function() save(coroutine.yield) end),
+        inventory = inventory, value = value, fresh = fresh}
     writes[key] = write
     if not self.comparisonWriter then
         local job = self:QueueWork(5, function(checkpoint)
             while next(writes) do
                 local pendingKey, pending = next(writes)
+                local writer = self.work
+                switchComparisonPhase(writer, pending.fresh and "save" or nil)
                 finishComparisonWrite(writes, pendingKey, pending, checkpoint)
             end
+            switchComparisonPhase(self.work, nil)
         end, function() return self.comparisonWrites == writes end, nil, false, function()
             self.comparisonWriter = nil
         end)
         job.adviceBackground, job.stepReserveMs = true, .08
+        if fresh then job.comparisonPhase = "save" end
         self.comparisonWriter = self:TagWork(job, "saved comparison", "score complete", "exact gear")
     end
     return write, writes
@@ -3108,6 +3125,8 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
         finishComparisonWrite(writes, recordKey, pending, checkpoint)
     end
     local owner = self.sharedComparisonThread
+    local job = self.work
+    if not (checkpoint and job and coroutine.running() == job.thread) then job = nil end
     local request = cache.requests[recordKey]
     local state = {cache = cache, context = context, scope = scope, inventory = inventory}
     local function restore()
@@ -3181,10 +3200,13 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
             end
         end
         local result = migrate and migrate()
+        local fresh = not result
         if result then addon.UI:CountPerformance("comparisonMigrated")
         else
             addon.UI:CountPerformance("comparisonMiss_" .. reason)
             if self.onComparisonMiss then self.onComparisonMiss(recordKey, reason) end
+            request.phase = "score"
+            coroutine.yield()
             result = compare()
         end
         if not result or resolvedComparison(result, true) then
@@ -3199,8 +3221,12 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
             end
             -- Publish the completed answer before encoding so a logout or a
             -- replacement consumer can finish the same write.
-            local write, queued = queueComparisonWrite(self, recordKey, inventory, result, save)
+            local write, queued = queueComparisonWrite(self, recordKey, inventory, result, save, fresh)
             if not (self.work and self.work.visibleBadge) then
+                if fresh then
+                    request.phase = "save"
+                    coroutine.yield()
+                end
                 finishComparisonWrite(queued, recordKey, write, self:GetWorkCheckpoint())
             end
         end
@@ -3211,14 +3237,17 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
         cache.requests[recordKey] = request
     end
     while not request.finished do
+        switchComparisonPhase(job, request.phase)
+        if request.finished then break end
         self.sharedComparisonThread = request.thread
         local ok, result = coroutine.resume(request.thread)
         self.sharedComparisonThread = owner
         if not ok or coroutine.status(request.thread) == "dead" then
             request.finished, request.failed, request.result = true, not ok, result
             cache.requests[recordKey] = nil
-        elseif checkpoint then checkpoint(result) end
+        elseif checkpoint and (not job or request.phase == job.comparisonPhase) then checkpoint(result) end
     end
+    switchComparisonPhase(job, nil)
     if request.failed then error(request.result) end
     local result = request.result
     if request.inventory ~= inventory then

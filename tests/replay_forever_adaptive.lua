@@ -1,0 +1,174 @@
+-- The physical Band and Mining Pick remain in the captured slots. Only the
+-- comparison ledger is cold. Both package revisions take the same host route.
+return function(evidence, item, owner, enter, window)
+    local H, fps = evidence.harness, evidence.fps
+    local addon, tooltip = BigBiSList, GameTooltip
+    local ui, rating = addon.UI, addon.ForeverGearRating
+    local observer = addon.BadgeDiagnostics
+    local mode = os.getenv("BBL_ADAPTIVE_CASE") or "cold"
+    assert((mode == "cold" or mode == "protected") and (window == "closed" or window == "open") and not evidence.reload)
+    local start, frames, exact, observedKeys = H.now, {}, {}, {}
+    local firstScore, firstSaved, lastSaved, fullAdvice, firstBadge, firstVisible, queueWait
+    local ordinaryHigh, wholeHigh, maximum = 0, 0, 0
+    local phaseFrames, requests, scoring, cacheHits = 0, 0, 0, 0
+    local workContinues, combat, inputAt = false, false, -math.huge
+    local repeatedKeys, cachedProjectionInPhase, atDispatch = 0, false
+    InCombatLockdown = function() return combat end
+    local copyKey = assert(rating:GetOwnedCopyKey(item.itemID, item.itemLink))
+    local token = "number:2=" .. #copyKey .. ":" .. copyKey .. ";"
+    function rating.onComparisonMiss(key)
+        if key:find(token, 1, true) then
+            local scope, record = key:match("/(result/3/%d+)/(.+)$")
+            assert(scope and record, "Cannot identify the exact saved comparison")
+            if observedKeys[key] then repeatedKeys = repeatedKeys + 1 end
+            observedKeys[key] = true
+            exact[#exact + 1] = {scope, record}
+        end
+    end
+    local compare = rating.CompareOnce
+    function rating:CompareOnce(context, facts, link, question, held, calculate, ...)
+        if facts.id ~= item.itemID then return compare(self, context, facts, link, question, held, calculate, ...) end
+        requests = requests + 1
+        local function score()
+            firstScore = firstScore or H.now
+            scoring = scoring + 1
+            return calculate()
+        end
+        return compare(self, context, facts, link, question, held, score, ...)
+    end
+    local read = rating.ReadSavedOpportunity
+    function rating:ReadSavedOpportunity(context, facts, ...)
+        local value, damage = read(self, context, facts, ...)
+        if facts.id == item.itemID and value then cacheHits = cacheHits + 1 end
+        return value, damage
+    end
+    local adviceKey
+    local saveAdvice = rating.SaveAdvice
+    function rating:SaveAdvice(owned, scope, key, value, ...)
+        local isBand = key:find("1:8", 1, true) and key:find("item:22334", 1, true) and value.tooltip
+        local saved = saveAdvice(self, owned, scope, key, value, ...)
+        if isBand and saved then
+            adviceKey, fullAdvice = key, H.now
+            assert(addon:GetCharacterDB().guideComparisons.comparisons[scope][adviceKey],
+                "The reported completion has no durable exact advice")
+        end
+        return saved
+    end
+    local publish = ui.PublishGuidePage
+    function ui:PublishGuidePage(...)
+        local job = rating.work
+        if job and job.comparisonPhase then cachedProjectionInPhase = true end
+        return publish(self, ...)
+    end
+    local onWork = H.onWork
+    H.onWork = function(kind, work)
+        local frame = rating.workFrame
+        if kind == "frames" and frame and work == frame.scripts.OnUpdate then
+            local stats = ui:GetPerformanceStats()
+            atDispatch = {at = H.now, viewport = window == "open" and not ui.hasRenderedContent,
+                spent = stats.timingFrame == H.now and stats.frameTime or 0}
+        end
+        return onWork(kind, work)
+    end
+
+    local function observe(elapsed, signal, viewportBefore, activeBefore)
+        local stats = ui:GetPerformanceStats()
+        local whole = stats.timingFrame == H.now and stats.frameTime or 0
+        local timing = rating.comparisonFrame
+        local ordinary = combat and .5 or window == "open" and 2 or .5
+        local phase = timing and timing.frame == H.now and timing
+        local score, save = phase and phase.score or 0, phase and phase.save or 0
+        local allowance = phase and phase.allowance or ordinary
+        local used = allowance > ordinary
+        local sample = atDispatch and atDispatch.at == H.now and atDispatch
+        local viewport = sample and sample.viewport or not sample and viewportBefore
+        if used then phaseFrames = phaseFrames + 1 end
+        ordinaryHigh = math.max(ordinaryHigh, whole - score - save)
+        wholeHigh, maximum = math.max(wholeHigh, whole), math.max(maximum, allowance)
+        frames[#frames + 1] = {H.now, elapsed, signal, combat and 1 or 0,
+            viewport and 1 or 0,
+            H.mouseDown and 1 or 0, H.now - inputAt, ordinary, activeBefore and 1 or 0,
+            sample and 1 or 0, sample and sample.spent or 0, phase and phase.eligible or 0, allowance, whole, score, save,
+            phase and phase.actual or 0}
+        if not firstVisible then
+            local state = tooltip.__bigBisListState
+            if state and state.settled and state.itemId == item.itemID then
+                local text = H.tooltipText(tooltip)
+                if text:find("Survivability downgrade", 1, true) and text:find("Threat best owned", 1, true)
+                    and text:find("Band of Mending replaces Chivalrous Signet", 1, true) then firstVisible = H.now end
+            end
+        end
+        local row = observer.rows[owner]
+        if not firstBadge and row and row.data.outcome == "shown" then
+            firstBadge, queueWait = H.now, row.data.queueWaitMs or 0
+        end
+        local root = addon:GetCharacterDB().guideComparisons
+        for _, record in ipairs(exact) do
+            if not record[3] and root and root.comparisons[record[1]] and root.comparisons[record[1]][record[2]] then
+                record[3], firstSaved, lastSaved = true, firstSaved or H.now, H.now
+            end
+        end
+        return used
+    end
+
+    evidence.enterWorld()
+    if window == "open" then
+        inputAt = H.now
+        SlashCmdList.BIGBISLIST("")
+    end
+    enter()
+    observe(0, "start", window == "open", rating.workScheduled)
+    local protection = {"input", "moving", "held", "slow", "recovering", "combat", "combat", "combat", "left-combat"}
+    local protectIndex, seed = nil, os.getenv("BBL_HOVER_FIRST_SAVE_PATH")
+    for _ = 1, 120 * fps do
+        local signal = protectIndex and protection[protectIndex] or "steady"
+        local elapsed = signal == "slow" and .085 or 1 / fps
+        local active = rating.workScheduled
+        local pending = window == "open" and not ui.hasRenderedContent
+        evidence.tick(1 / elapsed, function()
+            H.mouseDown = signal == "held"
+            combat = signal == "combat"
+            if signal == "input" then
+                inputAt = H.now
+                H.fireEvent("GLOBAL_MOUSE_DOWN", "LeftButton")
+            elseif signal == "moving" then
+                H.pointerX, inputAt = 40, H.now
+            end
+        end)
+        local used = observe(elapsed, signal, pending, active)
+        if protectIndex then protectIndex = protectIndex + 1
+        elseif mode == "protected" and (used or fps == 20 and active and firstScore) then protectIndex = 1 end
+
+        if fullAdvice and firstVisible and firstBadge and firstSaved and (mode ~= "protected" or protectIndex and protectIndex > #protection) then
+            workContinues = rating.workScheduled or #H.timers > 0
+            if seed then evidence.saveSession(seed) end
+            break
+        end
+    end
+    local output = assert(io.open(assert(os.getenv("BBL_HOVER_FRAME_LEDGER")), "w"))
+    output:write("seconds,elapsed,signal,combat,viewport_pending,mouse_held,input_age,ordinary_cap,work_pending,dispatch,prior_ms,eligible_cap,allowance_ms,addon_ms,score_ms,save_ms,dispatch_frame_ms\n")
+    for _, row in ipairs(frames) do
+        output:write(("%.9f,%.9f,%s,%d,%d,%d,%.9f,%.2f,%d,%d,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f\n"):format(unpack(row)))
+    end
+    assert(output:close())
+    local function ms(at) return at and ("%.3f"):format((at - start) * 1000) or "-" end
+    local persisted = 0
+    for _, record in ipairs(exact) do if record[3] then persisted = persisted + 1 end end
+    print(("adaptive-band visible_ms=%s badge_ms=%s queue_ms=%.3f first_score_ms=%s first_saved_ms=%s last_saved_ms=%s advice_saved_ms=%s requests=%d calculations=%d comparison_hits=%d exact_saved=%d exact_misses=%d score_calls=%d extended_frames=%d allowance_ms=%.3f whole_ms=%.3f ordinary_ms=%.3f unfinished=%s"):format(
+        ms(firstVisible), ms(firstBadge), queueWait or -1, ms(firstScore), ms(firstSaved), ms(lastSaved), ms(fullAdvice), requests, scoring,
+        cacheHits, persisted, #exact, evidence.read().scores, phaseFrames, maximum, wholeHigh, ordinaryHigh, tostring(workContinues == true)))
+    assert(firstScore and firstSaved and fullAdvice and firstBadge and firstVisible,
+        "The cold exact Band did not finish its durable and visible advice")
+    assert(firstSaved >= firstScore and persisted > 0 and persisted <= scoring,
+        "The cold Band comparison did not persist an actual scoring result")
+    assert(repeatedKeys == 0, "An identical exact Band comparison scored again")
+    assert(not cachedProjectionInPhase, "The saved list projected rows inside an extended comparison phase")
+    if seed then assert(workContinues, "The partial seed let all work finish before interruption") end
+    if mode == "protected" then
+        assert(protectIndex and protectIndex > #protection, "The protection sequence never interrupted adaptive work")
+    end
+    if os.getenv("BBL_ADAPTIVE_IDLE") == "1" then
+        evidence.drain(fps)
+        evidence.idle("adaptive-band-settled", evidence.duration, fps)
+    end
+end

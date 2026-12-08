@@ -4338,6 +4338,8 @@ function UI:GetSavedPreparedViewport(context)
 end
 
 function UI:BeginNavigationChange(reason)
+    local rating = BigBiSList.ForeverGearRating
+    if rating then rating:NotePlayerInput() end
     if self.ResetGuidePublication then self:ResetGuidePublication() end
     if reason ~= "filter" then self:SetSlotPickerOpen(false) end
     if self.IsSlotComparisonOpen and self:IsSlotComparisonOpen() then self:CloseSlotComparison() end
@@ -12311,6 +12313,8 @@ function UI:CreateListToolbar(parent)
     input.clearButton:HookScript("OnClick", clearSearch)
     input:HookScript("OnTextChanged", function(edit, user)
         if user and not (edit.IsInIMECompositionMode and edit:IsInIMECompositionMode()) then
+            local rating = BigBiSList.ForeverGearRating
+            if rating then rating:NotePlayerInput() end
             local filters = self:GetFilters()
             filters.searchText = edit:GetText()
             self:ScheduleSearch(filters)
@@ -13513,10 +13517,14 @@ local function openWindow(self)
 end
 
 function UI:Open()
+    local rating = BigBiSList.ForeverGearRating
+    if rating then rating:NotePlayerInput() end
     return self:RunTimed("open", openWindow, self)
 end
 
 function UI:Close()
+    local rating = BigBiSList.ForeverGearRating
+    if rating then rating:NotePlayerInput() end
     if self.frame then
         self.workspaceRequested = nil
         if self.openingGuide and not self.frame:IsShown() then
@@ -13928,6 +13936,7 @@ function BigBiSList:InitUIEvents()
     registerEventSafe("SKILL_LINES_CHANGED")
     registerEventSafe("SPELLS_CHANGED")
     if self.isForever then
+        registerEventSafe("GLOBAL_MOUSE_DOWN")
         registerEventSafe("ITEM_DATA_LOAD_RESULT")
         registerEventSafe("GET_ITEM_INFO_RECEIVED")
         registerEventSafe("QUEST_LOG_UPDATE")
@@ -13942,6 +13951,10 @@ function BigBiSList:InitUIEvents()
     end
     self.UI.defenseSignature = self.UI:GetDefenseSignature()
     local function onEvent(_, event, interaction, success)
+        if event == "GLOBAL_MOUSE_DOWN" then
+            if self.ForeverGearRating then self.ForeverGearRating:NotePlayerInput() end
+            return
+        end
         if event == "UNIT_INVENTORY_CHANGED" or event == "UNIT_AURA" then
             if interaction == "player" then self.UI:CheckTemporaryWeaponEnchants() end
             return

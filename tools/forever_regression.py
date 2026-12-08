@@ -375,7 +375,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # Bind the call-graph review to every executable member and its load order.
     inventory = [(name, digest(runtime / name)) for name in order]
     fingerprint = hashlib.sha256(json.dumps(inventory, separators=(",", ":")).encode()).hexdigest()
-    reviewed = "173d22391c1193260c593925c06c1d479f983e6d0c937625e265370b7af440d6"
+    reviewed = "4656223feb2c20d78b7dcc20d380524f8f3b14e09bc316bc8219ded57b7cb1cb"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint == reviewed,
               "branches": [], "renderer_prototypes": []}
     if fingerprint != reviewed:
@@ -385,10 +385,10 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # the Settings selection, and Refresh dispatches that overlay first.
     body = edges["UI.lua", 735]
     guards = (
-        (141, 11925, (143, 148), 0, "Upgrades normalizes to the current mode's default gear tab."),
-        (148, 11927, (150, 155), 0, "Enhance is rejected by both Forever tab allowlists."),
-        (162, 11931, (164, 169), 0, "Settings can only reach Refresh through its earlier overlay dispatch."),
-        (176, 11935, (178, 183), 1, "Only By Slot is left after Equipped, Wishlist and Gear Guide dispatch."),
+        (141, 11927, (143, 148), 0, "Upgrades normalizes to the current mode's default gear tab."),
+        (148, 11929, (150, 155), 0, "Enhance is rejected by both Forever tab allowlists."),
+        (162, 11933, (164, 169), 0, "Settings can only reach Refresh through its earlier overlay dispatch."),
+        (176, 11937, (178, 183), 1, "Only By Slot is left after Equipped, Wishlist and Gear Guide dispatch."),
     )
     branch_proofs = {}
     for pc, line, successors, excluded, reason in guards:
@@ -405,8 +405,8 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # The packaged source has only these calls to the shared legacy
     # renderers. Their nested preparation closures are local to each body.
     renderers = (
-        ("RenderPlannerTab", {550, 551, 552}, 8802, 8813, {141, 176}),
-        ("RenderEnhanceTab", {605, 606}, 9826, 9852, {148}),
+        ("RenderPlannerTab", {550, 551, 552}, 8804, 8815, {141, 176}),
+        ("RenderEnhanceTab", {605, 606}, 9828, 9854, {148}),
     )
     approved = {site[2] for site in branch_proofs}
     renderer_proofs = {}
@@ -771,6 +771,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
            "BBL_FOREVER_RUNTIME_ROOT": exact_root, "BBL_TEST_EXACT_TOC": "1"}
     for name in ("guide_ranks", "scrolling", "shortlist", "temporary_enchants", "client_compatibility"):
         runs.append((name.replace("_", "-"), f"replay_forever_{name}.lua", []))
+    for specialization in ("fire", "holy", "combat"):
+        runs.append((f"applied-weapons-{specialization}", "replay_forever_applied_weapon_stats.lua",
+                     [specialization, "-", build_number]))
     for level in ("58", "60"):
         runs.append((f"endgame-{level}", "replay_forever_endgame.lua", [level]))
     runs.append(("quivers", "replay_forever_quivers.lua", ["", build_number]))
@@ -1257,15 +1260,29 @@ def ui_surface_inventory(out, lua, runtime, inputs):
                      [str(pinned), "OFAB", inputs["client"]["build"].rsplit(".", 1)[-1]]))
     host = host_replay_inputs(runtime, inputs, "host-controls")
     host_pending = isinstance(host, dict)
-    paired_replays = {}
+    replay_inputs = {}
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    for specialization in ("fire", "holy", "combat"):
+        name = f"applied-weapons-{specialization}"
+        runs.append((name, "replay_forever_applied_weapon_stats.lua", [specialization, "-", build]))
+        replay_inputs[name] = ({}, {"BBL_FOREVER_RUNTIME_ROOT": runtime.as_posix(), "BBL_TEST_EXACT_TOC": "1"})
     if not host_pending:
         driver, fixture, evidence, environment, _ = host
         for host_name in ("native", "baganator"):
             name = f"{host_name}-identity"
             runs.append((name, driver.name, ["check", str(fixture) if fixture else "-", "-", "-", "60", "1"]))
-            paired_replays[name] = (evidence, {
+            replay_inputs[name] = (evidence, {
                 **environment, "BBL_HOVER_HOST": host_name, "BBL_GUID_ONLY_REPLAY": "1",
             })
+        if fixture:
+            for host_name, window, cache in (("native", "combat", "invalidated"), ("baganator", "open", "cold"),
+                                             ("baganator-cached", "closed", "cached")):
+                name = f"{host_name}-lifecycle"
+                runs.append((name, driver.name, ["check", str(fixture), "-", "-", "60", "1"]))
+                witness = {"host": host_name, "window": window, "cache": cache}
+                replay_inputs[name] = ({**evidence, **witness}, {
+                    **environment, "BBL_HOVER_HOST": host_name, "BBL_HOVER_WINDOW": window, "BBL_HOVER_CACHE": cache,
+                })
     for name, driver, arguments in runs:
         script = ROOT / "tests" / driver
         trace = out / (name + "-sites.tsv")
@@ -1282,9 +1299,9 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         if name in {"connected", "slot-events", "launcher", "search-focus", "settings-routes", "slot-picker"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
-        paired = paired_replays.get(name)
-        if paired:
-            key["host_inputs"], environment = paired
+        setup = replay_inputs.get(name)
+        if setup:
+            key["environment_inputs"], environment = setup
         else:
             arguments = [runtime.as_posix(), *arguments]
             environment = None
@@ -1691,7 +1708,7 @@ def files_digest(root: Path, paths) -> str:
 
 def host_replay_inputs(runtime, inputs, check):
     required = ["BBL_HOST_ADDONS", "BBL_FOREVER_UI_SOURCE"]
-    if check == "hosts" or os.getenv("BBL_FOREVER_HOST_FIXTURE"):
+    if check in {"hosts", "adaptive"} or os.getenv("BBL_FOREVER_HOST_FIXTURE"):
         required.append("BBL_FOREVER_HOST_FIXTURE")
     missing = [variable for variable in required if not os.getenv(variable)]
     if missing:
@@ -1959,13 +1976,19 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             for fps in (20, 60, 144):
                 run(f"{host}-first-draw-{fps}", host, {"BBL_HOVER_FIRST_SAVED": "reload"}, saved=seed, fps=fps)
 
-    missing = mutation_copy(runtime, out, "missing-tooltip", "Tooltip.lua", [(
+    def stage_fault(name, module, edits):
+        try:
+            return mutation_copy(runtime, out, name, module, edits)
+        except ValueError as fault:
+            cases.append({"case": name, "status": "blocked", "reason": str(fault), "detected_as_expected": False})
+
+    missing = stage_fault("missing-tooltip", "Tooltip.lua", [(
         '        readable(info.getterName), readable(info.getterArgs)) then return end\n    addTooltipInfoSafely(tooltip)',
         '        readable(info.getterName), readable(info.getterArgs)) then return end',
     )])
-    stale = mutation_copy(runtime, out, "stale-callback", "Tooltip.lua", [(
-        '            if tooltip.__bigBisListState == state then\n                local matches, info',
-        '            do\n                local matches, info',
+    stale = stage_fault("stale-callback", "Tooltip.lua", [(
+        '            elseif tooltip.__bigBisListState == state then\n                local matches, info',
+        '            else\n                local matches, info',
     )])
     for host in ("native", "baganator"):
         if host == "native":
@@ -1975,7 +1998,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             before = '        local result = bindButton(row, state, details, true)\n        -- Baganator retries'
             after = ('        local priorVisual = widget.visualKey\n        local result = bindButton(row, state, details, true)\n'
                      '        if priorVisual and priorVisual == widget.visualKey then result = false end\n        -- Baganator retries')
-        flicker = mutation_copy(runtime, out, f"{host}-flicker", "AcquisitionHighlights.lua", [(before, after)])
+        flicker = stage_fault(f"{host}-flicker", "AcquisitionHighlights.lua", [(before, after)])
         for control, flags, variant, fault in (
             ("identity-wake", {"BBL_GUID_ONLY_REPLAY": "1"}, missing, "Matching item events left the stationary bracers tooltip unannotated"),
             ("queued-recycle", {"BBL_HOVER_CONTROL": "stale-callback", "BBL_HOVER_CACHE": "cached"}, stale,
@@ -1984,7 +2007,8 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
              "An unchanged settled badge disappeared"),
         ):
             run(f"{host}-{control}", host, flags)
-            run(f"{host}-{control}-fault", host, flags, fault=fault, variant=variant)
+            if variant:
+                run(f"{host}-{control}-fault", host, flags, fault=fault, variant=variant)
     bank_driver = cached_bank_replay(out / "cached-bank-driver.lua")
     bank_key = {**evidence, "fixture_driver": digest(bank_driver)}
     bank_save = out / "cached-bank-saved-advice.lua"
@@ -2190,28 +2214,197 @@ def host_performance(out, lua, runtime, inputs):
                         frames = list(DictReader(stream))
                 peak = max((float(row["addon_ms"]) for row in frames), default=None)
                 overruns = sum(int(row["over_budget"]) for row in frames)
+                ordinary_overruns = sum(int(row["ordinary_over_budget"]) for row in frames)
                 idle = f"stationary-bracers/{fps}fps" in log
                 cases.append({**key, "exit": result["exit"], "peak_ms": peak, "over_budget_samples": overruns,
+                              "ordinary_peak_ms": max((float(row["ordinary_ms"]) for row in frames), default=None),
+                              "ordinary_over_budget_samples": ordinary_overruns,
                               "measured_active_frames": len(frames),
                               "ten_minute_idle_passed": idle and result["exit"] == 0,
                               "contention_exercised": "simultaneous hover, filter and inventory publication" in log})
     if any(case["exit"] or not case["ten_minute_idle_passed"] or case["peak_ms"] is None for case in cases):
         status = "failed"
-    elif any(case["over_budget_samples"] for case in cases):
+    elif any(case["over_budget_samples"] or case["ordinary_over_budget_samples"] for case in cases):
         status = "failed"
     elif any(case["window"] == "open" and not case["contention_exercised"] for case in cases):
         status = "blocked"
     else:
         status = "passed"
     return {"status": status, "host_versions": hosts, "cases": cases,
-            "all_measured_frames_within_budget": all(not case["over_budget_samples"] for case in cases),
+            "all_measured_frames_within_budget": all(not (case["over_budget_samples"] or case["ordinary_over_budget_samples"])
+                                                    for case in cases),
             "qualification": "Behavior and timings are measured in the pinned offline hosts.",
             "open_window_contention_cases": sum(case["contention_exercised"] for case in cases)}
 
 
+def adaptive_frame_report(rows, window):
+    """Independently apply the allowance and ordinary limit to the host timeline."""
+    cadence = last_dispatch = None
+    steady_frames, overloaded = 0, False
+    report = {"frames": len(rows), "extended_frames": 0, "spent_extended_frames": 0, "protected_active_frames": {},
+              "whole_peak_ms": 0, "ordinary_peak_ms": 0, "allowance_peak_ms": 0,
+              "whole_overruns": [], "ordinary_overruns": [], "policy_violations": []}
+    tolerance = 0.000001
+    for row in rows:
+        at, whole, scoring, writing, allowance, eligible = (
+            float(row[field]) for field in ("seconds", "addon_ms", "score_ms", "save_ms", "allowance_ms", "eligible_cap")
+        )
+        ordinary = 0.5 if row["combat"] == "1" or window == "closed" else 2
+        cap = ordinary
+        protected = []
+        if row["combat"] == "1":
+            protected.append("combat")
+        if row["viewport_pending"] == "1":
+            protected.append("saved viewport")
+        if row["mouse_held"] == "1" or float(row["input_age"]) < 0.15 - tolerance:
+            protected.append("input")
+        if float(row["prior_ms"]) >= ordinary - 0.08 - tolerance:
+            protected.append("ordinary work already spent")
+        if row["dispatch"] == "1":
+            elapsed = 1 / 60 if last_dispatch is None else at - last_dispatch
+            if overloaded:
+                steady_frames = 0
+            if cadence is not None and 0 < elapsed <= 0.040 + tolerance and elapsed <= cadence * 1.25 + tolerance:
+                steady_frames += 1
+            else:
+                steady_frames = 0
+            if row["combat"] == "1":
+                steady_frames = 0
+            if steady_frames < 3:
+                protected.append("slow or uncertain cadence")
+            if not protected:
+                cap = max(ordinary, min(4, 320 * min(elapsed, cadence)))
+            if elapsed > 0:
+                cadence = 0.85 * cadence + 0.15 * elapsed if cadence else elapsed
+            last_dispatch = at
+            overloaded = float(row["dispatch_frame_ms"]) > allowance + tolerance
+        if row["work_pending"] == "1":
+            for condition in protected:
+                counts = report["protected_active_frames"]
+                counts[condition] = counts.get(condition, 0) + 1
+        if allowance > ordinary + tolerance:
+            report["extended_frames"] += 1
+            if whole > ordinary + tolerance and scoring + writing > tolerance:
+                report["spent_extended_frames"] += 1
+        if allowance > cap + tolerance or eligible > cap + tolerance:
+            report["policy_violations"].append({"at": at, "signal": row["signal"], "protected": protected,
+                                                "permitted_ms": cap, "selected_ms": allowance, "eligible_ms": eligible})
+        if allowance < ordinary - tolerance or min(scoring, writing) < 0 or whole + tolerance < scoring + writing:
+            report["policy_violations"].append({"at": at, "signal": row["signal"], "invalid_accounting": True})
+        if whole > allowance + tolerance:
+            report["whole_overruns"].append((at, whole, allowance))
+        ordinary_spent = whole - scoring - writing
+        if ordinary_spent > ordinary + tolerance:
+            report["ordinary_overruns"].append((at, ordinary_spent, ordinary))
+        report["whole_peak_ms"] = max(report["whole_peak_ms"], whole)
+        report["ordinary_peak_ms"] = max(report["ordinary_peak_ms"], ordinary_spent)
+        report["allowance_peak_ms"] = max(report["allowance_peak_ms"], allowance)
+    return report
+
+
+def adaptive_performance(out, lua, runtime, inputs, capture):
+    setup = host_replay_inputs(runtime, inputs, "adaptive")
+    if isinstance(setup, dict):
+        return setup
+    if not capture:
+        return {"status": "skipped" if os.getenv("GITHUB_ACTIONS") == "true" else "blocked",
+                "open_obligations": ["The intact Protection capture is required for timing and partial restart."]}
+    driver, fixture, evidence, env, host_versions = setup
+    capture_env, hashes = captured_files(capture, {
+        "BBL_CAPTURE_ACCOUNT": "account.lua", "BBL_CAPTURE_CHARACTER": "character.lua",
+        "BBL_CAPTURE_SYNDICATOR": "syndicator.lua",
+    })
+    fixed = mutation_copy(runtime, out, "fixed-allowance", "ForeverGearRating.lua", [(
+        "    timing.score, timing.save = 0, 0\n    local slow =",
+        "    comparisonCap, timing.eligible = nil, nil\n    timing.score, timing.save = 0, 0\n    local slow =",
+    )])
+    cases, gains, reloads = [], [], []
+    seed_paths = {}
+
+    def measure(host, window, fps, mode, package, seed=None):
+        variant = "fixed" if package == fixed else "candidate"
+        name = f"{host}-{window}-{fps}-{mode}-{variant}"
+        ledger = out / f"{name}-frames.csv"
+        observe_idle = variant == "candidate" and window == "closed" and mode == "cold"
+        case_env = {**env, **capture_env, "BBL_FOREVER_EXACT_HOST_PACKAGE": str(package),
+                    "BBL_HOVER_HOST": host, "BBL_HOVER_WINDOW": window, "BBL_HOVER_CONTROL": "adaptive-band",
+                    "BBL_ADAPTIVE_CASE": mode, "BBL_HOVER_FRAME_LEDGER": str(ledger)}
+        if observe_idle:
+            case_env["BBL_ADAPTIVE_IDLE"] = "1"
+        if seed:
+            case_env["BBL_HOVER_FIRST_SAVE_PATH"] = str(seed)
+        key = {**evidence, "capture": hashes, "host": host, "window": window, "fps": fps, "mode": mode,
+               "policy": variant, "policy_source": digest(package / "ForeverGearRating.lua"), "idle_check": observe_idle}
+        result, output = run_once(out, name, [lua, driver, "check", fixture, "-", "-", str(fps), "600"],
+                                  key, extra_env=case_env, files=(ledger, seed) if seed else (ledger,), timeout=240)
+        log = output.read_text(encoding="utf-8")
+        measurements = {}
+        for line in log.splitlines():
+            if line.startswith("adaptive-band visible_ms="):
+                measurements = dict(part.split("=", 1) for part in line.split()[1:])
+        rows = []
+        if ledger.is_file():
+            with ledger.open(newline="", encoding="utf-8") as stream:
+                rows = list(DictReader(stream))
+        frame_report = adaptive_frame_report(rows, window)
+        case = {"name": name, "host": host, "window": window, "fps": fps, "mode": mode, "variant": variant,
+                "exit": result["exit"], "timings": measurements, "frame_ledger": str(ledger), **frame_report,
+                "idle_passed": (result["exit"] == 0 and f"adaptive-band-settled/{fps}fps" in log) if observe_idle else None,
+                "signals": sorted({row["signal"] for row in rows if row["work_pending"] == "1"})}
+        cases.append(case)
+        return case
+
+    for host in ("native", "baganator"):
+        for fps in (20, 60, 144):
+            for window in ("closed", "open"):
+                seed = out / f"{host}-{fps}-partial.lua" if window == "closed" else None
+                unchanged = measure(host, window, fps, "cold", fixed)
+                candidate = measure(host, window, fps, "cold", runtime, seed)
+                metrics = ("visible_ms", "badge_ms", "first_saved_ms", "last_saved_ms", "advice_saved_ms", "queue_ms")
+                gain = {metric: float(unchanged["timings"][metric]) - float(candidate["timings"][metric])
+                        for metric in metrics if unchanged["timings"].get(metric, "-") != "-"
+                        and candidate["timings"].get(metric, "-") != "-"}
+                gains.append({"host": host, "fps": fps, "window": window, "fixed_minus_candidate_ms": gain})
+                if seed and candidate["exit"] == 0 and seed.is_file():
+                    seed_paths[host, fps] = seed
+            measure(host, "closed", fps, "protected", runtime)
+
+    for host in ("native", "baganator"):
+        for fps in (20, 60, 144):
+            seed = seed_paths.get((host, fps))
+            if not seed:
+                reloads.append({"host": host, "fps": fps, "status": "blocked", "reason": "No partial seed"})
+                continue
+            name = f"{host}-{fps}-partial-reload"
+            case_env = {**env, **capture_env, "BBL_HOVER_HOST": host, "BBL_HOVER_WINDOW": "closed",
+                        "BBL_HOVER_CONTROL": "band-workflow", "BBL_HOVER_FIRST_SAVED": "reload"}
+            key = {**evidence, "capture": hashes, "host": host, "fps": fps, "seed": digest(seed)}
+            result, output = run_once(out, name, [lua, driver, "check", fixture, seed, "-", str(fps), "1"], key,
+                                      extra_env=case_env, timeout=240)
+            log = output.read_text(encoding="utf-8")
+            verified = (result["exit"] == 0 and f"first-draw counters\t{host}\t1\t1\t0\t1" in log
+                        and "band-badge-first\tvisible\ttrue" in log and "band-repeated-scores\t0" in log)
+            reloads.append({"host": host, "fps": fps, "status": "passed" if verified else "failed",
+                            "exit": result["exit"], "seed": digest(seed)})
+    baseline = [case for case in cases if case["variant"] == "fixed"]
+    candidate = [case for case in cases if case["variant"] == "candidate"]
+    failed = any(case["exit"] or not case["frames"] or case["extended_frames"] for case in baseline)
+    failed |= any(case["exit"] or not case["frames"] or case["whole_overruns"] or case["ordinary_overruns"]
+                  or case["policy_violations"] or case["idle_passed"] is False
+                  or bool(case["extended_frames"]) != (case["fps"] != 20)
+                  or (case["fps"] != 20 and not case["spent_extended_frames"])
+                  or (case["mode"] == "protected" and not {"input", "moving", "held", "slow", "combat"}.issubset(case["signals"]))
+                  for case in candidate)
+    failed |= any(case["status"] == "failed" for case in reloads)
+    blocked = any(case["status"] == "blocked" for case in reloads)
+    return {"status": "failed" if failed else "blocked" if blocked else "passed", "host_versions": host_versions,
+            "cases": cases, "comparison": gains, "partial_reloads": reloads, "capture_sha256": hashes}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("check", choices=("code", "controls", "transitions", "captures", "host-controls", "hosts", "viewport"))
+    parser.add_argument("check", choices=("code", "controls", "transitions", "captures", "host-controls", "hosts",
+                                          "viewport", "adaptive"))
     parser.add_argument("--lua", required=True)
     parser.add_argument("--lua-source", type=Path, default=os.getenv("BBL_LUA_515_ARCHIVE"))
     parser.add_argument("--archive", type=Path, default=os.getenv("BBL_FOREVER_REGRESSION_ARCHIVE"))
@@ -2243,6 +2436,8 @@ def main() -> int:
         result = host_controls(check, args.lua, runtime, inputs, args.capture.resolve() if args.capture else None)
     elif args.check == "viewport":
         result = saved_viewport_performance(check, args.lua, runtime, inputs, args.capture.resolve() if args.capture else None)
+    elif args.check == "adaptive":
+        result = adaptive_performance(check, args.lua, runtime, inputs, args.capture.resolve() if args.capture else None)
     else:
         result = host_performance(check, args.lua, runtime, inputs)
     result |= {"inputs": inputs, "report": str(check / "report.json")}
