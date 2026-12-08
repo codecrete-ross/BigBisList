@@ -787,7 +787,9 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     observer = ROOT / "tests/observe_forever_surfaces.lua"
     order = {safe_path(line) for raw in (runtime / TOC).read_text(encoding="utf-8").splitlines()
              if (line := raw.strip()) and not line.startswith("#")}
-    observed, delivered, frame_scripts, failures = set(), set(), set(), []
+    observed, delivered, frame_scripts = set(), set(), set()
+    script_calls, host_registrations, host_delivery = set(), set(), set()
+    failures = []
     runs = [
         ("connected", "replay_forever_available_now.lua", ["Protection", "connected", "L00"]),
         ("workspace", "replay_forever_workspace_states.lua", ["E11W", inputs["client"]["build"].rsplit(".", 1)[-1]]),
@@ -800,6 +802,17 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     runs.append(("launcher", "replay_forever_available_now.lua", ["Retribution", "launcher", "GS00"]))
     runs.append(("search-focus", "replay_forever_available_now.lua", ["Retribution", "search-focus", "L10"]))
     runs.append(("settings-routes", "replay_forever_available_now.lua", ["Retribution", "settings-routes", "ST01"]))
+    host = host_replay_inputs(runtime, inputs, "host-controls")
+    host_pending = isinstance(host, dict)
+    paired_replays = {}
+    if not host_pending:
+        driver, fixture, evidence, environment, _ = host
+        for host_name in ("native", "baganator"):
+            name = f"{host_name}-identity"
+            runs.append((name, driver.name, ["check", str(fixture) if fixture else "-", "-", "-", "60", "1"]))
+            paired_replays[name] = (evidence, {
+                **environment, "BBL_HOVER_HOST": host_name, "BBL_GUID_ONLY_REPLAY": "1",
+            })
     for name, driver, arguments in runs:
         script = ROOT / "tests" / driver
         trace = out / (name + "-sites.tsv")
@@ -810,8 +823,14 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         if name in {"connected", "slot-events", "launcher", "search-focus", "settings-routes"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
-        record, _ = run_once(out, name, [lua, observer, script, runtime.as_posix(), trace, runtime.as_posix(), *arguments],
-                             key, files=(trace,))
+        paired = paired_replays.get(name)
+        if paired:
+            key["host_inputs"], environment = paired
+        else:
+            arguments = [runtime.as_posix(), *arguments]
+            environment = None
+        record, _ = run_once(out, name, [lua, observer, script, runtime.as_posix(), trace, *arguments],
+                             key, extra_env=environment, files=(trace,))
         if record["exit"]:
             failures.append({"name": name, "exit": record["exit"]})
         if trace.is_file():
@@ -820,12 +839,19 @@ def ui_surface_inventory(out, lua, runtime, inputs):
                     kind, key, member = (row[field] for field in ("kind", "key", "member"))
                     if member not in order:
                         raise ValueError(f"The UI witness traced a member outside the TOC: {member}")
+                    site = member, int(row["line"]), key, row["frame"]
                     if kind in ("RegisterEvent", "RegisterUnitEvent"):
-                        observed.add((member, key))
+                        observed.add(site)
                     elif kind == "event-delivered":
-                        delivered.add((member, key))
+                        delivered.add(site)
                     elif kind in ("SetScript", "HookScript"):
                         frame_scripts.add((member, int(row["line"]), kind, key))
+                    elif kind == "script-invoked":
+                        script_calls.add(site)
+                    elif kind == "host-registered":
+                        host_registrations.add(site)
+                    elif kind == "host-delivered":
+                        host_delivery.add(site)
     events, bindings = set(), set()
     for member in order:
         source = (runtime / member).read_text(encoding="utf-8")
@@ -844,19 +870,24 @@ def ui_surface_inventory(out, lua, runtime, inputs):
                 for event in re.findall(r'"([A-Z_]+)"', line):
                     events.add((member, offset, event))
     event_names = {event for _, _, event in events}
-    registered_names = {event for _, event in observed}
-    delivered_names = {event for _, event in delivered}
+    registered_names = {event for _, _, event, _ in observed}
+    delivered_names = {event for _, _, event, _ in delivered}
     dump(out / "inventory.json", {
         "registered_sites": sorted(observed), "delivered_handlers": sorted(delivered),
         "declarations": sorted(events), "frame_hook_declarations": sorted(bindings),
         "observed_frame_hooks": sorted(frame_scripts),
+        "invoked_frame_scripts": sorted(script_calls),
+        "registered_host_callbacks": sorted(host_registrations), "delivered_host_callbacks": sorted(host_delivery),
+        "host_paths_pending": host_pending,
         "static_names_without_observed_delivery": sorted(event_names - delivered_names),
         "registrations_without_static_declaration": sorted(registered_names - event_names),
         "failures": failures,
     })
     return {"recorded": not failures, "declared_event_sites": len(events), "declared_event_names": len(event_names),
             "registered_event_names": len(registered_names), "delivered_event_names": len(delivered_names),
-            "observed_frame_hook_sites": len(frame_scripts)}
+            "observed_frame_hook_sites": len(frame_scripts), "invoked_frame_script_sites": len(script_calls),
+            "registered_host_callback_sites": len(host_registrations), "delivered_host_callback_sites": len(host_delivery),
+            "host_paths_pending": host_pending}
 
 
 def transitions(out, lua, runtime, inputs):

@@ -25,6 +25,26 @@ local function note(kind, key, file, line, frame)
     counts[row] = counts[row] + 1
 end
 
+
+local observedScripts = {
+    OnEvent = true, OnClick = true, OnEnter = true, OnLeave = true, OnMouseDown = true, OnMouseUp = true,
+    OnDragStart = true, OnDragStop = true, OnMouseWheel = true, OnVerticalScroll = true, OnValueChanged = true,
+    OnShow = true, OnHide = true, OnTextChanged = true, OnEnterPressed = true, OnEscapePressed = true,
+    OnEditFocusGained = true, OnEditFocusLost = true,
+}
+
+local function observeScript(key, callback)
+    if not observedScripts[key] or type(callback) ~= "function" then return callback end
+    local info = debug.getinfo(callback, "S")
+    local source = member(info.source)
+    if not source then return callback end
+    return function(frame, ...)
+        if key == "OnEvent" then note("event-delivered", (...), source, info.linedefined, frame)
+        else note("script-invoked", key, source, info.linedefined, frame) end
+        return callback(frame, ...)
+    end
+end
+
 dofile = function(path)
     local result = originalDofile(path)
     if not path:match("/lua_ui_harness%.lua$") then return result end
@@ -35,21 +55,19 @@ dofile = function(path)
         methods[method] = function(frame, key, ...)
             local file, line = owningFrame()
             if file then note(method, key, file, line, frame) end
+            if method == "SetScript" or method == "HookScript" then
+                return original(frame, key, observeScript(key, (...)))
+            end
             return original(frame, key, ...)
         end
     end
-    local fire = H.fireEvent
-    function H.fireEvent(event, ...)
-        for _, frame in ipairs(H.frames) do
-            local units = frame.eventUnits and frame.eventUnits[event]
-            local handler = frame.scripts.OnEvent
-            if handler and frame.events and frame.events[event] and (not units or units[(...)]) then
-                local info = debug.getinfo(handler, "S")
-                local source = member(info.source)
-                if source then note("event-delivered", event, source, info.linedefined, frame) end
-            end
+    local hostFrame = {kind = "CallbackRegistry"}
+    function H.observeHostCallback(event, handler, delivered)
+        local info = debug.getinfo(handler, "S")
+        local source = member(info.source)
+        if source then
+            note(delivered and "host-delivered" or "host-registered", event, source, info.linedefined, hostFrame)
         end
-        return fire(event, ...)
     end
     return H
 end

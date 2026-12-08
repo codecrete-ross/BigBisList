@@ -28,6 +28,7 @@ return function(H, highlights, ui, root, variant)
     function registry:RegisterCallback(event, callback, owner)
         self.listeners[event] = self.listeners[event] or {}
         table.insert(self.listeners[event], {callback, owner})
+        if H.observeHostCallback then H.observeHostCallback(event, callback, false) end
     end
     function registry:UnregisterCallback(event, owner)
         local listeners = self.listeners[event] or {}
@@ -36,7 +37,10 @@ return function(H, highlights, ui, root, variant)
         end
     end
     function registry:TriggerEvent(event, ...)
-        for _, pair in ipairs(self.listeners[event] or {}) do pair[1](pair[2], ...) end
+        for _, pair in ipairs(self.listeners[event] or {}) do
+            if H.observeHostCallback then H.observeHostCallback(event, pair[1], true) end
+            pair[1](pair[2], ...)
+        end
     end
     local function options() return setmetatable({}, {__index = function(_, key) return key end}) end
     local settings = {icon_top_left_corner_array = {}, icon_top_right_corner_array = {"first","big_bis_list","last"},
