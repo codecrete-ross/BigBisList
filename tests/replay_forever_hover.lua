@@ -297,10 +297,15 @@ return function(evidence)
             end
         end
         local function nativeHover()
+            local scores = evidence.read().scores
             bag()
             local info = assert(tooltip:GetPrimaryTooltipInfo())
             assert(info.getterName == "GetBagItem" and info.tooltipData.id == item.itemID,
                 "Turning off the badge displaced the native bag tooltip")
+            local text = H.tooltipText(tooltip)
+            assert(item.itemID == 22334 and text:find("Threat best owned", 1, true)
+                and text:find("Survivability downgrade", 1, true) and evidence.read().scores == scores,
+                "The storage checkbox displaced the Band's first eligible tooltip advice")
             buttons:Leave()
         end
         return dofile("tests/replay_forever_storage_settings.lua")(H, "bags", getBadge,
@@ -320,6 +325,12 @@ return function(evidence)
         local start = assert(os.getenv("BBL_HOVER_CORNER_START"))
         assert(hosted and not cachedHost and item.itemID == 280061 and evidence.cache == "cached")
         return dofile("tests/replay_forever_baganator_corners.lua")(evidence, start, item,
+            function() return assert(managedOwner(item)) end, bag, function() buttons:Leave() end)
+    end
+    if control == "baganator-corner-settings" then
+        local start = assert(os.getenv("BBL_HOVER_CORNER_START"))
+        assert(hosted and not cachedHost and item.itemID == 280061 and evidence.cache == "cached")
+        return dofile("tests/replay_forever_baganator_corner_settings.lua")(evidence, start, item,
             function() return assert(managedOwner(item)) end, bag, function() buttons:Leave() end)
     end
     if control == "host-redraw-reentrant" then

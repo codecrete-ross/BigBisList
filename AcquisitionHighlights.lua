@@ -1394,9 +1394,7 @@ local function portableMark(mark)
 end
 
 local function warmSettings()
-    local profile = addon:GetAccountDB().profile
-    return rating:SavedInputKey(profile.tooltips, profile.gearHighlights.bags, profile.gearHighlights.bank,
-        addon:GetEncounterSignature())
+    return rating:SavedInputKey(addon:GetAccountDB().profile.tooltips, addon:GetEncounterSignature())
 end
 
 local function adviceContextMatches(warm)

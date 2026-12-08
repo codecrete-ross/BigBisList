@@ -375,7 +375,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # Bind the call-graph review to every executable member and its load order.
     inventory = [(name, digest(runtime / name)) for name in order]
     fingerprint = hashlib.sha256(json.dumps(inventory, separators=(",", ":")).encode()).hexdigest()
-    reviewed = "7be8fdefde81cdd1b821c931aed2470233f21dde7e571f2e2a6d5b0b02de71e2"
+    reviewed = "f126197b44d0b3ca3a63f4cc2360eaa976783abf3b236f2ecb7500bea07fa278"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint == reviewed,
               "branches": [], "renderer_prototypes": []}
     if fingerprint != reviewed:
@@ -686,6 +686,22 @@ UNIT_CODE_CONTRACTS = {
         "retired_build_tab_migrates_in_both_modes",
         "gear_guide_shows_the_journey_and_current_quest_progress",
     )),
+    "guide-interactions": ("test_forever_guide_performance.ForeverGuidePerformanceTests", (
+        "native_chrome_and_nested_comparison_returns",
+        "item_details_and_endgame_back_restore_the_selected_row",
+        "forever_activity_actions_follow_scroll_and_restore_overview",
+        "forever_comparison_recovers_and_returns_to_the_drawn_position",
+        "forever_native_selection_and_settings_wrap",
+        "forever_prerequisite_card_after_waypoint_uses_pane_width",
+    )),
+    "guide-publications": ("test_forever_guide_performance.ForeverGuidePerformanceTests", (
+        "banked_sword_and_exact_roll_agree_across_wishlist_details_and_scoring",
+        "group_toggles_keep_ready_pages_and_skip_data_work",
+        "random_drop_is_one_target_and_wishlist_keeps_its_roll",
+        "activity_counts_and_sorts_share_recommendations",
+        "preview_sources_and_conditional_outcomes",
+        "search_can_find_future_targets_and_completed_quest_rewards",
+    )),
 }
 
 
@@ -843,10 +859,11 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         paired["cached-bank-settings"] = (base_env, base_inputs)
         runs.append(("quivers-hosts", "replay_forever_quivers.lua", ["hosts", build_number]))
         paired["quivers-hosts"] = (base_env, base_inputs)
-        runs.append(("baganator-corners", driver, ["check", "-", "-", "-", "60", "1"]))
-        paired["baganator-corners"] = ({**base_env, "BBL_HOVER_HOST": "baganator", "BBL_HOVER_CACHE": "cached",
-                                      "BBL_HOVER_CONTROL": "baganator-corners", "BBL_HOVER_CORNER_START": "O00"},
-                                     {**base_inputs, "inventory": "bundled"})
+        for control, start in (("baganator-corners", "O00"), ("baganator-corner-settings", "L100")):
+            runs.append((control, driver, ["check", "-", "-", "-", "60", "1"]))
+            paired[control] = ({**base_env, "BBL_HOVER_HOST": "baganator", "BBL_HOVER_CACHE": "cached",
+                                "BBL_HOVER_CONTROL": control, "BBL_HOVER_CORNER_START": start},
+                               {**base_inputs, "inventory": "bundled"})
         if fixture:
             def cover_host(name, host, settings, witness):
                 runs.append((name, driver, ["check", str(fixture), "-", "-", "60", "1"]))
@@ -2063,21 +2080,37 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
         "                if not mark and redraw and redraw.bag == bag and redraw.slot == slot",
         "                if false and not mark and redraw and redraw.bag == bag and redraw.slot == slot",
     )])
-    corner_actions = ("open", "close", "compete", "release", "hover", "leave", "redraw", "matchingFact", "otherFact")
-    corner_states = ["C00", "C10", "O00", "O01", "O10", "O11"]
-    corner_flags = {"BBL_HOVER_CONTROL": "baganator-corners", "BBL_HOVER_CACHE": "cached"}
+    def corner_model(control, states, actions):
+        flags = {"BBL_HOVER_CONTROL": control, "BBL_HOVER_CACHE": "cached"}
 
-    def replay_corners(directory, receipt, start, arguments, key):
-        replay_env = {**env, **corner_flags, "BBL_HOVER_HOST": "baganator", "BBL_HOVER_CORNER_START": start}
-        return run_once(directory, receipt, [lua, driver, *arguments], key, extra_env=replay_env)
+        def replay(directory, receipt, start, arguments, key):
+            replay_env = {**env, **flags, "BBL_HOVER_HOST": "baganator", "BBL_HOVER_CORNER_START": start}
+            return run_once(directory, receipt, [lua, driver, *arguments], key, extra_env=replay_env)
 
-    corners = transition_ledger(out / "baganator-corners", lua, runtime, {**evidence, "inventory": "bundled"},
-                                driver, corner_states, corner_actions, lambda _: ["check", "-", "-", "-", "60", "1"],
-                                model=ROOT / "tests/replay_forever_baganator_corners.lua", publications_required=True,
-                                replay=replay_corners)
+        return transition_ledger(out / control, lua, runtime, {**evidence, "inventory": "bundled"},
+                                 driver, states, actions, lambda _: ["check", "-", "-", "-", "60", "1"],
+                                 model=ROOT / "tests" / f"replay_forever_{control.replace('-', '_')}.lua",
+                                 publications_required=True, replay=replay)
+
+    corners = corner_model("baganator-corners", ["C00", "C10", "O00", "O01", "O10", "O11"],
+                           ("open", "close", "compete", "release", "hover", "leave", "redraw", "matchingFact", "otherFact"))
     if corner_fault:
-        run("baganator-corner-redraw-fault", "baganator", {**corner_flags, "BBL_HOVER_CORNER_START": "O00"},
+        run("baganator-corner-redraw-fault", "baganator", {"BBL_HOVER_CONTROL": "baganator-corners",
+            "BBL_HOVER_CACHE": "cached", "BBL_HOVER_CORNER_START": "O00"},
             variant=corner_fault, fault="An unchanged competing corner kept scheduling Baganator layouts")
+    corner_settings_fault = stage_fault("badge-setting-invalidates-tooltip", "AcquisitionHighlights.lua", [(
+        "    return rating:SavedInputKey(addon:GetAccountDB().profile.tooltips, addon:GetEncounterSignature())",
+        "    local profile = addon:GetAccountDB().profile\n"
+        "    return rating:SavedInputKey(profile.tooltips, profile.gearHighlights.bags, profile.gearHighlights.bank,\n"
+        "        addon:GetEncounterSignature())",
+    )])
+    corner_settings = corner_model("baganator-corner-settings", [f"{pane}{flags:03b}" for pane in "LS" for flags in range(8)],
+                                    ("settings", "back", "toggle", "compete", "release", "hover", "leave", "redraw",
+                                     "matchingFact", "otherFact", "disableAndFact"))
+    if corner_settings_fault:
+        run("baganator-corner-settings-fault", "baganator", {"BBL_HOVER_CONTROL": "baganator-corner-settings",
+            "BBL_HOVER_CACHE": "cached", "BBL_HOVER_CORNER_START": "L100"}, variant=corner_settings_fault,
+            fault="The storage checkbox displaced the Bracers tooltip advice")
     bank_driver = cached_bank_replay(out / "cached-bank-driver.lua")
     bank_key = {**evidence, "fixture_driver": digest(bank_driver)}
     bank_save = out / "cached-bank-saved-advice.lua"
@@ -2204,6 +2237,9 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             host_scenarios.append((f"{host}-storage-settings", host, "storage-settings", runtime, None))
             host_scenarios.append((f"{host}-storage-settings-fault", host, "storage-settings", stale_settings,
                                    "Storage badge did not settle on the selected setting"))
+            if corner_settings_fault:
+                host_scenarios.append((f"{host}-storage-settings-advice-fault", host, "storage-settings", corner_settings_fault,
+                                       "The storage checkbox displaced the Band's first eligible tooltip advice"))
         for name, host, control, package, fault in host_scenarios:
             control_env = {**env, **capture_env, "BBL_HOVER_CONTROL": control, "BBL_HOVER_HOST": host,
                            "BBL_HOVER_CACHE": "cached", "BBL_FOREVER_EXACT_HOST_PACKAGE": package.as_posix()}
@@ -2240,7 +2276,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             fault="A temporary host redraw broke the stationary tooltip timeout")
     else:
         open_cases.append("Cold Baganator binding requires the captured host inventory")
-    success = corners["complete"] and all(case["detected_as_expected"] for case in cases) and all(
+    success = corners["complete"] and corner_settings["complete"] and all(case["detected_as_expected"] for case in cases) and all(
         graph["complete"] for graph in connected_settings_routes.values())
     storage_counts = {}
     for host, finished in storage_routes.items():
@@ -2256,7 +2292,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             "storage_route_models": storage_routes, "storage_route_coverage": storage_counts,
             "storage_settings_models": settings_routes, "tooltip_settings_models": tooltip_settings_routes,
             "connected_settings_models": connected_settings_routes,
-            "baganator_corner_model": corners,
+            "baganator_corner_model": corners, "baganator_corner_settings_model": corner_settings,
             "ring_settings_routes": ring_settings_routes,
             "player_verification": "The historical missing-tooltip trigger remains open."}
 
