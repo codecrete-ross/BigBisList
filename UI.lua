@@ -840,7 +840,7 @@ local function containerSlotReader(bag, previous)
                 local id, link = info.itemID, info.hyperlink
                 if BigBiSList.IsReadableValue(id) and type(id) == "number"
                     and BigBiSList.IsReadableValue(link) and type(link) == "string"
-                    and tonumber(link:match("item:(%d+)")) == id then return id, true, link, true end
+                    and tonumber(link:match("item:(%d+)")) == id then return id, true, link, true, id end
             end
             -- Use the split readers for the rest of an empty or partially readable batch.
             if (C_Container.GetContainerItemID or GetContainerItemID)
@@ -1583,12 +1583,15 @@ function UI:AddOwnedInventoryItem(owned, itemId, itemLink, location, slotDefinit
     local item = BigBiSList.GetItemData and BigBiSList:GetItemData(itemId)
     local entry = owned.inventoryItems[itemId] or { item_id = itemId, locations = {} }
     owned.inventoryItems[itemId] = entry
-    local ok, cachedName, cachedLink = pcall(UI.GetItemInfo, UI, itemId)
-    if not ok then cachedName, cachedLink = nil, nil end
-    local presentation = self.itemPresentationCache and self.itemPresentationCache[itemId]
-    entry.item_link = entry.item_link or itemLink or cachedLink or (presentation and presentation.link)
-    entry.name = entry.name or itemNameFromLink(itemLink) or cachedName or (presentation and presentation.name) or (item and item.name)
-    entry.equip_location = getItemEquipLocation(itemId)
+    entry.item_link = entry.item_link or itemLink
+    entry.name = entry.name or itemNameFromLink(itemLink)
+    if not entry.item_link or not entry.name then
+        local ok, cachedName, cachedLink = pcall(UI.GetItemInfo, UI, itemId)
+        local presentation = self.itemPresentationCache and self.itemPresentationCache[itemId]
+        entry.item_link = entry.item_link or (ok and cachedLink) or (presentation and presentation.link)
+        entry.name = entry.name or (ok and cachedName) or (presentation and presentation.name) or (item and item.name)
+    end
+    entry.equip_location = entry.equip_location or getItemEquipLocation(itemId)
     entry.inventory_slot = item and item.inventory_slot or entry.inventory_slot
     entry.locations[location] = true
     if slotDefinition then
@@ -1820,7 +1823,7 @@ function UI:BuildOwnedItems(equippedOnly, progress, previous, dirty, checkpoint)
         for slot = 1, numSlots do
             if checkpoint then checkpoint() end
             local location = bag .. ":" .. slot
-            local itemId, slotReadable, itemLink, guid, linkReadable
+            local itemId, slotReadable, itemLink, guid, linkReadable, linkId
             local reuseSlot = reuse or priorBag and type(dirtyBag) == "table" and not dirtyBag[slot]
                 and previous.locationKeys["bag:" .. bag] == numSlots
             if reuseSlot then
@@ -1828,10 +1831,10 @@ function UI:BuildOwnedItems(equippedOnly, progress, previous, dirty, checkpoint)
                 slotReadable = previous.locationReadability[location]
                 if prior then itemId, itemLink, guid = prior.item_id, prior.item_link, prior.guid end
             else
-                itemId, slotReadable, itemLink, linkReadable = readSlot(slot)
+                itemId, slotReadable, itemLink, linkReadable, linkId = readSlot(slot)
                 if owned.gearCopies and itemLink then guid = ownedItemGUID(bag, slot) end
             end
-            local linkId = itemLink and tonumber(itemLink:match("item:(%d+)"))
+            linkId = linkId or itemLink and tonumber(itemLink:match("item:(%d+)"))
             if BigBiSList.isForever and not itemId then itemId = linkId end
             -- A typed carried record already retains the exact link and ID.
             if not contents then
@@ -1847,8 +1850,10 @@ function UI:BuildOwnedItems(equippedOnly, progress, previous, dirty, checkpoint)
             if contents and not reuse and (itemId or itemLink) then
                 contents[slot] = {item_id = itemId, item_link = itemLink, guid = guid}
             end
-            self:AddOwnedInventoryItem(owned, itemId, itemLink, "bags", nil, guid, location)
-            addEnhancedItem(itemLink, "bag", "Bags")
+            if itemId or itemLink then
+                self:AddOwnedInventoryItem(owned, itemId, itemLink, "bags", nil, guid, location)
+                addEnhancedItem(itemLink, "bag", "Bags")
+            end
         end
         if progress then self:AdvanceUpdateProgress(progress) end
     end
@@ -13600,10 +13605,10 @@ function UI:OwnedLocationsMatch(owned, all)
                 local readSlot = containerSlotReader(bag, contents)
                 local function matches(slot)
                     local prior = contents and contents[slot]
-                    local id, slotReadable, link, linkReadable = readSlot(slot)
+                    local id, slotReadable, link, linkReadable, linkId = readSlot(slot)
                     if prior and (prior.guid or dirty.visibleRecovery and prior.item_link)
                         and ownedItemGUID(bag, slot) ~= prior.guid then return false end
-                    local linkId = link and tonumber(link:match("item:(%d+)"))
+                    linkId = linkId or link and tonumber(link:match("item:(%d+)"))
                     id = id or linkId
                     local complete = id and linkId == id or not id and slotReadable and linkReadable
                     local location = bag .. ":" .. slot

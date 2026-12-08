@@ -1293,6 +1293,92 @@ assert(not rating.savedResultsBuild and persisted.bytes == bytes and rating.save
 assert(rating.savedResults.counts.comparisons == 80 and rating:ReadBadge(scope, key) == false)
 ''')
 
+    def test_positional_saved_keys_keep_existing_bytes(self):
+        self.lua_run(r'''
+local function previous(value)
+    local kind = type(value)
+    if kind == "string" then return #value .. ":" .. value end
+    if kind ~= "table" then return kind .. ":" .. tostring(value) end
+    local fields = {}
+    for key, field in pairs(value) do
+        if key ~= "ownedItems" and type(field) ~= "function" then
+            fields[#fields + 1] = previous(key) .. "=" .. previous(field)
+        end
+    end
+    table.sort(fields)
+    return "{" .. table.concat(fields, ";") .. "}"
+end
+local function compare(...)
+    assert(rating:SavedInputKey(...) == previous({...}), "Existing saved key changed")
+end
+compare()
+compare("bags", "item:12", false, nil, 1)
+compare({x = "a;b", z = false, [42] = 1.5, ownedItems = {stale = true}}, function() end)
+local values = {[1] = {ring = {16, 18}}, [2] = false, [8] = 8, [10] = ":", [11] = 0, [21] = "last"}
+for count = 1, 24 do compare(unpack(values, 1, count)) end
+''')
+
+    def test_early_saved_badge_checks_current_root_and_singleton_witness(self):
+        self.lua_run(r'''
+local build, player = "71309", "Player-fixture"
+GetBuildInfo = function() return "1.60.1", build, nil, 16001 end
+UnitGUID = function() return player end
+local owned, scope = ui:GetOwnedSnapshot(), "badge/2/first-draw"
+local dependencies = {progression=ui:GetProgressionCacheKey(), quests={}, recipes={}, standings={}, native={}, observed={}}
+local function current() return true end
+local exact = rating:SavedInputKey("bags", "copy", "Item-active-a", 1, 1)
+local alias = rating:SavedInputKey("bags", "copy", false, 1, 1)
+local alternative = rating:SavedInputKey("bags", "copy", "Item-active-b", 1, 1)
+local conditional = {appearance={r=1,g=.5,b=0}, spec={name="Retribution"},
+    result={status="best_owned", conditional=true, placement={}}}
+for index = 1, 80 do
+    assert(rating:SaveAdvice(owned, "advice/other-copies", tostring(index), {mark=false}, dependencies, current))
+end
+rating:SaveBadge(scope, exact, false, true)
+local character = addon:GetCharacterDB()
+local root = character.guideComparisons
+local persistedBytes = root.bytes
+rating.savedResults = nil
+assert(rating:CurrentBadgeStore() == root)
+local mark, witness = rating:ReadBadgeFromStore(root, scope, alias, true)
+assert(mark == false and witness == "Item-active-a")
+assert(rating:ReadBadgeFromStore(root, scope, alias, false) == nil)
+assert(rating:ReadBadgeFromStore(root, scope, exact) == false)
+assert(not rating.savedResultsBuild and root.bytes == persistedBytes, "First draw indexed or rewrote unrelated records")
+
+local store = root.comparisons[scope]
+local original = store[exact]
+store[exact] = {badgeVersion=1, mark=false}
+assert(rating:ReadBadgeFromStore(root, scope, exact) == nil and rating:ReadBadgeFromStore(root, scope, alias, true) == nil)
+store[exact] = original
+store[alternative] = original
+assert(rating:ReadBadgeFromStore(root, scope, alias, true) == nil, "Ambiguous history claimed this copy")
+store[alternative] = nil
+for index = 1, 17 do
+    store[rating:SavedInputKey("bags", "other"..index, "Item-history-"..index, 1, 1)] = original
+end
+assert(rating:ReadBadgeFromStore(root, scope, alias, true) == nil, "A partial scan accepted a singleton")
+assert(rating:ReadBadgeFromStore(root, scope, exact) == false)
+
+build = "71139"
+assert(rating:ReadBadgeFromStore(root, scope, exact) == nil)
+build, player = "71309", "Player-other"
+assert(rating:ReadBadgeFromStore(root, scope, exact) == nil)
+player = "Player-fixture"
+character.guideComparisons = {}
+assert(rating:ReadBadgeFromStore(root, scope, exact) == nil)
+character.guideComparisons = root
+root.effectUpgrade = "unreconciled"
+assert(rating:ReadBadgeFromStore(root, scope, exact) == nil)
+root.effectUpgrade = nil
+
+rating:SaveBadge(scope, exact, conditional)
+assert(rating:ReadBadgeFromStore(root, scope, exact))
+assert(rating:ReadBadgeFromStore(root, scope, exact, nil, true) == nil)
+rating:SaveBadge(scope, exact, conditional, true)
+assert(rating:ReadBadgeFromStore(root, scope, exact, nil, true).result.conditional)
+''')
+
     def test_saved_advice_is_atomic_and_survives_past_the_former_byte_limit(self):
         self.lua_run(r'''
 local owned, scope = ui:GetOwnedSnapshot(), 'advice/test'

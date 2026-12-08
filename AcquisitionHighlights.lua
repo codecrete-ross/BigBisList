@@ -1497,21 +1497,38 @@ local function inputsCurrent(inputs)
         and inputs.observed == inputs.inventory.catalog.observedVersion
 end
 
+local function prepareDependentBadgeInputs(inputs)
+    addon.BaganatorBank:Prepare(inputs)
+    for group in pairs(inputs.groups) do rating:GetBadgeScope(inputs, group) end
+end
+
+local function applyPendingTooltipEvidence()
+    for source, evidence in pairs(tooltipEvidence) do
+        if applyTooltipEvidence(evidence) then tooltipEvidence[source] = nil end
+    end
+end
+
 local function prepareInputs()
     local step = rating:GetWorkCheckpoint()
-    local owned, inputs
+    local owned, inputs, current
     repeat
         owned = ui:GetOwnedSnapshot()
         inputs = rating:BuildBadgeInputs(owned, addon:GetTooltipPlayerContext())
-        if inputs and inputsCurrent(inputs) then
+        current = inputsCurrent(inputs)
+        if current then
+            if not badgeInputs and rating.work and rating.work.restoreOnDraw then
+                inputs.directBadgeStore = rating:CurrentBadgeStore()
+            end
+            if inputs.directBadgeStore then break end
             local _, cacheStatus = rating:PrepareBadgeCache()
             inputs.cachePending = cacheStatus
             rating:GetGearSnapshotKey(owned)
         end
         if step then step() end
         -- Inventory or saved cache work can suspend before the binding commit.
-    until not inputs or inputsCurrent(inputs) or not step
-    if inputs and owned == ui.currentOwned and inputsCurrent(inputs) then
+        current = inputsCurrent(inputs)
+    until not inputs or current or not step
+    if current and owned == ui.currentOwned then
         local currentScopes = {}
         if badgeInputs then
             local changes = addon.BadgeDependencies:Changes(badgeInputs, inputs)
@@ -1554,13 +1571,10 @@ local function prepareInputs()
         end
         badgeInputs = inputs
         highlights.reconcilingOwned = nil
-        addon.BaganatorBank:Prepare(inputs)
-        for group in pairs(inputs.groups) do rating:GetBadgeScope(inputs, group) end
+        if inputs.directBadgeStore then return inputs end
+        prepareDependentBadgeInputs(inputs)
     end
-    for source, evidence in pairs(tooltipEvidence) do
-        if applyTooltipEvidence(evidence) then tooltipEvidence[source] = nil end
-    end
-    return badgeInputs
+    applyPendingTooltipEvidence()
 end
 
 local function decisionFor(entry, previousInputs)
@@ -1604,12 +1618,22 @@ local function decisionFor(entry, previousInputs)
         record = provisional
     end
     if not record then
+        local singleton = entry.owned and not guid and inputs.copyCounts[exact] == 1
+        local checkStorageEffects = entry.owned and (inputs.missingEffectGroups[group]
+            or group == "Weapons" or group == "Ranged" or group == "Trinket")
+        local waiting = inputs.waiting.all or inputs.waiting[group]
+        if inputs.directBadgeStore then
+            if waiting or not entry.owned then return end
+            local mark, witness = rating:ReadBadgeFromStore(inputs.directBadgeStore, scope, key, singleton, checkStorageEffects)
+            if mark == nil then return end
+            record = {scope = scope, key = key, bindings = {}, inputs = inputs, group = group, itemId = entry.itemId,
+                mark = mark, witnessGUID = witness, origin = "saved"}
+            entries[key] = record
+            return record
+        end
         record = {scope = scope, key = key, bindings = {}, inputs = inputs, group = group, itemId = entry.itemId}
         entries[key] = record
-        if not inputs.waiting.all and not inputs.waiting[group] then
-            local singleton = entry.owned and not guid and inputs.copyCounts[exact] == 1
-            local checkStorageEffects = entry.owned and (inputs.missingEffectGroups[group]
-                or group == "Weapons" or group == "Ranged" or group == "Trinket")
+        if not waiting then
             if oldOffer then rating:InvalidateMigratedBadge(scope, oldOffer, "candidate effect", scope, key) end
             record.mark, record.witnessGUID = rating:ReadBadge(scope, key, singleton, nil, checkStorageEffects)
             if record.mark == nil and inputs.restorableEffectScopes then
@@ -1690,7 +1714,7 @@ applyTooltipEvidence = function(evidence)
     local entry = evidence.entry
     if evidence.owned ~= ui.currentOwned or evidence.revision ~= addon.ForeverScoring.revision
         or not samePlayerContext(evidence.player, addon:GetTooltipPlayerContext()) then return true end
-    if not inputsCurrent(badgeInputs) or badgeInputs.cachePending then return end
+    if not inputsCurrent(badgeInputs) or badgeInputs.cachePending or badgeInputs.directBadgeStore then return end
     if entry.remoteBank then
         if not liveStorageEntry(entry, addon:GetAccountDB().profile.gearHighlights) then return true end
     elseif not storageBindingMatches(entry, entry.bag, entry.slot) then
@@ -2130,11 +2154,36 @@ refreshDecisionBindings = function(inputsChanged)
     end
     highlights.inputJob = rating:QueueWork(inUse and -4 or 2, function(step)
         if not inputsCurrent(badgeInputs) then
-            prepareInputs()
+            local first = prepareInputs()
+            if first then
+                -- Leave the rest of this draw to the host. The work frame will index the ledger.
+                rating.work.notBeforeFrame = GetTime()
+                coroutine.yield()
+            end
         elseif badgeInputs.cachePending then
             local inputs = badgeInputs
             local _, status = rating:PrepareBadgeCache()
             if badgeInputs == inputs then inputs.cachePending = status end
+        end
+        local first = badgeInputs
+        if first and first.directBadgeStore then
+            local status
+            if inputsCurrent(first) then
+                local _, cacheStatus = rating:PrepareBadgeCache()
+                status = cacheStatus
+            end
+            if badgeInputs == first and inputsCurrent(first) then
+                rating:GetGearSnapshotKey(first.owned)
+                if badgeInputs == first and inputsCurrent(first) then
+                    first.directBadgeStore, first.cachePending = nil, status
+                    prepareDependentBadgeInputs(first)
+                    applyPendingTooltipEvidence()
+                else
+                    rating.work.rebind = true
+                end
+            else
+                rating.work.rebind = true
+            end
         end
         local visible = {}
         for _, bindings in pairs(visibleSources) do
@@ -2300,6 +2349,18 @@ function highlights:GetWarmTooltip(id, link, owner, info, offer)
     return tooltip, building
 end
 
+-- Advance the existing startup job once before a live host draws. Item
+-- validation and all remaining work use the same dispatcher and frame cap.
+local function restoreVisibleBadgeInputs()
+    local job = highlights.inputJob
+    if not job or badgeInputs or rating.dispatching or rating.dispatchedFrame == GetTime()
+        or not debugprofilestop or not rating:HasFrameBudget() then return end
+    local saved = addon:GetCharacterDB().guideComparisons
+    if type(saved) ~= "table" or type(saved.comparisons) ~= "table" or not next(saved.comparisons) then return end
+    job.priority, job.adviceBackground, job.restoreOnDraw = -4, nil, true
+    rating:DispatchWork()
+end
+
 function highlights:BindWarmStorage(panel, kind)
     if not panel.EnumerateValidItems or not shown(panel)
         or kind == "bank" and not ui.personalBankOpen then return end
@@ -2309,6 +2370,7 @@ function highlights:BindWarmStorage(panel, kind)
         local personal = Enum and Enum.BankType and Enum.BankType.Character
         if not personal or read(call(panel.GetActiveBankType, panel), "number") ~= personal then return end
     end
+    restoreVisibleBadgeInputs()
     local function bind(row)
         if shown(row) then
             local state = nativeItems[row]
@@ -3560,6 +3622,10 @@ local function hookBaganator()
             or state.panel and not shown(state.panel) and not shown(row) then return false end
         state.active = true
         if state.pendingDraw and pendingManagedDraw(details, state.pendingDraw) then return false end
+        if not badgeInputs and not state.cached and not state.ineligible and read(details, "table")
+            and read(details.itemID, "number") and addon:GetAccountDB().profile.gearHighlights.bags ~= false then
+            restoreVisibleBadgeInputs()
+        end
         state.pendingDraw = nil
         local result = bindButton(row, state, details, true)
         -- Baganator retries a nil result every frame. The pending binding is

@@ -12,7 +12,9 @@ return function(H, addon, root, mode, path, withSituation)
         }}
         addon:GetCharacterDB().encounterAssumptions = {targets = "multiple"}
     end
-    GetBuildInfo = function() return "Forever", "71139" end
+    local exactButtons = os.getenv("BBL_FOREVER_UI_SOURCE") ~= nil
+    local build = os.getenv("BBL_REPLAY_BUILD") or (exactButtons and "71309" or "71139")
+    GetBuildInfo = function() return "1.60.1", build, nil, 16001 end
     UnitGUID = function(unit) return unit == "player" and "restore-fixture" or nil end
     local comparisons, scores, scans = 0, 0, 0
     local function count(owner, name, note)
@@ -60,7 +62,7 @@ return function(H, addon, root, mode, path, withSituation)
         H.fireEvent("PLAYER_ENTERING_WORLD",false,true)
         if mode == "after" then scene.panel:Show() end
         local function draw()
-            scene.registry:TriggerEvent("RefreshStateChange",{ItemWidgets=true})
+            scene.registry:TriggerEvent("RefreshStateChange", {[scene.host.Constants.RefreshReason.ItemWidgets] = true})
         end
         local function verify()
             local rows=assert(scene.panel.activeLayouts[1]).buttons
@@ -95,6 +97,8 @@ return function(H, addon, root, mode, path, withSituation)
             end
         end
         draw()
+        local stats = ui:GetPerformanceStats()
+        print("first-category-frame", mode, stats.timingFrame == H.now and stats.frameTime or 0)
         if mode=="seed" then
             H.settle();verify()
             local positive,negative=0,0
@@ -154,5 +158,5 @@ return function(H, addon, root, mode, path, withSituation)
             assert(not button.cornerPlugins.big_bis_list:IsVisible(), "settled closed gear change has wrong corner")
         end
     end
-    return dofile("tests/replay_forever_category.lua")(H,addon.AcquisitionHighlights,ui,root,{before=before,run=run})
+    return dofile("tests/replay_forever_category.lua")(H,addon.AcquisitionHighlights,ui,root,{before=before,run=run,exactButtons=exactButtons})
 end

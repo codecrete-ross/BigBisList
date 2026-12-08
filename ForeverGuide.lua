@@ -816,8 +816,28 @@ local function stableValue(value)
     return "{" .. table.concat(fields, ";") .. "}"
 end
 
+-- Positional keys keep the same text ordering as stableValue's numeric
+-- table keys, including holes and indexes with more than one digit.
+local inputFields = {}
 function rating:SavedInputKey(...)
-    return stableValue({...})
+    local count = select("#", ...)
+    local order = inputFields[count]
+    if not order then
+        order = {}
+        for index = 1, count do
+            order[index] = {index = index, prefix = "number:" .. index .. "="}
+        end
+        table.sort(order, function(a, b) return a.prefix < b.prefix end)
+        inputFields[count] = order
+    end
+    local values, fields = {...}, {}
+    for _, field in ipairs(order) do
+        local value = values[field.index]
+        if value ~= nil and type(value) ~= "function" then
+            fields[#fields + 1] = field.prefix .. stableValue(value)
+        end
+    end
+    return "{" .. table.concat(fields, ";") .. "}"
 end
 
 function rating:SavedEffectKey(facts, link, temporary)
@@ -988,11 +1008,15 @@ end
 
 -- An exact singleton can be bound before WoW supplies its copy GUID.
 -- Retain the saved GUID as a witness. Ambiguous historical GUIDs never match.
+local function badgeCopyAlias(key)
+    local guid = key:match(";number:3=%d+:(Item%-[%w%-]+);")
+    if guid then return key:gsub(";number:3=%d+:Item%-[%w%-]+;", ";number:3=boolean:false;", 1), guid end
+end
+
 local function indexBadgeCopy(cache, entry, remove)
     if not entry.scope or entry.scope:sub(1,6) ~= "badge/" then return end
-    local guid = entry.key:match(";number:3=%d+:(Item%-[%w%-]+);")
+    local alias, guid = badgeCopyAlias(entry.key)
     if not guid then return end
-    local alias = entry.key:gsub(";number:3=%d+:Item%-[%w%-]+;", ";number:3=boolean:false;", 1)
     cache.badgeCopies = cache.badgeCopies or {}
     local group = cache.badgeCopies[entry.scope] or {}
     local copies = group[alias] or {}
@@ -2019,7 +2043,7 @@ function rating:BuildBadgeInputs(owned, player)
     local checkpoint = self:GetWorkCheckpoint()
     local observed = inventory.catalog.observedVersion
     local global, wornGroups, groups, waiting, positions = {}, {}, {}, {}, {}
-    local ordinals, copyCounts = {}, {}
+    local ordinals, copyCounts, equippedCopyKeys = {}, {}, {}
     local missingEffectGroups = {}
     if owned.rangedContainersUnavailable then waiting.Quiver, waiting.Ranged = true, true end
     local sets = (BigBiSListData.character_scoring or {}).item_sets or {}
@@ -2059,7 +2083,9 @@ function rating:BuildBadgeInputs(owned, player)
     end
     for slot, instance in pairs(inventory.equipment) do
         if checkpoint then checkpoint() end
-        local value, _, previous = identity(instance, self:GetOwnedCopyKey(instance.entry.item_id, instance.entry.item_link))
+        local copyKey = self:GetOwnedCopyKey(instance.entry.item_id, instance.entry.item_link)
+        equippedCopyKeys[instance] = copyKey
+        local value, _, previous = identity(instance, copyKey)
         global[slot] = value
         if previousWorn then
             previousWorn[slot] = previous or value
@@ -2074,10 +2100,11 @@ function rating:BuildBadgeInputs(owned, player)
     if next(owned.unreadableEquipmentSlots or {}) or owned.equippedOnly then waiting.all = true end
     for _, instance in ipairs(inventory.copies) do
         if checkpoint then checkpoint() end
-        local group = effectGroup(instance.facts)
-        local copyKey = self:GetOwnedCopyKey(instance.entry.item_id, instance.entry.item_link)
+        local equipped = instance.state == "equipped"
+        local group = not equipped and effectGroup(instance.facts)
+        local copyKey = equipped and equippedCopyKeys[instance] or self:GetOwnedCopyKey(instance.entry.item_id, instance.entry.item_link)
         if copyKey then copyCounts[copyKey] = (copyCounts[copyKey] or 0) + 1 end
-        if group and instance.state ~= "equipped" then
+        if group then
             local value, exact, previous = identity(instance, copyKey)
             local entry, facts = instance.entry, instance.facts
             append(group, value, previous)
@@ -2218,6 +2245,45 @@ local function badgeMark(record)
     end
     if a.futureLevel ~= nil and (type(a.futureLevel) ~= "number" or not (a.futureLevel >= 1 and a.futureLevel <= 60)) then return end
     return m
+end
+
+function rating:CurrentBadgeStore()
+    if not bundle or bundle.data ~= BigBiSListData.stat_rank or not (source and source.guide_signature) then return end
+    local saved = addon:GetCharacterDB().guideComparisons
+    if type(saved) ~= "table" or saved.version ~= CACHE_VERSION or saved.effectUpgrade
+        or type(saved.comparisons) ~= "table" or not next(saved.comparisons) then return end
+    local key, previous = generation(saved)
+    if key and not previous and saved.generation == key then return saved end
+end
+
+function rating:ReadBadgeFromStore(root, scope, key, singleton, checkStorageEffects)
+    if not root or root ~= self:CurrentBadgeStore() or scope:sub(1, 8) ~= "badge/2/" then return end
+    local store = root.comparisons[scope]
+    if type(store) ~= "table" then return end
+    local record, witness = store[key]
+    if not validSavedRecord(key, record) then
+        if not singleton then return end
+        record = nil
+        -- An unfinished scan cannot prove that a singleton witness is unique.
+        local searched = 0
+        for candidate, saved in pairs(store) do
+            searched = searched + 1
+            if searched > 16 or not self:HasFrameBudget() then return end
+            if validSavedRecord(candidate, saved) then
+                local alias, guid = badgeCopyAlias(candidate)
+                if alias == key then
+                    if witness then return end
+                    record, witness = saved, guid
+                end
+            end
+        end
+    end
+    local mark = badgeMark(record)
+    if checkStorageEffects and mark and mark.result and mark.result.conditional and record.storageEffectsChecked ~= true then return end
+    if mark ~= nil then
+        addon.UI:CountPerformance("badgeRestored")
+        return mark, witness
+    end
 end
 
 function rating:PrepareBadgeCache()
