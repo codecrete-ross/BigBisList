@@ -300,6 +300,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 paired[name] = ({**base_env, "BBL_HOVER_HOST": host, **settings}, {**base_inputs, **witness})
             cover_host("cold-host-tooltip", "baganator", {"BBL_HOVER_CONTROL": "pending-host-binding"}, {})
             cover_host("cold-native-tooltip", "native", {"BBL_GUID_ONLY_REPLAY": "1"}, {})
+            cover_host("timed-out-native-reuse", "native", {"BBL_HOVER_IDENTITY_TIMEOUT": "1",
+                "BBL_HOVER_TIMEOUT_REUSE_ORDER": "before"}, {})
+            cover_host("timed-out-baganator-reuse", "baganator", {"BBL_HOVER_CONTROL": "pending-host-binding",
+                "BBL_HOVER_TIMEOUT_REUSE_ORDER": "after"}, {})
             if capture:
                 capture_env, hashes = captured_files(capture, {
                     "BBL_CAPTURE_ACCOUNT": "account.lua", "BBL_CAPTURE_CHARACTER": "character.lua",
@@ -1077,6 +1081,11 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
         for host in ("native", "baganator"):
             run(f"{host}-identity-timeout", host, {"BBL_HOVER_IDENTITY_TIMEOUT": "1"}, capture=fixture)
         cold = {"BBL_HOVER_CONTROL": "pending-host-binding"}
+        for host in ("native", "baganator"):
+            timeout = {"BBL_HOVER_IDENTITY_TIMEOUT": "1"} if host == "native" else cold
+            for order in ("before", "after"):
+                run(f"{host}-timed-out-reuse-{order}", host, {**timeout, "BBL_HOVER_TIMEOUT_REUSE_ORDER": order},
+                    capture=fixture)
         for fps in (20, 60, 144):
             run(f"baganator-cold-pending-binding-{fps}", "baganator", cold, fps=fps, capture=fixture)
         lost = mutation_copy(runtime, out, "pending-binding-loss", "Tooltip.lua", [(
@@ -1086,7 +1095,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             '    return false',
         )])
         run("baganator-cold-pending-binding-fault", "baganator", cold, variant=lost, capture=fixture,
-            fault="A temporary host redraw discarded the pending tooltip")
+            fault="A temporary host redraw broke the stationary tooltip timeout")
     else:
         open_cases.append("Cold Baganator binding requires the captured host inventory")
     success = all(case["detected_as_expected"] for case in cases)
@@ -1163,7 +1172,9 @@ def main() -> int:
     lane = json.loads((ROOT / "docs/internal/forever-api-builds.json").read_text())["live"]
     inputs = {"commit": commit, "package": package["archive_sha256"], "client": lane,
               "runner_driver": digest(Path(__file__)), "stock_lua": digest(Path(args.lua)),
-              "harness": digest(ROOT / "tests/lua_ui_harness.lua")}
+              "harness": digest(ROOT / "tests/lua_ui_harness.lua"),
+              "bundled_fixtures": files_digest(ROOT, (path for path in (ROOT / "tests/fixtures").rglob("*")
+                                                       if path.is_file()))}
     check = out / args.check
     check.mkdir(exist_ok=True)
     if args.check == "code":

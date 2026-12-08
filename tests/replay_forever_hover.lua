@@ -472,15 +472,46 @@ return function(evidence)
         H.fireEvent("GET_ITEM_INFO_RECEIVED", 22334, true)
         for _ = 1, 6 * rate do evidence.tick(rate) end
         local text = H.tooltipText(tooltip)
-        assert(text:find("Spike Crested Bracers", 1, true) and not text:find(loading, 1, true),
-            "Missing identity left stale loading text or hid the native item")
+        local timedOut = text:find("Spike Crested Bracers", 1, true) and not text:find(loading, 1, true)
         if control == "pending-host-binding" then
             assert(not owner.BGR.itemLocation and not owner.BGR.guid and ui:GetStorageItemGUID(item.bagID, item.slotID) == original.nativeGUID,
                 "The original host did not temporarily omit the location and GUID for the same physical copy")
-            assert(tooltip.__bigBisListState == original and original.identityPending,
-                "A temporary host redraw discarded the pending tooltip")
+            assert(timedOut and tooltip.__bigBisListState == original and original.identityPending,
+                "A temporary host redraw broke the stationary tooltip timeout")
+        else
+            assert(timedOut, "Missing identity left stale loading text or hid the native item")
         end
         native.partial = nil
+        local order = os.getenv("BBL_HOVER_TIMEOUT_REUSE_ORDER")
+        if order then
+            assert(order == "before" or order == "after")
+            local held, button = item, owner
+            local function deliver()
+                H.fireEvent("ITEM_DATA_LOAD_RESULT", held.itemID, true)
+            end
+            if order == "before" then
+                deliver()
+                local woken = assert(tooltip.__bigBisListState)
+                assert(woken.itemId == held.itemID and not woken.identityPending and woken.job,
+                    "The matching event did not start advice for the original item before reuse")
+            end
+            item = scene:ReplaceSlot(held, anotherGear())
+            if hosted then refreshBag() end
+            bag()
+            local function checkBinding()
+                local state = assert(tooltip.__bigBisListState)
+                assert(owner == button and tooltip:IsShown() and tooltip:GetOwner() == button and state.itemId == item.itemID,
+                    "A matching event for the timed-out item disturbed the recycled button")
+                assert(not H.tooltipText(tooltip):find("Spike Crested Bracers", 1, true),
+                    "The recycled button kept the previous item's tooltip")
+            end
+            checkBinding()
+            if order == "after" then deliver() end
+            evidence.drain(rate, checkBinding)
+            assert(tooltip.__bigBisListState.settled and visible(), "The recycled item's tooltip failed to settle")
+            print("timed-out hover row reuse", evidence.host, order)
+            return
+        end
         H.fireEvent("ITEM_DATA_LOAD_RESULT", item.itemID, true)
         evidence.drain(rate)
         text = H.tooltipText(tooltip)
