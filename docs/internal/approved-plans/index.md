@@ -42,6 +42,7 @@ Approval dates use Pacific time. The two gear-advice versions share a chat at th
 | 2026-12-03 | [How much is a unique item effect worth in Forever?](25-forever-unique-gear-effects.md) | [Implementation chat](thread://01a23f57-5aef-7350-ba42-dd9eeb9cbb95?hostId=local) |
 | 2026-12-03 | [Review how we develop Forever and stabilize the addon](26-forever-development-process-and-stability.md) | [Implementation chat](thread://01a23f6a-4ff9-7280-bf88-8dc72cfe8c5c?hostId=local) |
 | 2026-12-07 | [Stabilize the Forever gear browser and require regression proof before the next install](27-forever-gear-browser-and-regression-coverage.md) | [Implementation chat](thread://01a252a7-b71f-70d1-9308-72f17a3dd734?hostId=local) |
+| 2026-12-08 | [Plan 27 amendment — Dynamic frame budgets](27a-forever-dynamic-frame-budgets.md) | [Same Plan 27 implementation chat](thread://01a252a7-b71f-70d1-9308-72f17a3dd734?hostId=local) |
 
 ### Approvals found during the November 29 reconciliation
 
