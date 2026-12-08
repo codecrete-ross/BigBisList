@@ -2541,10 +2541,17 @@ end
 -- Settled display records use the same graph format as personal comparisons.
 rating.adviceFormatVersion = 5
 
+local function missingWornFacts(instance)
+    local facts = instance.facts
+    return not facts or not facts.level or not facts.stats or facts.stats_unavailable
+end
+
 local function wornFactsIncomplete(inventory)
     if inventory.wornFactsIncomplete == nil then
         for _, instance in pairs(inventory.equipment) do
-            if not instance.facts or not instance.facts.level or instance.status then
+            -- An optional native lookup can fail while the exact authored
+            -- scoring facts remain available for this worn copy.
+            if missingWornFacts(instance) or instance.status == "loading" then
                 inventory.wornFactsIncomplete = true
                 return true
             end
@@ -2621,7 +2628,8 @@ function rating:UnresolvedEquippedAdvice(owned)
     for _, instance in pairs(inventory.equipment) do
         local id = instance.entry.item_id
         local state = states and states[id]
-        if (inventory.pending[id] or instance.status == "unavailable") and not (state and state.ready) then
+        if (inventory.pending[id] or instance.status == "unavailable" and missingWornFacts(instance))
+            and not (state and state.ready) then
             if instance.status == "unavailable" or state and state.exhausted then
                 unavailable = unavailable or {}
                 unavailable[id] = true
