@@ -153,7 +153,11 @@ local function handleSlashCommand(input)
     end
 
     if input == "settings" or input == "config" then
-        BigBiSList:SetSelection(nil, nil, nil, "Settings")
+        if BigBiSList.isForever then
+            BigBiSList.UI:OpenSettings()
+        else
+            BigBiSList:SetSelection(nil, nil, nil, "Settings")
+        end
         BigBiSList:OpenMainFrame()
         return
     end

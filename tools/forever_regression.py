@@ -623,6 +623,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("compare-sort", "replay_forever_compare_routes.lua", [exact_root, "GA4", build_number, "sort"]),
         ("viewport-routes", "replay_forever_viewport_routes.lua", [exact_root, "S1"]),
         ("activity-routes", "replay_forever_activity_routes.lua", [exact_root, "T0b", build_number]),
+        ("activity-workspaces", "replay_forever_activity_workspaces.lua", [exact_root, "E1m", build_number]),
+        ("cold-settings-command", "replay_forever_activity_workspaces.lua", [exact_root, "cold-settings", build_number]),
         ("packaged-libraries", "replay_forever_packaged_libraries.lua", [exact_root]),
         ("minimap-broker-api", "replay_forever_minimap_broker.lua", [exact_root]),
         ("callback-api", "replay_forever_callback_api.lua", [exact_root]),
@@ -873,6 +875,15 @@ def player_controls(out, lua, runtime, inputs):
     )])
     probes.extend((("search-focus", runtime, search, None),
                    ("stale-search-timer", stale_search, search, "An earlier search timer committed a superseded draft")))
+    legacy_settings_command = mutation_copy(runtime, out, "legacy-settings-command", "Core.lua", [(
+        '        if BigBiSList.isForever then\n            BigBiSList.UI:OpenSettings()\n        else\n'
+        '            BigBiSList:SetSelection(nil, nil, nil, "Settings")\n        end\n',
+        '        BigBiSList:SetSelection(nil, nil, nil, "Settings")\n',
+    )])
+    launcher = ["Retribution", "launcher", "LW11"]
+    probes.extend((("launcher-settings-command", runtime, launcher, None),
+                   ("legacy-settings-command", legacy_settings_command, launcher,
+                    "LW11/settings-command expected LS11, saw LW11")))
     for name, before, after, expected in [
         ("headerless", '        model.columnMode, model.resultText = "phase", status',
          '        model.columnMode, model.resultText = not availability and "phase" or nil, status',
@@ -885,7 +896,7 @@ def player_controls(out, lua, runtime, inputs):
     results = []
     for name, target, arguments, expected in probes:
         key = {**inputs, "args": arguments, "fault": expected, "driver": digest(script)}
-        if len(arguments) > 1 and arguments[1] in {"wishlist", "slot-events", "search-focus"}:
+        if len(arguments) > 1 and arguments[1] in {"wishlist", "slot-events", "search-focus", "launcher"}:
             model = arguments[1].replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         if name == "yielding-controls":
@@ -948,6 +959,21 @@ def player_controls(out, lua, runtime, inputs):
     for name, target, fault in (("activity-navigation", runtime, None),
                                 ("forget-dormant-activity", forgotten_activity, "G1m/bySlot reached G0n instead of G0m")):
         record, output = run_once(out, name, [lua, driver, target.as_posix(), "G1m", build],
+                                  {**inputs, "driver": digest(driver), "fault": fault})
+        detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    driver = ROOT / "tests" / "replay_forever_activity_workspaces.lua"
+    lost_route = mutation_copy(runtime, out, "forget-activity-between-modes", "UI.lua", [(
+        'function UI:SetContentMode(mode)\n    self:BeginNavigationChange("content-mode")',
+        'function UI:SetContentMode(mode)\n    self.levelingActivity = nil\n    self:BeginNavigationChange("content-mode")',
+    )])
+    for name, target, start, fault in (
+        ("activity-workspaces", runtime, "G0m", None),
+        ("forget-activity-between-modes", lost_route, "G0m", "G0m/endgame reached E0n instead of E0m"),
+        ("cold-settings-command", runtime, "cold-settings", None),
+        ("legacy-cold-settings-command", legacy_settings_command, "cold-settings", "The config command did not open cold Settings"),
+    ):
+        record, output = run_once(out, name, [lua, driver, target.as_posix(), start, build],
                                   {**inputs, "driver": digest(driver), "fault": fault})
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
@@ -1139,6 +1165,11 @@ def transitions(out, lua, runtime, inputs):
         [f"{pane}{group}{selected}" for pane in "GWST" for group in "01" for selected in "nmb"],
         ("guide", "wishlist", "settings", "return", "bySlot", "byActivity", "maraudon", "depths", "overview"),
         lambda start: [start, build])
+    activity_workspaces = transition_ledger(
+        out / "activity-workspaces", lua, runtime, inputs, tests / "replay_forever_activity_workspaces.lua",
+        [f"{page}{filter_flag}{route}" for page in "EGST" for filter_flag in "01" for route in "nmb"],
+        ("endgame", "leveling", "settings", "back", "available", "maraudon", "depths", "overview", "guide"),
+        lambda start: [start, build])
     wishlist = transition_ledger(
         out / "wishlist", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         [f"{view}{saved}{undo}" for view in ("list", "wishlist") for saved in "-+" for undo in "-u"],
@@ -1171,7 +1202,7 @@ def transitions(out, lua, runtime, inputs):
     launcher = transition_ledger(
         out / "launcher", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         [f"{tab}{pane}{shown}{icon}" for tab in "LG" for pane in "WS" for shown in "01" for icon in "01"],
-        ("slash", "left", "right", "list", "gear", "settings", "back", "icon"),
+        ("settings-command", "config-command", "slash", "left", "right", "list", "gear", "settings", "back", "icon"),
         lambda start: ["Retribution", "launcher", start], model=tests / "replay_forever_launcher.lua")
     search_focus = transition_ledger(
         out / "search-focus", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
@@ -1198,7 +1229,8 @@ def transitions(out, lua, runtime, inputs):
         lambda start: ["Protection", "slot-picker", start], model=tests / "replay_forever_slot_picker.lua",
         fixtures=slot_menu_fixture(inputs))
     models = {"by-slot": filters, "filter-strip": filter_strip, "combat": combat, "workspace": workspace,
-              "viewport-routes": viewport, "activity-routes": activity, "wishlist": wishlist,
+              "viewport-routes": viewport, "activity-routes": activity, "activity-workspaces": activity_workspaces,
+              "wishlist": wishlist,
               "connected": connected, "compare": compare, "compare-sort": compare_sort, "launcher": launcher,
               "search-focus": search_focus,
               "settings-routes": settings, "slot-picker": slot_picker, "search-combat": search_combat}

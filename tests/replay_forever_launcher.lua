@@ -3,7 +3,8 @@ return function(H, addon, ui, publications, columns, start)
     local launcher = assert(addon.minimapButton)
     local nav = {list = "L", gear = "G"}
     local tabs = {L = "By Slot", G = "Equipped"}
-    local actions = {"slash", "left", "right", "list", "gear", "settings", "back", "icon"}
+    local commands = {["settings-command"] = "settings", ["config-command"] = "config"}
+    local actions = {"settings-command", "config-command", "slash", "left", "right", "list", "gear", "settings", "back", "icon"}
     local states = {}
     for _, tab in ipairs({"L", "G"}) do
         for _, pane in ipairs({"W", "S"}) do
@@ -18,7 +19,7 @@ return function(H, addon, ui, publications, columns, start)
         local tab, pane, shown, icon = source:match("(.)(.)(.)(.)")
         if action == "slash" or action == "left" and icon == "1" then
             shown = shown == "1" and "0" or "1"
-        elseif action == "right" and icon == "1" then
+        elseif commands[action] or action == "right" and icon == "1" then
             pane, shown = "S", "1"
         elseif action == "settings" and shown == "1" then
             pane = "S"
@@ -65,8 +66,11 @@ return function(H, addon, ui, publications, columns, start)
         assert(observe() == source)
         local target = expected(source, action)
         local before = #publications
-        if action == "slash" then
-            SlashCmdList.BIGBISLIST("")
+        if action == "slash" or commands[action] then
+            if commands[action] then
+                assert(SlashCmdList.BIGBISLIST and SLASH_BIGBISLIST1 == "/bigbis" and SLASH_BIGBISLIST2 == "/bbl")
+            end
+            SlashCmdList.BIGBISLIST(commands[action] or "")
         else
             local control = ({left = launcher, right = launcher, list = ui.tabButtons[tabs.L], gear = ui.tabButtons[tabs.G],
                 settings = ui.settingsButton, back = ui.settingsBackButton, icon = checkbox()})[action]
