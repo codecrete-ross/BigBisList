@@ -382,26 +382,31 @@ def transitions(out, lua, runtime, inputs):
             "models": {"by-slot": filters, "workspace": workspace}, "open_obligations": PENDING_UI}
 
 
+def captured_files(capture, keys, suffix=""):
+    receipt = json.loads((capture / "capture.json").read_text(encoding="utf-8"))
+    saved = {file["label"]: file["sha256"] for file in receipt["files"] if file["captured"]}
+    env, fixtures = {}, {}
+    for variable, name in keys.items():
+        label = name + suffix
+        path = capture / label
+        checksum = digest(path)
+        if saved.get(label) != checksum:
+            raise ValueError(f"{label} differs from the private capture receipt")
+        env[variable], fixtures[label] = str(path), checksum
+    return env, fixtures
+
+
 def captured_workflows(out, lua, runtime, inputs, capture):
     if capture is None:
         return {"status": "skipped" if os.getenv("GITHUB_ACTIONS") == "true" else "blocked",
                 "open_obligations": ["The two private December 7 saves and their matching inventory have not been supplied."]}
-    receipt = json.loads((capture / "capture.json").read_text(encoding="utf-8"))
-    saved = {file["label"]: file["sha256"] for file in receipt["files"] if file["captured"]}
     driver = ROOT / "tests" / "replay_forever_preparation.lua"
     checks = ROOT / "tests" / "replay_forever_saved_filters.lua"
     results = []
     for spec, suffix in (("Retribution", ".bak"), ("Protection", "")):
         keys = {"BBL_SESSION_CHARACTER": "character.lua", "BBL_SESSION_ACCOUNT": "account.lua",
                 "BBL_SESSION_SYNDICATOR": "syndicator.lua"}
-        env, fixtures = {}, {}
-        for variable, name in keys.items():
-            label = name + suffix
-            path = capture / label
-            checksum = digest(path)
-            if saved.get(label) != checksum:
-                raise ValueError(f"{spec} saved bytes differ from the private capture receipt")
-            env[variable], fixtures[label] = str(path), checksum
+        env, fixtures = captured_files(capture, keys, suffix)
         env |= {"BBL_SESSION_KEEP_HISTORY": "1", "BBL_REPLAY_SAVED_FILTERS": "1"}
         evidence = {**inputs, "spec": spec, "fixtures": fixtures, "driver": digest(driver), "checks": digest(checks)}
         build_number = inputs["client"]["build"].rsplit(".", 1)[-1]
@@ -444,8 +449,9 @@ def captured_workflows(out, lua, runtime, inputs, capture):
     success = all(case.get("reload_exit") == 0 and case["unchanged_zero_scoring"] and case["clear_controls_passed"]
                   for case in results)
     ret = results[0]
-    success = success and ret["spec_cycle"]["exit"] == 0 and ret["spec_cycle"]["unchanged_return_zero_scoring"]
-    success = success and ret["duplicate_scoring"]["detected"]
+    cycle = ret.get("spec_cycle", {})
+    success = success and cycle.get("exit") == 0 and cycle.get("unchanged_return_zero_scoring") is True
+    success = success and ret.get("duplicate_scoring", {}).get("detected") is True
     return {"status": "passed" if success else "failed", "cases": results}
 
 
@@ -490,7 +496,7 @@ def host_replay_inputs(runtime, inputs, check):
     return driver, fixture, evidence, env, hosts
 
 
-def host_controls(out, lua, runtime, inputs):
+def host_controls(out, lua, runtime, inputs, saved_capture):
     setup = host_replay_inputs(runtime, inputs, "host-controls")
     if isinstance(setup, dict):
         return setup
@@ -572,6 +578,19 @@ assert(#H.errors == 0, table.concat(H.errors, "\n"))
             break
 
     open_cases = []
+    if fixture and saved_capture:
+        capture_env, hashes = captured_files(saved_capture, {
+            "BBL_CAPTURE_ACCOUNT": "account.lua", "BBL_CAPTURE_CHARACTER": "character.lua",
+            "BBL_CAPTURE_SYNDICATOR": "syndicator.lua",
+        })
+        band_env = {**env, **capture_env, "BBL_HOVER_CONTROL": "band-workflow",
+                    "BBL_HOVER_HOST": "baganator", "BBL_HOVER_CACHE": "cached"}
+        result, output = run_once(out, "band-of-mending", [lua, driver, "check", fixture, "-", "-", "60", "1"],
+                                  {**evidence, "fixtures": hashes}, extra_env=band_env)
+        cases.append({"case": "band-of-mending", "host": "baganator", "exit": result["exit"],
+                      "detected_as_expected": result["exit"] == 0 and "band-workflow-passed" in output.read_text()})
+    else:
+        open_cases.append("Band of Mending cross-surface replay requires the saved Protection inventory and host fixture")
     if fixture:
         for host in ("native", "baganator"):
             run(f"{host}-identity-timeout", host, {"BBL_HOVER_IDENTITY_TIMEOUT": "1"}, capture=fixture)
@@ -659,7 +678,7 @@ def main() -> int:
         capture = args.capture.resolve() if args.capture else None
         result = captured_workflows(check, args.lua, runtime, inputs, capture)
     elif args.check == "host-controls":
-        result = host_controls(check, args.lua, runtime, inputs)
+        result = host_controls(check, args.lua, runtime, inputs, args.capture.resolve() if args.capture else None)
     else:
         result = host_performance(check, args.lua, runtime, inputs)
     result |= {"inputs": inputs, "report": str(check / "report.json")}

@@ -183,8 +183,9 @@ return function(evidence)
 
     local owner, bagFrame
     local item
+    local targetId = control == "band-workflow" and 22334 or 280061
     for _, candidate in ipairs(scene.cache) do
-        if candidate.itemID == 280061 then item = candidate; break end
+        if candidate.itemID == targetId then item = candidate; break end
         if not item and rating:IsPotentialGear(candidate.itemID, candidate.itemLink) then item = candidate end
     end
     assert(item, "No exact storage item for hover replay")
@@ -259,6 +260,9 @@ return function(evidence)
         buttons:Leave()
         tooltip:SetOwner(linkOwner, "ANCHOR_RIGHT")
         tooltip:SetHyperlink("item:" .. id)
+    end
+    if control == "band-workflow" then
+        return dofile("tests/replay_forever_band_workflow.lua")(evidence, item, owner, bag, phase)
     end
     local firstSaved = os.getenv("BBL_HOVER_FIRST_SAVED")
     if firstSaved then

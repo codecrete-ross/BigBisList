@@ -33,7 +33,7 @@ end
 local fixture = dofile(suite .. "/fixtures/forever_ret59_gear.lua")
 local equipment, bags, hostConfig = {}, {}
 if private then
-    BigBiSListDB = saved("0-BigBiSList.lua").BigBiSListDB
+    BigBiSListDB = saved("0-BigBiSList.lua", os.getenv("BBL_CAPTURE_ACCOUNT")).BigBiSListDB
     BigBiSListCharDB = saved("4-BigBiSList.lua", os.getenv("BBL_CAPTURE_CHARACTER")).BigBiSListCharDB
     local hostProfiles = saved("6-Baganator.lua").BAGANATOR_CONFIG.Profiles
     local profileName = saved("9-Baganator.lua").BAGANATOR_CURRENT_PROFILE or "DEFAULT"
@@ -96,7 +96,11 @@ function rating:GetSavedPreparedPage(...)
     if page then savedViewHits = savedViewHits + 1 end
     return page, inputs
 end
-addon.DetectPlayerSpec = function() return "Retribution" end
+if os.getenv("BBL_HOVER_CONTROL") == "band-workflow" then
+    H.usePaladinReferenceTalents("Protection")
+else
+    addon.DetectPlayerSpec = function() return "Retribution" end
+end
 if not private then
     local chosen = addon:GetCharacterDB().selection
     chosen.class, chosen.spec, chosen.phase, chosen.tab, chosen.mode = "Paladin", "Retribution", "PR", "By Slot", "endgame"
