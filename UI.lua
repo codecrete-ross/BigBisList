@@ -4685,14 +4685,13 @@ function UI:SetItemCollectionState(collectionName, itemId, value, message, reaso
     if previous == value then return end
     local item = BigBiSList.GetItemData and BigBiSList:GetItemData(itemId)
     local name = displayName or (item and item.name) or ("Item " .. key)
-    local function setValue(entry)
-        char[collectionName][key] = entry
-        if BigBiSList.isForever and collectionName == "ignoredItems" then self:MarkBrowseDisplayChanged() end
-    end
-    setValue(value)
+    char[collectionName][key] = value
+    local changesBrowseDisplay = BigBiSList.isForever and collectionName == "ignoredItems"
+    if changesBrowseDisplay then self:MarkBrowseDisplayChanged() end
     self:SetStatusMessage(message .. name, {
         label = "Undo: " .. message .. name,
-        callback = function() setValue(previous) end,
+        callback = function() char[collectionName][key] = previous end,
+        changesBrowseDisplay = changesBrowseDisplay,
     })
     self:Invalidate("query", reason)
     self:ScheduleRefresh(nil, reason)
@@ -4708,6 +4707,7 @@ function UI:UndoLastAction()
     end
     self.undoAction = nil
     action.callback()
+    if action.changesBrowseDisplay then self:MarkBrowseDisplayChanged() end
     self:SetStatusMessage("Undone: " .. (action.message or "last action"))
     self:Invalidate("query", "undo")
     self:ScheduleRefresh(nil, "undo")
@@ -4762,14 +4762,12 @@ end
 function UI:RestoreAllHiddenItems()
     local char = BigBiSList:GetCharacterDB()
     local previous = copyStateValues(char.ignoredItems)
-    local function setHiddenItems(items)
-        char.ignoredItems = items
-        if BigBiSList.isForever then self:MarkBrowseDisplayChanged() end
-    end
-    setHiddenItems({})
+    char.ignoredItems = {}
+    if BigBiSList.isForever then self:MarkBrowseDisplayChanged() end
     self:SetStatusMessage("All hidden items restored", {
         label = "Undo restoring hidden items",
-        callback = function() setHiddenItems(previous) end,
+        callback = function() char.ignoredItems = previous end,
+        changesBrowseDisplay = BigBiSList.isForever,
     })
     self:Invalidate("query", "restore-items")
     self:ScheduleRefresh(nil, "restore-items")

@@ -307,8 +307,9 @@ def player_controls(out, lua, runtime, inputs):
     probes.extend((case, runtime, ["Retribution", case], None)
                   for case in ("pending-single", "pending-all", "unavailable", "no-input", "acquisition", "hidden-items"))
     ignored_display = mutation_copy(runtime, out, "stale-hidden-item-display", "UI.lua", [(
-        '        if BigBiSList.isForever and collectionName == "ignoredItems" then self:MarkBrowseDisplayChanged() end\n',
-        '',
+        '    local changesBrowseDisplay = BigBiSList.isForever and collectionName == "ignoredItems"\n'
+        '    if changesBrowseDisplay then self:MarkBrowseDisplayChanged() end\n',
+        '    local changesBrowseDisplay = BigBiSList.isForever and collectionName == "ignoredItems"\n',
     )])
     probes.append(("hidden-items-fault", ignored_display, ["Retribution", "hidden-items"],
                    "Restoring an item in Settings left the gear table filtered"))
