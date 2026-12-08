@@ -621,6 +621,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("settings-routes", "replay_forever_available_now.lua", [exact_root, "Retribution", "settings-routes", "SG01"]),
         ("compare-routes", "replay_forever_compare_routes.lua", [exact_root, "LRD", build_number]),
         ("compare-sort", "replay_forever_compare_routes.lua", [exact_root, "GA4", build_number, "sort"]),
+        ("viewport-routes", "replay_forever_viewport_routes.lua", [exact_root, "S1"]),
         ("packaged-libraries", "replay_forever_packaged_libraries.lua", [exact_root]),
         ("minimap-broker-api", "replay_forever_minimap_broker.lua", [exact_root]),
         ("callback-api", "replay_forever_callback_api.lua", [exact_root]),
@@ -926,6 +927,17 @@ def player_controls(out, lua, runtime, inputs):
                                   {**inputs, "driver": digest(driver), "fault": fault})
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    driver = ROOT / "tests" / "replay_forever_viewport_routes.lua"
+    reset_saved_scroll = mutation_copy(runtime, out, "forget-viewport-scroll", "UI.lua", [(
+        'BigBiSList:GetCharacterDB().preparedViewport = {context = context, scroll = scroll:GetVerticalScroll()}',
+        'BigBiSList:GetCharacterDB().preparedViewport = {context = context, scroll = 0}',
+    )])
+    for name, target, fault in (("viewport-navigation", runtime, None),
+                                ("forget-viewport-scroll", reset_saved_scroll, "Closing By Slot did not save the current viewport")):
+        record, output = run_once(out, name, [lua, driver, target.as_posix(), "L1"],
+                                  {**inputs, "driver": digest(driver), "fault": fault})
+        detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     return {"status": "passed" if all(case["detected_as_expected"] for case in results) else "failed", "cases": results}
 
 
@@ -949,7 +961,9 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
             key["model"] = digest(model)
         if fixtures:
             key["fixtures"] = {path.name: digest(path) for path in fixtures}
-        record, output = run_once(out, f"from-{start}", [lua, script, runtime.as_posix(), *driver_args], key)
+        # Keep case-only state names distinct on case-insensitive file systems.
+        checkpoint_name = f"from-{start.encode().hex()}"
+        record, output = run_once(out, checkpoint_name, [lua, script, runtime.as_posix(), *driver_args], key)
         runs[start] = record["exit"]
         for row in output.read_text(encoding="utf-8").splitlines():
             if not row.startswith("model\t"):
@@ -1102,6 +1116,10 @@ def transitions(out, lua, runtime, inputs):
          for endgame in "123" for leveling in "123" for settings in "WS"],
         ("endgame", "leveling", "by-slot", "gear-guide", "my-gear", "wishlist", "open-settings", "back-to-workspace"),
         lambda start: [start, build])
+    viewport = transition_ledger(
+        out / "viewport-routes", lua, runtime, inputs, tests / "replay_forever_viewport_routes.lua",
+        [f"{pane}{offset}" for pane in "LWSTlwst" for offset in "01"],
+        ("slash", "list", "wishlist", "settings", "back", "top", "down"), lambda start: [start])
     wishlist = transition_ledger(
         out / "wishlist", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         [f"{view}{saved}{undo}" for view in ("list", "wishlist") for saved in "-+" for undo in "-u"],
@@ -1160,7 +1178,8 @@ def transitions(out, lua, runtime, inputs):
         ("picker", "head", "ring", "all", "available", "gear", "list", "inside", "outside", "escape"),
         lambda start: ["Protection", "slot-picker", start], model=tests / "replay_forever_slot_picker.lua",
         fixtures=slot_menu_fixture(inputs))
-    models = {"by-slot": filters, "filter-strip": filter_strip, "combat": combat, "workspace": workspace, "wishlist": wishlist,
+    models = {"by-slot": filters, "filter-strip": filter_strip, "combat": combat, "workspace": workspace,
+              "viewport-routes": viewport, "wishlist": wishlist,
               "connected": connected, "compare": compare, "compare-sort": compare_sort, "launcher": launcher,
               "search-focus": search_focus,
               "settings-routes": settings, "slot-picker": slot_picker, "search-combat": search_combat}
@@ -1689,7 +1708,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
                 run(f"{name}-fault", host, flags, saved=band_seed, capture=fixture, variant=disabled_recovery,
                     fault="Re-enabling tooltip advice left the stationary native item unannotated")
                 for state in storage_states:
-                    name = f"{host}-storage-route-{state}"
+                    name = f"{host}-storage-route-{state.encode().hex()}"
                     passed = run(name, host, {**reload_flags, "BBL_HOVER_SURFACE_START": state},
                                  saved=band_seed, capture=fixture)
                     records = []
