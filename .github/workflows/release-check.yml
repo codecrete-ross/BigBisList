@@ -159,7 +159,9 @@ jobs:
           path: |
             build/forever-regression/*/*/report.json
             build/forever-regression/*/code/coverage.tsv
-            build/forever-regression/*/transitions/transitions.json
+            build/forever-regression/*/code/progress.json
+            build/forever-regression/*/transitions/*/transitions.json
+            build/forever-regression/*/transitions/*/outstanding.json
             build/forever-regression/*/controls/*.log
 
       - name: Report Forever timing failures
