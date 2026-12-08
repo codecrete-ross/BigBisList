@@ -1580,7 +1580,12 @@ function ui:RenderListModel(model)
             assert(leaders.Head == reviewed.Head and leaders.Legs == reviewed.Legs, "Reviewed shortlist order changed")
         end
         checkSlots(model, leaders)
-        if model.complete then complete = true else cold = true end
+        if model.complete then
+            assert(cold, "Completed cold page was published before its slot preview")
+            complete = true
+        else
+            cold = true
+        end
     end
     return publish(self, model)
 end

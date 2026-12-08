@@ -1441,6 +1441,14 @@ function UI:IsForeverBisCandidate(row, faction)
     return not side or side == "Both" or not faction or faction == "all" or side == faction
 end
 
+local function endgameDisplayData(ui, request)
+    local first = request.firstPartial
+    if first and not ui.guideDisplay and not request.error and first.facts == request.factsRevision then
+        return first.data
+    end
+    return request.data or request.partial
+end
+
 function UI:RenderPreparedEndgame(target, context, prepare)
     local request = target.request
     if not request or request.state == "cancelled" then
@@ -1647,6 +1655,10 @@ function UI:RenderPreparedEndgame(target, context, prepare)
             request.repairing = next(request.dirtySlots) ~= nil
             if visible() then self.workspaceSettled = nil end
             local job = rating:StartPreparation(request, context.key .. "/bis-list", build, current, function(result)
+                -- Finish the first pending display even if preparation ran ahead of painting.
+                if visible() and request.partial and not (self.guideDisplay or request.validatedRestore) then
+                    request.firstPartial = {data = request.partial, facts = request.factsRevision}
+                end
                 request.data, request.partial, request.repairing = result, nil, nil
                 request.awaitingPaint = visible() and result ~= nil
                 if request.awaitingPaint and request.validatedRestore and self.currentWorkspaceTarget == target
@@ -1691,8 +1703,9 @@ function UI:RenderPreparedEndgame(target, context, prepare)
     if prepare then return true end
     self:PromoteWorkspaceRequest(request)
     self:TrackViewUpdate(request, self.currentFilterPayload)
-    local data = request.data or request.partial
+    local data = endgameDisplayData(self, request)
     if not data then return true end
+    local complete = data == request.data
     local filters = self.currentFilterPayload or target.filters
     local search = filters.search or ""
     local catalog = self:GetBrowseSearchRows(target, context, search)
@@ -1703,7 +1716,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
     if availableNow then
         if request.error then
             status = "Availability could not be checked."
-        elseif not request.data or request.repairing then
+        elseif not complete or request.repairing then
             status = "Checking available upgrades…"
         elseif not request.personal then
             status = "Availability is unavailable for this character."
@@ -1735,12 +1748,12 @@ function UI:RenderPreparedEndgame(target, context, prepare)
     local function inputsMatch()
         return self.currentWorkspaceTarget == target and self:IsWorkspaceTargetActive(target)
             and target.request == request and request.displayProjection == display
-            and (request.data or request.partial) == data and (self.browseDisplayRevision or 0) == displayRevision
+            and endgameDisplayData(self, request) == data and (self.browseDisplayRevision or 0) == displayRevision
             and request.factsRevision == revision
     end
     local function current() return self:IsWindowRequested() and inputsMatch() end
     local cachedOnly = self.drawingBrowseDisplay == true or request.validatedRestore == true
-    local persist = data == request.data and not request.repairing and not request.error and not next(request.waitingFor or {})
+    local persist = complete and not request.repairing and not request.error and not next(request.waitingFor or {})
         and search == "" and not catalog
     local function build(checkpoint)
         local available
@@ -1784,11 +1797,12 @@ function UI:RenderPreparedEndgame(target, context, prepare)
         model.columnMode, model.resultText = "phase", status
         if #rows == 0 then
             local message = available and "No available upgrades match your filters."
-                or search ~= "" and "No matching equipment." or status or "No recommendations match your filters."
+                or status or not complete and "Preparing recommendations…"
+                or search ~= "" and "No matching equipment." or "No recommendations match your filters."
             self:AddListRenderEntry(model, {kind = "note", text = message, height = 28})
         end
         model.workspaceKey, model.packed, model.endgame, model.complete, model.preparedOwned =
-            target.key, true, true, request.data ~= nil, target.owned
+            target.key, true, true, complete, target.owned
         model.endgameRequest, model.endgameDisplay = request, display
         model.cachedOnly, model.unified = cachedOnly, true
         if references then
@@ -1800,7 +1814,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
         end
         return model
     end
-    request.awaitingPaint = request.data ~= nil
+    if complete then request.awaitingPaint = true end
     local job = rating:QueueWork(0, build, current, function(model)
         request.model = model
         if display.save and request.savedDisplayPage then display.save(request.savedDisplayPage) end
@@ -1808,7 +1822,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
     end, nil, function(job)
         display.job = nil
         if job.state == "failed" and current() then
-            request.awaitingPaint = nil
+            if complete then request.awaitingPaint = nil end
             self:ReportGearWorkFailure(job.error)
         end
     end)
@@ -2782,7 +2796,7 @@ local function currentGuidePage(ui, model)
         return target and target.key == model.workspaceKey and ui:IsWorkspaceTargetActive(target) and request
             and (request.model == model or request.result == model or request.preview == model)
             and (not projection or request.displayProjection == projection
-                and projection.data == (request.data or request.partial) and projection.facts == request.factsRevision
+                and projection.data == endgameDisplayData(ui, request) and projection.facts == request.factsRevision
                 and projection.revision == (ui.browseDisplayRevision or 0))
     end
     if not query then return true end
@@ -3002,7 +3016,11 @@ function UI:PublishGuidePage(page)
     if page.savedViewport then self.savedViewportApplied = true end
     local pointed, oldEntry = hoveredGuideEntry(self)
     local model, old = page.model, self.activeRenderFrames or {}
-    if model.endgameRequest and model.complete then model.endgameRequest.awaitingPaint = nil end
+    local endgameRequest = model.endgameRequest
+    if endgameRequest then
+        endgameRequest.firstPartial = nil
+        if model.complete then endgameRequest.awaitingPaint = nil end
+    end
     if model.actionsAvailable ~= nil then self:SetUpgradeActionsAvailable(model.actionsAvailable) end
     self:RenderListModel(model)
     self.renderActiveMembership, page.byTop = {}, {}
@@ -3042,7 +3060,9 @@ function UI:PublishGuidePage(page)
     end
     self:CountPerformance("realizedEntries", #self.activeRenderFrames)
     self:UpdateGuideViewport(model.cachedOnly)
-    if model.endgame and not model.complete and not model.unified then
+    local projection = model.endgameDisplay
+    if model.endgame and not model.complete and (not model.unified
+        or projection and endgameDisplayData(self, endgameRequest) ~= projection.data) then
         self:ScheduleRefresh(nil, "endgame preview")
     end
 end
