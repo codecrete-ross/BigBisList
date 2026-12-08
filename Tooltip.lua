@@ -955,6 +955,12 @@ function BigBiSList:CachedTooltipRebound(owner)
     retireHover(tooltip, state, "cached button rebound")
     tooltip.__bigBisListState, tooltip.__bigBisPreviousState, tooltip.__bigBisGearAdvice = nil, nil, nil
     self.Widgets:ClearTooltipSection(tooltip)
+    if state.storageOffer and state.offer.remoteBank and self.AcquisitionHighlights then
+        local info = primaryInfo(tooltip)
+        local _, _, _, unverified = self.AcquisitionHighlights:IsStorageTooltipCurrent(owner, state.itemId, state.link,
+            info and readable(info.getterName), info and readable(info.getterArgs))
+        if unverified then self:ScheduleItemTooltipRefresh(state.itemId, true, tooltip) end
+    end
 end
 
 local function previewStorageAdvice(addon, state, settings, player, settled, pending)
@@ -982,14 +988,22 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
     local input = rating:SavedInputKey(settings, addon:GetEncounterSignature())
     local offer, mark
     if highlights then offer, mark = highlights:GetTooltipOffer(state.owner, state.itemId, state.link) end
+    local unverifiedBank
+    if highlights and not (offer and offer.remoteBank) and state.managedBinding and info
+        and readable(info.getterName) == "GetHyperlink" then
+        local _, _, _, unverified = highlights:IsStorageTooltipCurrent(state.owner, state.itemId, state.link,
+            "GetHyperlink", readable(info.getterArgs))
+        unverifiedBank = unverified
+    end
     local changed = revision ~= state.revision or ownership ~= state.ownership or player ~= state.player
         or state.input ~= input or state.offer ~= offer or state.mark ~= mark
-        or state.updating ~= not not ui.ownershipUpdating
+        or state.updating ~= not not ui.ownershipUpdating or state.unverifiedBank ~= unverifiedBank
     if changed then
         stopTooltipWork(state, "tooltip inputs changed")
         state.revision, state.ownership, state.player, state.input = revision, ownership, player, input
         state.offer, state.mark, state.updating = offer, mark, not not ui.ownershipUpdating
         state.storageOffer = offer and offer.owned
+        state.unverifiedBank = unverifiedBank
         state.warmNormal, state.warmExpanded = nil, nil
         state.normalAdvice, state.expandedAdvice, state.settled = nil, nil, nil
         state.pending, state.waiting, state.unavailableFacts = {}, nil, nil
@@ -1000,6 +1014,14 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
         if not state.job then state.settled = nil end
     elseif rehover then
         publishHover(addon, tooltip, state, settings, true)
+        return
+    end
+    if unverifiedBank then
+        if not state.settled then
+            previewStorageAdvice(addon, state, settings, player, true, "Bank copy could not be verified.")
+            publishHover(addon, tooltip, state, settings, true)
+            state.settled, state.adviceStage = true, "unverified bank copy"
+        end
         return
     end
     local function current()
@@ -1228,16 +1250,17 @@ local function refreshTooltipForModifier(tooltip)
     end
 end
 
-function BigBiSList:ScheduleItemTooltipRefresh(itemId, restoreVisible)
+function BigBiSList:ScheduleItemTooltipRefresh(itemId, restoreVisible, targetTooltip, isCurrent)
     if not self.isForever then return end
     local queued = self.queuedItemTooltips
-    for _, tooltip in pairs({GameTooltip, ItemRefTooltip}) do
+    for _, tooltip in pairs(targetTooltip and {targetTooltip} or {GameTooltip, ItemRefTooltip}) do
         local state = tooltip.__bigBisListState
         if state and (not itemId or not state.identityPending and (state.itemId == itemId or state.pending[itemId]
             or state.unavailableFacts and state.unavailableFacts[itemId])) then
             queued = queued or {}
             local prior = queued[tooltip]
-            queued[tooltip] = {state = state, changedItem = itemId or prior and prior.state == state and prior.changedItem}
+            queued[tooltip] = {state = state, changedItem = itemId or prior and prior.state == state and prior.changedItem,
+                isCurrent = isCurrent}
         elseif restoreVisible and not state and shouldAnnotateTooltip(tooltip)
             and readable(call(tooltip.IsShown, tooltip)) then
             -- A native item can stay under the pointer while advice is disabled.
@@ -1247,7 +1270,7 @@ function BigBiSList:ScheduleItemTooltipRefresh(itemId, restoreVisible)
             local kind = Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item
             if owner and kind and type(data) == "table" and readable(data.type) == kind then
                 queued = queued or {}
-                queued[tooltip] = {info = info, data = data, owner = owner}
+                queued[tooltip] = {info = info, data = data, owner = owner, isCurrent = isCurrent}
             end
         end
     end
@@ -1258,14 +1281,15 @@ function BigBiSList:ScheduleItemTooltipRefresh(itemId, restoreVisible)
         local settings = self:GetAccountDB().profile.tooltips
         for tooltip, request in pairs(queued) do
             local state = request.state
-            if request.info then
+            local current = not request.isCurrent or request.isCurrent()
+            if current and request.info then
                 local info = primaryInfo(tooltip)
                 if settings.enabled ~= false and not tooltip.__bigBisListState and info == request.info
                     and readable(info.tooltipData) == request.data
                     and readable(call(tooltip.IsShown, tooltip)) and readable(call(tooltip.GetOwner, tooltip)) == request.owner then
                     addTooltipInfoSafely(tooltip, request.data)
                 end
-            elseif tooltip.__bigBisListState == state then
+            elseif current and tooltip.__bigBisListState == state then
                 local matches, info
                 if state.identityPending then matches = pendingIdentityCurrent(tooltip, state)
                 else matches, info = tooltipStillMatches(tooltip, state) end

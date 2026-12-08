@@ -1935,19 +1935,27 @@ local function bindCachedBank(row, state, details, immediate)
             observer:Present(panel, "bank", row, entry.sourceId, link, entry.guid, state.viewport, entry.decision)
             observeDecision(row, entry.decision)
         end
-        if winner then
-            offers[row] = entry
-            display(decisionEntry(entry, entry.decision), false, immediate)
-            return true
+        if not winner then clearMark(row, true, immediate) end
+        offers[row] = entry
+        if winner then display(decisionEntry(entry, entry.decision), false, immediate) end
+        if (not bound or bound.sourceId ~= entry.sourceId or bound.decision ~= entry.decision)
+            and addon.ScheduleItemTooltipRefresh and shown(GameTooltip) then
+            local owner = call(GameTooltip.GetOwner, GameTooltip)
+            if addon.IsReadableValue(owner) and owner == row then
+                addon:ScheduleItemTooltipRefresh(id, true, GameTooltip, function()
+                    local current = highlights:GetTooltipOffer(row, id, link)
+                    return current and current.sourceId == entry.sourceId and current.decision == entry.decision
+                end)
+            end
         end
+        return winner ~= nil
     else
         state.decision = settled and #copies == 1 and settled.decision or nil
         if exposure then exposure.data.outcome = missing or "bankHistoryUnavailable" end
         if state.decision then observeDecision(row, state.decision) end
     end
     clearMark(row, true, immediate)
-    if settled and (not missing or #copies == 1) then offers[row] = settled end
-    if settled and not missing then return false end
+    if settled and #copies == 1 then offers[row] = settled end
     -- There is no eligible exact copy until the two saved histories agree.
     -- Syndicator or the bank's next host draw will reevaluate the row.
     if missing == "bankHistoryMismatch" or missing == "bankGroupUnconfirmed" or missing == "ambiguousBankCopy"
@@ -3764,6 +3772,12 @@ local function hookBaganator()
                     addon.BaganatorBank:Prepare(badgeInputs)
                     for row, state in pairs(baganatorItems) do
                         if state.cached and state.active and shown(row) then retryVisible(row, state) end
+                    end
+                    -- The host can have drawn its bank before our cache invalidation.
+                    if addon.CachedTooltipRebound and shown(GameTooltip) then
+                        local owner = call(GameTooltip.GetOwner, GameTooltip)
+                        local state = addon.IsReadableValue(owner) and baganatorItems[owner]
+                        if state and state.cached then addon:CachedTooltipRebound(owner) end
                     end
                 end
             end, highlights)

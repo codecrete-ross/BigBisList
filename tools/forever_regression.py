@@ -375,7 +375,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # Bind the call-graph review to every executable member and its load order.
     inventory = [(name, digest(runtime / name)) for name in order]
     fingerprint = hashlib.sha256(json.dumps(inventory, separators=(",", ":")).encode()).hexdigest()
-    reviewed = "7ce8359a28373d19216dfedd2cf25f17a3d9acbfd3cb5147385c0b33d4630992"
+    reviewed = "48be6f6f410c048251b30dbb7c063c262c37730c310d73b47fe243a9b28a2037"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint == reviewed,
               "branches": [], "renderer_prototypes": []}
     if fingerprint != reviewed:
@@ -878,6 +878,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         bank_driver = cached_bank_replay(out / "cached-bank-driver.lua")
         runs.append(("cached-bank-settings", bank_driver, ["settings"]))
         paired["cached-bank-settings"] = (base_env, base_inputs)
+        runs.append(("cached-bank-routes", bank_driver, ["routes", "witness"]))
+        paired["cached-bank-routes"] = (base_env, base_inputs)
         runs.append(("quivers-hosts", "replay_forever_quivers.lua", ["hosts", build_number]))
         paired["quivers-hosts"] = (base_env, base_inputs)
         for control, start in (("baganator-corners", "O00"), ("baganator-corner-settings", "L100")):
@@ -2017,6 +2019,19 @@ assert(#H.errors == 0, table.concat(H.errors, "\n"))
     return bank_driver
 
 
+def cached_bank_route_matrix(out, lua, runtime, evidence, env, driver):
+    states = [f"{page}{flags:02b}" for page in "LGlg" for flags in range(4)]
+    actions = ("open", "close", "list", "gear", "hover", "leave", "confirm", "withhold", "matchingFact", "otherFact",
+               "confirmThenWithhold")
+
+    def replay(directory, receipt, _, arguments, key):
+        return run_once(directory, receipt, [lua, driver, *arguments], key, extra_env=env)
+
+    return transition_ledger(out, lua, runtime, evidence, driver, states, actions, lambda start: ["routes", start],
+                             model=ROOT / "tests/replay_forever_cached_bank_routes.lua",
+                             publications_required=True, replay=replay)
+
+
 def category_badge_cases(out, lua, runtime, evidence, env):
     from tests.test_forever_acquisition_highlights import FIXTURE
 
@@ -2122,8 +2137,8 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
         '        readable(info.getterName), readable(info.getterArgs)) then return end',
     )])
     stale = stage_fault("stale-callback", "Tooltip.lua", [(
-        '            elseif tooltip.__bigBisListState == state then\n                local matches, info',
-        '            else\n                local matches, info',
+        '            elseif current and tooltip.__bigBisListState == state then\n                local matches, info',
+        '            elseif current then\n                local matches, info',
     )])
     for host in ("native", "baganator"):
         if host == "native":
@@ -2190,6 +2205,28 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             fault="The storage checkbox displaced the Bracers tooltip advice")
     bank_driver = cached_bank_replay(out / "cached-bank-driver.lua")
     bank_key = {**evidence, "fixture_driver": digest(bank_driver)}
+    cached_bank_routes = cached_bank_route_matrix(out / "cached-bank-routes", lua, runtime, bank_key, env, bank_driver)
+    for fault_name, module, before, after, reason in (
+        ("cached-bank-no-history-wake", "AcquisitionHighlights.lua",
+         "            if addon.IsReadableValue(owner) and owner == row then\n"
+         "                addon:ScheduleItemTooltipRefresh(id, true, GameTooltip, function()",
+         "            if false and owner == row then\n"
+         "                addon:ScheduleItemTooltipRefresh(id, true, GameTooltip, function()",
+         "Verified bank history did not restore the stationary personal advice"),
+        ("cached-bank-no-missing-facts-notice", "Tooltip.lua",
+         "        if unverified then self:ScheduleItemTooltipRefresh(state.itemId, true, tooltip) end\n",
+         "", "The cached bank tooltip omitted the unverified copy outcome"),
+        ("cached-bank-stale-after-history-event", "AcquisitionHighlights.lua",
+         "                        if state and state.cached then addon:CachedTooltipRebound(owner) end\n",
+         "", "Unverified bank history left stale personal advice on the stationary tooltip"),
+    ):
+        fault = stage_fault(fault_name, module, [(before, after)])
+        if fault:
+            result, output = run_once(out, fault_name, [lua, bank_driver, "routes", "witness"],
+                                      {**bank_key, "fault_archive": digest(fault / module)},
+                                      extra_env={**env, "BBL_FOREVER_EXACT_HOST_PACKAGE": fault.as_posix()})
+            cases.append({"case": fault_name, "host": "baganator-cached", "exit": result["exit"],
+                          "detected_as_expected": bool(result["exit"] and reason in output.read_text(encoding="utf-8"))})
     bank_save = out / "cached-bank-saved-advice.lua"
     for mode in ("seed", "reload"):
         if mode == "reload" and not bank_save.is_file():
@@ -2391,8 +2428,9 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             fault="A temporary host redraw broke the stationary tooltip timeout")
     else:
         open_cases.append("Cold Baganator binding requires the captured host inventory")
-    success = corners["complete"] and corner_settings["complete"] and all(case["detected_as_expected"] for case in cases) and all(
-        graph["complete"] for graph in connected_settings_routes.values())
+    success = (corners["complete"] and corner_settings["complete"] and cached_bank_routes["complete"]
+               and all(case["detected_as_expected"] for case in cases)
+               and all(graph["complete"] for graph in connected_settings_routes.values()))
     storage_counts = {}
     for host, finished in storage_routes.items():
         records = [row for start in finished.values() for row in start["records"]]
@@ -2408,6 +2446,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             "storage_settings_models": settings_routes, "tooltip_settings_models": tooltip_settings_routes,
             "connected_settings_models": connected_settings_routes,
             "baganator_corner_model": corners, "baganator_corner_settings_model": corner_settings,
+            "baganator_cached_bank_routes": cached_bank_routes,
             "ring_settings_routes": ring_settings_routes,
             "player_verification": "The historical missing-tooltip trigger remains open."}
 

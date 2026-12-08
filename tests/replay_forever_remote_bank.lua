@@ -19,6 +19,8 @@ return function(H, highlights, ui, host, registry, settings, root, checkFirstDra
     host.CategoryViews.Utilities.GetBagTypes=function() return {0} end
     host.Utilities.GetSpacing=function()return 0,0,0 end
     host.Utilities.AddGeneralDropSlot=noop
+    host.Utilities.AddBagSortManager,host.Utilities.AddBagTransferManager,host.Utilities.AddScrollBar=noop,noop,noop
+    host.ItemViewCommon.BankContainerTabSlotsMixin={OnLoad=noop,SetMode=noop,Update=noop}
     local physical
     C_Container={GetContainerNumSlots=function(b)return b==6 and physical and #physical or 0 end,
         GetContainerItemLink=function(b,s)return b==6 and physical and physical[s] and physical[s].itemLink end,
@@ -47,26 +49,22 @@ return function(H, highlights, ui, host, registry, settings, root, checkFirstDra
     bank.SearchWidget=CreateFrame("Frame",nil,bank);bank.SearchWidget.SearchBox=CreateFrame("Frame",nil,bank.SearchWidget)
     bank.SearchWidget.LinkDown,bank.SetTitle,bank.OnTabFinished=noop,noop,noop
     pane.BankMissingHint=CreateFrame("Frame",nil,pane);pane.BankMissingHint:Hide()
-    pane.BagSlots=CreateFrame("Frame",nil,pane);pane.BagSlots.Update=noop
     pane.CurrencyWidget=CreateFrame("Frame",nil,pane)
     pane.CurrencyWidget.UpdateCurrencies,pane.CurrencyWidget.UpdateCurrencyTextPositions=noop,noop
     pane.CurrencyWidget.AddGamepadUp,pane.CurrencyWidget.AddGamepadLeft=noop,noop
     pane.DepositReagentsButton=CreateFrame("Button",nil,pane)
     pane.GetButtonsWidth=function()return 0 end
     pane.OnFinished,pane.ApplySearch=noop,noop
-    pane.refreshState={ItemData=true,ItemWidgets=true}
     local mixin=BaganatorCategoryViewBankViewCharacterTabsAsBagsViewMixin
     pane.GetActiveLayouts=mixin.GetActiveLayouts
+    pane.SetLiveCharacter,pane.NotifyBagUpdate=mixin.SetLiveCharacter,mixin.NotifyBagUpdate
     local draws=0
     function bank:UpdateView()
         draws=draws+1
         mixin.ShowTab(pane,pane.lastCharacter,self.liveBankActive)
     end
-    registry:RegisterCallback("RefreshStateChange",function(_,r)
-        Mixin(pane.refreshState,r)
-        for _,l in ipairs(pane.Container.Layouts) do l:UpdateRefreshState(r) end
-        if bank:IsVisible() then bank:UpdateView() end
-    end)
+    BaganatorItemViewCommonBankViewCharacterTabsAsBagsViewMixin.OnLoad(pane)
+    pane.refreshState.ItemData,pane.refreshState.ItemWidgets=true,true
     local function pool(create)
         local p={all={},active=0}
         function p:Acquire()
@@ -100,9 +98,11 @@ return function(H, highlights, ui, host, registry, settings, root, checkFirstDra
     host.ItemViewCommon.GetCachedItemButtonPool=function(layout)
         return pool(function()
             local b=create("Button",nil,layout);b:SetSize(37,37);b.icon=b:CreateTexture()
-            b.SetItemButtonQuality,b.UpdateTooltip=noop,noop
-            b.SetItemDetails=BaganatorRetailCachedItemButtonMixin.SetItemDetails
-            b.UpdateTextures=BaganatorRetailCachedItemButtonMixin.UpdateTextures
+            local mixin = BaganatorRetailCachedItemButtonMixin
+            b.SetItemButtonQuality,b.UpdateTooltip=noop,mixin.UpdateTooltip
+            b.SetItemDetails,b.UpdateTextures=mixin.SetItemDetails,mixin.UpdateTextures
+            b:SetScript("OnEnter", mixin.OnEnter)
+            b:SetScript("OnLeave", mixin.OnLeave)
             return b
         end)
     end
@@ -161,7 +161,11 @@ return function(H, highlights, ui, host, registry, settings, root, checkFirstDra
     assert(outcome(901007)=="bankHistoryMismatch", tostring(outcome(901007)))
     local offer = highlights:GetTooltipOffer(current(901004),901004,"item:901004")
     assert(offer and offer.remoteBank and offer.sourceId=="6:1","winner lost held-copy tooltip identity")
-    if checkFirstDraw then return checkFirstDraw(current(901004), offer) end
+    local function updateHistory(confirmed)
+        ownData.bankTabs[1].slots[4] = cached(confirmed and 901007 or 901008)
+        registry:TriggerEvent("BagCacheUpdate", own, {bank = {[6] = true}, bags = {}, containerBags = {}})
+    end
+    if checkFirstDraw then return checkFirstDraw(current(901004), offer, current, updateHistory) end
     local addon, rating = BigBiSList, BigBiSList.ForeverGearRating
     local scorer, settingsProfile = addon.ForeverScoring, addon:GetAccountDB().profile
     local original, checks = rating.GetStorageComparison, 0
@@ -184,19 +188,14 @@ return function(H, highlights, ui, host, registry, settings, root, checkFirstDra
     highlights.warm = {owned = ui.currentOwned, player = addon:GetTooltipPlayerContext(), revision = scorer.revision,
         modelRevision = scorer.adviceModelRevision, talents = scorer.talentSignature, defense = ui.defenseSignature,
         quest = ui.questRevision, access = ui.currentAccess,
-        settings = rating:SavedInputKey(settingsProfile.tooltips, settingsProfile.gearHighlights.bags,
-            settingsProfile.gearHighlights.bank, addon:GetEncounterSignature()),
+        settings = rating:SavedInputKey(settingsProfile.tooltips, addon:GetEncounterSignature()),
         entries = {["6:1"] = {kind = "bank", link = offer.link, guid = offer.guid, tooltip = tooltip}}}
     assert(not ui.personalBankOpen and highlights:GetWarmTooltip(901004, offer.link, offer.row, nil, offer) == tooltip)
     assert(not highlights:GetWarmTooltip(901004, offer.link, offer.row, nil, nil), "Closed bank requires a verified offer")
     assert(not highlights:GetWarmTooltip(901006, "item:901006", offer.row, nil, offer), "A recycled row used the old item's advice")
-    ownData.bankTabs[1].slots[4]=cached(901008)
-    registry:TriggerEvent("BagCacheUpdate",own,{bank={[6]=true}})
-    pane.refreshState.ItemData=true;bank:UpdateView();H.settle()
+    updateHistory(false);H.settle()
     assert(not shown(901004) and outcome(901004)=="bankGroupUnconfirmed",tostring(outcome(901004)))
-    ownData.bankTabs[1].slots[4]=cached(901007)
-    registry:TriggerEvent("BagCacheUpdate",own,{bank={[6]=true}})
-    pane.refreshState.ItemData=true;bank:UpdateView();H.settle()
+    updateHistory(true);H.settle()
     assert(shown(901004))
     assert(not pane.isLive and bank.currentTab==bank.Character and not current(901004).BGR.itemLocation)
     local first=draws

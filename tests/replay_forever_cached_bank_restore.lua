@@ -16,10 +16,11 @@ return function(H, addon, native, mode, save)
         return table.concat(fields)
     end
 
-    return function(row, offer)
+    return function(row, offer, current, updateHistory)
         local function noItem() end
         native:Configure(noItem, function(link) return C_Item.GetItemInfo(link) end)
         IsModifiedClick, ResetCursor = noItem, noItem
+        BattlePetTooltip = BattlePetTooltip or {Hide = noItem}
         if mode == "settings" then
             local function getBadge() return row.cornerPlugins.big_bis_list end
             local function nativeHover()
@@ -43,6 +44,10 @@ return function(H, addon, native, mode, save)
             return scope(self, ...)
         end
         highlights:WarmOwnedAdvice(owned)
+        if mode == "routes" then
+            H.settle()
+            return dofile("tests/replay_forever_cached_bank_routes.lua")(H, addon, native, offer, current, updateHistory, save)
+        end
         if mode == "seed" then
             H.settle()
             local warm = assert(highlights.warm)

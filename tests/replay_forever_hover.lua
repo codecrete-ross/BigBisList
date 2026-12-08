@@ -475,6 +475,8 @@ return function(evidence)
             assert(evidence.read().scores == scoringBeforeHover, "The recovered Band hover repeated scoring")
         end
         if ledgerPath then
+            -- Include the native tooltip's initial geometry updates in recovery.
+            for _ = 1, 2 * rate do evidence.tick(rate) end
             evidence.drain(rate)
             writeLedger()
             frames = nil
