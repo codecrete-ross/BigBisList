@@ -375,7 +375,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # Bind the call-graph review to every executable member and its load order.
     inventory = [(name, digest(runtime / name)) for name in order]
     fingerprint = hashlib.sha256(json.dumps(inventory, separators=(",", ":")).encode()).hexdigest()
-    reviewed = "055d458f40bb383ce0bd05d5bfd208dc6ea0024d38188c61f770616d7bc32e55"
+    reviewed = "5fbd52b0590716e158d61bdb65d06edde3508fe6d7a85be614bbcfe725b480a7"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint == reviewed,
               "branches": [], "renderer_prototypes": []}
     if fingerprint != reviewed:
@@ -436,6 +436,19 @@ def pinned_ui_fixture(inputs, member):
     if (root / "version.txt").read_text().strip() != inputs["client"]["build"]:
         raise ValueError(f"The client fixture for {member} does not match the pinned build")
     return (root / "Interface/AddOns" / member,)
+
+
+def native_bank_fixtures(inputs):
+    members = (
+        "Blizzard_UIPanels_Game/Shared/PlayerInteractionFrameManager.lua",
+        "Blizzard_UIPanels_Game/Mainline/BankFrameTemplates.lua",
+        "Blizzard_APIDocumentationGenerated/PlayerInteractionManagerConstantsDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/PlayerInteractionManagerDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/ItemConstantsDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/BagConstantsDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/BankDocumentation.lua",
+    )
+    return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
 
 
 def settings_scroll_fixture(inputs):
@@ -768,6 +781,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     runs.append(("visible-artwork", "replay_forever_packaged_art.lua", [exact_root]))
     runs.append(("workspace-navigation", "replay_forever_workspace_states.lua", [exact_root, "E11W", build_number]))
     paired = {}
+    bank_fixtures = native_bank_fixtures(inputs)
+    if bank_fixtures:
+        pinned = Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve()
+        runs.append(("native-bank-routes", "replay_forever_native_bank_routes.lua", [exact_root, str(pinned), "OFAB", build_number]))
     paired_host = host_replay_inputs(runtime, inputs, "host-controls")
     if not isinstance(paired_host, dict):
         driver, fixture, base_inputs, base_env, _ = paired_host
@@ -819,6 +836,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         elif name in {"slot-events", "launcher", "search-focus"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
+        elif name == "native-bank-routes":
+            key["client_callers"] = [digest(path) for path in bank_fixtures]
         elif name == "yielding-controls":
             key["replay"] = digest(ROOT / "tests/replay_forever_refresh_controls.lua")
         elif name == "stat-advice":
@@ -1082,7 +1101,27 @@ def player_controls(out, lua, runtime, inputs):
                                   {**inputs, "driver": digest(driver), "fault": fault})
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
-    return {"status": "passed" if all(case["detected_as_expected"] for case in results) else "failed", "cases": results}
+    bank_fixtures = native_bank_fixtures(inputs)
+    if bank_fixtures:
+        driver = ROOT / "tests" / "replay_forever_native_bank_routes.lua"
+        pinned = Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve()
+        old_interaction = mutation_copy(runtime, out, "generic-banker-only", "UI.lua", [(
+            "interaction ~= interactions.Banker and interaction ~= interactions.CharacterBanker",
+            "interaction ~= interactions.Banker",
+        )])
+        witnesses = {path.name: digest(path) for path in bank_fixtures}
+        for name, target, start, fault in (
+            ("native-character-bank", runtime, "character-only", None),
+            ("native-account-bank", runtime, "account", None),
+            ("generic-banker-only", old_interaction, "character-only",
+             "The CharacterBanker panel opened without a personal storage scope"),
+        ):
+            record, output = run_once(out, name, [lua, driver, target.as_posix(), pinned, start, build],
+                                      {**inputs, "driver": digest(driver), "client_callers": witnesses, "fault": fault})
+            detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+            results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    return {"status": "passed" if all(case["detected_as_expected"] for case in results) else "failed", "cases": results,
+            "pinned_native_bank_controls": "recorded" if bank_fixtures else "skipped"}
 
 
 def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, model=None, fixtures=()):
@@ -1150,6 +1189,11 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     runs.append(("search-focus", "replay_forever_available_now.lua", ["Retribution", "search-focus", "L10"]))
     runs.append(("settings-routes", "replay_forever_available_now.lua", ["Retribution", "settings-routes", "ST01"]))
     runs.append(("slot-picker", "replay_forever_available_now.lua", ["Protection", "slot-picker", "P111"]))
+    bank_fixtures = native_bank_fixtures(inputs)
+    if bank_fixtures:
+        pinned = Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve()
+        runs.append(("native-bank-routes", "replay_forever_native_bank_routes.lua",
+                     [str(pinned), "OFAB", inputs["client"]["build"].rsplit(".", 1)[-1]]))
     host = host_replay_inputs(runtime, inputs, "host-controls")
     host_pending = isinstance(host, dict)
     paired_replays = {}
@@ -1170,6 +1214,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             key["client_callers"] = [digest(path) for path in settings_scroll_fixture(inputs)]
         if name == "slot-picker":
             key["client_callers"] = [digest(path) for path in slot_menu_fixture(inputs)]
+        if name == "native-bank-routes":
+            key["client_callers"] = [digest(path) for path in bank_fixtures]
         if name in {"connected", "slot-events", "launcher", "search-focus", "settings-routes", "slot-picker"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
@@ -1341,10 +1387,25 @@ def transitions(out, lua, runtime, inputs):
               "connected": connected, "compare": compare, "compare-sort": compare_sort, "launcher": launcher,
               "search-focus": search_focus,
               "settings-routes": settings, "slot-picker": slot_picker, "search-combat": search_combat}
+    bank_fixtures = native_bank_fixtures(inputs)
+    bank_status = "skipped"
+    if bank_fixtures:
+        pinned = Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve()
+        bank_states = [f"{page}{readable}{physical}{saved}" for page in "OC" for readable in "RF"
+                       for physical in "AB" for saved in "AB" if page != "O" or readable != "R" or physical == saved]
+        bank_model = transition_ledger(
+            out / "native-bank-routes", lua, runtime, inputs, tests / "replay_forever_native_bank_routes.lua",
+            bank_states,
+            ("open", "close", "openCharacter", "closeCharacter", "alternate", "primary", "fail", "recover",
+             "tabs", "merchant", "hover"), lambda start: [str(pinned), start, build], fixtures=bank_fixtures)
+        models["native-bank-routes"] = bank_model
+        bank_status = "passed" if bank_model["complete"] else "failed"
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
-    status = ("blocked" if PENDING_UI else "passed") if complete else "failed"
-    return {"status": status, "models": models, "input_surfaces": inventory, "open_obligations": PENDING_UI}
+    open_obligations = PENDING_UI + (() if bank_fixtures else ("Pinned native bank routes require the client source fixture",))
+    status = ("blocked" if open_obligations else "passed") if complete else "failed"
+    return {"status": status, "models": models, "input_surfaces": inventory, "open_obligations": open_obligations,
+            "pinned_native_bank_routes": bank_status}
 
 
 def captured_files(capture, keys, suffix=""):

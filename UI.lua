@@ -13998,8 +13998,9 @@ function BigBiSList:InitUIEvents()
         end
         if self.isForever then
             if event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" or event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
-                local banker = Enum and Enum.PlayerInteractionType and Enum.PlayerInteractionType.Banker
-                if not banker or not self.IsReadableValue(interaction) or interaction ~= banker then return end
+                local interactions = Enum and Enum.PlayerInteractionType
+                if not interactions or not self.IsReadableValue(interaction) or type(interaction) ~= "number"
+                    or (interaction ~= interactions.Banker and interaction ~= interactions.CharacterBanker) then return end
                 event = event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" and "BANKFRAME_OPENED" or "BANKFRAME_CLOSED"
             end
             if event == "BANKFRAME_OPENED" then
