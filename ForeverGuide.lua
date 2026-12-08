@@ -1084,30 +1084,44 @@ local function indexSavedCache(builder, saved, current, priorEffects, effectBase
         end
     end
     load("views", saved.views, cache.views)
-    saved.bytes = cache.bytes.views + cache.bytes.comparisons
+    if type(saved.bytes) ~= "number" or not (saved.bytes >= 0 and saved.bytes < math.huge) then
+        saved.bytes = cache.bytes.views + cache.bytes.comparisons
+    end
     builder.views = cache
     coroutine.yield()
+    local function loadScope(kind, scope, store)
+        local index = {}
+        load(kind, store, index, scope)
+        if next(index) then
+            if scope:sub(1, 1) == "{" then cache.legacyComparisons = true end
+            cache.comparisons[scope] = index
+            cache.bytes[kind] = cache.bytes[kind] + 4 * #scope + 32
+        else saved.comparisons[scope] = nil end
+    end
+    local adviceScopes = {}
     for scope, store in pairs(saved.comparisons) do
         coroutine.yield()
         local input = type(scope) == "string" and tonumber(scope:match("^result/3/(%d+)$"))
         if type(scope) == "string" and type(store) == "table"
             and (not input or type(shared) == "table" and type(shared[input]) == "table") then
-            local index = {}
-            local kind = scope:sub(1, 6) == "badge/" and "badges" or "comparisons"
-            load(kind, store, index, scope)
-            if next(index) then
-                if scope:sub(1, 1) == "{" then cache.legacyComparisons = true end
-                cache.comparisons[scope] = index
-                local scopeBytes = 4 * #scope + 32
-                cache.bytes[kind] = cache.bytes[kind] + scopeBytes
-            else saved.comparisons[scope] = nil end
+            if scope:sub(1, 6) == "badge/" then loadScope("badges", scope, store)
+            else adviceScopes[#adviceScopes + 1] = scope end
         else saved.comparisons[scope] = nil end
+    end
+    -- The first badge draw needs only validated marks and copy witnesses.
+    -- Effect migrations reconcile the entire ledger before reusing marks.
+    if not cache.effectStats then
+        builder.badges = cache
+        coroutine.yield()
+    end
+    for _, scope in ipairs(adviceScopes) do
+        loadScope("comparisons", scope, saved.comparisons[scope])
     end
     saved.bytes, saved.clock = cache.bytes.views + cache.bytes.comparisons + cache.bytes.badges, nil
     return cache
 end
 
-local function savedCache(viewsOnly)
+local function savedCache(section)
     if not (source and source.guide_signature) then return end
     local db = addon:GetCharacterDB()
     local saved = db.guideComparisons
@@ -1141,10 +1155,10 @@ local function savedCache(viewsOnly)
         end)
         rating.savedResultsBuild = builder
     end
-    -- A validated viewport needs its view entry before the advice index is complete.
+    -- Saved views and badge marks can be read while the advice index is being built.
     local step = rating:GetWorkCheckpoint()
     while rating.savedResultsBuild == builder and db.guideComparisons == saved do
-        if viewsOnly and builder.views then return builder.views end
+        if section and builder[section] then return builder[section] end
         local ok, result = coroutine.resume(builder.thread)
         if not ok or coroutine.status(builder.thread) == "dead" then
             rating.savedResultsBuild = nil
@@ -1152,7 +1166,7 @@ local function savedCache(viewsOnly)
             rating.savedResults = result
             return result
         end
-        if step and not (viewsOnly and builder.views) then step() end
+        if step and not (section and builder[section]) then step() end
     end
     local complete = rating.savedResults
     if complete and complete.root == saved and db.guideComparisons == saved and saved.generation == current then
@@ -2194,13 +2208,14 @@ local function badgeMark(record)
     return m
 end
 
-function rating:PrepareBadgeCache(inputs)
+function rating:PrepareBadgeCache()
     if not bundle or bundle.data ~= BigBiSListData.stat_rank then return end
-    local cache = self.savedResults
+    local builder = self.savedResultsBuild
+    local cache = self.savedResults or builder and builder.badges
     if not cache or cache.root ~= addon:GetCharacterDB().guideComparisons or cache.badgeGeneration ~= bundle.generation
         or cache.badgeSignature ~= source.guide_signature or cache.adviceModelRevision ~= addon.ForeverScoring.adviceModelRevision then
         local status
-        cache, status = savedCache()
+        cache, status = savedCache("badges")
         if status then return nil, status end
         if cache then
             cache.badgeGeneration, cache.badgeSignature = bundle.generation, source.guide_signature
@@ -2455,7 +2470,7 @@ function rating:HasSavedViews()
 end
 
 function rating:GetSavedPreparedPage(owned, key, checkpoint, options, page)
-    local cache = key and savedCache(true)
+    local cache = key and savedCache("views")
     local entry = cache and cache.views[key]
     local job = self.work
     if job then job.restoringView = entry ~= nil end
@@ -2514,10 +2529,10 @@ end
 
 function rating:SavePreparedPage(owned, key, value, inputs, current, checkpoint)
     if not key or not inputs or inputs.changed or not current() then return end
-    local cache = savedCache(true)
+    local cache = savedCache("views")
     local compact = value.workspaceKey == "endgame/By Slot" and type(value.rows) == "table"
     local record = cache and encodeRecord(value, owned, key, inputs, checkpoint, false, compact)
-    if record and cache == savedCache(true) and current() then
+    if record and cache == savedCache("views") and current() then
         storeRecord(cache, "views", key, record)
         return record
     end
@@ -2548,10 +2563,10 @@ function rating:GetSavedBrowseProjection(record, key, owned, checkpoint)
 end
 
 function rating:QueueSavedBrowseProjection(record, pageKey, key, owned, rows, current)
-    local cache = savedCache(true)
+    local cache = savedCache("views")
     local function valid()
         local entry = cache and cache.views[pageKey]
-        return cache == savedCache(true) and entry and entry.record == record and current()
+        return cache == savedCache("views") and entry and entry.record == record and current()
     end
     local job = self:QueueWork(5, function(checkpoint)
         local saved = encodeRecord(rows, owned, key, {}, checkpoint)

@@ -1504,7 +1504,7 @@ local function prepareInputs()
         owned = ui:GetOwnedSnapshot()
         inputs = rating:BuildBadgeInputs(owned, addon:GetTooltipPlayerContext())
         if inputs and inputsCurrent(inputs) then
-            local _, cacheStatus = rating:PrepareBadgeCache(inputs)
+            local _, cacheStatus = rating:PrepareBadgeCache()
             inputs.cachePending = cacheStatus
             rating:GetGearSnapshotKey(owned)
         end

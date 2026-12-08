@@ -799,6 +799,7 @@ def saved_viewport_performance(out, lua, runtime, inputs, capture):
             cases.append({"spec": spec, "seed_exit": seed_result["exit"], "status": "blocked"})
             continue
         env["BBL_SAVED_VIEWPORT_REPORT_ONLY"] = "1"
+        env["BBL_MEASURE_SAVED_VIEWPORT_ONLY"] = "1"
         name = spec.lower() + "-saved-viewport"
         ledger = out / (name + ".csv")
         reload_args = [*case, seed, "-", ledger, *common[1:], "reload", runtime.as_posix()]

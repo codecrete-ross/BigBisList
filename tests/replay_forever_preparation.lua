@@ -19,6 +19,8 @@ local compareReplay = arg[13] == 'compare-slot'
 local interrupt = arg[13] == 'session-interrupt'
 local cycleSpecs = arg[13] == 'session-cycle'
 local privateCharacter = os.getenv('BBL_SESSION_CHARACTER')
+local captureWorkflow = os.getenv('BBL_REPLAY_SAVED_FILTERS') == '1'
+local viewportTimingOnly = os.getenv('BBL_MEASURE_SAVED_VIEWPORT_ONLY') == '1'
 local processStarted = os.clock()
 local recordedRet = bagReplay or compareReplay
 local compareLevel = compareReplay and assert(tonumber(arg[14]), 'Ret level required')
@@ -113,7 +115,7 @@ C_Item={IsItemDataCachedByID=function(id) return not cold[id] end}
 C_Item.GetItemInfo=function(link)
  infoReads=infoReads+1
  local f,id=facts(link)
- local texture = os.getenv("BBL_REPLAY_SAVED_FILTERS") == "1" and (100000 + id) or "icon"
+ local texture = captureWorkflow and (100000 + id) or "icon"
  return f and f.name or 'Unknown','item:'..id,3,60,f and f.level or 1,'Armor',f and f.armor_type or 'Miscellaneous',1,f and locations[f.slot] or 'INVTYPE_HEAD',texture,100
 end
 C_Item.GetItemInfoInstant=function(link)
@@ -213,13 +215,15 @@ if compareReplay then
  return dofile('tests/replay_forever_compare_timing.lua')(H, addon, fps, replaySeconds, compareLevel, mode)
 end
 local costs={}
-for _,name in ipairs({'RefreshControls','RenderLevelingTab','BuildPackedGuideModel','ApplyBodyLayout','RefreshDetails','CreateBody','CreateGearWorkspace','CreateDataRow','PublishGuidePage','BuildFilterPayload'}) do
- local fn=ui[name]
- ui[name]=function(self,...)
-  local before,frame=os.clock(),H.now
-  local result={fn(self,...)}
-  if frame==H.now then costs[name]=math.max(costs[name] or 0,(os.clock()-before)*1000) end
-  return unpack(result)
+if not viewportTimingOnly then
+ for _,name in ipairs({'RefreshControls','RenderLevelingTab','BuildPackedGuideModel','ApplyBodyLayout','RefreshDetails','CreateBody','CreateGearWorkspace','CreateDataRow','PublishGuidePage','BuildFilterPayload'}) do
+  local fn=ui[name]
+  ui[name]=function(self,...)
+   local before,frame=os.clock(),H.now
+   local result={fn(self,...)}
+   if frame==H.now then costs[name]=math.max(costs[name] or 0,(os.clock()-before)*1000) end
+   return unpack(result)
+  end
  end
 end
 local cacheHits,cacheReads,pageHits,pageReads=0,0,0,0
@@ -344,7 +348,7 @@ if os.getenv('BBL_TRACE_RESTORED_ADVICE') then
   return result
  end
 end
-local captureControls = os.getenv("BBL_REPLAY_SAVED_FILTERS") == "1"
+local captureControls = captureWorkflow and not viewportTimingOnly
     and dofile("tests/replay_forever_saved_filters.lua")(H, addon, playerSpec, fps)
 local firstGear,allGear,visibleGearFirst,visibleGearAll
 local shell,firstViewport,firstGroup,validatedCachedViewport,complete
@@ -352,7 +356,7 @@ local frames,addonTimes,activeTimes,activeFrames={},{},{},{}
 local openStart, openFrame
 if not workspace then
  openStart=os.clock()
- if captureControls then SlashCmdList.BIGBISLIST("") else ui:Open() end
+ if captureWorkflow then SlashCmdList.BIGBISLIST("") else ui:Open() end
  print('open_ms='..((os.clock()-openStart)*1000))
  local openStats = ui:GetPerformanceStats()
  print('open_frame_addon_ms=' .. (openStats.timingFrame == H.now and openStats.frameTime or 0))
@@ -680,7 +684,7 @@ for frame=1,fps*replaySeconds do
     and slots[slot] and query.completedSlots[slot] then firstGroup=frame end
   end)
   local endgameRequest = model and model.endgameRequest
-  if captureControls and not viewportVisible and model and model.complete and model.columnMode == "phase"
+  if captureWorkflow and not viewportVisible and model and model.complete and model.columnMode == "phase"
    and model.rowCount == 0 and ui.resultCountText:GetText() == "0 results" then
    viewportVisible, firstViewport = true, firstViewport or frame
   end

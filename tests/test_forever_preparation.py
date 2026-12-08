@@ -1156,6 +1156,7 @@ rating:SaveBadge(badgeScope, loser, false)
 for index=1,80 do rating:SaveOpportunity(context,item,'churn-'..index,{status='blocked'},'build') end
 rating.savedResults = nil
 assert(rating:ReadBadge(badgeScope, winner).spec.icon == 135873 and rating:ReadBadge(badgeScope, loser) == false)
+assert(rating:ReadSavedOpportunity(context,item,'fixture-1','build').status == 'blocked')
 assert(rating.savedResults.counts.comparisons == 1106 and rating.savedResults.counts.badges == 2,
     "Reopening the saved store dropped valid comparisons or exact badges")
 '''
@@ -1266,6 +1267,30 @@ assert(rating:ReadAdvice(owned, 'expected-advice', '80', current).mark == true)
 assert(not rating.savedResultsBuild and rating.savedResults.root == persisted
     and rating.savedResults.counts.comparisons == 80 and persisted.bytes == bytes,
     'Completing the shared index dropped or double-counted stored advice')
+''')
+
+    def test_saved_badge_read_does_not_need_the_full_advice_index(self):
+        self.lua_run(r'''
+local owned, scope = ui:GetOwnedSnapshot(), 'badge/2/index-test'
+local inputs = {progression=ui:GetProgressionCacheKey(), quests={}, recipes={}, standings={}, native={}, observed={}}
+local function current() return true end
+local key = rating:SavedInputKey('bags', 'ordinary', 'Item-history-copy', 1, 1)
+local alias = rating:SavedInputKey('bags', 'ordinary', false, 1, 1)
+rating:SaveBadge(scope, key, false, true)
+for index=1,80 do
+    rating:SaveAdvice(owned, 'expected-advice', tostring(index), {mark=index % 2 == 0}, inputs, current)
+end
+local persisted = addon:GetCharacterDB().guideComparisons
+local bytes = persisted.bytes
+rating.savedResults = nil
+local mark, witness = rating:ReadBadge(scope, alias, true)
+assert(mark == false and witness == 'Item-history-copy', 'The compact badge did not keep its singleton witness')
+assert(not rating.savedResults and rating.savedResultsBuild.badges, 'A badge indexed the full advice ledger on first use')
+assert(persisted.bytes == bytes, 'A partial index reset the saved ledger byte count')
+assert(rating:ReadBadge(scope, key) == false)
+assert(rating:ReadAdvice(owned, 'expected-advice', '80', current).mark == true)
+assert(not rating.savedResultsBuild and persisted.bytes == bytes and rating.savedResults.counts.badges == 1)
+assert(rating.savedResults.counts.comparisons == 80 and rating:ReadBadge(scope, key) == false)
 ''')
 
     def test_saved_advice_is_atomic_and_survives_past_the_former_byte_limit(self):
