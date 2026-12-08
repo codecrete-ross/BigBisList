@@ -3036,9 +3036,10 @@ local function switchComparisonPhase(job, phase)
         job.comparisonPhase = phase
         job.steps = job.steps + 1
         job.progress = (job.progress or 0) + 1
-        -- End a timed phase before ordinary work can resume. Enter a new
-        -- phase separately when this frame can offer an extended allowance.
-        if previous or rating.comparisonFrame and rating.comparisonFrame.eligible then coroutine.yield() end
+        -- End an extended slice before ordinary work can resume. Work
+        -- advancing under the ordinary cap can keep its current slice.
+        if job.extendedComparison or not previous and phase and rating.comparisonFrame
+            and rating.comparisonFrame.eligible then coroutine.yield() end
     end
 end
 
@@ -3126,7 +3127,7 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
     end
     local owner = self.sharedComparisonThread
     local job = self.work
-    if not (checkpoint and job and coroutine.running() == job.thread) then job = nil end
+    if not (debugprofilestop and checkpoint and job and coroutine.running() == job.thread) then job = nil end
     local request = cache.requests[recordKey]
     local state = {cache = cache, context = context, scope = scope, inventory = inventory}
     local function restore()
@@ -3205,8 +3206,10 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
         else
             addon.UI:CountPerformance("comparisonMiss_" .. reason)
             if self.onComparisonMiss then self.onComparisonMiss(recordKey, reason) end
-            request.phase = "score"
-            coroutine.yield()
+            if job then
+                request.phase = "score"
+                coroutine.yield()
+            end
             result = compare()
         end
         if not result or resolvedComparison(result, true) then
@@ -3221,9 +3224,9 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
             end
             -- Publish the completed answer before encoding so a logout or a
             -- replacement consumer can finish the same write.
-            local write, queued = queueComparisonWrite(self, recordKey, inventory, result, save, fresh)
+            local write, queued = queueComparisonWrite(self, recordKey, inventory, result, save, fresh and debugprofilestop ~= nil)
             if not (self.work and self.work.visibleBadge) then
-                if fresh then
+                if job and fresh then
                     request.phase = "save"
                     coroutine.yield()
                 end

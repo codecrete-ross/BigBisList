@@ -331,7 +331,7 @@ local function runWorkSlice(self, job, start, frameBudget, badgeBudget, backgrou
     end
     self.work, job.extendedComparison = job, extendedComparison
     local phase = job.comparisonPhase
-    local phaseStart = start and phase and debugprofilestop()
+    local phaseStart = start and extendedComparison and phase and debugprofilestop()
     local ok, result = coroutine.resume(job.thread, job.checkpoint)
     if phaseStart then
         local timing = self.comparisonFrame

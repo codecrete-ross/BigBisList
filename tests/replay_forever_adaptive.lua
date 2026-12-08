@@ -10,7 +10,9 @@ return function(evidence, item, owner, enter, window)
     local start, frames, exact, observedKeys = H.now, {}, {}, {}
     local firstScore, firstSaved, lastSaved, fullAdvice, firstBadge, firstVisible, queueWait
     local ordinaryHigh, wholeHigh, maximum = 0, 0, 0
-    local phaseFrames, requests, scoring, cacheHits = 0, 0, 0, 0
+    local phaseFrames, requests, scoring, cacheHits, exactScores = 0, 0, 0, 0, 0
+    local initialDraws = evidence.native:Postcalls()
+    local mainThread, scoringThreads = {}, setmetatable({}, {__mode = "k"})
     local workContinues, combat, inputAt = false, false, -math.huge
     local repeatedKeys, cachedProjectionInPhase, atDispatch = 0, false
     local diagnose = os.getenv("BBL_ADAPTIVE_PROFILE") == "1"
@@ -34,9 +36,23 @@ return function(evidence, item, owner, enter, window)
         local function score()
             firstScore = firstScore or H.now
             scoring = scoring + 1
-            return calculate()
+            local thread = coroutine.running() or mainThread
+            local previous = scoringThreads[thread]
+            scoringThreads[thread] = true
+            local function complete(...)
+                scoringThreads[thread] = previous
+                return ...
+            end
+            return complete(calculate())
         end
         return compare(self, context, facts, link, question, held, score, ...)
+    end
+    local scoreLoadout = addon.ForeverScoring.ScoreLoadout
+    function addon.ForeverScoring.ScoreLoadout(...)
+        if scoringThreads[coroutine.running() or mainThread] or scoringThreads[rating.sharedComparisonThread] then
+            exactScores = exactScores + 1
+        end
+        return scoreLoadout(...)
     end
     local read = rating.ReadSavedOpportunity
     function rating:ReadSavedOpportunity(context, facts, ...)
@@ -173,12 +189,13 @@ return function(evidence, item, owner, enter, window)
     local function ms(at) return at and ("%.3f"):format((at - start) * 1000) or "-" end
     local persisted = 0
     for _, record in ipairs(exact) do if record[3] then persisted = persisted + 1 end end
-    print(("adaptive-band visible_ms=%s badge_ms=%s queue_ms=%.3f first_score_ms=%s first_saved_ms=%s last_saved_ms=%s advice_saved_ms=%s requests=%d calculations=%d comparison_hits=%d exact_saved=%d exact_misses=%d score_calls=%d extended_frames=%d allowance_ms=%.3f whole_ms=%.3f ordinary_ms=%.3f unfinished=%s"):format(
+    print(("adaptive-band visible_ms=%s badge_ms=%s queue_ms=%.3f first_score_ms=%s first_saved_ms=%s last_saved_ms=%s advice_saved_ms=%s requests=%d calculations=%d comparison_hits=%d exact_saved=%d exact_misses=%d score_calls=%d exact_score_calls=%d native_draws=%d extended_frames=%d allowance_ms=%.3f whole_ms=%.3f ordinary_ms=%.3f unfinished=%s"):format(
         ms(firstVisible), ms(firstBadge), queueWait or -1, ms(firstScore), ms(firstSaved), ms(lastSaved), ms(fullAdvice), requests, scoring,
-        cacheHits, persisted, #exact, evidence.read().scores, phaseFrames, maximum, wholeHigh, ordinaryHigh, tostring(workContinues == true)))
+        cacheHits, persisted, #exact, evidence.read().scores, exactScores, evidence.native:Postcalls() - initialDraws,
+        phaseFrames, maximum, wholeHigh, ordinaryHigh, tostring(workContinues == true)))
     assert(firstScore and firstSaved and fullAdvice and firstBadge and firstVisible,
         "The cold exact Band did not finish its durable and visible advice")
-    assert(firstSaved >= firstScore and persisted > 0 and persisted <= scoring,
+    assert(firstSaved >= firstScore and persisted > 0 and persisted <= scoring and exactScores > 0,
         "The cold Band comparison did not persist an actual scoring result")
     assert(repeatedKeys == 0, "An identical exact Band comparison scored again")
     assert(not cachedProjectionInPhase, "The saved list projected rows inside an extended comparison phase")
