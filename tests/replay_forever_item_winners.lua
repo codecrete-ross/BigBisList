@@ -30,7 +30,7 @@ C_Container = {
         return link and {itemID = itemId(link), hyperlink = link, stackCount = 1}
     end,
 }
-local ui = H.loadForeverPackage(arg[4] or ".")
+local ui = H.loadForeverPackage(os.getenv("BBL_FOREVER_RUNTIME_ROOT") or ".")
 if fixture.require_packed_guide then
     assert(BigBiSListData.guide_index, "the candidate's packed Guide did not load")
 end

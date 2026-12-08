@@ -1803,8 +1803,9 @@ function UI:RenderPreparedEndgame(target, context, prepare)
         model.columnMode, model.resultText = "phase", status
         if #rows == 0 then
             local message = available and "No available upgrades match your filters."
+                or complete and search ~= "" and "No matching equipment."
                 or status or not complete and "Preparing recommendations…"
-                or search ~= "" and "No matching equipment." or "No recommendations match your filters."
+                or "No recommendations match your filters."
             self:AddListRenderEntry(model, {kind = "note", text = message, height = 28})
         end
         model.workspaceKey, model.packed, model.endgame, model.complete, model.preparedOwned =

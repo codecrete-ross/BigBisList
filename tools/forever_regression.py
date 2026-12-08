@@ -282,7 +282,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     winner_input, winner_observations = out / "winner-input.lua", out / "winner-observations.tsv"
     write_replay_input(winner_input, winners, qualifications, outfits, require_packed_guide=True)
     runs.append(("item-winner-branches", "replay_forever_item_winners.lua",
-                 [str(winner_input), str(winner_observations), "normal", exact_root]))
+                 [str(winner_input), str(winner_observations), "normal"]))
     runs.append(("visible-artwork", "replay_forever_packaged_art.lua", [exact_root]))
     runs.append(("workspace-navigation", "replay_forever_workspace_states.lua", [exact_root, "E11W", build_number]))
     paired = {}

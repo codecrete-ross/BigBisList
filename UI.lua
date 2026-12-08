@@ -1894,8 +1894,9 @@ function UI:GetOwnedSnapshot()
 
     local rating = BigBiSList.ForeverGearRating
     local checkpoint = rating and rating:GetWorkCheckpoint()
-    local scan, owned = self.initialOwnershipScan
-    if checkpoint or scan then
+    local owned
+    if checkpoint then
+        local scan = self.initialOwnershipScan
         if not scan then
             scan = coroutine.create(function() return self:BuildOwnedItems(nil, nil, nil, nil, coroutine.yield) end)
             self.initialOwnershipScan = scan
@@ -1916,6 +1917,8 @@ function UI:GetOwnedSnapshot()
             return self:GetOwnedSnapshot()
         end
     else
+        -- A synchronous caller cannot finish another consumer's parked scan.
+        self.initialOwnershipScan = nil
         owned = self:BuildOwnedItems()
     end
     self.currentOwned = owned
