@@ -1582,8 +1582,9 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             for kind, finished in ring_settings_routes.items()
         })
     checkpoint_ring_settings()
-    storage_states = tuple(sorted(page + hover for page in "LWGClwgc" for hover in "01"))
-    storage_actions = ("open", "close", "hover", "leave", "list", "wishlist", "gear", "compare", "back", "otherFact")
+    storage_states = tuple(sorted(page + hover + available for page in "LWGClwgc" for hover in "01" for available in "01"))
+    storage_actions = ("open", "close", "hover", "leave", "list", "wishlist", "gear", "compare", "back",
+                       "availability", "otherFact", "matchingFact")
     storage_routes = {"native": {}, "baganator": {}}
     def checkpoint_storage():
         dump(out / "storage-route-progress.json", {
@@ -1596,9 +1597,12 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
         case_env = {**env, "BBL_HOVER_HOST": host, **extra_env}
         if variant:
             case_env["BBL_FOREVER_EXACT_HOST_PACKAGE"] = variant.as_posix()
+        key = {**evidence, "host": host, "controls": extra_env, "saved": digest(saved) if saved else None,
+               "fps": fps, "fault": fault, "captured_inventory": capture is not None}
+        if "BBL_HOVER_SURFACE_START" in extra_env:
+            key["model"] = digest(ROOT / "tests/replay_forever_storage_routes.lua")
         result, output = run_once(out, name, [lua, driver, "check", capture or "-", saved or "-", "-", str(fps), "1"],
-                                  {**evidence, "host": host, "controls": extra_env, "saved": digest(saved) if saved else None,
-                                   "fps": fps, "fault": fault, "captured_inventory": capture is not None}, extra_env=case_env, files=files)
+                                  key, extra_env=case_env, files=files)
         detected = result["exit"] == 0 if fault is None else result["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         cases.append({"case": name, "host": host, "exit": result["exit"], "detected_as_expected": detected})
         return result["exit"] == 0

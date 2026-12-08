@@ -1,30 +1,34 @@
--- An unchanged, exact Band of Mending remains visible beside four workspaces.
+-- An unchanged, exact Band of Mending remains visible beside four workspaces and the availability filter.
 return function(evidence, item, row, enter, leave, start)
     local H, addon, tip = evidence.harness, BigBiSList, GameTooltip
     local ui = addon.UI
     local tabs = {L = "By Slot", W = "Wishlist", G = "Equipped"}
-    local actions = {"open", "close", "hover", "leave", "list", "wishlist", "gear", "compare", "back", "otherFact"}
+    local actions = {"open", "close", "hover", "leave", "list", "wishlist", "gear", "compare", "back",
+        "availability", "otherFact", "matchingFact"}
     local tabActions = {list = "L", wishlist = "W", gear = "G"}
     local states = {}
     for _, page in ipairs({"L", "W", "G", "C"}) do
         for _, workspace in ipairs({page, page:lower()}) do
-            for _, hover in ipairs({"0", "1"}) do states[#states + 1] = workspace .. hover end
+            for _, hover in ipairs({"0", "1"}) do
+                for _, available in ipairs({"0", "1"}) do states[#states + 1] = workspace .. hover .. available end
+            end
         end
     end
     table.sort(states)
 
     local function expected(source, action)
-        local workspace, hover = source:sub(1, 1), source:sub(2, 2)
+        local workspace, hover, available = source:match("^(.)(.)(.)$")
         local page = workspace:upper()
         local open = workspace == page
-        if action == "open" and not open then return page .. hover end
-        if action == "close" and open then return page:lower() .. hover end
-        if action == "hover" and hover == "0" then return workspace .. "1" end
-        if action == "leave" and hover == "1" then return workspace .. "0" end
-        if open and tabActions[action] then return tabActions[action] .. hover end
-        if open and page == "G" and action == "compare" then return "C" .. hover end
-        if open and page == "C" and action == "back" then return "G" .. hover end
-        if action == "otherFact" then return source end
+        if action == "open" and not open then return page .. hover .. available end
+        if action == "close" and open then return page:lower() .. hover .. available end
+        if action == "hover" and hover == "0" then return workspace .. "1" .. available end
+        if action == "leave" and hover == "1" then return workspace .. "0" .. available end
+        if open and tabActions[action] then return tabActions[action] .. hover .. available end
+        if open and page == "G" and action == "compare" then return "C" .. hover .. available end
+        if open and page == "C" and action == "back" then return "G" .. hover .. available end
+        if open and page == "L" and action == "availability" then return "L" .. hover .. (available == "0" and "1" or "0") end
+        if action == "otherFact" or action == "matchingFact" then return source end
     end
 
     local function observeBag()
@@ -46,13 +50,21 @@ return function(evidence, item, row, enter, leave, start)
     end
 
     local publications = 0
+    local targetAvailability
+    local function availability()
+        return ui:GetViewState(tabs.L).availableNow == true and "1" or "0"
+    end
     local render = ui.RenderListModel
     function ui:RenderListModel(model)
         local serial = self.renderModelSerial
         render(self, model)
-        if self.renderModelSerial ~= serial and self:GetSelection().tab == tabs.L and self:IsWindowRequested()
-            and self.renderModel and self.renderModel.rowCount and self.renderModel.rowCount > 0 then
+        if self.renderModelSerial ~= serial and self:GetSelection().tab == tabs.L and self:IsWindowRequested() then
             assert(self.stickyHeaderMode == "phase", "The connected storage route published a headerless gear table")
+            assert(not targetAvailability or availability() == targetAvailability,
+                "A gear-table publication changed the availability selection")
+            for _, entry in ipairs(self.renderModel.entries) do
+                assert(entry.kind ~= "row" or entry.mode == "phase", "An action-only row replaced a storage route's gear row")
+            end
             publications = publications + 1
         end
     end
@@ -67,12 +79,9 @@ return function(evidence, item, row, enter, leave, start)
                 and comparison.reference and comparison.reference.slotKey == "Finger1")
             if open then assert(ui.comparisonBackButton:IsVisible()) end
             page = "C"
-        elseif open and page == "G" then assert(ui.gearFrame:IsVisible())
-        elseif open and page == "L" then
-            assert(ui:GetViewState(tabs.L).availableNow, "The storage route changed the saved availability selection")
-        end
+        elseif open and page == "G" then assert(ui.gearFrame:IsVisible()) end
         page = assert(page, "Unexpected workspace " .. tostring(tab))
-        return (open and page or page:lower()) .. observeBag()
+        return (open and page or page:lower()) .. observeBag() .. availability()
     end
 
     local function available(control)
@@ -86,8 +95,11 @@ return function(evidence, item, row, enter, leave, start)
         if tabActions[action] then assert(available(tab) == (target ~= nil), source .. "/" .. action .. " control availability") end
         if action == "back" then
             assert(available(ui.comparisonBackButton) == (target ~= nil), source .. " Compare back control availability")
+        elseif action == "availability" then
+            assert(available(ui.upgradesViewButton) == (target ~= nil), source .. " Available now control availability")
         end
         if target then
+            targetAvailability = target:sub(3, 3)
             local before = evidence.read().scores
             if action == "open" or action == "close" then SlashCmdList.BIGBISLIST("")
             elseif action == "hover" then enter()
@@ -102,7 +114,8 @@ return function(evidence, item, row, enter, leave, start)
                 assert(available(compare))
                 compare:Click()
             elseif action == "back" then ui.comparisonBackButton:Click()
-            else H.fireEvent("ITEM_DATA_LOAD_RESULT", 2901, true) end
+            elseif action == "availability" then ui.upgradesViewButton:Click()
+            else H.fireEvent("ITEM_DATA_LOAD_RESULT", action == "matchingFact" and item.itemID or 2901, true) end
             local hover = target:sub(2, 2)
             assert(observeBag() == hover, source .. "/" .. action .. " changed the bag's first publication")
             if action == "hover" then
@@ -111,6 +124,7 @@ return function(evidence, item, row, enter, leave, start)
             evidence.drain(evidence.fps, function()
                 assert(observeBag() == hover, source .. "/" .. action .. " changed an intervening bag publication")
             end)
+            targetAvailability = nil
         end
         local actual = observe()
         assert(actual == (target or source), source .. "/" .. action .. " reached " .. actual .. " instead of " .. (target or source))
