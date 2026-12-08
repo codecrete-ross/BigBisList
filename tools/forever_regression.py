@@ -288,14 +288,22 @@ def locked_forever_outcomes(runtime, order, covered):
             for entries in decisions.values() if len(entries) == 1 and entries[0][1] in (1, 2)}
 
 
-def settings_scroll_fixture(inputs):
+def pinned_ui_fixture(inputs, member):
     ui_source = os.getenv("BBL_FOREVER_UI_SOURCE")
     if not ui_source:
         return ()
     root = Path(ui_source)
     if (root / "version.txt").read_text().strip() != inputs["client"]["build"]:
-        raise ValueError("The Settings scrollbar fixture does not match the pinned client build")
-    return (root / "Interface/AddOns/Blizzard_SharedXML/SecureScrollTemplates.lua",)
+        raise ValueError(f"The client fixture for {member} does not match the pinned build")
+    return (root / "Interface/AddOns" / member,)
+
+
+def settings_scroll_fixture(inputs):
+    return pinned_ui_fixture(inputs, "Blizzard_SharedXML/SecureScrollTemplates.lua")
+
+
+def slot_menu_fixture(inputs):
+    return pinned_ui_fixture(inputs, "Blizzard_GameMenuEsc/Blizzard_GameMenuEsc.lua")
 
 
 CALLBACK_HANDLER = "lib/CallbackHandler-1.0/CallbackHandler-1.0.lua"
@@ -489,6 +497,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("acquisition", "replay_forever_available_now.lua", [exact_root, "Retribution", "acquisition"]),
         ("hidden-items", "replay_forever_available_now.lua", [exact_root, "Retribution", "hidden-items"]),
         ("slot-events", "replay_forever_available_now.lua", [exact_root, "Retribution", "slot-events"]),
+        ("slot-picker", "replay_forever_available_now.lua", [exact_root, "Protection", "slot-picker", "P111"]),
         ("available-presentation", "replay_forever_available_now.lua", [exact_root, "Retribution", "presentation"]),
         ("yielding-presentation", "replay_forever_available_now.lua", [exact_root, "Retribution", "yielding-presentation"]),
         ("yielding-controls", "replay_forever_available_now.lua", [exact_root, "Retribution", "yielding-controls"]),
@@ -583,6 +592,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         elif name == "settings-routes":
             key["model"] = digest(ROOT / "tests/replay_forever_settings_routes.lua")
             key["client_callers"] = [digest(path) for path in settings_scroll_fixture(inputs)]
+        elif name == "slot-picker":
+            key["model"] = digest(ROOT / "tests/replay_forever_slot_picker.lua")
+            key["client_callers"] = [digest(path) for path in slot_menu_fixture(inputs)]
         elif name in {"slot-events", "launcher", "search-focus"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
@@ -804,7 +816,8 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
                 continue
             _, kind, source, sequence, expected, seen = row.split("\t")
             ledger, key = (direct, (source, sequence)) if kind == "direct" else (pairs, (source, expected))
-            if source != start or key in ledger or seen != (source if expected == "unavailable" else expected):
+            if kind not in ("direct", "pair") or source != start or key in ledger or seen != (
+                    source if expected == "unavailable" else expected):
                 raise ValueError(f"Invalid observed transition {row}")
             ledger[key] = (expected, seen)
             published.append({"kind": kind, "start": source, "actions": sequence.split(",") if sequence else [],
@@ -835,6 +848,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     runs.append(("launcher", "replay_forever_available_now.lua", ["Retribution", "launcher", "GS00"]))
     runs.append(("search-focus", "replay_forever_available_now.lua", ["Retribution", "search-focus", "L10"]))
     runs.append(("settings-routes", "replay_forever_available_now.lua", ["Retribution", "settings-routes", "ST01"]))
+    runs.append(("slot-picker", "replay_forever_available_now.lua", ["Protection", "slot-picker", "P111"]))
     host = host_replay_inputs(runtime, inputs, "host-controls")
     host_pending = isinstance(host, dict)
     paired_replays = {}
@@ -853,7 +867,9 @@ def ui_surface_inventory(out, lua, runtime, inputs):
                "harness": digest(ROOT / "tests/lua_ui_harness.lua"), "arguments": arguments}
         if name == "settings-routes":
             key["client_callers"] = [digest(path) for path in settings_scroll_fixture(inputs)]
-        if name in {"connected", "slot-events", "launcher", "search-focus", "settings-routes"}:
+        if name == "slot-picker":
+            key["client_callers"] = [digest(path) for path in slot_menu_fixture(inputs)]
+        if name in {"connected", "slot-events", "launcher", "search-focus", "settings-routes", "slot-picker"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         paired = paired_replays.get(name)
@@ -981,9 +997,15 @@ def transitions(out, lua, runtime, inputs):
         ("settings", "back", "appearance", "tooltips", "hidden", "highlights", "toggle", "bottom", "top"),
         lambda start: ["Retribution", "settings-routes", start], model=tests / "replay_forever_settings_routes.lua",
         fixtures=settings_scroll_fixture(inputs))
+    slot_picker = transition_ledger(
+        out / "slot-picker", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
+        [f"{page}{head}{ring}{available}" for page in "LPG" for head in "01" for ring in "01" for available in "01"],
+        ("picker", "head", "ring", "all", "available", "gear", "list", "inside", "outside", "escape"),
+        lambda start: ["Protection", "slot-picker", start], model=tests / "replay_forever_slot_picker.lua",
+        fixtures=slot_menu_fixture(inputs))
     models = {"by-slot": filters, "combat": combat, "workspace": workspace, "wishlist": wishlist,
               "connected": connected, "compare": compare, "launcher": launcher, "search-focus": search_focus,
-              "settings-routes": settings}
+              "settings-routes": settings, "slot-picker": slot_picker}
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
     status = ("blocked" if PENDING_UI else "passed") if complete else "failed"

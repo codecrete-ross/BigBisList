@@ -12,6 +12,23 @@ local expectedFailure = ({
 })[case]
 
 if case == "slot-events" then C_Item = {GetWeaponEnchantInfo = function() end} end
+if case == "slot-picker" then
+    local pinned = os.getenv("BBL_FOREVER_UI_SOURCE")
+    if pinned then
+        securecallfunction = securecallfunction or function(callback) return callback() end
+        assert(loadfile(pinned .. "/Interface/AddOns/Blizzard_GameMenuEsc/Blizzard_GameMenuEsc.lua"))()
+    else
+        local menuHandler
+        GameMenuEscPriority = {Menu = 2}
+        RegisterGameMenuEscHandler = function(priority, handler)
+            assert(priority == GameMenuEscPriority.Menu and not menuHandler)
+            menuHandler = handler
+        end
+        ToggleGameMenu = function()
+            if not (menuHandler and menuHandler()) then GameMenuFrame_Show() end
+        end
+    end
+end
 GetBuildInfo = function() return "1.60.1", "71309", nil, 16001 end
 UnitClass = function() return "Paladin", "PALADIN" end
 UnitClassBase = function() return "PALADIN" end
@@ -356,6 +373,9 @@ if case == "wishlist" then
 end
 if case == "slot-events" then
     return dofile(suite .. "replay_forever_slot_events.lua")(H, addon, ui, events, tableBefore.columns)
+end
+if case == "slot-picker" then
+    return dofile(suite .. "replay_forever_slot_picker.lua")(H, ui, events, tableBefore.columns, arg[4])
 end
 if case == "search-focus" then
     return dofile(suite .. "replay_forever_search_focus.lua")(H, ui, events, tableBefore.columns, arg[4])
