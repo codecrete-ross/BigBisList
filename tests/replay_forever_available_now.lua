@@ -47,6 +47,7 @@ end
 local addon, ui = BigBiSList, BigBiSList.UI
 H.usePaladinReferenceTalents(spec)
 local band, helm = 22334, 18718
+local lateHead = case == "late-head"
 local ringSlot = "Ring"
 local function gear(id, slot, name, state, route)
     local access = {source_type = "drop", source_summary = route, acquisition_phase = "PR", acquisitionPhaseIndex = 1,
@@ -58,7 +59,10 @@ local function gear(id, slot, name, state, route)
 end
 local ready = gear(helm, "Head", "Grand Crusader's Helm", "missing", "Ready Helm Route")
 local pending = gear(band, ringSlot, "Band of Mending", "missing", "Conditional Band Route")
+local unranked = gear(7048, "Head", "Crimson Silk Hood", "missing", "Ordinary Head Route")
+ready.slotRank, pending.slotRank = 1, 1
 local readyToEquip = false
+local plannerEntered
 local getPhaseRows, getPlannerRows = addon.GetPhaseRows, addon.GetPlannerRows
 local rating = addon.ForeverGearRating
 function addon:GetPhaseRows(class, chosen, phase, filters)
@@ -67,12 +71,14 @@ function addon:GetPhaseRows(class, chosen, phase, filters)
     end
     local slot = next(filters.slots)
     local row = slot == "Head" and ready or slot == ringSlot and pending
+    if lateHead and slot == "Head" and not filters.shortlist then row = unranked end
     return row and {{slot = slot, items = {row}}} or {}
 end
 function addon:GetPlannerRows(class, chosen, phase, filters)
     if not (rating.work and rating.work.owner == "BiS List rows") then
         return getPlannerRows(self, class, chosen, phase, filters)
     end
+    plannerEntered = true
     while not readyToEquip do coroutine.yield() end
     if case == "unavailable" then error(expectedFailure) end
     local action = gear(helm, "Head", ready.name, "missing", "Ready Helm Route")
@@ -162,6 +168,70 @@ end
 framesUntil(function() return events[#events] and events[#events].list == "18718,22334" end)
 local tableBefore = events[#events]
 assert(tableBefore.mode == "phase" and tableBefore.columns ~= "", "Missing pending gear-table columns")
+
+if lateHead then
+    local request = ui.currentWorkspaceTarget.request
+    framesUntil(function() return plannerEntered end)
+    local head, ring = request.buckets.Head, request.buckets.Ring
+    local first, facts = #events, request.factsRevision or 0
+    ui.fixedActiveFilterBar.clearButton:Click()
+    framesUntil(function() return #events > first and not ui.guideStage end)
+    assert(ui.currentWorkspaceTarget.request == request and not events[#events].complete,
+        "Clear All replaced the parked availability request")
+    C_Item = {GetItemInfoInstant = function(link)
+            local id = tonumber(link) or tonumber(tostring(link):match("item:(%d+)"))
+            return id, "Armor", "Plate", "INVTYPE_HEAD", nil, 4, 4
+        end,
+        GetItemStats = function() return {ITEM_MOD_STRENGTH_SHORT = 24, RESISTANCE0_NAME = 300} end}
+    local pinned, clientCallbacks = os.getenv("BBL_FOREVER_UI_SOURCE"), 0
+    local protectedCall = xpcall
+    if pinned then
+        C_QuestLog, C_Spell = C_QuestLog or {}, C_Spell or {}
+        C_Item.DoesItemExistByID = function(id) return id == helm end
+        C_Item.RequestLoadItemDataByID = function(id) assert(id == helm) end
+        Mixin = function(destination, source)
+            for name, value in pairs(source) do destination[name] = value end
+            return destination
+        end
+        CreateFromMixins = function(source) return Mixin({}, source) end
+        CallErrorHandler = geterrorhandler()
+        -- WoW forwards arguments to xpcall; stock Lua 5.1 does not.
+        xpcall = function(callback, handler, ...)
+            local args = {...}
+            return protectedCall(function() return callback(unpack(args)) end, handler)
+        end
+        local itemAPI = pinned .. "/Interface/AddOns/Blizzard_ObjectAPI/Mainline/"
+        assert(loadfile(itemAPI .. "AsyncCallbackSystem.lua"))()
+        assert(loadfile(itemAPI .. "Item.lua"))()
+        Item:CreateFromItemID(helm):ContinueOnItemLoad(function(id, success)
+            assert(id == helm and success)
+            clientCallbacks = clientCallbacks + 1
+        end)
+    end
+    -- Model the request that was waiting for Head stats. Delivery goes
+    -- through the installed event frame and its native fact reader.
+    ui.statLoadStates = {[helm] = {attempts = 1}}
+    H.fireEvent("ITEM_DATA_LOAD_RESULT", band, true)
+    assert((request.factsRevision or 0) == facts, "Unrelated completion dirtied the parked shortlist")
+    H.fireEvent("ITEM_DATA_LOAD_RESULT", helm, true)
+    assert(request.factsRevision == facts + 1 and request.dirtySlots.Head and not request.dirtySlots.Ring,
+        "The matching completion did not dirty only Head")
+    H.fireEvent("ITEM_DATA_LOAD_RESULT", helm, true)
+    assert(request.factsRevision == facts + 1, "The repeated completion dirtied the same slot again")
+    xpcall = protectedCall
+    if pinned then assert(clientCallbacks == 1, "Pinned item listener did not consume the matching event once") end
+    readyToEquip = true
+    framesUntil(function() return events[#events].complete end)
+    assert(ui.currentWorkspaceTarget.request == request and request.buckets.Head ~= head and request.buckets.Ring == ring,
+        "The late Head fact restarted the request or built an unrelated slot")
+    for index = first + 1, #events do
+        local event = events[index]
+        assert(event.list == "18718,22334", "A late Head item event replaced the curated shortlist")
+        assert(event.mode == "phase" and event.columns == tableBefore.columns, "Head repair replaced the table columns")
+    end
+    print("pass late Head event kept the curated shortlist", #events - first)
+    return
+end
 
 if expectedFailure then
     readyToEquip = case == "unavailable"

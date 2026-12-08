@@ -375,7 +375,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # Bind the call-graph review to every executable member and its load order.
     inventory = [(name, digest(runtime / name)) for name in order]
     fingerprint = hashlib.sha256(json.dumps(inventory, separators=(",", ":")).encode()).hexdigest()
-    reviewed = "5fbd52b0590716e158d61bdb65d06edde3508fe6d7a85be614bbcfe725b480a7"
+    reviewed = "3385226866aea7b7f7dc35b8cbd1629b76652e9c8515a3a16f748cf065dc5976"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint == reviewed,
               "branches": [], "renderer_prototypes": []}
     if fingerprint != reviewed:
@@ -457,6 +457,15 @@ def settings_scroll_fixture(inputs):
 
 def slot_menu_fixture(inputs):
     return pinned_ui_fixture(inputs, "Blizzard_GameMenuEsc/Blizzard_GameMenuEsc.lua")
+
+
+def item_callback_fixtures(inputs):
+    members = (
+        "Blizzard_ObjectAPI/Mainline/Item.lua",
+        "Blizzard_ObjectAPI/Mainline/AsyncCallbackSystem.lua",
+        "Blizzard_APIDocumentationGenerated/ItemDocumentation.lua",
+    )
+    return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
 
 
 CALLBACK_HANDLER = "lib/CallbackHandler-1.0/CallbackHandler-1.0.lua"
@@ -728,6 +737,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("available-presentation", "replay_forever_available_now.lua", [exact_root, "Retribution", "presentation"]),
         ("yielding-presentation", "replay_forever_available_now.lua", [exact_root, "Retribution", "yielding-presentation"]),
         ("yielding-controls", "replay_forever_available_now.lua", [exact_root, "Retribution", "yielding-controls"]),
+        ("late-head", "replay_forever_available_now.lua", [exact_root, "Retribution", "late-head"]),
         ("wishlist-actions", "replay_forever_available_now.lua", [exact_root, "Protection", "wishlist", "list--"]),
         ("connected-navigation", "replay_forever_available_now.lua", [exact_root, "Protection", "connected", "L00"]),
         ("search-focus", "replay_forever_available_now.lua", [exact_root, "Retribution", "search-focus", "S01"]),
@@ -785,6 +795,19 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     if bank_fixtures:
         pinned = Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve()
         runs.append(("native-bank-routes", "replay_forever_native_bank_routes.lua", [exact_root, str(pinned), "OFAB", build_number]))
+    legacy_seed = os.getenv("BBL_FOREVER_LEGACY_SHORTLIST_SEED")
+    if capture and legacy_seed:
+        capture_env, hashes = captured_files(capture, {
+            "BBL_SESSION_CHARACTER": "character.lua", "BBL_SESSION_ACCOUNT": "account.lua",
+            "BBL_SESSION_SYNDICATOR": "syndicator.lua",
+        }, ".bak")
+        runs.append(("legacy-shortlist-repair", "replay_forever_preparation.lua",
+                     ["60", "By Slot", legacy_seed, "-", "-", "180", build_number, "-", "default",
+                      "reload", exact_root, "-", "legacy-shortlist-repair"]))
+        paired["legacy-shortlist-repair"] = (
+            {**capture_env, "BBL_SESSION_KEEP_HISTORY": "1", "BBL_REPLAY_SAVED_FILTERS": "1"},
+            {"captured_inputs": hashes, "legacy_seed": digest(Path(legacy_seed)),
+             "publication_driver": digest(ROOT / "tests/replay_forever_saved_filters.lua")})
     paired_host = host_replay_inputs(runtime, inputs, "host-controls")
     if not isinstance(paired_host, dict):
         driver, fixture, base_inputs, base_env, _ = paired_host
@@ -838,6 +861,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         elif name == "native-bank-routes":
             key["client_callers"] = [digest(path) for path in bank_fixtures]
+        elif name == "late-head":
+            key["client_callers"] = [digest(path) for path in item_callback_fixtures(inputs)]
         elif name == "yielding-controls":
             key["replay"] = digest(ROOT / "tests/replay_forever_refresh_controls.lua")
         elif name == "stat-advice":
@@ -978,7 +1003,14 @@ def player_controls(out, lua, runtime, inputs):
     probes = [(spec.lower(), runtime, [spec], None) for spec in ("Retribution", "Protection")]
     probes.extend((case, runtime, ["Retribution", case], None)
                   for case in ("pending-single", "pending-all", "unavailable", "no-input", "acquisition", "hidden-items", "slot-events",
-                               "presentation", "yielding-presentation", "yielding-controls"))
+                               "presentation", "yielding-presentation", "yielding-controls", "late-head"))
+    shared_scope = mutation_copy(runtime, out, "planner-overwrites-shortlist-scope", "ForeverBrowse.lua", [(
+        "                if not actions then actions, actionWaiting, savedActions = prepareActions(checkpoint) end\n",
+        "                if not actions then actions, actionWaiting, savedActions = prepareActions(checkpoint) end\n"
+        "                scoped.shortlist = nil\n",
+    )])
+    probes.append(("planner-overwrites-shortlist-scope", shared_scope, ["Retribution", "late-head"],
+                   "A late Head item event replaced the curated shortlist"))
     ignored_display = mutation_copy(runtime, out, "stale-hidden-item-display", "UI.lua", [(
         '    local changesBrowseDisplay = BigBiSList.isForever and collectionName == "ignoredItems"\n'
         '    if changesBrowseDisplay then self:MarkBrowseDisplayChanged() end\n',
@@ -1018,6 +1050,7 @@ def player_controls(out, lua, runtime, inputs):
         target = mutation_copy(runtime, out, name, "ForeverBrowse.lua", [(before, after)])
         probes.append((name, target, ["Retribution"], expected))
     results = []
+    item_fixtures = item_callback_fixtures(inputs)
     for name, target, arguments, expected in probes:
         key = {**inputs, "args": arguments, "fault": expected, "driver": digest(script)}
         if len(arguments) > 1 and arguments[1] in {"wishlist", "slot-events", "search-focus", "launcher"}:
@@ -1025,6 +1058,8 @@ def player_controls(out, lua, runtime, inputs):
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         if name == "yielding-controls":
             key["replay"] = digest(ROOT / "tests/replay_forever_refresh_controls.lua")
+        if len(arguments) > 1 and arguments[1] == "late-head":
+            key["client_callers"] = {path.name: digest(path) for path in item_fixtures}
         record, output = run_once(out, name, [lua, script, target.as_posix(), *arguments], key)
         confirmed = record["exit"] == 0 if expected is None else record["exit"] != 0 and expected in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": confirmed})
@@ -1121,7 +1156,8 @@ def player_controls(out, lua, runtime, inputs):
             detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     return {"status": "passed" if all(case["detected_as_expected"] for case in results) else "failed", "cases": results,
-            "pinned_native_bank_controls": "recorded" if bank_fixtures else "skipped"}
+            "pinned_native_bank_controls": "recorded" if bank_fixtures else "skipped",
+            "pinned_head_item_callback": "recorded" if item_fixtures else "skipped"}
 
 
 def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, model=None, fixtures=(),
@@ -1194,6 +1230,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         ("workspace", "replay_forever_workspace_states.lua", ["E11W", inputs["client"]["build"].rsplit(".", 1)[-1]]),
         ("no-input", "replay_forever_available_now.lua", ["Retribution", "no-input"]),
         ("slot-events", "replay_forever_available_now.lua", ["Retribution", "slot-events"]),
+        ("late-head", "replay_forever_available_now.lua", ["Retribution", "late-head"]),
         ("combat-transitions", "replay_forever_available_now.lua", ["Retribution", "combat-transitions", "0001"]),
         ("compare-routes", "replay_forever_compare_routes.lua",
          ["LRD", inputs["client"]["build"].rsplit(".", 1)[-1]]),
@@ -1231,6 +1268,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             key["client_callers"] = [digest(path) for path in slot_menu_fixture(inputs)]
         if name == "native-bank-routes":
             key["client_callers"] = [digest(path) for path in bank_fixtures]
+        if name == "late-head":
+            key["client_callers"] = [digest(path) for path in item_callback_fixtures(inputs)]
         if name in {"connected", "slot-events", "launcher", "search-focus", "settings-routes", "slot-picker"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
@@ -1481,20 +1520,50 @@ CAPTURE_PUBLICATIONS = {
 }
 
 
-def captured_publications(log, spec):
+def captured_publications(log, spec, *, shortlist_repair=False):
     expected = CAPTURE_PUBLICATIONS[spec]
+    pending_phase = "pending shortlist repair"
+    if shortlist_repair:
+        # This first table matches the last pending table in the verified
+        # cold 466e2af2 replay, before its availability filter settled.
+        expected = {pending_phase: (14, "95d383582f13f8f609c9db666712242f123fa98a62ebcd2ea6e2e5449bf57af3"), **expected}
     records = []
     for line in log.splitlines():
         if not line.startswith("captured-publication\t"):
             continue
         _, observed_spec, phase, settled, count, items, _ = line.split("\t")
+        if shortlist_repair and phase == "unchanged reload" and settled == "false":
+            phase = pending_phase
         key = hashlib.sha256(items.encode()).hexdigest()
         seen = int(count), key
         records.append({"phase": phase, "count": seen[0], "membership_sha256": key,
-                        "match": observed_spec == spec and settled == "true" and expected.get(phase) == seen})
+                        "match": observed_spec == spec and (settled == "true") == (phase != pending_phase)
+                        and expected.get(phase) == seen})
     order = list(dict.fromkeys(row["phase"] for row in records))
-    return {"reference": CAPTURE_PUBLICATION_REFERENCE, "expected": expected, "observed": records,
-            "passed": order == list(expected) and all(row["match"] for row in records)}
+    result = {"reference": CAPTURE_PUBLICATION_REFERENCE, "expected": expected, "observed": records,
+              "passed": order == list(expected) and all(row["match"] for row in records)}
+    if shortlist_repair:
+        result["pending_reference"] = "466e2af23648ab016923e316b5e431b2630e3aae"
+    return result
+
+
+def legacy_shortlist_capture(out, case, common, runtime, env, evidence, seed):
+    repaired = out / "retribution-repaired-shortlist.lua"
+    repair, log = run_once(out, "retribution-legacy-shortlist-repair",
+        [*case, seed, repaired, *common, "reload", runtime.as_posix(), "-", "legacy-shortlist-repair"],
+        {**evidence, "legacy_seed": digest(seed)}, extra_env=env, files=(repaired,))
+    migration = captured_publications(log.read_text(encoding="utf-8"), "Retribution", shortlist_repair=True)
+    result = {"migration": migration, "migration_exit": repair["exit"], "passed": False}
+    if not repair["exit"]:
+        reload, log = run_once(out, "retribution-repaired-shortlist-reload",
+            [*case, repaired, "-", *common, "reload", runtime.as_posix()],
+            {**evidence, "repaired_seed": digest(repaired)}, extra_env=env)
+        output = log.read_text(encoding="utf-8")
+        unchanged = captured_publications(output, "Retribution")
+        zero = "matched_reload observed_exact_scores=false\tscores=0" in output
+        result.update({"reload": unchanged, "reload_exit": reload["exit"], "unchanged_zero_scoring": zero,
+                       "passed": migration["passed"] and not reload["exit"] and unchanged["passed"] and zero})
+    return result
 
 
 def captured_workflows(out, lua, runtime, inputs, capture):
@@ -1535,6 +1604,10 @@ def captured_workflows(out, lua, runtime, inputs, capture):
             result["duplicate_scoring"] = {"exit": duplicate_run["exit"], "score_calls": int(calls[1]) if calls else None,
                 "detected": bool(duplicate_run["exit"] and calls and int(calls[1]) > 0
                                  and "A validated result repeated preparation work" in contents)}
+            legacy_seed = os.getenv("BBL_FOREVER_LEGACY_SHORTLIST_SEED")
+            if legacy_seed:
+                result["legacy_shortlist_repair"] = legacy_shortlist_capture(
+                    out, case, common, runtime, env, evidence, Path(legacy_seed).resolve())
         if spec == "Protection" and not reload["exit"]:
             result["first_draw_mutations"] = {}
             for field, line, reason in (
@@ -1558,6 +1631,7 @@ def captured_workflows(out, lua, runtime, inputs, capture):
     cycle = ret.get("spec_cycle", {})
     success = success and cycle.get("exit") == 0 and cycle.get("unchanged_return_zero_scoring") is True
     success = success and ret.get("duplicate_scoring", {}).get("detected") is True
+    success = success and ret.get("legacy_shortlist_repair", {}).get("passed", True)
     art = results[1].get("first_draw_mutations", {})
     success = success and set(art) == {"icon", "rarity"} and all(case["detected"] for case in art.values())
     return {"status": "passed" if success else "failed", "cases": results}

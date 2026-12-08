@@ -1432,6 +1432,25 @@ local function endgameRows(buckets, checkpoint)
     return {rows = rows, visited = visited, gains = gains}, items, waiting
 end
 
+local function restoredShortlistGaps(page, record, checkpoint)
+    local missing = {}
+    if page.shortlistRows then return missing end
+    local viewport = type(record.viewport) == "table" and record.viewport
+    local rows = viewport or (page.readPreparedField and page:readPreparedField("rows", checkpoint) or page.rows)
+    local checked = 0
+    for _, row in pairs(rows or {}) do
+        if checked % 16 == 0 then checkpoint() end
+        checked = checked + 1
+        -- Compact pages store both phase rows and planner actions. A phase
+        -- row always has a shortlist rank, including authored alternatives.
+        if type(row) == "table" and (not viewport or row.savedPhasePaint)
+            and row.slot and type(row.slotRank) ~= "number" then
+            missing[row.slot] = true
+        end
+    end
+    return missing
+end
+
 function UI:IsForeverBisCandidate(row, faction)
     local published = BigBiSListData.published_gear
     local reviewed = published and published.variant_reviews and published.variant_reviews[tostring(row.item_id)]
@@ -1467,12 +1486,14 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                 coroutine.yield()
             end
         end
-        local function prepareActions(scoped, checkpoint)
+        local function prepareActions(checkpoint)
             if not request.personal then return {}, {} end
             progress.title = "Finishing display"
-            scoped.slots, scoped.shortlist = nil, nil
-            scoped.includeEarlier, scoped.upgradeMode = true, "candidates"
-            local candidates = addon:GetPlannerRows(selection.class, selection.spec, selection.phase, scoped)
+            local actionFilters = {}
+            for field, value in pairs(filters) do actionFilters[field] = value end
+            actionFilters.slots, actionFilters.shortlist = nil, nil
+            actionFilters.includeEarlier, actionFilters.upgradeMode = true, "candidates"
+            local candidates = addon:GetPlannerRows(selection.class, selection.spec, selection.phase, actionFilters)
             local actions = self:GetNextUpgradeActions(candidates, target)
             local saved = {}
             local omitted = {item = true, acquisition_display = true, matched_access_option = true, access_options = true}
@@ -1530,10 +1551,12 @@ function UI:RenderPreparedEndgame(target, context, prepare)
             if not request.buckets[slot] then self:AdvanceUpdateProgress(progress) end
             request.buckets[slot] = bucket
         end
-        local function rememberRestored(result)
+        local function rememberRestored(result, excluded)
             if next(request.buckets) then return end
             for _, slot in ipairs(addon.slotOrder) do
-                request.buckets[slot] = {rows = {}, gains = {}, waiting = {}, items = {}}
+                if not excluded or not excluded[slot] then
+                    request.buckets[slot] = {rows = {}, gains = {}, waiting = {}, items = {}}
+                end
             end
             local checkpoint = rating:GetWorkCheckpoint()
             local rows = result.readPreparedField and result:readPreparedField("rows", checkpoint) or result.rows
@@ -1550,6 +1573,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
             end
         end
         local function build(checkpoint)
+            local savedActionPage
             request.player = addon:GetTooltipPlayerContext()
             request.personal = request.player and request.player.class == context.class and request.player.level == context.level
             if not request.cacheChecked and rating:HasSavedViews() then
@@ -1576,16 +1600,26 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                     end,
                 }, "bis-list-rows")
                 if restored and (restored.readPreparedRow or type(restored.rows) == "table") and self:CanPublishOwned(owned) then
-                    request.savedInputs, request.restoredInputs, request.validatedRestore = savedInputs, savedInputs, true
-                    request.savedDisplayPage = {key = key, record = record, data = restored}
+                    request.savedInputs, request.restoredInputs = savedInputs, savedInputs
+                    local excluded = restoredShortlistGaps(restored, record, checkpoint)
                     progress.completed = progress.total
-                    request.partial = restored
+                    if next(excluded) then
+                        savedActionPage = restored
+                    else
+                        request.validatedRestore = true
+                        request.savedDisplayPage = {key = key, record = record, data = restored}
+                        request.partial = restored
+                    end
+                    for slot in pairs(excluded) do
+                        request.dirtySlots[slot] = true
+                        progress.completed = progress.completed - 1
+                    end
                     if next(observedSinceSave) then
-                        rememberRestored(restored)
+                        rememberRestored(restored, excluded)
                         for id, item in pairs(observedSinceSave) do request.itemChanged(id, nil, item) end
                     end
                     if not next(request.dirtySlots) then return restored end
-                    rememberRestored(restored)
+                    rememberRestored(restored, excluded)
                 end
             end
             local scoped = {}
@@ -1607,8 +1641,15 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                 request.items, request.waitingFor = items, waiting
                 local actionInputs = rating:BeginSavedInputCollection()
                 actionInputs.comparisonItems = {}
-                local actions, actionWaiting, savedActions = prepareActions(scoped, checkpoint)
-                for id in pairs(actionWaiting) do waiting[id] = true end
+                local actions, actionWaiting, savedActions
+                if savedActionPage and not next(request.changedFacts) then
+                    -- The persisted planner passed validation. Only the
+                    -- rows rebuilt with its filters need to be replaced.
+                    actions = savedActionPage.readPreparedField and savedActionPage:readPreparedField("actions", checkpoint)
+                        or savedActionPage.actions
+                end
+                if not actions then actions, actionWaiting, savedActions = prepareActions(checkpoint) end
+                for id in pairs(actionWaiting or {}) do waiting[id] = true end
                 result.actions, result.workspaceKey = actions, target.key
                 if not next(request.dirtySlots) then
                     self:QueueStatLoads(waiting)
@@ -1642,7 +1683,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                     if key and not next(waiting) then
                         local revision = request.factsRevision
                         rating:QueuePreparedPage(owned, key, {rows = result.rows, actions = savedActions or actions,
-                            gains = result.gains, workspaceKey = target.key}, inputs,
+                            gains = result.gains, workspaceKey = target.key, shortlistRows = true}, inputs,
                             function() return target.current() and target.request == request and request.factsRevision == revision end,
                             function(record)
                                 local page = {key = key, record = record, data = result}

@@ -1,6 +1,6 @@
 -- Keep the two December 7 character selections independent. Captured saves
 -- and native observations are supplied by the caller outside this checkout.
-return function(H, addon, spec, fps)
+return function(H, addon, spec, fps, repairShortlist)
     local ui = addon.UI
     local state, filters = ui:GetViewState(), ui:GetFilters()
     assert((spec == "Retribution" or spec == "Protection") and ui:GetSelection().spec == spec
@@ -23,6 +23,9 @@ return function(H, addon, spec, fps)
     local function measure(model)
         assert(model.columnMode == "phase" and ui.stickyHeaderMode == "phase"
             and ui.contentHeaderHost:IsVisible(), "A captured filter publication changed the gear table layout")
+        if repairShortlist and phase == "unchanged reload" and not model.complete then
+            assert(model.resultText == "Checking available upgrades…", "The pending shortlist repair lost its availability status")
+        end
         local columns = {}
         for _, button in ipairs(ui.stickyColumnHeader.columnButtons) do
             if button:IsVisible() then columns[#columns + 1] = button.label:GetText() end

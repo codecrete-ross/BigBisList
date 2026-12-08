@@ -18,6 +18,7 @@ local bagReplay = arg[13] == 'bags'
 local compareReplay = arg[13] == 'compare-slot'
 local interrupt = arg[13] == 'session-interrupt'
 local cycleSpecs = arg[13] == 'session-cycle'
+local repairShortlist = arg[13] == 'legacy-shortlist-repair'
 local privateCharacter = os.getenv('BBL_SESSION_CHARACTER')
 local captureWorkflow = os.getenv('BBL_REPLAY_SAVED_FILTERS') == '1'
 local viewportTimingOnly = os.getenv('BBL_MEASURE_SAVED_VIEWPORT_ONLY') == '1'
@@ -50,6 +51,8 @@ local workspace = arg[13] == 'workspace' or arg[13] == 'workspace-mid'
 local openDuringWarmup = arg[13] == 'workspace-mid'
 assert(not baselineControl or lateTotal, 'Baseline control requires a late-fact slot count')
 local expectsHit = mode == 'reload' or mode == 'relog'
+assert(not repairShortlist or captureWorkflow and expectsHit and view == 'By Slot',
+ 'The shortlist repair needs a captured saved table from an earlier process')
 local variantReviewUpgrade = os.getenv('BBL_EXPECT_VARIANT_REVIEW_UPGRADE') == '1'
 assert(not variantReviewUpgrade or (privateCharacter and mode=='relog' and view=='Gear Guide' and variant=='search'),
  'Use the same captured character on both sides of the variant-review upgrade')
@@ -327,6 +330,16 @@ function rating:GetGuideTargetVerdict(row,...)
  return compare(self,row,...)
 end
 countCalls(addon,{'GetPlannerRows','GetPhaseRows','GetWishlistRows'},function() scans=scans+1 end)
+local repairedSlots = {}
+if repairShortlist then
+ local phaseRows = addon.GetPhaseRows
+ function addon:GetPhaseRows(class,spec,phase,filters)
+  if rating.work and rating.work.owner == 'BiS List rows' then
+   for slot in pairs(filters.slots or {}) do repairedSlots[slot] = (repairedSlots[slot] or 0) + 1 end
+  end
+  return phaseRows(self,class,spec,phase,filters)
+ end
+end
 countCalls(addon.ForeverScoring,{'ScoreLoadout'},function()
  scores=scores+1
  local work = rating.work and rating.work.owner or 'outside work dispatcher'
@@ -383,7 +396,7 @@ if os.getenv('BBL_TRACE_RESTORED_ADVICE') then
  end
 end
 local captureControls = captureWorkflow and not viewportTimingOnly
-    and dofile("tests/replay_forever_saved_filters.lua")(H, addon, playerSpec, fps)
+    and dofile("tests/replay_forever_saved_filters.lua")(H, addon, playerSpec, fps, repairShortlist)
 local firstGear,allGear,visibleGearFirst,visibleGearAll
 local shell,firstViewport,firstGroup,validatedCachedViewport,complete
 local frames,addonTimes,activeTimes,activeFrames={},{},{},{}
@@ -900,7 +913,13 @@ for _,line in ipairs(adviceTrace) do print('saved-advice '..line) end
 if variant=='large' then assert(rowCount>100,'The large Guide fixture must exceed 100 rows') end
 local cachedViewportFailure
 if expectsHit then
- if variantReviewUpgrade then
+ if repairShortlist then
+  assert(repairedSlots.Head == 1, 'The saved unranked Head bucket was not repaired once')
+  repairedSlots.Head = nil
+  assert(not next(repairedSlots), 'An unaffected saved slot was rebuilt')
+  assert(pageHits > 0 and repeatedScores == 0, 'Repair lost saved views or repeated an exact comparison')
+  print('legacy_shortlist_repair=Head prepared_views='..pageHits..' score_calls='..scores)
+ elseif variantReviewUpgrade then
   assert(pageHits > 0 and pageReads-pageHits == 1 and viewMisses['bis-list-rows'] == 1,
    'Only the prepared BiS List page may miss during the variant-review upgrade')
   assert(projections == 0 and next(exactScores) == nil and scores == (scoreWork['BiS List rows'] or 0)
@@ -922,7 +941,7 @@ if expectsHit then
   assert(firstGuideRestore=='bis-list-search','The remembered exact search did not start validation first')
  end
  local guideViewport = view=='Gear Guide' and (variant=='default' or variant=='large' or variant=='search' or variant=='activity')
- if (guideViewport or endgame and variant=='default') and fps==60 then
+ if (guideViewport or endgame and variant=='default') and fps==60 and not repairShortlist then
   assert(validatedCachedViewport, 'The saved viewport was never published')
   local withinTarget = validatedCachedViewport/fps <= .100001
   print('cached_viewport_target_met='..tostring(withinTarget))
@@ -1009,7 +1028,7 @@ if privateCharacter then
  print('exact_comparisons_scored='..count..' repeated_exact_comparisons='..repeatedScores
   ..' miss_reasons='..table.concat(reasons, ','))
 end
-if captureControls and expectsHit then captureControls() end
+if captureControls and expectsHit and not repairShortlist then captureControls() end
 if savePath then
  local viewport = saved and saved.viewport
  if rememberScroll and mode=='seed' then
@@ -1037,6 +1056,7 @@ if savePath then
  print(('replay_save_bytes=%d replay_character_bytes=%d save_ms=%.3f lua_memory_kib=%.0f retained_lua_memory_kib=%.0f process_cpu_ms=%.3f'):format(
   bytes,characterBytes,saveMs,allocated,collectgarbage('count'),(os.clock()-processStarted)*1000))
 end
+if captureControls and repairShortlist then captureControls() end
 print('browse_projection_reads='..browseProjectionReads..' restored='..restoredProjections)
 -- The captured control supplies its own functional assertions. Its timing
 -- receipt is evaluated independently from the captured workflow in FullData.
