@@ -183,7 +183,7 @@ return function(evidence)
 
     local owner, bagFrame
     local item
-    local targetId = control == "band-workflow" and 22334 or 280061
+    local targetId = (control == "band-workflow" or control == "storage-settings") and 22334 or 280061
     for _, candidate in ipairs(scene.cache) do
         if candidate.itemID == targetId then item = candidate; break end
         if not item and rating:IsPotentialGear(candidate.itemID, candidate.itemLink) then item = candidate end
@@ -220,7 +220,7 @@ return function(evidence)
         bagFrame.GetID = function() return item.bagID end
         owner = CreateFrame("ItemButton", nil, bagFrame, template)
         owner:Show()
-        if control == "badge-stability" then
+        if control == "badge-stability" or control == "storage-settings" then
             owner:SetSize(37, 37)
             owner:SetPoint("CENTER", UIParent)
             owner:SetID(item.slotID)
@@ -260,6 +260,24 @@ return function(evidence)
         buttons:Leave()
         tooltip:SetOwner(linkOwner, "ANCHOR_RIGHT")
         tooltip:SetHyperlink("item:" .. id)
+    end
+    if control == "storage-settings" then
+        local function getBadge()
+            local row = hosted and assert(managedOwner(item)) or owner
+            if hosted then return row.cornerPlugins.big_bis_list end
+            for _, frame in ipairs(H.frames) do
+                if frame.parent == row and frame.icon and frame.background then return frame end
+            end
+        end
+        local function nativeHover()
+            bag()
+            local info = assert(tooltip:GetPrimaryTooltipInfo())
+            assert(info.getterName == "GetBagItem" and info.tooltipData.id == item.itemID,
+                "Turning off the badge displaced the native bag tooltip")
+            buttons:Leave()
+        end
+        return dofile("tests/replay_forever_storage_settings.lua")(H, "bags", getBadge,
+            function() evidence.drain(rate) end, nativeHover)
     end
     if control == "band-workflow" then
         return dofile("tests/replay_forever_band_workflow.lua")(evidence, item, owner, bag, phase)

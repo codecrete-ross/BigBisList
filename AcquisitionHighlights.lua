@@ -3235,6 +3235,13 @@ function highlights:ScheduleRefresh(restart, skipQuest, trigger)
     C_Timer.After(0, step)
 end
 
+function highlights:SettingsChanged(key)
+    if (key == "bags" or key == "bank") and self.eventFrame and self:HasRefreshConsumer() then
+        refreshDecisionBindings(true)
+    end
+    self:ScheduleRefresh()
+end
+
 function highlights:OwnershipChanged()
     if self.eventFrame then refreshDecisionBindings(true) end
     self:ScheduleQuestRefresh(true)

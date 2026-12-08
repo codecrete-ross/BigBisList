@@ -10404,7 +10404,7 @@ function UI:RenderSettingsTab()
             local key = setting[1]
             toggle(setting[2], function() return profile.gearHighlights[key] end, function(value)
                 profile.gearHighlights[key] = value
-                highlights:ScheduleRefresh()
+                highlights:SettingsChanged(key)
             end)
         end
         if BigBiSListData.published_gear then

@@ -20,6 +20,16 @@ return function(H, addon, native, mode, save)
         local function noItem() end
         native:Configure(noItem, function(link) return C_Item.GetItemInfo(link) end)
         IsModifiedClick, ResetCursor = noItem, noItem
+        if mode == "settings" then
+            local function getBadge() return row.cornerPlugins.big_bis_list end
+            local function nativeHover()
+                BaganatorRetailCachedItemButtonMixin.UpdateTooltip(row)
+                local tooltip = assert(GameTooltip:GetPrimaryTooltipInfo())
+                assert(tooltip.getterName == "GetHyperlink" and tooltip.tooltipData.id == offer.itemId)
+                GameTooltip:Hide()
+            end
+            return dofile("tests/replay_forever_storage_settings.lua")(H, "bank", getBadge, H.settle, nativeHover)
+        end
         ui.workspacePlan = ui.workspacePlan or {}
         addon:RefreshTooltipPlayerContext()
         local owned = assert(ui.currentOwned)

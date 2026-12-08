@@ -577,20 +577,39 @@ assert(#H.errors == 0, table.concat(H.errors, "\n"))
         if result["exit"]:
             break
 
+    name = "baganator-cached-bank-settings"
+    bank_settings, output = run_once(out, name, [lua, bank_driver, "settings", bank_save], bank_key, extra_env=env)
+    cases.append({"case": name, "host": "baganator-cached", "exit": bank_settings["exit"],
+                  "detected_as_expected": bank_settings["exit"] == 0
+                  and "storage-settings-passed" in output.read_text(encoding="utf-8")})
+
     open_cases = []
     if fixture and saved_capture:
         capture_env, hashes = captured_files(saved_capture, {
             "BBL_CAPTURE_ACCOUNT": "account.lua", "BBL_CAPTURE_CHARACTER": "character.lua",
             "BBL_CAPTURE_SYNDICATOR": "syndicator.lua",
         })
-        band_env = {**env, **capture_env, "BBL_HOVER_CONTROL": "band-workflow",
-                    "BBL_HOVER_HOST": "baganator", "BBL_HOVER_CACHE": "cached"}
-        result, output = run_once(out, "band-of-mending", [lua, driver, "check", fixture, "-", "-", "60", "1"],
-                                  {**evidence, "fixtures": hashes}, extra_env=band_env)
-        cases.append({"case": "band-of-mending", "host": "baganator", "exit": result["exit"],
-                      "detected_as_expected": result["exit"] == 0 and "band-workflow-passed" in output.read_text()})
+        stale_settings = mutation_copy(runtime, out, "stale-storage-settings", "UI.lua", [(
+            "                highlights:SettingsChanged(key)",
+            "                highlights:ScheduleRefresh()",
+        )])
+        host_scenarios = [("band-of-mending", "baganator", "band-workflow", runtime, None)]
+        for host in ("native", "baganator"):
+            host_scenarios.append((f"{host}-storage-settings", host, "storage-settings", runtime, None))
+            host_scenarios.append((f"{host}-storage-settings-fault", host, "storage-settings", stale_settings,
+                                   "Storage badge did not settle on the selected setting"))
+        for name, host, control, package, fault in host_scenarios:
+            control_env = {**env, **capture_env, "BBL_HOVER_CONTROL": control, "BBL_HOVER_HOST": host,
+                           "BBL_HOVER_CACHE": "cached", "BBL_FOREVER_EXACT_HOST_PACKAGE": package.as_posix()}
+            result, output = run_once(out, name, [lua, driver, "check", fixture, "-", "-", "60", "1"],
+                                      {**evidence, "fixtures": hashes, "host": host, "control": control, "fault": fault},
+                                      extra_env=control_env)
+            log = output.read_text(encoding="utf-8")
+            detected = result["exit"] != 0 and fault in log if fault else (
+                result["exit"] == 0 and ("band-workflow-passed" in log or "storage-settings-passed" in log))
+            cases.append({"case": name, "host": host, "exit": result["exit"], "detected_as_expected": detected})
     else:
-        open_cases.append("Band of Mending cross-surface replay requires the saved Protection inventory and host fixture")
+        open_cases.append("Band of Mending and storage Settings require the saved Protection inventory and host fixture")
     if fixture:
         for host in ("native", "baganator"):
             run(f"{host}-identity-timeout", host, {"BBL_HOVER_IDENTITY_TIMEOUT": "1"}, capture=fixture)
