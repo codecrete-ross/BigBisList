@@ -288,6 +288,16 @@ def locked_forever_outcomes(runtime, order, covered):
             for entries in decisions.values() if len(entries) == 1 and entries[0][1] in (1, 2)}
 
 
+def settings_scroll_fixture(inputs):
+    ui_source = os.getenv("BBL_FOREVER_UI_SOURCE")
+    if not ui_source:
+        return ()
+    root = Path(ui_source)
+    if (root / "version.txt").read_text().strip() != inputs["client"]["build"]:
+        raise ValueError("The Settings scrollbar fixture does not match the pinned client build")
+    return (root / "Interface/AddOns/Blizzard_SharedXML/SecureScrollTemplates.lua",)
+
+
 def code(out, runtime, inputs, archive, order, lua, capture):
     binary = build(out / "runner", archive)
     verify_runner(out, binary, lua, inputs)
@@ -310,6 +320,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("wishlist-actions", "replay_forever_available_now.lua", [exact_root, "Protection", "wishlist", "list--"]),
         ("connected-navigation", "replay_forever_available_now.lua", [exact_root, "Protection", "connected", "L00"]),
         ("search-focus", "replay_forever_available_now.lua", [exact_root, "Retribution", "search-focus", "S01"]),
+        ("settings-routes", "replay_forever_available_now.lua", [exact_root, "Retribution", "settings-routes", "SG01"]),
         ("compare-routes", "replay_forever_compare_routes.lua", [exact_root, "LRD", build_number]),
         ("packaged-libraries", "replay_forever_packaged_libraries.lua", [exact_root]),
         ("launcher", "replay_forever_available_now.lua", [exact_root, "Retribution", "launcher", "GS00"]),
@@ -391,6 +402,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["model"] = digest(ROOT / "tests/replay_forever_wishlist.lua")
         elif name == "connected-navigation":
             key["model"] = digest(ROOT / "tests/replay_forever_connected.lua")
+        elif name == "settings-routes":
+            key["model"] = digest(ROOT / "tests/replay_forever_settings_routes.lua")
+            key["client_callers"] = [digest(path) for path in settings_scroll_fixture(inputs)]
         elif name in {"slot-events", "launcher", "search-focus"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
@@ -646,12 +660,15 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     ]
     runs.append(("launcher", "replay_forever_available_now.lua", ["Retribution", "launcher", "GS00"]))
     runs.append(("search-focus", "replay_forever_available_now.lua", ["Retribution", "search-focus", "L10"]))
+    runs.append(("settings-routes", "replay_forever_available_now.lua", ["Retribution", "settings-routes", "ST01"]))
     for name, driver, arguments in runs:
         script = ROOT / "tests" / driver
         trace = out / (name + "-sites.tsv")
         key = {**inputs, "driver": digest(script), "observer": digest(observer),
                "harness": digest(ROOT / "tests/lua_ui_harness.lua"), "arguments": arguments}
-        if name in {"connected", "slot-events", "launcher", "search-focus"}:
+        if name == "settings-routes":
+            key["client_callers"] = [digest(path) for path in settings_scroll_fixture(inputs)]
+        if name in {"connected", "slot-events", "launcher", "search-focus", "settings-routes"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         record, _ = run_once(out, name, [lua, observer, script, runtime.as_posix(), trace, runtime.as_posix(), *arguments],
@@ -754,8 +771,16 @@ def transitions(out, lua, runtime, inputs):
         [f"{panel}{query}{draft}" for panel in "FLS" for query in "01" for draft in "01"],
         ("focus", "blur", "typeMatch", "typeEmpty", "enter", "escape", "clear", "settings", "back", "wait"),
         lambda start: ["Retribution", "search-focus", start], model=tests / "replay_forever_search_focus.lua")
+    settings = transition_ledger(
+        out / "settings-routes", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
+        [f"{pane}{section}{flag}{scroll}" for pane in "SW" for section in "AGHT" for flag in "01"
+         for scroll in ("01" if pane == "S" and section in "GT" else "0")],
+        ("settings", "back", "appearance", "tooltips", "hidden", "highlights", "toggle", "bottom", "top"),
+        lambda start: ["Retribution", "settings-routes", start], model=tests / "replay_forever_settings_routes.lua",
+        fixtures=settings_scroll_fixture(inputs))
     models = {"by-slot": filters, "combat": combat, "workspace": workspace, "wishlist": wishlist,
-              "connected": connected, "compare": compare, "launcher": launcher, "search-focus": search_focus}
+              "connected": connected, "compare": compare, "launcher": launcher, "search-focus": search_focus,
+              "settings-routes": settings}
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
     status = ("blocked" if PENDING_UI else "passed") if complete else "failed"
