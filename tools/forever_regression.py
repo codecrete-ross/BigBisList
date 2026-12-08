@@ -370,6 +370,64 @@ def locked_forever_outcomes(runtime, order, covered, operand_reads=None):
     return proofs
 
 
+
+def reviewed_workspace_dispatch(runtime, order, coverage, edges):
+    # Bind the call-graph review to every executable member and its load order.
+    inventory = [(name, digest(runtime / name)) for name in order]
+    fingerprint = hashlib.sha256(json.dumps(inventory, separators=(",", ":")).encode()).hexdigest()
+    reviewed = "055d458f40bb383ce0bd05d5bfd208dc6ea0024d38188c61f770616d7bc32e55"
+    result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint == reviewed,
+              "branches": [], "renderer_prototypes": []}
+    if fingerprint != reviewed:
+        return {}, {}, result
+
+    # Config normalizes all saved tab writers. Only UI:OpenSettings creates
+    # the Settings selection, and Refresh dispatches that overlay first.
+    body = edges["UI.lua", 735]
+    guards = (
+        (141, 11925, (143, 148), 0, "Upgrades normalizes to the current mode's default gear tab."),
+        (148, 11927, (150, 155), 0, "Enhance is rejected by both Forever tab allowlists."),
+        (162, 11931, (164, 169), 0, "Settings can only reach Refresh through its earlier overlay dispatch."),
+        (176, 11935, (178, 183), 1, "Only By Slot is left after Equipped, Wishlist and Gear Guide dispatch."),
+    )
+    branch_proofs = {}
+    for pc, line, successors, excluded, reason in guards:
+        site = ("UI.lua", 735, pc, line, "EQ", -1)
+        if site not in coverage or body.get(pc) != ("EQ", *successors):
+            raise ValueError(f"Reviewed workspace decision changed at UI.lua:{line}")
+        hits = coverage[site]
+        if hits & (1 << excluded):
+            raise ValueError(f"Reviewed workspace exclusion executed at UI.lua:{line}")
+        if hits & (1 << (1 - excluded)):
+            branch_proofs[site] = excluded, reason
+            result["branches"].append({"prototype": 735, "pc": pc, "line": line, "excluded": excluded, "proof": reason})
+
+    # The packaged source has only these calls to the shared legacy
+    # renderers. Their nested preparation closures are local to each body.
+    renderers = (
+        ("RenderPlannerTab", {550, 551, 552}, 8802, 8813, {141, 176}),
+        ("RenderEnhanceTab", {605, 606}, 9826, 9852, {148}),
+    )
+    approved = {site[2] for site in branch_proofs}
+    renderer_proofs = {}
+    for name, prototypes, first, last, callers in renderers:
+        if not callers <= approved:
+            continue
+        seen = set()
+        for (module, proto, pc, line, _, _), hits in coverage.items():
+            if module != "UI.lua" or proto not in prototypes:
+                continue
+            if hits or not first <= line <= last:
+                raise ValueError(f"Reviewed {name} call graph disagrees with bytecode at UI.lua:{line}")
+            seen.add(proto)
+            renderer_proofs[module, proto, pc] = f"The reviewed package calls {name} only on excluded Forever tab dispatch paths."
+        if seen != prototypes:
+            raise ValueError(f"Missing packaged prototypes for {name}")
+        result["renderer_prototypes"].append({"renderer": name, "prototypes": sorted(prototypes),
+                                              "caller_pcs": sorted(callers)})
+    return branch_proofs, renderer_proofs, result
+
+
 def pinned_ui_fixture(inputs, member):
     ui_source = os.getenv("BBL_FOREVER_UI_SOURCE")
     if not ui_source:
@@ -775,8 +833,12 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_sites, remaining, cases)
 
     edges, reads = instruction_graph(flow, inventory)
-    flavor_proofs = locked_forever_outcomes(runtime, order, all_sites, verified_flag_reads(edges, reads))
-    unreachable = unreachable_instructions(flow, inventory, flavor_proofs, edges)
+    fixed_outcomes = locked_forever_outcomes(runtime, order, all_sites, verified_flag_reads(edges, reads))
+    workspace_outcomes, renderers, workspace_review = reviewed_workspace_dispatch(runtime, order, all_sites, edges)
+    fixed_outcomes.update(workspace_outcomes)
+    unreachable = unreachable_instructions(flow, inventory, fixed_outcomes, edges)
+    unreachable.update(renderers)
+    dump(out / "workspace-dispatch.json", workspace_review)
     generated, dispatcher_proofs = review_generated_dispatchers(runtime, all_sites, callback_boundary)
     summary = {}
     ledger = ["module\tproto\tpc\tline\tkind\toutcome\thit\tproof"]
@@ -796,8 +858,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 if executed:
                     raise ValueError(f"Executed a graph-excluded instruction in {module}:{line} at {proto}/{pc}")
                 proof = proof or unreachable[module, proto, pc]
-            if (site := (module, proto, pc, line, opcode, const)) in flavor_proofs and flavor_proofs[site][0] == outcome:
-                proof = flavor_proofs[site][1]
+            if (site := (module, proto, pc, line, opcode, const)) in fixed_outcomes and fixed_outcomes[site][0] == outcome:
+                proof = fixed_outcomes[site][1]
             if (site, outcome) in dispatcher_proofs:
                 proof = dispatcher_proofs[site, outcome]
             kind["total"] += 1
@@ -822,7 +884,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     blocked = any(row["unexplained"] for row in totals.values()) or dynamic
     return {"status": "failed" if failed else "blocked" if blocked else "passed",
             "totals": totals, "modules": summary, "cases": cases, "generated_callers_pending": dynamic,
-            "bundled_dispatchers": generated}
+            "bundled_dispatchers": generated, "workspace_dispatch": workspace_review}
 
 
 def mutation_copy(runtime, out, name, module, changes):
@@ -1040,6 +1102,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
          ["LRD", inputs["client"]["build"].rsplit(".", 1)[-1]]),
     ]
     runs.append(("launcher", "replay_forever_available_now.lua", ["Retribution", "launcher", "GS00"]))
+    runs.append(("activity-workspaces", "replay_forever_activity_workspaces.lua",
+                 ["E1m", inputs["client"]["build"].rsplit(".", 1)[-1]]))
     runs.append(("search-focus", "replay_forever_available_now.lua", ["Retribution", "search-focus", "L10"]))
     runs.append(("settings-routes", "replay_forever_available_now.lua", ["Retribution", "settings-routes", "ST01"]))
     runs.append(("slot-picker", "replay_forever_available_now.lua", ["Protection", "slot-picker", "P111"]))
