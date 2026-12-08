@@ -497,8 +497,8 @@ def host_controls(out, lua, runtime, inputs):
     )])
     for host in ("native", "baganator"):
         if host == "native":
-            before = '    if badge.visualKey == visualKey then\n        if not badge.managed then badge:Show() end'
-            after = '    if badge.visualKey == visualKey then\n        if not badge.managed then badge:Hide() end'
+            before = '            if not managed and previous.mark and overlays[row] then overlays[row]:Show() end'
+            after = '            if not managed and previous.mark and overlays[row] then overlays[row]:Hide() end'
         else:
             before = '        local result = bindButton(row, state, details, true)\n        -- Baganator retries'
             after = ('        local priorVisual = widget.visualKey\n        local result = bindButton(row, state, details, true)\n'
