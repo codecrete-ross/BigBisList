@@ -62,12 +62,12 @@ dofile = function(path)
             return original(frame, key, ...)
         end
     end
-    local hostFrame = {kind = "CallbackRegistry"}
-    function H.observeHostCallback(event, handler, delivered)
+    local hostFrames = {registry = {kind = "CallbackRegistry"}, corner = {kind = "CornerWidget"}}
+    function H.observeHostCallback(event, handler, delivered, channel)
         local info = debug.getinfo(handler, "S")
         local source = member(info.source)
         if source then
-            note(delivered and "host-delivered" or "host-registered", event, source, info.linedefined, hostFrame)
+            note(delivered and "host-delivered" or "host-registered", event, source, info.linedefined, hostFrames[channel or "registry"])
         end
     end
     return H

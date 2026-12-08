@@ -84,6 +84,19 @@ return function(H, highlights, ui, root, variant)
             "CategoryViews/BagLayout.lua", "CategoryViews/Packing.lua", "ItemViewCommon/BackpackView.lua"}) do
         source("Baganator/" .. path, "Baganator", host)
     end
+    if H.observeHostCallback then
+        local register = Baganator.API.RegisterCornerWidget
+        local function witness(name, callback)
+            H.observeHostCallback(name, callback, false, "corner")
+            return function(...)
+                H.observeHostCallback(name, callback, true, "corner")
+                return callback(...)
+            end
+        end
+        function Baganator.API.RegisterCornerWidget(label, id, update, init, ...)
+            return register(label, id, witness("update/" .. id, update), witness("initialize/" .. id, init), ...)
+        end
+    end
     if variant == "bank" or type(variant) == "table" and variant.bankControl then
         local check = type(variant) == "table" and variant.bankControl
         return dofile("tests/replay_forever_remote_bank.lua")(H, highlights, ui, host, registry, settings, root, check)

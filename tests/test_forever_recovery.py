@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from tests.test_addon_runtime_lua import find_lua51
 from tests.test_forever_tooltips import FIXTURE
 from tests.test_forever_guide_performance import SETUP
-from tools.forever_regression import adaptive_frame_report
+from tools.forever_regression import adaptive_frame_report, transition_ledger
 from tools.project import ADDON_DIR
 
 
@@ -195,6 +195,29 @@ assert(not rating.workScheduled, "A settled worker retained its frame callback")
             with self.subTest(accounting=malformed):
                 invalid = adaptive_frame_report([*rows[:-1], rows[-1] | malformed], "closed")
                 self.assertTrue(invalid["policy_violations"][0]["invalid_accounting"])
+
+    def test_transition_ledger_requires_a_verified_direct_edge_for_each_path_step(self):
+        for path_step in ("switch", "disabled"):
+            with TemporaryDirectory() as scratch, self.subTest(path_step=path_step):
+                out = Path(scratch)
+
+                def replay(directory, receipt, source, _arguments, _inputs):
+                    target = "B" if source == "A" else "A"
+                    step = path_step if source == "A" else "switch"
+                    log = directory / f"{receipt}.log"
+                    log.write_text(f"model\tdirect\t{source}\tswitch\t{target}\t{target}\n"
+                                   f"model\tdirect\t{source}\tdisabled\tunavailable\t{source}\n"
+                                   f"model\tpair\t{source}\t\t{source}\t{source}\n"
+                                   f"model\tpair\t{source}\t{step}\t{target}\t{target}\n", encoding="utf-8")
+                    return {"exit": 0}, log
+
+                report = transition_ledger(out, self.lua, out, {}, Path(__file__), ["A", "B"],
+                                           ("switch", "disabled"), lambda _: [], replay=replay)
+                valid = path_step == "switch"
+                self.assertEqual(report["complete"], valid)
+                self.assertEqual(report["ordered_pairs_recorded"], 4)
+                self.assertEqual(report["ordered_pairs_checked"], 4 if valid else 3)
+                self.assertEqual(report["invalid_ordered_pairs"], 0 if valid else 1)
 
     def test_native_load_completion_event_does_not_request_itself_again(self):
         for synchronous in (False, True):

@@ -103,7 +103,8 @@ function rating:GetSavedPreparedPage(...)
     return page, inputs, record
 end
 local control = os.getenv("BBL_HOVER_CONTROL")
-if control == "band-workflow" or control == "band-relevant" or control == "storage-settings" or control == "adaptive-band" then
+if control == "band-workflow" or control == "band-relevant" or control == "storage-settings"
+    or control == "adaptive-band" or control == "band-redraw-reentrant" then
     H.usePaladinReferenceTalents("Protection")
 else
     addon.DetectPlayerSpec = function() return "Retribution" end

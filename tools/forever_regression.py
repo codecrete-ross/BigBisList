@@ -1216,6 +1216,7 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
     all_pairs = {(source, destination) for source in states for destination in states}
     direct, pairs, published, runs = {}, {}, [], {}
     observations, publication_sources = [], set()
+    invalid_paths = {}
     # Keep case-only state names distinct on case-insensitive file systems.
     checkpoint_names = {state: f"from-{state.encode().hex()}" for state in states}
     def checkpoint():
@@ -1223,7 +1224,9 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
         dump(out / "publications.json", observations)
         dump(out / "outstanding.json", {"source_replays": {source: runs.get(source, "pending") for source in states},
                                        "source_receipts": {source: f"{name}.json" for source, name in checkpoint_names.items()},
-                                       "direct": sorted(all_direct - direct.keys()), "pairs": sorted(all_pairs - pairs.keys()),
+                                       "direct": sorted(all_direct - direct.keys()),
+                                       "pairs": sorted((all_pairs - pairs.keys()) | invalid_paths.keys()),
+                                       "invalid_path_steps": list(invalid_paths.values()),
                                        "publication_sources": sorted(set(states) - publication_sources) if publications_required else []})
     checkpoint()
     for start in states:
@@ -1261,11 +1264,29 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
             published.append({"kind": kind, "start": source, "actions": sequence.split(",") if sequence else [],
                               "expected": expected, "observed": seen})
         checkpoint()
+    for case in published:
+        if case["kind"] != "pair":
+            continue
+        source, destination = case["start"], case["expected"]
+        current = source
+        for action in case["actions"]:
+            edge = direct.get((current, action))
+            if not edge or edge[0] == "unavailable":
+                invalid_paths[source, destination] = {"start": source, "target": destination, "state": current,
+                                                     "action": action, "reason": "No verified legal direct edge"}
+                break
+            current = edge[1]
+        else:
+            if current != destination:
+                invalid_paths[source, destination] = {"start": source, "target": destination, "state": current,
+                                                     "reason": "Direct edges reached a different final state"}
+    checkpoint()
     publication_sources_complete = not publications_required or publication_sources == set(states)
     return {"complete": not any(runs.values()) and all_direct == direct.keys() and all_pairs == pairs.keys()
-            and publication_sources_complete, "publication_sources_complete": publication_sources_complete,
+            and not invalid_paths and publication_sources_complete, "publication_sources_complete": publication_sources_complete,
             "states": len(states), "direct_checked": len(direct), "direct_total": len(all_direct),
-            "ordered_pairs_checked": len(pairs), "ordered_pairs_total": len(all_pairs),
+            "ordered_pairs_recorded": len(pairs), "ordered_pairs_checked": len(pairs) - len(invalid_paths),
+            "ordered_pairs_total": len(all_pairs), "invalid_ordered_pairs": len(invalid_paths),
             "publications_checked": len(observations)}
 
 
@@ -1274,7 +1295,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     observer = ROOT / "tests/observe_forever_surfaces.lua"
     order = {safe_path(line) for raw in (runtime / TOC).read_text(encoding="utf-8").splitlines()
              if (line := raw.strip()) and not line.startswith("#")}
-    observed, delivered, frame_scripts = set(), set(), set()
+    observed, unregistered, delivered, frame_scripts = set(), set(), set(), set()
     script_calls, host_registrations, host_delivery = set(), set(), set()
     failures = []
     runs = [
@@ -1315,6 +1336,12 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             runs.append((name, driver.name, ["check", str(fixture) if fixture else "-", "-", "-", "60", "1"]))
             replay_inputs[name] = (evidence, {
                 **environment, "BBL_HOVER_HOST": host_name, "BBL_GUID_ONLY_REPLAY": "1",
+            })
+        for control, start in (("baganator-corners", "O00"), ("baganator-corner-settings", "L100")):
+            runs.append((control, driver.name, ["check", "-", "-", "-", "60", "1"]))
+            replay_inputs[control] = ({**evidence, "inventory": "bundled"}, {
+                **environment, "BBL_HOVER_HOST": "baganator", "BBL_HOVER_CACHE": "cached",
+                "BBL_HOVER_CONTROL": control, "BBL_HOVER_CORNER_START": start,
             })
         if fixture:
             for host_name, window, cache in (("native", "combat", "invalidated"), ("baganator", "open", "cold"),
@@ -1360,6 +1387,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
                     site = member, int(row["line"]), key, row["frame"]
                     if kind in ("RegisterEvent", "RegisterUnitEvent"):
                         observed.add(site)
+                    elif kind == "UnregisterEvent":
+                        unregistered.add(site)
                     elif kind == "event-delivered":
                         delivered.add(site)
                     elif kind in ("SetScript", "HookScript"):
@@ -1390,21 +1419,29 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     event_names = {event for _, _, event in events}
     registered_names = {event for _, _, event, _ in observed}
     delivered_names = {event for _, _, event, _ in delivered}
+    declared_owners = {(member, event) for member, _, event in events}
+    delivered_owners = {(member, event) for member, _, event, _ in delivered}
+    host_undelivered = host_registrations - host_delivery
     dump(out / "inventory.json", {
         "registered_sites": sorted(observed), "delivered_handlers": sorted(delivered),
+        "unregistered_sites": sorted(unregistered),
         "declarations": sorted(events), "frame_hook_declarations": sorted(bindings),
         "observed_frame_hooks": sorted(frame_scripts),
         "invoked_frame_scripts": sorted(script_calls),
         "registered_host_callbacks": sorted(host_registrations), "delivered_host_callbacks": sorted(host_delivery),
+        "host_callbacks_without_delivery": sorted(host_undelivered),
         "host_paths_pending": host_pending,
         "static_names_without_observed_delivery": sorted(event_names - delivered_names),
+        "source_owners_without_observed_delivery": sorted(declared_owners - delivered_owners),
         "registrations_without_static_declaration": sorted(registered_names - event_names),
         "failures": failures,
     })
     return {"recorded": not failures, "declared_event_sites": len(events), "declared_event_names": len(event_names),
             "registered_event_names": len(registered_names), "delivered_event_names": len(delivered_names),
+            "declared_event_owners": len(declared_owners), "declared_event_owners_without_delivery": len(declared_owners - delivered_owners),
             "observed_frame_hook_sites": len(frame_scripts), "invoked_frame_script_sites": len(script_calls),
             "registered_host_callback_sites": len(host_registrations), "delivered_host_callback_sites": len(host_delivery),
+            "host_callback_sites_without_delivery": len(host_undelivered),
             "host_paths_pending": host_pending}
 
 
@@ -2297,50 +2334,67 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             "player_verification": "The historical missing-tooltip trigger remains open."}
 
 
-def host_performance(out, lua, runtime, inputs):
+def host_performance(out, lua, runtime, inputs, capture):
     setup = host_replay_inputs(runtime, inputs, "hosts")
     if isinstance(setup, dict):
         return setup
     driver, fixture, evidence, env, hosts = setup
     cases = []
-    for host in ("native", "baganator", "baganator-cached"):
-        for window, cache in (("closed", "cached"), ("open", "cold"), ("combat", "invalidated")):
-            for fps in (20, 60, 144):
-                key = {"host": host, "window": window, "cache": cache, "fps": fps, "idle_seconds": 600}
-                name = f"{host}-{window}-{cache}-{fps}"
-                ledger = out / f"{name}-frames.csv"
-                case_env = {**env, "BBL_HOVER_HOST": host, "BBL_HOVER_WINDOW": window, "BBL_HOVER_CACHE": cache,
-                            "BBL_HOVER_FRAME_LEDGER": str(ledger)}
-                result, output = run_once(out, name, [lua, driver, "check", fixture, "-", "-", str(fps), "600"],
-                                         {**evidence, **key}, extra_env=case_env, files=(ledger,), timeout=240)
-                log = output.read_text(encoding="utf-8")
-                frames = []
-                if ledger.is_file():
-                    with ledger.open(newline="", encoding="utf-8") as stream:
-                        frames = list(DictReader(stream))
-                peak = max((float(row["addon_ms"]) for row in frames), default=None)
-                overruns = sum(int(row["over_budget"]) for row in frames)
-                ordinary_overruns = sum(int(row["ordinary_over_budget"]) for row in frames)
-                idle = f"stationary-bracers/{fps}fps" in log
-                cases.append({**key, "exit": result["exit"], "peak_ms": peak, "over_budget_samples": overruns,
-                              "ordinary_peak_ms": max((float(row["ordinary_ms"]) for row in frames), default=None),
-                              "ordinary_over_budget_samples": ordinary_overruns,
-                              "measured_active_frames": len(frames),
-                              "ten_minute_idle_passed": idle and result["exit"] == 0,
-                              "contention_exercised": "simultaneous hover, filter and inventory publication" in log})
-    if any(case["exit"] or not case["ten_minute_idle_passed"] or case["peak_ms"] is None for case in cases):
-        status = "failed"
-    elif any(case["over_budget_samples"] or case["ordinary_over_budget_samples"] for case in cases):
-        status = "failed"
-    elif any(case["window"] == "open" and not case["contention_exercised"] for case in cases):
-        status = "blocked"
+    scenarios = [(host, window, cache, None) for host in ("native", "baganator", "baganator-cached")
+                 for window, cache in (("closed", "cached"), ("open", "cold"), ("combat", "invalidated"))]
+    capture_env, hashes, open_obligations = {}, {}, []
+    if capture:
+        capture_env, hashes = captured_files(capture, {
+            "BBL_CAPTURE_ACCOUNT": "account.lua", "BBL_CAPTURE_CHARACTER": "character.lua",
+            "BBL_CAPTURE_SYNDICATOR": "syndicator.lua",
+        })
+        scenarios.extend(("baganator", window, "cached", "band-redraw-reentrant") for window in ("closed", "open"))
     else:
-        status = "passed"
+        open_obligations.append("The recycled Band of Mending row timings require the intact Protection capture")
+    for host, window, cache, control in scenarios:
+        for fps in (20, 60, 144):
+            name = f"{host}-{window}-{'recycled-row' if control else cache}-{fps}"
+            key = {"host": host, "window": window, "cache": cache, "fps": fps, "idle_seconds": 600, "control": control}
+            ledger = out / f"{name}-frames.csv"
+            case_env = {**env, "BBL_HOVER_HOST": host, "BBL_HOVER_WINDOW": window, "BBL_HOVER_CACHE": cache,
+                        "BBL_HOVER_FRAME_LEDGER": str(ledger), "BBL_HOVER_CONTROL": control}
+            if control:
+                case_env.update(capture_env)
+                key["capture"] = hashes
+            result, output = run_once(out, name, [lua, driver, "check", fixture, "-", "-", str(fps), "600"],
+                                      {**evidence, **key}, extra_env=case_env, files=(ledger,), timeout=240)
+            log = output.read_text(encoding="utf-8")
+            frames = []
+            if ledger.is_file():
+                with ledger.open(newline="", encoding="utf-8") as stream:
+                    frames = list(DictReader(stream))
+            peak = max((float(row["addon_ms"]) for row in frames), default=None)
+            overruns = sum(float(row["addon_ms"]) > float(row["budget_ms"]) for row in frames)
+            ordinary_overruns = sum(float(row["ordinary_ms"]) > float(row["ordinary_budget_ms"]) for row in frames)
+            extra_allowances = sum(float(row["budget_ms"]) > float(row["ordinary_budget_ms"]) for row in frames)
+            idle_label = "baganator-recycled-row-settled" if control else "stationary-bracers"
+            idle_passed = f"{idle_label}/{fps}fps" in log and result["exit"] == 0
+            contention = "simultaneous hover, filter and inventory publication" in log
+            if result["exit"] or not idle_passed or peak is None or overruns or ordinary_overruns or (control and extra_allowances):
+                status = "failed"
+            elif window == "open" and not control and not contention:
+                status = "blocked"
+            else:
+                status = "passed"
+            cases.append({**key, "name": name, "status": status, "exit": result["exit"], "peak_ms": peak,
+                          "over_budget_samples": overruns, "extra_allowance_samples": extra_allowances,
+                          "ordinary_peak_ms": max((float(row["ordinary_ms"]) for row in frames), default=None),
+                          "ordinary_over_budget_samples": ordinary_overruns, "frame_ledger": str(ledger),
+                          "measured_active_frames": len(frames), "ten_minute_idle_passed": idle_passed,
+                          "contention_exercised": contention})
+    status = "failed" if any(case["status"] == "failed" for case in cases) else (
+        "blocked" if open_obligations or any(case["status"] == "blocked" for case in cases) else "passed")
     return {"status": status, "host_versions": hosts, "cases": cases,
             "all_measured_frames_within_budget": all(not (case["over_budget_samples"] or case["ordinary_over_budget_samples"])
                                                     for case in cases),
             "qualification": "Behavior and timings are measured in the pinned offline hosts.",
-            "open_window_contention_cases": sum(case["contention_exercised"] for case in cases)}
+            "open_window_contention_cases": sum(case["contention_exercised"] for case in cases),
+            "recycled_row_cases": sum(case["control"] is not None for case in cases), "open_obligations": open_obligations}
 
 
 def adaptive_frame_report(rows, window):
@@ -2585,7 +2639,7 @@ def main() -> int:
     elif args.check == "adaptive":
         result = adaptive_performance(check, args.lua, runtime, inputs, args.capture.resolve() if args.capture else None)
     else:
-        result = host_performance(check, args.lua, runtime, inputs)
+        result = host_performance(check, args.lua, runtime, inputs, args.capture.resolve() if args.capture else None)
     result |= {"inputs": inputs, "report": str(check / "report.json")}
     dump(check / "report.json", result)
     print(json.dumps({key: value for key, value in result.items() if key != "modules"}, sort_keys=True))

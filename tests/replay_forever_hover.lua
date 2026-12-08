@@ -114,6 +114,20 @@ return function(evidence)
             if observe then observe() end
         end)
     end
+    local function writeLedger()
+        if not ledgerPath then return end
+        local ledger = assert(io.open(ledgerPath, "w"))
+        local order = {}
+        for frame in pairs(wholeFrames) do order[#order + 1] = frame end
+        table.sort(order)
+        ledger:write("simulated_seconds,addon_ms,budget_ms,ordinary_ms,ordinary_budget_ms,over_budget,ordinary_over_budget\n")
+        for _, frame in ipairs(order) do
+            local sample = wholeFrames[frame]
+            ledger:write(("%.9f,%.9f,%.9f,%.9f,%.2f,%d,%d\n"):format(frame, sample.ms, sample.budget, sample.ordinary,
+                sample.base, sample.ms > sample.budget and 1 or 0, sample.ordinary > sample.base and 1 or 0))
+        end
+        assert(ledger:close())
+    end
     local function phase(label, input, settle, unchanged, currentResult)
         if pauseGC then
             collectgarbage("collect")
@@ -210,6 +224,7 @@ return function(evidence)
     local owner, bagFrame
     local item
     local band = control == "band-workflow" or control == "band-relevant" or control == "adaptive-band"
+        or control == "band-redraw-reentrant"
     local targetId = (band or control == "storage-settings") and 22334 or 280061
     for _, candidate in ipairs(scene.cache) do
         if candidate.itemID == targetId then item = candidate; break end
@@ -333,7 +348,7 @@ return function(evidence)
         return dofile("tests/replay_forever_baganator_corner_settings.lua")(evidence, start, item,
             function() return assert(managedOwner(item)) end, bag, function() buttons:Leave() end)
     end
-    if control == "host-redraw-reentrant" then
+    if control == "host-redraw-reentrant" or control == "band-redraw-reentrant" then
         assert(hosted and not cachedHost and evidence.cache == "cached")
         local tracked = assert(owner.cornerPlugins.big_bis_list)
         assert(tracked:IsVisible(), "The live host must show the settled badge before reuse")
@@ -347,29 +362,59 @@ return function(evidence)
         assert(replacement, "The same bag needs a different reuse target")
         local passes, reboundAt = 0, nil
         local listener = {}
-        scene.registry:RegisterCallback("RefreshStateChange", function()
-            passes = passes + 1
-            if passes ~= 1 then return end
-            reboundAt = H.now
-            assert(owner.BGR.itemLocation.slotIndex == item.slotID)
-            -- The live host has drawn the old binding and is still sending
-            -- its refresh event. SetID now exposes the new physical slot
-            -- before BGR gets its replacement data.
-            owner:SetID(replacement.slotID)
-            assert(not tracked:IsShown(), "The recycled Baganator row showed its previous glyph")
-        end, listener)
-        Baganator.API.RequestItemButtonsRefresh({scene.host.Constants.RefreshReason.ItemWidgets})
-        for _ = 1, 3 do evidence.tick(rate) end
-        scene.registry:UnregisterCallback("RefreshStateChange", listener)
-        assert(reboundAt and passes >= 2, "A Baganator rebind inside its queued refresh lost the follow-up layout")
-        local restored = assert(managedOwner(item), "The next pinned layout did not restore the recorded slot")
-        assert(restored.cornerPlugins.big_bis_list:IsVisible(), "The verified copy lost its glyph after the next layout")
-        evidence.drain(rate)
+        local function recycle()
+            scene.registry:RegisterCallback("RefreshStateChange", function()
+                passes = passes + 1
+                if passes ~= 1 then return end
+                reboundAt = H.now
+                assert(owner.BGR.itemLocation.slotIndex == item.slotID)
+                -- The live host has drawn the old binding and is still sending
+                -- its refresh event. SetID exposes the new physical slot
+                -- before BGR gets its replacement data.
+                owner:SetID(replacement.slotID)
+                assert(not tracked:IsShown(), "The recycled Baganator row showed its previous glyph")
+            end, listener)
+            Baganator.API.RequestItemButtonsRefresh({scene.host.Constants.RefreshReason.ItemWidgets})
+            for _ = 1, 3 do evidence.tick(rate) end
+            scene.registry:UnregisterCallback("RefreshStateChange", listener)
+            assert(reboundAt and passes >= 2, "A Baganator rebind inside its queued refresh lost the follow-up layout")
+            local restored = assert(managedOwner(item), "The next pinned layout did not restore the recorded slot")
+            assert(restored.cornerPlugins.big_bis_list:IsVisible(), "The verified copy lost its glyph after the next layout")
+            evidence.drain(rate)
+        end
+        if ledgerPath then
+            -- Start this measurement after the existing work has settled.
+            evidence.tick(rate)
+            local scores = evidence.read().scores
+            phase("baganator-recycled-row", recycle, false)
+            assert(evidence.read().scores == scores, "Recycling a settled Baganator row repeated scoring")
+            writeLedger()
+            evidence.idle("baganator-recycled-row-settled", evidence.duration, rate)
+        else recycle() end
         print("host-redraw-reentrant-passed", passes)
         return
     end
     if control == "band-relevant" then
         local id = assert(evidence.relevantRing)
+        local key = assert(rating:GetOwnedCopyKey(item.itemID, item.itemLink))
+        local witness = "number:2=" .. #key .. ":" .. key .. ";"
+        local matched, pendingMisses, recoveredMisses = false, 0, 0
+        local completeItem = evidence.completeItem
+        function evidence.completeItem(readyId)
+            if readyId == id then matched = true end
+            return completeItem(readyId)
+        end
+        function rating.onComparisonMiss(recordKey)
+            if not recordKey:find(witness, 1, true) then return end
+            if matched then recoveredMisses = recoveredMisses + 1
+            else pendingMisses = pendingMisses + 1 end
+        end
+        local function reportMisses()
+            print("band-relevant-exact-scoring", evidence.host, pendingMisses, recoveredMisses)
+            assert(pendingMisses == 0,
+                "The cold Band started an exact reusable score without its worn-ring facts")
+            assert(matched and recoveredMisses > 0, "The matching worn-ring event did not start a reusable Band score")
+        end
         evidence.enterWorld()
         ui:PrepareRememberedWorkspace()
         local function pendingInventory()
@@ -448,7 +493,9 @@ return function(evidence)
         end
         local settingsOrder = os.getenv("BBL_HOVER_RELEVANT_SETTINGS_ORDER")
         if settingsOrder then
-            return dofile("tests/replay_forever_ring_settings.lua")(evidence, owner, id, settingsOrder)
+            dofile("tests/replay_forever_ring_settings.lua")(evidence, owner, id, settingsOrder)
+            reportMisses()
+            return
         end
         local requests = evidence.completeItem(id)
         evidence.drain(rate, function()
@@ -471,6 +518,7 @@ return function(evidence)
             assert(not ui:IsWindowRequested() and H.tooltipText(tooltip) == text, "Closing My Gear changed the recovered advice")
         end
         print("band-relevant-recovered", evidence.host, id, requests, text)
+        reportMisses()
         return
     end
     if control == "band-workflow" and not firstSaved then
@@ -979,17 +1027,5 @@ return function(evidence)
     end
     local classification = os.getenv("BBL_CLASSIFY_BAGS")
     if classification == "observe" or classification == "1" then classifyBags(classification) end
-    if ledgerPath then
-        local ledger = assert(io.open(ledgerPath, "w"))
-        local order = {}
-        for frame in pairs(wholeFrames) do order[#order + 1] = frame end
-        table.sort(order)
-        ledger:write("simulated_seconds,addon_ms,budget_ms,ordinary_ms,ordinary_budget_ms,over_budget,ordinary_over_budget\n")
-        for _, frame in ipairs(order) do
-            local sample = wholeFrames[frame]
-            ledger:write(("%.9f,%.9f,%.9f,%.9f,%.2f,%d,%d\n"):format(frame, sample.ms, sample.budget, sample.ordinary,
-                sample.base, sample.ms > sample.budget and 1 or 0, sample.ordinary > sample.base and 1 or 0))
-        end
-        assert(ledger:close())
-    end
+    writeLedger()
 end
