@@ -1,5 +1,5 @@
 -- Search publishes the committed query while the player edits a separate draft.
-return function(H, ui, publications, columns, start)
+return function(H, ui, publications, columns, start, trackCombat)
     local name = "Grand Crusader's Helm"
     local texts = {["0"] = "", ["1"] = name}
     local membership = {["0"] = "18718,22334", ["1"] = "18718,228545"}
@@ -11,26 +11,40 @@ return function(H, ui, publications, columns, start)
     end
 
     local actions = {"focus", "blur", "typeMatch", "typeEmpty", "enter", "escape", "clear", "settings", "back", "wait"}
+    local combatEvents = {enterCombat = "PLAYER_REGEN_DISABLED", leaveCombat = "PLAYER_REGEN_ENABLED"}
+    if trackCombat then
+        InCombatLockdown = function() return H.inCombat == true end
+        actions[#actions + 1], actions[#actions + 2] = "enterCombat", "leaveCombat"
+    end
+    local function state(panel, query, draft, combat)
+        return panel .. query .. draft .. (trackCombat and (combat and "1" or "0") or "")
+    end
     local states = {}
     for _, query in ipairs({"0", "1"}) do
         for _, draft in ipairs({"0", "1"}) do
-            for _, panel in ipairs({"L", "F", "S"}) do states[#states + 1] = panel .. query .. draft end
+            for _, panel in ipairs({"L", "F", "S"}) do
+                states[#states + 1] = state(panel, query, draft, false)
+                if trackCombat then states[#states + 1] = state(panel, query, draft, true) end
+            end
         end
     end
     table.sort(states)
 
     local function expected(source, action)
-        local panel, query, draft = source:match("^(.)(.)(.)$")
-        if action == "focus" and panel == "L" then return "F" .. query .. draft end
-        if action == "blur" and panel == "F" then return "L" .. query .. draft end
-        if action == "typeMatch" and panel == "F" and draft == "0" then return "F" .. query .. "1" end
-        if action == "typeEmpty" and panel == "F" and draft == "1" then return "F" .. query .. "0" end
-        if action == "enter" and panel == "F" then return "L" .. draft .. draft end
-        if action == "escape" and panel == "F" then return "L00" end
-        if action == "clear" and panel ~= "S" and draft == "1" then return "L00" end
-        if action == "settings" then return "S" .. query .. draft end
-        if action == "back" and panel == "S" then return "L" .. query .. draft end
-        if action == "wait" then return panel == "S" and source or panel .. draft .. draft end
+        local panel, query, draft = source:sub(1, 1), source:sub(2, 2), source:sub(3, 3)
+        local combat = source:sub(4, 4) == "1"
+        if action == "enterCombat" and not combat then return state(panel, query, draft, true) end
+        if action == "leaveCombat" and combat then return state(panel, query, draft, false) end
+        if action == "focus" and panel == "L" then return state("F", query, draft, combat) end
+        if action == "blur" and panel == "F" then return state("L", query, draft, combat) end
+        if action == "typeMatch" and panel == "F" and draft == "0" then return state("F", query, "1", combat) end
+        if action == "typeEmpty" and panel == "F" and draft == "1" then return state("F", query, "0", combat) end
+        if action == "enter" and panel == "F" then return state("L", draft, draft, combat) end
+        if action == "escape" and panel == "F" then return state("L", "0", "0", combat) end
+        if action == "clear" and panel ~= "S" and draft == "1" then return state("L", "0", "0", combat) end
+        if action == "settings" then return state("S", query, draft, combat) end
+        if action == "back" and panel == "S" then return state("L", query, draft, combat) end
+        if action == "wait" then return panel == "S" and source or state(panel, draft, draft, combat) end
     end
 
     local function queryCode(text)
@@ -46,16 +60,17 @@ return function(H, ui, publications, columns, start)
         assert(#H.errors == 0, table.concat(H.errors, "\n"))
         local filters = ui:GetFilters("By Slot")
         local query, draft = queryCode(filters.search), queryCode(filters.searchText)
+        local combat = trackCombat and InCombatLockdown()
         if ui:GetSelection().tab == "Settings" then
             assert(ui.settingsPanel and ui.settingsPanel:IsVisible())
             assert(not input:IsVisible() and not input:HasFocus() and available(ui.settingsBackButton))
-            return "S" .. query .. draft
+            return state("S", query, draft, combat)
         end
         assert(ui:GetSelection().tab == "By Slot" and input:IsVisible() and input:GetText() == texts[draft])
         assert(ui.stickyHeaderMode == "phase" and publications[#publications].columns == columns
             and publications[#publications].list == membership[query],
             "The visible rows did not match the committed query")
-        return (input:HasFocus() and "F" or "L") .. query .. draft
+        return state(input:HasFocus() and "F" or "L", query, draft, combat)
     end
 
     local checked = 0
@@ -106,6 +121,9 @@ return function(H, ui, publications, columns, start)
             elseif action == "enter" then input:GetScript("OnEnterPressed")(input)
             elseif action == "escape" then input:GetScript("OnEscapePressed")(input)
             elseif action == "clear" then input.clearButton:Click()
+            elseif combatEvents[action] then
+                H.inCombat = action == "enterCombat"
+                H.fireEvent(combatEvents[action])
             else deliver(source, target) end
             H.settle()
         end
@@ -133,10 +151,15 @@ return function(H, ui, publications, columns, start)
     end
 
     local current = observe()
-    assert(current == "L00")
-    for _, action in ipairs({"focus", "typeMatch", "typeEmpty", "typeMatch", "wait", "clear"}) do
-        current = play(current, action)
+    assert(current == state("L", "0", "0", false))
+    local debounce = {"focus", "typeMatch", "typeEmpty", "typeMatch", "wait", "clear"}
+    if trackCombat then
+        -- Deliver the same superseded timers with the combat boundary before
+        -- settlement and again with the boundary after settlement.
+        debounce = {"focus", "typeMatch", "enterCombat", "typeEmpty", "typeMatch", "wait", "leaveCombat", "clear",
+            "focus", "typeMatch", "wait", "enterCombat", "settings", "leaveCombat", "back", "clear"}
     end
+    for _, action in ipairs(debounce) do current = play(current, action) end
     local function follow(goal)
         local path = assert(paths(current)[goal], "No search route to " .. goal)
         for _, action in ipairs(path) do current = play(current, action) end

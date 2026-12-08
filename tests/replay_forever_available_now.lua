@@ -377,8 +377,8 @@ end
 if case == "slot-picker" then
     return dofile(suite .. "replay_forever_slot_picker.lua")(H, ui, events, tableBefore.columns, arg[4])
 end
-if case == "search-focus" then
-    return dofile(suite .. "replay_forever_search_focus.lua")(H, ui, events, tableBefore.columns, arg[4])
+if case == "search-focus" or case == "search-combat" then
+    return dofile(suite .. "replay_forever_search_focus.lua")(H, ui, events, tableBefore.columns, arg[4], case == "search-combat")
 end
 if case == "connected" then
     return dofile(suite .. "replay_forever_connected.lua")(H, addon, ui, events, tableBefore.columns, arg[4])

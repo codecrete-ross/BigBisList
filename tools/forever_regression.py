@@ -410,6 +410,36 @@ UNIT_CODE_CONTRACTS = {
         "tooltip_ranges_reuse_the_guide_summary_and_find_the_first_stronger_item",
         "bank_snapshot_copy_counts_and_legal_weapon_and_ring_swaps",
     )),
+    "request-ownership": ("test_forever_recovery.ForeverRecoveryTests", (
+        "exhausted_budget_does_not_spin_zero_delay_timers",
+        "completion_callbacks_share_the_reserved_worker_dispatcher",
+        "native_completion_cannot_rearm_exhausted_stats_and_later_facts_recover",
+        "row_rebind_detaches_subscribers_and_timeout_cancels_native_callback",
+        "failed_preparation_publication_retains_last_valid_result",
+        "replaced_preparation_cannot_overwrite_new_request_state",
+        "first_open_failure_shows_retry_and_recovers",
+        "queued_guide_refresh_cannot_reset_a_later_hover_of_the_same_row",
+    )),
+    "saved-storage": ("test_forever_preparation.ForeverPreparationTests", (
+        "saved_page_checks_quest_recipe_and_progression_dependencies",
+        "targeted_rebuild_reuses_unchanged_physical_locations",
+        "saved_tooltip_lines_preserve_method_arguments_and_style",
+        "saved_table_can_restore_before_the_advice_index_finishes",
+        "saved_badge_read_does_not_need_the_full_advice_index",
+        "first_saved_advice_draw_reads_one_current_record",
+        "retained_advice_finishes_a_save_interrupted_by_another_item",
+        "compact_endgame_page_preserves_exact_values_and_rejects_damage",
+    )),
+    "first-glyph-storage": ("test_forever_preparation.ForeverPreparationTests", (
+        "positional_saved_keys_keep_existing_bytes",
+        "early_saved_badge_checks_current_root_and_singleton_witness",
+    )),
+    "bag-upgrades": ("test_forever_equip_from_bags.EquipFromBagsTests", (
+        "recorded_retribution_legs",
+        "endgame_damage_caption_uses_the_scored_playstyle",
+        "exact_pair_and_same_gain_replacements_reach_the_row_hover_and_inspector",
+        "packed_reach_refreshes_equal_deltas_and_reuses_a_valid_hit",
+    )),
     "scoring": ("test_forever_scoring.ForeverScoringTests", (
         "guide_includes_poor_starter_gear_and_completes_partial_shield_stats_from_the_client",
         "exact_item_effects_use_attacks_and_weight_capped_active_states",
@@ -504,6 +534,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("wishlist-actions", "replay_forever_available_now.lua", [exact_root, "Protection", "wishlist", "list--"]),
         ("connected-navigation", "replay_forever_available_now.lua", [exact_root, "Protection", "connected", "L00"]),
         ("search-focus", "replay_forever_available_now.lua", [exact_root, "Retribution", "search-focus", "S01"]),
+        ("search-combat", "replay_forever_available_now.lua", [exact_root, "Retribution", "search-combat", "S011"]),
         ("settings-routes", "replay_forever_available_now.lua", [exact_root, "Retribution", "settings-routes", "SG01"]),
         ("compare-routes", "replay_forever_compare_routes.lua", [exact_root, "LRD", build_number]),
         ("packaged-libraries", "replay_forever_packaged_libraries.lua", [exact_root]),
@@ -990,6 +1021,12 @@ def transitions(out, lua, runtime, inputs):
         [f"{panel}{query}{draft}" for panel in "FLS" for query in "01" for draft in "01"],
         ("focus", "blur", "typeMatch", "typeEmpty", "enter", "escape", "clear", "settings", "back", "wait"),
         lambda start: ["Retribution", "search-focus", start], model=tests / "replay_forever_search_focus.lua")
+    search_combat = transition_ledger(
+        out / "search-combat", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
+        [f"{panel}{query}{draft}{combat}" for panel in "FLS" for query in "01" for draft in "01" for combat in "01"],
+        ("focus", "blur", "typeMatch", "typeEmpty", "enter", "escape", "clear", "settings", "back", "wait",
+         "enterCombat", "leaveCombat"),
+        lambda start: ["Retribution", "search-combat", start], model=tests / "replay_forever_search_focus.lua")
     settings = transition_ledger(
         out / "settings-routes", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         [f"{pane}{section}{flag}{scroll}" for pane in "SW" for section in "AGHT" for flag in "01"
@@ -1005,7 +1042,7 @@ def transitions(out, lua, runtime, inputs):
         fixtures=slot_menu_fixture(inputs))
     models = {"by-slot": filters, "combat": combat, "workspace": workspace, "wishlist": wishlist,
               "connected": connected, "compare": compare, "launcher": launcher, "search-focus": search_focus,
-              "settings-routes": settings, "slot-picker": slot_picker}
+              "settings-routes": settings, "slot-picker": slot_picker, "search-combat": search_combat}
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
     status = ("blocked" if PENDING_UI else "passed") if complete else "failed"
@@ -1364,12 +1401,59 @@ assert(#H.errors == 0, table.concat(H.errors, "\n"))
     return bank_driver
 
 
+def category_badge_cases(out, lua, runtime, evidence, env):
+    from tests.test_forever_acquisition_highlights import FIXTURE
+
+    setup = 'local ui = H.load("forever")'
+    if FIXTURE.count(setup) != 1:
+        raise ValueError("Review the cached category driver's acquisition startup")
+    driver = out / "cached-category-driver.lua"
+    write_text(driver, FIXTURE.replace(setup, '''local mode, save = arg[1], arg[2]
+if mode ~= "seed" then BigBiSListCharDB = dofile(save) end
+local ui = H.load("forever", true)''') + r'''
+debugprofilestop = function() return os.clock() * 1000 end
+dofile("tests/replay_forever_category_restore.lua")(H, addon, assert(os.getenv("BBL_HOST_ADDONS")),
+    mode, save, arg[3] == "situational")
+assert(#H.errors == 0, table.concat(H.errors, "\n"))
+''')
+    key = {**evidence, "category_driver": digest(driver), "clock": "stock Lua os.clock"}
+    variant = mutation_copy(runtime, out, "category-defer-saved-draw", "AcquisitionHighlights.lua", [(
+        "    local job = highlights.inputJob\n    if not job or badgeInputs or rating.dispatching",
+        "    local job = nil\n    if not job or badgeInputs or rating.dispatching",
+    )])
+    cases = []
+    for scenario in ("ordinary", "situational"):
+        save = out / f"category-{scenario}-advice.lua"
+        timings = (("seed", runtime, None), ("visible", runtime, None), ("after", runtime, None),
+                   ("visible", variant, "saved winner missed host draw"))
+        seeded = False
+        for mode, package, reason in timings:
+            name = f"category-{scenario}-{mode}" + ("-fault" if reason else "")
+            if mode != "seed" and not seeded:
+                cases.append({"case": name, "host": "baganator", "state": "blocked by seed",
+                              "detected_as_expected": False})
+                continue
+            stored = digest(save) if mode != "seed" else None
+            case_env = {**env, "BBL_FOREVER_RUNTIME_ROOT": package.as_posix(), "BBL_TEST_EXACT_TOC": "1"}
+            record, output = run_once(out, name, [lua, driver, mode, save, scenario],
+                {**key, "scenario": scenario, "mode": mode, "seed": stored, "fault": reason},
+                extra_env=case_env, files=(save,) if mode == "seed" else ())
+            log = output.read_text(encoding="utf-8")
+            peak = re.search(r"^first-category-frame\t[^\t]+\t([0-9.]+)$", log, re.MULTILINE)
+            detected = record["exit"] != 0 and reason in log if reason else record["exit"] == 0 and bool(peak)
+            cases.append({"case": name, "host": "baganator", "exit": record["exit"], "detected_as_expected": detected,
+                          "first_frame_ms": float(peak[1]) if peak else None})
+            if mode == "seed":
+                seeded = detected and save.is_file()
+    return cases
+
+
 def host_controls(out, lua, runtime, inputs, saved_capture):
     setup = host_replay_inputs(runtime, inputs, "host-controls")
     if isinstance(setup, dict):
         return setup
     driver, fixture, evidence, env, host_versions = setup
-    cases = []
+    cases = category_badge_cases(out, lua, runtime, evidence, env)
     settings_routes, tooltip_settings_routes = {}, {}
     ring_settings_routes = {host: {} for host in ("native", "baganator")}
     def checkpoint_ring_settings():
