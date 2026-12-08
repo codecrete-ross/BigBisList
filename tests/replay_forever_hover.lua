@@ -224,7 +224,8 @@ return function(evidence)
     local owner, bagFrame
     local item
     local band = control == "band-workflow" or control == "band-relevant" or control == "adaptive-band"
-        or control == "band-redraw-reentrant" or control == "band-pending-bag-event"
+        or control == "band-redraw-reentrant" or control == "band-pending-bag-event" or control == "band-pending-data"
+        or control == "band-native-pending-data"
     local targetId = (band or control == "storage-settings") and 22334 or 280061
     for _, candidate in ipairs(scene.cache) do
         if candidate.itemID == targetId then item = candidate; break end
@@ -348,9 +349,47 @@ return function(evidence)
         return dofile("tests/replay_forever_baganator_corner_settings.lua")(evidence, start, item,
             function() return assert(managedOwner(item)) end, bag, function() buttons:Leave() end)
     end
-    if control == "band-pending-bag-event" then
+    if control == "band-pending-bag-event" or control == "band-pending-data" then
         assert(hosted and not cachedHost and evidence.cache == "cached")
         assert(owner.cornerPlugins.big_bis_list:IsVisible(), "The controlled Band must begin with a settled badge")
+        if ledgerPath then
+            evidence.tick(rate)
+            frames, startFrame, previousSpent, queuePeak = {}, H.now, 0, 0
+        end
+        local scoringBefore = evidence.read().scores
+        local timingBefore = os.getenv("BBL_HOVER_TRACE") == "1" and {}
+        local scoreOwners = {}
+        local warmBefore = timingBefore and addon.AcquisitionHighlights.warm
+        local adviceRestoredBefore = timingBefore and (ui:GetPerformanceStats().adviceRestored or 0)
+        local bandJobs = 0
+        if timingBefore then
+            local score, scoring = addon.ForeverScoring.ScoreLoadout, addon.ForeverScoring
+            local ownedAtStart = ui.currentOwned
+            function scoring.ScoreLoadout(...)
+                local work, owned = rating.work, ui.currentOwned
+                local source = work and work.owner or "callback"
+                local snapshot = owned == ownedAtStart and "original" or not owned and "absent"
+                    or owned.inventoryIncomplete and "partial" or "complete"
+                local key = source .. "/" .. snapshot
+                scoreOwners[key] = (scoreOwners[key] or 0) + 1
+                return score(...)
+            end
+            local compareStorage = rating.GetStorageComparison
+            function rating:GetStorageComparison(context, candidate, position, ...)
+                if candidate and candidate.entry and candidate.entry.item_id == item.itemID and position == item.key then
+                    bandJobs = bandJobs + 1
+                end
+                return compareStorage(self, context, candidate, position, ...)
+            end
+        end
+        local itemDataRequests
+        local presentationRequests = ui:GetPerformanceStats().itemLoadRequests or 0
+        if control == "band-pending-data" then
+            itemDataRequests = {}
+            C_Item.RequestLoadItemDataByID = function(id)
+                itemDataRequests[id] = (itemDataRequests[id] or 0) + 1
+            end
+        end
         local originalLink = C_Container.GetContainerItemLink
         local originalInfo = C_Container.GetContainerItemInfo
         local linkReads = 0
@@ -366,8 +405,11 @@ return function(evidence)
         evidence.tick(rate)
         assert(linkReads >= 20 and not owner.cornerPlugins.big_bis_list:IsVisible(),
             "The pinned Baganator layout did not expose the controlled pending bindings")
+        if itemDataRequests then
+            assert(not next(itemDataRequests) and ui:GetPerformanceStats().itemLoadRequests == presentationRequests,
+                "A missing bag link started an item request despite cached item facts")
+        end
         local reads = linkReads
-        local timingBefore = os.getenv("BBL_HOVER_TRACE") == "1" and {}
         if timingBefore then
             for kind, ms in pairs(ui:GetPerformanceStats().totalTimes) do timingBefore[kind] = ms end
         end
@@ -391,8 +433,8 @@ return function(evidence)
             table.sort(changes)
             print("pending-bag-event-timing", table.concat(changes, "; "))
         end
-        assert(linkReads == reads, "Pending storage binding work ran in the broad event frame")
         local retry = assert(addon.AcquisitionHighlights.pendingBindingWork, "The broad event did not queue a retry")
+        assert(not retry.slices, "Pending storage binding work ran in the broad event frame")
         for _ = 1, rate do
             if (retry.progress or 0) > 0 then break end
             evidence.tick(rate)
@@ -404,6 +446,7 @@ return function(evidence)
         evidence.drain(rate)
         local returned = assert(managedOwner(item))
         assert(returned.cornerPlugins.big_bis_list:IsVisible(), "An event during pending binding work lost the verified Band badge")
+        local scoringBeforeHover = evidence.read().scores
         bag()
         if window == "combat" then
             local draws = native:Postcalls()
@@ -414,9 +457,72 @@ return function(evidence)
             end)
         end
         local text = H.tooltipText(tooltip)
+        if timingBefore then
+            local warm, state = addon.AcquisitionHighlights.warm, tooltip.__bigBisListState
+            print("pending-bag-advice", warm and warm.owned == ui.currentOwned, warm and warm.entries[item.key] ~= nil,
+                state and state.adviceStage, ui.workspaceSettled)
+            print("pending-bag-advice-reuse", warmBefore and warm and warmBefore.scope and warmBefore.scope == warm.scope,
+                (ui:GetPerformanceStats().adviceRestored or 0) - adviceRestoredBefore, bandJobs)
+            local counts = {}
+            for key, count in pairs(scoreOwners) do counts[#counts + 1] = key .. "=" .. count end
+            table.sort(counts)
+            print("pending-bag-score-owners", table.concat(counts, "; "))
+        end
         assert(text:find("Threat best owned", 1, true) and text:find("Survivability downgrade", 1, true),
             "Bag event recovery lost the exact Band tooltip advice")
+        print("pending-bag-event-scoring", scoringBeforeHover - scoringBefore, evidence.read().scores - scoringBeforeHover)
+        if itemDataRequests then
+            assert(evidence.read().scores == scoringBeforeHover, "The recovered Band hover repeated scoring")
+        end
+        if ledgerPath then
+            evidence.drain(rate)
+            writeLedger()
+            frames = nil
+            evidence.idle("baganator-pending-bag-event-settled", evidence.duration, rate)
+        end
         print("pending-bag-event-recovered", evidence.host)
+        return
+    end
+    if control == "band-native-pending-data" then
+        assert(not hosted and window == "closed" and evidence.cache == "cached")
+        local widget
+        for _, frame in ipairs(H.frames) do
+            if frame.parent == owner and frame.icon and frame.background then widget = frame; break end
+        end
+        assert(widget and widget:IsVisible(), "The native Band must begin with a settled badge")
+        local cached, originalLink = C_Item.IsItemDataCachedByID, C_Container.GetContainerItemLink
+        local withheld, reads, requests = true, 0, {}
+        C_Item.IsItemDataCachedByID = function(id)
+            if id == item.itemID then return not withheld end
+            return cached(id)
+        end
+        C_Item.RequestLoadItemDataByID = function(id) requests[id] = (requests[id] or 0) + 1 end
+        C_Container.GetContainerItemLink = function(bagId, slotId)
+            if bagId == item.bagID and slotId == item.slotID then
+                reads = reads + 1
+                if withheld then return end
+            end
+            return originalLink(bagId, slotId)
+        end
+        bagFrame:Hide()
+        bagFrame:Show()
+        local firstRequest = requests[item.itemID]
+        assert(firstRequest == 1 and not widget:IsVisible(), "The unresolved native Band did not request its matching item data")
+        withheld = false
+        local before = reads
+        H.fireEvent("ITEM_DATA_LOAD_RESULT", 2901, true)
+        H.fireEvent("ITEM_DATA_LOAD_RESULT", item.itemID, false)
+        assert(before == reads and not widget:IsVisible(), "Unrelated or failed item data resumed the pending native Band")
+        H.fireEvent("ITEM_DATA_LOAD_RESULT", item.itemID, true)
+        assert(reads > before, "Matching item data did not recheck the physical Band slot")
+        evidence.drain(rate)
+        local scoringBefore = evidence.read().scores
+        bag()
+        local text = H.tooltipText(tooltip)
+        assert(requests[item.itemID] == firstRequest and widget:IsVisible() and text:find("Threat best owned", 1, true)
+            and text:find("Survivability downgrade", 1, true), "Matching item data lost the native Band badge or advice")
+        assert(evidence.read().scores == scoringBefore, "The recovered native Band hover repeated scoring")
+        print("pending-native-item-data-recovered", firstRequest)
         return
     end
     if control == "host-redraw-reentrant" or control == "band-redraw-reentrant" then

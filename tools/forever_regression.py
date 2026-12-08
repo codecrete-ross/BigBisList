@@ -375,7 +375,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # Bind the call-graph review to every executable member and its load order.
     inventory = [(name, digest(runtime / name)) for name in order]
     fingerprint = hashlib.sha256(json.dumps(inventory, separators=(",", ":")).encode()).hexdigest()
-    reviewed = "4c36f35ca4b0330916fb88cb326c5886c47df2aa655f1b3e0a7020be2f402aa4"
+    reviewed = "7ce8359a28373d19216dfedd2cf25f17a3d9acbfd3cb5147385c0b33d4630992"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint == reviewed,
               "branches": [], "renderer_prototypes": []}
     if fingerprint != reviewed:
@@ -702,6 +702,26 @@ UNIT_CODE_CONTRACTS = {
         "preview_sources_and_conditional_outcomes",
         "search_can_find_future_targets_and_completed_quest_rewards",
     )),
+    "guide-ownership": ("test_forever_guide_performance.ForeverGuidePerformanceTests", (
+        "real_open_controls_keep_the_request_through_equipment_invalidation",
+        "remembered_workspace_keeps_snapshot_published_while_its_scan_yields",
+        "first_open_and_bank_change_keep_the_item_under_the_pointer",
+        "equipped_aegis_keeps_its_banked_partner_and_verdict_after_reload",
+        "my_gear_reuses_verified_equipped_verdicts_and_bank_swaps_after_reload",
+        "open_equipped_details_follow_the_selected_slot_and_finished_rating",
+        "waiting_on_an_equipped_or_banked_item_retries_that_item",
+    )),
+    "guide-candidate-sources": ("test_forever_guide_performance.ForeverGuidePerformanceTests", (
+        "core_route_preparation_finishes_before_showing_click_targets",
+        "supported_client_uses_verified_gothic_roll_and_banked_upgrade",
+        "documented_auction_house_targets_follow_the_players_market",
+        "recovered_dungeon_gear_reaches_leveling_and_pre_raid_at_equip_level",
+        "level_51_targets_and_exact_lookup_use_best_owned_helm",
+        "empty_results_tiny_gains_and_reviewed_utility_loss",
+        "dungeon_keeps_an_earlier_pick_and_hides_a_weaker_later_one",
+        "shortlist_keeps_a_secondary_purpose_winner",
+        "pre_raid_shortlist_compares_bonebreaker_with_the_owned_weapon",
+    )),
 }
 
 
@@ -885,6 +905,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                         "BBL_HOVER_RELEVANT_TIMEOUT": "1"}, {"captured_inputs": hashes})
                 cover_host("pending-bag-events", "baganator", {**capture_env, "BBL_HOVER_CONTROL": "band-pending-bag-event",
                     "BBL_HOVER_CACHE": "cached", "BBL_HOVER_WINDOW": "combat"}, {"captured_inputs": hashes})
+                cover_host("cached-bag-item-data", "baganator", {**capture_env, "BBL_HOVER_CONTROL": "band-pending-data",
+                    "BBL_HOVER_CACHE": "cached", "BBL_HOVER_WINDOW": "closed"}, {"captured_inputs": hashes})
+                cover_host("pending-native-item-data", "native", {**capture_env, "BBL_HOVER_CONTROL": "band-native-pending-data",
+                    "BBL_HOVER_CACHE": "cached", "BBL_HOVER_WINDOW": "closed"}, {"captured_inputs": hashes})
     ledgers = {}
     flow = out / "instruction-successors.tsv"
     cases = []
@@ -1835,7 +1859,9 @@ def host_replay_inputs(runtime, inputs, check):
     sources.update(client_addons / path for path in (
         "Blizzard_ObjectAPI/Mainline/ItemLocation.lua", "Blizzard_ObjectAPI/Mainline/Item.lua",
         "Blizzard_ObjectAPI/Mainline/AsyncCallbackSystem.lua", "Blizzard_APIDocumentationGenerated/InputDocumentation.lua",
-        "Blizzard_APIDocumentationGenerated/SystemDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/SystemDocumentation.lua", "Blizzard_APIDocumentationGenerated/ItemDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/ContainerDocumentation.lua",
+        "Blizzard_NewPlayerExperience/Blizzard_TutorialWatchers.lua",
     ))
     evidence = {
         **inputs, "host_sources": files_digest(host_root, (
@@ -2196,6 +2222,17 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             "            if not itemEvent then\n"
             "                for row, state in pairs(pendingButtons) do retryVisible(row, state) end",
         )])
+        redundant_stats = stage_fault("link-requires-stat-load", "AcquisitionHighlights.lua", [(
+            "                    requestStorageItemData(pendingId)",
+            "                    ui:QueueStatLoads({[pendingId] = true})",
+        )])
+        stale_advice = stage_fault("ownership-published-without-advice", "UI.lua", [(
+            "        if highlights and highlights.WarmOwnedAdvice and not owned.inventoryIncomplete then\n"
+            "            highlights:WarmOwnedAdvice(owned)\n"
+            "        end\n"
+            "        self.targetRetry = result.retry",
+            "        self.targetRetry = result.retry",
+        )])
         for window in ("closed", "combat"):
             name = f"baganator-pending-bag-events-{window}"
             flags = {**capture_env, "BBL_HOVER_CONTROL": "band-pending-bag-event", "BBL_HOVER_CACHE": "cached",
@@ -2204,6 +2241,20 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             if synchronous_bindings:
                 run(f"{name}-fault", "baganator", flags, variant=synchronous_bindings, capture=fixture,
                     fault="A broad bag event rechecked pending storage rows synchronously")
+            cached_data = {**flags, "BBL_HOVER_CONTROL": "band-pending-data"}
+            run(f"{name}-cached-facts", "baganator", cached_data, capture=fixture)
+            if redundant_stats:
+                run(f"{name}-cached-facts-fault", "baganator", cached_data, variant=redundant_stats, capture=fixture,
+                    fault="A missing bag link started an item request despite cached item facts")
+            if window == "closed" and stale_advice:
+                run(f"{name}-advice-fault", "baganator", cached_data, variant=stale_advice, capture=fixture,
+                    fault="Bag event recovery lost the exact Band tooltip advice")
+        native_data = {**capture_env, "BBL_HOVER_CONTROL": "band-native-pending-data", "BBL_HOVER_CACHE": "cached",
+                       "BBL_HOVER_WINDOW": "closed"}
+        run("native-pending-item-data", "native", native_data, capture=fixture)
+        if redundant_stats:
+            run("native-pending-item-data-fault", "native", native_data, variant=redundant_stats, capture=fixture,
+                fault="The unresolved native Band did not request its matching item data")
         band_seed = out / "intact-band-advice.lua"
         band_flags = {**capture_env, "BBL_HOVER_CONTROL": "band-workflow"}
         disabled_recovery = mutation_copy(runtime, out, "stationary-tooltip-disabled", "UI.lua", [(
@@ -2376,11 +2427,19 @@ def host_performance(out, lua, runtime, inputs, capture):
             "BBL_CAPTURE_SYNDICATOR": "syndicator.lua",
         })
         scenarios.extend(("baganator", window, "cached", "band-redraw-reentrant") for window in ("closed", "open"))
+        scenarios.extend(("baganator", window, "cached", "band-pending-data") for window in ("closed", "combat"))
     else:
-        open_obligations.append("The recycled Band of Mending row timings require the intact Protection capture")
+        open_obligations.extend((
+            "The recycled Band of Mending row timings require the intact Protection capture",
+            "The pending bag-binding timings require the intact Protection capture",
+        ))
+    workload_labels = {None: (None, "stationary-bracers"),
+                       "band-redraw-reentrant": ("recycled-row", "baganator-recycled-row-settled"),
+                       "band-pending-data": ("pending-bag-event", "baganator-pending-bag-event-settled")}
     for host, window, cache, control in scenarios:
         for fps in (20, 60, 144):
-            name = f"{host}-{window}-{'recycled-row' if control else cache}-{fps}"
+            workload, idle_label = workload_labels[control]
+            name = f"{host}-{window}-{workload or cache}-{fps}"
             key = {"host": host, "window": window, "cache": cache, "fps": fps, "idle_seconds": 600, "control": control}
             ledger = out / f"{name}-frames.csv"
             case_env = {**env, "BBL_HOVER_HOST": host, "BBL_HOVER_WINDOW": window, "BBL_HOVER_CACHE": cache,
@@ -2399,10 +2458,12 @@ def host_performance(out, lua, runtime, inputs, capture):
             overruns = sum(float(row["addon_ms"]) > float(row["budget_ms"]) for row in frames)
             ordinary_overruns = sum(float(row["ordinary_ms"]) > float(row["ordinary_budget_ms"]) for row in frames)
             extra_allowances = sum(float(row["budget_ms"]) > float(row["ordinary_budget_ms"]) for row in frames)
-            idle_label = "baganator-recycled-row-settled" if control else "stationary-bracers"
             idle_passed = f"{idle_label}/{fps}fps" in log and result["exit"] == 0
             contention = "simultaneous hover, filter and inventory publication" in log
-            if result["exit"] or not idle_passed or peak is None or overruns or ordinary_overruns or (control and extra_allowances):
+            event = re.search(r"^pending-bag-event-frame\t([0-9.]+)$", log, re.MULTILINE)
+            if (result["exit"] or not idle_passed or peak is None or overruns or ordinary_overruns
+                    or control == "band-redraw-reentrant" and extra_allowances
+                    or control == "band-pending-data" and not event):
                 status = "failed"
             elif window == "open" and not control and not contention:
                 status = "blocked"
@@ -2412,6 +2473,7 @@ def host_performance(out, lua, runtime, inputs, capture):
                           "over_budget_samples": overruns, "extra_allowance_samples": extra_allowances,
                           "ordinary_peak_ms": max((float(row["ordinary_ms"]) for row in frames), default=None),
                           "ordinary_over_budget_samples": ordinary_overruns, "frame_ledger": str(ledger),
+                          "broad_event_frame_ms": float(event[1]) if event else None,
                           "measured_active_frames": len(frames), "ten_minute_idle_passed": idle_passed,
                           "contention_exercised": contention})
     status = "failed" if any(case["status"] == "failed" for case in cases) else (
@@ -2421,7 +2483,9 @@ def host_performance(out, lua, runtime, inputs, capture):
                                                     for case in cases),
             "qualification": "Behavior and timings are measured in the pinned offline hosts.",
             "open_window_contention_cases": sum(case["contention_exercised"] for case in cases),
-            "recycled_row_cases": sum(case["control"] is not None for case in cases), "open_obligations": open_obligations}
+            "recycled_row_cases": sum(case["control"] == "band-redraw-reentrant" for case in cases),
+            "pending_bag_event_cases": sum(case["control"] == "band-pending-data" for case in cases),
+            "open_obligations": open_obligations}
 
 
 def adaptive_frame_report(rows, window):

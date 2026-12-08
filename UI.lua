@@ -13877,12 +13877,14 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
             end
         end
         if result.gearChanged then BigBiSList.ForeverScoring:Invalidate() end
-        if result.gearChanged and BigBiSList.AcquisitionHighlights then
-            BigBiSList.AcquisitionHighlights.reconcilingOwned = self.currentOwned
-        end
+        if result.gearChanged and highlights then highlights.reconcilingOwned = self.currentOwned end
         self:Invalidate(result.gearChanged and "ownership" or "inventory", self.ownershipCheckReason)
         self.currentOwned = owned
         self:ScheduleTemporaryWeaponCheck(owned, owned.temporaryWeaponCheckAt)
+        -- Reuse advice when the complete physical facts return to a settled workspace.
+        if highlights and highlights.WarmOwnedAdvice and not owned.inventoryIncomplete then
+            highlights:WarmOwnedAdvice(owned)
+        end
         self.targetRetry = result.retry
         if not result.gearChanged and self:GetViewKey() == "myGear" then
             return

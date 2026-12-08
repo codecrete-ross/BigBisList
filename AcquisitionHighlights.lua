@@ -394,6 +394,18 @@ local function storageLink(bag, slot)
     return nil, false
 end
 
+local function requestStorageItemData(itemId)
+    if not (C_Item and C_Item.RequestLoadItemDataByID) then
+        ui:QueueStatLoads({[itemId] = true})
+        return
+    end
+    if C_Item.IsItemDataCachedByID then
+        local ok, cached = pcall(C_Item.IsItemDataCachedByID, itemId)
+        if ok and read(cached, "boolean") == true then return end
+    end
+    pcall(C_Item.RequestLoadItemDataByID, itemId)
+end
+
 local function storagePosition(row, kind)
     if kind == "bank" then
         return read(call(row.GetBankTabID, row), "number"), read(call(row.GetContainerSlotID, row), "number")
@@ -2027,7 +2039,9 @@ local function bindButton(row, state, details, immediate)
                 state.waitingForLink = true
                 if pendingId and state.waitingItem ~= pendingId then
                     state.waitingItem = pendingId
-                    ui:QueueStatLoads({[pendingId] = true})
+                    -- An unreadable slot link can coexist with cached item facts.
+                    -- Retry the slot on a host update or matching load event.
+                    requestStorageItemData(pendingId)
                 end
                 if observer then
                     observer:Stage(row, "eligible")
