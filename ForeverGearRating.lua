@@ -131,13 +131,13 @@ end
 
 -- The client still receives the variant's full payload. Only the enchant and
 -- socket fields are zeroed for base gear comparisons.
-function rating:NormalizeLink(id, link)
-    if not readable(link) or type(link) ~= "string" then return nil end
+local function parseItemLink(link)
     local first, last, payload = link:find("item:([%d:%-]+)")
-    if not payload then return nil end
+    if not payload then return end
     local fields = {}
     for value in (payload .. ":"):gmatch("([^:]*):") do fields[#fields + 1] = value end
-    if tonumber(fields[1]) ~= id then return nil end
+    local id = tonumber(fields[1])
+    if not id then return end
     local modFields = { fields[1], fields[2], fields[3], fields[4], fields[5], fields[6] }
     for index = 2, math.min(6, #fields) do fields[index] = "0" end
     local suffix = tonumber(fields[7]) or 0
@@ -155,18 +155,14 @@ function rating:NormalizeLink(id, link)
     if #extended > 0 or suffixParameter ~= 0 then
         key = key .. ":" .. suffixParameter .. ":" .. table.concat(extended, ":")
     end
-    -- Normal dungeon, quest and vendor links can carry only a source
-    -- context and a type-28 acquisition ID. These fields do not add stats.
+    -- Source and roll hints are structural. Their meaning still depends on
+    -- the current catalog and its native observations.
     local sourceContext = tonumber(fields[12]) or 0
     local sourceModifier = (tonumber(fields[14]) or 0) == 1 and tonumber(fields[15]) == 28 and (tonumber(fields[16]) or 0) > 0
-    if #extended > 0 and suffix == 0 and bonusCount == 0 and (tonumber(fields[11]) or 0) == 0
+    local sourceOnly = #extended > 0 and suffix == 0 and bonusCount == 0 and (tonumber(fields[11]) or 0) == 0
         and (sourceContext == 0 or sourceContext == 1 or sourceContext == 11 or sourceContext == 14)
-        and (#extended <= 2 or (sourceModifier and #extended <= 6)) and not self:GetPublishedFacts(key) then
-        local base = self:GetPublishedFacts(tostring(id))
-        if base and not base.has_random_stats then key = base.key end
-    end
-    -- Drop provenance only for a published suffix. Extra bonuses, upgrades and
-    -- unknown modifiers retain their full identity.
+        and (#extended <= 2 or (sourceModifier and #extended <= 6))
+    local simple
     if suffix == 0 and bonusCount == 1 and (tonumber(fields[11]) or 0) == 0 then
         local modifiers = tonumber(fields[15]) or 0
         if modifiers == 0 or (modifiers == 1 and tonumber(fields[16]) == 28) then
@@ -175,13 +171,40 @@ function rating:NormalizeLink(id, link)
             for index = lastField + 1, #fields do
                 if (tonumber(fields[index]) or 0) ~= 0 then plain = false; break end
             end
-            local simple = tostring(id) .. ":0:0:0:1:" .. fields[14]
-            local published = plain and simple ~= key and self:GetPublishedFacts(simple)
-            if published and published.stats and not published.stats_unavailable then key = simple end
+            if plain then simple = tostring(id) .. ":0:0:0:1:" .. fields[14] end
         end
     end
-    return key, link:sub(1, first - 1) .. "item:" .. table.concat(fields, ":") .. link:sub(last + 1), modFields,
-        suffix ~= 0 or bonusCount > 0
+    return {
+        id = id, key = key, modifiers = modFields, exactRoll = suffix ~= 0 or bonusCount > 0,
+        sourceOnly = sourceOnly, simple = simple,
+        statLink = link:sub(1, first - 1) .. "item:" .. table.concat(fields, ":") .. link:sub(last + 1),
+    }
+end
+
+function rating:NormalizeLink(id, link)
+    if not readable(link) or type(link) ~= "string" then return nil end
+    local memo = self.itemLinkParts
+    local parsed = memo and memo.links[link]
+    if not parsed then
+        parsed = parseItemLink(link)
+        if not parsed then return nil end
+        if not memo or memo.count >= 512 then
+            memo = {links = {}, count = 0}
+            self.itemLinkParts = memo
+        end
+        memo.links[link], memo.count = parsed, memo.count + 1
+    end
+    if parsed.id ~= id then return nil end
+    local key = parsed.key
+    if parsed.sourceOnly and not self:GetPublishedFacts(key) then
+        local base = self:GetPublishedFacts(tostring(id))
+        if base and not base.has_random_stats then key = base.key end
+    end
+    if parsed.simple and parsed.simple ~= key then
+        local published = self:GetPublishedFacts(parsed.simple)
+        if published and published.stats and not published.stats_unavailable then key = parsed.simple end
+    end
+    return key, parsed.statLink, {unpack(parsed.modifiers, 1, 6)}, parsed.exactRoll
 end
 
 local function exactLinkKey(self, id, link)

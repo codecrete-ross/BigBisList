@@ -56,7 +56,8 @@ def run(binary: Path, runtime: Path, out: Path, methods: list[str]) -> bool:
         log = out / f"lua-{len(traces) + 1:03}.tsv"
         environment = dict(kwargs.get("env") or os.environ)
         environment.update(BBL_COVERAGE_ROOT=runtime.as_posix(), BBL_COVERAGE_LOG=str(log),
-                           BBL_FOREVER_RUNTIME_ROOT=runtime.as_posix(), LUA_INIT="@" + init.as_posix())
+                           BBL_FOREVER_RUNTIME_ROOT=runtime.as_posix(), BBL_TEST_EXACT_TOC="1",
+                           LUA_INIT="@" + init.as_posix())
         for key in ("BBL_COVERAGE_FLOW", "BBL_REPLAY_CLOCK"):
             environment.pop(key, None)
         traced = {"method": current, "ledger": log.name}

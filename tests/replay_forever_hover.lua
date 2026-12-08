@@ -494,6 +494,11 @@ return function(evidence)
         if band and routeStart then
             return dofile("tests/replay_forever_storage_routes.lua")(evidence, item, owner, bag, function() buttons:Leave() end, routeStart)
         end
+        local settingsStart = os.getenv("BBL_HOVER_STORAGE_SETTINGS_START")
+        if band and settingsStart then
+            return dofile("tests/replay_forever_storage_settings_routes.lua")(evidence, item, owner, bag,
+                function() buttons:Leave() end, settingsStart)
+        end
         if band then
             return dofile("tests/replay_forever_band_workflow.lua")(evidence, item, owner, bag, phase)
         end

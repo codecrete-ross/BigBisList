@@ -107,6 +107,17 @@ return function(evidence, owner, wornID, order)
     end
     assert(swap and math.abs(swap.delta - 2.983115) < 0.000001 and swap.conditional
         and swap.replacements[1].name == "Chivalrous Signet", "Compare used a different ring answer after recovery")
+    follow("compare-settings", "settled", "settled", {}, function() click(ui.settingsButton) end)
+    assert(ui.settingsSection == "tooltips" and ui.settingsReturnLabel == "comparison")
+    local stableScores = evidence.read().scores
+    follow("compare-tooltip-off", "settled", "native", {settled = true}, function() changeSetting(false) end)
+    follow("same-band-while-off", "native", "native", {}, function() H.fireEvent("ITEM_DATA_LOAD_RESULT", 22334, true) end)
+    follow("compare-tooltip-on", "native", "settled", {native = true}, function() changeSetting(true) end)
+    assert(evidence.read().scores == stableScores, "The recovered comparison rescored when tooltip advice was re-enabled")
+    follow("return-comparison", "settled", "settled", {}, function() click(ui.settingsBackButton) end)
+    assert(ui.slotComparison and ui.slotComparison.slot == "Ring" and ui.slotComparison.reference.slotKey == "Finger1"
+        and ui.slotComparison.purpose == "threat" and ui.slotComparison.ownership == "owned",
+        "Settings left the recovered Ring Compare in a different scope")
     follow("compare-back", "settled", "settled", {}, function() click(ui.comparisonBackButton) end)
     assert(ui:GetSelection().tab == "Equipped" and ui:GetViewState("By Slot").availableNow == availability
         and not ui:IsSlotComparisonOpen() and #H.errors == 0)

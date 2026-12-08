@@ -913,6 +913,31 @@ assert(signet("Night Elf", "Alliance"), "The reviewed Alliance market should qua
 assert(not signet("Tauren", "Horde"), "Binding alone should not publish a Horde trade route")
 ''')
 
+    def test_link_shape_reuse_checks_current_observed_item_facts(self):
+        self.lua_run(r'''
+local H = dofile("tests/lua_ui_harness.lua")
+H.load("forever", true)
+local rating = BigBiSList.ForeverGearRating
+local catalog = rating:GetCatalog(BigBiSListData.stat_rank)
+local item, baseKey, observedKey = 18718, "18718", "18718:0:0:11"
+local link = "item:18718:24:611:0:0:0:0:0:0:0:0:11:0"
+local expectedStatLink = "item:18718:0:0:0:0:0:0:0:0:0:0:11:0"
+assert(rating:GetPublishedFacts(baseKey) and not rating:GetPublishedFacts(observedKey))
+local key, statLink, mods, exactRoll = rating:NormalizeLink(item, link)
+assert(key == baseKey and statLink == expectedStatLink and not exactRoll)
+assert(rating:GetOwnedCopyKey(item, link) == "18718:24:611:0:0:0")
+mods[2] = "99"
+rating:SetCatalogObservation(catalog, observedKey, {id = item, key = observedKey, slot = "Head", stats = {strength = 24}})
+key, statLink, mods, exactRoll = rating:NormalizeLink(item, link)
+assert(key == observedKey and statLink == expectedStatLink and not exactRoll and mods[2] == "24")
+assert(rating:GetOwnedCopyKey(item, link) == "18718:0:0:11:24:611:0:0:0")
+assert(not rating:NormalizeLink(item + 1, link))
+assert(not rating:NormalizeLink(item, "item:18718:0:0:0:0:0:0:0:0:0:0:0:2:100"))
+rating:SetCatalogObservation(catalog, observedKey, nil)
+assert(rating:NormalizeLink(item, link) == baseKey)
+assert(rating:GetOwnedCopyKey(item, link) == "18718:24:611:0:0:0")
+''')
+
     def test_modern_rolls_use_exact_keys_and_keep_prophet_damage_and_healing_separate(self):
         base = {"id": 9288, "name": "Field Plate Girdle", "slot": "Waist", "armor_type": "Plate",
                 "required_level": 40, "stats": {"armor": 169}, "variant_only": True}

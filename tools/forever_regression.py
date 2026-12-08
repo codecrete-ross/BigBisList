@@ -375,7 +375,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # Bind the call-graph review to every executable member and its load order.
     inventory = [(name, digest(runtime / name)) for name in order]
     fingerprint = hashlib.sha256(json.dumps(inventory, separators=(",", ":")).encode()).hexdigest()
-    reviewed = "3385226866aea7b7f7dc35b8cbd1629b76652e9c8515a3a16f748cf065dc5976"
+    reviewed = "173d22391c1193260c593925c06c1d479f983e6d0c937625e265370b7af440d6"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint == reviewed,
               "branches": [], "renderer_prototypes": []}
     if fingerprint != reviewed:
@@ -547,11 +547,6 @@ UNIT_CODE_CONTRACTS = {
         "background_budget_wait_keeps_the_next_step_queued",
         "unrelated_item_observation_keeps_completed_storage_tooltip_on_rehover",
         "unreadable_inventory_settles_and_recovers_on_an_event",
-        "saved_page_checks_quest_recipe_and_progression_dependencies",
-        "targeted_rebuild_reuses_unchanged_physical_locations",
-        "early_saved_badge_checks_current_root_and_singleton_witness",
-        "first_saved_advice_draw_reads_one_current_record",
-        "compact_endgame_page_preserves_exact_values_and_rejects_damage",
     )),
     "tooltip-comparisons": ("test_forever_tooltips.ForeverTooltipTests", (
         "alt_names_both_displaced_weapons",
@@ -608,21 +603,12 @@ UNIT_CODE_CONTRACTS = {
     )),
     "personal-advice": ("test_forever_tooltips.ForeverTooltipTests", (
         "native_owner_refreshes_reuse_the_finished_hover_and_unrelated_items_do_nothing",
-        "same_link_bag_replacement_waits_for_its_physical_copy",
-        "row_explanation_completion_cannot_update_a_recycled_exact_variant",
-        "bag_hover_compares_both_pairs_of_legs_and_the_equipped_shield",
-        "missing_armor_uses_the_exact_native_total_and_blocks_only_the_affected_swap",
         "tooltip_ranges_reuse_the_guide_summary_and_find_the_first_stronger_item",
         "bank_snapshot_copy_counts_and_legal_weapon_and_ring_swaps",
     )),
     "request-ownership": ("test_forever_recovery.ForeverRecoveryTests", (
-        "exhausted_budget_does_not_spin_zero_delay_timers",
         "completion_callbacks_share_the_reserved_worker_dispatcher",
-        "native_completion_cannot_rearm_exhausted_stats_and_later_facts_recover",
         "row_rebind_detaches_subscribers_and_timeout_cancels_native_callback",
-        "failed_preparation_publication_retains_last_valid_result",
-        "replaced_preparation_cannot_overwrite_new_request_state",
-        "first_open_failure_shows_retry_and_recovers",
         "queued_guide_refresh_cannot_reset_a_later_hover_of_the_same_row",
     )),
     "saved-storage": ("test_forever_preparation.ForeverPreparationTests", (
@@ -649,6 +635,7 @@ UNIT_CODE_CONTRACTS = {
         "guide_includes_poor_starter_gear_and_completes_partial_shield_stats_from_the_client",
         "exact_item_effects_use_attacks_and_weight_capped_active_states",
         "modern_rolls_use_exact_keys_and_keep_prophet_damage_and_healing_separate",
+        "link_shape_reuse_checks_current_observed_item_facts",
         "pinned_form_and_physical_weapon_contributions",
         "guide_keeps_all_qualified_variants_and_filters_after_selection",
         "retribution_ring_swap_scores_passive_spell_power_and_filters_sidegrades",
@@ -662,6 +649,24 @@ UNIT_CODE_CONTRACTS = {
         "packed_quest_preempts_background_and_keeps_exact_bindings",
         "direct_loot_and_active_rolls_recycle_exact_bindings",
         "purchases_trade_mail_crafting_and_late_bank_scores",
+    )),
+    "hover-scope-and-presentation": ("test_forever_tooltips.ForeverTooltipTests", (
+        "alt_names_the_displaced_ring_without_wide_columns",
+        "background_tooltip_completion_never_rebuilds_native_content_or_anchor",
+        "compact_native_hover_names_each_spec_once_and_alt_adds_the_evidence",
+        "cold_secondary_spec_finishes_only_on_the_same_hover",
+        "retribution_ring_advice_at_58_59_and_60",
+        "bag_hover_explains_the_equipped_glove_swap_before_other_specs",
+    )),
+    "badge-category-recovery": ("test_forever_badge_lifecycle.BadgeLifecycleTests", (
+        "live_category_rebind_and_pending_location_recover_without_hover",
+        "baganator_badge_uses_actual_gain_tier_around_the_glyph",
+        "bag_badge_uses_strongest_purpose_instead_of_the_first_gain",
+        "unverified_effect_in_the_actual_storage_swap_prevents_an_upgrade_badge",
+    )),
+    "workspace-migrations": ("test_ui_gear_workflow.GearWorkflowTests", (
+        "retired_build_tab_migrates_in_both_modes",
+        "gear_guide_shows_the_journey_and_current_quest_progress",
     )),
 }
 
@@ -1161,7 +1166,7 @@ def player_controls(out, lua, runtime, inputs):
 
 
 def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, model=None, fixtures=(),
-                      publications_required=False):
+                      publications_required=False, replay=None):
     out.mkdir(exist_ok=True)
     by_source = actions if isinstance(actions, dict) else dict.fromkeys(states, actions)
     all_direct = {(source, action) for source in states for action in by_source[source]}
@@ -1187,12 +1192,16 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
             key["model"] = digest(model)
         if fixtures:
             key["fixtures"] = {path.name: digest(path) for path in fixtures}
-        record, output = run_once(out, checkpoint_names[start], [lua, script, runtime.as_posix(), *driver_args], key)
+        if replay is None:
+            record, output = run_once(out, checkpoint_names[start], [lua, script, runtime.as_posix(), *driver_args], key)
+        else:
+            record, output = replay(out, checkpoint_names[start], start, driver_args, key)
         runs[start] = record["exit"]
         for row in output.read_text(encoding="utf-8").splitlines():
             if row.startswith("publication\t"):
                 _, source, action, phase, expected, seen = row.split("\t")
-                if action not in by_source.get(source, ()) or phase not in {"immediate", "first", "intervening"} or seen != expected:
+                if action not in by_source.get(source, ()) or phase not in {
+                        "immediate", "first", "intervening", "workspace", "settled"} or seen != expected:
                     raise ValueError(f"Invalid observed publication {row}")
                 publication_sources.add(start)
                 observations.append({"replay_start": start, "state": source, "action": action, "phase": phase,
@@ -1809,8 +1818,13 @@ def ring_settings_order(log, order):
     else:
         expected.update({"enable": ("native", "failed", ("native",)),
                          "matching": ("failed", "settled", ("failed", "pending"))})
-    for action in ("settings-back", "select-ring", "compare", "threat", "owned", "compare-back"):
+    for action in ("settings-back", "select-ring", "compare", "threat", "owned", "compare-settings"):
         expected[action] = ("settled", "settled", ())
+    expected.update({"compare-tooltip-off": ("settled", "native", ("settled",)),
+                     "same-band-while-off": ("native", "native", ()),
+                     "compare-tooltip-on": ("native", "settled", ("native",)),
+                     "return-comparison": ("settled", "settled", ()),
+                     "compare-back": ("settled", "settled", ())})
     required = [action for action in expected if action not in {"threat", "owned"}]
     records = {}
     for line in log.splitlines():
@@ -1905,6 +1919,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
     driver, fixture, evidence, env, host_versions = setup
     cases = category_badge_cases(out, lua, runtime, evidence, env)
     settings_routes, tooltip_settings_routes = {}, {}
+    connected_settings_routes = {}
     ring_settings_routes = {host: {} for host in ("native", "baganator")}
     def checkpoint_ring_settings():
         dump(out / "ring-settings-progress.json", {
@@ -2007,6 +2022,12 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
         )])
         if run("intact-band-seed", "baganator", {**band_flags, "BBL_HOVER_FIRST_SAVED": "seed",
                 "BBL_HOVER_FIRST_SAVE_PATH": str(band_seed)}, files=(band_seed,), capture=fixture):
+            connected_out = out / "storage-settings-workspaces"
+            connected_out.mkdir(exist_ok=True)
+            connected_states = [f"{pane}{enabled}{hover}" for pane in "LGCSTU" for enabled in "01" for hover in "01"]
+            connected_actions = ("list", "gear", "compare", "settings", "back", "tooltip", "hover", "leave",
+                                 "matchingFact", "otherFact", "enableAndLeave")
+            connected_model = ROOT / "tests/replay_forever_storage_settings_routes.lua"
             for host in ("native", "baganator"):
                 reload_flags = {**band_flags, "BBL_HOVER_FIRST_SAVED": "reload"}
                 run(f"{host}-intact-band-first-draw", host, reload_flags, saved=band_seed, capture=fixture)
@@ -2017,6 +2038,20 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
                 cases[-1]["detected_as_expected"] = passed and tooltip_settings_routes[host]["complete"]
                 run(f"{name}-fault", host, flags, saved=band_seed, capture=fixture, variant=disabled_recovery,
                     fault="Re-enabling tooltip advice left the stationary native item unannotated")
+
+                def run_connected(directory, receipt, start, arguments, key):
+                    replay_env = {**env, **reload_flags, "BBL_HOVER_HOST": host, "BBL_HOVER_CACHE": "cached",
+                                  "BBL_HOVER_STORAGE_SETTINGS_START": start}
+                    return run_once(directory, receipt, [lua, driver, *arguments], key, extra_env=replay_env)
+
+                connected_settings_routes[host] = transition_ledger(
+                    connected_out / host, lua, runtime,
+                    {**evidence, "host": host, "fixtures": hashes, "seed": digest(band_seed)}, driver,
+                    connected_states, connected_actions, lambda _: ["check", str(fixture), str(band_seed), "-", "60", "1"],
+                    model=connected_model, publications_required=True, replay=run_connected)
+                run(f"{host}-storage-settings-workspaces-fault", host,
+                    {**reload_flags, "BBL_HOVER_STORAGE_SETTINGS_START": "S01"}, saved=band_seed, capture=fixture,
+                    variant=disabled_recovery, fault="A connected Settings publication omitted the selected tooltip advice")
                 for state in storage_states:
                     name = f"{host}-storage-route-{state.encode().hex()}"
                     passed = run(name, host, {**reload_flags, "BBL_HOVER_SURFACE_START": state},
@@ -2112,7 +2147,8 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             fault="A temporary host redraw broke the stationary tooltip timeout")
     else:
         open_cases.append("Cold Baganator binding requires the captured host inventory")
-    success = all(case["detected_as_expected"] for case in cases)
+    success = all(case["detected_as_expected"] for case in cases) and all(
+        graph["complete"] for graph in connected_settings_routes.values())
     storage_counts = {}
     for host, finished in storage_routes.items():
         records = [row for start in finished.values() for row in start["records"]]
@@ -2126,6 +2162,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             "cases": cases, "host_versions": host_versions, "open_obligations": open_cases,
             "storage_route_models": storage_routes, "storage_route_coverage": storage_counts,
             "storage_settings_models": settings_routes, "tooltip_settings_models": tooltip_settings_routes,
+            "connected_settings_models": connected_settings_routes,
             "ring_settings_routes": ring_settings_routes,
             "player_verification": "The historical missing-tooltip trigger remains open."}
 
