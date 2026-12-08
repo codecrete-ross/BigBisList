@@ -771,6 +771,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("no-input", "replay_forever_available_now.lua", [exact_root, "Retribution", "no-input"]),
         ("acquisition", "replay_forever_available_now.lua", [exact_root, "Retribution", "acquisition"]),
         ("hidden-items", "replay_forever_available_now.lua", [exact_root, "Retribution", "hidden-items"]),
+        ("hidden-filters", "replay_forever_available_now.lua", [exact_root, "Retribution", "hidden-filters", "H111"]),
         ("slot-events", "replay_forever_available_now.lua", [exact_root, "Retribution", "slot-events"]),
         ("slot-picker", "replay_forever_available_now.lua", [exact_root, "Protection", "slot-picker", "P111"]),
         ("available-presentation", "replay_forever_available_now.lua", [exact_root, "Retribution", "presentation"]),
@@ -904,7 +905,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         elif name == "slot-picker":
             key["model"] = digest(ROOT / "tests/replay_forever_slot_picker.lua")
             key["client_callers"] = [digest(path) for path in slot_menu_fixture(inputs)]
-        elif name in {"slot-events", "launcher", "search-focus"}:
+        elif name in {"slot-events", "launcher", "search-focus", "hidden-filters"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         elif name == "native-bank-routes":
@@ -1066,6 +1067,10 @@ def player_controls(out, lua, runtime, inputs):
     )])
     probes.append(("hidden-items-fault", ignored_display, ["Retribution", "hidden-items"],
                    "Restoring an item in Settings left the gear table filtered"))
+    hidden_filters = ["Retribution", "hidden-filters", "L000"]
+    probes.extend((("hidden-filters-control", runtime, hidden_filters, None),
+                   ("hidden-filters-fault", ignored_display, hidden_filters,
+                    "Hidden Items and Available now published different By Slot rows or columns")))
     wishlist = ["Protection", "wishlist", "list--"]
     stale_star = mutation_copy(runtime, out, "stale-wishlist-star", "UI.lua", [(
         "    if wishlistItemId then self:RefreshVisibleWishlistItem(wishlistItemId) end\n", "",
@@ -1101,7 +1106,7 @@ def player_controls(out, lua, runtime, inputs):
     item_fixtures = item_callback_fixtures(inputs)
     for name, target, arguments, expected in probes:
         key = {**inputs, "args": arguments, "fault": expected, "driver": digest(script)}
-        if len(arguments) > 1 and arguments[1] in {"wishlist", "slot-events", "search-focus", "launcher"}:
+        if len(arguments) > 1 and arguments[1] in {"wishlist", "slot-events", "search-focus", "launcher", "hidden-filters"}:
             model = arguments[1].replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         if name == "yielding-controls":
@@ -1304,6 +1309,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         ("no-input", "replay_forever_available_now.lua", ["Retribution", "no-input"]),
         ("slot-events", "replay_forever_available_now.lua", ["Retribution", "slot-events"]),
         ("late-head", "replay_forever_available_now.lua", ["Retribution", "late-head"]),
+        ("hidden-filters", "replay_forever_available_now.lua", ["Retribution", "hidden-filters", "H111"]),
         ("combat-transitions", "replay_forever_available_now.lua", ["Retribution", "combat-transitions", "0001"]),
         ("compare-routes", "replay_forever_compare_routes.lua",
          ["LRD", inputs["client"]["build"].rsplit(".", 1)[-1]]),
@@ -1365,7 +1371,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             key["client_callers"] = [digest(path) for path in bank_fixtures]
         if name == "late-head":
             key["client_callers"] = [digest(path) for path in item_callback_fixtures(inputs)]
-        if name in {"connected", "slot-events", "launcher", "search-focus", "settings-routes", "slot-picker"}:
+        if name in {"connected", "slot-events", "launcher", "search-focus", "settings-routes", "slot-picker", "hidden-filters"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         setup = replay_inputs.get(name)
@@ -1487,6 +1493,12 @@ def transitions(out, lua, runtime, inputs):
         [f"{view}{saved}{undo}" for view in ("list", "wishlist") for saved in "-+" for undo in "-u"],
         ("list", "wishlist", "star", "menu", "undo", "expire"), lambda start: ["Protection", "wishlist", start],
         model=tests / "replay_forever_wishlist.lua")
+    hidden_filters = transition_ledger(
+        out / "hidden-filters", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
+        [f"{pane}{flags:03b}" for pane in "LH" for flags in range(8)],
+        ("settings", "back", "available", "clear", "hide", "restore", "undo", "expire", "matchingFact", "otherFact"),
+        lambda start: ["Retribution", "hidden-filters", start], model=tests / "replay_forever_hidden_filters.lua",
+        publications_required=True)
     connected_actions = {
         "L": ("available", "wishlist", "gear", "leveling", "settings", "inspect", "compare", "focus", "star", "back"),
         "W": ("list", "gear", "settings", "star", "back"),
@@ -1550,7 +1562,7 @@ def transitions(out, lua, runtime, inputs):
         fixtures=slot_menu_fixture(inputs))
     models = {"by-slot": filters, "filter-strip": filter_strip, "combat": combat, "workspace": workspace,
               "viewport-routes": viewport, "activity-routes": activity, "activity-workspaces": activity_workspaces,
-              "wishlist": wishlist,
+              "wishlist": wishlist, "hidden-filters": hidden_filters,
               "connected": connected, "compare": compare, "compare-sort": compare_sort, "ring-purpose-reference": ring_purposes,
               "launcher": launcher,
               "search-focus": search_focus,
