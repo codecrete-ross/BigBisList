@@ -27,6 +27,9 @@ PENDING_UI = (
     "Crossing saved focus and scroll with combat, cache history, interrupted requests and failed facts",
     "Recycled controls and alternate event orderings across the connected model and external hosts",
 )
+FACET_ROUTE_ACTIONS = ("drawer", "source", "zone", "outside", "crafted", "dungeon", "spire",
+                       "clearSource", "clearZone", "removeCrafted", "removeDungeon", "removeZone",
+                       "clearAll", "drawerClear")
 
 
 def git(*args: str) -> bytes:
@@ -435,7 +438,12 @@ def pinned_ui_fixture(inputs, member):
     root = Path(ui_source)
     if (root / "version.txt").read_text().strip() != inputs["client"]["build"]:
         raise ValueError(f"The client fixture for {member} does not match the pinned build")
-    return (root / "Interface/AddOns" / member,)
+    relative = PurePosixPath("Interface/AddOns") / member
+    fixture = root / relative
+    pinned = subprocess.check_output(["git", "-C", root, "show", f"{inputs['client']['commit']}:{relative}"])
+    if fixture.read_bytes().replace(b"\r\n", b"\n") != pinned.replace(b"\r\n", b"\n"):
+        raise ValueError(f"The client fixture for {member} differs from the pinned source")
+    return (fixture,)
 
 
 def native_bank_fixtures(inputs):
@@ -457,6 +465,10 @@ def settings_scroll_fixture(inputs):
 
 def slot_menu_fixture(inputs):
     return pinned_ui_fixture(inputs, "Blizzard_GameMenuEsc/Blizzard_GameMenuEsc.lua")
+
+
+def facet_menu_fixture(inputs):
+    return pinned_ui_fixture(inputs, "Blizzard_SharedXML/Mainline/UIDropDownMenu.lua")
 
 
 def item_callback_fixtures(inputs):
@@ -780,6 +792,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     verify_runner(out, binary, lua, inputs)
     exact_root = runtime.as_posix()
     build_number = inputs["client"]["build"].rsplit(".", 1)[-1]
+    facet_callers = facet_menu_fixture(inputs)
+    facet_source = str(facet_callers[0]) if facet_callers else "-"
     runs = [
         ("inventory", "forever_coverage_inventory.lua", [exact_root]),
         ("retribution", "replay_forever_available_now.lua", [exact_root, "Retribution"]),
@@ -794,6 +808,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("hidden-filters", "replay_forever_available_now.lua", [exact_root, "Retribution", "hidden-filters", "H111"]),
         ("slot-events", "replay_forever_available_now.lua", [exact_root, "Retribution", "slot-events"]),
         ("slot-picker", "replay_forever_available_now.lua", [exact_root, "Protection", "slot-picker", "P111"]),
+        ("facet-routes", "replay_forever_facet_routes.lua", [exact_root, "S111", build_number, facet_source]),
         ("available-presentation", "replay_forever_available_now.lua", [exact_root, "Retribution", "presentation"]),
         ("yielding-presentation", "replay_forever_available_now.lua", [exact_root, "Retribution", "yielding-presentation"]),
         ("yielding-controls", "replay_forever_available_now.lua", [exact_root, "Retribution", "yielding-controls"]),
@@ -933,6 +948,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         elif name == "slot-picker":
             key["model"] = digest(ROOT / "tests/replay_forever_slot_picker.lua")
             key["client_callers"] = [digest(path) for path in slot_menu_fixture(inputs)]
+        elif name == "facet-routes":
+            key["client_callers"] = [digest(path) for path in facet_callers]
         elif name in {"slot-events", "launcher", "search-focus", "hidden-filters"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
@@ -1167,12 +1184,32 @@ def player_controls(out, lua, runtime, inputs):
                                   {**inputs, "driver": digest(driver), "fault": fault})
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
-    driver = ROOT / "tests" / "replay_forever_compare_routes.lua"
     fixed_direction = mutation_copy(runtime, out, "stuck-compare-sort", "ComparisonUI.lua", [(
         'if state.sort == key then state.sortDirection = state.sortDirection == "asc" and "desc" or "asc"',
         'if state.sort == key then state.sortDirection = "asc"',
     )])
     build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    driver = ROOT / "tests" / "replay_forever_facet_routes.lua"
+    menu_fixtures = facet_menu_fixture(inputs)
+    facet_source = str(menu_fixtures[0]) if menu_fixtures else "-"
+    ignored_zone = mutation_copy(runtime, out, "ignored-acquisition-zone", "DataIndex.lua", [(
+        "            and optionMatchesAnySelectedZone(candidate, filters.zones, selectedPhaseIndex)\n", "",
+    )])
+    closed_menu = mutation_copy(runtime, out, "closed-multiselect-facet", "Widgets.lua", [(
+        "            info.keepShownOnClick = item.keepShownOnClick\n",
+        "            info.keepShownOnClick = false\n",
+    )])
+    for name, target, fault in (
+        ("source-zone-filter-controls", runtime, None),
+        ("ignored-acquisition-zone", ignored_zone, "Source and zone filters published wrong By Slot rows or columns"),
+        ("closed-multiselect-facet", closed_menu, "A facet choice closed its open menu"),
+    ):
+        key = {**inputs, "driver": digest(driver), "fault": fault,
+               "client_callers": {path.name: digest(path) for path in menu_fixtures}}
+        record, output = run_once(out, name, [lua, driver, target.as_posix(), "S111", build, facet_source], key)
+        detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    driver = ROOT / "tests" / "replay_forever_compare_routes.lua"
     for name, target, fault in (("compare-sort-control", runtime, None),
                                 ("stuck-compare-sort", fixed_direction, "LR5/itemName reached LR5 instead of LR6")):
         record, output = run_once(out, name, [lua, driver, target.as_posix(), "LR5", build, "sort"],
@@ -1350,6 +1387,10 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     runs.append(("search-focus", "replay_forever_available_now.lua", ["Retribution", "search-focus", "L10"]))
     runs.append(("settings-routes", "replay_forever_available_now.lua", ["Retribution", "settings-routes", "ST01"]))
     runs.append(("slot-picker", "replay_forever_available_now.lua", ["Protection", "slot-picker", "P111"]))
+    facet_callers = facet_menu_fixture(inputs)
+    facet_source = str(facet_callers[0]) if facet_callers else "-"
+    runs.append(("facet-routes", "replay_forever_facet_routes.lua",
+                 ["S111", inputs["client"]["build"].rsplit(".", 1)[-1], facet_source]))
     bank_fixtures = native_bank_fixtures(inputs)
     if bank_fixtures:
         pinned = Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve()
@@ -1395,6 +1436,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             key["client_callers"] = [digest(path) for path in settings_scroll_fixture(inputs)]
         if name == "slot-picker":
             key["client_callers"] = [digest(path) for path in slot_menu_fixture(inputs)]
+        if name == "facet-routes":
+            key["client_callers"] = [digest(path) for path in facet_callers]
         if name == "native-bank-routes":
             key["client_callers"] = [digest(path) for path in bank_fixtures]
         if name == "late-head":
@@ -1588,13 +1631,21 @@ def transitions(out, lua, runtime, inputs):
         ("picker", "head", "ring", "all", "available", "gear", "list", "inside", "outside", "escape"),
         lambda start: ["Protection", "slot-picker", start], model=tests / "replay_forever_slot_picker.lua",
         fixtures=slot_menu_fixture(inputs))
+    facet_fixtures = facet_menu_fixture(inputs)
+    facet_source = str(facet_fixtures[0]) if facet_fixtures else "-"
+    facet_routes = transition_ledger(
+        out / "facet-routes", lua, runtime, inputs, tests / "replay_forever_facet_routes.lua",
+        [f"{pane}{flags:03b}" for pane in "CDSZ" for flags in range(8)], FACET_ROUTE_ACTIONS,
+        lambda start: [start, build, facet_source],
+        fixtures=(*facet_fixtures, tests / "fixtures/forever_ret_pre_raid_facets.lua"), publications_required=True)
     models = {"by-slot": filters, "filter-strip": filter_strip, "combat": combat, "workspace": workspace,
               "viewport-routes": viewport, "activity-routes": activity, "activity-workspaces": activity_workspaces,
               "wishlist": wishlist, "hidden-filters": hidden_filters,
               "connected": connected, "compare": compare, "compare-sort": compare_sort, "ring-purpose-reference": ring_purposes,
               "launcher": launcher,
               "search-focus": search_focus,
-              "settings-routes": settings, "slot-picker": slot_picker, "search-combat": search_combat}
+              "settings-routes": settings, "slot-picker": slot_picker, "search-combat": search_combat,
+              "facet-routes": facet_routes}
     bank_fixtures = native_bank_fixtures(inputs)
     bank_status = "skipped"
     if bank_fixtures:
@@ -1612,9 +1663,11 @@ def transitions(out, lua, runtime, inputs):
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
     open_obligations = PENDING_UI + (() if bank_fixtures else ("Pinned native bank routes require the client source fixture",))
+    if not facet_fixtures:
+        open_obligations += ("Pinned source and zone menu routes require the client source fixture",)
     status = ("blocked" if open_obligations else "passed") if complete else "failed"
     return {"status": status, "models": models, "input_surfaces": inventory, "open_obligations": open_obligations,
-            "pinned_native_bank_routes": bank_status}
+            "pinned_native_bank_routes": bank_status, "facet_menu_caller": "pinned" if facet_fixtures else "contract"}
 
 
 def captured_files(capture, keys, suffix=""):

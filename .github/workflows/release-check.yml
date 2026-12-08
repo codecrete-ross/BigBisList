@@ -119,6 +119,17 @@ jobs:
         shell: pwsh
         run: python -m pip install .
 
+      - name: Verify pinned Forever client sources
+        id: forever-client-sources
+        if: ${{ (inputs.flavor || 'forever') == 'forever' }}
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          python -m tools.forever_api hydrate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $reference = (Resolve-Path "vendor/reference/forever-ui-source").Path
+          "BBL_FOREVER_UI_SOURCE=$reference" >> $env:GITHUB_ENV
+
       - name: Resolve and validate release version
         id: version
         shell: pwsh
@@ -174,3 +185,8 @@ jobs:
         if: ${{ !cancelled() && steps.forever-timing.outcome == 'failure' }}
         shell: pwsh
         run: throw "Forever timing regressions failed. The FullData step reports the independent release checks."
+
+      - name: Report missing pinned Forever client sources
+        if: ${{ !cancelled() && steps.forever-client-sources.outcome == 'failure' }}
+        shell: pwsh
+        run: throw "Pinned Forever client sources were unavailable. The FullData evidence identifies the affected checks."
