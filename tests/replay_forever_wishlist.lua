@@ -149,7 +149,8 @@ return function(H, addon, ui, requested)
         assert(current == to)
         return table.concat(sequence, ",")
     end
-    local starts = requested and {assert(byId[requested], "Unknown Wishlist start state")} or states
+    local requestedState = requested and assert(byId[requested], "Unknown Wishlist start state")
+    local starts = requestedState and {requestedState} or states
     for _, from in ipairs(starts) do
         for _, action in ipairs(actions) do
             go(from)
