@@ -200,14 +200,26 @@ def locked_forever_outcomes(runtime, order, covered):
     if any(re.search(r'''rawset\([^,]+,\s*["'](?:flavor|isForever)["']''', source) for source in sources.values()):
         return {}
     lines = {name: source.splitlines() for name, source in sources.items()}
+    # The packaged bootstrap assignments preserve the already loaded addon table.
+    # A different binding or a parameter with this name invalidates this proof.
+    binding = re.compile(r"\bBigBiSList(?:\s*,\s*\w+)*\s*=(?!=)|\blocal\s+(?:\w+\s*,\s*)*BigBiSList\b")
+    allowed_bindings = {"BigBiSList = BigBiSList or {}", "local BigBiSList = _G.BigBiSList"}
+    if any(binding.search(line) and line.strip() not in allowed_bindings
+           for statements in lines.values() for line in statements):
+        return {}
+    if any(re.search(r'''rawset\([^,]+,\s*["']BigBiSList["']''', source) for source in sources.values()):
+        return {}
+    parameter = re.compile(r"\bfunction[^()]*\([^)]*\bBigBiSList\b[^)]*\)")
+    proven_members = {member for member, source in sources.items() if not parameter.search(source)}
     decisions = {}
-    simple = re.compile(r"if (?:not )?BigBiSList\.isForever then(?: return(?: (?:true|false|nil))? end)?")
+    simple = re.compile(r"(?:if|elseif) (?:not )?BigBiSList\.isForever then(?: return(?: (?:true|false|nil))? end)?")
     for site, hits in covered.items():
         member, _, _, line, opcode, _ = site
-        if opcode == "TEST" and member in lines and line and simple.fullmatch(lines[member][line - 1]):
+        if opcode == "TEST" and member in proven_members and line and simple.fullmatch(lines[member][line - 1].strip()):
             decisions.setdefault((member, line), []).append((site, hits))
-    witness = ("The Forever TOC loads DataForever.lua metadata before Config.lua. Config assigns the flavor flag once. "
-               "The packaged runtime has no later writer. This isolated TEST reads that flag.")
+    witness = ("The Forever TOC loads DataForever.lua metadata before Config.lua. Config assigns the flag once. "
+               "The package has no later field writer. The module retains the same addon table and this isolated TEST "
+               "reads its flag. One dispatch outcome was observed.")
     return {entries[0][0]: (2 - entries[0][1], witness)
             for entries in decisions.values() if len(entries) == 1 and entries[0][1] in (1, 2)}
 
@@ -230,10 +242,12 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("slot-events", "replay_forever_available_now.lua", [exact_root, "Retribution", "slot-events"]),
         ("available-presentation", "replay_forever_available_now.lua", [exact_root, "Retribution", "presentation"]),
         ("yielding-presentation", "replay_forever_available_now.lua", [exact_root, "Retribution", "yielding-presentation"]),
+        ("yielding-controls", "replay_forever_available_now.lua", [exact_root, "Retribution", "yielding-controls"]),
         ("wishlist-actions", "replay_forever_available_now.lua", [exact_root, "Protection", "wishlist", "list--"]),
         ("connected-navigation", "replay_forever_available_now.lua", [exact_root, "Protection", "connected", "L00"]),
         ("compare-routes", "replay_forever_compare_routes.lua", [exact_root, "LRD", build_number]),
         ("packaged-libraries", "replay_forever_packaged_libraries.lua", [exact_root]),
+        ("launcher", "replay_forever_available_now.lua", [exact_root, "Retribution", "launcher", "GS00"]),
     ]
     for name, view in (("cold-list", "By Slot"), ("cold-guide", "Gear Guide"), ("cold-my-gear", "Equipped")):
         runs.append((name, "replay_forever_preparation.lua",
@@ -307,8 +321,11 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["model"] = digest(ROOT / "tests/replay_forever_wishlist.lua")
         elif name == "connected-navigation":
             key["model"] = digest(ROOT / "tests/replay_forever_connected.lua")
-        elif name == "slot-events":
-            key["model"] = digest(ROOT / "tests/replay_forever_slot_events.lua")
+        elif name in {"slot-events", "launcher"}:
+            model = name.replace("-", "_")
+            key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
+        elif name == "yielding-controls":
+            key["replay"] = digest(ROOT / "tests/replay_forever_refresh_controls.lua")
         elif name == "stat-advice":
             key["replay"] = digest(stat_swap_script)
         elif name == "item-winner-branches":
@@ -437,7 +454,7 @@ def player_controls(out, lua, runtime, inputs):
     probes = [(spec.lower(), runtime, [spec], None) for spec in ("Retribution", "Protection")]
     probes.extend((case, runtime, ["Retribution", case], None)
                   for case in ("pending-single", "pending-all", "unavailable", "no-input", "acquisition", "hidden-items", "slot-events",
-                               "presentation", "yielding-presentation"))
+                               "presentation", "yielding-presentation", "yielding-controls"))
     ignored_display = mutation_copy(runtime, out, "stale-hidden-item-display", "UI.lua", [(
         '    local changesBrowseDisplay = BigBiSList.isForever and collectionName == "ignoredItems"\n'
         '    if changesBrowseDisplay then self:MarkBrowseDisplayChanged() end\n',
@@ -466,6 +483,8 @@ def player_controls(out, lua, runtime, inputs):
         if len(arguments) > 1 and arguments[1] in {"wishlist", "slot-events"}:
             model = arguments[1].replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
+        if name == "yielding-controls":
+            key["replay"] = digest(ROOT / "tests/replay_forever_refresh_controls.lua")
         record, output = run_once(out, name, [lua, script, target.as_posix(), *arguments], key)
         confirmed = record["exit"] == 0 if expected is None else record["exit"] != 0 and expected in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": confirmed})
@@ -537,12 +556,13 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         ("compare-routes", "replay_forever_compare_routes.lua",
          ["LRD", inputs["client"]["build"].rsplit(".", 1)[-1]]),
     ]
+    runs.append(("launcher", "replay_forever_available_now.lua", ["Retribution", "launcher", "GS00"]))
     for name, driver, arguments in runs:
         script = ROOT / "tests" / driver
         trace = out / (name + "-sites.tsv")
         key = {**inputs, "driver": digest(script), "observer": digest(observer),
                "harness": digest(ROOT / "tests/lua_ui_harness.lua"), "arguments": arguments}
-        if name in {"connected", "slot-events"}:
+        if name in {"connected", "slot-events", "launcher"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         record, _ = run_once(out, name, [lua, observer, script, runtime.as_posix(), trace, runtime.as_posix(), *arguments],
@@ -635,8 +655,13 @@ def transitions(out, lua, runtime, inputs):
         ("list", "gear", "compare", "recommended", "owned", "all", "details", "back"),
         lambda start: [start, build],
         fixtures=tuple(tests / "fixtures" / path for path in ("forever_ret59_gear.lua", "forever_level56_gear.lua")))
+    launcher = transition_ledger(
+        out / "launcher", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
+        [f"{tab}{pane}{shown}{icon}" for tab in "LG" for pane in "WS" for shown in "01" for icon in "01"],
+        ("slash", "left", "right", "list", "gear", "settings", "back", "icon"),
+        lambda start: ["Retribution", "launcher", start], model=tests / "replay_forever_launcher.lua")
     models = {"by-slot": filters, "combat": combat, "workspace": workspace, "wishlist": wishlist,
-              "connected": connected, "compare": compare}
+              "connected": connected, "compare": compare, "launcher": launcher}
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
     status = ("blocked" if PENDING_UI else "passed") if complete else "failed"

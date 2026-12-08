@@ -274,6 +274,14 @@ assert(settled.painted[helm], "The available item was absent from the painted vi
 assert(ui.upgradesViewButton:IsVisible() and ui.sortDropdown:IsVisible() and ui.groupDropdown:IsVisible(),
     "The availability filter hid the toolbar's sort or grouping")
 
+if case == "launcher" then
+    return dofile(suite .. "replay_forever_launcher.lua")(H, addon, ui, events, tableBefore.columns, arg[4])
+end
+
+if case == "yielding-controls" then
+    return dofile(suite .. "replay_forever_refresh_controls.lua")(H, addon, ui)
+end
+
 if case == "acquisition" then
     local request = assert(ui.currentWorkspaceTarget.request)
     local function currentRow()

@@ -11773,19 +11773,22 @@ function UI:ScheduleRefresh(delay, reason)
         if self:GetViewKey() == "myGear" and not self.gearFrame then
             self.gearFrame = self:CreateGearWorkspace(self.contentPanel)
         end
+        local payload = self.currentFilterPayload
         local dirty = self.dirtyDomains or {}
-        if self.preparedControls ~= self.currentFilterPayload or dirty.controls or dirty.layout or dirty.presentation then
-            self:RefreshControls()
-            self.preparedControls = self.currentFilterPayload
-        end
+        local redraw = self.preparedControls ~= payload or dirty.controls or dirty.layout or dirty.presentation
+        if redraw then self:RefreshControls() end
         local checkpoint = BigBiSList.ForeverGearRating and BigBiSList.ForeverGearRating:GetWorkCheckpoint()
         if checkpoint then checkpoint() end
-        local frame = GetTime and GetTime()
         self.refreshScheduled = false
-        if self:IsPreparationRequested() then
-            self.lastRefreshFrame = frame
-            self:Refresh(reason)
+        if not self:IsPreparationRequested() then return end
+        -- A tab or Settings click can replace the inputs while the controls yield.
+        if self.currentFilterPayload ~= payload then
+            self:ScheduleRefresh(nil, reason)
+            return
         end
+        if redraw then self.preparedControls = payload end
+        self.lastRefreshFrame = GetTime and GetTime()
+        self:Refresh(reason)
     end
 
     local service = BigBiSList.ForeverGearRating
