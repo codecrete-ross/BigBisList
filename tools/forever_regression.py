@@ -148,26 +148,57 @@ def sites(path: Path):
     return modules, values
 
 
-def unreachable_instructions(path: Path, inventory, flavor_proofs=None):
-    """Prove only instructions unreachable from their own prototype entry."""
-    edges = {}
+def instruction_graph(path: Path, inventory):
+    edges, reads = {}, {}
     with path.open(encoding="utf-8") as stream:
         for row in stream:
             if row == "end\n":
                 if stream.read(1):
                     raise ValueError("Unexpected data after the instruction graph")
                 break
-            member, ordinal, pc, opcode, first, second = row.rstrip("\n").split("\t")
-            graph = edges.setdefault((member, int(ordinal)), {})
+            member, ordinal, pc, opcode, first, second, *operand = row.rstrip("\n").split("\t")
             address = int(pc)
+            function = member, int(ordinal)
+            graph = edges.setdefault(function, {})
             if address in graph:
                 raise ValueError("Duplicate instruction address in the graph")
             graph[address] = (opcode, int(first), int(second))
+            if operand:
+                flag, expected = operand
+                if flag not in {"isForever", "supportsLeveling"} or expected not in {"0", "1"}:
+                    raise ValueError("Invalid flag operand in the instruction graph")
+                reads[(*function, address)] = flag, int(expected)
         else:
             raise ValueError("The instruction graph is incomplete")
     for member, ordinal, pc, _, opcode, _ in inventory:
         if edges.get((member, ordinal), {}).get(pc, (None,))[0] != opcode:
             raise ValueError("The instruction graph does not match the coverage inventory")
+    return edges, reads
+
+
+def verified_flag_reads(edges, reads):
+    selected = {}
+    for (member, ordinal, pc), operand in reads.items():
+        graph = edges[member, ordinal]
+        producer = graph.get(pc - 2)
+        if (graph[pc][0] not in {"TEST", "TESTSET"}
+                or graph.get(pc - 1) != ("GETTABLE", pc, -1)
+                or producer not in {("GETGLOBAL", pc - 1, -1), ("GETUPVAL", pc - 1, -1)}):
+            raise ValueError(f"Unexpected flag read instructions in {member} prototype {ordinal}")
+        parents = {pc - 1: set(), pc: set()}
+        for address, (_, first, second) in graph.items():
+            for destination in (first, second):
+                if destination in parents:
+                    parents[destination].add(address)
+        if parents == {pc - 1: {pc - 2}, pc: {pc - 1}}:
+            selected[member, ordinal, pc] = (*operand, producer[0])
+    return selected
+
+
+def unreachable_instructions(path: Path, inventory, flavor_proofs=None, edges=None):
+    """Prove only instructions unreachable from their own prototype entry."""
+    if edges is None:
+        edges, _ = instruction_graph(path, inventory)
     guards = {}
     for (member, ordinal, pc, line, _, _), (outcome, _) in (flavor_proofs or {}).items():
         guards.setdefault((member, ordinal), {})[pc] = (outcome, line)
@@ -217,7 +248,19 @@ def verify_runner(out, binary, lua, inputs):
     if stock["exit"] or traced["exit"]:
         raise ValueError("Stock Lua and the coverage runner must both pass the VM control")
     _, coverage = sites(probe)
-    unreachable = unreachable_instructions(flow, coverage)
+    edges, reads = instruction_graph(flow, coverage)
+    site_hits = {site[:3]: hits for site, hits in coverage.items()}
+    verified = verified_flag_reads(edges, reads)
+    witnesses = {(flag, producer) for address, (flag, expected, producer) in verified.items()
+                 if site_hits.get(address) == 1 << expected}
+    if witnesses != {("isForever", "GETGLOBAL"), ("supportsLeveling", "GETGLOBAL"), ("isForever", "GETUPVAL")}:
+        raise ValueError("The VM did not record the literal flag operands on a compound test")
+    address = next(iter(verified))
+    test_edges = dict(edges[address[:2]])
+    test_edges[max(test_edges) + 1] = ("JMP", address[2], -1)
+    if verified_flag_reads({address[:2]: test_edges}, {address: reads[address]}):
+        raise ValueError("A jump around a flag operand was incorrectly certified")
+    unreachable = unreachable_instructions(flow, coverage, edges=edges)
     if any(hits and address[:3] in unreachable for address, hits in coverage.items()):
         raise ValueError("The VM executed an instruction outside the compiler graph")
     if not any(address[3] == 9 and address[4] == "BBLSTATEMENT" and address[:3] in unreachable
@@ -236,7 +279,7 @@ def verify_runner(out, binary, lua, inputs):
         raise ValueError("The VM coverage control missed same-line, loop, short-circuit, constant or resumed execution")
 
 
-def locked_forever_outcomes(runtime, order, covered):
+def locked_forever_outcomes(runtime, order, covered, operand_reads=None):
     sources = {name: (runtime / name).read_text(encoding="utf-8") for name in order}
     data = sources.get("DataForever.lua", "")
     config = sources.get("Config.lua", "")
@@ -249,19 +292,22 @@ def locked_forever_outcomes(runtime, order, covered):
         return {}
     if order.index("DataForever.lua") > order.index("Config.lua"):
         return {}
-    # A direct test of the packaged flavor flag cannot switch branches when
-    # the exact runtime has no writer after Config. Keep all compound tests
-    # and tests with an unobserved arm pair outside this narrow proof.
-    field_write = re.compile(r'''(?:\.(?:isForever|flavor)|\[\s*["'](?:isForever|flavor)["']\s*\])\s*=(?!=)''')
+    support_assignment = 'BigBiSList.supportsLeveling = not BigBiSList.isForever or datasetMeta.supports_leveling == true'
+    supports_leveling = bool(support_assignment in config.splitlines()
+                            and re.search(r'(?m)^ *\["supports_leveling"\] = true,\s*$', metadata))
+    # Verify the current runtime has no later writer of the packaged flags.
+    field_write = re.compile(r'''(?:\.(?:isForever|flavor|supportsLeveling)|\[\s*["'](?:isForever|flavor|supportsLeveling)["']\s*\])\s*=(?!=)''')
     writes = sorted((name, line.strip()) for name, source in sources.items() for line in source.splitlines()
                     if field_write.search(line))
-    allowed = sorted([("Config.lua", line) for line in expected] + [("DataForever.lua", '["flavor"] = "forever",')])
+    expected_writes = (*expected, support_assignment) if supports_leveling else expected
+    allowed = sorted([("Config.lua", line) for line in expected_writes] + [("DataForever.lua", '["flavor"] = "forever",')])
     if writes != allowed:
         return {}
     indexed_write = re.compile(r"\b(?:addon|BigBiSList)\[[^]\n]+\]\s*=(?!=)")
     if any(indexed_write.search(source) for source in sources.values()):
         return {}
-    if any(re.search(r'''rawset\([^,]+,\s*["'](?:flavor|isForever)["']''', source) for source in sources.values()):
+    if any(re.search(r'''rawset\(\s*(?:addon|BigBiSList)\s*,|rawset\([^,]+,\s*["'](?:flavor|isForever|supportsLeveling)["']''', source)
+           for source in sources.values()):
         return {}
     lines = {name: source.splitlines() for name, source in sources.items()}
     # The packaged bootstrap assignments preserve the already loaded addon table.
@@ -275,6 +321,16 @@ def locked_forever_outcomes(runtime, order, covered):
         return {}
     parameter = re.compile(r"\bfunction[^()]*\([^)]*\bBigBiSList\b[^)]*\)")
     proven_members = {member for member, source in sources.items() if not parameter.search(source)}
+    alias_declaration = {"local addon = BigBiSList", "local addon, UI = BigBiSList, BigBiSList.UI"}
+    alias_write = re.compile(r"\baddon(?:\s*,\s*\w+)*\s*=(?!=)|\blocal\s+(?:\w+\s*,\s*)*addon\b")
+    alias_parameter = re.compile(r"\bfunction[^()]*\([^)]*\baddon\b[^)]*\)")
+    alias_members = set()
+    for member in proven_members:
+        writes = [line.strip() for line in lines[member] if alias_write.search(line)]
+        if len(writes) == 1 and writes[0] in alias_declaration:
+            early_declaration = writes[0] in [line.strip() for line in lines[member][:10]]
+            if early_declaration and not alias_parameter.search(sources[member]):
+                alias_members.add(member)
     decisions = {}
     simple = re.compile(r"(?:if|elseif) (?:not )?BigBiSList\.isForever then(?: return(?: (?:true|false|nil))? end)?")
     for site, hits in covered.items():
@@ -284,8 +340,34 @@ def locked_forever_outcomes(runtime, order, covered):
     witness = ("The Forever TOC loads DataForever.lua metadata before Config.lua. Config assigns the flag once. "
                "The package has no later field writer. The module retains the same addon table and this isolated TEST "
                "reads its flag. One dispatch outcome was observed.")
-    return {entries[0][0]: (2 - entries[0][1], witness)
-            for entries in decisions.values() if len(entries) == 1 and entries[0][1] in (1, 2)}
+    proofs = {entries[0][0]: (2 - entries[0][1], witness)
+              for entries in decisions.values() if len(entries) == 1 and entries[0][1] in (1, 2)}
+    if not operand_reads:
+        return proofs
+    config_position = order.index("Config.lua")
+    after_config = set(order[config_position + 1:])
+    flags = {"isForever": config.splitlines().index(expected[1]) + 1}
+    if supports_leveling:
+        flags["supportsLeveling"] = config.splitlines().index(support_assignment) + 1
+    for site, hits in covered.items():
+        operand = operand_reads.get(site[:3])
+        if not operand or site[0] not in proven_members:
+            continue
+        flag, taken, producer = operand
+        if producer == "GETUPVAL" and site[0] not in alias_members:
+            continue
+        if flag not in flags or not (site[0] in after_config or site[0] == "Config.lua" and site[3] > flags[flag]):
+            continue
+        excluded = 1 - taken
+        if hits & (1 << excluded):
+            raise ValueError(f"Packaged flag {flag} executed the excluded outcome at {site[0]}:{site[3]}")
+        if site in proofs and proofs[site][0] != excluded:
+            raise ValueError(f"Flag operand and observed direct test disagree at {site[0]}:{site[3]}")
+        table = "the original addon upvalue" if producer == "GETUPVAL" else "a global BigBiSList read"
+        reason = (f"Forever TOC metadata and Config fix {flag} to true. Instruction predecessors prove "
+                  f"that only {table} and the literal {flag} field feed this Lua test.")
+        proofs[site] = excluded, reason
+    return proofs
 
 
 def pinned_ui_fixture(inputs, member):
@@ -521,6 +603,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("retribution", "replay_forever_available_now.lua", [exact_root, "Retribution"]),
         ("protection", "replay_forever_available_now.lua", [exact_root, "Protection"]),
         ("filter-transitions", "replay_forever_available_now.lua", [exact_root, "Retribution", "transitions"]),
+        ("narrow-filter-strip", "replay_forever_filter_strip.lua", [exact_root]),
         ("combat-transitions", "replay_forever_available_now.lua", [exact_root, "Retribution", "combat-transitions", "0001"]),
         ("unavailable", "replay_forever_available_now.lua", [exact_root, "Retribution", "unavailable"]),
         ("no-input", "replay_forever_available_now.lua", [exact_root, "Retribution", "no-input"]),
@@ -537,6 +620,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("search-combat", "replay_forever_available_now.lua", [exact_root, "Retribution", "search-combat", "S011"]),
         ("settings-routes", "replay_forever_available_now.lua", [exact_root, "Retribution", "settings-routes", "SG01"]),
         ("compare-routes", "replay_forever_compare_routes.lua", [exact_root, "LRD", build_number]),
+        ("compare-sort", "replay_forever_compare_routes.lua", [exact_root, "GA4", build_number, "sort"]),
         ("packaged-libraries", "replay_forever_packaged_libraries.lua", [exact_root]),
         ("callback-api", "replay_forever_callback_api.lua", [exact_root]),
         ("launcher", "replay_forever_available_now.lua", [exact_root, "Retribution", "launcher", "GS00"]),
@@ -685,8 +769,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
 
     code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_sites, remaining, cases)
 
-    flavor_proofs = locked_forever_outcomes(runtime, order, all_sites)
-    unreachable = unreachable_instructions(flow, inventory, flavor_proofs)
+    edges, reads = instruction_graph(flow, inventory)
+    flavor_proofs = locked_forever_outcomes(runtime, order, all_sites, verified_flag_reads(edges, reads))
+    unreachable = unreachable_instructions(flow, inventory, flavor_proofs, edges)
     generated, dispatcher_proofs = review_generated_dispatchers(runtime, all_sites, callback_boundary)
     summary = {}
     ledger = ["module\tproto\tpc\tline\tkind\toutcome\thit\tproof"]
@@ -815,6 +900,29 @@ def player_controls(out, lua, runtime, inputs):
     for name, target, fault in (("visible-artwork", runtime, None), ("stranded-icon", stranded, expected)):
         command = [lua, driver, target.as_posix()]
         record, output = run_once(out, name, command, {**inputs, "driver": digest(driver), "fixture": digest(artwork), "fault": fault})
+        detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    driver = ROOT / "tests" / "replay_forever_filter_strip.lua"
+    stale_chips = mutation_copy(runtime, out, "stale-filter-chip", "UI.lua", [(
+        "    for index, chipFrame in pairs(frame.chipButtons) do",
+        "    for index, chipFrame in ipairs(frame.chipButtons) do",
+    )])
+    for name, target, fault in (("narrow-filter-strip", runtime, None),
+                                ("stale-filter-chip", stale_chips, "An inactive filter stayed visible")):
+        record, output = run_once(out, name, [lua, driver, target.as_posix()],
+                                  {**inputs, "driver": digest(driver), "fault": fault})
+        detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    driver = ROOT / "tests" / "replay_forever_compare_routes.lua"
+    fixed_direction = mutation_copy(runtime, out, "stuck-compare-sort", "ComparisonUI.lua", [(
+        'if state.sort == key then state.sortDirection = state.sortDirection == "asc" and "desc" or "asc"',
+        'if state.sort == key then state.sortDirection = "asc"',
+    )])
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    for name, target, fault in (("compare-sort-control", runtime, None),
+                                ("stuck-compare-sort", fixed_direction, "LR5/itemName reached LR5 instead of LR6")):
+        record, output = run_once(out, name, [lua, driver, target.as_posix(), "LR5", build, "sort"],
+                                  {**inputs, "driver": digest(driver), "fault": fault})
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     return {"status": "passed" if all(case["detected_as_expected"] for case in results) else "failed", "cases": results}
@@ -977,6 +1085,11 @@ def transitions(out, lua, runtime, inputs):
         out / "by-slot", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         [f"{number:03b}" for number in range(8)], ("available", "drawer", "worse", "clearWorse", "clearAll"),
         lambda start: ["Retribution", "transitions", start])
+    filter_strip = transition_ledger(
+        out / "filter-strip", lua, runtime, inputs, tests / "replay_forever_filter_strip.lua",
+        [f"{width}{query}{available}" for width in "NW" for query in "01" for available in "01"],
+        ("narrow", "wide", "search", "removeSearch", "toggleAvailable", "removeAvailable", "clearAll"),
+        lambda start: [start])
     combat = transition_ledger(
         out / "combat", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         [f"{number:04b}" for number in range(16)],
@@ -1011,6 +1124,12 @@ def transitions(out, lua, runtime, inputs):
         ("list", "gear", "compare", "recommended", "owned", "all", "details", "back"),
         lambda start: [start, build],
         fixtures=tuple(tests / "fixtures" / path for path in ("forever_ret59_gear.lua", "forever_level56_gear.lua")))
+    compare_sort = transition_ledger(
+        out / "compare-sort", lua, runtime, inputs, tests / "replay_forever_compare_routes.lua",
+        ["L", "G"] + [f"{origin}{scope}{order}" for origin in "LG" for scope in "ROA" for order in "123456"],
+        ("list", "gear", "compare", "recommended", "owned", "all", "guideOrder", "itemName", "change", "back"),
+        lambda start: [start, build, "sort"],
+        fixtures=tuple(tests / "fixtures" / path for path in ("forever_ret59_gear.lua", "forever_level56_gear.lua")))
     launcher = transition_ledger(
         out / "launcher", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         [f"{tab}{pane}{shown}{icon}" for tab in "LG" for pane in "WS" for shown in "01" for icon in "01"],
@@ -1040,8 +1159,9 @@ def transitions(out, lua, runtime, inputs):
         ("picker", "head", "ring", "all", "available", "gear", "list", "inside", "outside", "escape"),
         lambda start: ["Protection", "slot-picker", start], model=tests / "replay_forever_slot_picker.lua",
         fixtures=slot_menu_fixture(inputs))
-    models = {"by-slot": filters, "combat": combat, "workspace": workspace, "wishlist": wishlist,
-              "connected": connected, "compare": compare, "launcher": launcher, "search-focus": search_focus,
+    models = {"by-slot": filters, "filter-strip": filter_strip, "combat": combat, "workspace": workspace, "wishlist": wishlist,
+              "connected": connected, "compare": compare, "compare-sort": compare_sort, "launcher": launcher,
+              "search-focus": search_focus,
               "settings-routes": settings, "slot-picker": slot_picker, "search-combat": search_combat}
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]

@@ -613,10 +613,10 @@ class AddonUIStaticTests(unittest.TestCase):
         ui = self.read_lua("UI.lua")
         self.assertIn("function UI:RefreshFixedActiveFilterBar()", ui)
         self.assertIn("function UI:GetActiveFilterChipLayout(parent, chips)", ui)
-        height_body = ui.split("function UI:ActiveFilterBarHeight", 1)[1].split("function UI:", 1)[0]
-        render_body = ui.split("function UI:CreateActiveFilterBar", 1)[1].split("function UI:", 1)[0]
-        self.assertIn("GetActiveFilterChipLayout", height_body)
-        self.assertIn("GetActiveFilterChipLayout", render_body)
+        refresh = self.ui_function("RefreshFixedActiveFilterBar")
+        self.assertIn("local layout = self:GetActiveFilterChipLayout(self.contentRegion, chips)", refresh)
+        self.assertIn("self:CreateActiveFilterBar(self.contentRegion, chips, layout, self.fixedActiveFilterBar)", refresh)
+        self.assertIn("return layout.height", refresh)
         layout_body = ui.split("function UI:ApplyBodyLayout()", 1)[1].split("function UI:CreateStatusBar", 1)[0]
         self.assertIn("self:RefreshFixedActiveFilterBar()", layout_body)
         self.assertIn('self.fixedActiveFilterBar:SetPoint("TOPLEFT"', layout_body)
@@ -954,7 +954,8 @@ class AddonUIStaticTests(unittest.TestCase):
             "parseItemLinkEnhancements",
             "getContainerItemLinkSafe",
             "getInventoryItemLinkSafe",
-            "enchant_id = tonumber(fields[2])",
+            "local itemId, enchantId = nextField(), nextField()",
+            "enchant_id = tonumber(enchantId)",
             "gem_ids = {}",
             "enhancementEffectIdsContain",
             "gemIdsContain",
@@ -1460,7 +1461,7 @@ class AddonUIStaticTests(unittest.TestCase):
         ])
         self.assertNotIn("self:GetFilters()", sanitize_body)
 
-        chips_body = ui.split("function UI:GetActiveFilterChips()", 1)[1].split("function UI:ActiveFilterBarHeight", 1)[0]
+        chips_body = self.ui_function("GetActiveFilterChips")
         for token in [
             'local tabName = normalizeTabName((self:GetSelection() or {}).tab)',
             'local supportsItems = tabName == "Upgrades" or tabName == "By Slot" or tabName == "Wishlist"',

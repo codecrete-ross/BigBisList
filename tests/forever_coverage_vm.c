@@ -176,6 +176,38 @@ static Function *make_function(Proto *proto, int ordinal)
     return function;
 }
 
+/* Record the operand only when a literal field read immediately supplies
+   the tested register. The report checks the instructions' incoming edges. */
+static const char *addon_flag_operand(Proto *proto, int pc)
+{
+    Instruction test = proto->code[pc];
+    OpCode opcode = GET_OPCODE(test);
+    Instruction field, object;
+    OpCode object_opcode;
+    int field_index, object_index, reg;
+    const char *name;
+    if (pc < 2 || (opcode != OP_TEST && opcode != OP_TESTSET)) return NULL;
+    field = proto->code[pc - 1];
+    object = proto->code[pc - 2];
+    reg = opcode == OP_TEST ? GETARG_A(test) : GETARG_B(test);
+    field_index = INDEXK(GETARG_C(field));
+    object_opcode = GET_OPCODE(object);
+    if (GET_OPCODE(field) != OP_GETTABLE || GETARG_A(field) != reg
+            || !ISK(GETARG_C(field)) || field_index >= proto->sizek
+            || !ttisstring(proto->k + field_index) || GETARG_A(object) != GETARG_B(field)) return NULL;
+    if (object_opcode == OP_GETGLOBAL) {
+        object_index = GETARG_Bx(object);
+        if (object_index >= proto->sizek || !ttisstring(proto->k + object_index)
+                || strcmp(svalue(proto->k + object_index), "BigBiSList")) return NULL;
+    } else if (object_opcode == OP_GETUPVAL) {
+        object_index = GETARG_B(object);
+        if (object_index >= proto->sizeupvalues || !proto->upvalues[object_index]
+                || strcmp(getstr(proto->upvalues[object_index]), "addon")) return NULL;
+    } else return NULL;
+    name = svalue(proto->k + field_index);
+    return (!strcmp(name, "isForever") || !strcmp(name, "supportsLeveling")) ? name : NULL;
+}
+
 /* Record instruction successors from Lua 5.1.5 luaV_execute. Visit both
    directions of dynamic tests and allow a C tailcall to fall through. */
 static void write_flow(Proto *proto, const char *module, int ordinal)
@@ -214,8 +246,13 @@ static void write_flow(Proto *proto, const char *module, int ordinal)
             default:
                 break;
         }
-        fprintf(flow, "%s\t%d\t%d\t%s\t%d\t%d\n", module, ordinal, pc,
-                luaP_opnames[opcode], first, second);
+        {
+            const char *flag = addon_flag_operand(proto, pc);
+            fprintf(flow, "%s\t%d\t%d\t%s\t%d\t%d", module, ordinal, pc,
+                    luaP_opnames[opcode], first, second);
+            if (flag) fprintf(flow, "\t%s\t%d", flag, GETARG_C(instruction));
+            fputc('\n', flow);
+        }
         pc += words - 1;
     }
 }

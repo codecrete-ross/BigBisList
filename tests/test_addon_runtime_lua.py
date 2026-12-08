@@ -1240,7 +1240,10 @@ UI.body = fakeFrame()
 UI.details = fakeFrame()
 UI.detailsHeader = fakeFrame()
 UI.detailsBackButton = fakeFrame()
-UI.detailsBackButton.label = { SetText = function() end }
+UI.detailsBackButton.label = {
+    SetText = function(self, text) self.text = text end,
+    GetStringWidth = function(self) return #self.text * 6 end,
+}
 UI.gearFrame = fakeFrame()
 UI.slotContextFrame = fakeFrame()
 UI.contentRegion = fakeFrame()
@@ -1317,7 +1320,6 @@ local boundaryChips = { { label = "abcdefghij" }, { label = "abcdefghij" } }
 local chipLayout = UI:GetActiveFilterChipLayout(UI.contentRegion, boundaryChips)
 equal(chipLayout.rows, 1, "fixed bar stays on one row")
 equal(chipLayout.height, 28, "one rendered chip row has one-row height")
-equal(UI:ActiveFilterBarHeight(boundaryChips), chipLayout.height, "measured and rendered chip layouts share one calculation")
 expect(chipLayout.positions[1], "fixed-container width fits the first chip")
 equal(chipLayout.positions[2], nil, "extra chip moves into overflow")
 equal(chipLayout.hidden, 1, "overflow count includes every omitted chip")
@@ -1346,7 +1348,10 @@ UI.body = frame()
 UI.details = frame()
 UI.detailsHeader = frame()
 UI.detailsBackButton = frame()
-UI.detailsBackButton.label = { SetText = function() end }
+UI.detailsBackButton.label = {
+    SetText = function(self, text) self.text = text end,
+    GetStringWidth = function(self) return #self.text * 6 end,
+}
 UI.gearFrame = frame()
 UI.slotContextFrame = frame()
 UI.contentRegion = frame()

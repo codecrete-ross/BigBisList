@@ -7110,10 +7110,6 @@ function UI:GetActiveFilterChipLayout(parent, chips)
     return layout
 end
 
-function UI:ActiveFilterBarHeight(chips)
-    return self:GetActiveFilterChipLayout(self.contentRegion or self.contentChild, chips).height
-end
-
 function UI:NewListRenderModel()
     return {
         entries = {},
@@ -7418,7 +7414,7 @@ function UI:AddListGap(model, height)
     })
 end
 
-function UI:CreateActiveFilterBar(parent, yOffset, chips, height, frame)
+function UI:CreateActiveFilterBar(parent, chips, layout, frame)
     local widgets = BigBiSList.Widgets
     if not frame then
         frame = CreateFrame("Frame", nil, parent); frame.chipButtons = {}
@@ -7430,12 +7426,16 @@ function UI:CreateActiveFilterBar(parent, yOffset, chips, height, frame)
         end)
         frame.__bigBisManaged = true
     end
-    frame:SetParent(parent); frame:Show(); frame:SetHeight(28)
-    if yOffset then
-        frame:ClearAllPoints(); frame:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, yOffset); frame:SetPoint("RIGHT", parent, "RIGHT", 0, 0)
+    if frame:GetParent() ~= parent then frame:SetParent(parent) end
+    frame:Show()
+    if frame:GetHeight() ~= layout.height then frame:SetHeight(layout.height) end
+    -- Narrow layouts can skip an earlier chip and still fit a shorter one.
+    for index, chipFrame in pairs(frame.chipButtons) do
+        if not layout.positions[index] then
+            chipFrame:Hide()
+            chipFrame.clear.chip = nil
+        end
     end
-    local layout = self:GetActiveFilterChipLayout(parent, chips)
-    for _, chipFrame in ipairs(frame.chipButtons) do chipFrame:Hide() end
     for index, chip in ipairs(chips) do
         local position = layout.positions[index]
         if position then
@@ -7450,10 +7450,22 @@ function UI:CreateActiveFilterBar(parent, yOffset, chips, height, frame)
                 chipFrame.clear:SetPoint("RIGHT", chipFrame, "RIGHT", 0, 0)
                 frame.chipButtons[index] = chipFrame
             end
-            chipFrame:Show(); chipFrame:ClearAllPoints()
-            chipFrame:SetPoint("TOPLEFT", frame, "TOPLEFT", position.x, 0); chipFrame:SetSize(position.width, 28)
-            widgets:SetCellText(chipFrame.label, chip.label, 1, 13, position.width - 38)
+            local resized = chipFrame.chipWidth ~= position.width
+            if chipFrame.chipX ~= position.x then
+                chipFrame:ClearAllPoints()
+                chipFrame:SetPoint("TOPLEFT", frame, "TOPLEFT", position.x, 0)
+                chipFrame.chipX = position.x
+            end
+            if resized then
+                chipFrame:SetSize(position.width, 28)
+                chipFrame.chipWidth = position.width
+            end
+            if resized or chipFrame.chipLabel ~= chip.label then
+                widgets:SetCellText(chipFrame.label, chip.label, 1, 13, position.width - 38)
+                chipFrame.chipLabel = chip.label
+            end
             chipFrame.clear.chip = chip
+            chipFrame:Show()
         end
     end
     frame.overflow:ClearAllPoints(); frame.overflow:SetPoint("LEFT", frame, "LEFT", layout.overflowX or 4, 0)
@@ -7471,8 +7483,8 @@ function UI:RefreshFixedActiveFilterBar()
     end
 
     local chips = self:GetActiveFilterChips()
-    local height = self:ActiveFilterBarHeight(chips)
-    if height <= 0 then
+    local layout = self:GetActiveFilterChipLayout(self.contentRegion, chips)
+    if layout.height <= 0 then
         if self.fixedActiveFilterBar then
             self.fixedActiveFilterBar:Hide()
         end
@@ -7480,19 +7492,13 @@ function UI:RefreshFixedActiveFilterBar()
         return 0
     end
 
-    self.fixedActiveFilterBar = self:CreateActiveFilterBar(
-        self.contentRegion,
-        nil,
-        chips,
-        height,
-        self.fixedActiveFilterBar
-    )
+    self.fixedActiveFilterBar = self:CreateActiveFilterBar(self.contentRegion, chips, layout, self.fixedActiveFilterBar)
     if self.fixedActiveFilterBar.SetFrameLevel then
         local parentLevel = self.contentRegion.GetFrameLevel and self.contentRegion:GetFrameLevel() or 0
         self.fixedActiveFilterBar:SetFrameLevel(parentLevel + 3)
     end
-    self.fixedActiveFilterHeight = height
-    return height
+    self.fixedActiveFilterHeight = layout.height
+    return layout.height
 end
 
 function UI:RebindSelectedRowFromModel(model)

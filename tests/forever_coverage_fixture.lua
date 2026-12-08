@@ -21,3 +21,15 @@ for _, first in ipairs({true, false}) do
         assert(coroutine.status(thread) == "dead")
     end
 end
+
+BigBiSList = {isForever = true, supportsLeveling = true}
+local function choose(flag)
+    return BigBiSList.isForever and flag or BigBiSList.supportsLeveling and 7
+end
+assert(choose(3) == 3 and choose(false) == 7)
+
+local addon = BigBiSList
+local function fromAlias(flag)
+    return addon.isForever and flag or 7
+end
+assert(fromAlias(3) == 3 and fromAlias(false) == 7)

@@ -1,5 +1,6 @@
 -- Head Compare connects the By Slot and My Gear controls on a fixed worn outfit.
 local archive, start, build = assert(arg[1]), assert(arg[2]), assert(arg[3])
+local trackSort = arg[4] == "sort"
 local H = dofile("tests/lua_ui_harness.lua")
 local worn = dofile("tests/fixtures/forever_ret59_gear.lua").equipment
 local authoredHead, visibleHead = 12640, 226976
@@ -31,11 +32,34 @@ local scopes = {recommended = "R", owned = "O", all = "A"}
 local scopeLabels = {R = "Recommended", O = "Owned gear", A = "All candidates"}
 local actions = {"list", "gear", "compare", "recommended", "owned", "all", "details", "back"}
 local states = {"L", "G", "LR", "GR", "LO", "GO", "LA", "GA", "LRD", "GRD", "LAD", "GAD"}
+local sortKeys = {guideOrder = "stat_rank", itemName = "item", change = "comparison"}
+local sortCodes = {comparison = {asc = "1", desc = "2"}, stat_rank = {asc = "3", desc = "4"},
+    item = {asc = "5", desc = "6"}}
+local sortLabels = {"Sort: Change", "Sort: Change", "Sort: Guide order", "Sort: Guide order", "Sort: Item", "Sort: Item"}
+if trackSort then
+    actions = {"list", "gear", "compare", "recommended", "owned", "all", "guideOrder", "itemName", "change", "back"}
+    states = {"L", "G"}
+    for _, page in ipairs({"L", "G"}) do
+        for _, scope in ipairs({"R", "O", "A"}) do
+            for _, order in ipairs({"1", "2", "3", "4", "5", "6"}) do states[#states + 1] = page .. scope .. order end
+        end
+    end
+end
 
 local function destination(source, action)
     local page, scope, details = source:match("^(.)(.?)(.?)$")
     if action == "list" then return "L" end
     if action == "gear" then return "G" end
+    if trackSort then
+        if action == "compare" and scope == "" then return page .. "R1" end
+        if scope == "" then return end
+        if action == "back" then return page end
+        if scopes[action] then return page .. scopes[action] .. details end
+        if action == "change" then return page .. scope .. (details == "1" and "2" or "1") end
+        if action == "guideOrder" then return page .. scope .. (details == "3" and "4" or "3") end
+        if action == "itemName" then return page .. scope .. (details == "5" and "6" or "5") end
+        return
+    end
     if action == "back" and details == "D" then return page .. scope end
     if action == "back" and scope ~= "" then return page end
     if action == "compare" and scope == "" then return page .. "R" end
@@ -64,13 +88,32 @@ local function checkEntries(state)
             "A pending Compare showed a result from a different scope")
         return
     end
-    local authored, rows = false, 0
+    local authored, rows, previousName = false, 0, nil
+    local pastAuthored, previousGuideOrder
     for _, entry in ipairs(state.entries) do
         if entry.kind == "row" then
             local row = entry.data
             assert(row.slot == "Head" and not row.is_reference, "Compare showed an out-of-slot or duplicate reference row")
+            if trackSort and state.sort == "item" then
+                local name = assert(row.name):lower()
+                assert(not previousName or state.sortDirection == "asc" and previousName <= name
+                    or state.sortDirection == "desc" and previousName >= name, "Compare published items out of name order")
+                previousName = name
+            elseif trackSort and state.sort == "stat_rank" then
+                if row.published_pick then
+                    local order = row.published_pick.order
+                    assert(not pastAuthored and (not previousGuideOrder or state.sortDirection == "asc"
+                        and previousGuideOrder <= order or state.sortDirection == "desc" and previousGuideOrder >= order),
+                        "Compare published authored guidance out of order")
+                    previousGuideOrder = order
+                else
+                    pastAuthored = true
+                end
+            end
             if row.item_id == authoredHead then authored = true end
             rows = rows + 1
+        elseif trackSort and state.sort == "item" then
+            assert(entry.kind ~= "section", "Name order kept a rank section in Compare")
         end
     end
     if state.ownership == "owned" then
@@ -111,18 +154,26 @@ local function observe()
         return page .. scope .. "D"
     end
     assert(available(ui.comparisonBackButton) and ui.comparisonOwnership.dropdownText == scopeLabels[scope])
+    if trackSort then
+        local order = assert(sortCodes[state.sort] and sortCodes[state.sort][state.sortDirection],
+            "Compare exposed an unmodeled sort " .. tostring(state.sort))
+        order = tonumber(order)
+        assert(available(ui.comparisonSort) and ui.comparisonSort.dropdownText == sortLabels[order],
+            "Compare's sort label disagreed with the displayed order")
+        return page .. scope .. order
+    end
     return page .. scope
 end
 
-local function chooseScope(value)
+local function chooseOption(dropdown, value)
     local add, choice = UIDropDownMenu_AddButton, nil
     UIDropDownMenu_AddButton = function(info)
         if info.value == value and not info.disabled then choice = info.func end
         return add(info)
     end
-    ui.comparisonOwnership.clickCover:Click()
+    dropdown.clickCover:Click()
     UIDropDownMenu_AddButton = add
-    assert(choice, "Missing candidate scope " .. value)()
+    assert(choice, "Missing comparison menu option " .. value)()
 end
 
 local function play(source, action)
@@ -147,7 +198,10 @@ local function play(source, action)
         end
     elseif scopes[action] then
         assert(available(ui.comparisonOwnership) == (target ~= nil))
-        if target then chooseScope(action) end
+        if target then chooseOption(ui.comparisonOwnership, action) end
+    elseif sortKeys[action] then
+        assert(available(ui.comparisonSort) == (target ~= nil))
+        if target then chooseOption(ui.comparisonSort, sortKeys[action]) end
     elseif action == "details" then
         local row = candidate()
         assert(available(row) == (target ~= nil), "Wrong inspector availability from " .. source)
