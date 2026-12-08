@@ -622,6 +622,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("compare-routes", "replay_forever_compare_routes.lua", [exact_root, "LRD", build_number]),
         ("compare-sort", "replay_forever_compare_routes.lua", [exact_root, "GA4", build_number, "sort"]),
         ("viewport-routes", "replay_forever_viewport_routes.lua", [exact_root, "S1"]),
+        ("activity-routes", "replay_forever_activity_routes.lua", [exact_root, "T0b", build_number]),
         ("packaged-libraries", "replay_forever_packaged_libraries.lua", [exact_root]),
         ("minimap-broker-api", "replay_forever_minimap_broker.lua", [exact_root]),
         ("callback-api", "replay_forever_callback_api.lua", [exact_root]),
@@ -938,6 +939,18 @@ def player_controls(out, lua, runtime, inputs):
                                   {**inputs, "driver": digest(driver), "fault": fault})
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    driver = ROOT / "tests" / "replay_forever_activity_routes.lua"
+    forgotten_activity = mutation_copy(runtime, out, "forget-dormant-activity", "UI.lua", [(
+        '    if key == "groupBy" and self.ResetGuidePublication then self:ResetGuidePublication() end\n',
+        '    if key == "groupBy" and self.ResetGuidePublication then self:ResetGuidePublication() end\n'
+        '    if key == "groupBy" and value == "slot" then self.levelingActivity = nil end\n',
+    )])
+    for name, target, fault in (("activity-navigation", runtime, None),
+                                ("forget-dormant-activity", forgotten_activity, "G1m/bySlot reached G0n instead of G0m")):
+        record, output = run_once(out, name, [lua, driver, target.as_posix(), "G1m", build],
+                                  {**inputs, "driver": digest(driver), "fault": fault})
+        detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     return {"status": "passed" if all(case["detected_as_expected"] for case in results) else "failed", "cases": results}
 
 
@@ -947,9 +960,12 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
     all_direct = {(source, action) for source in states for action in by_source[source]}
     all_pairs = {(source, destination) for source in states for destination in states}
     direct, pairs, published, runs = {}, {}, [], {}
+    # Keep case-only state names distinct on case-insensitive file systems.
+    checkpoint_names = {state: f"from-{state.encode().hex()}" for state in states}
     def checkpoint():
         dump(out / "transitions.json", published)
         dump(out / "outstanding.json", {"source_replays": {source: runs.get(source, "pending") for source in states},
+                                       "source_receipts": {source: f"{name}.json" for source, name in checkpoint_names.items()},
                                        "direct": sorted(all_direct - direct.keys()), "pairs": sorted(all_pairs - pairs.keys())})
     checkpoint()
     for start in states:
@@ -961,9 +977,7 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
             key["model"] = digest(model)
         if fixtures:
             key["fixtures"] = {path.name: digest(path) for path in fixtures}
-        # Keep case-only state names distinct on case-insensitive file systems.
-        checkpoint_name = f"from-{start.encode().hex()}"
-        record, output = run_once(out, checkpoint_name, [lua, script, runtime.as_posix(), *driver_args], key)
+        record, output = run_once(out, checkpoint_names[start], [lua, script, runtime.as_posix(), *driver_args], key)
         runs[start] = record["exit"]
         for row in output.read_text(encoding="utf-8").splitlines():
             if not row.startswith("model\t"):
@@ -1120,6 +1134,11 @@ def transitions(out, lua, runtime, inputs):
         out / "viewport-routes", lua, runtime, inputs, tests / "replay_forever_viewport_routes.lua",
         [f"{pane}{offset}" for pane in "LWSTlwst" for offset in "01"],
         ("slash", "list", "wishlist", "settings", "back", "top", "down"), lambda start: [start])
+    activity = transition_ledger(
+        out / "activity-routes", lua, runtime, inputs, tests / "replay_forever_activity_routes.lua",
+        [f"{pane}{group}{selected}" for pane in "GWST" for group in "01" for selected in "nmb"],
+        ("guide", "wishlist", "settings", "return", "bySlot", "byActivity", "maraudon", "depths", "overview"),
+        lambda start: [start, build])
     wishlist = transition_ledger(
         out / "wishlist", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         [f"{view}{saved}{undo}" for view in ("list", "wishlist") for saved in "-+" for undo in "-u"],
@@ -1179,7 +1198,7 @@ def transitions(out, lua, runtime, inputs):
         lambda start: ["Protection", "slot-picker", start], model=tests / "replay_forever_slot_picker.lua",
         fixtures=slot_menu_fixture(inputs))
     models = {"by-slot": filters, "filter-strip": filter_strip, "combat": combat, "workspace": workspace,
-              "viewport-routes": viewport, "wishlist": wishlist,
+              "viewport-routes": viewport, "activity-routes": activity, "wishlist": wishlist,
               "connected": connected, "compare": compare, "compare-sort": compare_sort, "launcher": launcher,
               "search-focus": search_focus,
               "settings-routes": settings, "slot-picker": slot_picker, "search-combat": search_combat}
@@ -1725,7 +1744,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
                                 and direct == {(action,) for action in storage_actions} and pairs == set(storage_states))
                     cases[-1]["detected_as_expected"] = complete
                     checked_actions = {action[0] for action in direct if len(action) == 1}
-                    storage_routes[host][state] = {"complete": complete, "records": records,
+                    storage_routes[host][state] = {"complete": complete, "receipt": f"{name}.json", "records": records,
                                                    "outstanding_actions": sorted(set(storage_actions) - checked_actions),
                                                    "outstanding_destinations": sorted(set(storage_states) - pairs)}
                     checkpoint_storage()
