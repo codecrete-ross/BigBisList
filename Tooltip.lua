@@ -628,11 +628,16 @@ local function managedBinding(owner)
         tostring(bag), tostring(slot)}, "/")
 end
 
-local function hoverOwnerMatches(tooltip, state)
-    return tooltip.__bigBisListState == state
-        and readable(call(tooltip.GetOwner, tooltip)) == state.owner
-        and (not state.owner or state.owner.__bigBisTooltipGeneration == state.generation
-            and managedBinding(state.owner) == state.managedBinding)
+local function hoverOwnerMatches(tooltip, state, allowPendingBinding)
+    local owner = state.owner
+    if tooltip.__bigBisListState ~= state or readable(call(tooltip.GetOwner, tooltip)) ~= owner
+        or owner and owner.__bigBisTooltipGeneration ~= state.generation then return end
+    if not owner or managedBinding(owner) == state.managedBinding then return true end
+    -- A live Baganator redraw can temporarily drop its GUID and location.
+    -- The pending native tooltip still has to prove the same physical copy.
+    return allowPendingBinding and state.managedBinding and state.nativeGUID and state.bag ~= nil and state.bagSlot ~= nil
+        and readable(call(owner.GetBagID, owner)) == state.bag
+        and readable(call(owner.GetID, owner)) == state.bagSlot
 end
 
 local function tooltipStillMatches(tooltip, state)
@@ -1119,7 +1124,7 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
 end
 
 local function pendingIdentityCurrent(tooltip, state)
-    if not shouldAnnotateTooltip(tooltip) or not hoverOwnerMatches(tooltip, state)
+    if not shouldAnnotateTooltip(tooltip) or not hoverOwnerMatches(tooltip, state, true)
         or not readable(call(tooltip.IsShown, tooltip)) then return end
     local info = primaryInfo(tooltip)
     if info ~= state.identityInfo or tooltipSource(info) ~= state.source then return end

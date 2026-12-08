@@ -191,6 +191,13 @@ def code(out, runtime, inputs, archive, order, lua):
     # The Windows timing DLL is built for stock Lua and must not load in the coverage VM.
     env = {"BBL_COVERAGE_ROOT": exact_root, "BBL_REPLAY_CLOCK": None}
     runs.append(("visible-artwork", "replay_forever_packaged_art.lua", [exact_root]))
+    paired_host = host_replay_inputs(runtime, inputs, "host-controls")
+    paired_environment, paired_inputs = {}, {}
+    if not isinstance(paired_host, dict):
+        driver, fixture, paired_inputs, paired_environment, _ = paired_host
+        if fixture:
+            runs.append(("cold-host-tooltip", driver.name, ["check", str(fixture), "-", "-", "60", "1"]))
+            paired_environment |= {"BBL_HOVER_HOST": "baganator", "BBL_HOVER_CONTROL": "pending-host-binding"}
     ledgers = {}
     cases = []
     remaining = [name for name, _, _ in runs]
@@ -199,8 +206,11 @@ def code(out, runtime, inputs, archive, order, lua):
         probe = out / f"{name}.tsv"
         test = ROOT / "tests" / script
         key = {**inputs, "runner": digest(binary), "script": digest(test), "args": extra}
-        record, _ = run_once(out, name, [binary, test, *extra], key,
-                             extra_env={**env, "BBL_COVERAGE_LOG": str(probe)}, files=(probe,))
+        replay_env = {**env, "BBL_COVERAGE_LOG": str(probe)}
+        if name == "cold-host-tooltip":
+            key["host"] = paired_inputs
+            replay_env.update(paired_environment)
+        record, _ = run_once(out, name, [binary, test, *extra], key, extra_env=replay_env, files=(probe,))
         case = {"name": name, "exit": record["exit"], "ledger_complete": False}
         if probe.is_file():
             try:
@@ -429,7 +439,7 @@ def files_digest(root: Path, paths) -> str:
 
 def host_replay_inputs(runtime, inputs, check):
     required = ["BBL_HOST_ADDONS", "BBL_FOREVER_UI_SOURCE"]
-    if check == "hosts":
+    if check == "hosts" or os.getenv("BBL_FOREVER_HOST_FIXTURE"):
         required.append("BBL_FOREVER_HOST_FIXTURE")
     missing = [variable for variable in required if not os.getenv(variable)]
     if missing:
@@ -467,15 +477,15 @@ def host_controls(out, lua, runtime, inputs):
     setup = host_replay_inputs(runtime, inputs, "host-controls")
     if isinstance(setup, dict):
         return setup
-    driver, _, evidence, env, host_versions = setup
+    driver, fixture, evidence, env, host_versions = setup
     cases = []
-    def run(name, host, extra_env, *, saved=None, fps=60, fault=None, variant=None, files=()):
+    def run(name, host, extra_env, *, saved=None, fps=60, fault=None, variant=None, files=(), capture=None):
         case_env = {**env, "BBL_HOVER_HOST": host, **extra_env}
         if variant:
             case_env["BBL_FOREVER_EXACT_HOST_PACKAGE"] = variant.as_posix()
-        result, output = run_once(out, name, [lua, driver, "check", "-", saved or "-", "-", str(fps), "1"],
+        result, output = run_once(out, name, [lua, driver, "check", capture or "-", saved or "-", "-", str(fps), "1"],
                                   {**evidence, "host": host, "controls": extra_env, "saved": digest(saved) if saved else None,
-                                   "fps": fps, "fault": fault}, extra_env=case_env, files=files)
+                                   "fps": fps, "fault": fault, "captured_inventory": capture is not None}, extra_env=case_env, files=files)
         detected = result["exit"] == 0 if fault is None else result["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         cases.append({"case": name, "host": host, "exit": result["exit"], "detected_as_expected": detected})
         return result["exit"] == 0
@@ -513,10 +523,24 @@ def host_controls(out, lua, runtime, inputs):
         ):
             run(f"{host}-{control}", host, flags)
             run(f"{host}-{control}-fault", host, flags, fault=fault, variant=variant)
+    open_cases = ["First draw with a validated cached Baganator bank copy"]
+    if fixture:
+        cold = {"BBL_HOVER_CONTROL": "pending-host-binding"}
+        for fps in (20, 60, 144):
+            run(f"baganator-cold-pending-binding-{fps}", "baganator", cold, fps=fps, capture=fixture)
+        lost = mutation_copy(runtime, out, "pending-binding-loss", "Tooltip.lua", [(
+            '    return allowPendingBinding and state.managedBinding and state.nativeGUID and state.bag ~= nil and state.bagSlot ~= nil\n'
+            '        and readable(call(owner.GetBagID, owner)) == state.bag\n'
+            '        and readable(call(owner.GetID, owner)) == state.bagSlot',
+            '    return false',
+        )])
+        run("baganator-cold-pending-binding-fault", "baganator", cold, variant=lost, capture=fixture,
+            fault="A temporary host redraw discarded the pending tooltip")
+    else:
+        open_cases.append("Cold Baganator binding requires the captured host inventory")
     success = all(case["detected_as_expected"] for case in cases)
     return {"status": "blocked" if success else "failed", "cases": cases, "host_versions": host_versions,
-            "open_obligations": ["First draw with a validated cached Baganator bank copy",
-                                 "The historical missing-tooltip trigger still requires player verification"]}
+            "open_obligations": open_cases}
 
 
 def host_performance(out, lua, runtime, inputs):
