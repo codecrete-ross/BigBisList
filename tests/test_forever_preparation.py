@@ -1319,6 +1319,35 @@ local cache=rating.savedResults
 assert(cache.bytes.comparisons > 4*1024*1024)
 ''')
 
+    def test_first_saved_advice_draw_reads_one_current_record(self):
+        self.lua_run(r'''
+local owned, scope = ui:GetOwnedSnapshot(), 'advice/first-draw'
+local inputs = {progression=ui:GetProgressionCacheKey(), quests={}, recipes={}, standings={}, native={}, observed={}}
+local function current() return true end
+for index=1,80 do
+    assert(rating:SaveAdvice(owned, 'advice/other-items', tostring(index), {mark=false}, inputs, current))
+end
+assert(rating:SaveAdvice(owned, scope, 'copy', {mark=true}, inputs, current))
+local persisted = addon:GetCharacterDB().guideComparisons
+local bytes = persisted.bytes
+rating.savedResults = nil
+assert(rating:ReadAdvice(owned, scope, 'copy', current).mark == true)
+assert(not rating.savedResults and rating.savedResultsBuild.header and not rating.savedResultsBuild.views,
+    'First advice draw indexed unrelated saved records')
+assert(persisted.bytes == bytes and rating:ReadAdvice(owned, scope, 'absent', current) == nil)
+local replaced
+local function superseded()
+    if not replaced then
+        replaced = true
+        assert(rating:SaveAdvice(owned, scope, 'copy', {mark=false}, inputs, current))
+    end
+    return true
+end
+assert(rating:ReadAdvice(owned, scope, 'copy', superseded) == nil, 'An older read published after its record changed')
+assert(rating:ReadAdvice(owned, scope, 'copy', current).mark == false)
+assert(rating.savedResults.root == persisted and rating.savedResults.counts.comparisons == 81)
+''')
+
     def test_retained_advice_finishes_a_save_interrupted_by_another_item(self):
         setup = SETUP.replace('local ui = H.load', 'GetBuildInfo=function() return "Forever", "71139" end\nlocal ui = H.load')
         self.lua_run(r'''

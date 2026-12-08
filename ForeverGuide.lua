@@ -1051,6 +1051,11 @@ local function checkEffectEntry(cache, entry, reason, witness, replacementScope,
     return true
 end
 
+local function validSavedRecord(key, record)
+    return type(key) == "string" and type(record) == "table" and type(record.nodes) == "table"
+        and type(record.bytes) == "number" and record.bytes > #key and record.bytes < math.huge
+end
+
 local function indexSavedCache(builder, saved, current, priorEffects, effectBaseline, migrated)
     local shared = type(saved.shared) == "table" and saved.shared.inputs
     local cache = {root = saved, views = {}, comparisons = {}, counts = {views = 0, comparisons = 0, badges = 0},
@@ -1067,11 +1072,14 @@ local function indexSavedCache(builder, saved, current, priorEffects, effectBase
             rebuiltReasons = {views = {}, comparisons = {}, badges = {}}, writes = {views = 0, comparisons = 0, badges = 0},
             pendingRebuilds = {}}
     end
+    if not cache.effectStats then
+        builder.header = cache
+        coroutine.yield()
+    end
     local function load(kind, store, index, scope)
         for key, record in pairs(store) do
             coroutine.yield()
-            if type(key) == "string" and type(record) == "table" and type(record.nodes) == "table"
-                and type(record.bytes) == "number" and record.bytes > #key and record.bytes < math.huge then
+            if validSavedRecord(key, record) then
                 local entry = {kind = kind, key = key, store = store, index = index, record = record, scope = scope}
                 index[key], record.used = entry, nil
                 cache.bytes[kind] = cache.bytes[kind] + record.bytes
@@ -1155,7 +1163,7 @@ local function savedCache(section)
         end)
         rating.savedResultsBuild = builder
     end
-    -- Saved views and badge marks can be read while the advice index is being built.
+    -- Reads can stop at the verified envelope, view index, or badge index.
     local step = rating:GetWorkCheckpoint()
     while rating.savedResultsBuild == builder and db.guideComparisons == saved do
         if section and builder[section] then return builder[section] end
@@ -2726,8 +2734,14 @@ function rating:HasSavedRewardSet(scope, id)
 end
 
 function rating:ReadAdvice(owned, scope, key, current, checkpoint)
-    local cache = scope and savedCache()
+    local direct = type(scope) == "string" and scope:sub(1, 7) == "advice/"
+    local cache = scope and savedCache(direct and "header" or nil)
     local entry = cache and cache.comparisons[scope] and cache.comparisons[scope][key]
+    if not entry and cache and cache ~= self.savedResults then
+        local store = cache.root.comparisons[scope]
+        local record = type(store) == "table" and store[key]
+        if validSavedRecord(key, record) then entry = {store = store, key = key, record = record} end
+    end
     if entry then
         local reason = usesOldEffects(cache, entry) and not previouslyCheckedEffects(cache, entry, owned)
             and encounterEffectReason()
@@ -2742,7 +2756,8 @@ function rating:ReadAdvice(owned, scope, key, current, checkpoint)
             and addon.UI:ValidatePreparedPageDependencies(inputs, checkpoint, options)
             and not next(inputs.borrowed or {}) and current() then
             local result = decode(entry.record.root, checkpoint)
-            if type(result) == "table" and valid() and current() then
+            if type(result) == "table" and valid() and current() and entry.store[entry.key] == entry.record
+                and cache.root == addon:GetCharacterDB().guideComparisons then
                 checkEffectEntry(cache, entry)
                 addon.UI:CountPerformance("adviceRestored")
                 return result, inputs
