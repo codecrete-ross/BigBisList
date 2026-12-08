@@ -245,6 +245,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("yielding-controls", "replay_forever_available_now.lua", [exact_root, "Retribution", "yielding-controls"]),
         ("wishlist-actions", "replay_forever_available_now.lua", [exact_root, "Protection", "wishlist", "list--"]),
         ("connected-navigation", "replay_forever_available_now.lua", [exact_root, "Protection", "connected", "L00"]),
+        ("search-focus", "replay_forever_available_now.lua", [exact_root, "Retribution", "search-focus", "S01"]),
         ("compare-routes", "replay_forever_compare_routes.lua", [exact_root, "LRD", build_number]),
         ("packaged-libraries", "replay_forever_packaged_libraries.lua", [exact_root]),
         ("launcher", "replay_forever_available_now.lua", [exact_root, "Retribution", "launcher", "GS00"]),
@@ -325,7 +326,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["model"] = digest(ROOT / "tests/replay_forever_wishlist.lua")
         elif name == "connected-navigation":
             key["model"] = digest(ROOT / "tests/replay_forever_connected.lua")
-        elif name in {"slot-events", "launcher"}:
+        elif name in {"slot-events", "launcher", "search-focus"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         elif name == "yielding-controls":
@@ -472,6 +473,13 @@ def player_controls(out, lua, runtime, inputs):
     )])
     probes.extend((("wishlist-actions", runtime, wishlist, None),
                    ("stale-wishlist-star", stale_star, wishlist, "The visible Wishlist star stayed stale after the action")))
+    search = ["Retribution", "search-focus", "L00"]
+    stale_search = mutation_copy(runtime, out, "stale-search-timer", "UI.lua", [(
+        "        if serial == self.searchSerial and view == self:GetViewKey() and filters == self:GetFilters() then",
+        "        if view == self:GetViewKey() and filters == self:GetFilters() then",
+    )])
+    probes.extend((("search-focus", runtime, search, None),
+                   ("stale-search-timer", stale_search, search, "An earlier search timer committed a superseded draft")))
     for name, before, after, expected in [
         ("headerless", '        model.columnMode, model.resultText = "phase", status',
          '        model.columnMode, model.resultText = not availability and "phase" or nil, status',
@@ -484,7 +492,7 @@ def player_controls(out, lua, runtime, inputs):
     results = []
     for name, target, arguments, expected in probes:
         key = {**inputs, "args": arguments, "fault": expected, "driver": digest(script)}
-        if len(arguments) > 1 and arguments[1] in {"wishlist", "slot-events"}:
+        if len(arguments) > 1 and arguments[1] in {"wishlist", "slot-events", "search-focus"}:
             model = arguments[1].replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         if name == "yielding-controls":
@@ -561,12 +569,13 @@ def ui_surface_inventory(out, lua, runtime, inputs):
          ["LRD", inputs["client"]["build"].rsplit(".", 1)[-1]]),
     ]
     runs.append(("launcher", "replay_forever_available_now.lua", ["Retribution", "launcher", "GS00"]))
+    runs.append(("search-focus", "replay_forever_available_now.lua", ["Retribution", "search-focus", "L10"]))
     for name, driver, arguments in runs:
         script = ROOT / "tests" / driver
         trace = out / (name + "-sites.tsv")
         key = {**inputs, "driver": digest(script), "observer": digest(observer),
                "harness": digest(ROOT / "tests/lua_ui_harness.lua"), "arguments": arguments}
-        if name in {"connected", "slot-events", "launcher"}:
+        if name in {"connected", "slot-events", "launcher", "search-focus"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         record, _ = run_once(out, name, [lua, observer, script, runtime.as_posix(), trace, runtime.as_posix(), *arguments],
@@ -664,8 +673,13 @@ def transitions(out, lua, runtime, inputs):
         [f"{tab}{pane}{shown}{icon}" for tab in "LG" for pane in "WS" for shown in "01" for icon in "01"],
         ("slash", "left", "right", "list", "gear", "settings", "back", "icon"),
         lambda start: ["Retribution", "launcher", start], model=tests / "replay_forever_launcher.lua")
+    search_focus = transition_ledger(
+        out / "search-focus", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
+        [f"{panel}{query}{draft}" for panel in "FLS" for query in "01" for draft in "01"],
+        ("focus", "blur", "typeMatch", "typeEmpty", "enter", "escape", "clear", "settings", "back", "wait"),
+        lambda start: ["Retribution", "search-focus", start], model=tests / "replay_forever_search_focus.lua")
     models = {"by-slot": filters, "combat": combat, "workspace": workspace, "wishlist": wishlist,
-              "connected": connected, "compare": compare, "launcher": launcher}
+              "connected": connected, "compare": compare, "launcher": launcher, "search-focus": search_focus}
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
     status = ("blocked" if PENDING_UI else "passed") if complete else "failed"

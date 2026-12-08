@@ -1,0 +1,159 @@
+-- Search publishes the committed query while the player edits a separate draft.
+return function(H, ui, publications, columns, start)
+    local name = "Grand Crusader's Helm"
+    local texts = {["0"] = "", ["1"] = name}
+    local membership = {["0"] = "18718,22334", ["1"] = "18718,228545"}
+    local input, timers = assert(ui.searchBox), {}
+    local nativeAfter = C_Timer.After
+    C_Timer.After = function(seconds, callback)
+        if seconds == 0.12 then timers[#timers + 1] = callback
+        else nativeAfter(seconds, callback) end
+    end
+
+    local actions = {"focus", "blur", "typeMatch", "typeEmpty", "enter", "escape", "clear", "settings", "back", "wait"}
+    local states = {}
+    for _, query in ipairs({"0", "1"}) do
+        for _, draft in ipairs({"0", "1"}) do
+            for _, panel in ipairs({"L", "F", "S"}) do states[#states + 1] = panel .. query .. draft end
+        end
+    end
+    table.sort(states)
+
+    local function expected(source, action)
+        local panel, query, draft = source:match("^(.)(.)(.)$")
+        if action == "focus" and panel == "L" then return "F" .. query .. draft end
+        if action == "blur" and panel == "F" then return "L" .. query .. draft end
+        if action == "typeMatch" and panel == "F" and draft == "0" then return "F" .. query .. "1" end
+        if action == "typeEmpty" and panel == "F" and draft == "1" then return "F" .. query .. "0" end
+        if action == "enter" and panel == "F" then return "L" .. draft .. draft end
+        if action == "escape" and panel == "F" then return "L00" end
+        if action == "clear" and panel ~= "S" and draft == "1" then return "L00" end
+        if action == "settings" then return "S" .. query .. draft end
+        if action == "back" and panel == "S" then return "L" .. query .. draft end
+        if action == "wait" then return panel == "S" and source or panel .. draft .. draft end
+    end
+
+    local function queryCode(text)
+        assert(text == name or text == "" or text == nil, "Unexpected search input " .. tostring(text))
+        return text == name and "1" or "0"
+    end
+
+    local function available(frame)
+        return frame and frame:IsVisible() and frame:IsEnabled() or false
+    end
+
+    local function observe()
+        assert(#H.errors == 0, table.concat(H.errors, "\n"))
+        local filters = ui:GetFilters("By Slot")
+        local query, draft = queryCode(filters.search), queryCode(filters.searchText)
+        if ui:GetSelection().tab == "Settings" then
+            assert(ui.settingsPanel and ui.settingsPanel:IsVisible())
+            assert(not input:IsVisible() and not input:HasFocus() and available(ui.settingsBackButton))
+            return "S" .. query .. draft
+        end
+        assert(ui:GetSelection().tab == "By Slot" and input:IsVisible() and input:GetText() == texts[draft])
+        assert(ui.stickyHeaderMode == "phase" and publications[#publications].columns == columns
+            and publications[#publications].list == membership[query],
+            "The visible rows did not match the committed query")
+        return (input:HasFocus() and "F" or "L") .. query .. draft
+    end
+
+    local checked = 0
+    local function verifyPublications(previous, query)
+        local complete = false
+        for index = previous + 1, #publications do
+            local record = publications[index]
+            local final = record.list == membership[query]
+            local pendingCatalog = query == "1" and not complete and record.list == "18718" and record.status == "1 result"
+            assert(record.mode == "phase" and record.columns == columns and (final or pendingCatalog),
+                "A search publication used a previous draft or discarded the gear-table columns")
+            complete = complete or final
+            checked = checked + 1
+        end
+    end
+
+    local function deliver(source, destination)
+        -- The harness holds only the actual search debounce callbacks. Deliver
+        -- them in submission order and inspect each superseded callback.
+        local queued = timers
+        timers = {}
+        for index, callback in ipairs(queued) do
+            local before = #publications
+            nativeAfter(0, callback)
+            H.settle()
+            local state = index == #queued and destination or source
+            assert(observe() == state, "An earlier search timer committed a superseded draft")
+            verifyPublications(before, state:sub(2, 2))
+        end
+    end
+
+    local function play(source, action)
+        assert(observe() == source)
+        local target = expected(source, action)
+        local before = #publications
+        if action == "back" then assert(available(ui.settingsBackButton) == (target ~= nil)) end
+        if action == "settings" then assert(available(ui.settingsButton)) end
+        if action == "clear" and target then assert(available(input.clearButton)) end
+        if target then
+            if action == "settings" then ui.settingsButton:Click()
+            elseif action == "back" then ui.settingsBackButton:Click()
+            elseif action == "focus" then input:SetFocus()
+            elseif action == "blur" then input:ClearFocus()
+            elseif action == "typeMatch" or action == "typeEmpty" then
+                input:SetText(action == "typeMatch" and name or "")
+                input:GetScript("OnTextChanged")(input, true)
+                assert(#publications == before, "A user edit published before committing the search")
+            elseif action == "enter" then input:GetScript("OnEnterPressed")(input)
+            elseif action == "escape" then input:GetScript("OnEscapePressed")(input)
+            elseif action == "clear" then input.clearButton:Click()
+            else deliver(source, target) end
+            H.settle()
+        end
+        local actual = observe()
+        assert(actual == (target or source), ("%s/%s expected %s, saw %s"):format(source, action, target or source, actual))
+        if action ~= "wait" then verifyPublications(before, actual:sub(2, 2)) end
+        return actual, target
+    end
+
+    local function paths(source)
+        local queue, routes, index = {source}, {[source] = {}}, 1
+        while queue[index] do
+            local from = queue[index]
+            index = index + 1
+            for _, action in ipairs(actions) do
+                local to = expected(from, action)
+                if to and not routes[to] then
+                    local path = {unpack(routes[from])}
+                    path[#path + 1] = action
+                    routes[to], queue[#queue + 1] = path, to
+                end
+            end
+        end
+        return routes
+    end
+
+    local current = observe()
+    assert(current == "L00")
+    for _, action in ipairs({"focus", "typeMatch", "typeEmpty", "typeMatch", "wait", "clear"}) do
+        current = play(current, action)
+    end
+    local function follow(goal)
+        local path = assert(paths(current)[goal], "No search route to " .. goal)
+        for _, action in ipairs(path) do current = play(current, action) end
+        assert(current == goal)
+        return table.concat(path, ",")
+    end
+    for _, action in ipairs(actions) do
+        follow(start)
+        local destination
+        current, destination = play(start, action)
+        print(table.concat({"model", "direct", start, action, destination or "unavailable", current}, "\t"))
+    end
+    for _, goal in ipairs(states) do
+        follow(start)
+        local sequence = follow(goal)
+        print(table.concat({"model", "pair", start, sequence, goal, current}, "\t"))
+    end
+    C_Timer.After = nativeAfter
+    print("Search focus checked publications", checked)
+end
