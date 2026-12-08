@@ -79,7 +79,7 @@ return function(H, addon, spec, fps)
             H.tick()
             assert(#H.errors == 0, table.concat(H.errors, "\n"))
             if #publications > after and not ui.guideStage and not ui.browseDisplayPending
-                and not ui.layoutRefreshScheduled then return end
+                and not ui.layoutScheduled then return end
         end
         error("The captured filter did not publish after " .. phase)
     end

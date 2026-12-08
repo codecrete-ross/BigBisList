@@ -222,6 +222,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("retribution", "replay_forever_available_now.lua", [exact_root, "Retribution"]),
         ("protection", "replay_forever_available_now.lua", [exact_root, "Protection"]),
         ("filter-transitions", "replay_forever_available_now.lua", [exact_root, "Retribution", "transitions"]),
+        ("combat-transitions", "replay_forever_available_now.lua", [exact_root, "Retribution", "combat-transitions", "0001"]),
         ("unavailable", "replay_forever_available_now.lua", [exact_root, "Retribution", "unavailable"]),
         ("no-input", "replay_forever_available_now.lua", [exact_root, "Retribution", "no-input"]),
         ("acquisition", "replay_forever_available_now.lua", [exact_root, "Retribution", "acquisition"]),
@@ -532,6 +533,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         ("workspace", "replay_forever_workspace_states.lua", ["E11W", inputs["client"]["build"].rsplit(".", 1)[-1]]),
         ("no-input", "replay_forever_available_now.lua", ["Retribution", "no-input"]),
         ("slot-events", "replay_forever_available_now.lua", ["Retribution", "slot-events"]),
+        ("combat-transitions", "replay_forever_available_now.lua", ["Retribution", "combat-transitions", "0001"]),
         ("compare-routes", "replay_forever_compare_routes.lua",
          ["LRD", inputs["client"]["build"].rsplit(".", 1)[-1]]),
     ]
@@ -599,6 +601,11 @@ def transitions(out, lua, runtime, inputs):
         out / "by-slot", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         [f"{number:03b}" for number in range(8)], ("available", "drawer", "worse", "clearWorse", "clearAll"),
         lambda start: ["Retribution", "transitions", start])
+    combat = transition_ledger(
+        out / "combat", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
+        [f"{number:04b}" for number in range(16)],
+        ("available", "drawer", "worse", "clearWorse", "clearAll", "enterCombat", "leaveCombat"),
+        lambda start: ["Retribution", "combat-transitions", start])
     workspace = transition_ledger(
         out / "workspace", lua, runtime, inputs, tests / "replay_forever_workspace_states.lua",
         [f"{mode}{endgame}{leveling}{settings}" for mode in "EL"
@@ -628,7 +635,8 @@ def transitions(out, lua, runtime, inputs):
         ("list", "gear", "compare", "recommended", "owned", "all", "details", "back"),
         lambda start: [start, build],
         fixtures=tuple(tests / "fixtures" / path for path in ("forever_ret59_gear.lua", "forever_level56_gear.lua")))
-    models = {"by-slot": filters, "workspace": workspace, "wishlist": wishlist, "connected": connected, "compare": compare}
+    models = {"by-slot": filters, "combat": combat, "workspace": workspace, "wishlist": wishlist,
+              "connected": connected, "compare": compare}
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
     status = ("blocked" if PENDING_UI else "passed") if complete else "failed"

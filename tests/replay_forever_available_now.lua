@@ -349,7 +349,9 @@ end
 if case == "connected" then
     return dofile(suite .. "replay_forever_connected.lua")(H, addon, ui, events, tableBefore.columns, arg[4])
 end
-if arg[3] ~= "transitions" then return end
+local trackCombat = case == "combat-transitions"
+if case ~= "transitions" and not trackCombat then return end
+if trackCombat then InCombatLockdown = function() return H.inCombat == true end end
 
 -- Each dimension remains persistent across the direct actions below. This is
 -- the settled two-item view. Cold preparation and other views are separate
@@ -359,7 +361,9 @@ local function key(available, worse, drawer)
 end
 local function observed()
     local state = ui:GetViewState()
-    return key(state.availableNow, ui:GetFilters().hideWorseThanOwned, ui.filterDrawerOpen)
+    local filterState = key(state.availableNow, ui:GetFilters().hideWorseThanOwned, ui.filterDrawerOpen)
+    if trackCombat then return filterState .. (InCombatLockdown() and "1" or "0") end
+    return filterState
 end
 local function chip(label)
     for _, card in ipairs(ui.fixedActiveFilterBar.chipButtons) do
@@ -379,20 +383,44 @@ local actions = {
         predict = function(a, w) if a or w then return "000" end end},
 }
 local states = {"000", "001", "010", "011", "100", "101", "110", "111"}
+if trackCombat then
+    actions[#actions + 1] = {name = "enterCombat", combat = true, event = "PLAYER_REGEN_DISABLED"}
+    actions[#actions + 1] = {name = "leaveCombat", combat = false, event = "PLAYER_REGEN_ENABLED"}
+    local combinations = {}
+    for _, filters in ipairs(states) do
+        combinations[#combinations + 1] = filters .. "0"
+        combinations[#combinations + 1] = filters .. "1"
+    end
+    states = combinations
+end
 local function expected(state, action)
-    return action.predict(state:sub(1, 1) == "1", state:sub(2, 2) == "1", state:sub(3, 3) == "1")
+    if action.event then
+        if (state:sub(4, 4) == "1") ~= action.combat then
+            return state:sub(1, 3) .. (action.combat and "1" or "0")
+        end
+        return
+    end
+    local filters = action.predict(state:sub(1, 1) == "1", state:sub(2, 2) == "1", state:sub(3, 3) == "1")
+    return filters and filters .. state:sub(4)
 end
 local function click(action, from)
     assert(observed() == from, "The action started from the wrong UI state")
     local destination = expected(from, action)
-    local control = action.control()
-    local visible = control and control:IsVisible() and control:IsEnabled()
-    assert(not not visible == (destination ~= nil), "Control availability disagrees with the model: " .. action.name)
     local before = #events
-    if visible then control:Click() end
+    if action.event then
+        if destination then
+            H.inCombat = action.combat
+            H.fireEvent(action.event)
+        end
+    else
+        local control = action.control()
+        local visible = control and control:IsVisible() and control:IsEnabled()
+        assert(not not visible == (destination ~= nil), "Control availability disagrees with the model: " .. action.name)
+        if visible then control:Click() end
+    end
     framesUntil(function()
         local projection = request.displayProjection
-        return not ui.browseDisplayPending and ui.guideStage == nil and not ui.layoutRefreshScheduled
+        return not ui.browseDisplayPending and ui.guideStage == nil and not ui.layoutScheduled
             and not (projection and projection.job)
     end)
     local actual = observed()
