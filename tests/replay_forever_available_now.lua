@@ -199,7 +199,7 @@ if duringPreparation then
     return
 end
 
-if case == "presentation" then
+if case == "presentation" or case == "yielding-presentation" then
     local request = assert(ui.currentWorkspaceTarget.request)
     local function choose(dropdown, value)
         local selected, add = nil, UIDropDownMenu_AddButton
@@ -212,10 +212,30 @@ if case == "presentation" then
         UIDropDownMenu_AddButton = add
         assert(selected, "The toolbar menu did not expose " .. value)()
     end
+    local interrupted = case == "yielding-presentation"
+    local apply, parked, first = ui.ApplyBodyLayout, false, #events
+    if interrupted then
+        function ui:ApplyBodyLayout(...)
+            if rating.work and rating.work.owner == "list display" and not parked then
+                parked = true
+                rating.work.notBeforeFrame = GetTime()
+                coroutine.yield()
+            end
+            return apply(self, ...)
+        end
+    end
     choose(ui.groupDropdown, "none")
-    framesUntil(function() return events[#events].group == "" end)
+    if interrupted then framesUntil(function() return parked end)
+    else framesUntil(function() return events[#events].group == "" end) end
     choose(ui.sortDropdown, "item")
     framesUntil(function() return events[#events].list == "22334,18718" end)
+    if interrupted then
+        assert(not ui.gearWorkError, "The cooperative filter layout failed at its yield")
+        for index = first + 1, #events do
+            assert(events[index].list == "22334,18718" and events[index].group == "",
+                "A suspended layout published the superseded filter revision")
+        end
+    end
     local ascending = events[#events]
     assert(not ascending.complete and ui.currentWorkspaceTarget.request == request)
     assert(state.groupBy == "none" and state.sort == "item" and state.sortDirection == "asc")

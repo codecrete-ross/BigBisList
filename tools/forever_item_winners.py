@@ -311,18 +311,22 @@ def parse_replay(path: Path, fixture: dict, qualifications: list[dict], outfits:
     return observations, wrong_winners + errors
 
 
+def write_replay_input(path: Path, fixture: dict, qualifications: list[dict], outfits: dict, *,
+                       require_packed_guide: bool) -> None:
+    write_text(path, "return " + lua_value({"guide_cases": fixture["guide_cases"], "qualifications": qualifications,
+                                          "school_cases": fixture["school_cases"],
+                                          "school_rotation_case": fixture["school_rotation_case"],
+                                          "no_mixed_pairs": fixture["no_mixed_pairs"], "outfits": outfits,
+                                          "require_packed_guide": require_packed_guide,
+                                          "client_build": fixture["client_build"]}) + "\n")
+
+
 def replay(root: Path, lua: str, fixture: dict, qualifications: list[dict], outfits: dict, *,
            mutation: str | None = None, require_packed_guide: bool = False) -> tuple[list[dict], list[str]]:
     with TemporaryDirectory(dir=root / "build") as directory:
         stage = Path(directory)
         inputs, output = stage / "cases.lua", stage / "outcomes.tsv"
-        write_text(inputs, "return " + lua_value({"guide_cases": fixture["guide_cases"], "qualifications": qualifications,
-                                                  "school_cases": fixture["school_cases"],
-                                                  "school_rotation_case": fixture["school_rotation_case"],
-                                                  "no_mixed_pairs": fixture["no_mixed_pairs"],
-                                                  "outfits": outfits,
-                                                  "require_packed_guide": require_packed_guide,
-                                                  "client_build": fixture["client_build"]}) + "\n")
+        write_replay_input(inputs, fixture, qualifications, outfits, require_packed_guide=require_packed_guide)
         run = subprocess.run([lua, REPLAY, str(inputs), str(output), mutation or "normal"],
                              cwd=root, encoding="utf-8", capture_output=True, timeout=180)
         if run.returncode or not output.is_file():

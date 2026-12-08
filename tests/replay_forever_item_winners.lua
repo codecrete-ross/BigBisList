@@ -30,19 +30,12 @@ C_Container = {
         return link and {itemID = itemId(link), hyperlink = link, stackCount = 1}
     end,
 }
-SlashCmdList = {}
-strmatch = string.match
-H.installMinimap()
-local private = {}
-for line in io.lines("BigBiSList_Camelot.toc") do
-    local path = line:match("^%s*(.-%.lua)%s*$")
-    if path then assert(loadfile(path:gsub("\\", "/")))("BigBiSList", private) end
-end
+local ui = H.loadForeverPackage(arg[4] or ".")
 if fixture.require_packed_guide then
     assert(BigBiSListData.guide_index, "the candidate's packed Guide did not load")
 end
 local addon = BigBiSList
-local rating, scoring, widgets, ui = addon.ForeverGearRating, addon.ForeverScoring, addon.Widgets, addon.UI
+local rating, scoring, widgets = addon.ForeverGearRating, addon.ForeverScoring, addon.Widgets
 addon.DetectPlayerSpec = function() return current.spec, {{displayName=current.spec}} end
 addon:EnsureDatabase()
 addon:InitTooltip()

@@ -3428,9 +3428,8 @@ function UI:ScheduleBrowseDisplay(reason)
     if self.browseDisplayPending or not self:IsWindowRequested() then return true end
     self.browseDisplayPending = true
     local function redraw()
-        self.browseDisplayPending = false
         if not (self:IsWindowRequested() and self:IsPreparedBisList() and self.currentFilterPayload) then return end
-        local active = self.currentWorkspaceTarget
+        local active, revision = self.currentWorkspaceTarget, self.browseDisplayRevision
         if not active or not self:IsWorkspaceTargetActive(active) then return end
         local count = self:GetActiveFilterCount()
         if self.filterToggleButton then
@@ -3438,36 +3437,45 @@ function UI:ScheduleBrowseDisplay(reason)
             self.filterToggleButton:SetSelected(count > 0)
         end
         if self.sortDropdown then self.sortDropdown:Refresh() end
+        self:ApplyBodyLayout()
+        if revision ~= self.browseDisplayRevision or active ~= self.currentWorkspaceTarget
+            or not self:IsWorkspaceTargetActive(active) then return end
         self.preparedControls = self.currentFilterPayload
         self.drawingBrowseDisplay = true
-        local ok, err = pcall(function()
-            self:ApplyBodyLayout()
-            if active.request then
-                if active.mode == "leveling" then self:RenderLevelingTab() else self:RenderPhaseTab() end
-            end
-        end)
+        if active.request then
+            if active.mode == "leveling" then self:RenderLevelingTab() else self:RenderPhaseTab() end
+        end
         self.drawingBrowseDisplay = nil
-        if not ok then self:ReportGearWorkFailure(err) end
     end
     local rating = BigBiSList.ForeverGearRating
     if rating then
         local job
         job = rating:QueueWork(0, function(checkpoint)
-            checkpoint(math.min(.34, rating:GetFrameBudget() * .45))
-            self:RunTimed("list display", redraw)
+            local revision
+            repeat
+                checkpoint(math.min(.34, rating:GetFrameBudget() * .45))
+                revision = self.browseDisplayRevision
+                redraw()
+            until revision == self.browseDisplayRevision
         end, function() return self.browseDisplayJob == job and self:IsWindowRequested() end,
             nil, false, function(finished)
                 if self.browseDisplayJob == job then
-                    self.browseDisplayJob, self.browseDisplayPending = nil, false
+                    self.browseDisplayJob, self.browseDisplayPending, self.drawingBrowseDisplay = nil, false, nil
                 end
                 if finished.state == "failed" then self:ReportGearWorkFailure(finished.error) end
             end)
         self.browseDisplayJob = job
         job.stepReserveMs = .16
         rating:TagWork(job, "list display", reason, target and target.key)
-    elseif C_Timer and C_Timer.After then
-        C_Timer.After(0, function() self:RunTimed("list display", redraw) end)
-    else redraw() end
+    else
+        local function finishRedraw()
+            self.browseDisplayPending = false
+            local ok, err = pcall(redraw)
+            self.drawingBrowseDisplay = nil
+            if not ok then self:ReportGearWorkFailure(err) end
+        end
+        if C_Timer and C_Timer.After then C_Timer.After(0, finishRedraw) else finishRedraw() end
+    end
     return true
 end
 
@@ -3523,11 +3531,7 @@ function UI:GetWorkspaceTarget(tab, mode)
         filters = filters, access = access, state = presentation, density = density, unified = unified}
     target.referenceSlot = not unified and tab == "Gear Guide" and self:GetLevelingReferenceSlot(target) or nil
     target.activity = tab == "Gear Guide" and (unified or presentation.groupBy == "activity")
-    local filterChoices = {}
-    for key, value in pairs(filters) do
-        if key ~= "ownedItems" then filterChoices[key] = value end
-    end
-    local signature = service:SavedInputKey(selection, level, filterChoices, presentation, density, target.upgradesView,
+    local signature = service:SavedInputKey(selection, level, filters, presentation, density, target.upgradesView,
         target.referenceSlot, self:GetProgressionCacheKey(), defense, talents, questRevision,
         player and player.spec, player and player.level)
     self.workspaceTargets = self.workspaceTargets or {}
@@ -12628,7 +12632,10 @@ end
 
 function UI:RefreshFilterDrawer(forceLayout)
     local checkpoint = BigBiSList.ForeverGearRating and BigBiSList.ForeverGearRating:GetWorkCheckpoint() or function() end
-    if not self.filterDrawer then self:LayoutPrimaryControls(); return end
+    if not self.filterDrawer or BigBiSList.isForever and not self.filterDrawerOpen and not forceLayout then
+        self:LayoutPrimaryControls()
+        return
+    end
     local keys = self:GetVisibleFilterControlKeys()
     local desired = {}
     for _, key in ipairs(keys) do desired[key] = true end

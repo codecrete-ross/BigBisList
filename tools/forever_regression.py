@@ -228,6 +228,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("hidden-items", "replay_forever_available_now.lua", [exact_root, "Retribution", "hidden-items"]),
         ("slot-events", "replay_forever_available_now.lua", [exact_root, "Retribution", "slot-events"]),
         ("available-presentation", "replay_forever_available_now.lua", [exact_root, "Retribution", "presentation"]),
+        ("yielding-presentation", "replay_forever_available_now.lua", [exact_root, "Retribution", "yielding-presentation"]),
         ("wishlist-actions", "replay_forever_available_now.lua", [exact_root, "Protection", "wishlist", "list--"]),
         ("connected-navigation", "replay_forever_available_now.lua", [exact_root, "Protection", "connected", "L00"]),
         ("compare-routes", "replay_forever_compare_routes.lua", [exact_root, "LRD", build_number]),
@@ -256,6 +257,17 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     write_text(stat_swap_driver, "local cases = " + lua_value(json.loads(fixture.read_text(encoding="utf-8")))
                + "\nassert(loadfile('tests/replay_forever_stat_advice.lua'))(cases)\n")
     runs.append(("stat-advice", stat_swap_driver, []))
+    from tools.forever_item_winners import (FIXTURES, QUALIFICATIONS, SNAPSHOT, matched_outfits,
+                                           published_build_review, write_replay_input)
+
+    winners = json.loads((ROOT / FIXTURES).read_text(encoding="utf-8"))
+    qualifications = json.loads((ROOT / QUALIFICATIONS).read_text(encoding="utf-8"))
+    outfits = matched_outfits(json.loads((ROOT / SNAPSHOT).read_text(encoding="utf-8")),
+                              published_build_review()["profiles"], winners["planner_enchants"]["spell_to_modifier"])
+    winner_input, winner_observations = out / "winner-input.lua", out / "winner-observations.tsv"
+    write_replay_input(winner_input, winners, qualifications, outfits, require_packed_guide=True)
+    runs.append(("item-winner-branches", "replay_forever_item_winners.lua",
+                 [str(winner_input), str(winner_observations), "normal", exact_root]))
     runs.append(("visible-artwork", "replay_forever_packaged_art.lua", [exact_root]))
     runs.append(("workspace-navigation", "replay_forever_workspace_states.lua", [exact_root, "E11W", build_number]))
     paired = {}
@@ -298,6 +310,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["model"] = digest(ROOT / "tests/replay_forever_slot_events.lua")
         elif name == "stat-advice":
             key["replay"] = digest(stat_swap_script)
+        elif name == "item-winner-branches":
+            key["fixture"] = digest(winner_input)
+            key["school_replay"] = digest(ROOT / "tests/replay_forever_school_presentation.lua")
         elif name.startswith("bags-"):
             key["replay"] = digest(ROOT / "tests/replay_forever_bags.lua")
             key["fixture"] = digest(ROOT / "tests/fixtures/forever_ret59_gear.lua")
@@ -309,7 +324,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             paired_environment, paired_inputs = paired[name]
             key["host"] = paired_inputs
             replay_env.update(paired_environment)
-        record, _ = run_once(out, name, [binary, test, *extra], key, extra_env=replay_env, files=(probe,))
+        artifacts = (probe, winner_observations) if name == "item-winner-branches" else (probe,)
+        record, _ = run_once(out, name, [binary, test, *extra], key, extra_env=replay_env, files=artifacts)
         case = {"name": name, "exit": record["exit"], "ledger_complete": False}
         if probe.is_file():
             try:
@@ -420,7 +436,7 @@ def player_controls(out, lua, runtime, inputs):
     probes = [(spec.lower(), runtime, [spec], None) for spec in ("Retribution", "Protection")]
     probes.extend((case, runtime, ["Retribution", case], None)
                   for case in ("pending-single", "pending-all", "unavailable", "no-input", "acquisition", "hidden-items", "slot-events",
-                               "presentation"))
+                               "presentation", "yielding-presentation"))
     ignored_display = mutation_copy(runtime, out, "stale-hidden-item-display", "UI.lua", [(
         '    local changesBrowseDisplay = BigBiSList.isForever and collectionName == "ignoredItems"\n'
         '    if changesBrowseDisplay then self:MarkBrowseDisplayChanged() end\n',
