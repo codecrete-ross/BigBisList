@@ -415,7 +415,8 @@ dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
                 read = tally, cpu = function() return callbackMs end, work = workSnapshot, printWork = printWork,
                 native = native, idle = idle, duration = duration, invalidate = invalidateEquipment,
                 saveSession = saveSession, reload = reload, enterWorld = enterWorld,
-                relevantRing = relevantRing, completeItem = completeItem})
+                relevantRing = relevantRing, completeItem = completeItem,
+                pendingItemCallbacks = function(id) return #(callbacks[id] or {}) end})
         end
         enterWorld()
         if not archive then ui:PrepareRememberedWorkspace() end

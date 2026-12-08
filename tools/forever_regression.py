@@ -1300,6 +1300,9 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             run(f"{host}-band-relevant-timeout", host, {**relevant, "BBL_HOVER_RELEVANT_TIMEOUT": "1"}, capture=fixture)
             run(f"{host}-band-relevant-workspace-recovery", host,
                 {**relevant, "BBL_HOVER_RELEVANT_TIMEOUT": "1", "BBL_HOVER_RELEVANT_WORKSPACE": "1"}, capture=fixture)
+            run(f"{host}-band-relevant-rehover", host,
+                {**relevant, "BBL_HOVER_RELEVANT_TIMEOUT": "1", "BBL_HOVER_RELEVANT_WORKSPACE": "1",
+                 "BBL_HOVER_RELEVANT_REHOVER": "1"}, capture=fixture)
         conditioned = out / "conditioned-band-advice.lua"
         conditioned_flags = {**band_flags, "BBL_HOVER_CONDITIONED_PICK": "1"}
         if run("conditioned-band-seed", "baganator", {**conditioned_flags, "BBL_HOVER_FIRST_SAVED": "seed",

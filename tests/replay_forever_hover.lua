@@ -335,6 +335,33 @@ return function(evidence)
             assert(native:Postcalls() == postcalls and tooltip:GetOwner() == owner, "Timeout moved the native hover")
             print("band-relevant-timed-out", evidence.host, id, text)
         end
+        if os.getenv("BBL_HOVER_RELEVANT_REHOVER") == "1" then
+            local unavailable = "Item data unavailable: Chivalrous Signet"
+            assert(H.tooltipText(tooltip):find(unavailable, 1, true))
+            evidence.drain(rate, function()
+                assert(tooltip:GetOwner() == owner and H.tooltipText(tooltip):find(unavailable, 1, true))
+            end)
+            local callbacks, scores = evidence.pendingItemCallbacks(id), evidence.read().scores
+            buttons:Leave()
+            assert(not tooltip:IsShown())
+            bag()
+            assert(native:Postcalls() == postcalls + 1 and tooltip:GetOwner() == owner)
+            assert(H.tooltipText(tooltip):find(unavailable, 1, true), "The first rehover lost the known failed exact fact")
+            for _ = 1, rate do
+                evidence.tick(rate)
+                local current = assert(tooltip.__bigBisListState)
+                assert(current.itemId == 22334 and tooltip:IsShown() and tooltip:GetOwner() == owner
+                    and H.tooltipText(tooltip):find("Band of Mending", 1, true)
+                    and H.tooltipText(tooltip):find(unavailable, 1, true)
+                    and not H.tooltipText(tooltip):find("Threat best owned", 1, true))
+            end
+            print("rehover-settled", evidence.host, evidence.pendingItemCallbacks(id) - callbacks,
+                evidence.read().scores - scores, H.tooltipText(tooltip))
+            assert(H.tooltipText(tooltip):find(unavailable, 1, true), "The failed exact fact did not settle after a second hover")
+            assert(evidence.pendingItemCallbacks(id) == callbacks, "Rehover requested an exhausted exact fact again")
+            assert(evidence.read().scores == scores, "Rehover repeated scoring with the same unavailable fact")
+            postcalls = native:Postcalls()
+        end
         local visitWorkspace = os.getenv("BBL_HOVER_RELEVANT_WORKSPACE") == "1"
         if visitWorkspace then
             SlashCmdList.BIGBISLIST("")
