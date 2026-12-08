@@ -163,8 +163,9 @@ assert(not rating.workScheduled, "A settled worker retained its frame callback")
     def test_adaptive_timing_gate_rejects_protected_spending_and_charges_ordinary_work(self):
         base = {"signal": "steady", "combat": "0", "viewport_pending": "0", "mouse_held": "0", "input_age": "inf",
                 "work_pending": "1", "dispatch": "1", "prior_ms": "0", "eligible_cap": "0", "allowance_ms": "0.5",
-                "addon_ms": "0.4", "score_ms": "0", "save_ms": "0", "dispatch_frame_ms": "0.4"}
-        rows = [dict(base, seconds=str(index / 60)) for index in range(1, 6)]
+                "addon_ms": "0.4", "score_ms": "0", "save_ms": "0", "dispatch_frame_ms": "0.4", "ordinary_cap": "0.5"}
+        rows = [dict(base, seconds="0", elapsed="0", dispatch="0")]
+        rows.extend(dict(base, seconds=str(index / 60), elapsed=str(1 / 60)) for index in range(1, 6))
         extended = dict(rows[-1], eligible_cap="4", allowance_ms="4", addon_ms="3.7", score_ms="3.2", save_ms="0.1")
         matched = adaptive_frame_report([*rows[:-1], extended], "closed")
         self.assertEqual(matched["spent_extended_frames"], 1)
@@ -174,7 +175,7 @@ assert(not rating.workScheduled, "A settled worker retained its frame callback")
             "combat": {"combat": "1"},
             "input": {"input_age": "0"},
             "saved viewport": {"viewport_pending": "1"},
-            "slow or uncertain cadence": {"seconds": "0.152"},
+            "slow or uncertain cadence": {"seconds": "0.152", "elapsed": str(0.152 - 4 / 60)},
             "ordinary work already spent": {"prior_ms": "0.45"},
         }
         for reason, mutation in cases.items():
@@ -185,6 +186,15 @@ assert(not rating.workScheduled, "A settled worker retained its frame callback")
         self.assertEqual(excessive_ordinary["policy_violations"], [])
         self.assertEqual(excessive_ordinary["whole_overruns"], [])
         self.assertEqual(len(excessive_ordinary["ordinary_overruns"]), 1)
+        recovered = [dict(base, seconds="0", elapsed="0", dispatch="0")]
+        recovered.extend(dict(base, seconds=str(index / 144), elapsed=str(1 / 144)) for index in range(1, 6))
+        early_144 = dict(recovered[-1], eligible_cap="3.7", allowance_ms="3.7", addon_ms="2.1", score_ms="1.7")
+        self.assertAlmostEqual(adaptive_frame_report([*recovered[:-1], early_144], "closed")["policy_violations"][0]
+                               ["permitted_ms"], 320 / 144)
+        for malformed in ({"elapsed": "0.007"}, {"ordinary_cap": "2"}, {"score_ms": "0.1"}):
+            with self.subTest(accounting=malformed):
+                invalid = adaptive_frame_report([*rows[:-1], rows[-1] | malformed], "closed")
+                self.assertTrue(invalid["policy_violations"][0]["invalid_accounting"])
 
     def test_native_load_completion_event_does_not_request_itself_again(self):
         for synchronous in (False, True):

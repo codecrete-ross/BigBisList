@@ -1430,6 +1430,7 @@ local function releaseStorageRow(row, state)
     bindSource(row, state, nil)
     pendingButtons[row] = nil
     state.active, state.pendingDraw, state.bankCopies = false, nil, nil
+    state.locationRedraw = nil
     state.awaiting, state.owned, state.details = nil, nil, nil
     state.expected, state.expectedGUID, state.bag, state.slot = nil, nil, nil, nil
     state.waitingForLink, state.waitingItem = nil, nil
@@ -3671,28 +3672,41 @@ local function hookBaganator()
         row:HookScript("OnShow", function() runTimed("Baganator row shown", onRowShow) end)
         -- Live category layouts call SetID after rebinding a pooled location,
         -- including their fast path that skips all corner callbacks.
-        if not state.cached and type(row.SetID) == "function" then
-            local function onLocation()
+        if not state.cached and not state.ineligible and type(row.SetID) == "function" then
+            local function onLocation(newID)
                 if not shown(row) then return end
                 local details = read(row.BGR, "table")
                 local bag, slot = managedPosition(row, state, details)
                 local mark = marks[row]
+                local link = details and read(details.itemLink, "string")
+                local guid = details and read(details.guid, "string")
                 if bag and slot and state.bag == bag and state.slot == slot then
-                    local link = details and read(details.itemLink, "string")
-                    local guid = details and read(details.guid, "string")
-                    if storageGUIDMatches(state.guid, guid) then
-                        if state.link == link then return end
-                        if mark and not link and state.live and details and read(details.itemID, "number") == mark.entry.itemId
-                            and storageBindingMatches(mark.entry, bag, slot, true) then return end
+                    if storageGUIDMatches(state.guid, guid) and (state.link == link
+                        or mark and not link and state.live and details and read(details.itemID, "number") == mark.entry.itemId
+                        and storageBindingMatches(mark.entry, bag, slot, true)) then
+                        state.locationRedraw = nil
+                        return
                     end
                 end
+                -- A higher-priority corner can win every pass without calling
+                -- our widget. A repeated SetID with the same facts needs no retry.
+                slot = slot or read(newID, "number")
+                local id = details and read(details.itemID, "number")
+                local redraw = state.locationRedraw
+                if not mark and redraw and redraw.bag == bag and redraw.slot == slot
+                    and redraw.link == link and redraw.guid == guid and redraw.id == id then
+                    return
+                end
+                redraw = redraw or {}
+                redraw.bag, redraw.slot, redraw.link, redraw.guid, redraw.id = bag, slot, link, guid, id
+                state.locationRedraw = redraw
                 if mark then widget:Hide() end
                 clearMark(row, true, true)
                 state.pendingDraw = nil
                 pendingButtons[row] = state
                 redrawCorners(true)
             end
-            pcall(hooksecurefunc, row, "SetID", function() runTimed("Baganator row location", onLocation) end)
+            pcall(hooksecurefunc, row, "SetID", function(_, id) runTimed("Baganator row location", onLocation, id) end)
         end
         return widget
     end

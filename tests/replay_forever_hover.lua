@@ -316,6 +316,12 @@ return function(evidence)
     if control == "adaptive-band" then
         return dofile("tests/replay_forever_adaptive.lua")(evidence, item, owner, bag, window)
     end
+    if control == "baganator-corners" then
+        local start = assert(os.getenv("BBL_HOVER_CORNER_START"))
+        assert(hosted and not cachedHost and item.itemID == 280061 and evidence.cache == "cached")
+        return dofile("tests/replay_forever_baganator_corners.lua")(evidence, start, item,
+            function() return assert(managedOwner(item)) end, bag, function() buttons:Leave() end)
+    end
     if control == "host-redraw-reentrant" then
         assert(hosted and not cachedHost and evidence.cache == "cached")
         local tracked = assert(owner.cornerPlugins.big_bis_list)

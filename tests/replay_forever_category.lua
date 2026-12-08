@@ -199,6 +199,10 @@ return function(H, highlights, ui, root, variant)
     host.Skins.skinListeners = {}
     local scene = {panel=panel, manager=manager, cache=cache, contents=contents, registry=registry, host=host,
         bagIDs=bagIDs, settings=settings, draws=function() return draws end, buttons=buttons}
+    function scene:CornerCompetitor(enabled)
+        if enabled ~= nil then high = enabled end
+        return high
+    end
     if variant and variant.before then variant.before(scene) end
     highlights:Initialize()
     host.ItemButtonUtil.UpdateSettings()

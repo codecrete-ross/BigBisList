@@ -375,7 +375,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # Bind the call-graph review to every executable member and its load order.
     inventory = [(name, digest(runtime / name)) for name in order]
     fingerprint = hashlib.sha256(json.dumps(inventory, separators=(",", ":")).encode()).hexdigest()
-    reviewed = "1f5ce4e67302c46985d0ccd2388004dba28281398ae076c760daaed6e69b9deb"
+    reviewed = "7be8fdefde81cdd1b821c931aed2470233f21dde7e571f2e2a6d5b0b02de71e2"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint == reviewed,
               "branches": [], "renderer_prototypes": []}
     if fingerprint != reviewed:
@@ -578,6 +578,8 @@ UNIT_CODE_CONTRACTS = {
         "native_refills_do_not_discard_a_current_deferred_publication",
         "embedded_updates_preserve_other_addons_lines_and_quiet_period",
         "cold_style_is_staged_offscreen_and_cancels_on_close",
+        "moved_native_slot_clears_without_erasing_another_addon",
+        "pooled_rows_keep_rarity_names_and_hide_old_spec_icons",
     )),
     "badge": ("test_forever_badge_lifecycle.BadgeLifecycleTests", (
         "failed_baganator_registration_is_isolated_and_recovers_once",
@@ -601,6 +603,21 @@ UNIT_CODE_CONTRACTS = {
         "late_stats_refresh_the_current_equipped_item_after_swapping",
         "leveling_activity_counts_routes_and_previews_filtered_levels",
         "leveling_run_keeps_quest_progress_slot_and_scroll_through_details",
+        "compare_slot_sorts_one_basis_and_puts_conditional_swaps_last",
+        "same_item_id_can_show_different_equipped_names",
+        "equipped_ratings_show_selected_guide_context",
+        "wishlist_keeps_exact_stars_and_legacy_any_version_through_undo",
+        "upgrades_and_details_share_the_selected_route",
+        "reviewed_quest_chain_reaches_reward_and_remembers_completion",
+    )),
+    "saved-gear-browser": ("test_forever_bis_list.ForeverBisListTests", (
+        "visible_item_art_completes_after_a_slot_change",
+        "legacy_soulforge_has_exact_catalog_lookup_beside_the_reviewed_recommendation",
+        "legacy_gear_tabs_and_per_mode_preferences_migrate",
+        "search_and_display_filters_share_the_same_prepared_rows",
+        "worse_than_owned_keeps_mixed_purposes_builds_and_pending_results",
+        "filters_follow_incoming_rows_without_replacing_preparation",
+        "slot_menu_keeps_its_native_list_through_checks_and_clear",
     )),
     "personal-advice": ("test_forever_tooltips.ForeverTooltipTests", (
         "native_owner_refreshes_reuse_the_finished_hover_and_unrelated_items_do_nothing",
@@ -826,6 +843,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         paired["cached-bank-settings"] = (base_env, base_inputs)
         runs.append(("quivers-hosts", "replay_forever_quivers.lua", ["hosts", build_number]))
         paired["quivers-hosts"] = (base_env, base_inputs)
+        runs.append(("baganator-corners", driver, ["check", "-", "-", "-", "60", "1"]))
+        paired["baganator-corners"] = ({**base_env, "BBL_HOVER_HOST": "baganator", "BBL_HOVER_CACHE": "cached",
+                                      "BBL_HOVER_CONTROL": "baganator-corners", "BBL_HOVER_CORNER_START": "O00"},
+                                     {**base_inputs, "inventory": "bundled"})
         if fixture:
             def cover_host(name, host, settings, witness):
                 runs.append((name, driver, ["check", str(fixture), "-", "-", "60", "1"]))
@@ -2038,6 +2059,25 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
     if redraw:
         run("baganator-reentrant-redraw-fault", "baganator", redraw_flags, variant=redraw,
             fault="A Baganator rebind inside its queued refresh lost the follow-up layout")
+    corner_fault = stage_fault("repeated-corner-redraw", "AcquisitionHighlights.lua", [(
+        "                if not mark and redraw and redraw.bag == bag and redraw.slot == slot",
+        "                if false and not mark and redraw and redraw.bag == bag and redraw.slot == slot",
+    )])
+    corner_actions = ("open", "close", "compete", "release", "hover", "leave", "redraw", "matchingFact", "otherFact")
+    corner_states = ["C00", "C10", "O00", "O01", "O10", "O11"]
+    corner_flags = {"BBL_HOVER_CONTROL": "baganator-corners", "BBL_HOVER_CACHE": "cached"}
+
+    def replay_corners(directory, receipt, start, arguments, key):
+        replay_env = {**env, **corner_flags, "BBL_HOVER_HOST": "baganator", "BBL_HOVER_CORNER_START": start}
+        return run_once(directory, receipt, [lua, driver, *arguments], key, extra_env=replay_env)
+
+    corners = transition_ledger(out / "baganator-corners", lua, runtime, {**evidence, "inventory": "bundled"},
+                                driver, corner_states, corner_actions, lambda _: ["check", "-", "-", "-", "60", "1"],
+                                model=ROOT / "tests/replay_forever_baganator_corners.lua", publications_required=True,
+                                replay=replay_corners)
+    if corner_fault:
+        run("baganator-corner-redraw-fault", "baganator", {**corner_flags, "BBL_HOVER_CORNER_START": "O00"},
+            variant=corner_fault, fault="An unchanged competing corner kept scheduling Baganator layouts")
     bank_driver = cached_bank_replay(out / "cached-bank-driver.lua")
     bank_key = {**evidence, "fixture_driver": digest(bank_driver)}
     bank_save = out / "cached-bank-saved-advice.lua"
@@ -2200,7 +2240,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             fault="A temporary host redraw broke the stationary tooltip timeout")
     else:
         open_cases.append("Cold Baganator binding requires the captured host inventory")
-    success = all(case["detected_as_expected"] for case in cases) and all(
+    success = corners["complete"] and all(case["detected_as_expected"] for case in cases) and all(
         graph["complete"] for graph in connected_settings_routes.values())
     storage_counts = {}
     for host, finished in storage_routes.items():
@@ -2216,6 +2256,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             "storage_route_models": storage_routes, "storage_route_coverage": storage_counts,
             "storage_settings_models": settings_routes, "tooltip_settings_models": tooltip_settings_routes,
             "connected_settings_models": connected_settings_routes,
+            "baganator_corner_model": corners,
             "ring_settings_routes": ring_settings_routes,
             "player_verification": "The historical missing-tooltip trigger remains open."}
 
@@ -2268,7 +2309,7 @@ def host_performance(out, lua, runtime, inputs):
 
 def adaptive_frame_report(rows, window):
     """Independently apply the allowance and ordinary limit to the host timeline."""
-    cadence = last_dispatch = None
+    cadence = previous_frame = None
     steady_frames, overloaded = 0, False
     report = {"frames": len(rows), "extended_frames": 0, "spent_extended_frames": 0, "protected_active_frames": {},
               "whole_peak_ms": 0, "ordinary_peak_ms": 0, "allowance_peak_ms": 0,
@@ -2279,6 +2320,8 @@ def adaptive_frame_report(rows, window):
             float(row[field]) for field in ("seconds", "addon_ms", "score_ms", "save_ms", "allowance_ms", "eligible_cap")
         )
         ordinary = 0.5 if row["combat"] == "1" or window == "closed" else 2
+        elapsed = at - previous_frame if previous_frame is not None else 0
+        previous_frame = at
         cap = ordinary
         protected = []
         if row["combat"] == "1":
@@ -2290,7 +2333,6 @@ def adaptive_frame_report(rows, window):
         if float(row["prior_ms"]) >= ordinary - 0.08 - tolerance:
             protected.append("ordinary work already spent")
         if row["dispatch"] == "1":
-            elapsed = 1 / 60 if last_dispatch is None else at - last_dispatch
             if overloaded:
                 steady_frames = 0
             if cadence is not None and 0 < elapsed <= 0.040 + tolerance and elapsed <= cadence * 1.25 + tolerance:
@@ -2304,9 +2346,11 @@ def adaptive_frame_report(rows, window):
             if not protected:
                 cap = max(ordinary, min(4, 320 * min(elapsed, cadence)))
             if elapsed > 0:
-                cadence = 0.85 * cadence + 0.15 * elapsed if cadence else elapsed
-            last_dispatch = at
+                sample = min(0.05, elapsed)
+                cadence = 0.85 * cadence + 0.15 * sample if cadence else sample
             overloaded = float(row["dispatch_frame_ms"]) > allowance + tolerance
+        else:
+            steady_frames = 0
         if row["work_pending"] == "1":
             for condition in protected:
                 counts = report["protected_active_frames"]
@@ -2318,7 +2362,9 @@ def adaptive_frame_report(rows, window):
         if allowance > cap + tolerance or eligible > cap + tolerance:
             report["policy_violations"].append({"at": at, "signal": row["signal"], "protected": protected,
                                                 "permitted_ms": cap, "selected_ms": allowance, "eligible_ms": eligible})
-        if allowance < ordinary - tolerance or min(scoring, writing) < 0 or whole + tolerance < scoring + writing:
+        if (abs(float(row["elapsed"]) - elapsed) > tolerance or float(row["ordinary_cap"]) != ordinary
+            or allowance < ordinary - tolerance or min(scoring, writing) < 0 or whole + tolerance < scoring + writing
+            or allowance <= ordinary + tolerance and scoring + writing > tolerance):
             report["policy_violations"].append({"at": at, "signal": row["signal"], "invalid_accounting": True})
         if whole > allowance + tolerance:
             report["whole_overruns"].append((at, whole, allowance))
@@ -2394,9 +2440,32 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
         case = {"name": name, "host": host, "window": window, "fps": fps, "mode": mode, "variant": variant,
                 "exit": result["exit"], "timings": measurements, "frame_ledger": str(ledger), **frame_report,
                 "idle_passed": (result["exit"] == 0 and f"adaptive-band-settled/{fps}fps" in log) if observe_idle else None,
-                "signals": sorted({row["signal"] for row in rows if row["work_pending"] == "1"})}
+                "signals": sorted({row["signal"] for row in rows if row["work_pending"] == "1"}),
+                "dispatched_signals": sorted({row["signal"] for row in rows
+                                               if row["work_pending"] == "1" and row["dispatch"] == "1"})}
+        failures = []
+        if case["exit"] or not case["frames"] or not measurements:
+            failures.append("The replay did not record complete measurements")
+        if case["policy_violations"]:
+            failures.append("The measured allowance or attribution disagreed with the frame oracle")
+        if variant == "fixed":
+            if case["extended_frames"]:
+                failures.append("The fixed comparison used an extended frame")
+        else:
+            if case["whole_overruns"]:
+                failures.append("Whole-addon time exceeded the frame allowance")
+            if case["ordinary_overruns"]:
+                failures.append("Ordinary addon work exceeded its own limit")
+            if case["idle_passed"] is False:
+                failures.append("The ten-minute settled idle check did not pass")
+            if bool(case["extended_frames"]) != (fps != 20) or (fps != 20 and not case["spent_extended_frames"]):
+                failures.append("The cadence did not exercise the expected comparison allowance")
+            if mode == "protected" and not {"input", "moving", "held", "slow", "combat"}.issubset(case["dispatched_signals"]):
+                failures.append("At least one protected signal missed active dispatch")
+        case["status"] = "failed" if failures else "passed"
+        case["failures"] = failures
         cases.append(case)
-        planned[name] = "measured" if measurements else "failed before measurements"
+        planned[name] = case["status"]
         checkpoint()
         return case
 
@@ -2436,16 +2505,7 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                             "exit": result["exit"], "seed": digest(seed)})
             planned[name] = reloads[-1]["status"]
             checkpoint()
-    baseline = [case for case in cases if case["variant"] == "fixed"]
-    candidate = [case for case in cases if case["variant"] == "candidate"]
-    failed = any(case["exit"] or not case["frames"] or case["extended_frames"] for case in baseline)
-    failed |= any(case["exit"] or not case["frames"] or case["whole_overruns"] or case["ordinary_overruns"]
-                  or case["policy_violations"] or case["idle_passed"] is False
-                  or bool(case["extended_frames"]) != (case["fps"] != 20)
-                  or (case["fps"] != 20 and not case["spent_extended_frames"])
-                  or (case["mode"] == "protected" and not {"input", "moving", "held", "slow", "combat"}.issubset(case["signals"]))
-                  for case in candidate)
-    failed |= any(case["status"] == "failed" for case in reloads)
+    failed = any(case["status"] == "failed" for case in [*cases, *reloads])
     blocked = any(case["status"] == "blocked" for case in reloads)
     return {"status": "failed" if failed else "blocked" if blocked else "passed", "host_versions": host_versions,
             "cases": cases, "comparison": gains, "partial_reloads": reloads, "capture_sha256": hashes}
