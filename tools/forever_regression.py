@@ -1235,6 +1235,42 @@ def tooltip_settings_transitions(log):
             "outstanding_actions": missing_direct, "outstanding_pairs": missing_pairs}
 
 
+RING_SETTINGS_ORDERS = ("fact-first", "setting-first")
+
+
+def ring_settings_order(log, order):
+    expected = {
+        "settings": ("failed", "failed", ()), "tooltips": ("failed", "failed", ()),
+        "disable": ("failed", "native", ("failed",)), "unrelated": ("native", "native", ()),
+    }
+    if order == "fact-first":
+        expected.update({"matching": ("native", "native", ()),
+                         "enable": ("native", "settled", ("native", "pending"))})
+    else:
+        expected.update({"enable": ("native", "failed", ("native",)),
+                         "matching": ("failed", "settled", ("failed", "pending"))})
+    for action in ("settings-back", "select-ring", "compare", "threat", "owned", "compare-back"):
+        expected[action] = ("settled", "settled", ())
+    required = [action for action in expected if action not in {"threat", "owned"}]
+    records = {}
+    for line in log.splitlines():
+        if not line.startswith("ring-settings-order\t"):
+            continue
+        _, seen_order, action, source, target, states = line.split("\t")
+        before, after, intermediate = expected[action]
+        observed = states.split(",")
+        publications = iter((*intermediate, after))
+        if (seen_order != order or action in records or (source, target) != (before, after)
+                or observed[-1] != after or not all(stage in publications for stage in observed)):
+            raise ValueError(f"Invalid ring Settings transition {line}")
+        records[action] = {"action": action, "start": source, "expected": target, "publications": observed}
+    missing = [action for action in required if action not in records]
+    if list(records) != [action for action in expected if action in records]:
+        raise ValueError(f"Unexpected action order in the {order} ring Settings route")
+    complete = not missing and "ring-settings-order-passed\t" in log
+    return {"complete": complete, "records": list(records.values()), "outstanding_actions": missing}
+
+
 def cached_bank_replay(bank_driver):
     from tests.test_forever_acquisition_highlights import FIXTURE
 
@@ -1262,6 +1298,13 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
     driver, fixture, evidence, env, host_versions = setup
     cases = []
     settings_routes, tooltip_settings_routes = {}, {}
+    ring_settings_routes = {host: {} for host in ("native", "baganator")}
+    def checkpoint_ring_settings():
+        dump(out / "ring-settings-progress.json", {
+            kind: {sequence: finished.get(sequence, "pending") for sequence in RING_SETTINGS_ORDERS}
+            for kind, finished in ring_settings_routes.items()
+        })
+    checkpoint_ring_settings()
     storage_states = tuple(sorted(page + hover for page in "LWGClwgc" for hover in "01"))
     storage_actions = ("open", "close", "hover", "leave", "list", "wishlist", "gear", "compare", "back", "otherFact")
     storage_routes = {"native": {}, "baganator": {}}
@@ -1394,6 +1437,18 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             run(f"{host}-band-relevant-rehover", host,
                 {**relevant, "BBL_HOVER_RELEVANT_TIMEOUT": "1", "BBL_HOVER_RELEVANT_WORKSPACE": "1",
                  "BBL_HOVER_RELEVANT_REHOVER": "1"}, capture=fixture)
+            for order in RING_SETTINGS_ORDERS:
+                name = f"{host}-ring-settings-{order}"
+                flags = {**relevant, "BBL_HOVER_RELEVANT_TIMEOUT": "1", "BBL_HOVER_RELEVANT_WORKSPACE": "1",
+                         "BBL_HOVER_RELEVANT_SETTINGS_ORDER": order}
+                passed = run(name, host, flags, capture=fixture)
+                route = ring_settings_order((out / f"{name}.log").read_text(encoding="utf-8"), order)
+                cases[-1]["detected_as_expected"] = passed and route["complete"]
+                ring_settings_routes[host][order] = route
+                checkpoint_ring_settings()
+                target = "settled" if order == "fact-first" else "failed"
+                run(f"{name}-fault", host, flags, capture=fixture, variant=disabled_recovery,
+                    fault=f"Ring tooltip failed to publish {target}")
         conditioned = out / "conditioned-band-advice.lua"
         conditioned_flags = {**band_flags, "BBL_HOVER_CONDITIONED_PICK": "1"}
         if run("conditioned-band-seed", "baganator", {**conditioned_flags, "BBL_HOVER_FIRST_SAVED": "seed",
@@ -1460,6 +1515,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             "cases": cases, "host_versions": host_versions, "open_obligations": open_cases,
             "storage_route_models": storage_routes, "storage_route_coverage": storage_counts,
             "storage_settings_models": settings_routes, "tooltip_settings_models": tooltip_settings_routes,
+            "ring_settings_routes": ring_settings_routes,
             "player_verification": "The historical missing-tooltip trigger remains open."}
 
 

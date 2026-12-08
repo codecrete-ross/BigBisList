@@ -309,7 +309,15 @@ return function(evidence)
         local id = assert(evidence.relevantRing)
         evidence.enterWorld()
         ui:PrepareRememberedWorkspace()
-        for _ = 1, 20 do evidence.tick(rate) end
+        local function pendingInventory()
+            return ui.currentOwned and rating.snapshot == ui.currentOwned
+                and rating.inventory and rating.inventory.pending[id]
+        end
+        for _ = 1, rate do
+            if pendingInventory() then break end
+            evidence.tick(rate)
+        end
+        assert(pendingInventory(), "The captured inventory did not begin the missing equipped ring lookup")
         bag()
         local state = assert(tooltip.__bigBisListState)
         local postcalls = native:Postcalls()
@@ -374,6 +382,10 @@ return function(evidence)
             assert(ui:GetSelection().tab == "Equipped" and tooltip:GetOwner() == owner)
             assert(H.tooltipText(tooltip):find("Item data unavailable: Chivalrous Signet", 1, true),
                 "My Gear changed the failed bag tooltip before the matching event")
+        end
+        local settingsOrder = os.getenv("BBL_HOVER_RELEVANT_SETTINGS_ORDER")
+        if settingsOrder then
+            return dofile("tests/replay_forever_ring_settings.lua")(evidence, owner, id, settingsOrder)
         end
         local requests = evidence.completeItem(id)
         evidence.drain(rate, function()

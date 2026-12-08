@@ -1,0 +1,114 @@
+-- Keep the failed exact ring comparison on the original native tooltip while
+-- switching workspaces and delivering the matching data in both orders.
+return function(evidence, owner, wornID, order)
+    local H, native, tooltip = evidence.harness, evidence.native, GameTooltip
+    local addon, ui = BigBiSList, BigBiSList.UI
+    local profile = addon:GetAccountDB().profile.tooltips
+    local draws = native:Postcalls()
+    local missing = "Item data unavailable: Chivalrous Signet"
+    local function visible(control)
+        return control and control:IsVisible() and control:IsEnabled()
+    end
+    local function tooltipText()
+        assert(tooltip:IsShown() and tooltip:GetOwner() == owner and native:Postcalls() == draws,
+            "A ring or Settings transition replaced the stationary native draw")
+        local info = assert(tooltip:GetPrimaryTooltipInfo())
+        assert(info.getterName == "GetBagItem" and info.tooltipData.id == 22334)
+        return H.tooltipText(tooltip)
+    end
+    local function stage()
+        local text = tooltipText()
+        if text:find("Threat best owned", 1, true) then
+            assert(text:find("Survivability downgrade", 1, true)
+                and text:find("Band of Mending replaces Chivalrous Signet", 1, true), text)
+            return "settled"
+        elseif text:find(missing, 1, true) then return "failed"
+        elseif #H.tooltipSectionLines(tooltip) == 0 then return "native"
+        elseif text:find("Waiting for item data:", 1, true) or text:find("Preparing", 1, true)
+            or text:find("Calculating", 1, true) then return "pending" end
+        error("Unexpected ring tooltip publication: " .. text)
+    end
+    local function follow(name, from, to, interim, action)
+        assert(stage() == from)
+        local last, published = {}, false
+        local function inspect()
+            local current = stage()
+            if current ~= last[#last] then last[#last + 1] = current end
+            if current == to then published = true
+            else assert(not published and interim[current], "Unexpected intermediate ring result " .. current) end
+        end
+        action()
+        inspect()
+        evidence.drain(evidence.fps, inspect)
+        assert(published and stage() == to, "Ring tooltip failed to publish " .. to)
+        print(table.concat({"ring-settings-order", order, name, from, to, table.concat(last, ",")}, "\t"))
+    end
+    local function click(control)
+        assert(visible(control))
+        control:Click()
+    end
+    local function checkbox()
+        for _, field in ipairs(ui.settingsWidgetPools.toggle or {}) do
+            if visible(field.button) and field.label:GetText() == "Show Big BiS List info in item tooltips" then
+                return field.button
+            end
+        end
+        error("The tooltip Settings checkbox did not become available")
+    end
+    local function changeSetting(state)
+        local control = checkbox()
+        assert(profile.enabled ~= state)
+        click(control)
+        assert(profile.enabled == state and (control:GetChecked() == true) == state)
+    end
+
+    assert(order == "fact-first" or order == "setting-first")
+    assert(ui:GetSelection().tab == "Equipped" and profile.enabled)
+    local availability = ui:GetViewState("By Slot").availableNow
+    follow("settings", "failed", "failed", {}, function() click(ui.settingsButton) end)
+    follow("tooltips", "failed", "failed", {}, function() click(ui.settingsWidgetPools.navigation[1].buttons.tooltips) end)
+    follow("disable", "failed", "native", {failed = true}, function() changeSetting(false) end)
+    follow("unrelated", "native", "native", {}, function() H.fireEvent("ITEM_DATA_LOAD_RESULT", 2901, true) end)
+    if order == "fact-first" then
+        follow("matching", "native", "native", {}, function() evidence.completeItem(wornID) end)
+        follow("enable", "native", "settled", {native = true, pending = true}, function() changeSetting(true) end)
+    else
+        local before, callbacks = evidence.read().scores, evidence.pendingItemCallbacks(wornID)
+        follow("enable", "native", "failed", {native = true}, function() changeSetting(true) end)
+        assert(evidence.pendingItemCallbacks(wornID) == callbacks and evidence.read().scores == before,
+            "Re-enabling tooltip advice repeated a known failed ring lookup or score")
+        follow("matching", "failed", "settled", {failed = true, pending = true}, function() evidence.completeItem(wornID) end)
+    end
+    follow("settings-back", "settled", "settled", {}, function() click(ui.settingsBackButton) end)
+    assert(ui:GetSelection().tab == "Equipped" and ui.gearFrame:IsVisible())
+    local slot = assert(ui.gearFrame.slots.Finger1)
+    follow("select-ring", "settled", "settled", {}, function() click(slot) end)
+    assert(slot.gearData and slot.gearData.item_id == wornID)
+    follow("compare", "settled", "settled", {}, function() click(ui.gearFrame.summary.statCompare) end)
+    assert(ui.slotComparison.origin.label == "My Gear" and ui.slotComparison.slot == "Ring"
+        and ui.slotComparison.reference.slotKey == "Finger1", "Compare lost the recovered equipped ring")
+    local function select(control, value)
+        local add, choose = UIDropDownMenu_AddButton, nil
+        UIDropDownMenu_AddButton = function(info)
+            if not info.disabled and info.value == value then choose = info.func end
+            return add(info)
+        end
+        follow(value, "settled", "settled", {}, function()
+            click(control.clickCover)
+            UIDropDownMenu_AddButton = add
+            assert(choose, "The expected Compare choice is unavailable")()
+        end)
+    end
+    if ui.slotComparison.purpose ~= "threat" then select(ui.comparisonPurpose, "threat") end
+    if ui.slotComparison.ownership ~= "owned" then select(ui.comparisonOwnership, "owned") end
+    local swap
+    for _, row in ipairs(ui.slotComparison.rows) do
+        if row.item_id == 22334 then swap = row.stat_swap; break end
+    end
+    assert(swap and math.abs(swap.delta - 2.983115) < 0.000001 and swap.conditional
+        and swap.replacements[1].name == "Chivalrous Signet", "Compare used a different ring answer after recovery")
+    follow("compare-back", "settled", "settled", {}, function() click(ui.comparisonBackButton) end)
+    assert(ui:GetSelection().tab == "Equipped" and ui:GetViewState("By Slot").availableNow == availability
+        and not ui:IsSlotComparisonOpen() and #H.errors == 0)
+    print("ring-settings-order-passed", evidence.host, order, wornID, swap.delta)
+end
