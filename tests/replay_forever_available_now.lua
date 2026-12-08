@@ -284,6 +284,9 @@ print("pass Available now, one-filter clear and Clear all")
 if case == "hidden-items" then
     return dofile(suite .. "replay_forever_hidden_items.lua")(H, addon, ui)
 end
+if case == "wishlist" then
+    return dofile(suite .. "replay_forever_wishlist.lua")(H, addon, ui, arg[4])
+end
 if arg[3] ~= "transitions" then return end
 
 -- Each dimension remains persistent across the direct actions below. This is

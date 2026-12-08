@@ -187,6 +187,7 @@ def code(out, runtime, inputs, archive, order, lua):
         ("no-input", "replay_forever_available_now.lua", [exact_root, "Retribution", "no-input"]),
         ("acquisition", "replay_forever_available_now.lua", [exact_root, "Retribution", "acquisition"]),
         ("hidden-items", "replay_forever_available_now.lua", [exact_root, "Retribution", "hidden-items"]),
+        ("wishlist-actions", "replay_forever_available_now.lua", [exact_root, "Protection", "wishlist", "list--"]),
     ]
     for name, view in (("cold-list", "By Slot"), ("cold-guide", "Gear Guide"), ("cold-my-gear", "Equipped")):
         runs.append((name, "replay_forever_preparation.lua",
@@ -210,6 +211,8 @@ def code(out, runtime, inputs, archive, order, lua):
         probe = out / f"{name}.tsv"
         test = ROOT / "tests" / script
         key = {**inputs, "runner": digest(binary), "script": digest(test), "args": extra}
+        if name == "wishlist-actions":
+            key["model"] = digest(ROOT / "tests/replay_forever_wishlist.lua")
         replay_env = {**env, "BBL_COVERAGE_LOG": str(probe)}
         if name == "cold-host-tooltip":
             key["host"] = paired_inputs
@@ -313,6 +316,12 @@ def player_controls(out, lua, runtime, inputs):
     )])
     probes.append(("hidden-items-fault", ignored_display, ["Retribution", "hidden-items"],
                    "Restoring an item in Settings left the gear table filtered"))
+    wishlist = ["Protection", "wishlist", "list--"]
+    stale_star = mutation_copy(runtime, out, "stale-wishlist-star", "UI.lua", [(
+        "    if wishlistItemId then self:RefreshVisibleWishlistItem(wishlistItemId) end\n", "",
+    )])
+    probes.extend((("wishlist-actions", runtime, wishlist, None),
+                   ("stale-wishlist-star", stale_star, wishlist, "The visible Wishlist star stayed stale after the action")))
     for name, before, after, expected in [
         ("headerless", '    model.columnMode = "phase"\n    model.resultText = status',
          '    if availability then model.columnMode = nil else model.columnMode = "phase" end\n    model.resultText = status',
@@ -324,8 +333,10 @@ def player_controls(out, lua, runtime, inputs):
         probes.append((name, target, ["Retribution"], expected))
     results = []
     for name, target, arguments, expected in probes:
-        record, output = run_once(out, name, [lua, script, target.as_posix(), *arguments],
-                                  {**inputs, "args": arguments, "fault": expected, "driver": digest(script)})
+        key = {**inputs, "args": arguments, "fault": expected, "driver": digest(script)}
+        if len(arguments) > 1 and arguments[1] == "wishlist":
+            key["model"] = digest(ROOT / "tests/replay_forever_wishlist.lua")
+        record, output = run_once(out, name, [lua, script, target.as_posix(), *arguments], key)
         confirmed = record["exit"] == 0 if expected is None else record["exit"] != 0 and expected in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": confirmed})
     driver = ROOT / "tests" / "replay_forever_packaged_art.lua"
@@ -343,7 +354,7 @@ def player_controls(out, lua, runtime, inputs):
     return {"status": "passed" if all(case["detected_as_expected"] for case in results) else "failed", "cases": results}
 
 
-def transition_ledger(out, lua, runtime, inputs, script, states, actions, args):
+def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, model=None):
     out.mkdir(exist_ok=True)
     all_direct = {(source, action) for source in states for action in actions}
     all_pairs = {(source, destination) for source in states for destination in states}
@@ -355,9 +366,11 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args):
     checkpoint()
     for start in states:
         driver_args = args(start)
-        record, output = run_once(out, f"from-{start}", [lua, script, runtime.as_posix(), *driver_args],
-                                  {**inputs, "driver": digest(script), "state": start, "states": states,
-                                   "actions": list(actions), "args": driver_args})
+        key = {**inputs, "driver": digest(script), "state": start, "states": states,
+               "actions": list(actions), "args": driver_args}
+        if model is not None:
+            key["model"] = digest(model)
+        record, output = run_once(out, f"from-{start}", [lua, script, runtime.as_posix(), *driver_args], key)
         runs[start] = record["exit"]
         for row in output.read_text(encoding="utf-8").splitlines():
             if not row.startswith("model\t"):
@@ -388,8 +401,14 @@ def transitions(out, lua, runtime, inputs):
          for endgame in "123" for leveling in "123" for settings in "WS"],
         ("endgame", "leveling", "by-slot", "gear-guide", "my-gear", "wishlist", "open-settings", "back-to-workspace"),
         lambda start: [start, build])
-    return {"status": "blocked" if filters["complete"] and workspace["complete"] else "failed",
-            "models": {"by-slot": filters, "workspace": workspace}, "open_obligations": PENDING_UI}
+    wishlist = transition_ledger(
+        out / "wishlist", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
+        [f"{view}{saved}{undo}" for view in ("list", "wishlist") for saved in "-+" for undo in "-u"],
+        ("list", "wishlist", "star", "menu", "undo", "expire"), lambda start: ["Protection", "wishlist", start],
+        model=tests / "replay_forever_wishlist.lua")
+    models = {"by-slot": filters, "workspace": workspace, "wishlist": wishlist}
+    return {"status": "blocked" if all(model["complete"] for model in models.values()) else "failed",
+            "models": models, "open_obligations": PENDING_UI}
 
 
 def captured_files(capture, keys, suffix=""):

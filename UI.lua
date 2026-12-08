@@ -4688,10 +4688,13 @@ function UI:SetItemCollectionState(collectionName, itemId, value, message, reaso
     char[collectionName][key] = value
     local changesBrowseDisplay = BigBiSList.isForever and collectionName == "ignoredItems"
     if changesBrowseDisplay then self:MarkBrowseDisplayChanged() end
+    local wishlistItemId = BigBiSList.isForever and collectionName == "wishlist" and itemId or nil
+    if wishlistItemId then self:RefreshVisibleWishlistItem(wishlistItemId) end
     self:SetStatusMessage(message .. name, {
         label = "Undo: " .. message .. name,
         callback = function() char[collectionName][key] = previous end,
         changesBrowseDisplay = changesBrowseDisplay,
+        wishlistItemId = wishlistItemId,
     })
     self:Invalidate("query", reason)
     self:ScheduleRefresh(nil, reason)
@@ -4708,6 +4711,7 @@ function UI:UndoLastAction()
     self.undoAction = nil
     action.callback()
     if action.changesBrowseDisplay then self:MarkBrowseDisplayChanged() end
+    if action.wishlistItemId then self:RefreshVisibleWishlistItem(action.wishlistItemId) end
     self:SetStatusMessage("Undone: " .. (action.message or "last action"))
     self:Invalidate("query", "undo")
     self:ScheduleRefresh(nil, "undo")
@@ -6416,16 +6420,29 @@ function UI:GearRowText(view, data, width)
     return widgets:FitGearVerdict(primary, width)
 end
 
+local function paintWishlistAction(row, saved)
+    row.boundWishlistSaved = saved
+    row.actionButton:SetIcon(saved and "starFilled" or "starOutline")
+    row.actionButton:SetSelected(saved)
+end
+
 local function bindWishlistAction(ui, row, data)
     local action = row.columnLayout.action
     if not data.item_id or not action then return end
     row.actionButton:ClearAllPoints()
     row.actionButton:SetPoint("LEFT", row, "LEFT", action.x, 0)
-    local saved = ui:IsWishlisted(data)
-    row.boundWishlistSaved = saved
-    row.actionButton:SetIcon(saved and "starFilled" or "starOutline")
-    row.actionButton:SetSelected(saved)
+    paintWishlistAction(row, ui:IsWishlisted(data))
     row.actionButton:Show()
+end
+
+function UI:RefreshVisibleWishlistItem(itemId)
+    for _, frame in ipairs(self.activeRenderFrames or {}) do
+        local data, button = frame.boundData, frame.actionButton
+        if data and data.item_id == itemId and button and button:IsVisible() and self:IsCurrentRenderFrame(frame) then
+            local saved = self:IsWishlisted(data)
+            if frame.boundWishlistSaved ~= saved then paintWishlistAction(frame, saved) end
+        end
+    end
 end
 
 function UI:UpdateRowOwnership(row, data, state)
