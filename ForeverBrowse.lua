@@ -2360,6 +2360,10 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
         local progress = query.updateProgress
         if self.questLogSignature == nil and self.QuestStateChanged then self:QuestStateChanged() end
         if not query.restoredAttempted then
+            -- A concurrent startup scan can learn unchanged owned facts and
+            -- invalidate the query while it validates the saved page.
+            if rating:HasSavedViews() then prepareInventory() end
+            if not current() then return end
             query.restoredAttempted = true
             if restore(progress, checkpoint, pageKey()) then return end
         end

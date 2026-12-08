@@ -1473,6 +1473,22 @@ assert(pageKey("phase") == priorRanks, "A formatting revision invalidated the sh
                         for change in ("gear", "bank", "native", "character", "damaged"):
                             replay(view, cache, "-", variant, change)
 
+    def test_saved_guide_validates_after_initial_owned_facts(self):
+        runtime = os.getenv("BBL_FOREVER_RUNTIME_ROOT", "-")
+        with TemporaryDirectory() as directory:
+            save = str(Path(directory) / "guide.lua")
+            for mode, source, output, control in (("seed", "-", save, "-"),
+                                                  ("reload", save, "-", "guide-restore-inventory")):
+                with self.subTest(mode=mode):
+                    result = subprocess.run(
+                        [self.lua, "tests/replay_forever_preparation.lua", "60", "Gear Guide", source,
+                         output, "-", "300", "71139", "-", "default", mode, runtime, "-", control],
+                        cwd=ADDON_DIR, capture_output=True, encoding="utf-8", timeout=150,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("guide-inventory-before-validation\ttrue\tquery-current\ttrue", result.stdout)
+            self.assertIn("candidate_scans=0 score_calls=0", result.stdout)
+
     def test_endgame_views_publish_populated_content_and_recover_when_hidden(self):
         self.lua_run(r'''
 level=60

@@ -174,6 +174,22 @@ end
 BigBiSListCharDB={forever=character}
 BigBiSListDB=fixture.account or BigBiSListDB
 local replayBags = bagReplay and dofile('tests/replay_forever_bags.lua')(H, addon, fixture, mode)
+local guideRestoreOrder = arg[13] == 'guide-restore-inventory'
+local releaseStartupInventory, inventoryLedRestore
+if guideRestoreOrder then
+ assert(view == 'Gear Guide' and mode == 'reload')
+ local resolveInventory = rating.ResolveOwnedInventory
+ function rating:ResolveOwnedInventory(owned)
+  local job = self.work
+  if job and (job.owner == "workspace warmup" or job.owner == "badge inputs") then
+   while not releaseStartupInventory do
+    job.notBeforeFrame = GetTime()
+    coroutine.yield()
+   end
+  end
+  return resolveInventory(self, owned)
+ end
+end
 local loginAt
 for _,event in ipairs({'ADDON_LOADED','PLAYER_LOGIN','PLAYER_ENTERING_WORLD'}) do
  local before=os.clock()
@@ -245,6 +261,17 @@ function rating:GetSavedPreparedPage(owned,key,checkpoint,options,purpose)
  local record=root and root.views and root.views[key]
  local kind=type(purpose)=='table' and purpose.kind or purpose
  if record and not firstGuideRestore and (kind=='guide' or kind=='bis-list-search') then firstGuideRestore=kind end
+ if guideRestoreOrder and kind == 'guide' and not releaseStartupInventory then
+  releaseStartupInventory = true
+  inventoryLedRestore = self.snapshot == owned and self.inventory ~= nil
+  local job, start = assert(self.work), GetTime()
+  while self.snapshot ~= owned or not self.inventory do
+   assert(GetTime() - start <= 2, "The background inventory did not publish")
+   job.notBeforeFrame = GetTime()
+   coroutine.yield()
+  end
+  print("guide-inventory-before-validation", inventoryLedRestore, "query-current", options.current())
+ end
  local result,dependencies,savedRecord=page(self,owned,key,checkpoint,options,purpose)
  pageReads=pageReads+1
  if result then
@@ -881,6 +908,9 @@ if expectsHit then
   assert(pageHits>0 and scans==0 and scores==0 and projections==0,'A validated result repeated preparation work')
  end
  assert(saved.result==result,'Saved ordering or advice changed')
+ if guideRestoreOrder then
+  assert(releaseStartupInventory and inventoryLedRestore, 'The Guide started validation before establishing the owned facts')
+ end
  if view=='Gear Guide' and variant=='search' then
   assert(firstGuideRestore=='bis-list-search','The remembered exact search did not start validation first')
  end
