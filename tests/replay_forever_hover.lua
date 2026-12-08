@@ -540,6 +540,35 @@ return function(evidence)
         end
         assert(replacement, "The same bag needs a different reuse target")
         local passes, reboundAt = 0, nil
+        local pendingDraws, decisionLookups, checkingPending = 0, 0, false
+        local verifyPendingReuse = os.getenv("BBL_HOVER_PENDING_REDRAW_REUSE") == "1"
+        local runTimed, getBadgeScope = ui.RunTimed, rating.GetBadgeScope
+        if verifyPendingReuse then
+            local observer = addon.BadgeDiagnostics
+            function ui:RunTimed(kind, callback, ...)
+                local widget, details = ...
+                if kind ~= "Baganator badge" or not details then return runTimed(self, kind, callback, ...) end
+                local row = widget.itemButton
+                local exposure = observer.rows[row]
+                local decision = exposure and exposure.dependency
+                local location = details.itemLocation
+                if not (decision and decision.mark == nil and decision.pending and location
+                    and row:GetParent():GetID() == location.bagID and row:GetID() == location.slotIndex
+                    and exposure.link == details.itemLink and exposure.guid == details.guid
+                    and C_Container.GetContainerItemLink(location.bagID, location.slotIndex) == details.itemLink
+                    and C_Item.GetItemGUID(location) == details.guid) then return runTimed(self, kind, callback, ...) end
+                checkingPending = true
+                pendingDraws = pendingDraws + 1
+                local drawn = runTimed(self, kind, callback, ...)
+                checkingPending = false
+                assert(not drawn, "A pending comparison drew a badge on an unchanged row")
+                return drawn
+            end
+            function rating:GetBadgeScope(...)
+                if checkingPending then decisionLookups = decisionLookups + 1 end
+                return getBadgeScope(self, ...)
+            end
+        end
         local listener = {}
         local function recycle()
             scene.registry:RegisterCallback("RefreshStateChange", function()
@@ -570,6 +599,12 @@ return function(evidence)
             writeLedger()
             evidence.idle("baganator-recycled-row-settled", evidence.duration, rate)
         else recycle() end
+        if verifyPendingReuse then
+            ui.RunTimed, rating.GetBadgeScope = runTimed, getBadgeScope
+            print("stable-pending-badge-redraws", pendingDraws, decisionLookups)
+            assert(pendingDraws > 0, "The pinned layout never redrew an unchanged pending comparison")
+            assert(decisionLookups == 0, "An unchanged pending badge reentered the decision lookup")
+        end
         print("host-redraw-reentrant-passed", passes)
         return
     end

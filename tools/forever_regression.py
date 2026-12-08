@@ -378,7 +378,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # Bind the call-graph review to every executable member and its load order.
     inventory = [(name, digest(runtime / name)) for name in order]
     fingerprint = hashlib.sha256(json.dumps(inventory, separators=(",", ":")).encode()).hexdigest()
-    reviewed = "48be6f6f410c048251b30dbb7c063c262c37730c310d73b47fe243a9b28a2037"
+    reviewed = "fcfe179e85cd801641a9cd661b165917febea03d65e40537950558aa5bafbe40"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint == reviewed,
               "branches": [], "renderer_prototypes": []}
     if fingerprint != reviewed:
@@ -926,6 +926,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                     "BBL_HOVER_CACHE": "cached", "BBL_HOVER_WINDOW": "closed"}, {"captured_inputs": hashes})
                 cover_host("pending-native-item-data", "native", {**capture_env, "BBL_HOVER_CONTROL": "band-native-pending-data",
                     "BBL_HOVER_CACHE": "cached", "BBL_HOVER_WINDOW": "closed"}, {"captured_inputs": hashes})
+                cover_host("unchanged-pending-badge-redraw", "baganator", {**capture_env,
+                    "BBL_HOVER_CONTROL": "band-redraw-reentrant", "BBL_HOVER_CACHE": "cached",
+                    "BBL_HOVER_WINDOW": "closed", "BBL_HOVER_PENDING_REDRAW_REUSE": "1"}, {"captured_inputs": hashes})
     ledgers = {}
     flow = out / "instruction-successors.tsv"
     cases = []
@@ -2307,6 +2310,16 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             "BBL_CAPTURE_ACCOUNT": "account.lua", "BBL_CAPTURE_CHARACTER": "character.lua",
             "BBL_CAPTURE_SYNDICATOR": "syndicator.lua",
         })
+        recheck_pending = stage_fault("synchronous-pending-badge-lookup", "AcquisitionHighlights.lua", [(
+            "previous.mark and mark or previous.pending and not mark) and inputsCurrent(badgeInputs) then",
+            "previous.mark and mark) and inputsCurrent(badgeInputs) then",
+        )])
+        pending_redraw_flags = {**capture_env, "BBL_HOVER_CONTROL": "band-redraw-reentrant", "BBL_HOVER_CACHE": "cached",
+                                "BBL_HOVER_WINDOW": "closed", "BBL_HOVER_PENDING_REDRAW_REUSE": "1"}
+        run("unchanged-pending-badge-redraw", "baganator", pending_redraw_flags, capture=fixture)
+        if recheck_pending:
+            run("unchanged-pending-badge-redraw-fault", "baganator", pending_redraw_flags, capture=fixture,
+                variant=recheck_pending, fault="An unchanged pending badge reentered the decision lookup")
         synchronous_bindings = stage_fault("synchronous-bag-bindings", "AcquisitionHighlights.lua", [(
             "            if not itemEvent then\n                schedulePendingBindingRetry()",
             "            if not itemEvent then\n"

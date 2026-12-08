@@ -1982,19 +1982,27 @@ local function bindButton(row, state, details, immediate)
     local link, linkReadable
     if source then link, linkReadable = storageLink(bag, slot) end
     local id = itemIdFromLink(link)
+    -- A known non-gear link cannot produce an offer. Keep the normal binding
+    -- path for any change in the visible slot, link or host GUID.
+    if managed and immediate and id and expected == link and state.source == source and state.link == link
+        and expectedGUID == state.guid and not state.decision and not offers[row] and not marks[row]
+        and not pendingButtons[row] and not rating:IsPotentialGear(id, link) then return false end
     local guid = id and ui:GetStorageItemGUID(bag, slot)
     local kind = state.kind or (bag and bag >= 0 and bag <= ui:GetLastCarriedBagID() and "bags" or "bank")
     local enabled = addon:GetAccountDB().profile.gearHighlights[kind] ~= false
     local dirty = ui.ownershipDirty and ui.ownershipDirty.badgeGroups
     local previous = state.decision
     local offer = offers[row]
+    -- Item events release pending decisions explicitly. A layout of the
+    -- same verified copy can reuse its unavailable result or existing wait.
+    local mark = marks[row]
     if managed and immediate and enabled and not state.ineligible and source and link and expected == link
         and source == state.source and link == state.link and guid == state.guid and liveGUIDMatches(expectedGUID, guid)
-        and (kind ~= "bank" or ui.personalBankOpen) and previous and previous.mark ~= nil and offer
+        and (kind ~= "bank" or ui.personalBankOpen) and previous and offer
         and offer.decision == previous and state.inputs == badgeInputs and (not dirty or previous.group and not dirty[previous.group])
-        and (previous.mark == false or marks[row]) and inputsCurrent(badgeInputs) then
-        if marks[row] and marks[row].situation then display(marks[row], false, immediate) end
-        return previous.mark ~= false
+        and (previous.mark == false or previous.mark and mark or previous.pending and not mark) and inputsCurrent(badgeInputs) then
+        if mark and mark.situation then display(mark, false, immediate) end
+        return not not previous.mark
     end
     if observer and state.panel then
         observer:Present(state.panel, kind, row, source, link or expected, guid, state.viewport)
