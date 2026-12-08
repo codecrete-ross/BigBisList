@@ -1873,6 +1873,19 @@ local QUALITY_COLORS = {
     { 0x00, 0x70, 0xdd }, { 0xa3, 0x35, 0xee }, { 0xff, 0x80, 0x00 },
 }
 
+local function staticItemNumber(getter, item)
+    if type(getter) ~= "function" then return end
+    local ok, value = pcall(getter, item)
+    if ok and BigBiSList.IsReadableValue(value) and type(value) == "number" then return value end
+end
+
+function Widgets:GetStaticItemAppearance(item, needsQuality)
+    if not C_Item then return end
+    local texture = staticItemNumber(C_Item.GetItemIconByID, item)
+    local quality = needsQuality and staticItemNumber(C_Item.GetItemQualityByID, item)
+    return texture, quality
+end
+
 function Widgets:GetRankColor(quality)
     local getColor = GetItemQualityColor or (C_Item and C_Item.GetItemQualityColor)
     local r, g, b

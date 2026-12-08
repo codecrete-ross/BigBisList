@@ -118,6 +118,13 @@ C_Item.GetItemInfo=function(link)
  local texture = captureWorkflow and (100000 + id) or "icon"
  return f and f.name or 'Unknown','item:'..id,3,60,f and f.level or 1,'Armor',f and f.armor_type or 'Miscellaneous',1,f and locations[f.slot] or 'INVTYPE_HEAD',texture,100
 end
+if captureWorkflow then
+ C_Item.GetItemIconByID=function(link)
+  local id=tonumber(link) or tonumber(tostring(link):match('item:(%d+)'))
+  return id and 100000 + id
+ end
+ C_Item.GetItemQualityByID=function() return 3 end
+end
 C_Item.GetItemInfoInstant=function(link)
  local f,id=facts(link)
  return id,'Armor','Plate',f and locations[f.slot] or ((recordedRet or privateCharacter) and '' or 'INVTYPE_HEAD'),'icon',f and f.weapon_subtype and 2 or 4,f and (weapons[f.weapon_subtype] or armor[f.armor_type]) or 0

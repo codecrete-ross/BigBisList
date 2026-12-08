@@ -11,6 +11,7 @@ return function(H, addon, spec, fps)
     assert(not not zone == (spec == "Retribution"), "The time-matched captured zone facet changed")
 
     local phase, publications = "unchanged reload", {}
+    local r, g, b = addon.Widgets:GetRankColor(3)
     local prior = ui.PublishGuidePage
     local slots = {}
     for index, slot in ipairs(addon.slotOrder) do slots[slot] = index end
@@ -59,9 +60,9 @@ return function(H, addon, spec, fps)
                 if phase ~= "clear all" then
                     assert(frame.cells.owned.fullText == "Missing", "A Missing result published the wrong ownership")
                 end
-                assert(icon == 100000 + id or icon == "Interface\\Icons\\INV_Misc_QuestionMark",
-                    "A captured row drew another item's artwork")
+                assert(icon == 100000 + id, "A captured row omitted or replaced available artwork for item " .. id)
                 local color = frame.nameText.textColor or {}
+                assert(color[1] == r and color[2] == g and color[3] == b, "A captured row omitted its available rarity")
                 painted[#painted + 1] = table.concat({id, tostring(icon), tostring(color[1]), tostring(color[2]), tostring(color[3])}, ":")
             end
         end
@@ -112,7 +113,6 @@ return function(H, addon, spec, fps)
         local before = #publications
         for _ = 1, fps * 2 do H.now = H.now + 1/fps; H.tick() end
         assert(#publications == before, "The untouched captured table changed after settlement")
-        local r, g, b = addon.Widgets:GetRankColor(3)
         for _, frame in ipairs(ui.activeRenderFrames) do
             local entry = frame.__bigBisBoundRenderEntry
             if visible(entry, frame) then

@@ -1100,6 +1100,22 @@ def captured_workflows(out, lua, runtime, inputs, capture):
             result["duplicate_scoring"] = {"exit": duplicate_run["exit"], "score_calls": int(calls[1]) if calls else None,
                 "detected": bool(duplicate_run["exit"] and calls and int(calls[1]) > 0
                                  and "A validated result repeated preparation work" in contents)}
+        if spec == "Protection" and not reload["exit"]:
+            result["first_draw_mutations"] = {}
+            for field, line, reason in (
+                ("icon", "local texture = staticItemNumber(C_Item.GetItemIconByID, item)",
+                 "omitted or replaced available artwork"),
+                ("rarity", "local quality = needsQuality and staticItemNumber(C_Item.GetItemQualityByID, item)",
+                 "omitted its available rarity"),
+            ):
+                fault_name = f"first-draw-missing-{field}"
+                variable = "texture" if field == "icon" else "quality"
+                variant = mutation_copy(runtime, out, fault_name, "Widgets.lua", [(line, f"local {variable}")])
+                fault, fault_log = run_once(out, fault_name,
+                    [*case, seed, "-", *common, "reload", variant.as_posix()],
+                    {**evidence, "seed": digest(seed), "removed": field}, extra_env=env)
+                result["first_draw_mutations"][field] = {
+                    "exit": fault["exit"], "detected": bool(fault["exit"] and reason in fault_log.read_text(encoding="utf-8"))}
         results.append(result)
     success = all(case.get("reload_exit") == 0 and case["unchanged_zero_scoring"] and case["clear_controls_passed"]
                   and case["publications"]["passed"] for case in results)
@@ -1107,6 +1123,8 @@ def captured_workflows(out, lua, runtime, inputs, capture):
     cycle = ret.get("spec_cycle", {})
     success = success and cycle.get("exit") == 0 and cycle.get("unchanged_return_zero_scoring") is True
     success = success and ret.get("duplicate_scoring", {}).get("detected") is True
+    art = results[1].get("first_draw_mutations", {})
+    success = success and set(art) == {"icon", "rarity"} and all(case["detected"] for case in art.values())
     return {"status": "passed" if success else "failed", "cases": results}
 
 

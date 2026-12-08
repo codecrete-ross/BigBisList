@@ -5028,6 +5028,15 @@ function UI:SetItemButton(button, itemId, nameText, fallbackName, fallbackQualit
     end
 
     if cachedOnly then
+        if BigBiSList.isForever then
+            local widgets = BigBiSList.Widgets
+            local texture, quality = widgets:GetStaticItemAppearance(button.itemLink or itemId, nameText ~= nil)
+            if texture and texture > 0 then button.icon:SetTexture(texture) end
+            if quality and quality >= 0 then
+                local r, g, b = widgets:GetRankColor(quality)
+                nameText:SetTextColor(r, g, b, 1)
+            end
+        end
         local pending = self.pendingItemLoads[itemId]
         if pending then
             subscribeItemPresentation(button, pending)

@@ -2,11 +2,30 @@
 return function(H, ui, addon, rating)
     local reads, missing, callbacks, requests = {}, {}, {}, {}
     local question = "Interface\\Icons\\INV_Misc_QuestionMark"
+    local late, failed = 226969, 12927
     local function texture(id) return 100000 + id end
+    local function itemID(query) return tonumber(query) or tonumber(tostring(query):match("item:(%d+)")) end
+    local protectedTexture, priorSecretCheck = 999001, issecretvalue
+    issecretvalue = function(value)
+        return value == protectedTexture or priorSecretCheck and priorSecretCheck(value) or false
+    end
+    C_Item = C_Item or {}
+    C_Item.GetItemIconByID = function(query)
+        local id = itemID(query)
+        if not id then return end
+        if missing[id] then
+            if id == failed then error("Icon data is unavailable") end
+            return protectedTexture
+        end
+        return texture(id)
+    end
+    C_Item.GetItemQualityByID = function(query)
+        if not missing[itemID(query)] then return 4 end
+    end
     local originalInfo = GetItemInfo
     GetItemQualityColor = nil
     GetItemInfo = function(query)
-        local id = tonumber(query) or tonumber(tostring(query):match("item:(%d+)"))
+        local id = itemID(query)
         if not id then return end
         reads[id] = (reads[id] or 0) + 1
         if missing[id] then return end
@@ -65,8 +84,26 @@ return function(H, ui, addon, rating)
     end
     assertPaint(visible("Head"))
 
-    local late, failed = 226969, 12927
     missing[late], missing[failed] = true, true
+    local publish, sawPending, sawAvailable = ui.PublishGuidePage, false, false
+    function ui:PublishGuidePage(page)
+        local serial = self.renderModelSerial
+        publish(self, page)
+        if self.renderModelSerial == serial then return end
+        for _, row in ipairs(visible("Shoulder")) do
+            local id = row.boundData.item_id
+            if missing[id] then
+                sawPending = true
+                assert(row.iconButton.icon.texture == question, "An unavailable item painted unexpected artwork")
+            else
+                sawAvailable = true
+                assert(row.iconButton.icon.texture == texture(id), "A prepared row omitted its available artwork")
+                local r, g, b = addon.Widgets:GetRankColor(4)
+                local color = row.nameText.textColor
+                assert(color[1] == r and color[2] == g and color[3] == b, "A prepared row omitted its available rarity")
+            end
+        end
+    end
     assert(ui.slotPickerButton:IsVisible())
     ui.slotPickerButton:Click()
     local slots = assert(ui.slotPickerOverlay.popup.slots)
@@ -83,7 +120,8 @@ return function(H, ui, addon, rating)
         if row.iconButton.icon.texture == texture(row.boundData.item_id) then ready = ready + 1 end
     end
     print(("shoulders after %.1f ms: %d/%d exact icons"):format((H.now - started) * 1000, ready, #rows))
-    assert(ready > 0 and requests[late] == 1, "The settled filter left visible shoulder artwork unfinished")
+    assert(sawPending and sawAvailable and ready > 0 and requests[late] == 1,
+        "The settled filter did not exercise both first-draw art paths")
 
     -- A wrong item event and a failed request cannot publish another row's art.
     assert(callbacks[failed], "The failure control needs a visible item")
