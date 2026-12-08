@@ -375,7 +375,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # Bind the call-graph review to every executable member and its load order.
     inventory = [(name, digest(runtime / name)) for name in order]
     fingerprint = hashlib.sha256(json.dumps(inventory, separators=(",", ":")).encode()).hexdigest()
-    reviewed = "01a8dc8082b2a0eb995b7fc8ce7b1a4a7f3cdb94b2419139eef386d407dcb1e9"
+    reviewed = "4c36f35ca4b0330916fb88cb326c5886c47df2aa655f1b3e0a7020be2f402aa4"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint == reviewed,
               "branches": [], "renderer_prototypes": []}
     if fingerprint != reviewed:
@@ -883,6 +883,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 for host in ("native", "baganator"):
                     cover_host(f"dependent-ring-{host}", host, {**capture_env, "BBL_HOVER_CONTROL": "band-relevant",
                         "BBL_HOVER_RELEVANT_TIMEOUT": "1"}, {"captured_inputs": hashes})
+                cover_host("pending-bag-events", "baganator", {**capture_env, "BBL_HOVER_CONTROL": "band-pending-bag-event",
+                    "BBL_HOVER_CACHE": "cached", "BBL_HOVER_WINDOW": "combat"}, {"captured_inputs": hashes})
     ledgers = {}
     flow = out / "instruction-successors.tsv"
     cases = []
@@ -2189,6 +2191,19 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             "BBL_CAPTURE_ACCOUNT": "account.lua", "BBL_CAPTURE_CHARACTER": "character.lua",
             "BBL_CAPTURE_SYNDICATOR": "syndicator.lua",
         })
+        synchronous_bindings = stage_fault("synchronous-bag-bindings", "AcquisitionHighlights.lua", [(
+            "            if not itemEvent then\n                schedulePendingBindingRetry()",
+            "            if not itemEvent then\n"
+            "                for row, state in pairs(pendingButtons) do retryVisible(row, state) end",
+        )])
+        for window in ("closed", "combat"):
+            name = f"baganator-pending-bag-events-{window}"
+            flags = {**capture_env, "BBL_HOVER_CONTROL": "band-pending-bag-event", "BBL_HOVER_CACHE": "cached",
+                     "BBL_HOVER_WINDOW": window}
+            run(name, "baganator", flags, capture=fixture)
+            if synchronous_bindings:
+                run(f"{name}-fault", "baganator", flags, variant=synchronous_bindings, capture=fixture,
+                    fault="A broad bag event rechecked pending storage rows synchronously")
         band_seed = out / "intact-band-advice.lua"
         band_flags = {**capture_env, "BBL_HOVER_CONTROL": "band-workflow"}
         disabled_recovery = mutation_copy(runtime, out, "stationary-tooltip-disabled", "UI.lua", [(

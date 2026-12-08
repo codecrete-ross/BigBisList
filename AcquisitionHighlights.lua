@@ -2155,6 +2155,29 @@ retryVisible = function(row, state)
     return bindButton(row, state, state.widget and row.BGR, false)
 end
 
+local function schedulePendingBindingRetry()
+    local active = highlights.pendingBindingWork
+    if active then
+        if active.slices then active.recheck = true end
+        return
+    end
+    local job = rating:QueueWork(1, function(checkpoint)
+        local pending = {}
+        for row, state in pairs(pendingButtons) do pending[row] = state end
+        for row, state in pairs(pending) do
+            checkpoint()
+            if pendingButtons[row] == state and shown(row) then retryVisible(row, state) end
+        end
+    end, function() return next(pendingButtons) ~= nil end, nil, false, function(finished)
+        highlights.pendingBindingWork = nil
+        if finished.state == "completed" and finished.recheck and next(pendingButtons) then
+            schedulePendingBindingRetry()
+        end
+    end)
+    job.stepReserveMs, job.notBeforeFrame = .12, GetTime()
+    highlights.pendingBindingWork = rating:TagWork(job, "pending storage bindings", "storage event", "visible rows")
+end
+
 refreshDecisionBindings = function(inputsChanged)
     local inUse = highlights:HasRefreshConsumer()
     local active = highlights.inputJob
@@ -3979,10 +4002,13 @@ function highlights:Initialize()
             or event == "BANK_TABS_CHANGED" or event == "PLAYER_REGEN_ENABLED"
             or event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED") then
             local itemEvent = event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED"
-            for row, state in pairs(pendingButtons) do
-                local expected = state.waitingItem or state.details and read(state.details.itemID, "number") or itemIdFromLink(state.link)
-                if not itemEvent or expected and expected == id and read(success, "boolean") ~= false then
-                    retryVisible(row, state)
+            if not itemEvent then
+                schedulePendingBindingRetry()
+            elseif read(success, "boolean") ~= false then
+                for row, state in pairs(pendingButtons) do
+                    local expected = state.waitingItem or state.details and read(state.details.itemID, "number")
+                        or itemIdFromLink(state.link)
+                    if expected and expected == id then retryVisible(row, state) end
                 end
             end
         end

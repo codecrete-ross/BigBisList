@@ -224,7 +224,7 @@ return function(evidence)
     local owner, bagFrame
     local item
     local band = control == "band-workflow" or control == "band-relevant" or control == "adaptive-band"
-        or control == "band-redraw-reentrant"
+        or control == "band-redraw-reentrant" or control == "band-pending-bag-event"
     local targetId = (band or control == "storage-settings") and 22334 or 280061
     for _, candidate in ipairs(scene.cache) do
         if candidate.itemID == targetId then item = candidate; break end
@@ -347,6 +347,77 @@ return function(evidence)
         assert(hosted and not cachedHost and item.itemID == 280061 and evidence.cache == "cached")
         return dofile("tests/replay_forever_baganator_corner_settings.lua")(evidence, start, item,
             function() return assert(managedOwner(item)) end, bag, function() buttons:Leave() end)
+    end
+    if control == "band-pending-bag-event" then
+        assert(hosted and not cachedHost and evidence.cache == "cached")
+        assert(owner.cornerPlugins.big_bis_list:IsVisible(), "The controlled Band must begin with a settled badge")
+        local originalLink = C_Container.GetContainerItemLink
+        local originalInfo = C_Container.GetContainerItemInfo
+        local linkReads = 0
+        C_Container.GetContainerItemLink = function()
+            linkReads = linkReads + 1
+        end
+        C_Container.GetContainerItemInfo = function(...)
+            local info = originalInfo(...)
+            if info then info.hyperlink = nil end
+            return info
+        end
+        Baganator.API.RequestItemButtonsRefresh({scene.host.Constants.RefreshReason.ItemWidgets})
+        evidence.tick(rate)
+        assert(linkReads >= 20 and not owner.cornerPlugins.big_bis_list:IsVisible(),
+            "The pinned Baganator layout did not expose the controlled pending bindings")
+        local reads = linkReads
+        local timingBefore = os.getenv("BBL_HOVER_TRACE") == "1" and {}
+        if timingBefore then
+            for kind, ms in pairs(ui:GetPerformanceStats().totalTimes) do timingBefore[kind] = ms end
+        end
+        evidence.tick(rate, function()
+            H.fireEvent("BAG_UPDATE_DELAYED")
+            H.fireEvent("BAG_UPDATE_DELAYED")
+            local stats = ui:GetPerformanceStats()
+            assert(stats.timingFrame == H.now)
+            print("pending-bag-event", #scene.cache, linkReads - reads, stats.frameTime)
+            assert(linkReads == reads, "A broad bag event rechecked pending storage rows synchronously")
+        end)
+        local charged = ui:GetPerformanceStats()
+        assert(charged.timingFrame == H.now)
+        print("pending-bag-event-frame", charged.frameTime)
+        if timingBefore then
+            local changes = {}
+            for kind, ms in pairs(charged.totalTimes) do
+                local delta = ms - (timingBefore[kind] or 0)
+                if delta > 0 then changes[#changes + 1] = ("%s=%.3f"):format(kind, delta) end
+            end
+            table.sort(changes)
+            print("pending-bag-event-timing", table.concat(changes, "; "))
+        end
+        assert(linkReads == reads, "Pending storage binding work ran in the broad event frame")
+        local retry = assert(addon.AcquisitionHighlights.pendingBindingWork, "The broad event did not queue a retry")
+        for _ = 1, rate do
+            if (retry.progress or 0) > 0 then break end
+            evidence.tick(rate)
+        end
+        assert(linkReads > reads and (retry.progress or 0) > 0 and not retry.finished,
+            "The queued binding pass was not in progress before the next bag event")
+        C_Container.GetContainerItemLink, C_Container.GetContainerItemInfo = originalLink, originalInfo
+        H.fireEvent("BAG_UPDATE_DELAYED")
+        evidence.drain(rate)
+        local returned = assert(managedOwner(item))
+        assert(returned.cornerPlugins.big_bis_list:IsVisible(), "An event during pending binding work lost the verified Band badge")
+        bag()
+        if window == "combat" then
+            local draws = native:Postcalls()
+            assert(H.tooltipText(tooltip):find("Band of Mending", 1, true))
+            evidence.drain(rate, function()
+                assert(tooltip:IsShown() and tooltip:GetOwner() == returned and native:Postcalls() == draws,
+                    "Pending bag recovery in combat redrew the native tooltip")
+            end)
+        end
+        local text = H.tooltipText(tooltip)
+        assert(text:find("Threat best owned", 1, true) and text:find("Survivability downgrade", 1, true),
+            "Bag event recovery lost the exact Band tooltip advice")
+        print("pending-bag-event-recovered", evidence.host)
+        return
     end
     if control == "host-redraw-reentrant" or control == "band-redraw-reentrant" then
         assert(hosted and not cachedHost and evidence.cache == "cached")
