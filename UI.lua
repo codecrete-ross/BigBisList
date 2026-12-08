@@ -2926,8 +2926,11 @@ function UI:RecordAddonTime(kind, duration)
     local frame = GetTime and GetTime() or 0
     if stats.timingFrame ~= frame then stats.timingFrame, stats.frameTime = frame, 0 end
     -- The dispatcher records the enclosing duration once, including callbacks.
-    if not self.addonTimingStarted and not (BigBiSList.ForeverGearRating and BigBiSList.ForeverGearRating.dispatching) then
+    local rating = BigBiSList.ForeverGearRating
+    if not self.addonTimingStarted and not (rating and rating.dispatching) then
         stats.frameTime = (stats.frameTime or 0) + duration
+        local comparison = rating and rating.comparisonFrame
+        if comparison and comparison.frame == frame then comparison.whole = stats.frameTime end
         local observer = BigBiSList.BadgeDiagnostics
         if observer and next(observer.panels) then observer:RecordFrameCost(frame, duration) end
     end

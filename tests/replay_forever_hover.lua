@@ -410,10 +410,10 @@ return function(evidence)
             else pendingMisses = pendingMisses + 1 end
         end
         local function reportMisses()
-            print("band-relevant-exact-scoring", evidence.host, pendingMisses, recoveredMisses)
+            print("band-relevant-exact-misses", evidence.host, pendingMisses, recoveredMisses)
             assert(pendingMisses == 0,
-                "The cold Band started an exact reusable score without its worn-ring facts")
-            assert(matched and recoveredMisses > 0, "The matching worn-ring event did not start a reusable Band score")
+                "The cold Band admitted an exact cache miss without its worn-ring facts")
+            assert(matched and recoveredMisses > 0, "The matching worn-ring event did not admit the cold Band comparison")
         end
         evidence.enterWorld()
         ui:PrepareRememberedWorkspace()

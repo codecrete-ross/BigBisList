@@ -375,7 +375,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # Bind the call-graph review to every executable member and its load order.
     inventory = [(name, digest(runtime / name)) for name in order]
     fingerprint = hashlib.sha256(json.dumps(inventory, separators=(",", ":")).encode()).hexdigest()
-    reviewed = "f126197b44d0b3ca3a63f4cc2360eaa976783abf3b236f2ecb7500bea07fa278"
+    reviewed = "01a8dc8082b2a0eb995b7fc8ce7b1a4a7f3cdb94b2419139eef386d407dcb1e9"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint == reviewed,
               "branches": [], "renderer_prototypes": []}
     if fingerprint != reviewed:
@@ -385,10 +385,10 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # the Settings selection, and Refresh dispatches that overlay first.
     body = edges["UI.lua", 735]
     guards = (
-        (141, 11931, (143, 148), 0, "Upgrades normalizes to the current mode's default gear tab."),
-        (148, 11933, (150, 155), 0, "Enhance is rejected by both Forever tab allowlists."),
-        (162, 11937, (164, 169), 0, "Settings can only reach Refresh through its earlier overlay dispatch."),
-        (176, 11941, (178, 183), 1, "Only By Slot is left after Equipped, Wishlist and Gear Guide dispatch."),
+        (141, 11934, (143, 148), 0, "Upgrades normalizes to the current mode's default gear tab."),
+        (148, 11936, (150, 155), 0, "Enhance is rejected by both Forever tab allowlists."),
+        (162, 11940, (164, 169), 0, "Settings can only reach Refresh through its earlier overlay dispatch."),
+        (176, 11944, (178, 183), 1, "Only By Slot is left after Equipped, Wishlist and Gear Guide dispatch."),
     )
     branch_proofs = {}
     for pc, line, successors, excluded, reason in guards:
@@ -405,8 +405,8 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # The packaged source has only these calls to the shared legacy
     # renderers. Their nested preparation closures are local to each body.
     renderers = (
-        ("RenderPlannerTab", {550, 551, 552}, 8804, 8815, {141, 176}),
-        ("RenderEnhanceTab", {605, 606}, 9828, 9854, {148}),
+        ("RenderPlannerTab", {550, 551, 552}, 8807, 8818, {141, 176}),
+        ("RenderEnhanceTab", {605, 606}, 9831, 9857, {148}),
     )
     approved = {site[2] for site in branch_proofs}
     renderer_proofs = {}
@@ -2438,7 +2438,7 @@ def adaptive_frame_report(rows, window):
             if elapsed > 0:
                 sample = min(0.05, elapsed)
                 cadence = 0.85 * cadence + 0.15 * sample if cadence else sample
-            overloaded = float(row["dispatch_frame_ms"]) > allowance + tolerance
+            overloaded = whole > allowance + tolerance or whole - scoring - writing > ordinary + tolerance
         else:
             steady_frames = 0
         if row["work_pending"] == "1":

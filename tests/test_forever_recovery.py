@@ -94,7 +94,7 @@ IsMouseButtonDown = function() return button end
 InCombatLockdown = function() return combat end
 ui.IsWindowRequested = function() return window end
 rating.frameCadence, rating.comparisonSteadyFrames = nil, nil
-local scored, cached, expectCached = 0, 0, false
+local scored, cached, expectCached, yieldAfterScore = 0, 0, false, false
 local fresh = rating:QueueWork(1, function(step)
     rating.work.comparisonPhase = "score"
     coroutine.yield()
@@ -102,6 +102,10 @@ local fresh = rating:QueueWork(1, function(step)
         assert(not expectCached, "The scheduler outbid an ordinary visible job")
         scored = scored + 1
         clock = clock + .02
+        if yieldAfterScore then
+            rating.work.notBeforeFrame = GetTime()
+            coroutine.yield()
+        end
         step()
     end
 end, function() return true end)
@@ -154,6 +158,13 @@ frame(1/60, .5)
 combat = false
 for _ = 1, 2 do frame(1/60, .5) end
 frame(1/60, 4)
+yieldAfterScore = true
+assert(frame(1/60, 4) < .5)
+yieldAfterScore = false
+ui:RunTimed("late storage callback", function() clock = clock + .6 end)
+assert(ui:GetPerformanceStats().frameTime < 4)
+for _ = 1, 2 do frame(1/60, .5) end
+frame(1/60, 4)
 fresh:Cancel()
 H.now = H.now + 1/60
 H.tick()
@@ -186,6 +197,9 @@ assert(not rating.workScheduled, "A settled worker retained its frame callback")
         self.assertEqual(excessive_ordinary["policy_violations"], [])
         self.assertEqual(excessive_ordinary["whole_overruns"], [])
         self.assertEqual(len(excessive_ordinary["ordinary_overruns"]), 1)
+        after_overlap = dict(extended, seconds=str(6 / 60))
+        backed_off = adaptive_frame_report([*rows[:-1], dict(extended, score_ms="2.9"), after_overlap], "closed")
+        self.assertIn("slow or uncertain cadence", backed_off["policy_violations"][0]["protected"])
         recovered = [dict(base, seconds="0", elapsed="0", dispatch="0")]
         recovered.extend(dict(base, seconds=str(index / 144), elapsed=str(1 / 144)) for index in range(1, 6))
         early_144 = dict(recovered[-1], eligible_cap="3.7", allowance_ms="3.7", addon_ms="2.1", score_ms="1.7")

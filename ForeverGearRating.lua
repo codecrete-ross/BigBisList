@@ -401,7 +401,10 @@ local function comparisonAllowance(self, frame, elapsed, previous, combat, viewp
         self.comparisonPointerX, self.comparisonPointerY = pointerX, pointerY
     end
     local timing = self.comparisonFrame
-    if timing and timing.actual and timing.actual > timing.allowance then self.comparisonSteadyFrames = 0 end
+    local prior = timing and (timing.whole or timing.actual)
+    if prior and (prior > timing.allowance or prior - timing.score - timing.save > timing.ordinary) then
+        self.comparisonSteadyFrames = 0
+    end
     local steady = knownPointer and elapsed and elapsed > 0 and elapsed <= .040
         and previous and elapsed <= previous * 1.25
     self.comparisonSteadyFrames = steady and math.min(3, (self.comparisonSteadyFrames or 0) + 1) or 0
@@ -433,7 +436,7 @@ function rating:DispatchWork(elapsed)
     local timing = self.comparisonFrame or {}
     self.comparisonFrame = timing
     timing.frame, timing.ordinary, timing.allowance, timing.eligible = frame, ordinaryCap, ordinaryCap, comparisonCap
-    timing.before = beforeDispatch
+    timing.before, timing.whole = beforeDispatch, nil
     timing.score, timing.save = 0, 0
     local slow = elapsed and self.frameCadence and elapsed > math.max(.022, self.frameCadence * 1.6)
     self.slowFrame = slow and frame or nil
