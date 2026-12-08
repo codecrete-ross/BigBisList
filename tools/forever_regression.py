@@ -351,6 +351,95 @@ def review_generated_dispatchers(runtime, sites, boundary_verified):
     return review, proofs
 
 
+UNIT_CODE_CONTRACTS = {
+    "recovery": ("test_forever_recovery.ForeverRecoveryTests", (
+        "failed_ownership_worker_allows_next_equipment_event",
+        "failed_ownership_publication_reports_recovery_after_clearing_its_handle",
+        "equipment_event_during_a_failed_ownership_scan_is_not_lost",
+        "absent_item_api_has_a_stable_recoverable_state",
+        "missing_callback_times_out_and_old_callback_cannot_publish_after_retry",
+        "failed_wishlist_refresh_keeps_prior_list_and_offers_explicit_retry",
+        "failed_details_calculation_settles_until_explicit_retry",
+    )),
+    "tooltip": ("test_forever_tooltip_style.ForeverTooltipStyleTests", (
+        "missing_native_line_anchor_uses_colored_verdict_without_duplicate_lines",
+        "restricted_native_hover_updates_the_same_block_and_recovers_its_style",
+        "restricted_anchor_and_shown_reads_cannot_publish_stale_work",
+        "restricted_width_and_height_fall_back_and_recover",
+        "native_refills_do_not_discard_a_current_deferred_publication",
+        "embedded_updates_preserve_other_addons_lines_and_quiet_period",
+        "cold_style_is_staged_offscreen_and_cancels_on_close",
+    )),
+    "badge": ("test_forever_badge_lifecycle.BadgeLifecycleTests", (
+        "failed_baganator_registration_is_isolated_and_recovers_once",
+        "same_gear_snapshot_does_not_hide_or_rescore_a_warm_badge",
+        "same_player_context_refresh_does_not_blank_a_badge",
+        "badge_recycling_restores_geometry_and_crop_for_clock_spec_and_empty",
+        "reward_recycling_restores_sell_coin_and_upgrade_paint",
+    )),
+    "acquisition": ("test_forever_acquisition_highlights.AcquisitionHighlightTests", (
+        "bags_and_personal_bank_mark_owned_upgrades_and_refresh_reused_slots",
+        "storage_winners_obey_pair_legality_and_copy_ties",
+        "reward_groups_approval_selection_and_sell_value",
+        "incompatible_quest_rewards_leave_only_the_highest_sell_badge",
+        "quest_choices_use_guaranteed_gear_for_each_specialization",
+        "packed_quest_preempts_background_and_keeps_exact_bindings",
+        "direct_loot_and_active_rolls_recycle_exact_bindings",
+        "purchases_trade_mail_crafting_and_late_bank_scores",
+    )),
+}
+
+
+def code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_sites, remaining, cases):
+    tests = ROOT / "tests"
+    suite = files_digest(tests, (path for path in tests.rglob("*") if path.suffix in {".lua", ".py", ".json"}))
+    assets = {**inputs, "runner": digest(binary), "test_inputs": suite}
+    for group, (class_name, names) in UNIT_CODE_CONTRACTS.items():
+        name = f"unit-{group}"
+        directory = out / name
+        checkpoint = directory / "ledgers.json"
+        methods = [f"tests.{class_name}.test_{method}" for method in names]
+
+        def receipts():
+            saved = json.loads(checkpoint.read_text(encoding="utf-8"))
+            for entry in saved["traces"]:
+                if not re.fullmatch(r"lua-\d+\.tsv", entry["ledger"]):
+                    raise ValueError(f"Invalid contract ledger name for {name}")
+                path = directory / entry["ledger"]
+                if not entry["sha256"] or not path.is_file() or digest(path) != entry["sha256"]:
+                    raise ValueError(f"Incomplete contract ledger {path.name}")
+                yield entry, path
+
+        if checkpoint.is_file():
+            try:
+                list(receipts())
+            except (ValueError, KeyError):
+                checkpoint.unlink()
+        record, _ = run_once(out, name, [
+            sys.executable, "-m", "tests.forever_exact_unit_coverage", binary, runtime, directory, *methods,
+        ], {**assets, "methods": methods}, files=(checkpoint,))
+        case = {"name": name, "exit": record["exit"], "ledger_complete": False, "methods": methods, "processes": 0}
+        try:
+            observed = set()
+            for entry, path in receipts():
+                observed.add(entry["method"])
+                loaded, covered = sites(path)
+                static = {module for module in loaded if not module.startswith("$generated/")}
+                if not static or not static <= modules or {site for site in covered if site[0] in static} != {
+                    site for site in inventory if site[0] in static
+                }:
+                    raise ValueError(f"{path.name} inventory differs from the archived runtime")
+                for site, hits in covered.items():
+                    all_sites[site] = all_sites.get(site, 0) | hits
+                case["processes"] += 1
+            case["ledger_complete"] = observed == set(methods)
+        except (OSError, ValueError, KeyError) as exception:
+            case["problem"] = str(exception)
+        cases.append(case)
+        remaining.remove(name)
+        dump(out / "progress.json", {"pending": remaining, "recorded": cases})
+
+
 def code(out, runtime, inputs, archive, order, lua, capture):
     binary = build(out / "runner", archive)
     verify_runner(out, binary, lua, inputs)
@@ -447,6 +536,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     cases = []
     callback_boundary = False
     remaining = [name for name, _, _ in runs]
+    remaining.extend(f"unit-{group}" for group in UNIT_CODE_CONTRACTS)
     dump(out / "progress.json", {"pending": remaining, "recorded": cases})
     for name, script, extra in runs:
         probe = out / f"{name}.tsv"
@@ -516,6 +606,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             raise ValueError(f"Replay {name} changed the static coverage denominator")
         for site, hits in covered.items():
             all_sites[site] = all_sites.get(site, 0) | hits
+
+    code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_sites, remaining, cases)
 
     flavor_proofs = locked_forever_outcomes(runtime, order, all_sites)
     unreachable = unreachable_instructions(flow, inventory, flavor_proofs)

@@ -161,6 +161,8 @@ jobs:
             build/forever-regression/*/code/*.tsv
             build/forever-regression/*/code/*.json
             build/forever-regression/*/code/*.log
+            build/forever-regression/*/code/unit-*/*.tsv
+            build/forever-regression/*/code/unit-*/ledgers.json
             build/forever-regression/*/transitions/input-surfaces/inventory.json
             build/forever-regression/*/transitions/input-surfaces/*-sites.tsv
             build/forever-regression/*/transitions/*/*.json
