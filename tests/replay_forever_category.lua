@@ -80,8 +80,9 @@ return function(H, highlights, ui, root, variant)
             "CategoryViews/BagLayout.lua", "CategoryViews/Packing.lua", "ItemViewCommon/BackpackView.lua"}) do
         source("Baganator/" .. path, "Baganator", host)
     end
-    if variant == "bank" then
-        return dofile("tests/replay_forever_remote_bank.lua")(H, highlights, ui, host, registry, settings, root)
+    if variant == "bank" or type(variant) == "table" and variant.bankControl then
+        local check = type(variant) == "table" and variant.bankControl
+        return dofile("tests/replay_forever_remote_bank.lua")(H, highlights, ui, host, registry, settings, root, check)
     end
     local function pool(create) return {Acquire = create, ReleaseAll = noop, Release = function(_, v) v:Hide() end} end
     local function id(frame)

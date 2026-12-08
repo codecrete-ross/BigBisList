@@ -1,6 +1,6 @@
 -- Exercise the client's personal bank-away layout with original AsBags ShowTab,
 -- cached button pooling, actual corner arbitration, and unreadable live tabs.
-return function(H, highlights, ui, host, registry, settings, root)
+return function(H, highlights, ui, host, registry, settings, root, checkFirstDraw)
     local function noop() end
     local function cached(id) return {itemID=id, itemLink="item:"..id, itemCount=1, quality=2, iconTexture=1} end
     local own, alt = "owner", "alternate"
@@ -129,8 +129,14 @@ return function(H, highlights, ui, host, registry, settings, root)
     BigBiSListData.stat_rank.items["901008"]={901008,"Fixture better head","Head",1,{stamina=16,intellect=0}}
     BigBiSList:GetCharacterDB().bankCache={scanned=true,links={"item:901004","item:901006","item:901006"},
         locations={"6:1","6:2","6:3"},guids={},carriedAtScan={}}
-    GetBuildInfo=function()return "1.60.1","71139",nil,16001 end
-    highlights:Initialize();host.ItemButtonUtil.UpdateSettings()
+    GetBuildInfo=function()return "1.60.1",os.getenv("BBL_REPLAY_BUILD") or "71139",nil,16001 end
+    if checkFirstDraw then
+        H.fireEvent("ADDON_LOADED", "BigBiSList")
+        H.fireEvent("ADDON_LOADED", "Baganator")
+    else
+        highlights:Initialize()
+    end
+    host.ItemButtonUtil.UpdateSettings()
     ui:Invalidate("ownership","remote-bank-fixture");H.settle()
     bank:UpdateView();H.settle()
     local observer=BigBiSList.BadgeDiagnostics
@@ -155,6 +161,7 @@ return function(H, highlights, ui, host, registry, settings, root)
     assert(outcome(901007)=="bankHistoryMismatch", tostring(outcome(901007)))
     local offer = highlights:GetTooltipOffer(current(901004),901004,"item:901004")
     assert(offer and offer.remoteBank and offer.sourceId=="6:1","winner lost held-copy tooltip identity")
+    if checkFirstDraw then return checkFirstDraw(current(901004), offer) end
     local addon, rating = BigBiSList, BigBiSList.ForeverGearRating
     local scorer, settingsProfile = addon.ForeverScoring, addon:GetAccountDB().profile
     local original, checks = rating.GetStorageComparison, 0

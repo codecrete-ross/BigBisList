@@ -20,7 +20,7 @@ from tools.project import ROOT, write_text
 TOC = "BigBiSList_Camelot.toc"
 PACKAGE_ROOT = "BigBiSList"
 PENDING_UI = (
-    "Cross-view navigation, Compare, My Gear, Guide, Enhance, Wishlist, and Settings",
+    "Compare, item details, settings sections, and navigation inside My Gear, Gear Guide, and Wishlist",
     "Bank, native bags, live and cached Baganator, tooltips, badge state, and context menus",
     "Saved selections, focus, scroll, combat, cache history, and interrupted or failed fact resolution",
     "Recycled controls and alternate event orderings across the full model",
@@ -191,6 +191,7 @@ def code(out, runtime, inputs, archive, order, lua):
     # The Windows timing DLL is built for stock Lua and must not load in the coverage VM.
     env = {"BBL_COVERAGE_ROOT": exact_root, "BBL_REPLAY_CLOCK": None}
     runs.append(("visible-artwork", "replay_forever_packaged_art.lua", [exact_root]))
+    runs.append(("workspace-navigation", "replay_forever_workspace_states.lua", [exact_root, "E11W", build_number]))
     paired_host = host_replay_inputs(runtime, inputs, "host-controls")
     paired_environment, paired_inputs = {}, {}
     if not isinstance(paired_host, dict):
@@ -332,10 +333,8 @@ def player_controls(out, lua, runtime, inputs):
     return {"status": "passed" if all(case["detected_as_expected"] for case in results) else "failed", "cases": results}
 
 
-def transitions(out, lua, runtime, inputs):
-    script = ROOT / "tests" / "replay_forever_available_now.lua"
-    states = [f"{number:03b}" for number in range(8)]
-    actions = ("available", "drawer", "worse", "clearWorse", "clearAll")
+def transition_ledger(out, lua, runtime, inputs, script, states, actions, args):
+    out.mkdir(exist_ok=True)
     all_direct = {(source, action) for source in states for action in actions}
     all_pairs = {(source, destination) for source in states for destination in states}
     direct, pairs, published, runs = {}, {}, [], {}
@@ -345,8 +344,10 @@ def transitions(out, lua, runtime, inputs):
                                        "direct": sorted(all_direct - direct.keys()), "pairs": sorted(all_pairs - pairs.keys())})
     checkpoint()
     for start in states:
-        record, output = run_once(out, f"from-{start}", [lua, script, runtime.as_posix(), "Retribution", "transitions", start],
-                                  {**inputs, "driver": digest(script), "state": start, "states": states, "actions": list(actions)})
+        driver_args = args(start)
+        record, output = run_once(out, f"from-{start}", [lua, script, runtime.as_posix(), *driver_args],
+                                  {**inputs, "driver": digest(script), "state": start, "states": states,
+                                   "actions": list(actions), "args": driver_args})
         runs[start] = record["exit"]
         for row in output.read_text(encoding="utf-8").splitlines():
             if not row.startswith("model\t"):
@@ -359,10 +360,26 @@ def transitions(out, lua, runtime, inputs):
             published.append({"kind": kind, "start": source, "actions": sequence.split(",") if sequence else [],
                               "expected": expected, "observed": seen})
         checkpoint()
-    return {"status": "failed" if any(runs.values()) or all_direct != direct.keys() or all_pairs != pairs.keys() else "blocked",
+    return {"complete": not any(runs.values()) and all_direct == direct.keys() and all_pairs == pairs.keys(),
             "states": len(states), "direct_checked": len(direct), "direct_total": len(all_direct),
-            "ordered_pairs_checked": len(pairs), "ordered_pairs_total": len(all_pairs),
-            "open_obligations": PENDING_UI}
+            "ordered_pairs_checked": len(pairs), "ordered_pairs_total": len(all_pairs)}
+
+
+def transitions(out, lua, runtime, inputs):
+    tests = ROOT / "tests"
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    filters = transition_ledger(
+        out / "by-slot", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
+        [f"{number:03b}" for number in range(8)], ("available", "drawer", "worse", "clearWorse", "clearAll"),
+        lambda start: ["Retribution", "transitions", start])
+    workspace = transition_ledger(
+        out / "workspace", lua, runtime, inputs, tests / "replay_forever_workspace_states.lua",
+        [f"{mode}{endgame}{leveling}{settings}" for mode in "EL"
+         for endgame in "123" for leveling in "123" for settings in "WS"],
+        ("endgame", "leveling", "by-slot", "gear-guide", "my-gear", "wishlist", "open-settings", "back-to-workspace"),
+        lambda start: [start, build])
+    return {"status": "blocked" if filters["complete"] and workspace["complete"] else "failed",
+            "models": {"by-slot": filters, "workspace": workspace}, "open_obligations": PENDING_UI}
 
 
 def captured_workflows(out, lua, runtime, inputs, capture):
@@ -523,8 +540,41 @@ def host_controls(out, lua, runtime, inputs):
         ):
             run(f"{host}-{control}", host, flags)
             run(f"{host}-{control}-fault", host, flags, fault=fault, variant=variant)
-    open_cases = ["First draw with a validated cached Baganator bank copy"]
+    from tests.test_forever_acquisition_highlights import FIXTURE
+
+    bank_driver = out / "cached-bank-driver.lua"
+    before = 'local ui = H.load("forever")'
+    if FIXTURE.count(before) != 1:
+        raise ValueError("Review the cached-bank driver's acquisition startup")
+    setup_bank = FIXTURE.replace(before, """local mode, save = arg[1], arg[2]
+if mode == "reload" then BigBiSListCharDB = dofile(save) end
+local ui = H.loadForeverPackage(assert(os.getenv("BBL_FOREVER_EXACT_HOST_PACKAGE")))
+BigBiSList:EnsureDatabase()""")
+    write_text(bank_driver, setup_bank + r"""
+local native = dofile("tests/forever_native_tooltip.lua")(H)
+local checkFirstDraw = dofile("tests/replay_forever_cached_bank_restore.lua")(H, addon, native, mode, save)
+dofile("tests/replay_forever_category.lua")(H, highlights, ui, assert(os.getenv("BBL_HOST_ADDONS")),
+    {bankControl = checkFirstDraw})
+assert(#H.errors == 0, table.concat(H.errors, "\n"))
+""")
+    bank_key = {**evidence, "fixture_driver": digest(bank_driver)}
+    bank_save = out / "cached-bank-saved-advice.lua"
+    for mode in ("seed", "reload"):
+        if mode == "reload" and not bank_save.is_file():
+            break
+        name = f"baganator-cached-bank-{mode}"
+        saved_key = digest(bank_save) if mode == "reload" else None
+        result, _ = run_once(out, name, [lua, bank_driver, mode, bank_save], {**bank_key, "saved": saved_key},
+                             extra_env=env, files=(bank_save,) if mode == "seed" else ())
+        cases.append({"case": name, "host": "baganator-cached", "exit": result["exit"],
+                      "detected_as_expected": result["exit"] == 0})
+        if result["exit"]:
+            break
+
+    open_cases = []
     if fixture:
+        for host in ("native", "baganator"):
+            run(f"{host}-identity-timeout", host, {"BBL_HOVER_IDENTITY_TIMEOUT": "1"}, capture=fixture)
         cold = {"BBL_HOVER_CONTROL": "pending-host-binding"}
         for fps in (20, 60, 144):
             run(f"baganator-cold-pending-binding-{fps}", "baganator", cold, fps=fps, capture=fixture)
@@ -539,8 +589,9 @@ def host_controls(out, lua, runtime, inputs):
     else:
         open_cases.append("Cold Baganator binding requires the captured host inventory")
     success = all(case["detected_as_expected"] for case in cases)
-    return {"status": "blocked" if success else "failed", "cases": cases, "host_versions": host_versions,
-            "open_obligations": open_cases}
+    return {"status": ("blocked" if open_cases else "passed") if success else "failed",
+            "cases": cases, "host_versions": host_versions, "open_obligations": open_cases,
+            "player_verification": "The historical missing-tooltip trigger remains open."}
 
 
 def host_performance(out, lua, runtime, inputs):
