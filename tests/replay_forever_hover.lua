@@ -474,6 +474,10 @@ return function(evidence)
         waiting = false
         evidence.drain(rate)
         print("first-draw saved advice", evidence.host, item.itemID)
+        if band and os.getenv("BBL_HOVER_TOOLTIP_SETTINGS") == "1" then
+            return dofile("tests/replay_forever_tooltip_settings.lua")(evidence, item, owner, bag,
+                function() buttons:Leave() end)
+        end
         local routeStart = os.getenv("BBL_HOVER_SURFACE_START")
         if band and routeStart then
             return dofile("tests/replay_forever_storage_routes.lua")(evidence, item, owner, bag, function() buttons:Leave() end, routeStart)

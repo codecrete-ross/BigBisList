@@ -34,6 +34,9 @@ return function(H)
         .. "\n" .. extract("TooltipDataHandler.lua", "(function AddTooltipDataAccessor%b().-\nend)\n")
         .. "\n" .. extract("TooltipDataHandler.lua", "(function TooltipDataHandlerMixin:ProcessLines%b().-\nend)\n")
         .. "\n" .. extract("TooltipDataHandler.lua", "(function TooltipDataHandlerMixin:RebuildFromTooltipInfo%b().-\nend)\n")
+        .. "\n" .. extract("TooltipDataHandler.lua", "(function TooltipDataHandlerMixin:GetPrimaryTooltipInfo%b().-\nend)\n")
+        .. "\n" .. extract("TooltipDataHandler.lua", "(function TooltipDataHandlerMixin:GetProcessingTooltipInfo%b().-\nend)\n")
+        .. "\n" .. extract("TooltipDataHandler.lua", "(function TooltipDataHandlerMixin:GetPrimaryTooltipData%b().-\nend)\n")
         .. "\n" .. extract("TooltipUtil.lua", "(function TooltipUtil.ShouldDoItemComparison%b().-\nend)\n")
         .. "\n" .. extract("TooltipUtil.lua", "(function TooltipUtil.GetDisplayedItem%b().-\nend)\n")
     setfenv(assert(loadstring(code, "Pinned Forever tooltip handler")), env)()
@@ -87,12 +90,9 @@ return function(H)
     function replay:Postcalls() return postcalls end
     for _, tooltip in ipairs({GameTooltip, ItemRefTooltip}) do
         function tooltip:HasScript(event) return event ~= "OnTooltipSetItem" end
-        function tooltip:GetPrimaryTooltipInfo() return self.infoList and self.infoList[1] end
-        function tooltip:GetProcessingTooltipInfo() return self.processingInfo end
-        function tooltip:GetPrimaryTooltipData()
-            local info = self:GetPrimaryTooltipInfo()
-            return info and info.tooltipData
-        end
+        tooltip.GetPrimaryTooltipInfo = handler.GetPrimaryTooltipInfo
+        tooltip.GetProcessingTooltipInfo = handler.GetProcessingTooltipInfo
+        tooltip.GetPrimaryTooltipData = handler.GetPrimaryTooltipData
         function tooltip:GetTooltipData() return self:GetPrimaryTooltipData() end
         function tooltip:IsTooltipType(kind)
             local data = self:GetPrimaryTooltipData()

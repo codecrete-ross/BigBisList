@@ -1228,7 +1228,7 @@ local function refreshTooltipForModifier(tooltip)
     end
 end
 
-function BigBiSList:ScheduleItemTooltipRefresh(itemId)
+function BigBiSList:ScheduleItemTooltipRefresh(itemId, restoreVisible)
     if not self.isForever then return end
     local queued = self.queuedItemTooltips
     for _, tooltip in pairs({GameTooltip, ItemRefTooltip}) do
@@ -1238,6 +1238,17 @@ function BigBiSList:ScheduleItemTooltipRefresh(itemId)
             queued = queued or {}
             local prior = queued[tooltip]
             queued[tooltip] = {state = state, changedItem = itemId or prior and prior.state == state and prior.changedItem}
+        elseif restoreVisible and not state and shouldAnnotateTooltip(tooltip)
+            and readable(call(tooltip.IsShown, tooltip)) then
+            -- A native item can stay under the pointer while advice is disabled.
+            local info = primaryInfo(tooltip)
+            local data = info and readable(info.tooltipData)
+            local owner = readable(call(tooltip.GetOwner, tooltip))
+            local kind = Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item
+            if owner and kind and type(data) == "table" and readable(data.type) == kind then
+                queued = queued or {}
+                queued[tooltip] = {info = info, data = data, owner = owner}
+            end
         end
     end
     if not queued or self.queuedItemTooltips then return end
@@ -1247,7 +1258,14 @@ function BigBiSList:ScheduleItemTooltipRefresh(itemId)
         local settings = self:GetAccountDB().profile.tooltips
         for tooltip, request in pairs(queued) do
             local state = request.state
-            if tooltip.__bigBisListState == state then
+            if request.info then
+                local info = primaryInfo(tooltip)
+                if settings.enabled ~= false and not tooltip.__bigBisListState and info == request.info
+                    and readable(info.tooltipData) == request.data
+                    and readable(call(tooltip.IsShown, tooltip)) and readable(call(tooltip.GetOwner, tooltip)) == request.owner then
+                    addTooltipInfoSafely(tooltip, request.data)
+                end
+            elseif tooltip.__bigBisListState == state then
                 local matches, info
                 if state.identityPending then matches = pendingIdentityCurrent(tooltip, state)
                 else matches, info = tooltipStillMatches(tooltip, state) end

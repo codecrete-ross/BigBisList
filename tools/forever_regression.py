@@ -1186,6 +1186,55 @@ def storage_settings_transitions(log):
             "ordered_pairs_total": 16, "records": [*direct.values(), *pairs.values()]}
 
 
+def tooltip_settings_transitions(log):
+    states = ("00", "01", "10", "11")
+    actions = ("toggle", "hover", "leave", "otherFact", "enableAndLeave")
+
+    def destination(source, action):
+        enabled, hover = source
+        if action == "toggle":
+            return ("0" if enabled == "1" else "1") + hover
+        if action == "hover" and hover == "0":
+            return enabled + "1"
+        if action == "leave" and hover == "1":
+            return enabled + "0"
+        if action == "otherFact":
+            return source
+        if action == "enableAndLeave" and source == "01":
+            return "10"
+
+    direct, pairs = {}, {}
+    for line in log.splitlines():
+        if not line.startswith("tooltip-settings\t"):
+            continue
+        _, kind, start, sequence, expected, observed = line.split("\t")
+        if start not in states:
+            raise ValueError(f"Invalid tooltip Settings start {line}")
+        route = sequence.split(",") if sequence else []
+        if kind == "direct" and sequence in actions and (start, sequence) not in direct:
+            target = destination(start, sequence)
+            if expected != (target or "unavailable") or observed != (target or start):
+                raise ValueError(f"Invalid tooltip Settings transition {line}")
+            direct[start, sequence] = expected
+        elif kind == "pair" and expected in states and (start, expected) not in pairs:
+            target = start
+            for action in route:
+                target = destination(target, action)
+                if target is None:
+                    raise ValueError(f"Unavailable control in tooltip Settings route {line}")
+            if target != expected or observed != expected:
+                raise ValueError(f"Invalid tooltip Settings route {line}")
+            pairs[start, expected] = route
+        else:
+            raise ValueError(f"Duplicate or unknown tooltip Settings obligation {line}")
+    missing_direct = sorted({(start, action) for start in states for action in actions} - direct.keys())
+    missing_pairs = sorted({(start, target) for start in states for target in states} - pairs.keys())
+    return {"complete": not (missing_direct or missing_pairs), "states": len(states),
+            "direct_checked": len(direct), "direct_total": len(states) * len(actions),
+            "ordered_pairs_checked": len(pairs), "ordered_pairs_total": len(states) ** 2,
+            "outstanding_actions": missing_direct, "outstanding_pairs": missing_pairs}
+
+
 def cached_bank_replay(bank_driver):
     from tests.test_forever_acquisition_highlights import FIXTURE
 
@@ -1212,7 +1261,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
         return setup
     driver, fixture, evidence, env, host_versions = setup
     cases = []
-    settings_routes = {}
+    settings_routes, tooltip_settings_routes = {}, {}
     storage_states = tuple(sorted(page + hover for page in "LWGClwgc" for hover in "01"))
     storage_actions = ("open", "close", "hover", "leave", "list", "wishlist", "gear", "compare", "back", "otherFact")
     storage_routes = {"native": {}, "baganator": {}}
@@ -1298,11 +1347,22 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
         })
         band_seed = out / "intact-band-advice.lua"
         band_flags = {**capture_env, "BBL_HOVER_CONTROL": "band-workflow"}
+        disabled_recovery = mutation_copy(runtime, out, "stationary-tooltip-disabled", "UI.lua", [(
+            '                    BigBiSList:ScheduleItemTooltipRefresh(nil, key == "enabled" and value)',
+            '                    BigBiSList:ScheduleItemTooltipRefresh()',
+        )])
         if run("intact-band-seed", "baganator", {**band_flags, "BBL_HOVER_FIRST_SAVED": "seed",
                 "BBL_HOVER_FIRST_SAVE_PATH": str(band_seed)}, files=(band_seed,), capture=fixture):
             for host in ("native", "baganator"):
                 reload_flags = {**band_flags, "BBL_HOVER_FIRST_SAVED": "reload"}
                 run(f"{host}-intact-band-first-draw", host, reload_flags, saved=band_seed, capture=fixture)
+                name = f"{host}-tooltip-settings"
+                flags = {**reload_flags, "BBL_HOVER_TOOLTIP_SETTINGS": "1"}
+                passed = run(name, host, flags, saved=band_seed, capture=fixture)
+                tooltip_settings_routes[host] = tooltip_settings_transitions((out / f"{name}.log").read_text(encoding="utf-8"))
+                cases[-1]["detected_as_expected"] = passed and tooltip_settings_routes[host]["complete"]
+                run(f"{name}-fault", host, flags, saved=band_seed, capture=fixture, variant=disabled_recovery,
+                    fault="Re-enabling tooltip advice left the stationary native item unannotated")
                 for state in storage_states:
                     name = f"{host}-storage-route-{state}"
                     passed = run(name, host, {**reload_flags, "BBL_HOVER_SURFACE_START": state},
@@ -1399,7 +1459,8 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
     return {"status": ("blocked" if open_cases else "passed") if success else "failed",
             "cases": cases, "host_versions": host_versions, "open_obligations": open_cases,
             "storage_route_models": storage_routes, "storage_route_coverage": storage_counts,
-            "storage_settings_models": settings_routes, "player_verification": "The historical missing-tooltip trigger remains open."}
+            "storage_settings_models": settings_routes, "tooltip_settings_models": tooltip_settings_routes,
+            "player_verification": "The historical missing-tooltip trigger remains open."}
 
 
 def host_performance(out, lua, runtime, inputs):

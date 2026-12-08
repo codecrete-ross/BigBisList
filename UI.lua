@@ -10479,7 +10479,9 @@ function UI:RenderSettingsTab()
             local key = option[2]
             toggle(option[1], function() return profile.tooltips[key] end, function(value)
                 profile.tooltips[key] = value
-                if BigBiSList.ScheduleItemTooltipRefresh then BigBiSList:ScheduleItemTooltipRefresh() end
+                if BigBiSList.ScheduleItemTooltipRefresh then
+                    BigBiSList:ScheduleItemTooltipRefresh(nil, key == "enabled" and value)
+                end
             end)
         end
         local _, height = self:CreateTooltipSpecsHeader(parent, y); y = y - height - 8
