@@ -184,6 +184,8 @@ def code(out, runtime, inputs, archive, order, lua):
         ("protection", "replay_forever_available_now.lua", [exact_root, "Protection"]),
         ("filter-transitions", "replay_forever_available_now.lua", [exact_root, "Retribution", "transitions"]),
         ("unavailable", "replay_forever_available_now.lua", [exact_root, "Retribution", "unavailable"]),
+        ("no-input", "replay_forever_available_now.lua", [exact_root, "Retribution", "no-input"]),
+        ("acquisition", "replay_forever_available_now.lua", [exact_root, "Retribution", "acquisition"]),
     ]
     for name, view in (("cold-list", "By Slot"), ("cold-guide", "Gear Guide"), ("cold-my-gear", "Equipped")):
         runs.append((name, "replay_forever_preparation.lua",
@@ -302,7 +304,7 @@ def player_controls(out, lua, runtime, inputs):
     script = ROOT / "tests" / "replay_forever_available_now.lua"
     probes = [(spec.lower(), runtime, [spec], None) for spec in ("Retribution", "Protection")]
     probes.extend((case, runtime, ["Retribution", case], None)
-                  for case in ("pending-single", "pending-all", "unavailable"))
+                  for case in ("pending-single", "pending-all", "unavailable", "no-input", "acquisition"))
     for name, before, after, expected in [
         ("headerless", '    model.columnMode = "phase"\n    model.resultText = status',
          '    if availability then model.columnMode = nil else model.columnMode = "phase" end\n    model.resultText = status',

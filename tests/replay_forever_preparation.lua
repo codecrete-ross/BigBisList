@@ -231,7 +231,10 @@ for _, record in pairs(original and original.guideComparisons and original.guide
 end
 local read,page=rating.ReadSavedOpportunity,rating.GetSavedPreparedPage
 function rating:ReadSavedOpportunity(...)
- local result=read(self,...);cacheReads=cacheReads+1;if result then cacheHits=cacheHits+1 end;return result
+ local result, damaged = read(self, ...)
+ cacheReads = cacheReads + 1
+ if result then cacheHits = cacheHits + 1 end
+ return result, damaged
 end
 function rating:GetSavedPreparedPage(owned,key,checkpoint,options,purpose)
  local root=char.guideComparisons

@@ -5,6 +5,11 @@ local runtime = assert(arg[1], "Pass the extracted Forever addon directory")
 local suite = (os.getenv("BBL_REPLAY_SUITE") or "tests") .. "/"
 local H = dofile(suite .. "lua_ui_harness.lua")
 local spec = arg[2] or "Retribution"
+local case = arg[3]
+local expectedFailure = ({
+    unavailable = "Fixture availability lookup failed",
+    ["no-input"] = "Preparation stopped making progress",
+})[case]
 
 GetBuildInfo = function() return "1.60.1", "71309", nil, 16001 end
 UnitClass = function() return "Paladin", "PALADIN" end
@@ -51,7 +56,7 @@ function addon:GetPlannerRows(class, chosen, phase, filters)
         return getPlannerRows(self, class, chosen, phase, filters)
     end
     while not readyToEquip do coroutine.yield() end
-    if arg[3] == "unavailable" then error("Fixture availability lookup failed") end
+    if case == "unavailable" then error(expectedFailure) end
     local action = gear(helm, "Head", ready.name, "missing", "Ready Helm Route")
     action.hasCurrent = true
     action.planner_swap = {equipNow = true, equipSwap = {delta = 2}}
@@ -126,11 +131,11 @@ end
 
 SlashCmdList.BIGBISLIST("")
 local function framesUntil(predicate)
-    for _ = 1, 300 do
+    for _ = 1, case == "no-input" and 660 or 300 do
         H.now = H.now + 1/60
         H.tick()
-        if arg[3] == "unavailable" and H.errors[1] then
-            assert(#H.errors == 1 and H.errors[1]:find("Fixture availability lookup failed", 1, true), table.concat(H.errors, "\n"))
+        if expectedFailure and H.errors[1] then
+            assert(#H.errors == 1 and H.errors[1]:find(expectedFailure, 1, true), table.concat(H.errors, "\n"))
         else assert(#H.errors == 0, table.concat(H.errors, "\n")) end
         if predicate() then return end
     end
@@ -140,8 +145,8 @@ framesUntil(function() return events[#events] and events[#events].list == "18718
 local tableBefore = events[#events]
 assert(tableBefore.mode == "phase" and tableBefore.columns ~= "", "Missing pending gear-table columns")
 
-if arg[3] == "unavailable" then
-    readyToEquip = true
+if expectedFailure then
+    readyToEquip = case == "unavailable"
     framesUntil(function() return events[#events].status == "Availability could not be checked." end)
     for _, event in ipairs(events) do
         assert(event.mode == "phase" and event.columns == tableBefore.columns and event.list == "18718,22334",
@@ -151,7 +156,7 @@ if arg[3] == "unavailable" then
     for _ = 1, 60 do H.now = H.now + 1/60; H.tick() end
     assert(#H.errors == 1, "The injected lookup failure was not handled")
     assert(#events == publications, "A failed availability request republished while idle")
-    print("pass failed availability keeps the gear table")
+    print("pass failed availability keeps the gear table", case)
     return
 end
 
@@ -212,6 +217,39 @@ end
 assert(settled.painted[helm], "The available item was absent from the painted viewport")
 assert(ui.upgradesViewButton:IsVisible() and ui.sortDropdown:IsVisible() and ui.groupDropdown:IsVisible(),
     "The availability filter hid the toolbar's sort or grouping")
+
+if case == "acquisition" then
+    local request = assert(ui.currentWorkspaceTarget.request)
+    local function currentRow()
+        for _, frame in ipairs(ui.activeRenderFrames or {}) do
+            if frame:IsVisible() and frame.boundData and frame.boundData.item_id == helm then return frame end
+        end
+        error("The confirmed gear row was absent")
+    end
+    local row = currentRow()
+    assert(row.availableAction and row.availableAction.priority == 1)
+    local cell = assert(row.cellHovers.acquisition)
+    local function includesAction(text)
+        return text:find("Equip now", 1, true) and text:find("In your bags", 1, true)
+    end
+    assert(cell:IsVisible() and includesAction(cell.label.fullText), cell.label.fullText)
+    cell:GetScript("OnEnter")(cell)
+    local tooltip = H.tooltipText(GameTooltip)
+    assert(includesAction(tooltip), tooltip)
+    cell:GetScript("OnLeave")(cell)
+    cell:GetScript("OnMouseUp")(cell, "LeftButton")
+    H.settle()
+    assert(ui:IsInspectorVisible() and ui.selectedItemId == helm
+        and ui.selectedItemData.stat_identity == tostring(helm) and ui.selectedItemMode == "phase")
+    assert(ui.detailsCloseButton:IsVisible())
+    ui.detailsCloseButton:Click()
+    H.settle()
+    assert(not ui:IsInspectorVisible() and ui.currentWorkspaceTarget.request == request)
+    assert(ui:GetViewState().availableNow and ui.stickyHeaderMode == "phase" and currentRow().availableAction)
+    assert(#H.errors == 0, table.concat(H.errors, "\n"))
+    print("pass available row acquisition and item inspector")
+    return
+end
 
 local request = ui.currentWorkspaceTarget.request
 local filters, state = ui:GetFilters(), ui:GetViewState()
