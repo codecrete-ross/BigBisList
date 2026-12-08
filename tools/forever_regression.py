@@ -298,6 +298,59 @@ def settings_scroll_fixture(inputs):
     return (root / "Interface/AddOns/Blizzard_SharedXML/SecureScrollTemplates.lua",)
 
 
+CALLBACK_HANDLER = "lib/CallbackHandler-1.0/CallbackHandler-1.0.lua"
+CALLBACK_HANDLER_SHA256 = "ff908c26615aefebdf1134648718acb1fede6a697166f94698a1b96aa0a8e13e"
+
+
+def review_generated_dispatchers(runtime, sites, boundary_verified):
+    publishers = []
+    for name in ("lib/LibDataBroker-1.1/LibDataBroker-1.1.lua", "lib/LibDBIcon-1.0/LibDBIcon-1.0.lua"):
+        for line, source in enumerate((runtime / name).read_text(encoding="utf-8").splitlines(), 1):
+            fire = re.search(r"\bcallbacks:Fire\(([^)]+)\)", source)
+            if fire:
+                publishers.append({"member": name, "line": line, "dispatcher_arity": len(fire[1].split(","))})
+
+    dispatchers = {}
+    guards, returns = {}, {}
+    prefix = f"$generated/{CALLBACK_HANDLER}/"
+    for site, hits in sites.items():
+        member, proto, pc, line, opcode, _ = site
+        if not member.startswith(prefix):
+            continue
+        source_name = bytes.fromhex(member.rsplit("/", 1)[-1]).decode()
+        match = re.fullmatch(r"safecall Dispatcher\[(\d+)\]", source_name)
+        if not match:
+            continue
+        dispatchers[member] = int(match[1])
+        if proto == 3 and line == 9 and opcode == "TEST" and hits == 2:
+            guards[member] = site
+        if proto == 3 and line == 9 and opcode == "BBLSTATEMENT" and not hits:
+            returns[member, pc] = site
+
+    arities = set(dispatchers.values())
+    # The exact template captures the forwarded argument registers and five
+    # fixed upvalues. Stock Lua 5.1.5 permits 60 upvalues per closure.
+    exact = digest(runtime / CALLBACK_HANDLER) == CALLBACK_HANDLER_SHA256
+    expected = set(range(1, 56)) if exact and boundary_verified else set()
+    proofs = {}
+    if expected and expected == arities and len(arities) == len(dispatchers):
+        proof = ("The pinned CallbackHandler registry checks for a nonempty handler table before its only "
+                 "dispatcher call. The generated function's first next uses that same table. No callback runs in between.")
+        for member, guard in guards.items():
+            statement = returns.get((member, guard[2] + 2))
+            if statement:
+                proofs[guard, 0] = proof
+                proofs[statement, 0] = proof
+
+    missing_packaged = sorted({site["dispatcher_arity"] for site in publishers} - arities)
+    review = {"packaged_publishers": publishers, "generated_arities": sorted(arities),
+              "packaged_arities_missing": missing_packaged,
+              "stock_api_arities_expected": sorted(expected), "stock_api_arities_missing": sorted(expected - arities),
+              "stock_first_rejected_arity": 56 if boundary_verified else None,
+              "generator_sha256_matches": exact, "empty_dispatch_proofs": len(proofs)}
+    return review, proofs
+
+
 def code(out, runtime, inputs, archive, order, lua, capture):
     binary = build(out / "runner", archive)
     verify_runner(out, binary, lua, inputs)
@@ -323,6 +376,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("settings-routes", "replay_forever_available_now.lua", [exact_root, "Retribution", "settings-routes", "SG01"]),
         ("compare-routes", "replay_forever_compare_routes.lua", [exact_root, "LRD", build_number]),
         ("packaged-libraries", "replay_forever_packaged_libraries.lua", [exact_root]),
+        ("callback-api", "replay_forever_callback_api.lua", [exact_root]),
         ("launcher", "replay_forever_available_now.lua", [exact_root, "Retribution", "launcher", "GS00"]),
     ]
     for name, view in (("cold-list", "By Slot"), ("cold-guide", "Gear Guide"), ("cold-my-gear", "Equipped")):
@@ -391,6 +445,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     ledgers = {}
     flow = out / "instruction-successors.tsv"
     cases = []
+    callback_boundary = False
     remaining = [name for name, _, _ in runs]
     dump(out / "progress.json", {"pending": remaining, "recorded": cases})
     for name, script, extra in runs:
@@ -433,7 +488,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             artifacts = (probe, winner_observations)
         else:
             artifacts = (probe,)
-        record, _ = run_once(out, name, [binary, test, *extra], key, extra_env=replay_env, files=artifacts)
+        record, output = run_once(out, name, [binary, test, *extra], key, extra_env=replay_env, files=artifacts)
+        if name == "callback-api" and record["exit"] == 0:
+            callback_boundary = "callback-api-arities\t1\t55\tfirst rejected\t56" in output.read_text(encoding="utf-8")
         case = {"name": name, "exit": record["exit"], "ledger_complete": False}
         if probe.is_file():
             try:
@@ -462,6 +519,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
 
     flavor_proofs = locked_forever_outcomes(runtime, order, all_sites)
     unreachable = unreachable_instructions(flow, inventory, flavor_proofs)
+    generated, dispatcher_proofs = review_generated_dispatchers(runtime, all_sites, callback_boundary)
     summary = {}
     ledger = ["module\tproto\tpc\tline\tkind\toutcome\thit\tproof"]
     for (module, proto, pc, line, opcode, const), hits in sorted(all_sites.items()):
@@ -482,6 +540,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 proof = proof or unreachable[module, proto, pc]
             if (site := (module, proto, pc, line, opcode, const)) in flavor_proofs and flavor_proofs[site][0] == outcome:
                 proof = flavor_proofs[site][1]
+            if (site, outcome) in dispatcher_proofs:
+                proof = dispatcher_proofs[site, outcome]
             kind["total"] += 1
             if executed:
                 kind["hit"] += 1
@@ -495,25 +555,12 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                     for field in ("total", "hit", "proved_unreachable", "unexplained")}
               for kind in ("statements", "branch_outcomes")}
     dynamic = [name for name in order if "loadstring(" in (runtime / name).read_text(encoding="utf-8")]
-    publishers = []
-    for name in ("lib/LibDataBroker-1.1/LibDataBroker-1.1.lua", "lib/LibDBIcon-1.0/LibDBIcon-1.0.lua"):
-        for line, source in enumerate((runtime / name).read_text(encoding="utf-8").splitlines(), 1):
-            fire = re.search(r"\bcallbacks:Fire\(([^)]+)\)", source)
-            if fire:
-                publishers.append({"member": name, "line": line, "dispatcher_arity": len(fire[1].split(","))})
-    arities = set()
-    for site in all_sites:
-        if site[0].startswith("$generated/lib/CallbackHandler-1.0/"):
-            source_name = bytes.fromhex(site[0].rsplit("/", 1)[-1]).decode()
-            match = re.fullmatch(r"safecall Dispatcher\[(\d+)\]", source_name)
-            if match:
-                arities.add(int(match[1]))
-    missing_arities = sorted({site["dispatcher_arity"] for site in publishers} - arities)
-    generated = {"packaged_publishers": publishers, "generated_arities": sorted(arities),
-                 "packaged_arities_missing": missing_arities,
-                 "open_api": "CallbackHandler:New returns a registry; third-party Fire callers still need a reachability boundary."}
+    if (CALLBACK_HANDLER in dynamic and generated["stock_api_arities_expected"]
+            and generated["generated_arities"] == generated["stock_api_arities_expected"]):
+        dynamic.remove(CALLBACK_HANDLER)
     dump(out / "generated-callers.json", generated)
-    failed = any(case["exit"] or not case["ledger_complete"] for case in cases) or bool(missing_arities)
+    failed = (any(case["exit"] or not case["ledger_complete"] for case in cases) or not callback_boundary
+              or bool(generated["packaged_arities_missing"] or generated["stock_api_arities_missing"]))
     blocked = any(row["unexplained"] for row in totals.values()) or dynamic
     return {"status": "failed" if failed else "blocked" if blocked else "passed",
             "totals": totals, "modules": summary, "cases": cases, "generated_callers_pending": dynamic,
