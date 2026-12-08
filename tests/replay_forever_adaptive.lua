@@ -13,6 +13,8 @@ return function(evidence, item, owner, enter, window)
     local phaseFrames, requests, scoring, cacheHits = 0, 0, 0, 0
     local workContinues, combat, inputAt = false, false, -math.huge
     local repeatedKeys, cachedProjectionInPhase, atDispatch = 0, false
+    local diagnose = os.getenv("BBL_ADAPTIVE_PROFILE") == "1"
+    local costs, peakHeap = {}, diagnose and collectgarbage("count")
     InCombatLockdown = function() return combat end
     local copyKey = assert(rating:GetOwnedCopyKey(item.itemID, item.itemLink))
     local token = "number:2=" .. #copyKey .. ":" .. copyKey .. ";"
@@ -65,8 +67,9 @@ return function(evidence, item, owner, enter, window)
         local frame = rating.workFrame
         if kind == "frames" and frame and work == frame.scripts.OnUpdate then
             local stats = ui:GetPerformanceStats()
-            atDispatch = {at = H.now, viewport = window == "open" and not ui.hasRenderedContent,
-                spent = stats.timingFrame == H.now and stats.frameTime or 0}
+            atDispatch = atDispatch or {}
+            atDispatch.at, atDispatch.viewport = H.now, window == "open" and not ui.hasRenderedContent
+            atDispatch.spent = stats.timingFrame == H.now and stats.frameTime or 0
         end
         return onWork(kind, work)
     end
@@ -90,6 +93,22 @@ return function(evidence, item, owner, enter, window)
             H.mouseDown and 1 or 0, H.now - inputAt, ordinary, activeBefore and 1 or 0,
             sample and 1 or 0, sample and sample.spent or 0, phase and phase.eligible or 0, allowance, whole, score, save,
             phase and phase.actual or 0}
+        if diagnose then
+            local heap = collectgarbage("count")
+            local over = whole > allowance or whole - score - save > ordinary
+            local changes = {}
+            for kind, total in pairs(stats.totalTimes or {}) do
+                local delta = total - (costs[kind] or 0)
+                if over and delta > .025 then changes[#changes + 1] = ("%s=%.3f"):format(kind, delta) end
+                costs[kind] = total
+            end
+            if over then
+                table.sort(changes)
+                print(("adaptive-profile %.6fs whole=%.3f allowance=%.3f score=%.3f save=%.3f heap_KiB=%+.2f %s"):format(
+                    H.now, whole, allowance, score, save, heap - peakHeap, table.concat(changes, ", ")))
+            end
+            peakHeap = heap
+        end
         if not firstVisible then
             local state = tooltip.__bigBisListState
             if state and state.settled and state.itemId == item.itemID then
@@ -120,7 +139,7 @@ return function(evidence, item, owner, enter, window)
     observe(0, "start", window == "open", rating.workScheduled)
     local protection = {"input", "moving", "held", "slow", "recovering", "combat", "combat", "combat", "left-combat"}
     local protectIndex, seed = nil, os.getenv("BBL_HOVER_FIRST_SAVE_PATH")
-    for _ = 1, 120 * fps do
+    for _ = 1, 240 * fps do
         local signal = protectIndex and protection[protectIndex] or "steady"
         local elapsed = signal == "slow" and .085 or 1 / fps
         local active = rating.workScheduled

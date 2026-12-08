@@ -375,7 +375,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # Bind the call-graph review to every executable member and its load order.
     inventory = [(name, digest(runtime / name)) for name in order]
     fingerprint = hashlib.sha256(json.dumps(inventory, separators=(",", ":")).encode()).hexdigest()
-    reviewed = "4656223feb2c20d78b7dcc20d380524f8f3b14e09bc316bc8219ded57b7cb1cb"
+    reviewed = "f4fca3fb38ee60dd6cc57c5f76194e58a177d5417827f13d35480925c88ec56e"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint == reviewed,
               "branches": [], "renderer_prototypes": []}
     if fingerprint != reviewed:
@@ -524,6 +524,7 @@ def review_generated_dispatchers(runtime, sites, boundary_verified):
 UNIT_CODE_CONTRACTS = {
     "dispatcher-recovery": ("test_forever_recovery.ForeverRecoveryTests", (
         "exhausted_budget_does_not_spin_zero_delay_timers",
+        "fresh_comparison_budget_yields_to_the_viewport_and_player_input",
         "refreshes_cannot_reschedule_forever_in_the_same_frame",
         "native_completion_cannot_rearm_exhausted_stats_and_later_facts_recover",
         "defense_skill_changes_invalidate_personal_comparisons_once",
@@ -750,6 +751,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("settings-routes", "replay_forever_available_now.lua", [exact_root, "Retribution", "settings-routes", "SG01"]),
         ("compare-routes", "replay_forever_compare_routes.lua", [exact_root, "LRD", build_number]),
         ("compare-sort", "replay_forever_compare_routes.lua", [exact_root, "GA4", build_number, "sort"]),
+        ("ring-purpose-reference", "replay_forever_compare_purposes.lua", [exact_root, "LS", build_number]),
         ("viewport-routes", "replay_forever_viewport_routes.lua", [exact_root, "S1"]),
         ("activity-routes", "replay_forever_activity_routes.lua", [exact_root, "T0b", build_number]),
         ("activity-workspaces", "replay_forever_activity_workspaces.lua", [exact_root, "E1m", build_number]),
@@ -1246,6 +1248,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         ("combat-transitions", "replay_forever_available_now.lua", ["Retribution", "combat-transitions", "0001"]),
         ("compare-routes", "replay_forever_compare_routes.lua",
          ["LRD", inputs["client"]["build"].rsplit(".", 1)[-1]]),
+        ("ring-purpose-reference", "replay_forever_compare_purposes.lua",
+         ["LS", inputs["client"]["build"].rsplit(".", 1)[-1]]),
     ]
     runs.append(("launcher", "replay_forever_available_now.lua", ["Retribution", "launcher", "GS00"]))
     runs.append(("activity-workspaces", "replay_forever_activity_workspaces.lua",
@@ -1432,6 +1436,13 @@ def transitions(out, lua, runtime, inputs):
         ("list", "gear", "compare", "recommended", "owned", "all", "guideOrder", "itemName", "change", "back"),
         lambda start: [start, build, "sort"],
         fixtures=tuple(tests / "fixtures" / path for path in ("forever_ret59_gear.lua", "forever_level56_gear.lua")))
+    ring_purposes = transition_ledger(
+        out / "ring-purpose-reference", lua, runtime, inputs, tests / "replay_forever_compare_purposes.lua",
+        [f"{origin}{purpose}{reference}{scope}" for origin in "LG" for purpose in "ST"
+         for reference, scope in (("", ""), ("A", "R"), ("A", "O"), ("B", "R"), ("B", "O"))],
+        ("list", "gear", "compare", "first", "second", "survival", "threat", "recommended", "owned", "back"),
+        lambda start: [start, build], publications_required=True,
+        fixtures=tuple(tests / "fixtures" / path for path in ("forever_ret59_gear.lua", "forever_level56_gear.lua")))
     launcher = transition_ledger(
         out / "launcher", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         [f"{tab}{pane}{shown}{icon}" for tab in "LG" for pane in "WS" for shown in "01" for icon in "01"],
@@ -1465,7 +1476,8 @@ def transitions(out, lua, runtime, inputs):
     models = {"by-slot": filters, "filter-strip": filter_strip, "combat": combat, "workspace": workspace,
               "viewport-routes": viewport, "activity-routes": activity, "activity-workspaces": activity_workspaces,
               "wishlist": wishlist,
-              "connected": connected, "compare": compare, "compare-sort": compare_sort, "launcher": launcher,
+              "connected": connected, "compare": compare, "compare-sort": compare_sort, "ring-purpose-reference": ring_purposes,
+              "launcher": launcher,
               "search-focus": search_focus,
               "settings-routes": settings, "slot-picker": slot_picker, "search-combat": search_combat}
     bank_fixtures = native_bank_fixtures(inputs)
@@ -1726,13 +1738,20 @@ def host_replay_inputs(runtime, inputs, check):
         raise ValueError("The pinned Blizzard fixture does not match the client build")
     driver = ROOT / "tests" / "replay_forever_idle.lua"
     suite = ROOT / "tests"
+    client_addons = ui_source / "Interface/AddOns"
+    sources = {path for directory in ("Blizzard_SharedXMLGame/Tooltip", "Blizzard_UIPanels_Game/Mainline",
+                                      "Blizzard_ProjectConstants/Camelot", "Blizzard_ItemButton/Mainline",
+                                      "Blizzard_GameTooltip/Mainline")
+               for path in (client_addons / directory).rglob("*") if path.suffix in {".lua", ".xml"}}
+    sources.update(client_addons / path for path in (
+        "Blizzard_ObjectAPI/Mainline/ItemLocation.lua", "Blizzard_ObjectAPI/Mainline/Item.lua",
+        "Blizzard_ObjectAPI/Mainline/AsyncCallbackSystem.lua", "Blizzard_APIDocumentationGenerated/InputDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/SystemDocumentation.lua",
+    ))
     evidence = {
         **inputs, "host_sources": files_digest(host_root, (
             file for host in hosts for file in (host_root / host).rglob("*") if file.is_file())),
-        "blizzard_sources": files_digest(ui_source, (
-            file for source in ("Blizzard_SharedXMLGame/Tooltip", "Blizzard_UIPanels_Game/Mainline", "Blizzard_ProjectConstants/Camelot",
-                           "Blizzard_ItemButton/Mainline", "Blizzard_GameTooltip/Mainline")
-            for file in (ui_source / "Interface/AddOns" / source).rglob("*") if file.suffix in {".lua", ".xml"})),
+        "blizzard_sources": files_digest(ui_source, sources),
         "fixture": files_digest(fixture, (path for path in fixture.iterdir() if path.is_file())) if fixture else "bundled test inventory",
         "replays": files_digest(suite, suite.glob("*.lua")),
     }
@@ -2009,6 +2028,15 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             run(f"{host}-{control}", host, flags)
             if variant:
                 run(f"{host}-{control}-fault", host, flags, fault=fault, variant=variant)
+    redraw = stage_fault("inside-baganator-refresh", "AcquisitionHighlights.lua", [(
+        "                redrawCorners(true)\n            end\n            pcall(hooksecurefunc",
+        "                requestCornerRedraw()\n            end\n            pcall(hooksecurefunc",
+    )])
+    redraw_flags = {"BBL_HOVER_CONTROL": "host-redraw-reentrant", "BBL_HOVER_CACHE": "cached"}
+    run("baganator-reentrant-redraw", "baganator", redraw_flags)
+    if redraw:
+        run("baganator-reentrant-redraw-fault", "baganator", redraw_flags, variant=redraw,
+            fault="A Baganator rebind inside its queued refresh lost the follow-up layout")
     bank_driver = cached_bank_replay(out / "cached-bank-driver.lua")
     bank_key = {**evidence, "fixture_driver": digest(bank_driver)}
     bank_save = out / "cached-bank-saved-advice.lua"
@@ -2320,6 +2348,20 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
     )])
     cases, gains, reloads = [], [], []
     seed_paths = {}
+    planned = {}
+    for host in ("native", "baganator"):
+        for fps in (20, 60, 144):
+            for window in ("closed", "open"):
+                for variant in ("fixed", "candidate"):
+                    planned[f"{host}-{window}-{fps}-cold-{variant}"] = "pending"
+            planned[f"{host}-closed-{fps}-protected-candidate"] = "pending"
+            planned[f"{host}-{fps}-partial-reload"] = "pending"
+
+    def checkpoint():
+        dump(out / "progress.json", {"commit": inputs["commit"], "archive_sha256": inputs["package"], "capture": hashes,
+                                      "client": inputs["client"], "replays": evidence["replays"], "scenarios": planned})
+
+    checkpoint()
 
     def measure(host, window, fps, mode, package, seed=None):
         variant = "fixed" if package == fixed else "candidate"
@@ -2328,7 +2370,8 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
         observe_idle = variant == "candidate" and window == "closed" and mode == "cold"
         case_env = {**env, **capture_env, "BBL_FOREVER_EXACT_HOST_PACKAGE": str(package),
                     "BBL_HOVER_HOST": host, "BBL_HOVER_WINDOW": window, "BBL_HOVER_CONTROL": "adaptive-band",
-                    "BBL_ADAPTIVE_CASE": mode, "BBL_HOVER_FRAME_LEDGER": str(ledger)}
+                    "BBL_ADAPTIVE_CASE": mode, "BBL_HOVER_FRAME_LEDGER": str(ledger), "BBL_ADAPTIVE_PROFILE": None,
+                    "BBL_ADAPTIVE_IDLE": None, "BBL_HOVER_FIRST_SAVE_PATH": None}
         if observe_idle:
             case_env["BBL_ADAPTIVE_IDLE"] = "1"
         if seed:
@@ -2352,6 +2395,8 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                 "idle_passed": (result["exit"] == 0 and f"adaptive-band-settled/{fps}fps" in log) if observe_idle else None,
                 "signals": sorted({row["signal"] for row in rows if row["work_pending"] == "1"})}
         cases.append(case)
+        planned[name] = "measured" if measurements else "failed before measurements"
+        checkpoint()
         return case
 
     for host in ("native", "baganator"):
@@ -2365,17 +2410,19 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                         for metric in metrics if unchanged["timings"].get(metric, "-") != "-"
                         and candidate["timings"].get(metric, "-") != "-"}
                 gains.append({"host": host, "fps": fps, "window": window, "fixed_minus_candidate_ms": gain})
-                if seed and candidate["exit"] == 0 and seed.is_file():
+                if seed and candidate["timings"].get("unfinished") == "true" and seed.is_file():
                     seed_paths[host, fps] = seed
             measure(host, "closed", fps, "protected", runtime)
 
     for host in ("native", "baganator"):
         for fps in (20, 60, 144):
+            name = f"{host}-{fps}-partial-reload"
             seed = seed_paths.get((host, fps))
             if not seed:
                 reloads.append({"host": host, "fps": fps, "status": "blocked", "reason": "No partial seed"})
+                planned[name] = "blocked"
+                checkpoint()
                 continue
-            name = f"{host}-{fps}-partial-reload"
             case_env = {**env, **capture_env, "BBL_HOVER_HOST": host, "BBL_HOVER_WINDOW": "closed",
                         "BBL_HOVER_CONTROL": "band-workflow", "BBL_HOVER_FIRST_SAVED": "reload"}
             key = {**evidence, "capture": hashes, "host": host, "fps": fps, "seed": digest(seed)}
@@ -2386,6 +2433,8 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                         and "band-badge-first\tvisible\ttrue" in log and "band-repeated-scores\t0" in log)
             reloads.append({"host": host, "fps": fps, "status": "passed" if verified else "failed",
                             "exit": result["exit"], "seed": digest(seed)})
+            planned[name] = reloads[-1]["status"]
+            checkpoint()
     baseline = [case for case in cases if case["variant"] == "fixed"]
     candidate = [case for case in cases if case["variant"] == "candidate"]
     failed = any(case["exit"] or not case["frames"] or case["extended_frames"] for case in baseline)

@@ -316,6 +316,41 @@ return function(evidence)
     if control == "adaptive-band" then
         return dofile("tests/replay_forever_adaptive.lua")(evidence, item, owner, bag, window)
     end
+    if control == "host-redraw-reentrant" then
+        assert(hosted and not cachedHost and evidence.cache == "cached")
+        local tracked = assert(owner.cornerPlugins.big_bis_list)
+        assert(tracked:IsVisible(), "The live host must show the settled badge before reuse")
+        local replacement
+        for _, candidate in ipairs(scene.cache) do
+            if candidate.bagID == item.bagID and candidate.itemID ~= item.itemID then
+                replacement = candidate
+                break
+            end
+        end
+        assert(replacement, "The same bag needs a different reuse target")
+        local passes, reboundAt = 0, nil
+        local listener = {}
+        scene.registry:RegisterCallback("RefreshStateChange", function()
+            passes = passes + 1
+            if passes ~= 1 then return end
+            reboundAt = H.now
+            assert(owner.BGR.itemLocation.slotIndex == item.slotID)
+            -- The live host has drawn the old binding and is still sending
+            -- its refresh event. SetID now exposes the new physical slot
+            -- before BGR gets its replacement data.
+            owner:SetID(replacement.slotID)
+            assert(not tracked:IsShown(), "The recycled Baganator row showed its previous glyph")
+        end, listener)
+        Baganator.API.RequestItemButtonsRefresh({scene.host.Constants.RefreshReason.ItemWidgets})
+        for _ = 1, 3 do evidence.tick(rate) end
+        scene.registry:UnregisterCallback("RefreshStateChange", listener)
+        assert(reboundAt and passes >= 2, "A Baganator rebind inside its queued refresh lost the follow-up layout")
+        local restored = assert(managedOwner(item), "The next pinned layout did not restore the recorded slot")
+        assert(restored.cornerPlugins.big_bis_list:IsVisible(), "The verified copy lost its glyph after the next layout")
+        evidence.drain(rate)
+        print("host-redraw-reentrant-passed", passes)
+        return
+    end
     if control == "band-relevant" then
         local id = assert(evidence.relevantRing)
         evidence.enterWorld()

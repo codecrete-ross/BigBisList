@@ -12867,7 +12867,9 @@ function UI:CreateBody(frame)
     self.contentRegion = contentRegion
     self.contentPanel = contentPanel
     self.filterDrawerOpen = false
-    self:ApplyBodyLayout()
+    -- Deferred construction always prepares the selected controls and their
+    -- geometry before painting. Lay out the new body once on that path.
+    if not self.framePreparing then self:ApplyBodyLayout() end
     self:SetStickyHeaderMode(nil)
 end
 

@@ -33,9 +33,9 @@ return function(root)
     SpellIsTargeting, IsModifiedClick, CanSellItems, GetCVarBool = disabled, disabled, disabled, disabled
     InputUtil, C_NewItems, EventRegistry = {IsGamepadUIEnabled = disabled}, {RemoveNewItem = noop}, {TriggerEvent = noop}
     GetCVarBitfield, GetScreenWidth = enabled, function() return 1920 end
-    ItemLocation = {CreateFromBagAndSlot = function(_, bag, slot)
-        return {bagID = bag, slotIndex = slot, IsValid = enabled}
-    end}
+    dofile(client .. "Blizzard_ObjectAPI/Mainline/ItemLocation.lua")
+    C_Item = C_Item or {}
+    C_Item.DoesItemExist = C_Item.DoesItemExist or enabled
     EnchantingItemButtonAnimMixin.OnHide = noop -- Cosmetic event registrations outside the replay.
     GameTooltip.SetAnchorType = noop
     BattlePetTooltip = BattlePetTooltip or CreateFrame("Frame")

@@ -74,26 +74,38 @@ local function getInfoLink(data)
     return link, read(data.id, "number")
 end
 
--- Baganator owns the corner's visibility. Its refresh API schedules a widget
--- pass, so issue the first request immediately and coalesce the rest this frame.
-local function redrawCorners()
+-- Baganator owns corner visibility and coalesces requests until its layout
+-- callback returns. It cannot schedule a second pass from inside that pass.
+local function requestCornerRedraw()
     if not hooked.baganator then return end
     local now = GetTime()
-    if highlights.cornerRefreshPending then return end
+    if highlights.cornerRedrawFrame == now then return end
     local api = Baganator and Baganator.API
     if not api or not api.RequestItemButtonsRefresh then return end
-    highlights.cornerRefreshPending = true
     local reasons = Baganator.Constants and Baganator.Constants.RefreshReason
     if not pcall(api.RequestItemButtonsRefresh, reasons and {reasons.ItemWidgets} or nil) then
-        highlights.cornerRefreshPending = nil
         ui:CountPerformance("baganatorRefreshFailures")
+        return
     end
+    highlights.cornerRedrawFrame = now
     local progress = highlights.adviceProgress
     if progress then
         progress.redrawRequests = (progress.redrawRequests or 0) + 1
         progress.lastRedrawMs = (now - progress.queued) * 1000
         progress.firstRedrawMs = progress.firstRedrawMs or progress.lastRedrawMs
     end
+end
+
+local function redrawCorners(inHostDraw)
+    if not hooked.baganator then return end
+    if not (C_Timer and C_Timer.After)
+        or not inHostDraw and highlights.cornerRedrawFrame ~= GetTime() then return requestCornerRedraw() end
+    if highlights.cornerRedrawQueued then return end
+    highlights.cornerRedrawQueued = true
+    C_Timer.After(0, function()
+        highlights.cornerRedrawQueued = nil
+        runTimed("Baganator redraw request", requestCornerRedraw)
+    end)
 end
 
 local function clearMark(row, forget, quiet)
@@ -1996,7 +2008,7 @@ local function bindButton(row, state, details, immediate)
         if managed and id and not expected and details and read(details.itemID, "number") == id
             and (state.recoverySource ~= source or state.recoveryLink ~= link) then
             state.recoverySource, state.recoveryLink = source, link
-            redrawCorners()
+            redrawCorners(immediate)
         end
         local pendingId = details and read(details.itemID, "number") or itemIdFromLink(expected)
         if source and not id then
@@ -3615,7 +3627,6 @@ local function hookBaganator()
     if hooked.baganator or attempts >= 2 or not api or type(api.RegisterCornerWidget) ~= "function" then return end
     highlights.baganatorRegistrationAttempts = attempts + 1
     local function update(widget, details)
-        highlights.cornerRefreshPending = nil
         local row = widget.itemButton
         local state = baganatorItems[row]
         if not state or state.widget ~= widget or details ~= row.BGR
@@ -3679,7 +3690,7 @@ local function hookBaganator()
                 clearMark(row, true, true)
                 state.pendingDraw = nil
                 pendingButtons[row] = state
-                redrawCorners()
+                redrawCorners(true)
             end
             pcall(hooksecurefunc, row, "SetID", function() runTimed("Baganator row location", onLocation) end)
         end
@@ -3816,7 +3827,6 @@ local function hookBaganator()
             end
 
             local function observeCategories()
-                highlights.cornerRefreshPending = nil
                 local skin = api.Skins and read(call(api.Skins.GetCurrentSkin), "string")
                 if not skin then return end
                 local bags = _G["Baganator_CategoryViewBackpackViewFrame" .. skin]
