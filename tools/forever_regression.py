@@ -148,6 +148,59 @@ def sites(path: Path):
     return modules, values
 
 
+def unreachable_instructions(path: Path, inventory, flavor_proofs=None):
+    """Prove only instructions unreachable from their own prototype entry."""
+    edges = {}
+    with path.open(encoding="utf-8") as stream:
+        for row in stream:
+            if row == "end\n":
+                if stream.read(1):
+                    raise ValueError("Unexpected data after the instruction graph")
+                break
+            member, ordinal, pc, opcode, first, second = row.rstrip("\n").split("\t")
+            graph = edges.setdefault((member, int(ordinal)), {})
+            address = int(pc)
+            if address in graph:
+                raise ValueError("Duplicate instruction address in the graph")
+            graph[address] = (opcode, int(first), int(second))
+        else:
+            raise ValueError("The instruction graph is incomplete")
+    for member, ordinal, pc, _, opcode, _ in inventory:
+        if edges.get((member, ordinal), {}).get(pc, (None,))[0] != opcode:
+            raise ValueError("The instruction graph does not match the coverage inventory")
+    guards = {}
+    for (member, ordinal, pc, line, _, _), (outcome, _) in (flavor_proofs or {}).items():
+        guards.setdefault((member, ordinal), {})[pc] = (outcome, line)
+    unreachable = {}
+    base_proof = "No path from prototype entry in instruction-successors.tsv, with both edges of each dynamic test"
+    for (member, ordinal), graph in edges.items():
+        if 0 not in graph or any(target != -1 and target not in graph for _, first, second in graph.values()
+                                 for target in (first, second)):
+            raise ValueError(f"Invalid instruction successor in {member} prototype {ordinal}")
+        def reachable(excluded):
+            seen, remaining = set(), [0]
+            while remaining:
+                pc = remaining.pop()
+                if pc in seen:
+                    continue
+                seen.add(pc)
+                for outcome, target in enumerate(graph[pc][1:]):
+                    if target != -1 and target not in seen and outcome != excluded.get(pc):
+                        remaining.append(target)
+            return seen
+        ordinary = reachable({})
+        for pc in graph.keys() - ordinary:
+            unreachable[member, ordinal, pc] = base_proof
+        decisions = guards.get((member, ordinal))
+        if decisions:
+            allowed = reachable({pc: decision[0] for pc, decision in decisions.items()})
+            witness = ", ".join(f"line {line} at pc {pc}, excluded {outcome}"
+                                for pc, (outcome, line) in sorted(decisions.items()))
+            for pc in ordinary - allowed:
+                unreachable[member, ordinal, pc] = f"No path in instruction-successors.tsv after certified Forever guards ({witness})"
+    return unreachable
+
+
 def verify_runner(out, binary, lua, inputs):
     directory = out / "self-test"
     directory.mkdir(exist_ok=True)
@@ -155,13 +208,21 @@ def verify_runner(out, binary, lua, inputs):
     fixture = directory / original.name
     shutil.copyfile(original, fixture)
     probe = out / "runner-self-test.tsv"
+    flow = out / "runner-self-test-flow.tsv"
     key = {**inputs, "runner": digest(binary), "fixture": digest(fixture)}
     stock, _ = run_once(out, "stock-self-test", [lua, fixture], key)
-    traced, _ = run_once(out, "runner-self-test", [binary, fixture.as_posix()], key, files=(probe,),
-                        extra_env={"BBL_COVERAGE_ROOT": directory.as_posix(), "BBL_COVERAGE_LOG": str(probe)})
+    traced, _ = run_once(out, "runner-self-test", [binary, fixture.as_posix()], key, files=(probe, flow),
+                         extra_env={"BBL_COVERAGE_ROOT": directory.as_posix(), "BBL_COVERAGE_LOG": str(probe),
+                                    "BBL_COVERAGE_FLOW": str(flow)})
     if stock["exit"] or traced["exit"]:
         raise ValueError("Stock Lua and the coverage runner must both pass the VM control")
     _, coverage = sites(probe)
+    unreachable = unreachable_instructions(flow, coverage)
+    if any(hits and address[:3] in unreachable for address, hits in coverage.items()):
+        raise ValueError("The VM executed an instruction outside the compiler graph")
+    if not any(address[3] == 9 and address[4] == "BBLSTATEMENT" and address[:3] in unreachable
+               for address in coverage):
+        raise ValueError("The graph missed the body of an impossible literal branch")
     observed = {}
     for (_, proto, pc, line, opcode, const), hits in coverage.items():
         observed.setdefault(opcode, []).append((proto, pc, line, const, hits))
@@ -196,6 +257,9 @@ def locked_forever_outcomes(runtime, order, covered):
                     if field_write.search(line))
     allowed = sorted([("Config.lua", line) for line in expected] + [("DataForever.lua", '["flavor"] = "forever",')])
     if writes != allowed:
+        return {}
+    indexed_write = re.compile(r"\b(?:addon|BigBiSList)\[[^]\n]+\]\s*=(?!=)")
+    if any(indexed_write.search(source) for source in sources.values()):
         return {}
     if any(re.search(r'''rawset\([^,]+,\s*["'](?:flavor|isForever)["']''', source) for source in sources.values()):
         return {}
@@ -314,6 +378,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                     cover_host(f"dependent-ring-{host}", host, {**capture_env, "BBL_HOVER_CONTROL": "band-relevant",
                         "BBL_HOVER_RELEVANT_TIMEOUT": "1"}, {"captured_inputs": hashes})
     ledgers = {}
+    flow = out / "instruction-successors.tsv"
     cases = []
     remaining = [name for name, _, _ in runs]
     dump(out / "progress.json", {"pending": remaining, "recorded": cases})
@@ -347,7 +412,13 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             paired_environment, paired_inputs = paired[name]
             key["host"] = paired_inputs
             replay_env.update(paired_environment)
-        artifacts = (probe, winner_observations) if name == "item-winner-branches" else (probe,)
+        if name == "inventory":
+            replay_env["BBL_COVERAGE_FLOW"] = str(flow)
+            artifacts = (probe, flow)
+        elif name == "item-winner-branches":
+            artifacts = (probe, winner_observations)
+        else:
+            artifacts = (probe,)
         record, _ = run_once(out, name, [binary, test, *extra], key, extra_env=replay_env, files=artifacts)
         case = {"name": name, "exit": record["exit"], "ledger_complete": False}
         if probe.is_file():
@@ -376,6 +447,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             all_sites[site] = all_sites.get(site, 0) | hits
 
     flavor_proofs = locked_forever_outcomes(runtime, order, all_sites)
+    unreachable = unreachable_instructions(flow, inventory, flavor_proofs)
     summary = {}
     ledger = ["module\tproto\tpc\tline\tkind\toutcome\thit\tproof"]
     for (module, proto, pc, line, opcode, const), hits in sorted(all_sites.items()):
@@ -390,6 +462,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 if executed:
                     raise ValueError("A compile-time constant produced both outcomes")
                 proof = f"Lua compiler emitted a constant {const} decision"
+            if (module, proto, pc) in unreachable:
+                if executed:
+                    raise ValueError(f"Executed a graph-excluded instruction in {module}:{line} at {proto}/{pc}")
+                proof = proof or unreachable[module, proto, pc]
             if (site := (module, proto, pc, line, opcode, const)) in flavor_proofs and flavor_proofs[site][0] == outcome:
                 proof = flavor_proofs[site][1]
             kind["total"] += 1

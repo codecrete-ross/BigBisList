@@ -27,7 +27,7 @@ typedef struct Module {
 static Module *modules;
 static const char *root;
 static size_t root_length;
-static FILE *report;
+static FILE *report, *flow;
 static int enabled;
 
 static void fatal(const char *message)
@@ -68,6 +68,11 @@ static void write_report(void)
         free(module);
         module = next_module;
     }
+    if (flow) {
+        int complete = fputs("end\n", flow);
+        if (fclose(flow) == EOF || complete == EOF)
+            fputs("Forever coverage could not finish its instruction graph\n", stderr);
+    }
     if (fputs("end\n", report) == EOF || fclose(report) == EOF) {
         fputs("Forever coverage could not finish writing its report\n", stderr);
         fflush(stderr);
@@ -78,12 +83,17 @@ const char *bbl_cover_source(const char *name)
 {
     if (!enabled) {
         const char *destination = getenv("BBL_COVERAGE_LOG");
+        const char *graph = getenv("BBL_COVERAGE_FLOW");
         root = getenv("BBL_COVERAGE_ROOT");
         enabled = -1;
         if (root && *root && destination && *destination) {
             root_length = strlen(root);
             report = fopen(destination, "wb");
             if (!report || atexit(write_report) != 0) fatal("could not open report");
+            if (graph && *graph) {
+                flow = fopen(graph, "wb");
+                if (!flow) fatal("could not open instruction graph");
+            }
             enabled = 1;
         }
     }
@@ -166,7 +176,51 @@ static Function *make_function(Proto *proto, int ordinal)
     return function;
 }
 
-static void install_recorder(Proto *proto, Function ***position, int *ordinal, int existing)
+/* Record instruction successors from Lua 5.1.5 luaV_execute. Visit both
+   directions of dynamic tests and allow a C tailcall to fall through. */
+static void write_flow(Proto *proto, const char *module, int ordinal)
+{
+    int pc;
+    for (pc = 0; pc < proto->sizecode; pc++) {
+        Instruction instruction = proto->code[pc];
+        OpCode opcode = GET_OPCODE(instruction);
+        int first = pc + 1, second = -1, words = 1;
+        switch (opcode) {
+            case OP_RETURN:
+                first = -1;
+                break;
+            case OP_JMP: case OP_FORPREP:
+                first += GETARG_sBx(instruction);
+                break;
+            case OP_FORLOOP:
+                second = first + GETARG_sBx(instruction);
+                break;
+            case OP_EQ: case OP_LT: case OP_LE: case OP_TEST: case OP_TESTSET: case OP_TFORLOOP:
+                if (first >= proto->sizecode || GET_OPCODE(proto->code[first]) != OP_JMP)
+                    fatal("conditional jump has no paired jump word");
+                second = first + 1 + GETARG_sBx(proto->code[first]);
+                first++;
+                break;
+            case OP_LOADBOOL:
+                if (GETARG_C(instruction)) first++;
+                break;
+            case OP_SETLIST:
+                if (GETARG_C(instruction) == 0) { first++; words++; }
+                break;
+            case OP_CLOSURE:
+                words += proto->p[GETARG_Bx(instruction)]->nups;
+                first = pc + words;
+                break;
+            default:
+                break;
+        }
+        fprintf(flow, "%s\t%d\t%d\t%s\t%d\t%d\n", module, ordinal, pc,
+                luaP_opnames[opcode], first, second);
+        pc += words - 1;
+    }
+}
+
+static void install_recorder(Proto *proto, Function ***position, int *ordinal, int existing, const char *source)
 {
     int child;
     Function *tracked;
@@ -178,11 +232,13 @@ static void install_recorder(Proto *proto, Function ***position, int *ordinal, i
         }
     } else {
         tracked = make_function(proto, *ordinal);
+        if (flow) write_flow(proto, source, *ordinal);
         **position = tracked;
     }
     *position = &tracked->next;
     proto->bbl_coverage = tracked;
-    for (child = 0; child < proto->sizep; child++) install_recorder(proto->p[child], position, ordinal, existing);
+    for (child = 0; child < proto->sizep; child++)
+        install_recorder(proto->p[child], position, ordinal, existing, source);
 }
 
 void bbl_cover_compiled(Proto *proto)
@@ -203,7 +259,7 @@ void bbl_cover_compiled(Proto *proto)
         modules = module;
     }
     position = &module->functions;
-    install_recorder(proto, &position, &ordinal, existing);
+    install_recorder(proto, &position, &ordinal, existing, source);
     if (*position) fatal("a covered chunk was loaded with a different prototype count");
 }
 
