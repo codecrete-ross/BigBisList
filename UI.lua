@@ -852,22 +852,26 @@ local function containerSlotReader(bag, previous)
     end
 end
 
-local function ownedItemGUID(bag, slot)
+local function ownedItemGUID(bag, slot, location)
     local api = C_Item and C_Item.GetItemGUID
     if not api or not ItemLocation then return nil end
-    local ok, location
-    if bag ~= nil and ItemLocation.CreateFromBagAndSlot then
-        ok, location = pcall(ItemLocation.CreateFromBagAndSlot, ItemLocation, bag, slot)
-    elseif bag == nil and ItemLocation.CreateFromEquipmentSlot then
-        ok, location = pcall(ItemLocation.CreateFromEquipmentSlot, ItemLocation, slot)
+    local borrowed = location
+    if not location then
+        local ok
+        if bag ~= nil and ItemLocation.CreateFromBagAndSlot then
+            ok, location = pcall(ItemLocation.CreateFromBagAndSlot, ItemLocation, bag, slot)
+        elseif bag == nil and ItemLocation.CreateFromEquipmentSlot then
+            ok, location = pcall(ItemLocation.CreateFromEquipmentSlot, ItemLocation, slot)
+        end
+        if not ok then return nil end
     end
-    if not ok then return nil end
     local hasGUID, guid = pcall(api, location)
     if hasGUID and BigBiSList.IsReadableValue(guid) and type(guid) == "string" and guid ~= "" then return guid end
+    if borrowed and not hasGUID then return ownedItemGUID(bag, slot) end
 end
 
-function UI:GetStorageItemGUID(bag, slot)
-    return ownedItemGUID(bag, slot)
+function UI:GetStorageItemGUID(bag, slot, location)
+    return ownedItemGUID(bag, slot, location)
 end
 
 local function getInventorySlotInfo(slotDefinition)

@@ -390,7 +390,7 @@ end
 local function storageLink(bag, slot)
     local api = C_Container and C_Container.GetContainerItemLink or GetContainerItemLink
     local ok, value = pcall(api, bag, slot)
-    if ok and addon.IsReadableValue(value) then return read(value, "string"), true end
+    if ok and addon.IsReadableValue(value) then return type(value) == "string" and value or nil, true end
     return nil, false
 end
 
@@ -413,7 +413,7 @@ local function storagePosition(row, kind)
     return read(call(row.GetBagID, row), "number"), read(call(row.GetID, row), "number")
 end
 
-local function managedPosition(row, state, details)
+local function managedPosition(row, state, details, knownSlot)
     local location = details and read(details.itemLocation, "table")
     local bag = location and read(location.bagID, "number")
     local slot = location and read(location.slotIndex, "number")
@@ -421,14 +421,19 @@ local function managedPosition(row, state, details)
     -- GUID. The live category button is still parented to its bag index frame.
     if not state.ineligible then
         local physicalBag, physicalSlot
-        if type(row.GetBagID) == "function" then physicalBag, physicalSlot = storagePosition(row, "bags")
+        if type(row.GetBagID) == "function" then
+            physicalBag = read(call(row.GetBagID, row), "number")
+            physicalSlot = knownSlot or read(call(row.GetID, row), "number")
         elseif state.live then
             local parent = call(row.GetParent, row)
-            physicalBag, physicalSlot = parent and read(call(parent.GetID, parent), "number"), read(call(row.GetID, row), "number")
+            physicalBag = parent and read(call(parent.GetID, parent), "number")
+            physicalSlot = knownSlot or read(call(row.GetID, row), "number")
         end
         if physicalBag and physicalSlot and physicalSlot > 0 then
             if bag and slot and (bag ~= physicalBag or slot ~= physicalSlot) then return end
-            return physicalBag, physicalSlot
+            -- The live host has already built an ItemLocation for the same
+            -- coordinates. Use it to read a new native GUID without allocating.
+            return physicalBag, physicalSlot, state.live and bag and slot and location
         end
     end
     return bag, slot
@@ -1443,6 +1448,7 @@ local function releaseStorageRow(row, state)
     state.locationRedraw = nil
     state.awaiting, state.owned, state.details = nil, nil, nil
     state.expected, state.expectedGUID, state.bag, state.slot = nil, nil, nil, nil
+    state.itemId, state.nonGearLink = nil, nil
     state.waitingForLink, state.waitingItem = nil, nil
     if observer then
         observer.hostDraws[row] = nil
@@ -1966,13 +1972,13 @@ end
 -- Read current physical facts again after every suspension, including recovery.
 local function bindButton(row, state, details, immediate)
     local managed = state.widget ~= nil
-    local bag, slot, expected, expectedGUID
+    local bag, slot, location, expected, expectedGUID
     if managed then
         if details ~= row.BGR then return false end
         details = read(details, "table")
         state.details = details
         if state.cached then return bindCachedBank(row, state, details, immediate) end
-        bag, slot = managedPosition(row, state, details)
+        bag, slot, location = managedPosition(row, state, details)
         expected = details and read(details.itemLink, "string")
         expectedGUID = details and read(details.guid, "string")
     else bag, slot = storagePosition(row, state.kind) end
@@ -1981,13 +1987,13 @@ local function bindButton(row, state, details, immediate)
     state.awaiting, state.owned = nil, nil
     local link, linkReadable
     if source then link, linkReadable = storageLink(bag, slot) end
-    local id = itemIdFromLink(link)
     -- A known non-gear link cannot produce an offer. Keep the normal binding
     -- path for any change in the visible slot, link or host GUID.
-    if managed and immediate and id and expected == link and state.source == source and state.link == link
+    if managed and immediate and link and expected == link and state.source == source and state.nonGearLink == link
         and expectedGUID == state.guid and not state.decision and not offers[row] and not marks[row]
-        and not pendingButtons[row] and not rating:IsPotentialGear(id, link) then return false end
-    local guid = id and ui:GetStorageItemGUID(bag, slot)
+        and not pendingButtons[row] then return false end
+    local id = state.link == link and state.itemId or itemIdFromLink(link)
+    local guid = id and ui:GetStorageItemGUID(bag, slot, location)
     local kind = state.kind or (bag and bag >= 0 and bag <= ui:GetLastCarriedBagID() and "bags" or "bank")
     local enabled = addon:GetAccountDB().profile.gearHighlights[kind] ~= false
     local dirty = ui.ownershipDirty and ui.ownershipDirty.badgeGroups
@@ -2016,11 +2022,13 @@ local function bindButton(row, state, details, immediate)
         unsubscribe(state)
         clearMark(row, state.link ~= link or state.guid ~= guid, immediate)
     end
-    state.bag, state.slot, state.guid, state.link = bag, slot, guid, link
+    state.bag, state.slot, state.guid, state.link, state.itemId = bag, slot, guid, link, id
     bindSource(row, state, source)
     if id then state.waitingForLink = nil end
-    if state.ineligible or (state.kind or source) and not enabled or source and kind == "bank" and not ui.personalBankOpen
-        or id and not rating:IsPotentialGear(id, link) then
+    local disabled = state.ineligible or (state.kind or source) and not enabled or source and kind == "bank" and not ui.personalBankOpen
+    local nonGear = not disabled and id and not rating:IsPotentialGear(id, link)
+    state.nonGearLink = nonGear and link or nil
+    if disabled or nonGear then
         clearMark(row, true, immediate)
         pendingButtons[row] = nil
         if observer then observer:Stage(row, "ineligible") end
@@ -3727,7 +3735,7 @@ local function hookBaganator()
             local function onLocation(newID)
                 if not shown(row) then return end
                 local details = read(row.BGR, "table")
-                local bag, slot = managedPosition(row, state, details)
+                local bag, slot = managedPosition(row, state, details, read(newID, "number"))
                 local mark = marks[row]
                 local link = details and read(details.itemLink, "string")
                 local guid = details and read(details.guid, "string")

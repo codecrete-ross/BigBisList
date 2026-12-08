@@ -542,6 +542,9 @@ return function(evidence)
         local passes, reboundAt = 0, nil
         local pendingDraws, decisionLookups, checkingPending = 0, 0, false
         local verifyPendingReuse = os.getenv("BBL_HOVER_PENDING_REDRAW_REUSE") == "1"
+        local verifyGUIDFallback = os.getenv("BBL_HOVER_GUID_LOCATION_FALLBACK") == "1"
+        local rejectedLocations, nativeFallbacks, hostLocation = 0, 0, nil
+        local nativeGUID = C_Item.GetItemGUID
         local runTimed, getBadgeScope = ui.RunTimed, rating.GetBadgeScope
         if verifyPendingReuse then
             local observer = addon.BadgeDiagnostics
@@ -567,6 +570,28 @@ return function(evidence)
             function rating:GetBadgeScope(...)
                 if checkingPending then decisionLookups = decisionLookups + 1 end
                 return getBadgeScope(self, ...)
+            end
+        elseif verifyGUIDFallback then
+            function ui:RunTimed(kind, callback, ...)
+                local _, details = ...
+                if kind ~= "Baganator badge" or not details or details.itemID ~= item.itemID then
+                    return runTimed(self, kind, callback, ...)
+                end
+                hostLocation = details.itemLocation
+                local drawn = runTimed(self, kind, callback, ...)
+                hostLocation = nil
+                return drawn
+            end
+            function C_Item.GetItemGUID(location)
+                if hostLocation and hostLocation == location then
+                    rejectedLocations = rejectedLocations + 1
+                    error("The fixture withheld the host ItemLocation")
+                end
+                if hostLocation then
+                    assert(location.bagID == hostLocation.bagID and location.slotIndex == hostLocation.slotIndex)
+                    nativeFallbacks = nativeFallbacks + 1
+                end
+                return nativeGUID(location)
             end
         end
         local listener = {}
@@ -604,6 +629,12 @@ return function(evidence)
             print("stable-pending-badge-redraws", pendingDraws, decisionLookups)
             assert(pendingDraws > 0, "The pinned layout never redrew an unchanged pending comparison")
             assert(decisionLookups == 0, "An unchanged pending badge reentered the decision lookup")
+        end
+        if verifyGUIDFallback then
+            ui.RunTimed, C_Item.GetItemGUID = runTimed, nativeGUID
+            print("baganator-guid-location-fallback", rejectedLocations, nativeFallbacks)
+            assert(rejectedLocations > 0 and nativeFallbacks >= rejectedLocations,
+                "The redraw did not try an independent native GUID read")
         end
         print("host-redraw-reentrant-passed", passes)
         return

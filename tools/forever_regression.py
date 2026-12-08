@@ -378,7 +378,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # Bind the call-graph review to every executable member and its load order.
     inventory = [(name, digest(runtime / name)) for name in order]
     fingerprint = hashlib.sha256(json.dumps(inventory, separators=(",", ":")).encode()).hexdigest()
-    reviewed = "fcfe179e85cd801641a9cd661b165917febea03d65e40537950558aa5bafbe40"
+    reviewed = "c0cde6cee983b255bb1874204a880408186c0bdc56f88b1af144e519fced464d"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint == reviewed,
               "branches": [], "renderer_prototypes": []}
     if fingerprint != reviewed:
@@ -388,10 +388,10 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # the Settings selection, and Refresh dispatches that overlay first.
     body = edges["UI.lua", 735]
     guards = (
-        (141, 11934, (143, 148), 0, "Upgrades normalizes to the current mode's default gear tab."),
-        (148, 11936, (150, 155), 0, "Enhance is rejected by both Forever tab allowlists."),
-        (162, 11940, (164, 169), 0, "Settings can only reach Refresh through its earlier overlay dispatch."),
-        (176, 11944, (178, 183), 1, "Only By Slot is left after Equipped, Wishlist and Gear Guide dispatch."),
+        (141, 11938, (143, 148), 0, "Upgrades normalizes to the current mode's default gear tab."),
+        (148, 11940, (150, 155), 0, "Enhance is rejected by both Forever tab allowlists."),
+        (162, 11944, (164, 169), 0, "Settings can only reach Refresh through its earlier overlay dispatch."),
+        (176, 11948, (178, 183), 1, "Only By Slot is left after Equipped, Wishlist and Gear Guide dispatch."),
     )
     branch_proofs = {}
     for pc, line, successors, excluded, reason in guards:
@@ -408,8 +408,8 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # The packaged source has only these calls to the shared legacy
     # renderers. Their nested preparation closures are local to each body.
     renderers = (
-        ("RenderPlannerTab", {550, 551, 552}, 8807, 8818, {141, 176}),
-        ("RenderEnhanceTab", {605, 606}, 9831, 9857, {148}),
+        ("RenderPlannerTab", {550, 551, 552}, 8811, 8822, {141, 176}),
+        ("RenderEnhanceTab", {605, 606}, 9835, 9861, {148}),
     )
     approved = {site[2] for site in branch_proofs}
     renderer_proofs = {}
@@ -734,6 +734,46 @@ UNIT_CODE_CONTRACTS = {
         "shortlist_keeps_a_secondary_purpose_winner",
         "pre_raid_shortlist_compares_bonebreaker_with_the_owned_weapon",
     )),
+    "item-hover-publication": ("test_forever_tooltips.ForeverTooltipTests", (
+        "recommendation_section_coalesces_changes_and_ignores_duplicate_notifications",
+        "tooltip_checkpoints_wait_for_room_in_the_shared_frame",
+        "embedded_section_stays_inside_native_border_on_shift",
+        "level_60_projection_reuses_the_hover_and_rejects_a_recycled_binding",
+        "live_spec_blocks_show_full_details_and_approved_bis",
+        "exact_link_stats_loading_and_projected_pool",
+    )),
+    "equipped-and-future-advice": ("test_forever_tooltips.ForeverTooltipTests", (
+        "bag_hover_subtracts_stamina_already_equipped_and_recognizes_a_tie",
+        "shield_compares_the_actual_offhand_and_names_a_weapon_setup",
+        "offspec_and_future_decisions_keep_their_spec_level_and_basis",
+        "my_gear_names_only_the_displaced_ring_and_names_the_uncertain_effect",
+        "one_sword_shows_the_players_swap_and_its_leveling_ranges",
+        "verdict_thresholds_require_net_and_role_gains",
+        "activities_sort_actual_and_forecast_owned_gains",
+        "higher_level_tooltips_rank_at_first_eligible_level_and_forecast_the_swap",
+        "auction_forecast_includes_banked_gear_that_unlocks_at_the_same_level",
+        "owned_comparison_matches_reformatted_links_without_proposing_an_extra_copy",
+    )),
+    "native-strength-and-accounting": ("test_forever_strength_runtime.ForeverStrengthRuntimeTests", (
+        "strength_uses_unrounded_net_and_role_gain",
+        "bag_action_has_strength_before_any_explanation",
+        "native_unique_category_matches_different_names_without_using_id_as_limit",
+        "native_event_time_counts_once_and_prevents_same_frame_dispatch",
+        "dispatch_and_following_publication_share_one_frame",
+        "logout_keeps_profiler_milliseconds_and_menu_percent_separate",
+    )),
+    "dispatch-and-score-range": ("test_forever_badge_lifecycle.BadgeLifecycleTests", (
+        "visible_badge_work_shares_the_active_frame_budget",
+        "oldest_visible_job_advances_while_higher_priorities_keep_arriving",
+        "exact_tooltip_and_waiting_badges_share_dispatcher_work",
+        "logout_keeps_three_sessions_and_counts_unobserved_rows",
+    )),
+    "full-purpose-contexts": ("test_forever_purposes.ForeverPurposeTests", (
+        "all_140_contexts_follow_role_mechanics_after_talents_and_rating_conversion",
+    )),
+    "tank-armor-comparisons": ("test_forever_tank_armor.ForeverTankArmorTests", (
+        "live_packed_rankings_and_threat_comparisons",
+    )),
 }
 
 
@@ -929,6 +969,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 cover_host("unchanged-pending-badge-redraw", "baganator", {**capture_env,
                     "BBL_HOVER_CONTROL": "band-redraw-reentrant", "BBL_HOVER_CACHE": "cached",
                     "BBL_HOVER_WINDOW": "closed", "BBL_HOVER_PENDING_REDRAW_REUSE": "1"}, {"captured_inputs": hashes})
+                cover_host("baganator-guid-location-fallback", "baganator", {**capture_env,
+                    "BBL_HOVER_CONTROL": "band-redraw-reentrant", "BBL_HOVER_CACHE": "cached",
+                    "BBL_HOVER_WINDOW": "closed", "BBL_HOVER_GUID_LOCATION_FALLBACK": "1"}, {"captured_inputs": hashes})
     ledgers = {}
     flow = out / "instruction-successors.tsv"
     cases = []
@@ -2320,6 +2363,15 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
         if recheck_pending:
             run("unchanged-pending-badge-redraw-fault", "baganator", pending_redraw_flags, capture=fixture,
                 variant=recheck_pending, fault="An unchanged pending badge reentered the decision lookup")
+        missing_guid_fallback = stage_fault("discard-native-guid-fallback", "UI.lua", [(
+            "    if borrowed and not hasGUID then return ownedItemGUID(bag, slot) end\n", "",
+        )])
+        guid_location_flags = {**capture_env, "BBL_HOVER_CONTROL": "band-redraw-reentrant", "BBL_HOVER_CACHE": "cached",
+                               "BBL_HOVER_WINDOW": "closed", "BBL_HOVER_GUID_LOCATION_FALLBACK": "1"}
+        run("baganator-guid-location-fallback", "baganator", guid_location_flags, capture=fixture)
+        if missing_guid_fallback:
+            run("baganator-guid-location-fallback-fault", "baganator", guid_location_flags, capture=fixture,
+                variant=missing_guid_fallback, fault="The verified copy lost its glyph after the next layout")
         synchronous_bindings = stage_fault("synchronous-bag-bindings", "AcquisitionHighlights.lua", [(
             "            if not itemEvent then\n                schedulePendingBindingRetry()",
             "            if not itemEvent then\n"
