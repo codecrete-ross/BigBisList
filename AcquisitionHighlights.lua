@@ -1094,11 +1094,6 @@ local function newStorageBadge(row)
     local badge = CreateFrame("Frame", nil, row)
     badge:EnableMouse(false)
     badge:SetSize(BADGE_SIZE, BADGE_SIZE)
-    badge.background = badge:CreateTexture(nil, "BACKGROUND")
-    badge.background:SetAllPoints()
-    badge.icon = badge:CreateTexture(nil, "ARTWORK")
-    badge.icon:SetSize(BADGE_ICON_SIZE, BADGE_ICON_SIZE)
-    badge.icon:SetPoint("BOTTOMLEFT")
     badge:Hide()
     return badge
 end
@@ -1157,6 +1152,11 @@ local function displayStorage(mark, r, g, b, immediate, futureLevel)
     end
     badge.visualKey = visualKey
     badge:SetSize(BADGE_SIZE, BADGE_SIZE)
+    if not badge.icon then
+        badge.background = badge:CreateTexture(nil, "BACKGROUND")
+        badge.background:SetAllPoints()
+        badge.icon = badge:CreateTexture(nil, "ARTWORK")
+    end
     local glyph = futureLevel and "clock" or not icon and "upgradeArrow"
     drawBadgeArt(badge, badge.icon, icon, glyph, r, g, b, not futureLevel)
     drawSituation(badge, badge.icon, mark, layout, r, g, b)

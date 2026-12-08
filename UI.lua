@@ -11858,7 +11858,11 @@ function UI:ScheduleLayoutRefresh(reason)
     end
     local service = BigBiSList.ForeverGearRating
     if service then
-        local job = service:QueueWork(0, layoutNow, function() return self.frame and self.frame:IsShown() end, nil, false,
+        -- The initial controls refresh already arranged the body. Give the
+        -- saved table priority over the geometry callback it generated.
+        local priority = reason == "post-refresh" and not self.hasRenderedContent and self:IsWindowRequested()
+            and service:HasSavedViews() and 1 or 0
+        local job = service:QueueWork(priority, layoutNow, function() return self.frame and self.frame:IsShown() end, nil, false,
             function() self.layoutScheduled = false end)
         service:TagWork(job, "view layout", reason or "geometry changed", self:GetViewKey())
     elseif C_Timer and C_Timer.After then C_Timer.After(0, layoutNow)

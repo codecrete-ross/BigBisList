@@ -375,7 +375,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # Bind the call-graph review to every executable member and its load order.
     inventory = [(name, digest(runtime / name)) for name in order]
     fingerprint = hashlib.sha256(json.dumps(inventory, separators=(",", ":")).encode()).hexdigest()
-    reviewed = "5c0a632cc32ba2c578aba5b96419f2618201bf9dfbd5aa670f4a2730e579892e"
+    reviewed = "1f5ce4e67302c46985d0ccd2388004dba28281398ae076c760daaed6e69b9deb"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint == reviewed,
               "branches": [], "renderer_prototypes": []}
     if fingerprint != reviewed:
@@ -385,10 +385,10 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # the Settings selection, and Refresh dispatches that overlay first.
     body = edges["UI.lua", 735]
     guards = (
-        (141, 11927, (143, 148), 0, "Upgrades normalizes to the current mode's default gear tab."),
-        (148, 11929, (150, 155), 0, "Enhance is rejected by both Forever tab allowlists."),
-        (162, 11933, (164, 169), 0, "Settings can only reach Refresh through its earlier overlay dispatch."),
-        (176, 11937, (178, 183), 1, "Only By Slot is left after Equipped, Wishlist and Gear Guide dispatch."),
+        (141, 11931, (143, 148), 0, "Upgrades normalizes to the current mode's default gear tab."),
+        (148, 11933, (150, 155), 0, "Enhance is rejected by both Forever tab allowlists."),
+        (162, 11937, (164, 169), 0, "Settings can only reach Refresh through its earlier overlay dispatch."),
+        (176, 11941, (178, 183), 1, "Only By Slot is left after Equipped, Wishlist and Gear Guide dispatch."),
     )
     branch_proofs = {}
     for pc, line, successors, excluded, reason in guards:
@@ -1854,7 +1854,8 @@ def ring_settings_order(log, order):
     else:
         expected.update({"enable": ("native", "failed", ("native",)),
                          "matching": ("failed", "settled", ("failed", "pending"))})
-    for action in ("settings-back", "select-ring", "compare", "threat", "owned", "compare-settings"):
+    for action in ("settings-back", "select-ring", "compare", "threat", "owned", "compare-settings",
+                   "survival", "magni-reference", "signet-reference", "return-threat"):
         expected[action] = ("settled", "settled", ())
     expected.update({"compare-tooltip-off": ("settled", "native", ("settled",)),
                      "same-band-while-off": ("native", "native", ()),

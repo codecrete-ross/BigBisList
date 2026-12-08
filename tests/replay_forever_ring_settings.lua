@@ -87,24 +87,30 @@ return function(evidence, owner, wornID, order)
     follow("compare", "settled", "settled", {}, function() click(ui.gearFrame.summary.statCompare) end)
     assert(ui.slotComparison.origin.label == "My Gear" and ui.slotComparison.slot == "Ring"
         and ui.slotComparison.reference.slotKey == "Finger1", "Compare lost the recovered equipped ring")
-    local function select(control, value)
+    local function select(control, value, name)
         local add, choose = UIDropDownMenu_AddButton, nil
         UIDropDownMenu_AddButton = function(info)
-            if not info.disabled and info.value == value then choose = info.func end
+            local matches = type(value) == "function" and value(info.value) or info.value == value
+            if not info.disabled and matches then choose = info.func end
             return add(info)
         end
-        follow(value, "settled", "settled", {}, function()
+        follow(name or value, "settled", "settled", {}, function()
             click(control.clickCover)
             UIDropDownMenu_AddButton = add
             assert(choose, "The expected Compare choice is unavailable")()
         end)
     end
+    local function bandSwap()
+        for _, row in ipairs(ui.slotComparison.rows) do
+            if row.item_id == 22334 then return row.stat_swap end
+        end
+    end
+    local function reference(slotKey)
+        return function(value) return type(value) == "table" and value.slotKey == slotKey end
+    end
     if ui.slotComparison.purpose ~= "threat" then select(ui.comparisonPurpose, "threat") end
     if ui.slotComparison.ownership ~= "owned" then select(ui.comparisonOwnership, "owned") end
-    local swap
-    for _, row in ipairs(ui.slotComparison.rows) do
-        if row.item_id == 22334 then swap = row.stat_swap; break end
-    end
+    local swap = bandSwap()
     assert(swap and math.abs(swap.delta - 2.983115) < 0.000001 and swap.conditional
         and swap.replacements[1].name == "Chivalrous Signet", "Compare used a different ring answer after recovery")
     follow("compare-settings", "settled", "settled", {}, function() click(ui.settingsButton) end)
@@ -118,6 +124,19 @@ return function(evidence, owner, wornID, order)
     assert(ui.slotComparison and ui.slotComparison.slot == "Ring" and ui.slotComparison.reference.slotKey == "Finger1"
         and ui.slotComparison.purpose == "threat" and ui.slotComparison.ownership == "owned",
         "Settings left the recovered Ring Compare in a different scope")
+    select(ui.comparisonPurpose, "survival")
+    select(ui.comparisonReference, reference("Finger0"), "magni-reference")
+    assert(ui.slotComparison.reference.item_id == 12548 and ui.slotComparison.ownership == "owned")
+    local survival = bandSwap()
+    assert(survival and math.abs(survival.delta + 2) < 0.000001
+        and survival.replacements[1].name == "Magni's Will",
+        "Changing the worn reference changed the verified Band survival comparison")
+    select(ui.comparisonReference, reference("Finger1"), "signet-reference")
+    select(ui.comparisonPurpose, "threat", "return-threat")
+    local restored = bandSwap()
+    assert(restored and math.abs(restored.delta - swap.delta) < 0.000001
+        and restored.replacements[1].name == swap.replacements[1].name
+        and ui.slotComparison.reference.item_id == wornID, "The original Threat result did not survive the return route")
     follow("compare-back", "settled", "settled", {}, function() click(ui.comparisonBackButton) end)
     assert(ui:GetSelection().tab == "Equipped" and ui:GetViewState("By Slot").availableNow == availability
         and not ui:IsSlotComparisonOpen() and #H.errors == 0)
