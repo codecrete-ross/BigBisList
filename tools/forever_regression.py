@@ -1124,19 +1124,23 @@ def player_controls(out, lua, runtime, inputs):
             "pinned_native_bank_controls": "recorded" if bank_fixtures else "skipped"}
 
 
-def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, model=None, fixtures=()):
+def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, model=None, fixtures=(),
+                      publications_required=False):
     out.mkdir(exist_ok=True)
     by_source = actions if isinstance(actions, dict) else dict.fromkeys(states, actions)
     all_direct = {(source, action) for source in states for action in by_source[source]}
     all_pairs = {(source, destination) for source in states for destination in states}
     direct, pairs, published, runs = {}, {}, [], {}
+    observations, publication_sources = [], set()
     # Keep case-only state names distinct on case-insensitive file systems.
     checkpoint_names = {state: f"from-{state.encode().hex()}" for state in states}
     def checkpoint():
         dump(out / "transitions.json", published)
+        dump(out / "publications.json", observations)
         dump(out / "outstanding.json", {"source_replays": {source: runs.get(source, "pending") for source in states},
                                        "source_receipts": {source: f"{name}.json" for source, name in checkpoint_names.items()},
-                                       "direct": sorted(all_direct - direct.keys()), "pairs": sorted(all_pairs - pairs.keys())})
+                                       "direct": sorted(all_direct - direct.keys()), "pairs": sorted(all_pairs - pairs.keys()),
+                                       "publication_sources": sorted(set(states) - publication_sources) if publications_required else []})
     checkpoint()
     for start in states:
         driver_args = args(start)
@@ -1150,6 +1154,14 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
         record, output = run_once(out, checkpoint_names[start], [lua, script, runtime.as_posix(), *driver_args], key)
         runs[start] = record["exit"]
         for row in output.read_text(encoding="utf-8").splitlines():
+            if row.startswith("publication\t"):
+                _, source, action, phase, expected, seen = row.split("\t")
+                if action not in by_source.get(source, ()) or phase not in {"immediate", "first", "intervening"} or seen != expected:
+                    raise ValueError(f"Invalid observed publication {row}")
+                publication_sources.add(start)
+                observations.append({"replay_start": start, "state": source, "action": action, "phase": phase,
+                                     "expected": expected, "observed": seen})
+                continue
             if not row.startswith("model\t"):
                 continue
             _, kind, source, sequence, expected, seen = row.split("\t")
@@ -1161,9 +1173,12 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
             published.append({"kind": kind, "start": source, "actions": sequence.split(",") if sequence else [],
                               "expected": expected, "observed": seen})
         checkpoint()
-    return {"complete": not any(runs.values()) and all_direct == direct.keys() and all_pairs == pairs.keys(),
+    publication_sources_complete = not publications_required or publication_sources == set(states)
+    return {"complete": not any(runs.values()) and all_direct == direct.keys() and all_pairs == pairs.keys()
+            and publication_sources_complete, "publication_sources_complete": publication_sources_complete,
             "states": len(states), "direct_checked": len(direct), "direct_total": len(all_direct),
-            "ordered_pairs_checked": len(pairs), "ordered_pairs_total": len(all_pairs)}
+            "ordered_pairs_checked": len(pairs), "ordered_pairs_total": len(all_pairs),
+            "publications_checked": len(observations)}
 
 
 def ui_surface_inventory(out, lua, runtime, inputs):
@@ -1322,7 +1337,7 @@ def transitions(out, lua, runtime, inputs):
         out / "activity-workspaces", lua, runtime, inputs, tests / "replay_forever_activity_workspaces.lua",
         [f"{page}{filter_flag}{route}" for page in "EGST" for filter_flag in "01" for route in "nmb"],
         ("endgame", "leveling", "settings", "back", "available", "maraudon", "depths", "overview", "guide"),
-        lambda start: [start, build])
+        lambda start: [start, build], publications_required=True)
     wishlist = transition_ledger(
         out / "wishlist", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         [f"{view}{saved}{undo}" for view in ("list", "wishlist") for saved in "-+" for undo in "-u"],
@@ -1356,7 +1371,8 @@ def transitions(out, lua, runtime, inputs):
         out / "launcher", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         [f"{tab}{pane}{shown}{icon}" for tab in "LG" for pane in "WS" for shown in "01" for icon in "01"],
         ("settings-command", "config-command", "slash", "left", "right", "list", "gear", "settings", "back", "icon"),
-        lambda start: ["Retribution", "launcher", start], model=tests / "replay_forever_launcher.lua")
+        lambda start: ["Retribution", "launcher", start], model=tests / "replay_forever_launcher.lua",
+        publications_required=True)
     search_focus = transition_ledger(
         out / "search-focus", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         [f"{panel}{query}{draft}" for panel in "FLS" for query in "01" for draft in "01"],
@@ -1397,7 +1413,8 @@ def transitions(out, lua, runtime, inputs):
             out / "native-bank-routes", lua, runtime, inputs, tests / "replay_forever_native_bank_routes.lua",
             bank_states,
             ("open", "close", "openCharacter", "closeCharacter", "alternate", "primary", "fail", "recover",
-             "tabs", "merchant", "hover"), lambda start: [str(pinned), start, build], fixtures=bank_fixtures)
+             "tabs", "merchant", "hover"), lambda start: [str(pinned), start, build], fixtures=bank_fixtures,
+            publications_required=True)
         models["native-bank-routes"] = bank_model
         bank_status = "passed" if bank_model["complete"] else "failed"
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)

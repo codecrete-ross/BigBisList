@@ -172,15 +172,33 @@ local function expected(source, action)
     if page == "O" and readable == "R" then saved = physical end
     return page .. readable .. physical .. saved
 end
-local function observe()
+local function snapshot()
     local cache = addon:GetCharacterDB().bankCache
     assert(cache.scanned and #cache.links == 1 and cache.locations[1] == ("20:1"))
     assert(cache.links[1] == "item:" .. primary or cache.links[1] == "item:" .. alternate)
     assert(cache.items[tostring(cache.links[1]:match("item:(%d+)"))])
     assert(BankFrame:IsShown() == ui.personalBankOpen, "Native bank visibility and the addon bank scope disagree")
-    assert(not ui.pendingPersonalBankScan and not ui.ownershipError and #H.errors == 0, table.concat(H.errors, "\n"))
     return (BankFrame:IsShown() and "O" or "C") .. (available and "R" or "F")
         .. (contents == primary and "A" or "B") .. (cache.links[1] == "item:" .. primary and "A" or "B")
+end
+
+local function observe()
+    assert(not ui.pendingPersonalBankScan and not ui.ownershipError and #H.errors == 0, table.concat(H.errors, "\n"))
+    return snapshot()
+end
+
+local from, control, target, draws
+local tick = H.tick
+function H.tick(...)
+    local previous = addon:GetCharacterDB().bankCache
+    local active = tick(...)
+    if target and previous ~= addon:GetCharacterDB().bankCache then
+        local seen = snapshot()
+        assert(target:sub(1, 2) == "OR" and seen == target, "The asynchronous bank scan published an invalid snapshot")
+        draws = draws + 1
+        print(table.concat({"publication", from, control, draws == 1 and "first" or "intervening", target, seen}, "\t"))
+    end
+    return active
 end
 
 local function redraw()
@@ -215,8 +233,15 @@ local function perform(source, action)
     assert(observe() == source)
     local goal, before = expected(source, action), scans
     if action == "hover" then assert(row:IsVisible() == (goal ~= nil)) end
-    if goal then controls[action]() end
+    from, control, target, draws = source, action, goal, 0
+    if goal then
+        controls[action]()
+        local immediate, seen = goal:sub(1, 3) .. source:sub(4), snapshot()
+        assert(seen == immediate, "The bank changed its saved copy during a synchronous event")
+        print(table.concat({"publication", source, action, "immediate", immediate, seen}, "\t"))
+    end
     H.settle()
+    target = nil
     if source:sub(1, 1) == "C" and action ~= "open" and action ~= "openCharacter" then
         assert(scans == before, "A closed bank accepted a scan")
     end

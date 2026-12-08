@@ -88,20 +88,22 @@ local function checkModel(page, filter, route, settled)
         if route == "n" then
             assert(ui.stickyHeaderMode == nil and not firstItem and cards.Maraudon and cards["Blackrock Depths"],
                 "Guide overview lost an activity or inherited gear rows")
+            return "gearGuide|nil|nil|2", table.concat({model.viewKey, tostring(ui.stickyHeaderMode),
+                tostring(firstItem), tostring((cards.Maraudon and 1 or 0) + (cards["Blackrock Depths"] and 1 or 0))}, "|")
         else
             assert(ui.stickyHeaderMode == "leveling" and firstItem == guideItem[route] and not next(cards),
                 ("Guide route %s showed item %s instead of %d"):format(route, tostring(firstItem), guideItem[route]))
+            return "gearGuide|leveling|" .. guideItem[route], table.concat({model.viewKey, ui.stickyHeaderMode, firstItem}, "|")
         end
     elseif page == "E" then
         assert(model.viewKey == "bisList" and ui.stickyHeaderMode == "phase" and not next(cards),
             "Endgame inherited an activity publication or lost its phase header")
-        if settled and filter == "1" then
-            assert(model.resultText == "Availability is unavailable for this character.",
-                "Underlevel availability lost its defined outcome")
-        elseif filter == "0" then
-            assert(not model.resultText, "An inactive filter reported availability work")
-        end
+        local status = filter == "1" and ((settled or model.complete) and "Availability is unavailable for this character."
+            or "Checking available upgrades…") or ""
+        assert((model.resultText or "") == status, "The endgame table reported the wrong availability outcome")
         assert(firstItem == 12640 and model.rowCount == 163, "The endgame table changed its expected recommendations")
+        return "bisList|phase|12640|163|" .. status,
+            table.concat({model.viewKey, ui.stickyHeaderMode, firstItem, model.rowCount, model.resultText or ""}, "|")
     end
 end
 
@@ -124,7 +126,8 @@ local function observe()
     return page .. filter .. route
 end
 
-local target, publications = nil, 0
+local target, from, control, drawings
+local publications = 0
 local render = ui.RenderListModel
 function ui:RenderListModel(model)
     local previous = self.renderModelSerial
@@ -132,15 +135,18 @@ function ui:RenderListModel(model)
     if target and self.renderModelSerial ~= previous then
         local page, filter, route = target:match("(.)(.)(.)")
         assert(page == "E" or page == "G", "A gear table published over Settings")
-        checkModel(page, filter, route, false)
+        local expectedPaint, observedPaint = checkModel(page, filter, route, false)
+        drawings = drawings + 1
         publications = publications + 1
+        print(table.concat({"publication", from, control, drawings == 1 and "first" or "intervening",
+            expectedPaint, observedPaint}, "\t"))
     end
 end
 
 local function perform(source, action)
     assert(observe() == source)
     local goal = expected(source, action)
-    target = goal
+    target, from, control, drawings = goal, source, action, 0
     local controls = {endgame = ui.endgameModeButton, leveling = ui.levelingModeButton, settings = ui.settingsButton,
         back = ui.settingsBackButton, available = ui.upgradesViewButton, guide = ui.tabButtons["Gear Guide"],
         maraudon = card("Maraudon"), depths = card("Blackrock Depths"), overview = ui.levelingActivityBar.back}

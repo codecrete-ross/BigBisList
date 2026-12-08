@@ -84,6 +84,8 @@ return function(H, addon, ui, publications, columns, start)
             local page = publications[index]
             assert(page.list == "18718" and page.columns == columns and page.mode == "phase",
                 "The launcher route published a different By Slot table")
+            print(table.concat({"publication", source, action, index == before + 1 and "first" or "intervening",
+                "phase|18718|" .. columns, page.mode .. "|" .. page.list .. "|" .. page.columns}, "\t"))
         end
         return actual, target
     end
