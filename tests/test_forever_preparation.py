@@ -1247,6 +1247,27 @@ first.values[1]='later draw'
 assert(rating:ReadAdvice(owned, scope, 'roundtrip', current).normal[1].values[1]=='Left')
 ''')
 
+    def test_saved_table_can_restore_before_the_advice_index_finishes(self):
+        self.lua_run(r'''
+local owned = ui:GetOwnedSnapshot()
+local inputs = {progression=ui:GetProgressionCacheKey(), quests={}, recipes={}, standings={}, native={}, observed={}}
+local function current() return true end
+assert(rating:SavePreparedPage(owned, 'saved-table', {rows={{item_id=10,name='Prepared row'}}}, inputs, current))
+for index=1,80 do
+    rating:SaveAdvice(owned, 'expected-advice', tostring(index), {mark=index % 2 == 0}, inputs, current)
+end
+local persisted = addon:GetCharacterDB().guideComparisons
+local bytes = persisted.bytes
+rating.savedResults = nil
+assert(rating:GetSavedPreparedPage(owned, 'saved-table').rows[1].name == 'Prepared row')
+assert(rating.savedResults == nil and rating.savedResultsBuild.views, 'A saved table indexed all advice before opening')
+assert(rating:ReadAdvice(owned, 'expected-advice', '1', current).mark == false)
+assert(rating:ReadAdvice(owned, 'expected-advice', '80', current).mark == true)
+assert(not rating.savedResultsBuild and rating.savedResults.root == persisted
+    and rating.savedResults.counts.comparisons == 80 and persisted.bytes == bytes,
+    'Completing the shared index dropped or double-counted stored advice')
+''')
+
     def test_saved_advice_is_atomic_and_survives_past_the_former_byte_limit(self):
         self.lua_run(r'''
 local owned, scope = ui:GetOwnedSnapshot(), 'advice/test'

@@ -997,7 +997,9 @@ if savePath then
   bytes,characterBytes,saveMs,allocated,collectgarbage('count'),(os.clock()-processStarted)*1000))
 end
 print('browse_projection_reads='..browseProjectionReads..' restored='..restoredProjections)
-assert(not cachedViewportFailure, cachedViewportFailure)
+-- The captured control supplies its own functional assertions. Its timing
+-- receipt is evaluated independently from the captured workflow in FullData.
+if not captureControls then assert(not cachedViewportFailure, cachedViewportFailure) end
 if privateCharacter and os.getenv('BBL_REQUIRE_EXACT_REUSE') then
  assert(repeatedScores == 0, 'Scoring repeated on the same verified comparison inputs')
 end

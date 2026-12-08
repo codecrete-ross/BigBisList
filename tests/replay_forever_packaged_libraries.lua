@@ -23,4 +23,35 @@ broker.UnregisterAllCallbacks(identity)
 icon.UnregisterCallback(identity, "LibDBIcon_IconCreated")
 object.text = "quiet"
 assert(#all == 3 and #H.errors == 0, table.concat(H.errors, "\n"))
-print("Packaged dispatchers exercised at arities 3 and 5")
+local created, changed = "LibDataBroker_DataObjectCreated", "LibDataBroker_AttributeChanged"
+local function fault(message)
+    return function() error(message) end
+end
+broker.RegisterCallback({}, created, fault("fixture data object creation error"))
+broker.RegisterCallback({}, changed, fault("fixture attribute change error"))
+
+local registering, deferred = {}, {}
+local observed = {}
+function registering:OnChange(event, nameSeen, key, value, proxy)
+    assert(event == changed and nameSeen == name and proxy == object)
+    observed[#observed + 1] = key .. "/" .. value
+    if key == "text" then
+        broker.RegisterCallback(deferred, changed, function(_, _, nextKey, nextValue)
+            observed[#observed + 1] = nextKey .. "/" .. nextValue .. "/deferred"
+        end)
+        object.label = "inside"
+    end
+end
+broker.RegisterCallback(registering, changed, "OnChange")
+assert(broker:NewDataObject("Forever callback error target"))
+assert(#H.errors == 1 and H.errors[1]:find("fixture data object creation error", 1, true))
+object.text = "outside"
+assert(#observed == 2 and observed[1] == "text/outside" and observed[2] == "label/inside",
+    "A nested dispatch changed its arguments or visited a deferred registration")
+object.label = "later"
+assert(#observed == 4, "Deferred registration did not reach exactly one subsequent publication")
+local last = {[observed[3]] = true, [observed[4]] = true}
+assert(last["label/later"] and last["label/later/deferred"], "Deferred registration lost its next event")
+assert(#H.errors == 4)
+for index = 2, #H.errors do assert(H.errors[index]:find("fixture attribute change error", 1, true)) end
+print("Packaged dispatchers exercised at arities 3 and 5, including callback errors and deferred registration")

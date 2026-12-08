@@ -73,33 +73,38 @@ return function(H, addon, spec, fps)
         prior(self, page)
         if page.model.endgameRequest and serial ~= self.renderModelSerial then measure(self.renderModel) end
     end
-    local function settle()
+    local function settle(after)
         for _ = 1, 300 do
             H.now = H.now + 1/fps
             H.tick()
             assert(#H.errors == 0, table.concat(H.errors, "\n"))
-            if not ui.guideStage and not ui.browseDisplayPending and not ui.layoutRefreshScheduled then return end
+            if #publications > after and not ui.guideStage and not ui.browseDisplayPending
+                and not ui.layoutRefreshScheduled then return end
         end
-        error("The captured filter did not settle")
+        error("The captured filter did not publish after " .. phase)
     end
     return function()
         assert(#publications > 0 and ui.renderModel.complete, "No complete saved table was published")
         local request = ui.currentWorkspaceTarget.request
         local start = #publications
         phase = "clear one"
+        local clearWorse
         for _, chip in ipairs(ui.fixedActiveFilterBar.chipButtons) do
             if chip:IsVisible() and chip.clear.chip.label == "Hide worse than owned" then
-                chip.clear:Click()
+                clearWorse = chip.clear
                 break
             end
         end
-        settle()
-        assert(#publications > start and not filters.hideWorseThanOwned and filters.ownedState == "missing"
+        assert(clearWorse, "The captured active filter had no clear control"):Click()
+        settle(start)
+        assert(not filters.hideWorseThanOwned and filters.ownedState == "missing"
             and state.availableNow and (filters.zones and filters.zones["Blackrock Spire"]) == zone,
             "Clearing the captured chip changed another active filter")
         phase = "clear all"
+        start = #publications
+        assert(ui.fixedActiveFilterBar.clearButton:IsVisible())
         ui.fixedActiveFilterBar.clearButton:Click()
-        settle()
+        settle(start)
         assert(not state.availableNow and filters.ownedState == "all" and not next(filters.zones)
             and state.groupBy == "slot" and state.sort == "stat_rank" and state.sortDirection == "asc"
             and ui:GetSelection().tab == "By Slot" and ui.currentWorkspaceTarget.request == request,

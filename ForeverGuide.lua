@@ -1051,36 +1051,10 @@ local function checkEffectEntry(cache, entry, reason, witness, replacementScope,
     return true
 end
 
-local function savedCache()
-    if not (source and source.guide_signature) then return end
-    local db = addon:GetCharacterDB()
-    local saved = db.guideComparisons
-    local current, priorEffects, effectBaselines = generation(saved)
-    if not current then return nil, "identityPending" end
-    local effectBaseline = priorEffects and effectBaselines and effectBaselines[priorEffects]
-    local cache = rating.savedResults
-    if cache and cache.root == saved and saved.generation == current then return cache end
-    local migrated
-    if type(saved) == "table" and saved.version == CACHE_VERSION and priorEffects and saved.generation == priorEffects then
-        if effectBaseline then
-            -- A predecessor can itself hold unvisited older records. Only its
-            -- own records or ones it revalidated have the same static effects.
-            saved.previousTemporaryWeaponEpoch = saved.effectUpgrade and (tonumber(saved.effectEpoch) or 1) or false
-        else
-            saved.previousTemporaryWeaponEpoch = nil
-        end
-        saved.generation, saved.effectUpgrade, migrated = current, priorEffects, true
-        saved.effectEpoch = (tonumber(saved.effectEpoch) or 0) + 1
-    elseif type(saved) ~= "table" or saved.version ~= CACHE_VERSION or saved.generation ~= current then
-        saved = {version = CACHE_VERSION, generation = current, views = {}, comparisons = {}}
-        db.guideComparisons = saved
-    end
-    if type(saved.views) ~= "table" then saved.views = {} end
-    if type(saved.comparisons) ~= "table" then saved.comparisons = {} end
+local function indexSavedCache(builder, saved, current, priorEffects, effectBaseline, migrated)
     local shared = type(saved.shared) == "table" and saved.shared.inputs
-    saved.bytes, saved.clock = 256 + 4 * #current, nil
-    cache = {root = saved, views = {}, comparisons = {}, counts = {views = 0, comparisons = 0, badges = 0},
-        bytes = {views = 0, comparisons = saved.bytes, badges = 0}}
+    local cache = {root = saved, views = {}, comparisons = {}, counts = {views = 0, comparisons = 0, badges = 0},
+        bytes = {views = 0, comparisons = 256 + 4 * #current, badges = 0}}
     if priorEffects and saved.effectUpgrade == priorEffects then
         cache.effectEpoch = saved.effectEpoch or 1
         if effectBaseline then
@@ -1095,11 +1069,11 @@ local function savedCache()
     end
     local function load(kind, store, index, scope)
         for key, record in pairs(store) do
+            coroutine.yield()
             if type(key) == "string" and type(record) == "table" and type(record.nodes) == "table"
                 and type(record.bytes) == "number" and record.bytes > #key and record.bytes < math.huge then
                 local entry = {kind = kind, key = key, store = store, index = index, record = record, scope = scope}
                 index[key], record.used = entry, nil
-                saved.bytes = saved.bytes + record.bytes
                 cache.bytes[kind] = cache.bytes[kind] + record.bytes
                 cache.counts[kind] = cache.counts[kind] + 1
                 if usesOldEffects(cache, entry) then
@@ -1110,7 +1084,11 @@ local function savedCache()
         end
     end
     load("views", saved.views, cache.views)
+    saved.bytes = cache.bytes.views + cache.bytes.comparisons
+    builder.views = cache
+    coroutine.yield()
     for scope, store in pairs(saved.comparisons) do
+        coroutine.yield()
         local input = type(scope) == "string" and tonumber(scope:match("^result/3/(%d+)$"))
         if type(scope) == "string" and type(store) == "table"
             and (not input or type(shared) == "table" and type(shared[input]) == "table") then
@@ -1120,14 +1098,66 @@ local function savedCache()
             if next(index) then
                 if scope:sub(1, 1) == "{" then cache.legacyComparisons = true end
                 cache.comparisons[scope] = index
-                local bytes = 4 * #scope + 32
-                saved.bytes = saved.bytes + bytes
-                cache.bytes[kind] = cache.bytes[kind] + bytes
+                local scopeBytes = 4 * #scope + 32
+                cache.bytes[kind] = cache.bytes[kind] + scopeBytes
             else saved.comparisons[scope] = nil end
         else saved.comparisons[scope] = nil end
     end
-    rating.savedResults = cache
+    saved.bytes, saved.clock = cache.bytes.views + cache.bytes.comparisons + cache.bytes.badges, nil
     return cache
+end
+
+local function savedCache(viewsOnly)
+    if not (source and source.guide_signature) then return end
+    local db = addon:GetCharacterDB()
+    local saved = db.guideComparisons
+    local current, priorEffects, effectBaselines = generation(saved)
+    if not current then return nil, "identityPending" end
+    local cache = rating.savedResults
+    if cache and cache.root == saved and saved.generation == current then return cache end
+    local builder = rating.savedResultsBuild
+    if not builder or builder.root ~= saved or builder.generation ~= current then
+        local effectBaseline = priorEffects and effectBaselines and effectBaselines[priorEffects]
+        local migrated
+        if type(saved) == "table" and saved.version == CACHE_VERSION and priorEffects and saved.generation == priorEffects then
+            if effectBaseline then
+                -- A predecessor can itself hold unvisited older records. Only its
+                -- own records or ones it revalidated have the same static effects.
+                saved.previousTemporaryWeaponEpoch = saved.effectUpgrade and (tonumber(saved.effectEpoch) or 1) or false
+            else
+                saved.previousTemporaryWeaponEpoch = nil
+            end
+            saved.generation, saved.effectUpgrade, migrated = current, priorEffects, true
+            saved.effectEpoch = (tonumber(saved.effectEpoch) or 0) + 1
+        elseif type(saved) ~= "table" or saved.version ~= CACHE_VERSION or saved.generation ~= current then
+            saved = {version = CACHE_VERSION, generation = current, views = {}, comparisons = {}}
+            db.guideComparisons = saved
+        end
+        if type(saved.views) ~= "table" then saved.views = {} end
+        if type(saved.comparisons) ~= "table" then saved.comparisons = {} end
+        builder = {root = saved, generation = current}
+        builder.thread = coroutine.create(function()
+            return indexSavedCache(builder, saved, current, priorEffects, effectBaseline, migrated)
+        end)
+        rating.savedResultsBuild = builder
+    end
+    -- A validated viewport needs its view entry before the advice index is complete.
+    local step = rating:GetWorkCheckpoint()
+    while rating.savedResultsBuild == builder and db.guideComparisons == saved do
+        if viewsOnly and builder.views then return builder.views end
+        local ok, result = coroutine.resume(builder.thread)
+        if not ok or coroutine.status(builder.thread) == "dead" then
+            rating.savedResultsBuild = nil
+            if not ok then error(result, 0) end
+            rating.savedResults = result
+            return result
+        end
+        if step and not (viewsOnly and builder.views) then step() end
+    end
+    local complete = rating.savedResults
+    if complete and complete.root == saved and db.guideComparisons == saved and saved.generation == current then
+        return complete
+    end
 end
 
 local function storeRecord(cache, kind, key, record, scope, retained)
@@ -2425,7 +2455,7 @@ function rating:HasSavedViews()
 end
 
 function rating:GetSavedPreparedPage(owned, key, checkpoint, options, page)
-    local cache = key and savedCache()
+    local cache = key and savedCache(true)
     local entry = cache and cache.views[key]
     local job = self.work
     if job then job.restoringView = entry ~= nil end
@@ -2484,10 +2514,10 @@ end
 
 function rating:SavePreparedPage(owned, key, value, inputs, current, checkpoint)
     if not key or not inputs or inputs.changed or not current() then return end
-    local cache = savedCache()
+    local cache = savedCache(true)
     local compact = value.workspaceKey == "endgame/By Slot" and type(value.rows) == "table"
     local record = cache and encodeRecord(value, owned, key, inputs, checkpoint, false, compact)
-    if record and cache == savedCache() and current() then
+    if record and cache == savedCache(true) and current() then
         storeRecord(cache, "views", key, record)
         return record
     end
@@ -2518,10 +2548,10 @@ function rating:GetSavedBrowseProjection(record, key, owned, checkpoint)
 end
 
 function rating:QueueSavedBrowseProjection(record, pageKey, key, owned, rows, current)
-    local cache = savedCache()
+    local cache = savedCache(true)
     local function valid()
         local entry = cache and cache.views[pageKey]
-        return cache == savedCache() and entry and entry.record == record and current()
+        return cache == savedCache(true) and entry and entry.record == record and current()
     end
     local job = self:QueueWork(5, function(checkpoint)
         local saved = encodeRecord(rows, owned, key, {}, checkpoint)

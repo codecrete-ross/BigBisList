@@ -1552,6 +1552,11 @@ function UI:RenderPreparedEndgame(target, context, prepare)
         local function build(checkpoint)
             request.player = addon:GetTooltipPlayerContext()
             request.personal = request.player and request.player.class == context.class and request.player.level == context.level
+            if not request.cacheChecked and rating:HasSavedViews() then
+                -- Startup can discover ordinary inventory facts in a parallel badge job.
+                -- Finish that snapshot before checking the prepared row's saved witnesses.
+                rating:ResolveOwnedInventory(owned)
+            end
             local key = request.key or self:PreparedViewKey("bis-list-rows", selection, target.phase, target.level, filters, owned, nil, target)
             request.key = key
             if not request.cacheChecked then
@@ -1671,6 +1676,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
             job.restoringView = not request.cacheChecked and rating:HasSavedViews()
         end
         function request.itemChanged(id, keys, observed)
+            if not request.cacheChecked then return end
             local item = observed or rating.catalog and rating.catalog.items[tostring(id)]
             local group = item and rating:GetComparisonGroup(item)
             local equipped

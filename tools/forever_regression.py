@@ -21,7 +21,7 @@ from tools.project import ROOT, lua_value, write_text
 TOC = "BigBiSList_Camelot.toc"
 PACKAGE_ROOT = "BigBiSList"
 PENDING_UI = (
-    "Compare purposes, reference choices, results, details and origins beyond the connected Head example",
+    "Crossing Compare purposes, alternative reference copies, equipment groups and origins beyond By Slot and My Gear",
     "Settings sections, persistent collections, Gear Guide activities, My Gear slots and Wishlist filters",
     "Native bags and bank, live and cached Baganator, tooltips, badges, corner competitors and context menus",
     "Crossing saved focus and scroll with combat, cache history, interrupted requests and failed facts",
@@ -230,6 +230,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("available-presentation", "replay_forever_available_now.lua", [exact_root, "Retribution", "presentation"]),
         ("wishlist-actions", "replay_forever_available_now.lua", [exact_root, "Protection", "wishlist", "list--"]),
         ("connected-navigation", "replay_forever_available_now.lua", [exact_root, "Protection", "connected", "L00"]),
+        ("compare-routes", "replay_forever_compare_routes.lua", [exact_root, "LRD", build_number]),
         ("packaged-libraries", "replay_forever_packaged_libraries.lua", [exact_root]),
     ]
     for name, view in (("cold-list", "By Slot"), ("cold-guide", "Gear Guide"), ("cold-my-gear", "Equipped")):
@@ -246,6 +247,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         runs.append((name.replace("_", "-"), f"replay_forever_{name}.lua", []))
     for level in ("58", "60"):
         runs.append((f"endgame-{level}", "replay_forever_endgame.lua", [level]))
+    runs.append(("quivers", "replay_forever_quivers.lua", ["", build_number]))
     for spec in ("fire", "holy", "combat"):
         runs.append((f"applied-weapon-stats-{spec}", "replay_forever_applied_weapon_stats.lua", [spec, "", build_number]))
     stat_swap_driver = out / "stat-swap-driver.lua"
@@ -260,6 +262,11 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     paired_host = host_replay_inputs(runtime, inputs, "host-controls")
     if not isinstance(paired_host, dict):
         driver, fixture, base_inputs, base_env, _ = paired_host
+        bank_driver = cached_bank_replay(out / "cached-bank-driver.lua")
+        runs.append(("cached-bank-settings", bank_driver, ["settings"]))
+        paired["cached-bank-settings"] = (base_env, base_inputs)
+        runs.append(("quivers-hosts", "replay_forever_quivers.lua", ["hosts", build_number]))
+        paired["quivers-hosts"] = (base_env, base_inputs)
         if fixture:
             def cover_host(name, host, settings, witness):
                 runs.append((name, driver, ["check", str(fixture), "-", "-", "60", "1"]))
@@ -294,6 +301,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         elif name.startswith("bags-"):
             key["replay"] = digest(ROOT / "tests/replay_forever_bags.lua")
             key["fixture"] = digest(ROOT / "tests/fixtures/forever_ret59_gear.lua")
+        elif name.startswith("endgame-") or name == "compare-routes":
+            key["fixtures"] = [digest(ROOT / "tests" / "fixtures" / path) for path in (
+                "forever_ret59_gear.lua", "forever_level56_gear.lua")]
         replay_env = {**env, "BBL_COVERAGE_LOG": str(probe)}
         if name in paired:
             paired_environment, paired_inputs = paired[name]
@@ -457,7 +467,7 @@ def player_controls(out, lua, runtime, inputs):
     return {"status": "passed" if all(case["detected_as_expected"] for case in results) else "failed", "cases": results}
 
 
-def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, model=None):
+def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, model=None, fixtures=()):
     out.mkdir(exist_ok=True)
     by_source = actions if isinstance(actions, dict) else dict.fromkeys(states, actions)
     all_direct = {(source, action) for source in states for action in by_source[source]}
@@ -475,6 +485,8 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
                "harness": digest(ROOT / "tests/lua_ui_harness.lua")}
         if model is not None:
             key["model"] = digest(model)
+        if fixtures:
+            key["fixtures"] = {path.name: digest(path) for path in fixtures}
         record, output = run_once(out, f"from-{start}", [lua, script, runtime.as_posix(), *driver_args], key)
         runs[start] = record["exit"]
         for row in output.read_text(encoding="utf-8").splitlines():
@@ -504,6 +516,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         ("workspace", "replay_forever_workspace_states.lua", ["E11W", inputs["client"]["build"].rsplit(".", 1)[-1]]),
         ("no-input", "replay_forever_available_now.lua", ["Retribution", "no-input"]),
         ("slot-events", "replay_forever_available_now.lua", ["Retribution", "slot-events"]),
+        ("compare-routes", "replay_forever_compare_routes.lua",
+         ["LRD", inputs["client"]["build"].rsplit(".", 1)[-1]]),
     ]
     for name, driver, arguments in runs:
         script = ROOT / "tests" / driver
@@ -592,7 +606,13 @@ def transitions(out, lua, runtime, inputs):
         out / "connected", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         list(connected_states), connected_states, lambda start: ["Protection", "connected", start],
         model=tests / "replay_forever_connected.lua")
-    models = {"by-slot": filters, "workspace": workspace, "wishlist": wishlist, "connected": connected}
+    compare = transition_ledger(
+        out / "compare", lua, runtime, inputs, tests / "replay_forever_compare_routes.lua",
+        [f"{origin}{scope}" for origin in "LG" for scope in ("", "R", "O", "A", "RD", "AD")],
+        ("list", "gear", "compare", "recommended", "owned", "all", "details", "back"),
+        lambda start: [start, build],
+        fixtures=tuple(tests / "fixtures" / path for path in ("forever_ret59_gear.lua", "forever_level56_gear.lua")))
+    models = {"by-slot": filters, "workspace": workspace, "wishlist": wishlist, "connected": connected, "compare": compare}
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
     status = ("blocked" if PENDING_UI else "passed") if complete else "failed"
@@ -827,6 +847,26 @@ def storage_settings_transitions(log):
             "ordered_pairs_total": 16, "records": [*direct.values(), *pairs.values()]}
 
 
+def cached_bank_replay(bank_driver):
+    from tests.test_forever_acquisition_highlights import FIXTURE
+
+    before = 'local ui = H.load("forever")'
+    if FIXTURE.count(before) != 1:
+        raise ValueError("Review the cached-bank driver's acquisition startup")
+    setup_bank = FIXTURE.replace(before, """local mode, save = arg[1], arg[2]
+if mode == "reload" then BigBiSListCharDB = dofile(save) end
+local ui = H.loadForeverPackage(assert(os.getenv("BBL_FOREVER_EXACT_HOST_PACKAGE")))
+BigBiSList:EnsureDatabase()""")
+    write_text(bank_driver, setup_bank + r"""
+local native = dofile("tests/forever_native_tooltip.lua")(H)
+local checkFirstDraw = dofile("tests/replay_forever_cached_bank_restore.lua")(H, addon, native, mode, save)
+dofile("tests/replay_forever_category.lua")(H, highlights, ui, assert(os.getenv("BBL_HOST_ADDONS")),
+    {bankControl = checkFirstDraw})
+assert(#H.errors == 0, table.concat(H.errors, "\n"))
+""")
+    return bank_driver
+
+
 def host_controls(out, lua, runtime, inputs, saved_capture):
     setup = host_replay_inputs(runtime, inputs, "host-controls")
     if isinstance(setup, dict):
@@ -888,23 +928,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
         ):
             run(f"{host}-{control}", host, flags)
             run(f"{host}-{control}-fault", host, flags, fault=fault, variant=variant)
-    from tests.test_forever_acquisition_highlights import FIXTURE
-
-    bank_driver = out / "cached-bank-driver.lua"
-    before = 'local ui = H.load("forever")'
-    if FIXTURE.count(before) != 1:
-        raise ValueError("Review the cached-bank driver's acquisition startup")
-    setup_bank = FIXTURE.replace(before, """local mode, save = arg[1], arg[2]
-if mode == "reload" then BigBiSListCharDB = dofile(save) end
-local ui = H.loadForeverPackage(assert(os.getenv("BBL_FOREVER_EXACT_HOST_PACKAGE")))
-BigBiSList:EnsureDatabase()""")
-    write_text(bank_driver, setup_bank + r"""
-local native = dofile("tests/forever_native_tooltip.lua")(H)
-local checkFirstDraw = dofile("tests/replay_forever_cached_bank_restore.lua")(H, addon, native, mode, save)
-dofile("tests/replay_forever_category.lua")(H, highlights, ui, assert(os.getenv("BBL_HOST_ADDONS")),
-    {bankControl = checkFirstDraw})
-assert(#H.errors == 0, table.concat(H.errors, "\n"))
-""")
+    bank_driver = cached_bank_replay(out / "cached-bank-driver.lua")
     bank_key = {**evidence, "fixture_driver": digest(bank_driver)}
     bank_save = out / "cached-bank-saved-advice.lua"
     for mode in ("seed", "reload"):

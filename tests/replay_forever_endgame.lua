@@ -17,6 +17,19 @@ local function settle()
     H.settle()
     assert(#H.errors == 0, table.concat(H.errors, "\n"))
 end
+
+local function choose(dropdown, wanted)
+    local add, selected = UIDropDownMenu_AddButton, nil
+    UIDropDownMenu_AddButton = function(info)
+        if info.value == wanted and not info.disabled then selected = info.func end
+        return add(info)
+    end
+    assert(dropdown:IsVisible())
+    dropdown.clickCover:Click()
+    UIDropDownMenu_AddButton = add
+    assert(selected, "Comparison menu is missing " .. wanted)()
+    settle()
+end
 local state = addon:GetCharacterDB().selection
 state.class, state.spec, state.phase, state.tab, state.mode = "Paladin", "Retribution", "PR", "By Slot", "endgame"
 ui:GetFilters("By Slot").slots = {Head = true}
@@ -25,7 +38,7 @@ settle()
 ui:SetContentMode("endgame")
 ui:SetTab("By Slot")
 settle()
-local function headEntries()
+local function headEntries(catalogSearch)
     local picks, header = {}, nil
     local published = {}
     for _, entry in ipairs(ui.renderModel.entries) do
@@ -33,13 +46,18 @@ local function headEntries()
         if entry.compareSlot == "Head" then header = entry end
         if entry.kind == "row" then
             local row = entry.data
-            assert(row.slot == "Head" and row.slotRank and row.purposeLabel == "Damage")
+            assert(row.slot == "Head")
             local claim = row.published_pick
+            if not catalogSearch then assert(row.slotRank and row.purposeLabel == "Damage") end
             if claim then
                 assert(not published[claim.id], "duplicate authored occurrence")
                 assert(row.item_id == claim.item and row.rank_label == claim.grade)
                 published[claim.id] = true
-            else assert(row.stat_rank.tier.quality >= 1) end
+            elseif not catalogSearch then
+                assert(row.stat_rank.tier.quality >= 1)
+            else
+                assert(not row.guide_bis, "A catalog result acquired a published grade")
+            end
             picks[row.stat_identity] = picks[row.stat_identity] or row
         end
     end
@@ -73,8 +91,7 @@ local function deltaOrder()
     end
 end
 deltaOrder()
-ui:SetComparisonOwnership("all")
-settle()
+choose(ui.comparisonOwnership, "all")
 counts.all = #comparison.rows
 local turban
 for _, row in ipairs(comparison.rows) do if row.item_id == 22267 then turban = row end end
@@ -83,16 +100,23 @@ assert(turban.stat_rank.tier and turban.stat_rank.tier.label == "Modest" and tur
     "wrong rating or missing change for Spellweaver's Turban (22267)")
 local selectable = turban
 deltaOrder()
-ui:SetComparisonSort("stat_rank")
-settle()
-local previousRank, pastShortlist, unrated = 0, false, false
+choose(ui.comparisonSort, "stat_rank")
+assert(ui.comparisonSort.dropdownText == "Sort: Guide order")
+local previousPick, previousShortlist, previousName = 0, nil, nil
 for _, entry in ipairs(comparison.entries) do
     local row = entry.data
-    if row.slotRank then assert(not pastShortlist)
+    if row.published_pick then
+        assert(not previousShortlist and not previousName and row.published_pick.order >= previousPick,
+            "Guide picks lost their authored order")
+        previousPick = row.published_pick.order
+    elseif row.slotRank then
+        assert(not previousName and (not previousShortlist or row.slotRank >= previousShortlist),
+            "Ranked alternatives lost their shortlist order")
+        previousShortlist = row.slotRank
     else
-        pastShortlist = true
-        local rank = row.stat_rank and row.stat_rank.rank
-        if rank then assert(not unrated and rank >= previousRank); previousRank = rank else unrated = true end
+        local name = row.name:lower()
+        assert(not previousName or name >= previousName, "Unlisted alternatives lost their alphabetical order")
+        previousName = name
     end
 end
 ui:ShowComparisonDetails(turban)
@@ -108,8 +132,7 @@ end
 assert(displaced and displaced.stat_swap and displaced.stat_swap.delta < 0, "displaced worn copy lost its comparison")
 ui:SetComparisonReference(comparison.contexts[1])
 settle()
-ui:SetComparisonOwnership("owned")
-settle()
+choose(ui.comparisonOwnership, "owned")
 for _, row in ipairs(comparison.rows) do assert(row.owned, "missing item in owned scope") end
 ui:CloseSlotComparison()
 settle()
@@ -147,18 +170,18 @@ assert(visibleFrame(emptyHeader)):Click()
 settle()
 assert(#ui.slotComparison.rows > 0, "empty filtered shortlist hid slot peers")
 if level == 60 then
-    ui:SetComparisonSpec("Protection"); settle()
+    choose(ui.comparisonSpec, "Protection")
     assert(ui.slotComparison.purposeLabel == "Survivability")
-    ui:SetBisPurpose("threat"); settle()
+    choose(ui.comparisonPurpose, "threat")
     assert(ui.slotComparison.purposeLabel == "Threat")
-    ui:SetComparisonSpec("Retribution"); settle()
+    choose(ui.comparisonSpec, "Retribution")
     assert(ui.slotComparison.purposeLabel == "Damage")
-    ui:SetComparisonSpec("Protection"); settle()
+    choose(ui.comparisonSpec, "Protection")
     assert(ui.slotComparison.purposeLabel == "Threat", "selected purpose was lost across specs")
 end
 ui:CloseSlotComparison(); settle()
 ui:SetFilter("search", "Spellweaver's Turban"); settle()
-local filtered = assert(headEntries()["22267"])
+local filtered = assert(headEntries(true)["22267"])
 ui:HandleEntityGesture(filtered, "phase", "LeftButton"); settle()
 ui.detailsCompareButton:Click(); settle()
 assert(ui.slotComparison.focusKey == filtered.stat_identity and ui.slotComparison.focusApplied)

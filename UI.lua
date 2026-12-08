@@ -1692,9 +1692,9 @@ local function bankRecordsKey(bank)
     return table.concat(fields, "\031")
 end
 
-function UI:BuildOwnedItems(equippedOnly, progress, previous, dirty)
+function UI:BuildOwnedItems(equippedOnly, progress, previous, dirty, checkpoint)
     self:CountPerformance("ownershipBuilds")
-    local checkpoint = BigBiSList.ForeverGearRating and BigBiSList.ForeverGearRating:GetWorkCheckpoint()
+    checkpoint = checkpoint or BigBiSList.ForeverGearRating and BigBiSList.ForeverGearRating:GetWorkCheckpoint()
     local char = BigBiSList:GetCharacterDB()
     local bankCache = not BigBiSList.isForever and char.bankCache
     local statBank = not equippedOnly and BigBiSList.isForever and char.bankCache.scanned and char.bankCache
@@ -1886,16 +1886,41 @@ end
 
 function UI:GetOwnedSnapshot()
     local character = BigBiSList:GetCharacterDB()
-    if self.ownedCharacter and self.ownedCharacter ~= character then self.currentOwned = nil end
-    self.ownedCharacter = character
-    if not self.currentOwned then
-        local owned = self:BuildOwnedItems()
-        local checkpoint = BigBiSList.ForeverGearRating and BigBiSList.ForeverGearRating:GetWorkCheckpoint()
-        if checkpoint then checkpoint() end
-        self.currentOwned = self.currentOwned or owned
-        self:ScheduleTemporaryWeaponCheck(self.currentOwned, self.currentOwned.temporaryWeaponCheckAt)
+    if self.ownedCharacter and self.ownedCharacter ~= character then
+        self.currentOwned, self.initialOwnershipScan = nil, nil
     end
-    return self.currentOwned
+    self.ownedCharacter = character
+    if self.currentOwned then return self.currentOwned end
+
+    local rating = BigBiSList.ForeverGearRating
+    local checkpoint = rating and rating:GetWorkCheckpoint()
+    local scan, owned = self.initialOwnershipScan
+    if checkpoint or scan then
+        if not scan then
+            scan = coroutine.create(function() return self:BuildOwnedItems(nil, nil, nil, nil, coroutine.yield) end)
+            self.initialOwnershipScan = scan
+        end
+        -- A remembered view and a visible refresh can both need the first scan.
+        while self.initialOwnershipScan == scan and not self.currentOwned do
+            local ok, result = coroutine.resume(scan)
+            if not ok or coroutine.status(scan) == "dead" then
+                self.initialOwnershipScan = nil
+                if not ok then error(result, 0) end
+                owned = result
+                break
+            end
+            if checkpoint then checkpoint() end
+        end
+        if not owned then
+            if self.currentOwned then self.initialOwnershipScan = nil; return self.currentOwned end
+            return self:GetOwnedSnapshot()
+        end
+    else
+        owned = self:BuildOwnedItems()
+    end
+    self.currentOwned = owned
+    self:ScheduleTemporaryWeaponCheck(owned, owned.temporaryWeaponCheckAt)
+    return owned
 end
 
 function UI:BuildAccessState()
@@ -3072,7 +3097,7 @@ function UI:Invalidate(domains, reason)
         and (expanded.query or expanded.ownership) then self:ClearGearWorkFailure() end
 
     if expanded.ownership then
-        self.currentOwned = nil
+        self.currentOwned, self.initialOwnershipScan = nil, nil
         self.currentEnhancementAppliedCache = nil
         if BigBiSList.AcquisitionHighlights then BigBiSList.AcquisitionHighlights:OwnershipChanged() end
     end
@@ -3424,7 +3449,23 @@ function UI:ScheduleBrowseDisplay(reason)
         self.drawingBrowseDisplay = nil
         if not ok then self:ReportGearWorkFailure(err) end
     end
-    if C_Timer and C_Timer.After then
+    local rating = BigBiSList.ForeverGearRating
+    if rating then
+        local job
+        job = rating:QueueWork(0, function(checkpoint)
+            checkpoint(math.min(.34, rating:GetFrameBudget() * .45))
+            self:RunTimed("list display", redraw)
+        end, function() return self.browseDisplayJob == job and self:IsWindowRequested() end,
+            nil, false, function(finished)
+                if self.browseDisplayJob == job then
+                    self.browseDisplayJob, self.browseDisplayPending = nil, false
+                end
+                if finished.state == "failed" then self:ReportGearWorkFailure(finished.error) end
+            end)
+        self.browseDisplayJob = job
+        job.stepReserveMs = .16
+        rating:TagWork(job, "list display", reason, target and target.key)
+    elseif C_Timer and C_Timer.After then
         C_Timer.After(0, function() self:RunTimed("list display", redraw) end)
     else redraw() end
     return true
@@ -3482,7 +3523,11 @@ function UI:GetWorkspaceTarget(tab, mode)
         filters = filters, access = access, state = presentation, density = density, unified = unified}
     target.referenceSlot = not unified and tab == "Gear Guide" and self:GetLevelingReferenceSlot(target) or nil
     target.activity = tab == "Gear Guide" and (unified or presentation.groupBy == "activity")
-    local signature = service:SavedInputKey(selection, level, filters, presentation, density, target.upgradesView,
+    local filterChoices = {}
+    for key, value in pairs(filters) do
+        if key ~= "ownedItems" then filterChoices[key] = value end
+    end
+    local signature = service:SavedInputKey(selection, level, filterChoices, presentation, density, target.upgradesView,
         target.referenceSlot, self:GetProgressionCacheKey(), defense, talents, questRevision,
         player and player.spec, player and player.level)
     self.workspaceTargets = self.workspaceTargets or {}

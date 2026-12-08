@@ -1503,14 +1503,15 @@ local function prepareInputs()
     repeat
         owned = ui:GetOwnedSnapshot()
         inputs = rating:BuildBadgeInputs(owned, addon:GetTooltipPlayerContext())
+        if inputs and inputsCurrent(inputs) then
+            local _, cacheStatus = rating:PrepareBadgeCache(inputs)
+            inputs.cachePending = cacheStatus
+            rating:GetGearSnapshotKey(owned)
+        end
         if step then step() end
-        -- The inventory reader can learn a native item while this job is
-        -- suspended. Reconcile the current snapshot before rebinding rows.
+        -- Inventory or saved cache work can suspend before the binding commit.
     until not inputs or inputsCurrent(inputs) or not step
     if inputs and owned == ui.currentOwned and inputsCurrent(inputs) then
-        local _, cacheStatus = rating:PrepareBadgeCache(inputs)
-        inputs.cachePending = cacheStatus
-        rating:GetGearSnapshotKey(owned)
         local currentScopes = {}
         if badgeInputs then
             local changes = addon.BadgeDependencies:Changes(badgeInputs, inputs)
@@ -2120,13 +2121,21 @@ retryVisible = function(row, state)
 end
 
 refreshDecisionBindings = function(inputsChanged)
+    local inUse = highlights:HasRefreshConsumer()
     local active = highlights.inputJob
     if active then
         if inputsChanged and active.slices then active.rebind = true end
+        if inUse then active.priority, active.adviceBackground = -4, nil end
         return
     end
-    highlights.inputJob = rating:QueueWork(-4, function(step)
-        if not inputsCurrent(badgeInputs) then prepareInputs() end
+    highlights.inputJob = rating:QueueWork(inUse and -4 or 2, function(step)
+        if not inputsCurrent(badgeInputs) then
+            prepareInputs()
+        elseif badgeInputs.cachePending then
+            local inputs = badgeInputs
+            local _, status = rating:PrepareBadgeCache()
+            if badgeInputs == inputs then inputs.cachePending = status end
+        end
         local visible = {}
         for _, bindings in pairs(visibleSources) do
             for row, state in pairs(bindings) do visible[row] = state end
@@ -2149,6 +2158,7 @@ refreshDecisionBindings = function(inputsChanged)
         -- An ownership or fact update may arrive after this job read its inputs.
         if job.rebind and job.state == "completed" and highlights:HasRefreshConsumer() then refreshDecisionBindings() end
     end)
+    highlights.inputJob.adviceBackground = not inUse
     rating:TagWork(highlights.inputJob, "badge inputs", "gear or source changed", "owned inputs")
     highlights:ConfigureBadgeJob(highlights.inputJob, "inputs")
 end
@@ -3872,8 +3882,7 @@ function highlights:Initialize()
     end
     local function onEvent(_, event, id, success)
         if badgeInputs and badgeInputs.cachePending and event ~= "ADDON_LOADED" then
-            local cache = rating:PrepareBadgeCache()
-            if cache then badgeInputs.cachePending = nil; refreshDecisionBindings() end
+            refreshDecisionBindings(true)
         end
         if event == "BANKFRAME_OPENED" or event == "BANKFRAME_CLOSED" or event == "BANK_TABS_CHANGED" then
             addon.BaganatorBank:Invalidate()
@@ -3892,8 +3901,8 @@ function highlights:Initialize()
         if event == "ADDON_LOADED" or event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
             if event ~= "ADDON_LOADED" and BigBiSListData.guide_index
                 and (not inputsCurrent(badgeInputs) or badgeInputs.cachePending) then
-                prepareInputs()
-                if next(visibleSources) then refreshDecisionBindings(); redrawCorners() end
+                -- The full ownership and saved-input check can span several frames.
+                refreshDecisionBindings()
             end
             local baganatorLoaded = event == "ADDON_LOADED" and read(id, "string") == "Baganator"
             hookPanels(event == "PLAYER_ENTERING_WORLD" or baganatorLoaded,
