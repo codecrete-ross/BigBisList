@@ -1788,14 +1788,16 @@ end
 local function textTokens(text)
     local tokens, position = {}, 1
     while position <= #text do
-        local rest = string.sub(text, position)
-        local token = string.match(rest, "^|c%x%x%x%x%x%x%x%x")
-            or string.match(rest, "^|H.-|h.-|h")
-            or string.match(rest, "^|T.-|t")
-            or string.match(rest, "^|r")
-            or string.match(rest, "^||")
+        local byte = string.byte(text, position)
+        local token
+        if byte == 124 then -- WoW text escapes begin with a pipe.
+            token = string.match(text, "^|c%x%x%x%x%x%x%x%x", position)
+                or string.match(text, "^|H.-|h.-|h", position)
+                or string.match(text, "^|T.-|t", position)
+                or string.match(text, "^|r", position)
+                or string.match(text, "^||", position)
+        end
         if not token then
-            local byte = string.byte(text, position)
             local length = byte >= 240 and 4 or (byte >= 224 and 3 or (byte >= 192 and 2 or 1))
             token = string.sub(text, position, position + length - 1)
         end

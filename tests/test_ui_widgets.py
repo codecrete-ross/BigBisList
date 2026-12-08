@@ -394,6 +394,14 @@ while position <= #label.displayedText do
     position = position + length
 end
 equal(label.fullText, text, "formatted source is preserved")
+for _, token in ipairs({"|Hitem:22334|h[Band]|h", "|T16058:0|t", "||"}) do
+    local prefix = "x " .. token
+    local formatted = prefix .. " remaining text beyond the cell"
+    Widgets:SetCellText(label, formatted, 1, 14, (#prefix + 2) * 6)
+    equal(label.displayedText, "x...", "a formatted token is dropped as a whole when it does not fit")
+    Widgets:SetCellText(label, formatted, 1, 14, (#prefix + 3) * 6)
+    equal(label.displayedText, prefix .. "...", "a formatted token remains intact after a plain-text prefix")
+end
 ''')
 
 

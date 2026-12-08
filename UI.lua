@@ -6674,11 +6674,18 @@ function UI:FillDataRow(row, preparedOnly)
         if not column then return end
         local label = row.cells[key] or widgets:CreateWrappedLabel(row, "", "GameFontNormalSmall")
         label.guideBounds = data.guidePreview
-        row.cells[key] = label; label:Show(); label:ClearAllPoints()
-        label:SetPoint("LEFT", row, "LEFT", column.x, 0)
+        row.cells[key] = label
+        label:Show()
         label:SetJustifyH(column.align or "LEFT")
-        label:SetTextColor(unpack(color or {0.78, 0.79, 0.82}))
-        widgets:SetCellText(label, text or "", lineLimit or maxLines, 13, column.width)
+        if key == "owned" then
+            -- UpdateRowOwnership positions this label beside its icon and measures the final width.
+            label.maxLines = lineLimit or maxLines
+        else
+            label:ClearAllPoints()
+            label:SetPoint("LEFT", row, "LEFT", column.x, 0)
+            label:SetTextColor(unpack(color or {0.78, 0.79, 0.82}))
+            widgets:SetCellText(label, text or "", lineLimit or maxLines, 13, column.width)
+        end
         local hover = row.cellHovers[key]
         if not hover then
             hover = CreateFrame("Frame", nil, row); hover:EnableMouse(true)
@@ -6772,10 +6779,8 @@ function UI:FillDataRow(row, preparedOnly)
     else
         bindCell("acquisition", source .. (location ~= "" and ((maxLines == 1 and " · " or "\n") .. location) or ""), {0.70,0.77,0.84})
     end
-    local state = self:GetRowOwnershipState(data)
-    local statusLabel = data.ownership_label or ownershipStateLabel(state)
-    bindCell("owned", statusLabel, state == "missing" and {0.58,0.60,0.64} or {0.66,0.79,0.70})
-    self:UpdateRowOwnership(row, data, state)
+    bindCell("owned")
+    self:UpdateRowOwnership(row, data)
     if not preparedOnly and mode ~= "phase" and deferPersonal then
         local token, model = row.bindToken, self.renderModel
         local rating = BigBiSList.ForeverGearRating

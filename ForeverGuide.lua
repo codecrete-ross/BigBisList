@@ -1605,8 +1605,12 @@ end
 
 local function unpackFields(packed, strings, checkpoint)
     local fields, key, position = {}, nil, 2
+    local tokens = 0
     while position <= #packed do
-        if checkpoint then checkpoint() end
+        -- The packed values are short numeric references. Check in batches
+        -- so stepping through a saved route does not query the clock per token.
+        if checkpoint and tokens % 16 == 0 then checkpoint() end
+        tokens = tokens + 1
         local tag, value = packed:sub(position, position)
         position = position + 1
         if tag == "t" or tag == "f" then
