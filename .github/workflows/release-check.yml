@@ -15,12 +15,13 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   release-check:
     runs-on: windows-latest
-    # FullData rebuilds the Forever Guide one class at a time.
-    timeout-minutes: ${{ (inputs.flavor || 'forever') == 'forever' && 240 || 90 }}
+    # Reserve time to publish checkpoints after the FullData step stops.
+    timeout-minutes: ${{ (inputs.flavor || 'forever') == 'forever' && 300 || 90 }}
     env:
       BBL_GUIDE_WORKERS: '1'
 
@@ -145,7 +146,35 @@ jobs:
           }
           "value=$version" >> $env:GITHUB_OUTPUT
 
+      - name: Restore the previous Forever regression checkpoint
+        if: ${{ (inputs.flavor || 'forever') == 'forever' && github.run_attempt != '1' }}
+        timeout-minutes: 10
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $names = & gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID/artifacts" --paginate --jq '.artifacts[] | select(.expired == false) | .name'
+          if ($LASTEXITCODE -ne 0) {
+              Write-Warning "Could not list earlier checkpoints. FullData will start with its local evidence."
+              exit 0
+          }
+          $previous = $names | ForEach-Object {
+              if ($_ -match '^forever-regression-(\d+)$') { [int]$Matches[1] }
+          } | Where-Object { $_ -lt [int]$env:GITHUB_RUN_ATTEMPT } | Sort-Object -Descending | Select-Object -First 1
+          if ($null -eq $previous) {
+              Write-Host "No earlier regression checkpoint was published for this run."
+              exit 0
+          }
+          $artifact = "forever-regression-$previous"
+          & gh run download $env:GITHUB_RUN_ID --repo $env:GITHUB_REPOSITORY --name $artifact --dir build/forever-regression
+          if ($LASTEXITCODE -ne 0) {
+              Write-Warning "The previous checkpoint could not be downloaded completely. FullData will verify any available evidence."
+          }
+          exit 0
+
       - name: Run full release check
+        timeout-minutes: ${{ (inputs.flavor || 'forever') == 'forever' && 240 || 90 }}
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.value }}
@@ -162,7 +191,8 @@ jobs:
           exit $LASTEXITCODE
 
       - name: Publish Forever regression evidence
-        if: ${{ !cancelled() && (inputs.flavor || 'forever') == 'forever' }}
+        if: ${{ always() && (inputs.flavor || 'forever') == 'forever' }}
+        timeout-minutes: 15
         uses: actions/upload-artifact@v7
         with:
           name: forever-regression-${{ github.run_attempt }}
@@ -172,6 +202,9 @@ jobs:
             build/forever-regression/*/code/*.tsv
             build/forever-regression/*/code/*.json
             build/forever-regression/*/code/*.log
+            build/forever-regression/*/code/badge-equipment-seed.lua
+            build/forever-regression/*/code/runner/lua-cover.exe
+            build/forever-regression/*/code/runner/build.sha256
             build/forever-regression/*/code/unit-*/*.tsv
             build/forever-regression/*/code/unit-*/ledgers.json
             build/forever-regression/*/transitions/input-surfaces/*.json
