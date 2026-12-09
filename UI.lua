@@ -6531,7 +6531,7 @@ function UI:RefreshVisibleWishlistItem(itemId)
     end
 end
 
-function UI:UpdateRowOwnership(row, data, state)
+function UI:UpdateRowOwnership(row, data, state, measurements)
     local layout, widgets = row.columnLayout, BigBiSList.Widgets
     state = state or self:GetRowOwnershipState(data)
     if layout.owned and row.cells.owned then
@@ -6542,19 +6542,20 @@ function UI:UpdateRowOwnership(row, data, state)
         local label = row.cells.owned
         label:ClearAllPoints(); label:SetPoint("LEFT", row, "LEFT", layout.owned.x+17, 0)
         if state == "missing" then label:SetTextColor(0.58,0.60,0.64) else label:SetTextColor(0.66,0.79,0.70) end
-        widgets:SetCellText(label, data.ownership_label or ownershipStateLabel(state), label.maxLines or 1, 13, layout.owned.width-17)
+        widgets:SetCellText(label, data.ownership_label or ownershipStateLabel(state), label.maxLines or 1, 13, layout.owned.width-17,
+            measurements)
     end
     bindWishlistAction(self, row, data)
 end
 
-local function layoutDataRowName(row, iconSize, maxLines, hasSubText)
+local function layoutDataRowName(row, iconSize, maxLines, hasSubText, measurements)
     local name = row.nameText
     local nameLines = hasSubText and 1 or maxLines
     local identityHeight = nameLines * 14 + (hasSubText and 14 or 0)
     name:ClearAllPoints()
     name:SetPoint("TOPLEFT", row, "LEFT", row.columnLayout.item.x + iconSize + 8, identityHeight / 2)
     name.maxLines, name.lineHeight = nameLines, 14
-    BigBiSList.Widgets:SetCellText(name, name.fullText or "", nameLines, 14, name.cellWidth)
+    BigBiSList.Widgets:SetCellText(name, name.fullText or "", nameLines, 14, name.cellWidth, measurements)
 end
 
 function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainIdentity, preparedLayout, identityOnly, cachedOnly, availableAction)
@@ -6642,11 +6643,22 @@ function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainI
         row.subText:Hide()
         layoutDataRowName(row, iconSize, maxLines, false)
         bindWishlistAction(self, row, data)
-    else self:FillDataRow(row, cachedOnly) end
+    else
+        local page, measurements = self.guideStage
+        if page and page.restored and cachedOnly and mode == "phase" and data.savedPhasePaint then
+            -- Comparable font strings share measurements during this staged viewport.
+            local scale = parent.GetEffectiveScale and parent:GetEffectiveScale()
+            if not page.textMeasurements or page.textMeasurements.scale ~= scale then
+                page.textMeasurements = {scale = scale, normal = {}, small = {}}
+            end
+            measurements = page.textMeasurements
+        end
+        self:FillDataRow(row, cachedOnly, measurements)
+    end
     return row, rowHeight
 end
 
-function UI:FillDataRow(row, preparedOnly)
+function UI:FillDataRow(row, preparedOnly, measurements)
     local widgets = BigBiSList.Widgets
     local _, iconSize, maxLines = self:GetDensityMetrics()
     local data, mode, layout = row.boundData, row.boundMode, row.columnLayout
@@ -6696,9 +6708,10 @@ function UI:FillDataRow(row, preparedOnly)
     if data.wishlist_any then slot = slot ~= "" and (slot .. " · Any version") or "Any version" end
     -- The secondary slot line has a reserved budget; item names never overlap it.
     row.nameText.guideBounds = data.guidePreview
-    layoutDataRowName(row, iconSize, maxLines, slot ~= "")
+    local smallText = measurements and measurements.small
+    layoutDataRowName(row, iconSize, maxLines, slot ~= "", measurements and measurements.normal)
     row.subText:SetTextColor(widgets:RecommendationColor(gearView, gearView and gearView.swap))
-    widgets:SetCellText(row.subText, slot, 1, 12, nameWidth)
+    widgets:SetCellText(row.subText, slot, 1, 12, nameWidth, smallText)
     row.subText:SetShown(slot ~= "")
     local source, location
     if savedPaint then source, location = savedPaint.source, savedPaint.location
@@ -6718,7 +6731,7 @@ function UI:FillDataRow(row, preparedOnly)
             label:ClearAllPoints()
             label:SetPoint("LEFT", row, "LEFT", column.x, 0)
             label:SetTextColor(unpack(color or {0.78, 0.79, 0.82}))
-            widgets:SetCellText(label, text or "", lineLimit or maxLines, 13, column.width)
+            widgets:SetCellText(label, text or "", lineLimit or maxLines, 13, column.width, smallText)
         end
         local hover = row.cellHovers[key]
         if not hover then
@@ -6814,7 +6827,7 @@ function UI:FillDataRow(row, preparedOnly)
         bindCell("acquisition", source .. (location ~= "" and ((maxLines == 1 and " · " or "\n") .. location) or ""), {0.70,0.77,0.84})
     end
     bindCell("owned")
-    self:UpdateRowOwnership(row, data)
+    self:UpdateRowOwnership(row, data, nil, smallText)
     if not preparedOnly and mode ~= "phase" and deferPersonal then
         local token, model = row.bindToken, self.renderModel
         local rating = BigBiSList.ForeverGearRating

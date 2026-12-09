@@ -2815,9 +2815,12 @@ function UI:FillGuideViewport()
     local display = self.guideDisplay
     if not display or not display.fill then return end
     local start, spent, budget = debugprofilestop(), rating:GetFrameSpent(), rating:GetFrameBudget()
+    local restoredPhase = display.restored and display.model.endgameDisplay and display.model.cachedOnly
+    if restoredPhase and (display.publishedAt == GetTime() or not self:IsWindowRequested()) then return end
+    local reserve = restoredPhase and math.min(.45, budget * .75) or 0
     local realized = 0
     while display.fillIndex <= #display.fill do
-        if C_Timer and C_Timer.After and spent + debugprofilestop() - start >= budget then break end
+        if C_Timer and C_Timer.After and spent + debugprofilestop() - start >= budget - reserve then break end
         local entry = display.fill[display.fillIndex]
         local frame = display.byTop[entry.top]
         if not frame then
@@ -2924,20 +2927,27 @@ function UI:QueueGuidePage(model, apply)
     if page.updateProgress or query then self:UpdateStatusBar() end
 end
 
-function UI:ScheduleGuidePaint()
-    if self.packedPaintPending then return end
-    self.packedPaintPending = true
+function UI:ScheduleGuidePaint(nextFrame)
+    local frame = nextFrame and GetTime and GetTime()
+    if self.packedPaintPending then
+        if frame then self.packedPaintPending.notBeforeFrame = frame end
+        return
+    end
     local job = rating:QueueWork(0, function()
         self.packedPaintPending = nil
         self:PaintGuidePage()
     end, function() return self:IsPreparationRequested() end, nil, false, function(job)
-        if job.state ~= "completed" then
-            self.packedPaintPending = nil
-            if job.state == "failed" then self:ReportGearWorkFailure(job.error) end
-        end
+        if self.packedPaintPending == job then self.packedPaintPending = nil end
+        if job.state == "failed" then self:ReportGearWorkFailure(job.error) end
     end)
+    self.packedPaintPending = job
+    job.notBeforeFrame = frame
     job.restoringView = not self.guideDisplay and self.guideStage and self.guideStage.restored
     job.viewportBuild = job.restoringView
+    local display = not self.guideStage and self.guideDisplay
+    if not frame and display and display.restored and display.model.endgameDisplay and display.model.cachedOnly then
+        job.notBeforeFrame = display.publishedAt
+    end
     rating:TagWork(job, "Guide painting", "page ready", self:GetViewKey())
 end
 
@@ -2969,7 +2979,7 @@ function UI:PaintGuidePage()
         else error(message, 0) end
     end
     local display = self.guideDisplay
-    if display and display.fill then self:ScheduleGuidePaint() end
+    if display and display.fill and self:IsWindowRequested() then self:ScheduleGuidePaint(true) end
 end
 
 function UI:PaintGuideSlice()
@@ -3037,12 +3047,12 @@ function UI:PaintGuideSlice()
             and (not firstRestored or paintBudget <= 0.5)
             and spent + debugprofilestop() - start >= paintBudget and not page.commitDeferred then
             page.commitDeferred = true
-            self:ScheduleGuidePaint()
+            self:ScheduleGuidePaint(true)
         elseif page.automatic and wouldMovePointer(self, page) then
             self:CancelGuideStage()
             holdGuidePage(self, page.model)
         else self:PublishGuidePage(page) end
-    else self:ScheduleGuidePaint() end
+    else self:ScheduleGuidePaint(true) end
     if start and not self.refreshInProgress then self:RecordAddonTime("visible rows", debugprofilestop() - start) end
 end
 
@@ -3099,6 +3109,8 @@ function UI:PublishGuidePage(page)
     self.activeRenderFrames = page.frames
     page.selected = self.selectedRowKey
     page.frames, page.prepared, page.claimed, page.navigation = nil, nil, nil, nil
+    page.textMeasurements = nil
+    page.publishedAt = GetTime and GetTime()
     self.guideDisplay, self.publishingGuide = page, nil
     if query and model.guideComplete then query.awaitingPaint = nil end
     if page.personal then self.guidePersonalized = true end

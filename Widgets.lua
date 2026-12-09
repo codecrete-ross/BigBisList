@@ -1807,7 +1807,7 @@ local function textTokens(text)
     return tokens
 end
 
-function Widgets:SetCellText(label, text, maxLines, lineHeight, width)
+function Widgets:SetCellText(label, text, maxLines, lineHeight, width, measurements)
     text = tostring(text or "")
     maxLines = math.max(1, math.floor(tonumber(maxLines) or 2))
     lineHeight = math.max(1, tonumber(lineHeight) or 14)
@@ -1815,8 +1815,9 @@ function Widgets:SetCellText(label, text, maxLines, lineHeight, width)
     label:SetWordWrap(maxLines > 1)
     if label.SetJustifyV then label:SetJustifyV("MIDDLE") end
     if label.SetNonSpaceWrap then label:SetNonSpaceWrap(maxLines > 1) end
+    local font, fontHeight, flags
     if label.GetFont then
-        local _, fontHeight = label:GetFont()
+        font, fontHeight, flags = label:GetFont()
         lineHeight = math.max(lineHeight, tonumber(fontHeight) or 0)
     end
     -- Guide picks and first-draw names have fixed bounds. Clip the font string
@@ -1828,10 +1829,30 @@ function Widgets:SetCellText(label, text, maxLines, lineHeight, width)
         label.maxLines, label.lineHeight = maxLines, lineHeight
         return text, false
     end
+    local key = measurements and width and font and fontHeight and
+        table.concat({font, fontHeight, flags or "", width, maxLines, lineHeight}, "\031")
+    local metric = key and measurements[key]
+    local fitted = metric and metric.text[text]
+    if fitted then
+        label:SetHeight(metric.height)
+        label:SetText(fitted.displayed)
+        label.fullText, label.displayedText, label.isTruncated = text, fitted.displayed, fitted.truncated
+        label.maxLines, label.lineHeight = maxLines, metric.lineHeight
+        return fitted.displayed, fitted.truncated
+    end
+
     label:SetHeight(0)
-    -- Font templates and UI scales can have leading beyond their nominal size.
-    label:SetText("Ag")
-    if label.GetStringHeight then lineHeight = math.max(lineHeight, label:GetStringHeight() or 0) end
+    if metric then
+        lineHeight = metric.lineHeight
+    else
+        -- Font templates and UI scales can have leading beyond their nominal size.
+        label:SetText("Ag")
+        if label.GetStringHeight then lineHeight = math.max(lineHeight, label:GetStringHeight() or 0) end
+        if key then
+            metric = {lineHeight = lineHeight, height = maxLines * lineHeight, text = {}}
+            measurements[key] = metric
+        end
+    end
     local availableHeight = maxLines * lineHeight
     local function fits(value)
         label:SetText(value)
@@ -1857,9 +1878,10 @@ function Widgets:SetCellText(label, text, maxLines, lineHeight, width)
             end
         end
         displayed = best
+        label:SetText(displayed)
     end
-    label:SetText(displayed)
     label:SetHeight(availableHeight)
+    if metric then metric.text[text] = {displayed = displayed, truncated = truncated} end
     label.fullText = text
     label.displayedText = displayed
     label.isTruncated = truncated

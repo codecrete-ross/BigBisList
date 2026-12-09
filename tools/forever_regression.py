@@ -848,6 +848,8 @@ UNIT_CODE_CONTRACTS = {
         "activity_counts_and_sorts_share_recommendations",
         "preview_sources_and_conditional_outcomes",
         "search_can_find_future_targets_and_completed_quest_rewards",
+        "restored_viewport_defers_an_exhausted_paint_to_the_next_frame",
+        "saved_viewport_text_measurements_preserve_exact_cell_layout",
     )),
     "quest-and-faction-routes": ("test_forever.ForeverRuntimeTests", (
         "forever_state_quest_steps_and_explicit_waypoint",

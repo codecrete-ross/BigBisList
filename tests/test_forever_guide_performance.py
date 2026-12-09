@@ -74,6 +74,72 @@ H.settle()
 assert(not ui.guideStage and ui.guideDisplay)
 ''')
 
+    def test_restored_viewport_defers_an_exhausted_paint_to_the_next_frame(self):
+        self.lua_run(r'''
+ui:Open(); H.settle()
+ui:ReleaseRenderFrames()
+ui.guideDisplay = nil
+local model = ui:NewListRenderModel()
+model.packed, model.endgame, model.complete, model.endgameDisplay = true, true, true, {}
+model.columnMode, model.cachedOnly, model.validatedSearchRestore = "phase", true, true
+for index = 1, 20 do
+    ui:AddListRenderEntry(model, {kind = "note", text = "Saved row " .. index, height = 28})
+end
+local clock, frames = 0, {}
+debugprofilestop = function() return clock end
+local oldBind, oldPaint = ui.BindListEntry, ui.PaintGuideSlice
+function ui:BindListEntry(...)
+    clock = clock + .57
+    return oldBind(self, ...)
+end
+function ui:PaintGuideSlice()
+    frames[H.now] = (frames[H.now] or 0) + 1
+    assert(frames[H.now] == 1, "The saved viewport retried an exhausted paint in the same frame")
+    return oldPaint(self)
+end
+rating:QueueWork(0, function() ui:QueueGuidePage(model, true) end, function() return true end)
+H.now = H.now + 1 / 60
+H.tick()
+assert(#H.errors == 0, table.concat(H.errors, "/"))
+local staged = assert(ui.guideStage, "The staged viewport disappeared before its rescheduled paint")
+assert(staged.index > 1 and staged.index < #staged.entries, "The control did not exhaust a partially drawn viewport")
+assert(ui.packedPaintPending.notBeforeFrame == H.now, "The pending paint reused this frame")
+H.settle()
+assert(ui.guideDisplay.model == model and not ui.guideStage and not rating.workScheduled)
+''')
+
+    def test_saved_viewport_text_measurements_preserve_exact_cell_layout(self):
+        self.lua_run(r'''
+local widgets = addon.Widgets
+local cache = {}
+for _, sample in ipairs({
+    {"lineHeight", 86, 1, 13, 12},
+    {"Narrow label with accents é", 48, 1, 13, 12},
+    {"|cff33ff00Two lines|r\nwith uncommon wrapping", 94, 2, 13, 12},
+    {"Narrow label with accents é", 91, 2, 13, 12},
+    {"Narrow label with accents é", 48, 1, 13, 15},
+    {"", 48, 1, 13, 12},
+}) do
+    local text, width, lines, lineHeight, size = unpack(sample)
+    local uncached = widgets:CreateWrappedLabel(UIParent, "")
+    local first = widgets:CreateWrappedLabel(UIParent, "")
+    local restored = widgets:CreateWrappedLabel(UIParent, "")
+    for _, label in ipairs({uncached, first, restored}) do label:SetFont("fixture", size, "OUTLINE") end
+    local expected, truncated = widgets:SetCellText(uncached, text, lines, lineHeight, width)
+    widgets:SetCellText(first, text, lines, lineHeight, width, cache)
+    local measurements, original = 0, restored.GetStringHeight
+    function restored:GetStringHeight()
+        measurements = measurements + 1
+        return original(self)
+    end
+    local shown, clipped = widgets:SetCellText(restored, text, lines, lineHeight, width, cache)
+    assert(shown == expected and clipped == truncated and restored:GetText() == uncached:GetText()
+        and restored:GetHeight() == uncached:GetHeight() and restored.lineHeight == uncached.lineHeight
+        and restored.fullText == uncached.fullText, "Measurement reuse changed a displayed cell")
+    assert(measurements == 0, "The viewport measured the same text and dimensions again")
+end
+''')
+
     def test_subpixel_native_layout_changes_do_not_restart_staged_rows(self):
         self.lua_run(r'''
 ui:Open(); H.settle()
