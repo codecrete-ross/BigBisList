@@ -3689,6 +3689,9 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
             failures.append("The replay did not record complete measurements")
         if case["policy_violations"]:
             failures.append("The measured allowance or attribution disagreed with the frame oracle")
+        scorer_wait = measurements.get("scorer_queue_ms", "-")
+        if measurements and (scorer_wait == "-" or float(scorer_wait) < 0):
+            failures.append("The first exact scorer did not record its worker queue wait")
         if variant == "fixed":
             if case["extended_frames"]:
                 failures.append("The fixed comparison used an extended frame")
@@ -3720,7 +3723,8 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                     seed = out / f"{host}-{fps}-partial-viewport.lua"
                 unchanged = measure(host, window, fps, "cold", fixed)
                 candidate = measure(host, window, fps, "cold", runtime, seed)
-                metrics = ("visible_ms", "badge_ms", "first_saved_ms", "last_saved_ms", "advice_saved_ms", "queue_ms")
+                metrics = ("visible_ms", "badge_ms", "first_saved_ms", "last_saved_ms", "advice_saved_ms",
+                           "queue_ms", "scorer_queue_ms")
                 gain = {metric: float(unchanged["timings"][metric]) - float(candidate["timings"][metric])
                         for metric in metrics if unchanged["timings"].get(metric, "-") != "-"
                         and candidate["timings"].get(metric, "-") != "-"}

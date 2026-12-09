@@ -123,11 +123,13 @@ return function(evidence, item, owner, enter, window)
     end
     assert((mode == "cold" or mode == "protected") and (window == "closed" or window == "open") and not evidence.reload)
     local start, frames, exact, observedKeys = H.now, {}, {}, {}
-    local firstScore, firstSaved, lastSaved, fullAdvice, firstBadge, firstVisible, queueWait
+    local firstScore, firstSaved, lastSaved, fullAdvice, firstBadge, firstVisible
+    local badgeQueueWait, badgeOrigin, scorerQueueWait
     local ordinaryHigh, wholeHigh, maximum = 0, 0, 0
     local phaseFrames, requests, scoring, cacheHits, exactScores = 0, 0, 0, 0, 0
     local initialDraws = evidence.native:Postcalls()
     local mainThread, scoringThreads = {}, setmetatable({}, {__mode = "k"})
+    local firstDispatch = setmetatable({}, {__mode = "k"})
     local workContinues, combat, inputAt = false, false, -math.huge
     local repeatedKeys, cachedProjectionInPhase, atDispatch = 0, false
     local diagnose = os.getenv("BBL_ADAPTIVE_PROFILE") == "1"
@@ -149,7 +151,14 @@ return function(evidence, item, owner, enter, window)
         if facts.id ~= item.itemID then return compare(self, context, facts, link, question, held, calculate, ...) end
         requests = requests + 1
         local function score()
-            firstScore = firstScore or H.now
+            if not firstScore then
+                firstScore = H.now
+                local job = rating.work
+                if job and job.queuedAt then
+                    local dispatched = firstDispatch[job] or job.lastRun or H.now
+                    scorerQueueWait = (dispatched - job.queuedAt) * 1000
+                end
+            end
             scoring = scoring + 1
             local thread = coroutine.running() or mainThread
             local previous = scoringThreads[thread]
@@ -211,6 +220,13 @@ return function(evidence, item, owner, enter, window)
     end
 
     local function observe(elapsed, signal, viewportBefore, activeBefore)
+        -- Capture the first advancing dispatch of a worker that remains
+        -- queued. A worker first seen inside scoring is running this frame.
+        if not firstScore then
+            for _, job in ipairs(rating.workQueue or {}) do
+                if job.lastRun and not firstDispatch[job] then firstDispatch[job] = job.lastRun end
+            end
+        end
         local stats = ui:GetPerformanceStats()
         local whole = stats.timingFrame == H.now and stats.frameTime or 0
         local timing = rating.comparisonFrame
@@ -255,7 +271,7 @@ return function(evidence, item, owner, enter, window)
         end
         local row = observer.rows[owner]
         if not firstBadge and row and row.data.outcome == "shown" then
-            firstBadge, queueWait = H.now, row.data.queueWaitMs or 0
+            firstBadge, badgeQueueWait, badgeOrigin = H.now, row.data.queueWaitMs, row.data.origin
         end
         local root = addon:GetCharacterDB().guideComparisons
         for _, record in ipairs(exact) do
@@ -319,8 +335,10 @@ return function(evidence, item, owner, enter, window)
     local function ms(at) return at and ("%.3f"):format((at - start) * 1000) or "-" end
     local persisted = 0
     for _, record in ipairs(exact) do if record[3] then persisted = persisted + 1 end end
-    print(("adaptive-band visible_ms=%s badge_ms=%s queue_ms=%.3f first_score_ms=%s first_saved_ms=%s last_saved_ms=%s advice_saved_ms=%s requests=%d calculations=%d comparison_hits=%d exact_saved=%d exact_misses=%d score_calls=%d exact_score_calls=%d native_draws=%d extended_frames=%d allowance_ms=%.3f whole_ms=%.3f ordinary_ms=%.3f unfinished=%s"):format(
-        ms(firstVisible), ms(firstBadge), queueWait or -1, ms(firstScore), ms(firstSaved), ms(lastSaved), ms(fullAdvice), requests, scoring,
+    local function duration(value) return value and ("%.3f"):format(value) or "-" end
+    print(("adaptive-band visible_ms=%s badge_ms=%s queue_ms=%s badge_origin=%s scorer_queue_ms=%s first_score_ms=%s first_saved_ms=%s last_saved_ms=%s advice_saved_ms=%s requests=%d calculations=%d comparison_hits=%d exact_saved=%d exact_misses=%d score_calls=%d exact_score_calls=%d native_draws=%d extended_frames=%d allowance_ms=%.3f whole_ms=%.3f ordinary_ms=%.3f unfinished=%s"):format(
+        ms(firstVisible), ms(firstBadge), duration(badgeQueueWait), badgeOrigin or "-", duration(scorerQueueWait),
+        ms(firstScore), ms(firstSaved), ms(lastSaved), ms(fullAdvice), requests, scoring,
         cacheHits, persisted, #exact, evidence.read().scores, exactScores, evidence.native:Postcalls() - initialDraws,
         phaseFrames, maximum, wholeHigh, ordinaryHigh, tostring(workContinues == true)))
     assert(firstScore and firstSaved and fullAdvice and firstBadge and firstVisible,
