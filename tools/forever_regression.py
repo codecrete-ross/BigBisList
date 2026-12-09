@@ -59,6 +59,10 @@ LAUNCHER_POSITION_STATES = tuple(f"L{pane}{shown}{icon}{position}" for pane in "
 NATIVE_LOOT_ROUTES = ROOT / "tests/replay_forever_native_loot_routes.lua"
 NATIVE_LOOT_STATES = ("C", "G0", "G1", "L0", "L1", "E")
 NATIVE_LOOT_ACTIONS = ("open", "escape", "gear", "cloth", "hover", "leave", "take")
+NATIVE_GROUP_LOOT_ROUTES = ROOT / "tests/replay_forever_native_group_loot_routes.lua"
+NATIVE_GROUP_LOOT_STATES = ("C", "G0", "G1", "F0", "F1", "D0", "D1", "L0", "L1")
+NATIVE_GROUP_LOOT_ACTIONS = ("gear", "linkless", "ineligible", "cloth", "hover", "leave", "need", "greed", "pass",
+                             "cancel", "cancelAll", "unrelated")
 NATIVE_TOOLTIP_DRIVER = ROOT / "tests/forever_native_tooltip.lua"
 DROPDOWN_DRIVER = ROOT / "tests" / "lua_dropdown_client.lua"
 
@@ -618,6 +622,24 @@ def native_loot_fixtures(inputs):
     return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
 
 
+def native_group_loot_fixtures(inputs):
+    members = (
+        "Blizzard_UIPanels_Game/Mainline/GroupLootFrame.lua",
+        "Blizzard_UIPanels_Game/Mainline/GroupLootFrame.xml",
+        "Blizzard_Game/Mainline/EventImplementation.lua",
+        "Blizzard_Game/Mainline/EventRouting.lua",
+        "Blizzard_Game/Camelot/EventRouting.lua",
+        "Blizzard_Game/Blizzard_Game.toc",
+        "Blizzard_UIPanels_Game/Blizzard_UIPanels_Game.toc",
+        "Blizzard_ProjectConstants/Camelot/ProjectConstants.lua",
+        "Blizzard_APIDocumentationGenerated/LootDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/TooltipInfoDocumentation.lua",
+        "Blizzard_SharedXMLGame/Tooltip/TooltipDataHandler.lua",
+        "Blizzard_SharedXMLGame/Tooltip/TooltipUtil.lua",
+    )
+    return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
+
+
 def settings_scroll_fixture(inputs):
     return pinned_ui_fixture(inputs, "Blizzard_SharedXML/SecureScrollTemplates.lua")
 
@@ -1146,6 +1168,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     if loot_fixtures:
         runs.append(("native-loot-routes", NATIVE_LOOT_ROUTES.name,
                      [exact_root, "G1", build_number, *menu_source_args(loot_fixtures, 3)]))
+    group_loot_fixtures = native_group_loot_fixtures(inputs)
+    if group_loot_fixtures:
+        runs.append(("native-group-loot-routes", NATIVE_GROUP_LOOT_ROUTES.name,
+                     [exact_root, "G1", build_number, *menu_source_args(group_loot_fixtures, 5), "direct"]))
     legacy_seed = os.getenv("BBL_FOREVER_LEGACY_SHORTLIST_SEED")
     if capture and legacy_seed:
         capture_env, hashes = captured_files(capture, {
@@ -1266,6 +1292,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
         elif name == "native-loot-routes":
             key["client_callers"] = [digest(path) for path in loot_fixtures]
+            key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
+        elif name == "native-group-loot-routes":
+            key["client_callers"] = [digest(path) for path in group_loot_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
         elif name.startswith("native-mail-"):
             key["client_callers"] = [digest(path) for path in mail_fixtures]
@@ -1811,7 +1840,39 @@ def player_controls(out, lua, runtime, inputs):
             record, output = run_once(out, name, [lua, NATIVE_LOOT_ROUTES, target, *arguments], key)
             detected = record["exit"] == 0 if not failure else record["exit"] != 0 and failure in output.read_text()
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    group_loot_fixtures = native_group_loot_fixtures(inputs)
+    if group_loot_fixtures:
+        stale_roll_badge = mutation_copy(runtime, out, "keep-recycled-roll-mark", "AcquisitionHighlights.lua", [(
+            'local function clearMark(row, forget, quiet)\n',
+            'local function clearMark(row, forget, quiet)\n'
+            '    if marks[row] and marks[row].entry.kind == "roll" then return end\n',
+        )])
+        missing_roll_link = mutation_copy(runtime, out, "ignore-roll-tooltip-link", "AcquisitionHighlights.lua", [(
+            '            if not itemIdFromLink(link) then\n'
+            '                link, itemId = getInfoLink(call(C_TooltipInfo and C_TooltipInfo.GetLootRollItem, id))',
+            '            if link and not itemIdFromLink(link) then\n'
+            '                link, itemId = getInfoLink(call(C_TooltipInfo and C_TooltipInfo.GetLootRollItem, id))',
+        )])
+        missing_roll_advice = mutation_copy(runtime, out, "ignore-native-roll-tooltip", "Tooltip.lua", [(
+            '    if info and readable(info.append) then return end',
+            '    if info and (readable(info.append) or readable(info.getterName) == "GetLootRollItem") then return end',
+        )])
+        arguments = ["G1", build, *menu_source_args(group_loot_fixtures, 5), "direct"]
+        for name, target, failure in (
+            ("native-group-loot-routes", runtime, None),
+            ("keep-recycled-roll-mark", stale_roll_badge, "A recycled group loot card retained its old badge"),
+            ("ignore-roll-tooltip-link", missing_roll_link, "showed the wrong roll badge"),
+            ("ignore-native-roll-tooltip", missing_roll_advice, "showed the wrong roll advice"),
+        ):
+            key = {**inputs, "driver": digest(NATIVE_GROUP_LOOT_ROUTES), "tooltip_driver": digest(NATIVE_TOOLTIP_DRIVER),
+                   "fixtures": [digest(path) for path in group_loot_fixtures], "args": arguments,
+                   "runtime": {path: digest(target / path) for path in ("AcquisitionHighlights.lua", "Tooltip.lua")},
+                   "fault": failure}
+            record, output = run_once(out, name, [lua, NATIVE_GROUP_LOOT_ROUTES, target, *arguments], key)
+            detected = record["exit"] == 0 if not failure else record["exit"] != 0 and failure in output.read_text()
+            results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     return {"status": "passed" if all(case["detected_as_expected"] for case in results) else "failed", "cases": results,
+            "pinned_native_group_loot_controls": "recorded" if group_loot_fixtures else "skipped",
             "pinned_native_trade_controls": "recorded" if trade_fixtures else "skipped",
             "pinned_native_loot_controls": "recorded" if loot_fixtures else "skipped",
             "pinned_native_mail_controls": "recorded" if mail_fixtures else "skipped",
@@ -1993,6 +2054,10 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     loot_fixtures = native_loot_fixtures(inputs)
     if loot_fixtures:
         runs.append(("native-loot-routes", NATIVE_LOOT_ROUTES.name, ["G1", build, *menu_source_args(loot_fixtures, 3)]))
+    group_loot_fixtures = native_group_loot_fixtures(inputs)
+    if group_loot_fixtures:
+        runs.append(("native-group-loot-routes", NATIVE_GROUP_LOOT_ROUTES.name,
+                     ["G1", build, *menu_source_args(group_loot_fixtures, 5), "direct"]))
     for specialization in ("fire", "holy", "combat"):
         name = f"applied-weapons-{specialization}"
         runs.append((name, "replay_forever_applied_weapon_stats.lua", [specialization, "-", build]))
@@ -2051,6 +2116,9 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
         if name == "native-loot-routes":
             key["client_callers"] = [digest(path) for path in loot_fixtures]
+            key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
+        if name == "native-group-loot-routes":
+            key["client_callers"] = [digest(path) for path in group_loot_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
         if name == "native-mail-routes":
             key["client_callers"] = [digest(path) for path in mail_fixtures]
@@ -2335,6 +2403,17 @@ def transitions(out, lua, runtime, inputs):
             fixtures=(*loot_fixtures, NATIVE_TOOLTIP_DRIVER), publications_required=True)
         models["native-loot-routes"] = loot_model
         loot_status = "passed" if loot_model["complete"] else "failed"
+    group_loot_fixtures = native_group_loot_fixtures(inputs)
+    group_loot_status = "skipped"
+    if group_loot_fixtures:
+        evidence = {**inputs, "group_loot_callers": [digest(path) for path in group_loot_fixtures]}
+        group_loot_model = transition_ledger(
+            out / "native-group-loot-routes", lua, runtime, evidence, NATIVE_GROUP_LOOT_ROUTES,
+            NATIVE_GROUP_LOOT_STATES, NATIVE_GROUP_LOOT_ACTIONS,
+            lambda start: [start, build, *menu_source_args(group_loot_fixtures, 5)],
+            fixtures=(NATIVE_TOOLTIP_DRIVER,), publications_required=True)
+        models["native-group-loot-routes"] = group_loot_model
+        group_loot_status = "passed" if group_loot_model["complete"] else "failed"
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
     open_obligations = PENDING_UI + (() if bank_fixtures else ("Pinned native bank routes require the client source fixture",))
@@ -2352,11 +2431,14 @@ def transitions(out, lua, runtime, inputs):
         open_obligations += ("Pinned native mail routes require the client source fixtures",)
     if not loot_fixtures:
         open_obligations += ("Pinned native loot routes require the client source fixtures",)
+    if not group_loot_fixtures:
+        open_obligations += ("Pinned native group loot routes require the client source fixture",)
     status = ("blocked" if open_obligations else "passed") if complete else "failed"
     return {"status": status, "models": models, "input_surfaces": inventory, "open_obligations": open_obligations,
             "native_talent_callers": "pinned" if talent_fixtures else "contract",
             "pinned_native_trade_routes": trade_status,
             "pinned_native_loot_routes": loot_status,
+            "pinned_native_group_loot_routes": group_loot_status,
             "pinned_native_mail_routes": mail_status,
             "pinned_native_bank_routes": bank_status, "facet_menu_caller": "pinned" if facet_fixtures else "contract",
             "availability_item_callback": "pinned" if callback_fixtures else "contract",
