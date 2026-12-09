@@ -649,12 +649,17 @@ local function badges()
     C_SpecializationInfo = {GetActiveSpecGroup=function() return 1 end}
     BigBiSListCharDB.forever.tooltipTalentSpecs = {[1]="Demonology"}
     local highlights = addon.AcquisitionHighlights
-    highlights:Initialize()
+    -- The preceding comparisons reuse this process with other classes.
+    -- Enter the Warlock fixture through the same player lifecycle as the bag hooks.
+    warlock("fire-imp")
+    H.fireEvent("ADDON_LOADED", "BigBiSList")
     assert(widgetInit and widgetUpdate, "Baganator corner widget did not register")
     for _, build in ipairs({"fire-imp", "shadow-bolt", "unknown"}) do
         warlock(build)
         local context = exact("item:18407", "item:18408", 10, {}, {"item:18408"})
-        scoring:PlayerTalentsChanged()
+        H.fireEvent("TRAIT_CONFIG_UPDATED", 1)
+        local player = assert(addon:GetTooltipPlayerContext())
+        assert(player.class == "Warlock" and player.spec == "Demonology", "The bag replay did not enter its Warlock fixture")
         ui.currentOwned = context.owned
         highlights:OwnershipChanged()
         H.settle()
