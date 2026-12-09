@@ -9,6 +9,7 @@ import unittest
 
 from tests.test_addon_runtime_lua import find_lua51
 from tests.test_forever_guide_performance import SETUP
+from tools.forever_regression import TimingThresholdMiss
 from tools.project import ADDON_DIR
 
 SERIALIZE = r'''
@@ -1630,7 +1631,7 @@ assert(pageKey("phase") == priorRanks, "A formatting revision invalidated the sh
                     [self.lua, "tests/replay_forever_preparation.lua", str(fps), view,
                      str(source), str(target), "-", "300", "71139", "-", variant, mode],
                     cwd=ADDON_DIR, capture_output=True, encoding="utf-8", timeout=150,
-                    env={**os.environ, "BBL_REMEMBER_SCROLL": "1"},
+                    env={**os.environ, "BBL_REMEMBER_SCROLL": "1", "BBL_SAVED_VIEWPORT_REPORT_ONLY": "1"},
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 return result.stdout
@@ -1643,8 +1644,15 @@ assert(pageKey("phase") == priorRanks, "A formatting revision invalidated the sh
                 with self.subTest(view=view, variant=variant):
                     replay(view, "-", cache, variant)
                     for mode in ("reload", "relog") if variant == "default" else ("relog",):
-                        output = replay(view, cache, "-", variant, mode)
-                        self.assertIn("candidate_scans=0 score_calls=0", output)
+                        with self.subTest(mode=mode):
+                            output = replay(view, cache, "-", variant, mode)
+                            self.assertIn("candidate_scans=0 score_calls=0", output)
+                            if view == "By Slot" and variant == "default":
+                                self.assertRegex(output, r"cached_viewport_target_met=(true|false)")
+                                if "cached_viewport_target_met=false" in output:
+                                    timings = [line for line in output.splitlines() if "validated_cached_viewport_ms="
+                                               in line or line.startswith("active_addon_p95_ms=")]
+                                    raise TimingThresholdMiss("Cached BiS List missed the 100 ms viewport target. " + " ".join(timings))
                     if view == "Gear Guide" and variant == "default":
                         replay(view, cache, "-", variant, "reload", fps=20)
                         for change in ("gear", "bank", "native", "character", "damaged"):

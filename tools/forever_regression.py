@@ -4114,6 +4114,7 @@ def saved_viewport_performance(out, lua, runtime, inputs, capture):
             if ledger.is_file():
                 with ledger.open(newline="", encoding="utf-8") as stream:
                     active = [float(row["addon_ms"]) for row in DictReader(stream) if row["addon_active"] == "1"]
+            measured_frames = len(active)
             if start:
                 active.insert(0, float(start[1]))
             viewport = float(view[1]) if view else None
@@ -4123,6 +4124,8 @@ def saved_viewport_performance(out, lua, runtime, inputs, capture):
                       and viewport <= 100 and peak is not None and not overruns)
             cases.append({"spec": spec, "fps": 60, "slot_api": slot_api, "exit": run["exit"], "viewport_ms": viewport,
                           "peak_ms": peak, "active_frames": len(active), "over_budget_frames": overruns,
+                          "measured_frames": measured_frames, "matched_slot_api": f"bag_slot_api={slot_api}\n" in log,
+                          "log": str(output),
                           "status": "passed" if passed else "failed"})
     status = "failed" if any(case["status"] == "failed" for case in cases) else (
         "blocked" if any(case["status"] == "blocked" for case in cases) else "passed")
@@ -5207,6 +5210,7 @@ def host_performance(out, lua, runtime, inputs, capture):
                           "over_budget_samples": overruns, "extra_allowance_samples": extra_allowances,
                           "ordinary_peak_ms": max((float(row["ordinary_ms"]) for row in frames), default=None),
                           "ordinary_over_budget_samples": ordinary_overruns, "frame_ledger": str(ledger),
+                          "log": str(output),
                           "broad_event_frame_ms": float(event[1]) if event else None,
                           "bag_binding_retry_wait_ms": float(binding_wait[1]) if binding_wait else None,
                           "measured_active_frames": len(frames), "ten_minute_idle_passed": idle_passed,
@@ -5478,15 +5482,20 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
         if seed:
             case_env = {**env, **capture_env, "BBL_HOVER_HOST": host, "BBL_HOVER_WINDOW": "closed",
                         "BBL_ADAPTIVE_CASE": "partial-viewport", "BBL_HOVER_CONTROL": "adaptive-band",
-                        "BBL_HOVER_CACHE": "cold", "BBL_HOVER_TRACE": None, "BBL_HOVER_PAUSE_GC": None}
-            key = {**evidence, "capture": hashes, "host": host, "fps": 60, "seed": digest(seed), "viewport_only": True}
+                        "BBL_HOVER_CACHE": "cold", "BBL_ADAPTIVE_VIEWPORT_REPORT_ONLY": "1"}
+            key = {**evidence, "capture": hashes, "host": host, "fps": 60, "seed": digest(seed), "viewport_only": True,
+                   "reports_timing_separately": True}
             result, output = run_once(out, name, [lua, driver, "check", fixture, seed, "-", "60", "1"], key,
                                       extra_env=case_env, timeout=240)
             log = output.read_text(encoding="utf-8")
             metrics = next((dict(part.split("=", 1) for part in line.split()[2:])
                             for line in log.splitlines() if line.startswith(f"adaptive-partial-viewport host={host} ")), {})
-            case = {"host": host, "fps": 60, **metrics, "exit": result["exit"], "seed": digest(seed),
-                    "status": "passed" if result["exit"] == 0 and metrics else "failed"}
+            behavior = result["exit"] == 0 and "adaptive-partial-viewport-behavior=passed" in log
+            target = metrics.get("viewport_limit_met") == "true"
+            ordinary = bool(metrics and int(metrics["over_2ms"]) == 0)
+            case = {"host": host, "fps": 60, **metrics, "exit": result["exit"], "seed": digest(seed), "log": str(output),
+                    "behavior_passed": behavior, "latency_within_target": target, "ordinary_frames_within_target": ordinary,
+                    "status": "passed" if behavior and target and ordinary else "failed"}
             if host == "baganator":
                 nested = mutation_copy(runtime, out, host_fault_name, "AcquisitionHighlights.lua", [(
                     "    if ui:IsWindowRequested() and not ui.hasRenderedContent and rating:HasSavedViews() then return end\n",
@@ -5617,6 +5626,106 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
             "cached_projection_fault": {"exit": fault_run["exit"], "detected": fault_detected, "frame_ledger": str(ledger)}}
 
 
+def local_timing_disposition(check, report):
+    """Classify separate assertions for the local installation decision."""
+    assertions = []
+
+    def record(case, name, category, passed):
+        state = "incomplete" if passed is None else "passed" if passed else "failed"
+        assertions.append({"case": case, "assertion": name, "category": category, "status": state})
+
+    def complete_cohort(key, count):
+        rows = report.get(key, [])
+        record(check, f"{key} completed cases present ({len(rows)}/{count})", "evidence",
+               True if len(rows) == count else None)
+        return rows
+
+    if check == "viewport":
+        for row in complete_cohort("cases", 4):
+            case = f"{row['spec']}/{row['slot_api']}"
+            record(case, "Saved result and matching client storage API", "behavior",
+                   None if "exit" not in row else row["exit"] == 0 and row.get("matched_slot_api"))
+            record(case, "Measured viewport frame ledger", "evidence", True if row.get("measured_frames") else None)
+            latency, peak = row.get("viewport_ms"), row.get("peak_ms")
+            record(case, "Viewport within 100 ms", "threshold", None if latency is None else latency <= 100)
+            record(case, "Every ordinary frame within 2 ms", "threshold",
+                   None if peak is None else row.get("active_frames", 0) > 0 and row["over_budget_frames"] == 0)
+    elif check == "hosts":
+        for row in complete_cohort("cases", 39):
+            case = row["name"]
+            record(case, "Host replay completed and passed its player-path assertions", "behavior", row["exit"] == 0)
+            record(case, "Measured frame ledger", "evidence", True if row["measured_active_frames"] else None)
+            record(case, "Ten settled minutes with zero work", "behavior", row["ten_minute_idle_passed"])
+            if row["window"] == "open" and not row.get("control"):
+                record(case, "Hover, filter and inventory contention exercised", "evidence",
+                       True if row["contention_exercised"] else None)
+            if row.get("control") == "band-redraw-reentrant":
+                record(case, "Recycled cached row uses ordinary allowance", "policy", row["extra_allowance_samples"] == 0)
+            if row.get("control") == "band-pending-data":
+                record(case, "Pending slot recovery and dispatch witnessed", "evidence",
+                       True if row["broad_event_frame_ms"] is not None and row["bag_binding_retry_wait_ms"] is not None else None)
+            record(case, "Whole-addon frames within selected allowance", "threshold",
+                   None if row["peak_ms"] is None else row["over_budget_samples"] == 0)
+            record(case, "Ordinary frames within the window or combat allowance", "threshold",
+                   None if row["ordinary_peak_ms"] is None else row["ordinary_over_budget_samples"] == 0)
+    elif check == "adaptive":
+        numerical = ("Whole-addon time exceeded the frame allowance", "Ordinary addon work exceeded its own limit")
+        for row in complete_cohort("cases", 30):
+            case, failures = row["name"], row.get("failures", [])
+            record(case, "Complete replay and dynamic frame evidence", "evidence",
+                   True if row["exit"] == 0 and row["frames"] and row["timings"] else None)
+            record(case, "Independent scheduling and attribution oracle", "policy", not row["policy_violations"])
+            for reason in failures:
+                if reason not in numerical:
+                    record(case, reason, "required", False)
+            if row["variant"] == "candidate":
+                record(case, "Whole-addon frames within selected allowance", "threshold",
+                       None if not row["frames"] else not row["whole_overruns"])
+                record(case, "Ordinary frames within their limit", "threshold",
+                       None if not row["frames"] else not row["ordinary_overruns"])
+        for row in complete_cohort("partial_viewports", 2):
+            case = f"{row['host']}/partial-viewport"
+            if "viewport_ms" not in row:
+                record(case, "Partial saved viewport replay completed", "evidence", None)
+                continue
+            record(case, "Matching saved rows and columns completed the replay", "behavior", row.get("behavior_passed"))
+            record(case, "A saved viewport was restored", "behavior", row["viewport_ms"] != "-" and int(row.get("restored", 0)) > 0)
+            record(case, "No repeated scoring for the saved viewport", "behavior", int(row["repeat_misses"]) == 0)
+            record(case, "No synchronous host dispatch of saved work", "policy", int(row["nested_dispatches"]) == 0)
+            for name, field, category in (
+                ("Partial saved viewport within 100 ms", "latency_within_target", "threshold"),
+                ("Partial saved viewport frames within 2 ms", "ordinary_frames_within_target", "threshold"),
+            ):
+                record(case, name, category, row.get(field))
+        for key in ("partial_reloads", "first_complete_advice", "hover_priority"):
+            for row in complete_cohort(key, 6):
+                record(row.get("name", key), "Expected behavior and fault controls", "required",
+                       None if row["status"] == "blocked" else row["status"] == "passed")
+        for key in ("synchronous_host_fault", "pending_host_copy", "pending_host_copy_fault", "cached_projection_fault"):
+            probe = report.get(key, {})
+            detected = probe.get("detected") if key == "cached_projection_fault" else probe.get("status")
+            record(key, "Required host or scheduling control", "required",
+                   None if detected is None or detected == "blocked" else detected in (True, "passed"))
+    else:
+        raise ValueError(f"No local timing disposition for {check}")
+
+    for obligation in report.get("open_obligations", ()):
+        record(check, obligation, "evidence", None)
+    blockers = [row for row in assertions if row["status"] == "failed" and row["category"] != "threshold"]
+    incomplete = [row for row in assertions if row["status"] == "incomplete"]
+    diagnostics = [row for row in assertions if row["status"] == "failed" and row["category"] == "threshold"]
+    if report["status"] != "passed" and not (blockers or incomplete or diagnostics):
+        record(check, "Strict result has an unexplained failure", "evidence", None)
+        incomplete.append(assertions[-1])
+    return {"status": "failed" if blockers else "blocked" if incomplete else "diagnostic" if diagnostics else "passed",
+            "assertions": assertions, "blocking_assertions": blockers, "incomplete_assertions": incomplete,
+            "numerical_diagnostics": diagnostics}
+
+
+class TimingThresholdMiss(AssertionError):
+    """A completed behavioral check exceeded a measured target."""
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("check", choices=("code", "controls", "transitions", "captures", "host-controls", "hosts",
@@ -5656,6 +5765,8 @@ def main() -> int:
         result = adaptive_performance(check, args.lua, runtime, inputs, args.capture.resolve() if args.capture else None)
     else:
         result = host_performance(check, args.lua, runtime, inputs, args.capture.resolve() if args.capture else None)
+    if args.check in {"viewport", "hosts", "adaptive"}:
+        result["local_prerelease"] = local_timing_disposition(args.check, result)
     result |= {"inputs": inputs, "report": str(check / "report.json")}
     dump(check / "report.json", result)
     print(json.dumps({key: value for key, value in result.items() if key != "modules"}, sort_keys=True))

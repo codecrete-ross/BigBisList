@@ -25,6 +25,9 @@ The selected client. Anniversary data checks require an explicit selection.
 .PARAMETER BaselineTag
 A live-tested Forever tag for a data-only patch. Ordinary release candidates
 require recorded live acceptance for their own artifacts.
+.PARAMETER LocalForeverPrerelease
+Records isolated numerical timing misses as local diagnostics. The authored
+behavior, scheduling, evidence and coverage requirements still apply.
 #>
 [CmdletBinding()]
 param(
@@ -40,7 +43,9 @@ param(
     [string]$Flavor = "forever",
 
     [ValidatePattern('^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$')]
-    [string]$BaselineTag
+    [string]$BaselineTag,
+
+    [switch]$LocalForeverPrerelease
 )
 
 Set-StrictMode -Version Latest
@@ -453,6 +458,29 @@ function Invoke-ForeverRegressionCheck {
     $output = & $Python -m tools.forever_regression $Check --lua $LuaRuntime
     $code = $LASTEXITCODE
     $output | Write-Host
+    if ($LocalForeverPrerelease -and $Check -in @("viewport", "hosts", "adaptive")) {
+        $report = ($output -join "`n") | ConvertFrom-Json -AsHashtable
+        $local = $report["local_prerelease"]
+        if ($null -eq $local) { throw "The local $Check disposition is missing." }
+        switch ($local["status"]) {
+            "diagnostic" {
+                $Stage.State = "diagnostic"
+                $count = @($local["numerical_diagnostics"]).Count
+                $Stage.Detail = "$count isolated threshold misses. See $Check report."
+                return
+            }
+            "blocked" {
+                $Stage.State = "blocked"
+                $Stage.Detail = "Local $Check replay obligations remain incomplete."
+                return
+            }
+            "failed" { throw "The local $Check behavior or scheduling evidence failed. See $Check report." }
+            "passed" {
+                if ($code -eq 0) { return }
+            }
+        }
+        throw "The local $Check disposition conflicts with the recorded exit code $code."
+    }
     if ($code -eq 2) {
         $Stage.State = "blocked"
         $Stage.Detail = "Exact-package regression obligations remain open. See $Check report."
@@ -515,11 +543,16 @@ try {
     if ($BaselineTag -and ($Flavor -ne "forever" -or -not $FullData)) {
         throw "-BaselineTag requires -Flavor forever and -FullData."
     }
+    if ($LocalForeverPrerelease -and ($Flavor -ne "forever" -or -not $FullData -or $BaselineTag -or $env:GITHUB_ACTIONS -eq "true")) {
+        throw "-LocalForeverPrerelease requires a local Forever FullData run."
+    }
     if ($Flavor -eq "forever") {
         $preflight = $script:releaseStages["Preflight and release metadata"]
         $preflight.State, $preflight.Detail = "passed", ""
         Invoke-ReleaseStage "Forever release suite" {
-            Invoke-CheckedCommand -Label "Forever release suite" -Executable $python -Arguments @("-m", "tests.forever_release_suite")
+            $suiteArgs = @("-m", "tests.forever_release_suite")
+            if ($LocalForeverPrerelease) { $suiteArgs += "--local-prerelease" }
+            Invoke-CheckedCommand -Label "Forever release suite" -Executable $python -Arguments $suiteArgs
         }
         Invoke-ReleaseStage "Forever Lua compilation" {
             Invoke-LuaCompile -LuaCompiler $luaCompiler -LuaRuntime $luaRuntime -RepositoryRoot $repoRoot -TocName "BigBiSList_Camelot.toc"
@@ -598,8 +631,20 @@ try {
         } else {
             Write-Warning "Full-data audits were skipped. A release requires -FullData."
         }
-        if ($script:releaseStages.Values.State -contains "failed") { throw "Forever release verification failed." }
-        if ($script:releaseStages.Values.State -contains "blocked") { throw "Forever publication is blocked." }
+        $requiredStages = @($script:releaseStages.Values)
+        if ($LocalForeverPrerelease) {
+            $requiredStages = @($requiredStages | Where-Object {
+                $_.State -ne "blocked" -or $_.Name -notin @("Forever leveling coverage", "Forever gameplay acceptance")
+            })
+        }
+        if ($requiredStages.State -contains "failed") { throw "Forever release verification failed." }
+        if ($requiredStages.State -contains "blocked" -or ($LocalForeverPrerelease -and $requiredStages.State -contains "skipped")) {
+            throw "Forever qualification is blocked."
+        }
+        if ($LocalForeverPrerelease) {
+            Write-Host "`nLocal Forever prerelease FullData passed for $Version. See the recorded timing diagnostics."
+            return
+        }
         Write-Host "`nRelease gate passed for $Version$(if ($FullData) { ' with full-data audits' } else { '' })."
         return
     }

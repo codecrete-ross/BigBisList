@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 from pathlib import Path
 import sys
 import unittest
+
+from tools.forever_regression import TimingThresholdMiss
 
 
 SHARED_MODULES = frozenset({
@@ -86,9 +89,33 @@ def select(tests_dir: Path) -> tuple[unittest.TestSuite, int]:
     return suite, outside_scope
 
 
+class ForeverReleaseResult(unittest.TextTestResult):
+    def __init__(self, *args, local_prerelease=False):
+        super().__init__(*args)
+        self.local_prerelease = local_prerelease
+        self.timing = []
+
+    def record_timing(self, test, error):
+        if error is None or error[0] is not TimingThresholdMiss:
+            return False
+        message = str(error[1])
+        self.timing.append({"test": test.id(), "measurement": message})
+        if self.local_prerelease:
+            self.stream.writeln(f"DIAGNOSTIC {test.id()} {message}")
+        return self.local_prerelease
+
+    def addFailure(self, test, err):
+        if not self.record_timing(test, err):
+            super().addFailure(test, err)
+
+    def addSubTest(self, test, subtest, err):
+        super().addSubTest(test, subtest, None if self.record_timing(subtest, err) else err)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--list", action="store_true", help="show the exact selected test IDs")
+    parser.add_argument("--local-prerelease", action="store_true", help="report isolated numerical misses for local installation")
     args = parser.parse_args()
     os.environ["BBL_TEST_FLAVOR"] = "forever"
     try:
@@ -101,7 +128,14 @@ def main() -> int:
         for test in cases(suite):
             print(test.id())
         return 0
-    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    def result_class(*parameters):
+        return ForeverReleaseResult(*parameters, local_prerelease=args.local_prerelease)
+    result = unittest.TextTestRunner(verbosity=2, resultclass=result_class).run(suite)
+    blocking = len(result.errors) + len(result.failures) - (0 if args.local_prerelease else len(result.timing))
+    print("Forever release suite timing disposition " + json.dumps({
+        "tests": result.testsRun, "skipped": len(result.skipped), "blocking_failures": blocking,
+        "timing": result.timing,
+    }, sort_keys=True))
     return int(not result.wasSuccessful())
 
 

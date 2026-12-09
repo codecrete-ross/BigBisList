@@ -155,6 +155,8 @@ The Forever Guide rebuild records each completed class pack and lists the outsta
 
 For a local prerelease built on the Mac, follow the [Windows Forever client installation procedure](forever-client-installation.md) for staging, rollback rehearsal and the checked installation receipt.
 
+For the Plan 27 G-drive prerelease, run the same Forever FullData command on the Mac with `-LocalForeverPrerelease`. The viewport, host and adaptive reports retain their strict threshold results and show which local assertions are diagnostic, failed or incomplete. An isolated 0.5 ms, 2 ms, dynamic allowance or 100 ms numerical miss can be diagnostic after the replay verifies its behavior. Missing evidence, early exits, stale or missing advice, first-draw reuse, repeat scoring, idle work and invalid scheduling grants still block. Assess suspected interaction stalls with matched installed and candidate replays before the local decision. The exact hosted FullData, coverage and Windows receipt requirements still apply. Public FullData keeps its normal timing gate and reports the separate leveling and player acceptance results. [Local timing decision](adr/2026-12-09-forever-local-prerelease-timing.md)
+
 For 0.15.x only, the full gate compares outstanding leveling cells and their unresolved item IDs
 with the reviewed integration commit `5693519f0e32cd5090ba08b2b2325f5544b82e31`.
 It also checks each candidate’s evidence digest, outstanding facts, disclosure, and route evidence.

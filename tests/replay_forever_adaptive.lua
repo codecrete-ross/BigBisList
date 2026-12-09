@@ -101,13 +101,18 @@ local function savedViewport(evidence, item, witness)
         frame()
     end
     local viewport = first and (first - start) * 1000
-    print(("adaptive-partial-viewport host=%s viewport_ms=%s peak_ms=%.3f over_2ms=%d restored=%d repeat_misses=%d nested_dispatches=%d"):format(
-        evidence.host, viewport and ("%.3f"):format(viewport) or "-", peak, late, restored, repeated, nestedDispatches))
+    local withinTarget = viewport ~= nil and viewport <= 100.000001
+    print(("adaptive-partial-viewport host=%s viewport_ms=%s peak_ms=%.3f over_2ms=%d restored=%d repeat_misses=%d nested_dispatches=%d viewport_limit_met=%s"):format(
+        evidence.host, viewport and ("%.3f"):format(viewport) or "-", peak, late, restored, repeated, nestedDispatches, tostring(withinTarget)))
     assert(nestedDispatches == 0, "A synchronous host draw dispatched saved viewport work")
     assert(viewport and restored > 0, "The partial restart missed the prepared viewport")
     assert(repeated == 0, "The saved viewport repeated an exact comparison")
-    if finishWitness then finishWitness()
-    else assert(viewport <= 100.000001 and late == 0, "The partial restart missed the saved viewport timing target") end
+    if finishWitness then
+        finishWitness()
+    elseif not os.getenv("BBL_ADAPTIVE_VIEWPORT_REPORT_ONLY") then
+        assert(withinTarget and late == 0, "The partial restart missed the saved viewport timing target")
+    end
+    print("adaptive-partial-viewport-behavior=passed")
 end
 
 local function watchStorageHoverPriority(evidence, item, enter, leave, mode)

@@ -72,55 +72,60 @@ jobs:
         run: |
           $replay = "tests/replay_forever_preparation.lua"
           $list = Join-Path $env:RUNNER_TEMP "bbl-replay-list.lua"
-          $failed = $false
-          $env:BBL_REMEMBER_SCROLL = "1"
-          & lua $replay 60 "By Slot" - $list - 180
-          if ($LASTEXITCODE -eq 0) {
-              & lua $replay 60 "By Slot" $list - - 180 71139 - default reload
+          $PSNativeCommandUseErrorActionPreference = $false
+          $cases = [System.Collections.Generic.List[object]]::new()
+          function Invoke-ForeverTimingReplay($Name, [object[]]$ReplayArguments, [switch]$Viewport) {
+              $output = & lua $replay @ReplayArguments
+              $code = $LASTEXITCODE
+              $output | Write-Host
+              $target = @($output | Where-Object { $_ -match "^cached_viewport_target_met=(true|false)$" })
+              $complete = $code -eq 0 -and (-not $Viewport -or $target.Count -eq 1)
+              $thresholdMet = if ($Viewport -and $complete) { $target[0] -eq "cached_viewport_target_met=true" } else { $null }
+              $cases.Add(@{ name = $Name; exit = $code; complete = $complete; viewport_target_met = $thresholdMet })
+              return $complete
           }
-          if ($LASTEXITCODE -ne 0) { $failed = $true }
+          $env:BBL_REMEMBER_SCROLL = "1"
+          $env:BBL_SAVED_VIEWPORT_REPORT_ONLY = "1"
+          if (Invoke-ForeverTimingReplay "By Slot seed" @(60, "By Slot", "-", $list, "-", 180)) {
+              [void](Invoke-ForeverTimingReplay "By Slot reload" @(60, "By Slot", $list, "-", "-", 180, 71139, "-", "default", "reload") -Viewport)
+          }
           $env:BBL_TRACE_RESTORED_ADVICE = "1"
-          $env:BBL_REQUIRE_GUIDE_TARGET = "1"
           $pinnedVersion = (Get-Content -Raw docs/internal/forever-api-builds.json | ConvertFrom-Json).live.build
-          $testedBuilds = @("71139", ($pinnedVersion -split "\.")[-1]) | Select-Object -Unique
+          $testedBuilds = @(@("71139", ($pinnedVersion -split "\.")[-1]) | Select-Object -Unique)
           foreach ($build in $testedBuilds) {
               Write-Host "Guide timing for Forever $build"
               foreach ($variant in "large", "search", "activity") {
-                  & lua $replay 60 "Gear Guide" - $list - 300 $build - $variant seed
-                  if ($LASTEXITCODE -eq 0) {
-                      & lua $replay 60 "Gear Guide" $list - - 300 $build - $variant relog
+                  if (Invoke-ForeverTimingReplay "$build $variant seed" @(60, "Gear Guide", "-", $list, "-", 300, $build, "-", $variant, "seed")) {
+                      [void](Invoke-ForeverTimingReplay "$build $variant relog" @(60, "Gear Guide", $list, "-", "-", 300, $build, "-", $variant, "relog") -Viewport)
                   }
-                  if ($LASTEXITCODE -ne 0) { $failed = $true }
               }
           }
           Remove-Item Env:BBL_TRACE_RESTORED_ADVICE
-          Remove-Item Env:BBL_REQUIRE_GUIDE_TARGET
+          Remove-Item Env:BBL_SAVED_VIEWPORT_REPORT_ONLY
           Remove-Item Env:BBL_REMEMBER_SCROLL
           foreach ($build in $testedBuilds) {
               Write-Host "Broad inventory first draw for Forever $build"
               $bags = Join-Path $env:RUNNER_TEMP "bbl-replay-bags-$build.lua"
-              & lua $replay 60 "Gear Guide" - $bags - 300 $build - default seed - - bags
-              if ($LASTEXITCODE -ne 0) { $failed = $true; continue }
-              & lua $replay 60 "Gear Guide" $bags - - 300 $build - default reload - - bags
-              if ($LASTEXITCODE -ne 0) { $failed = $true }
+              if (-not (Invoke-ForeverTimingReplay "$build bag seed" @(60, "Gear Guide", "-", $bags, "-", 300, $build, "-", "default", "seed", "-", "-", "bags"))) { continue }
+              [void](Invoke-ForeverTimingReplay "$build bag reload" @(60, "Gear Guide", $bags, "-", "-", 300, $build, "-", "default", "reload", "-", "-", "bags"))
               if ($build -ne "71139") { continue }
-              & lua $replay 60 "Gear Guide" $bags - - 300 $build - default vendor-change - - bags
-              if ($LASTEXITCODE -ne 0) { $failed = $true }
-              & lua $replay 144 "Gear Guide" $bags - - 300 $build - default vendor-change - - bags - variable
-              if ($LASTEXITCODE -ne 0) { $failed = $true }
-              & lua $replay 144 "Gear Guide" $bags - - 300 $build - default mixed - - bags - variable
-              if ($LASTEXITCODE -ne 0) { $failed = $true }
+              [void](Invoke-ForeverTimingReplay "$build vendor-change 60" @(60, "Gear Guide", $bags, "-", "-", 300, $build, "-", "default", "vendor-change", "-", "-", "bags"))
+              [void](Invoke-ForeverTimingReplay "$build vendor-change 144" @(144, "Gear Guide", $bags, "-", "-", 300, $build, "-", "default", "vendor-change", "-", "-", "bags", "-", "variable"))
+              [void](Invoke-ForeverTimingReplay "$build mixed 144" @(144, "Gear Guide", $bags, "-", "-", 300, $build, "-", "default", "mixed", "-", "-", "bags", "-", "variable"))
               foreach ($rate in 20, 60, 144) {
                   $cadence = if ($rate -eq 144) { "variable" } else { "fixed" }
-                  & lua $replay $rate "Gear Guide" $bags - - 300 $build - default chest-change - - bags - $cadence
-                  if ($LASTEXITCODE -ne 0) { $failed = $true }
+                  [void](Invoke-ForeverTimingReplay "$build chest-change $rate" @($rate, "Gear Guide", $bags, "-", "-", 300, $build, "-", "default", "chest-change", "-", "-", "bags", "-", $cadence))
               }
-              & lua $replay 60 "Gear Guide" $bags - - 300 $build - default chest-after - - bags
-              if ($LASTEXITCODE -ne 0) { $failed = $true }
-              & lua $replay 60 "Gear Guide" $bags - - 300 $build - default chest-overlap - - bags
-              if ($LASTEXITCODE -ne 0) { $failed = $true }
+              foreach ($variant in "chest-after", "chest-overlap") {
+                  [void](Invoke-ForeverTimingReplay "$build $variant" @(60, "Gear Guide", $bags, "-", "-", 300, $build, "-", "default", $variant, "-", "-", "bags"))
+              }
           }
-          if ($failed) { exit 1 }
+          $expected = 10 + 8 * $testedBuilds.Count
+          $incomplete = @($cases | Where-Object { -not $_.complete }).Count
+          $misses = @($cases | Where-Object { $_.viewport_target_met -eq $false }).Count
+          $receipt = @{ expected = $expected; attempted = $cases.Count; incomplete = $incomplete; numerical = $misses; cases = @($cases.ToArray()) }
+          Write-Host ("Forever hosted timing disposition " + ($receipt | ConvertTo-Json -Compress -Depth 5))
+          if ($cases.Count -ne $expected -or $incomplete -or $misses) { exit 1 }
 
       - name: Install Python dependencies
         shell: pwsh

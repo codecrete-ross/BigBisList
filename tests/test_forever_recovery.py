@@ -1,4 +1,5 @@
 """Failure and recovery contracts for the shared Forever worker and item loader."""
+import io
 import json
 import os
 import subprocess
@@ -8,11 +9,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from tests.forever_release_suite import ForeverReleaseResult
 from tests.test_addon_runtime_lua import find_lua51
 from tests.test_forever_tooltips import FIXTURE
 from tests.test_forever_guide_performance import SETUP
 from tools.forever_regression import (
-    adaptive_frame_report, host_replay_inputs, reviewed_event_owner_exclusions, run_once, transition_ledger,
+    TimingThresholdMiss, adaptive_frame_report, host_replay_inputs, local_timing_disposition,
+    reviewed_event_owner_exclusions, run_once, transition_ledger,
 )
 from tools.project import ADDON_DIR
 
@@ -83,6 +86,67 @@ class ForeverRecoveryTests(unittest.TestCase):
                         self.assertEqual(result["exit"], 0, log.read_text(encoding="utf-8"))
                 _, _, _, control_env, _ = host_replay_inputs(root, client, "host-controls")
                 self.assertTrue(control_env.keys().isdisjoint(diagnostic))
+
+    def test_local_timing_disposition_keeps_numerical_and_behavior_outcomes(self):
+        cases = [{"spec": spec, "slot_api": api, "exit": 0, "matched_slot_api": True,
+                  "viewport_ms": 100, "peak_ms": 1.98, "measured_frames": 6, "active_frames": 7, "over_budget_frames": 0}
+                 for spec in ("Retribution", "Protection") for api in ("split", "container-info")]
+        cases[-1].update(peak_ms=2.051, over_budget_frames=1)
+        report = {"status": "failed", "cases": cases}
+        local = local_timing_disposition("viewport", report)
+        self.assertEqual(local["status"], "diagnostic")
+        self.assertEqual(len(local["numerical_diagnostics"]), 1)
+        self.assertFalse(local["blocking_assertions"])
+        self.assertEqual(report["status"], "failed")
+        cases[-1]["exit"] = 1
+        local = local_timing_disposition("viewport", report)
+        self.assertEqual(local["status"], "failed")
+        self.assertEqual(len(local["blocking_assertions"]), 1)
+        self.assertEqual(len(local["numerical_diagnostics"]), 1)
+        cases[-1]["exit"] = 0
+        cases[0]["measured_frames"] = 0
+        self.assertEqual(local_timing_disposition("viewport", report)["status"], "blocked")
+
+    def test_local_adaptive_timing_keeps_behavior_reuse_and_policy_blocking(self):
+        normal = {"status": "passed", "exit": 0, "frames": 8, "timings": {"visible_ms": "16.7"},
+                  "policy_violations": [], "variant": "candidate", "whole_overruns": [], "ordinary_overruns": []}
+        partial = {"host": "baganator", "viewport_ms": "116.667", "behavior_passed": True,
+                   "latency_within_target": False, "ordinary_frames_within_target": False,
+                   "restored": "1", "repeat_misses": "0", "nested_dispatches": "0"}
+        report = {"status": "failed", "cases": [{**normal, "name": f"sample-{index}"} for index in range(30)],
+                  "partial_viewports": [{**partial, "host": "native", "latency_within_target": True,
+                                         "ordinary_frames_within_target": True}, partial],
+                  **{key: [{"name": f"{key}-{index}", "status": "passed"} for index in range(6)]
+                     for key in ("partial_reloads", "first_complete_advice", "hover_priority")},
+                  "cached_projection_fault": {"detected": True},
+                  **{key: {"status": "passed"} for key in ("synchronous_host_fault", "pending_host_copy", "pending_host_copy_fault")}}
+        local = local_timing_disposition("adaptive", report)
+        self.assertEqual(local["status"], "diagnostic")
+        self.assertEqual(len(local["numerical_diagnostics"]), 2)
+        partial["behavior_passed"] = False
+        report["cases"][0]["policy_violations"] = [{"signal": "combat", "selected_ms": 4}]
+        local = local_timing_disposition("adaptive", report)
+        self.assertEqual(local["status"], "failed")
+        self.assertEqual({row["category"] for row in local["blocking_assertions"]}, {"behavior", "policy"})
+        self.assertEqual(len(local["numerical_diagnostics"]), 2)
+
+    def test_local_release_suite_keeps_mixed_failures_blocking(self):
+        class Replay(unittest.TestCase):
+            def exercise(self):
+                with self.subTest("settled measurement"):
+                    raise TimingThresholdMiss("2.017 ms exceeded 2 ms after the correct draw")
+                with self.subTest("stationary hover"):
+                    self.fail("A verified tooltip lost its saved advice")
+
+        for local_prerelease in (False, True):
+            with self.subTest(local_prerelease=local_prerelease):
+                stream = io.StringIO()
+                result = unittest.TextTestRunner(stream=stream, resultclass=lambda *args:
+                    ForeverReleaseResult(*args, local_prerelease=local_prerelease)).run(Replay("exercise"))
+                self.assertFalse(result.wasSuccessful())
+                self.assertEqual(len(result.timing), 1)
+                self.assertEqual(len(result.failures), 1 if local_prerelease else 2)
+                self.assertIn("A verified tooltip lost its saved advice", stream.getvalue())
 
     def test_exhausted_budget_does_not_spin_zero_delay_timers(self):
         self.run_lua(r'''
