@@ -33,6 +33,7 @@ FACET_ROUTE_ACTIONS = ("drawer", "source", "zone", "outside", "crafted", "dungeo
                        "clearSource", "clearZone", "removeCrafted", "removeDungeon", "removeZone",
                        "clearAll", "drawerClear")
 ACQUISITION_DETAIL_ACTIONS = ("lionheart", "stalwart", "routes", "compare", "close", "back")
+SELECTED_SLOT_HEADERS = '        if shortlist and (trim(filters.search) == "" or #rows == 0 and next(filters.slots or {})) then'
 ITEM_MENU_STATES = tuple("LABWMXYZ")
 ITEM_MENU_ACTIONS = ("list", "wishlist", "lionheart", "stalwart", "outside", "buttonUp", "compare", "back")
 RING_MENU_ACTIONS = ("list", "gear", "compare", "referenceMenu", "purposeMenu", "ownershipMenu", "outside",
@@ -2259,7 +2260,7 @@ def native_recipe_controls(out, lua, runtime, inputs, fixtures, build):
          "    if false and not catalog and target.search and target.search.job and published and published.catalog"),
     ])
     headings = mutation_copy(runtime, out, "add-nonmatching-search-headings", "UI.lua", [
-        ('        if shortlist and trim(filters.search) == "" then', "        if shortlist then"),
+        (SELECTED_SLOT_HEADERS, "        if shortlist then"),
     ])
     details_start = "    local versions = self.domainVersions or {}\n    local calculationKey ="
     late = mutation_copy(runtime, out, "delay-learned-recipe-draw", "UI.lua", [(details_start, """\
@@ -2503,7 +2504,7 @@ def player_controls(out, lua, runtime, inputs):
     head_client_code = head_callers[0] if head_callers else "-"
     head_build = inputs["client"]["build"].rsplit(".", 1)[-1]
     missing_head_compare = mutation_copy(runtime, out, "lost-empty-head-compare", "UI.lua", [(
-        '        if shortlist and (trim(filters.search) == "" or #rows == 0 and next(filters.slots or {})) then',
+        SELECTED_SLOT_HEADERS,
         '        if shortlist and trim(filters.search) == "" then',
     )])
     for level in ("58", "60"):
