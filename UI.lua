@@ -4429,12 +4429,23 @@ function UI:OpenSettings(section)
     self:ScheduleRefresh(nil, "settings")
 end
 
+function UI:ShowPublishedWorkspace()
+    if self.contentPanel and not self.contentPanel:IsShown() then self.contentPanel:Show() end
+end
+
 function UI:ReturnFromSettings()
     if not self.settingsSelection then
         self:SetTab(self.settingsReturnTab or (self:IsLevelingMode() and "Gear Guide" or "Upgrades"))
         return
     end
     self.settingsSelection = nil
+    if BigBiSList.isForever and self.renderedContextKey and self.renderedContextKey ~= self:GetNavigationContextKey()
+        and not self:IsSlotComparisonOpen() then
+        -- Talent or progression changes can leave an obsolete workspace under Settings.
+        self:BeginNavigationChange("character-context")
+        self.contentPanel:Hide()
+        self.resultCountText:SetText("")
+    end
     self:SyncSearchBox()
     if self.settingsPanel then self.settingsPanel:Hide() end
     self.bodyLayoutSignature = nil
@@ -7597,6 +7608,7 @@ function UI:RenderListModel(model)
         end
         if not prepared then self:UpdateVirtualList(true) end
     end)
+    self:ShowPublishedWorkspace()
 end
 
 function UI:BindListEntry(parent, entry, frame, layout, identityOnly, cachedOnly)
@@ -7785,6 +7797,7 @@ function UI:RenderEmpty(message)
     if self.resultCountText then
         self.resultCountText:SetText("0 results")
     end
+    self:ShowPublishedWorkspace()
     if self.openingGuide then self:FinishGuideOpen() end
 end
 
@@ -9823,6 +9836,7 @@ function UI:RenderGearTab()
             self:LayoutGearWorkspace()
         end
         self:RefreshGearSelection()
+        self:ShowPublishedWorkspace()
         if gear:IsVisible() then self:RefreshGearPreview() end
     end)
     if request then

@@ -39,6 +39,9 @@ AVAILABILITY_LIFECYCLE = ROOT / "tests/replay_forever_available_lifecycle.lua"
 AVAILABILITY_ACTIONS = ("available", "drawer", "worse", "clearWorse", "clearAll", "match", "fail",
                         "timeout", "other", "late", "equip")
 BAGANATOR_BANK_EVENTS = ROOT / "tests/replay_forever_bank_host_events.lua"
+NATIVE_TALENT_ROUTES = ROOT / "tests/replay_forever_native_talent_routes.lua"
+NATIVE_TALENT_STATES = tuple(f"{spec}{pane}" for spec in "RP" for pane in ("L", "G", "A0", "A1", "B0", "B1"))
+NATIVE_TALENT_ACTIONS = ("list", "gear", "settings", "back", "talent", "points", "sameTalent", "samePoints")
 DROPDOWN_DRIVER = ROOT / "tests" / "lua_dropdown_client.lua"
 
 
@@ -465,6 +468,19 @@ def native_bank_fixtures(inputs):
         "Blizzard_APIDocumentationGenerated/ItemConstantsDocumentation.lua",
         "Blizzard_APIDocumentationGenerated/BagConstantsDocumentation.lua",
         "Blizzard_APIDocumentationGenerated/BankDocumentation.lua",
+    )
+    return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
+
+
+def native_talent_fixtures(inputs):
+    members = (
+        "Blizzard_UIPanels_Game/Camelot/PaperDollFrame.lua",
+        "Blizzard_APIDocumentationGenerated/ProfessionConstantsDocumentation.lua",
+        "Blizzard_UIPanels_Game/Camelot/PaperDollFrame.xml",
+        "Blizzard_APIDocumentationGenerated/PaperDollInfoDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/SpecializationInfoDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/ClassTalentsDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/TraitConfigDocumentation.lua",
     )
     return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
 
@@ -966,6 +982,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     if bank_fixtures:
         pinned = Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve()
         runs.append(("native-bank-routes", "replay_forever_native_bank_routes.lua", [exact_root, str(pinned), "OFAB", build_number]))
+    talent_fixtures = native_talent_fixtures(inputs)
+    runs.append(("native-talent-routes", NATIVE_TALENT_ROUTES.name,
+                 [exact_root, "PA1", build_number, *menu_source_args(talent_fixtures, 2), "direct"]))
     legacy_seed = os.getenv("BBL_FOREVER_LEGACY_SHORTLIST_SEED")
     if capture and legacy_seed:
         capture_env, hashes = captured_files(capture, {
@@ -1068,6 +1087,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         elif name == "native-bank-routes":
             key["client_callers"] = [digest(path) for path in bank_fixtures]
+        elif name == "native-talent-routes":
+            key["client_callers"] = [digest(path) for path in talent_fixtures]
         elif name in {"late-head", "availability-lifecycle"}:
             key["client_callers"] = [digest(path) for path in item_callback_fixtures(inputs)]
             if name == "availability-lifecycle":
@@ -1453,8 +1474,29 @@ def player_controls(out, lua, runtime, inputs):
                                       {**inputs, "driver": digest(driver), "client_callers": witnesses, "fault": fault})
             detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    talent_fixtures = native_talent_fixtures(inputs)
+    visible_obsolete = mutation_copy(runtime, out, "reveal-old-settings-workspace", "UI.lua", [(
+        '        self.contentPanel:Hide()\n        self.resultCountText:SetText("")',
+        '        self.resultCountText:SetText("")',
+    )])
+    lost_points_event = mutation_copy(runtime, out, "lose-character-points-event", "Core.lua", [(
+        'pcall(frame.RegisterEvent, frame, "CHARACTER_POINTS_CHANGED")\n', "",
+    )])
+    for name, target, fault in (
+        ("talent-settings-return", runtime, None),
+        ("reveal-old-settings-workspace", visible_obsolete, "Wrong workspace visible during PA1/back"),
+        ("lose-character-points-event", lost_points_event, "A changed native profile did not invalidate exactly once"),
+    ):
+        arguments = ["PA1", build, *menu_source_args(talent_fixtures, 2), "direct"]
+        record, output = run_once(out, name, [lua, NATIVE_TALENT_ROUTES, target.as_posix(), *arguments],
+                                  {**inputs, "args": arguments, "driver": digest(NATIVE_TALENT_ROUTES), "fault": fault,
+                                   "client_callers": {path.name: digest(path) for path in talent_fixtures},
+                                   "runtime": {path: digest(target / path) for path in ("UI.lua", "Core.lua")}})
+        detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     return {"status": "passed" if all(case["detected_as_expected"] for case in results) else "failed", "cases": results,
             "pinned_native_bank_controls": "recorded" if bank_fixtures else "skipped",
+            "pinned_native_talent_controls": "recorded" if talent_fixtures else "contract",
             "pinned_head_item_callback": "recorded" if item_fixtures else "skipped"}
 
 
@@ -1589,6 +1631,9 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     host_pending = isinstance(host, dict)
     replay_inputs = {}
     build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    talent_fixtures = native_talent_fixtures(inputs)
+    runs.append(("native-talent-routes", NATIVE_TALENT_ROUTES.name,
+                 ["PA1", build, *menu_source_args(talent_fixtures, 2), "direct"]))
     for specialization in ("fire", "holy", "combat"):
         name = f"applied-weapons-{specialization}"
         runs.append((name, "replay_forever_applied_weapon_stats.lua", [specialization, "-", build]))
@@ -1636,6 +1681,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
                 key["items"] = digest(ROOT / "tests/fixtures/forever_ret_pre_raid_facets.lua")
         if name == "native-bank-routes":
             key["client_callers"] = [digest(path) for path in bank_fixtures]
+        if name == "native-talent-routes":
+            key["client_callers"] = [digest(path) for path in talent_fixtures]
         if name in {"late-head", "availability-lifecycle"}:
             key["client_callers"] = [digest(path) for path in item_callback_fixtures(inputs)]
         if name == "availability-lifecycle":
@@ -1852,7 +1899,14 @@ def transitions(out, lua, runtime, inputs):
         out / "item-menu", lua, runtime, inputs, tests / "replay_forever_item_menu.lua",
         list(ITEM_MENU_STATES), ITEM_MENU_ACTIONS, lambda start: [start, build, *menu_source_args(menu_fixtures, 3)],
         fixtures=(*menu_fixtures, DROPDOWN_DRIVER), publications_required=True)
+    talent_fixtures = native_talent_fixtures(inputs)
+    talent_routes = transition_ledger(
+        out / "native-talent-routes", lua, runtime, inputs, NATIVE_TALENT_ROUTES,
+        NATIVE_TALENT_STATES, NATIVE_TALENT_ACTIONS,
+        lambda start: [start, build, *menu_source_args(talent_fixtures, 2)],
+        fixtures=talent_fixtures, publications_required=True)
     models = {"by-slot": filters, "availability-lifecycle": lifecycle, "filter-strip": filter_strip,
+              "native-talent-routes": talent_routes,
               "combat": combat, "workspace": workspace,
               "viewport-routes": viewport, "activity-routes": activity, "activity-workspaces": activity_workspaces,
               "wishlist": wishlist, "hidden-filters": hidden_filters,
@@ -1884,8 +1938,11 @@ def transitions(out, lua, runtime, inputs):
         open_obligations += ("Pinned context-menu routes require the client source fixtures",)
     if not ring_fixtures:
         open_obligations += ("Pinned Ring Compare menu routes require the client source fixtures",)
+    if not talent_fixtures:
+        open_obligations += ("Pinned Paper Doll talent routes require the client source fixtures",)
     status = ("blocked" if open_obligations else "passed") if complete else "failed"
     return {"status": status, "models": models, "input_surfaces": inventory, "open_obligations": open_obligations,
+            "native_talent_callers": "pinned" if talent_fixtures else "contract",
             "pinned_native_bank_routes": bank_status, "facet_menu_caller": "pinned" if facet_fixtures else "contract",
             "availability_item_callback": "pinned" if callback_fixtures else "contract",
             "ring_menu_callers": "pinned" if ring_fixtures else "contract",
