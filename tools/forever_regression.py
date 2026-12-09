@@ -428,24 +428,33 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # Bind the call-graph review to every executable member and its load order.
     inventory = [(name, digest(runtime / name)) for name in order]
     fingerprint = hashlib.sha256(json.dumps(inventory, separators=(",", ":")).encode()).hexdigest()
-    reviewed = "a0234879f426ecf825fda599fcde9294268b576fbb52abfe61054ee1e879157b"
-    result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint == reviewed,
+    reviews = {
+        # The archived package used the earlier renderer prototype numbers.
+        "a0234879f426ecf825fda599fcde9294268b576fbb52abfe61054ee1e879157b": (735, 11938, 550, 8811, 8822, 605, 9835, 9861),
+        # The full 71346 package, followed by the bounded sort notification change.
+        "96cea4ec30c02937edc0465e8739b8a7fc3fc55223af1bb332a1a545ae03ce16": (736, 11975, 551, 8847, 8858, 606, 9872, 9898),
+        "03c69f4239fc45070a71ade983fcd57c57935190ce845484c14b46232f6a8e93": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
+    }
+    review = reviews.get(fingerprint)
+    result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
               "branches": [], "renderer_prototypes": []}
-    if fingerprint != reviewed:
+    if review is None:
         return {}, {}, result
+    refresh, first_guard, planner, planner_start, planner_end, enhance, enhance_start, enhance_end = review
 
     # Config normalizes all saved tab writers. Only UI:OpenSettings creates
     # the Settings selection, and Refresh dispatches that overlay first.
-    body = edges["UI.lua", 735]
+    body = edges["UI.lua", refresh]
     guards = (
-        (141, 11938, (143, 148), 0, "Upgrades normalizes to the current mode's default gear tab."),
-        (148, 11940, (150, 155), 0, "Enhance is rejected by both Forever tab allowlists."),
-        (162, 11944, (164, 169), 0, "Settings can only reach Refresh through its earlier overlay dispatch."),
-        (176, 11948, (178, 183), 1, "Only By Slot is left after Equipped, Wishlist and Gear Guide dispatch."),
+        (141, 0, (143, 148), 0, "Upgrades normalizes to the current mode's default gear tab."),
+        (148, 2, (150, 155), 0, "Enhance is rejected by both Forever tab allowlists."),
+        (162, 6, (164, 169), 0, "Settings can only reach Refresh through its earlier overlay dispatch."),
+        (176, 10, (178, 183), 1, "Only By Slot is left after Equipped, Wishlist and Gear Guide dispatch."),
     )
     branch_proofs = {}
-    for pc, line, successors, excluded, reason in guards:
-        site = ("UI.lua", 735, pc, line, "EQ", -1)
+    for pc, offset, successors, excluded, reason in guards:
+        line = first_guard + offset
+        site = ("UI.lua", refresh, pc, line, "EQ", -1)
         if site not in coverage or body.get(pc) != ("EQ", *successors):
             raise ValueError(f"Reviewed workspace decision changed at UI.lua:{line}")
         hits = coverage[site]
@@ -453,13 +462,13 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
             raise ValueError(f"Reviewed workspace exclusion executed at UI.lua:{line}")
         if hits & (1 << (1 - excluded)):
             branch_proofs[site] = excluded, reason
-            result["branches"].append({"prototype": 735, "pc": pc, "line": line, "excluded": excluded, "proof": reason})
+            result["branches"].append({"prototype": refresh, "pc": pc, "line": line, "excluded": excluded, "proof": reason})
 
-    # The packaged source has only these calls to the shared legacy
-    # renderers. Their nested preparation closures are local to each body.
+    # These are the only callers in the verified TOC. The preparation
+    # closures are local to their respective renderer bodies.
     renderers = (
-        ("RenderPlannerTab", {550, 551, 552}, 8811, 8822, {141, 176}),
-        ("RenderEnhanceTab", {605, 606}, 9835, 9861, {148}),
+        ("RenderPlannerTab", {planner, planner + 1, planner + 2}, planner_start, planner_end, {141, 176}),
+        ("RenderEnhanceTab", {enhance, enhance + 1}, enhance_start, enhance_end, {148}),
     )
     approved = {site[2] for site in branch_proofs}
     renderer_proofs = {}
