@@ -3503,7 +3503,10 @@ end
 
 function UI:RefreshListChoice(reason, domains)
     local rating = BigBiSList.ForeverGearRating
-    if rating then rating.inputAt = GetTime() end
+    if rating then
+        rating:NotePlayerInput()
+        rating.inputAt = GetTime()
+    end
     if self:ScheduleBrowseDisplay(reason) then return end
     self:Invalidate(domains or "query", reason)
     self:ScheduleRefresh(nil, reason)
@@ -5851,6 +5854,8 @@ function UI:GetRowRecommendationText(data, mode)
 end
 
 function UI:SetViewSort(sortKey)
+    local rating = BigBiSList.ForeverGearRating
+    if rating then rating:NotePlayerInput() end
     if self.ResetGuidePublication then self:ResetGuidePublication() end
     local state = self:GetViewState()
     if state.sort == sortKey then

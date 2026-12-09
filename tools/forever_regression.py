@@ -36,6 +36,7 @@ ITEM_MENU_ACTIONS = ("list", "wishlist", "lionheart", "stalwart", "outside", "bu
 RING_MENU_ACTIONS = ("list", "gear", "compare", "referenceMenu", "purposeMenu", "ownershipMenu", "outside",
                      "first", "second", "survival", "threat", "recommended", "owned", "all", "back")
 AVAILABILITY_LIFECYCLE = ROOT / "tests/replay_forever_available_lifecycle.lua"
+ADAPTIVE_SORT = ROOT / "tests/replay_forever_adaptive_sort.lua"
 AVAILABILITY_ACTIONS = ("available", "drawer", "worse", "clearWorse", "clearAll", "match", "fail",
                         "timeout", "other", "late", "equip")
 BAGANATOR_BANK_EVENTS = ROOT / "tests/replay_forever_bank_host_events.lua"
@@ -1204,6 +1205,11 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     write_replay_input(winner_input, winners, qualifications, outfits, require_packed_guide=True)
     runs.append(("item-winner-branches", "replay_forever_item_winners.lua",
                  [str(winner_input), str(winner_observations), "normal"]))
+    if facet_callers:
+        for phase in ("score", "save"):
+            for entry in ("menu", "heading"):
+                runs.append((f"adaptive-sort-{entry}-{phase}", ADAPTIVE_SORT.name,
+                             [exact_root, facet_source, build_number, phase, entry]))
     runs.append(("visible-artwork", "replay_forever_packaged_art.lua", [exact_root]))
     runs.append(("workspace-navigation", "replay_forever_workspace_states.lua", [exact_root, "E11W", build_number]))
     paired = {}
@@ -1350,6 +1356,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         elif name == "launcher-position":
             key["model"] = digest(LAUNCHER)
+        elif name.startswith("adaptive-sort-"):
+            key["client_callers"] = [digest(path) for path in facet_callers]
+            key["dropdown_driver"] = digest(DROPDOWN_DRIVER)
         elif name == "native-bank-routes":
             key["client_callers"] = [digest(path) for path in bank_fixtures]
         elif name == "native-talent-routes":
@@ -1685,6 +1694,30 @@ def player_controls(out, lua, runtime, inputs):
     driver = ROOT / "tests" / "replay_forever_facet_routes.lua"
     menu_fixtures = facet_menu_fixture(inputs)
     facet_source = str(menu_fixtures[0]) if menu_fixtures else "-"
+    if menu_fixtures:
+        missed_sort = mutation_copy(runtime, out, "missed-active-sort-input", "UI.lua", [(
+            '    if rating then\n        rating:NotePlayerInput()\n        rating.inputAt = GetTime()\n    end\n',
+            '    if rating then rating.inputAt = GetTime() end\n',
+        ), (
+            'function UI:SetViewSort(sortKey)\n    local rating = BigBiSList.ForeverGearRating\n'
+            '    if rating then rating:NotePlayerInput() end\n',
+            'function UI:SetViewSort(sortKey)\n',
+        )])
+        for phase in ("score", "save"):
+            for entry in ("menu", "heading"):
+                for label, target, fault in (
+                    ("adaptive-sort", runtime, None),
+                    ("missed-active-sort-input", missed_sort,
+                     "The comparison spent extended time after a list sort choice"),
+                ):
+                    name = f"{label}-{entry}-{phase}"
+                    args = [facet_source, build, phase, entry]
+                    key = {**inputs, "driver": digest(ADAPTIVE_SORT), "dropdown_driver": digest(DROPDOWN_DRIVER),
+                           "client_callers": [digest(path) for path in menu_fixtures], "args": args,
+                           "fault": fault, "ui": digest(target / "UI.lua")}
+                    record, output = run_once(out, name, [lua, ADAPTIVE_SORT, target, *args], key)
+                    detected = record["exit"] == 0 if not fault else record["exit"] != 0 and fault in output.read_text()
+                    results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     ignored_zone = mutation_copy(runtime, out, "ignored-acquisition-zone", "DataIndex.lua", [(
         "            and optionMatchesAnySelectedZone(candidate, filters.zones, selectedPhaseIndex)\n", "",
     )])
@@ -1984,6 +2017,7 @@ def player_controls(out, lua, runtime, inputs):
             "pinned_native_loot_controls": "recorded" if loot_fixtures else "skipped",
             "pinned_native_mail_controls": "recorded" if mail_fixtures else "skipped",
             "pinned_native_merchant_controls": "recorded" if merchant_fixtures else "skipped",
+            "pinned_adaptive_sort_controls": "recorded" if menu_fixtures else "skipped",
             "pinned_native_bank_controls": "recorded" if bank_fixtures else "skipped",
             "pinned_native_talent_controls": "recorded" if talent_fixtures else "contract",
             "pinned_head_item_callback": "recorded" if item_fixtures else "skipped"}
