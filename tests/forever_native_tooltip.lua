@@ -45,7 +45,7 @@ return function(H)
     env.AddTooltipDataAccessor(handler, "SetInventoryItem", "GetInventoryItem")
 
     local replay = {}
-    function replay:Configure(bagItem, itemName, equippedItem)
+    function replay:Configure(bagItem, itemName, equippedItem, tradeItem)
         local function payload(link, id, guid, name)
             instance = instance + 1
             return {type = Enum.TooltipDataType.Item, dataInstanceID = instance, guid = guid, hyperlink = link,
@@ -76,6 +76,15 @@ return function(H)
         dataAPI.GetInventoryItem = function(unit, slot)
             local link = equippedItem and equippedItem(unit, slot)
             if link then return payload(link, tonumber(link:match("item:(%d+)")), nil, itemName(link)) end
+        end
+        if tradeItem then
+            assert(extract("TooltipDataHandler.lua", '(SetTradeTargetItem = "GetTradeTargetItem")'))
+            env.AddTooltipDataAccessor(handler, "SetTradeTargetItem", "GetTradeTargetItem")
+            dataAPI.GetTradeTargetItem = function(slot)
+                local link = tradeItem(slot)
+                if link then return payload(link, tonumber(link:match("item:(%d+)")), nil, itemName(link)) end
+            end
+            GameTooltip.SetTradeTargetItem = handler.SetTradeTargetItem
         end
         local link, id = C_Container.GetContainerItemLink, C_Container.GetContainerItemID
         C_Container.GetContainerItemLink = function(bag, slot)
