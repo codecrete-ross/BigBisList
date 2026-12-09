@@ -1079,12 +1079,23 @@ return function(evidence)
         end, false)
         buttons:Leave()
     end
-    local first = phase("storage-first-hover", bag, true, evidence.cache == "cached")
+    local first = phase("storage-first-hover", function()
+        bag()
+        if cachedHost then
+            local state = assert(tooltip.__bigBisListState)
+            assert(not state.unverifiedBank and not state.storageOffer,
+                "The cached backpack was treated as an unverified personal bank copy")
+        end
+    end, true, evidence.cache == "cached")
     assert(first, "No useful gear advice")
     if evidence.cache == "cached" and not evidence.baseline then assert(first == 0, "Prepared advice missed first draw") end
+    if cachedHost then
+        local text = H.tooltipText(tooltip)
+        assert(not text:find("Big BiS List In bags", 1, true) and not text:find("Big BiS List In bank", 1, true),
+            "A cached backpack row claimed ownership")
+    end
     if cachedHost and os.getenv("BBL_REPLAY_NO_BADGE_CORNER") == "1" then
         assert(not owner.cornerPlugins.big_bis_list, "The badge-free control registered a corner widget")
-        assert(not H.tooltipText(tooltip):find("Big BiS List In bags", 1, true), "A cached row without the corner widget claimed ownership")
     end
     evidence.drain(rate)
     if control == "stale-callback" then

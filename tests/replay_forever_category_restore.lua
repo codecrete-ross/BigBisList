@@ -91,7 +91,7 @@ return function(H, addon, root, mode, path, withSituation)
                         "Saved situational use missed the host draw")
                     H.expectBounded(badge.situationArt, badge, "Managed situation glyph")
                 else
-                    assert(not art and not badge.background:IsVisible() and button.cornerPlugins.last:IsVisible(),
+                    assert(not art and not (badge.background and badge.background:IsVisible()) and button.cornerPlugins.last:IsVisible(),
                         "saved negative claimed empty corner")
                 end
             end

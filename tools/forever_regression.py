@@ -384,7 +384,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # Bind the call-graph review to every executable member and its load order.
     inventory = [(name, digest(runtime / name)) for name in order]
     fingerprint = hashlib.sha256(json.dumps(inventory, separators=(",", ":")).encode()).hexdigest()
-    reviewed = "014acad3cc7cd822d2cffddc666bb1e62af65014fcf4333a997056f5dde75c63"
+    reviewed = "a0234879f426ecf825fda599fcde9294268b576fbb52abfe61054ee1e879157b"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint == reviewed,
               "branches": [], "renderer_prototypes": []}
     if fingerprint != reviewed:
@@ -962,6 +962,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         paired["cached-bank-settings"] = (base_env, base_inputs)
         runs.append(("cached-bank-routes", bank_driver, ["routes", "witness"]))
         paired["cached-bank-routes"] = (base_env, base_inputs)
+        runs.append(("cached-backpack-tooltip", driver, ["check", "-", "-", "-", "60", "0"]))
+        paired["cached-backpack-tooltip"] = ({**base_env, "BBL_HOVER_HOST": "baganator-cached", "BBL_HOVER_CACHE": "cold",
+            "BBL_HOVER_WINDOW": "open", "BBL_REPLAY_NO_BADGE_CORNER": "1"}, {**base_inputs, "inventory": "bundled"})
         runs.append(("quivers-hosts", "replay_forever_quivers.lua", ["hosts", build_number]))
         paired["quivers-hosts"] = (base_env, base_inputs)
         for control, start in (("baganator-corners", "O00"), ("baganator-corner-settings", "L100")):
@@ -2385,6 +2388,16 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             run(f"{host}-{control}", host, flags)
             if variant:
                 run(f"{host}-{control}-fault", host, flags, fault=fault, variant=variant)
+    backpack_falsely_bank = stage_fault("cached-backpack-treated-as-bank", "AcquisitionHighlights.lua", [(
+        "return true, nil, nil, true, bankPanel ~= nil", "return true, nil, nil, true, true",
+    )])
+    for corner in ("0", "1"):
+        name = "cached-backpack-without-corner" if corner == "1" else "cached-backpack-with-corner"
+        flags = {"BBL_HOVER_CACHE": "cold", "BBL_HOVER_WINDOW": "open", "BBL_REPLAY_NO_BADGE_CORNER": corner}
+        run(name, "baganator-cached", flags)
+        if backpack_falsely_bank:
+            run(f"{name}-fault", "baganator-cached", flags, variant=backpack_falsely_bank,
+                fault="The cached backpack was treated as an unverified personal bank copy")
     redraw = stage_fault("inside-baganator-refresh", "AcquisitionHighlights.lua", [(
         "                redrawCorners(true)\n            end\n            pcall(hooksecurefunc",
         "                requestCornerRedraw()\n            end\n            pcall(hooksecurefunc",

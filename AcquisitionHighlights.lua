@@ -3553,10 +3553,14 @@ function highlights:IsStorageTooltipCurrent(owner, itemId, link, getter, args)
     if (state and state.cached) or getter == "GetHyperlink" and isBaganatorCachedRow(owner) then
         local details = shown(owner) and read(owner.BGR, "table")
         if not details or not rating:SameExactItemLink(itemId, link, read(details.itemLink, "string")) then return false end
-        local copies = addon.BaganatorBank:Locate(owner, details)
+        local copies, bankPanel = addon.BaganatorBank:Locate(owner, details)
         if not copies or not copies[1] then
             local hyperlink = getter == "GetHyperlink" and read(args, "table") and read(args[1], "string")
-            if rating:SameExactItemLink(itemId, link, hyperlink) then return true, nil, nil, true end
+            if rating:SameExactItemLink(itemId, link, hyperlink) then
+                -- Only the current character's cached bank has a personal
+                -- ownership claim to withhold while its copies are unverified.
+                return true, nil, nil, true, bankPanel ~= nil
+            end
             return false
         end
         local entry = offers[owner]

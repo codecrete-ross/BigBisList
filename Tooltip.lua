@@ -957,7 +957,7 @@ function BigBiSList:CachedTooltipRebound(owner)
     self.Widgets:ClearTooltipSection(tooltip)
     if state.storageOffer and state.offer.remoteBank and self.AcquisitionHighlights then
         local info = primaryInfo(tooltip)
-        local _, _, _, unverified = self.AcquisitionHighlights:IsStorageTooltipCurrent(owner, state.itemId, state.link,
+        local _, _, _, _, unverified = self.AcquisitionHighlights:IsStorageTooltipCurrent(owner, state.itemId, state.link,
             info and readable(info.getterName), info and readable(info.getterArgs))
         if unverified then self:ScheduleItemTooltipRefresh(state.itemId, true, tooltip) end
     end
@@ -991,7 +991,7 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
     local unverifiedBank
     if highlights and not (offer and offer.remoteBank) and state.managedBinding and info
         and readable(info.getterName) == "GetHyperlink" then
-        local _, _, _, unverified = highlights:IsStorageTooltipCurrent(state.owner, state.itemId, state.link,
+        local _, _, _, _, unverified = highlights:IsStorageTooltipCurrent(state.owner, state.itemId, state.link,
             "GetHyperlink", readable(info.getterArgs))
         unverifiedBank = unverified
     end
