@@ -755,6 +755,7 @@ UNIT_CODE_CONTRACTS = {
         "targeted_rebuild_reuses_unchanged_physical_locations",
         "inventory_keeps_exact_links_and_reads_applied_enchant_and_last_socket",
         "saved_tooltip_lines_preserve_method_arguments_and_style",
+        "equivalent_guide_generation_keeps_saved_results",
         "saved_table_can_restore_before_the_advice_index_finishes",
         "saved_badge_read_does_not_need_the_full_advice_index",
         "first_saved_advice_draw_reads_one_current_record",

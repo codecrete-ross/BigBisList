@@ -916,6 +916,8 @@ end
 
 -- These compiler changes left every packed catalog and class byte-for-byte intact.
 local compatibleCacheGenerations = {
+    ["6612236f7f7832770f73414d9419da6d4305a65dde208fc3627e1dccee704c20"] =
+        "f02749873e3dd469363b28b80b9074671ba33a1e0479a03e4b6159dac11b9c05",
     ["b6d049c89151e8fbf1c3364e680f31732645d3cdaf99dcd3d5fad28b0564e55d"] =
         "f02749873e3dd469363b28b80b9074671ba33a1e0479a03e4b6159dac11b9c05",
     ["36f9820796fff7d7ba61fb68a808eb921af5d1dafdd3b46aa60d7025383834ab"] =

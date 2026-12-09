@@ -1279,6 +1279,30 @@ first.values[1]='later draw'
 assert(rating:ReadAdvice(owned, scope, 'roundtrip', current).normal[1].values[1]=='Left')
 ''')
 
+    def test_equivalent_guide_generation_keeps_saved_results(self):
+        self.lua_run(r'''
+GetBuildInfo = function() return "1.60.1", "71309" end
+local bundle = assert(BigBiSListData.guide_index)
+local owned = ui:GetOwnedSnapshot()
+local inputs = {progression=ui:GetProgressionCacheKey(), quests={}, recipes={}, standings={}, native={}, observed={}}
+local function current() return true end
+bundle.generation = "f02749873e3dd469363b28b80b9074671ba33a1e0479a03e4b6159dac11b9c05"
+assert(rating:SavePreparedPage(owned, "inherited-view", {rows={{item_id=12640, name="Lionheart Helm"}}}, inputs, current))
+rating:SaveAdvice(owned, "item-advice", "band", {notice="saved answer"}, inputs, current)
+local persisted = addon:GetCharacterDB().guideComparisons
+
+bundle.generation = "6612236f7f7832770f73414d9419da6d4305a65dde208fc3627e1dccee704c20"
+rating.savedResults, rating.savedGeneration = nil, nil
+local page = rating:GetSavedPreparedPage(owned, "inherited-view")
+assert(page and page.rows[1].item_id == 12640, "Equivalent Guide generation discarded the saved view")
+assert(rating:ReadAdvice(owned, "item-advice", "band", current).notice == "saved answer")
+assert(addon:GetCharacterDB().guideComparisons == persisted)
+
+bundle.generation = string.rep("0", 64)
+rating.savedResults, rating.savedGeneration = nil, nil
+assert(not rating:GetSavedPreparedPage(owned, "inherited-view"), "Unreviewed Guide generation restored stale data")
+''')
+
     def test_saved_table_can_restore_before_the_advice_index_finishes(self):
         self.lua_run(r'''
 local owned = ui:GetOwnedSnapshot()
