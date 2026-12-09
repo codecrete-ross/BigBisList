@@ -784,7 +784,7 @@ function UI:BindComparisonRow(row, entry, pinned)
         local swap = data.stat_swap
         local effect = widgets:GearEffectCondition(swap)
         local change = data.is_reference and "Baseline" or swap and swap.status == "loading" and "Pending"
-            or effect or swap and swap.conditional and "Conditional"
+            or swap and swap.defenseUnconfirmed and "Defense unavailable" or effect or swap and swap.conditional and "Conditional"
             or swap and swap.delta == 0 and "Sidegrade"
             or swap and swap.delta and (addon.ForeverGearRating:EstimateSwapPoints(swap.delta)
                 .. "\n" .. (swap.delta > 0 and "Upgrade" or "Downgrade")) or "Unavailable"

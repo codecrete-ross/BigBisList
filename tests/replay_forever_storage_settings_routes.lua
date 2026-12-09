@@ -13,10 +13,10 @@ return function(evidence, item, owner, enter, leave, start)
     local profile = addon:GetAccountDB().profile.tooltips
     local settingsFor, returnTo = {L = "S", G = "T", C = "U", W = "V"}, {S = "L", T = "G", U = "C", V = "W"}
     local tabs = {L = "By Slot", G = "Equipped", W = "Wishlist"}
-    local actions = {"list", "gear", "compare", "settings", "back", "tooltip", "hover", "leave",
+    local actions = {"open", "close", "list", "gear", "compare", "settings", "back", "tooltip", "hover", "leave",
         "matchingFact", "otherFact", "enableAndLeave", "availability", "wishlist", "browseWishlist"}
     local states = {}
-    for pane in ("LGCWSTUV"):gmatch(".") do
+    for pane in ("LGCWSTUVlgcwstuv"):gmatch(".") do
         for flags = 0, 7 do
             local enabled, hover, available = math.floor(flags / 4), math.floor(flags / 2) % 2, flags % 2
             states[#states + 1] = pane .. enabled .. hover .. available
@@ -24,6 +24,13 @@ return function(evidence, item, owner, enter, leave, start)
     end
     local function expected(source, action)
         local pane, enabled, hover, available = source:match("^(.)(.)(.)(.)$")
+        local open = pane == pane:upper()
+        if action == "open" and not open then return pane:upper() .. enabled .. hover .. available end
+        if action == "close" and open then return pane:lower() .. enabled .. hover .. available end
+        if action == "hover" and hover == "0" then return pane .. enabled .. "1" .. available end
+        if action == "leave" and hover == "1" then return pane .. enabled .. "0" .. available end
+        if action == "matchingFact" or action == "otherFact" then return source end
+        if not open then return end
         local to = action == "settings" and (settingsFor[pane] or pane)
             or action == "back" and (returnTo[pane] or pane == "C" and "G")
             or not returnTo[pane] and (action == "list" and "L" or action == "gear" and "G"
@@ -33,15 +40,12 @@ return function(evidence, item, owner, enter, leave, start)
         if action == "tooltip" and returnTo[pane] then
             return pane .. (enabled == "1" and "0" or "1") .. hover .. available
         end
-        if action == "hover" and hover == "0" then return pane .. enabled .. "1" .. available end
-        if action == "leave" and hover == "1" then return pane .. enabled .. "0" .. available end
         if action == "enableAndLeave" and returnTo[pane] and enabled == "0" and hover == "1" then
             return pane .. "10" .. available
         end
         if action == "availability" and pane == "L" then
             return pane .. enabled .. hover .. (available == "1" and "0" or "1")
         end
-        if action == "matchingFact" or action == "otherFact" then return source end
     end
     local function available(control)
         return control and control:IsVisible() and control:IsEnabled() or false
@@ -51,7 +55,7 @@ return function(evidence, item, owner, enter, leave, start)
         control:Click()
     end
     local function checkbox()
-        for _, field in ipairs(ui.settingsWidgetPools.toggle or {}) do
+        for _, field in ipairs(ui.settingsWidgetPools and ui.settingsWidgetPools.toggle or {}) do
             if available(field.button) and field.label:GetText() == "Show Big BiS List info in item tooltips" then
                 return field.button
             end
@@ -149,7 +153,7 @@ return function(evidence, item, owner, enter, leave, start)
         return "wishlist/empty-with-browse"
     end
     local function observe()
-        assert(ui:IsWindowRequested())
+        local open = ui:IsWindowRequested()
         local tab = addon:GetCharacterDB().selection.tab
         local pane = tab == tabs.L and "L" or tab == tabs.G and "G" or tab == tabs.W and "W"
         assert(pane, "The connected Settings route opened an unexpected workspace")
@@ -160,14 +164,25 @@ return function(evidence, item, owner, enter, leave, start)
             pane = "C"
         end
         if ui.settingsSelection then
-            assert(ui.settingsPanel:IsVisible() and ui.settingsSection == "tooltips")
-            local button = assert(checkbox(), "No tooltip setting in the connected overlay")
-            assert((button:GetChecked() == true) == profile.enabled)
+            assert(ui.settingsSection == "tooltips")
+            if open then
+                assert(ui.settingsPanel:IsVisible())
+                local button = assert(checkbox(), "No tooltip setting in the connected overlay")
+                assert((button:GetChecked() == true) == profile.enabled)
+            end
             pane = settingsFor[pane]
-        elseif pane == "C" then assert(available(ui.comparisonBackButton))
-        elseif pane == "G" then assert(ui.gearFrame:IsVisible())
-        elseif pane == "W" then verifyWishlist(false)
-        else verifyTable(availability()) end
+        elseif open then
+            if pane == "C" then assert(available(ui.comparisonBackButton))
+            elseif pane == "G" then assert(ui.gearFrame:IsVisible())
+            elseif pane == "W" then verifyWishlist(false)
+            else verifyTable(availability()) end
+        end
+        if not open then
+            assert(not ui.frame:IsShown() and not (ui.settingsPanel and ui.settingsPanel:IsVisible())
+                and not ui.contentScroll:IsVisible(),
+                "A hidden workspace retained visible addon controls")
+            pane = pane:lower()
+        end
         local shown = advice()
         local observed = pane .. (profile.enabled and "1" or "0") .. (shown == "hidden" and "0" or "1") .. availability()
         assert(shown == expectedAdvice(observed), "The settled Settings choice and exact tooltip disagree")
@@ -178,7 +193,7 @@ return function(evidence, item, owner, enter, leave, start)
     function ui:PublishGuidePage(page)
         local serial = self.renderModelSerial
         publish(self, page)
-        if self.renderModelSerial ~= serial and page.model.endgameRequest then
+        if self.renderModelSerial ~= serial and page.model.endgameRequest and self:IsWindowRequested() then
             verifyTable(availability())
             publications = publications + 1
             if activeInspect then activeInspect("workspace", true, true) end
@@ -203,7 +218,7 @@ return function(evidence, item, owner, enter, leave, start)
         end
         return result
     end
-    local function play(source, action)
+    local function play(source, action, walkStep)
         assert(observe() == source)
         local target = expected(source, action)
         local pane = source:sub(1, 1)
@@ -218,6 +233,7 @@ return function(evidence, item, owner, enter, leave, start)
             or action == "compare" or action == "availability" or action == "wishlist" or action == "browseWishlist" then
             assert(available(control) == (target ~= nil), source .. "/" .. action .. " control availability")
         end
+        local seen
         if target then
             local fromAdvice, toAdvice = expectedAdvice(source), expectedAdvice(target)
             local previous, published = nil, false
@@ -226,7 +242,7 @@ return function(evidence, item, owner, enter, leave, start)
             local choiceBefore, choiceAfter = source:sub(4), target:sub(4)
             local serialBefore = ui.renderModelSerial
             local draws, scores = native:Postcalls(), evidence.read().scores
-            local function inspect(phase, record, tablePublication)
+            local function inspect(phase, record, tablePublication, settledState)
                 local actual = advice()
                 if actual == toAdvice then published = true
                 else
@@ -248,13 +264,18 @@ return function(evidence, item, owner, enter, leave, start)
                     local expected = wishlistPublished and "wishlist/empty-with-browse" or "wishlist/loading"
                     actual, accepted = actual .. "/" .. observed, accepted .. "/" .. expected
                 end
+                if walkStep and phase == "settled" then
+                    accepted, actual = target .. ":" .. accepted, settledState .. ":" .. actual
+                end
                 if record or actual ~= previous then
-                    print(table.concat({"publication", source, action, phase, accepted, actual}, "\t"))
+                    print(table.concat({"publication", source, action, phase, accepted, actual, walkStep}, "\t"))
                     previous = actual
                 end
             end
             activeInspect = inspect
-            if action == "compare" then
+            if action == "open" or action == "close" then
+                SlashCmdList.BIGBISLIST("")
+            elseif action == "compare" then
                 click(control)
                 evidence.drain(evidence.fps, function() inspect("intervening") end)
                 click(ui.gearFrame.summary.statCompare)
@@ -271,8 +292,12 @@ return function(evidence, item, owner, enter, leave, start)
                 H.fireEvent("ITEM_DATA_LOAD_RESULT", action == "matchingFact" and item.itemID or 2901, true)
             else click(control) end
             inspect("first", true)
+            if action == "open" or action == "close" then
+                assert(observe() == target, source .. "/" .. action .. " published the wrong remembered workspace")
+            end
             evidence.drain(evidence.fps, function() inspect("intervening") end)
-            inspect("settled", true)
+            seen = observe()
+            inspect("settled", true, nil, seen)
             activeInspect = nil
             assert(published, "A connected Settings publication omitted the selected tooltip advice")
             assert(native:Postcalls() - draws == (action == "hover" and 1 or 0),
@@ -281,12 +306,14 @@ return function(evidence, item, owner, enter, leave, start)
                 assert(evidence.read().scores == scores, "The connected Settings action repeated settled scoring")
             end
         end
-        local seen = observe()
+        seen = seen or observe()
         assert(seen == (target or source), source .. "/" .. action .. " reached " .. seen .. " instead of " .. (target or source))
         return seen, target
     end
 
+    local pathCache = {}
     local function paths(source)
+        if pathCache[source] then return pathCache[source] end
         local queue, routes, index = {source}, {[source] = {}}, 1
         while index <= #queue do
             local from = queue[index]
@@ -300,6 +327,7 @@ return function(evidence, item, owner, enter, leave, start)
                 end
             end
         end
+        pathCache[source] = routes
         return routes
     end
     local current = observe()
@@ -316,11 +344,8 @@ return function(evidence, item, owner, enter, leave, start)
         print(table.concat({"model", "direct", start, action, target or "unavailable", current}, "\t"))
     end
     if os.getenv("BBL_HOVER_STORAGE_SETTINGS_DIRECT") ~= "1" then
-        for _, target in ipairs(states) do
-            reach(start)
-            local sequence = reach(target)
-            print(table.concat({"model", "pair", start, sequence, target, current}, "\t"))
-        end
+        reach(start)
+        dofile("tests/forever_transition_walk.lua")(start, states, paths, play)
     end
     print("connected storage Settings passed", evidence.host, start, "By Slot publications", publications)
 end

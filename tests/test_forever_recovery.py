@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from tests.test_addon_runtime_lua import find_lua51
 from tests.test_forever_tooltips import FIXTURE
 from tests.test_forever_guide_performance import SETUP
-from tools.forever_regression import adaptive_frame_report, run_once, transition_ledger
+from tools.forever_regression import adaptive_frame_report, reviewed_event_owner_exclusions, run_once, transition_ledger
 from tools.project import ADDON_DIR
 
 
@@ -24,6 +24,36 @@ class ForeverRecoveryTests(unittest.TestCase):
         result = subprocess.run([self.lua, "-"], cwd=ADDON_DIR, input=FIXTURE + code,
                                 encoding="utf-8", capture_output=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+
+    def test_level_event_exclusion_requires_exact_code_and_native_delivery(self):
+        fallback = ("Core.lua", "PLAYER_LEVEL_UP")
+        replacement = {("Core.lua", "PLAYER_LEVEL_CHANGED")}
+        with TemporaryDirectory() as temp:
+            package = Path(temp)
+            core = package / "Core.lua"
+            core.write_text('if BigBiSList.isForever then\n'
+                            '    frame:RegisterEvent("PLAYER_LEVEL_CHANGED")\n'
+                            'else\n'
+                            '    frame:RegisterEvent("PLAYER_LEVEL_UP")\n'
+                            'end\n', encoding="utf-8")
+            code = package / "code"
+            code.mkdir()
+            inputs = {"package": "matching"}
+            (code / "report.json").write_text(json.dumps({"inputs": inputs}), encoding="utf-8")
+            (code / "coverage.tsv").write_text(
+                "module\tline\tkind\thit\tproof\n"
+                "Core.lua\t1\tTEST\t0\tForever TOC metadata and Config fix isForever to true.\n"
+                "Core.lua\t4\tBBLSTATEMENT\t0\tThe excluded guard is its only entry.\n", encoding="utf-8")
+            declarations = {("Core.lua", 4, fallback[1])}
+            self.assertIn(fallback, reviewed_event_owner_exclusions(package, code, inputs,
+                                                                    declarations, replacement, replacement))
+            for evidence, registered, delivered in (({"package": "other"}, replacement, replacement),
+                                                      (inputs, replacement | {fallback}, replacement),
+                                                      (inputs, replacement, replacement | {fallback}),
+                                                      (inputs, replacement, set())):
+                with self.subTest(evidence=evidence, registered=registered, delivered=delivered):
+                    self.assertFalse(reviewed_event_owner_exclusions(package, code, evidence, declarations,
+                                                                      registered, delivered))
 
     def test_exhausted_budget_does_not_spin_zero_delay_timers(self):
         self.run_lua(r'''
@@ -283,7 +313,8 @@ print(count)
             out = Path(scratch)
             counter, witness, receipt = (out / name for name in ("calls", "witness", "replay.json"))
             args = [sys.executable, "-c", command, counter, witness]
-            matching = {"commit": "abc", "archive": "def", "client": "71309", "fixture": "one"}
+            matching = {"commit": "abc", "archive": "def", "client": "71309", "fixture": "one",
+                        "model": {"states": ("A", "B"), "actions": ("open", "close")}}
 
             def replay(inputs, expected):
                 record, output = run_once(out, "replay", args, inputs, files=(witness,))
@@ -325,6 +356,50 @@ print(count)
                 self.assertEqual(report["ordered_pairs_checked"], 4 if valid else 3)
                 self.assertEqual(report["invalid_ordered_pairs"], 0 if valid else 1)
 
+    def test_connected_pair_requires_first_and_matching_settled_draws_from_its_own_execution(self):
+        faults = {
+            None: "",
+            "missing-first": "lacks a matching first publication",
+            "missing-settled": "lacks a matching settled publication",
+            "wrong-display": "Settled display disagrees with walk destination",
+            "wrong-execution": "Publication belongs to a different walk execution",
+            "unplayed-prefix": "executed walk prefix",
+        }
+        for fault, reason in faults.items():
+            with TemporaryDirectory() as scratch, self.subTest(fault=fault):
+                out = Path(scratch)
+
+                def replay(directory, receipt, source, _arguments, _inputs):
+                    target = "B" if source == "A" else "A"
+                    change = fault if source == "A" else None
+                    rows = [f"model\tdirect\t{source}\tswitch\t{target}\t{target}",
+                            f"model\tpair\t{source}\t\t{source}\t{source}",
+                            f"walk-start\t{source}\t{source}\tswitch\t1"]
+                    if change != "missing-first":
+                        token = 2 if change == "wrong-execution" else 1
+                        rows.append(f"publication\t{source}\tswitch\tfirst\tone of opening|{target}/ready\topening\t{token}")
+                    if change != "missing-settled":
+                        display = (source if change == "wrong-display" else target) + "/ready"
+                        rows.append(f"publication\t{source}\tswitch\tsettled\t{display}\t{display}\t1")
+                    rows.append(f"walk\t{source}\t{source}\tswitch\t{target}\t{target}")
+                    sequence = "switch,switch,switch" if change == "unplayed-prefix" else "switch"
+                    rows.append(f"model\tpair\t{source}\t{sequence}\t{target}\t{target}")
+                    log = directory / f"{receipt}.log"
+                    log.write_text("\n".join(rows) + "\n", encoding="utf-8")
+                    return {"exit": 0}, log
+
+                report = transition_ledger(out, self.lua, out, {}, Path(__file__), ["A", "B"],
+                                           ("switch",), lambda _: [], replay=replay,
+                                           publications_required=True, walk_pairs=True,
+                                           settled_display=lambda destination: destination + "/ready")
+                self.assertEqual(report["complete"], fault is None)
+                self.assertEqual(report["continuous_walk_steps"], 2 if fault is None else 1)
+                self.assertEqual(report["ordered_pairs_checked"], 4 if fault is None else 2)
+                if fault:
+                    progress = json.loads((out / "outstanding.json").read_text())
+                    self.assertEqual(progress["pairs"], [["A", "A"], ["A", "B"]])
+                    self.assertIn(reason, progress["invalid_source_logs"]["A"]["reason"])
+
     def test_invalid_source_log_preserves_other_replays_and_outstanding_cases(self):
         with TemporaryDirectory() as scratch:
             out = Path(scratch)
@@ -336,13 +411,13 @@ print(count)
                 target = "B" if source == "A" else "A"
                 log = directory / f"{receipt}.log"
                 log.write_text(f"model\tdirect\t{source}\tswitch\t{target}\t{target}\n"
-                               f"publication\t{source}\tswitch\tfirst\t{target}\t{target}\n"
+                               f"publication\t{source}\tswitch\tfirst\tone of {target}|preparing\tpreparing\n"
                                f"model\tpair\t{source}\t\t{source}\t{source}\n"
                                f"model\tpair\t{source}\tswitch\t{target}\t{target}\n",
                                encoding="utf-8")
                 if source == "A":
                     with log.open("a", encoding="utf-8") as stream:
-                        stream.write("publication\tA\tswitch\tsettled\tB\tA\n")
+                        stream.write("publication\tA\tswitch\tsettled\tone of B|preparing\tA\n")
                 return {"exit": 0}, log
 
             report = transition_ledger(out, self.lua, out, {}, Path(__file__), ["A", "B"], ("switch",),
@@ -358,7 +433,10 @@ print(count)
             self.assertEqual(progress["publication_sources"], ["A"])
             self.assertEqual(progress["invalid_source_logs"]["A"]["line"], 5)
             self.assertEqual(progress["invalid_source_logs"]["A"]["log"], "from-41.log")
-            self.assertEqual(json.loads((out / "publications.json").read_text())[0]["replay_start"], "B")
+            publication = json.loads((out / "publications.json").read_text())[0]
+            self.assertEqual(publication["replay_start"], "B")
+            self.assertEqual(publication["expected"], "one of A|preparing")
+            self.assertEqual(publication["observed"], "preparing")
 
     def test_native_load_completion_event_does_not_request_itself_again(self):
         for synchronous in (False, True):
@@ -494,9 +572,19 @@ assert(#H.errors==1)
     def test_defense_skill_changes_invalidate_personal_comparisons_once(self):
         self.run_lua(r'''
 local base=295
-UnitDefense=function() return base,140 end
+UnitDefense = nil
+UnitDefenseSkill = function(unit) assert(unit == "player"); return base, 140 end
+level = 60
+-- The shared tooltip fixture removes modeled purposes. Supply the live
+-- Protection reference for the skill event exercised by this unit control.
+local profile = BigBiSListData.character_scoring.profiles["Paladin/Protection"]
+profile.scenarios.pre_raid.purpose_models = {{id = "survival", defense_reference = {minimum_level = 60}}}
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin", "Protection", "PR", "By Slot")
+addon:RefreshTooltipPlayerContext()
 addon:InitUIEvents()
 ui.defenseSignature=ui:GetDefenseSignature()
+assert(ui.defenseSignature == "295/140", "The fixture did not get a live Defense reference")
 local scoring=addon.ForeverScoring
 local before=scoring.revision or 0
 H.fireEvent("SKILL_LINES_CHANGED");H.settle()

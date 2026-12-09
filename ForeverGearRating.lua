@@ -1552,6 +1552,7 @@ function rating:GetContext(className, spec, phase, level, owned)
     context.key = key
     context.owned, context.catalog, context.pending = owned, inventory.catalog, inventory.pending
     context.equipmentFacts, context.ownedFacts = inventory.equipment, inventory.byVariant
+    context.wornDefenseFacts = inventory.equipment
     context.storageCopies = inventory.bySource
     context.ownedCopies, context.unresolvedCopies, context.ownedLoadouts = inventory.copies, inventory.unresolvedCopies, {}
     self.contexts[key] = context
@@ -3853,6 +3854,10 @@ local function wornReplacement(context, result, key, label)
     result.conditional = result.conditional or uncertain or hasUnscoredEffect(equipped.facts)
 end
 
+local function markDefenseUnconfirmed(result)
+    result.defenseUnconfirmed, result.conditional, result.equipNow, result.equipSwap = true, true, false, nil
+end
+
 local function evaluatePurposes(contexts, evaluate)
     local evaluations, primary, preference = {}, nil, -1
     for _, purposeContext in ipairs(contexts) do
@@ -3877,6 +3882,7 @@ local function evaluatePurposes(contexts, evaluate)
     result.purposes = evaluations
     for _, evaluation in ipairs(evaluations) do
         if evaluation.relation == "downgrade" and preference >= 2 then result.purposeTradeoff = true end
+        if evaluation.result.defenseUnconfirmed then markDefenseUnconfirmed(result) end
         if evaluation.id == "survival" and evaluation.relation == "unavailable" then
             result.conditional, result.equipNow, result.equipSwap = true, nil, nil
             result.blocker = evaluation.result.blocker
@@ -4068,6 +4074,17 @@ local function reuseComparison(context, item, link, key, held, compare, groups, 
     return compare()
 end
 
+local function qualifyDefenseSwap(context, before, after, result, uncertainBaseline)
+    local protected, _, _, beforePoints = rating:DefenseReference(context, before)
+    local safe, _, requirement, afterPoints = rating:DefenseReference(context, after)
+    if uncertainBaseline or beforePoints and afterPoints and afterPoints < beforePoints then
+        markDefenseUnconfirmed(result)
+    elseif protected and safe == false then
+        result.conditional = true
+        result.defenseWarning = "Drops below the " .. requirement.skill .. " Defense reference for raid bosses"
+    end
+end
+
 local function wornPurposeSwap(context, group, item, link, wornSlot, scope)
     local contexts = rating:GetPurposeContexts(context)
     local key = rating.SavedInputKey and rating:SavedInputKey("worn", wornSlot, scope.physical, scope.slot, scope.breakdown,
@@ -4077,12 +4094,7 @@ local function wornPurposeSwap(context, group, item, link, wornSlot, scope)
             local swap = singleWornSwap(purposeContext, group, item, link, wornSlot, scope)
             if swap and swap.comparisonTrace and purposeContext.purpose then
                 local trace = swap.comparisonTrace
-                local protected = rating:DefenseReference(purposeContext, trace.before)
-                local safe, _, requirement = rating:DefenseReference(purposeContext, trace.after)
-                if protected and safe == false then
-                    swap.conditional, swap.defenseWarning = true,
-                        "Drops below the " .. requirement.skill .. " Defense reference for raid bosses"
-                end
+                qualifyDefenseSwap(purposeContext, trace.before, trace.after, swap)
             end
             return swap
         end, {})
@@ -4312,26 +4324,72 @@ local function compareOwnedOptions(a, b)
     return a.order < b.order
 end
 
+function rating:UsesLiveDefenseReference(player)
+    if not (player and player.spec and player.phase == "PR") then return end
+    if player.usesDefenseReference ~= nil then return player.usesDefenseReference end
+    local scenario = addon.ForeverScoring:GetPreset(player.class, player.spec, "pre_raid")
+    for _, purpose in ipairs(scenario and scenario.purpose_models or {}) do
+        if purpose.defense_reference then player.usesDefenseReference = true; return true end
+    end
+    player.usesDefenseReference = false
+end
+
+-- The pinned Camelot Skills panel and Paper Doll use the same live API.
+function rating:ReadPlayerDefense()
+    local api = UnitDefenseSkill or UnitDefense
+    if not api then return end
+    local skill, modifier = call(api, "player")
+    if finite(skill) and finite(modifier) then return skill, modifier end
+    return nil, nil, true
+end
+
+local function permanentDefense(context, items)
+    local scorer = addon.ForeverScoring
+    if scorer and scorer.PermanentDefense then
+        return scorer:PermanentDefense(scoringLoadout(scorer, items), context.referenceScenario, context.level)
+    end
+    local total = 0
+    for _, instance in pairs(items or {}) do
+        if instance.facts then total = total + (swapStats(instance.facts, instance.item_link).defense or 0) end
+    end
+    return total
+end
+
 function rating:DefenseReference(context, gear)
     local reference = context.purpose and context.purpose.defense_reference
     if not reference or context.level < reference.minimum_level then return end
-    local function defense(items)
-        local scorer = addon.ForeverScoring
-        if scorer and scorer.PermanentDefense then
-            return scorer:PermanentDefense(scoringLoadout(scorer, items), context.referenceScenario, context.level)
-        end
-        local total = 0
-        for _, instance in pairs(items or {}) do
-            if instance.facts then total = total + (swapStats(instance.facts, instance.item_link).defense or 0) end
-        end
-        return total
-    end
     local base = context.level * 5
-    if context.activeBuild and UnitDefense and context.level == addon:GetDetectedPlayerLevel() then
-        local ok, skill, modifier = pcall(UnitDefense, "player")
-        if ok and finite(skill) and finite(modifier) then base = skill + modifier - defense(context.equipmentFacts) end
+    -- GetDetectedPlayerLevel is the capped leveling selector. The live
+    -- reference also applies to the player's actual level at the cap.
+    local actualLevel = context.activeBuild and call(UnitLevel, "player")
+    if finite(actualLevel) and context.level == actualLevel then
+        local captured = self.sharedComparisonDefense
+        local skill, modifier, unavailable
+        if captured then
+            skill, modifier, unavailable = captured.skill, captured.modifier, captured.unavailable
+        else
+            skill, modifier, unavailable = self:ReadPlayerDefense()
+        end
+        if unavailable then
+            -- Permanent contributions can still prove that a particular
+            -- comparison is independent of the unreadable live total.
+            return nil, nil, reference, permanentDefense(context, gear)
+        end
+        if skill then
+            -- A reward forecast can replace equipmentFacts with a projected
+            -- outfit. Subtract the permanent contribution of the worn gear.
+            local worn = context.wornDefenseFacts or context.equipmentFacts
+            local live = skill + modifier
+            if gear == worn then return live >= reference.skill, live, reference end
+            local prior = context.defenseEquipment
+            if not prior or prior.worn ~= worn or prior.scenario ~= context.referenceScenario then
+                prior = {worn = worn, scenario = context.referenceScenario, value = permanentDefense(context, worn)}
+                context.defenseEquipment = prior
+            end
+            base = live - prior.value
+        end
     end
-    local total = base + defense(gear)
+    local total = base + permanentDefense(context, gear)
     return total >= reference.skill, total, reference
 end
 
@@ -4348,6 +4406,7 @@ end
 local function bestLoadout(firstChoices, secondChoices, value, trackAlternatives, without)
     local checkpoint = rating:GetWorkCheckpoint()
     local best, alternatives = nil, trackAlternatives and {} or nil
+    local defenseCeiling
     for _, first in ipairs(firstChoices) do
         if not value and best and first.score + secondChoices[1].score < best.score then break end
         for _, second in ipairs(secondChoices) do
@@ -4355,12 +4414,13 @@ local function bestLoadout(firstChoices, secondChoices, value, trackAlternatives
             local total = first.score + second.score
             if not value and best and total < best.score then break end
             if (not without or first.instance ~= without and second.instance ~= without) and compatiblePair(first, second) then
-                local conditional, protected, gear
-                if value then total, conditional, protected, gear = value(first, second) end
+                local conditional, protected, gear, defensePoints, ceiling
+                if value then total, conditional, protected, gear, defensePoints, ceiling = value(first, second) end
                 local preference = (first.preference or 0) + (second.preference or 0)
                 if total then
+                    if defensePoints then defenseCeiling = math.max(defenseCeiling or defensePoints, ceiling or defensePoints) end
                     local proposal = {first, second, score = total, conditional = conditional, preference = preference,
-                        protected = protected, gear = gear}
+                        protected = protected, gear = gear, defensePoints = defensePoints}
                     if betterLoadout(proposal, best) then
                         if alternatives then
                             -- Each current winner keeps the best pair it does not occupy.
@@ -4389,6 +4449,7 @@ local function bestLoadout(firstChoices, secondChoices, value, trackAlternatives
             end
         end
     end
+    if best then best.defenseCeiling = defenseCeiling end
     return best, alternatives
 end
 
@@ -4399,6 +4460,12 @@ end
 
 -- Set bonuses and shared unique limits can make the best choice depend on
 -- other slots. Fit the connected groups together under each build's weights.
+local function defenseSelectionUnconfirmed(proposal, ceiling)
+    -- The score winner stays preferred for any live total if no competing
+    -- legal setup can retain more permanent Defense.
+    return proposal and ceiling and (not proposal.defensePoints or proposal.defensePoints < ceiling)
+end
+
 local function ownedPartners(context, group, offered)
     local catalog = BigBiSListData.character_scoring
     local sets = catalog and catalog.item_sets or {}
@@ -4520,7 +4587,7 @@ local function buildOwnedLoadout(context, group, revision, checkpoint, offered, 
             local gear = copy(outside)
             gear[group.definitions[1].key] = first.instance
             if group.definitions[2] then gear[group.definitions[2].key] = second.instance end
-            local best
+            local best, defenseCeiling
             local function search(index, preference)
                 if yield then yield() end
                 local layout = layouts[index]
@@ -4533,8 +4600,10 @@ local function buildOwnedLoadout(context, group, revision, checkpoint, offered, 
                             conditional = conditional or uncertainty[definition.inventorySlotId]
                         end
                     end
+                    local protected, _, _, defensePoints = rating:DefenseReference(context, gear)
+                    if defensePoints then defenseCeiling = math.max(defenseCeiling or defensePoints, defensePoints) end
                     local proposal = {score=total, conditional=conditional, preference=preference,
-                        protected=rating:DefenseReference(context, gear)}
+                        protected=protected, defensePoints=defensePoints}
                     if betterLoadout(proposal, best) then
                         proposal.gear, best = copy(gear), proposal
                     end
@@ -4559,7 +4628,7 @@ local function buildOwnedLoadout(context, group, revision, checkpoint, offered, 
                 end
             end
             search(1, 0)
-            if best then return best.score, best.conditional, best.protected, best.gear end
+            if best then return best.score, best.conditional, best.protected, best.gear, best.defensePoints, defenseCeiling end
         end
     elseif not peer and scorer and scorer.ReferenceItem
         and (context.activeBuild or scenario.sets or scenario.caps or scenario.conversions or scenario.effect_expectations
@@ -4573,7 +4642,8 @@ local function buildOwnedLoadout(context, group, revision, checkpoint, offered, 
             for _, definition in ipairs(group.definitions) do
                 conditional = conditional or uncertain[definition.inventorySlotId]
             end
-            return total, conditional, (rating:DefenseReference(context, gear))
+            local protected, _, _, defensePoints = rating:DefenseReference(context, gear)
+            return total, conditional, protected, nil, defensePoints
         end
     end
     local baseline, alternatives = bestLoadout(options[1], options[2], value, value and not peer and not offered)
@@ -4614,7 +4684,7 @@ local function ownedLoadout(context, group)
 end
 
 local function ownedProposal(context, group, state, instance, quantity, layouts)
-    local best, chosen, chosenIndex
+    local best, chosen, chosenIndex, defenseCeiling
     for index, definition in ipairs(group.definitions) do
         local option = ownedOption(context, state.outside, definition, instance)
         if option then
@@ -4636,12 +4706,16 @@ local function ownedProposal(context, group, state, instance, quantity, layouts)
             local first = index == 1 and { option } or complementary
             local second = index == 2 and { option } or complementary
             local proposal = bestLoadout(first, second, state.value)
+            if proposal and proposal.defenseCeiling then
+                defenseCeiling = math.max(defenseCeiling or proposal.defenseCeiling, proposal.defenseCeiling)
+            end
             if proposal and layouts then layouts[index] = proposal end
             if proposal and betterLoadout(proposal, best) then
                 best, chosen, chosenIndex = proposal, option, index
             end
         end
     end
+    if best then best.defenseCeiling = defenseCeiling end
     return best, chosen, chosenIndex
 end
 
@@ -4758,11 +4832,7 @@ local function equipSwap(context, group, state, worn, proposal, index)
     qualifyProcSwap(result)
     qualifyShieldBlock(result)
     qualifyAttackStats(result, oldLoadout, newLoadout)
-    local protected = rating:DefenseReference(context, previous)
-    local safe, _, requirement = rating:DefenseReference(context, proposed)
-    if protected and safe == false then
-        result.conditional, result.defenseWarning = true, "Drops below the " .. requirement.skill .. " Defense reference for raid bosses"
-    end
+    qualifyDefenseSwap(context, previous, proposed, result)
     if rating:ReliableGain(result) then
         local retained = copy(previous)
         for position, definition in ipairs(group.definitions) do
@@ -4935,14 +5005,17 @@ local function singlePurposeSwap(context, group, candidate, quantity, held)
             end
         end
     end
-    local protected = rating:DefenseReference(context, previousGear)
-    local safe, _, requirement = rating:DefenseReference(context, gear)
-    if protected and safe == false then
-        result.conditional, result.equipNow, result.defenseWarning = true, false,
-            "Drops below the " .. requirement.skill .. " Defense reference for raid bosses"
+    local alternate = winner and state.alternatives[held]
+    local uncertainBaseline = defenseSelectionUnconfirmed(baseline, baseline.defenseCeiling)
+        or defenseSelectionUnconfirmed(best, best.defenseCeiling)
+        or defenseSelectionUnconfirmed(alternate, baseline.defenseCeiling)
+        or result.equippedComparison and result.equippedComparison.defenseUnconfirmed
+    qualifyDefenseSwap(context, previousGear, gear, result, uncertainBaseline)
+    if result.defenseWarning then
+        result.equipNow = false
         if badge then badge.conditional = true end
     end
-    result.badgeEvidence = badge
+    result.badgeEvidence = not result.defenseUnconfirmed and badge or nil
     return result
 end
 
@@ -5097,7 +5170,7 @@ local function ownedPurposeSwap(context, group, candidate, quantity, held, readL
         if badge then
             for _, field in ipairs(badgeFields) do swap[field] = badge[field] end
             swap.ownedAlternative = nil
-        elseif not badgeOnly and held then
+        elseif not badgeOnly and held and not swap.defenseUnconfirmed then
             if result.hasOwnedAlternative and not swap.ownedAlternative then
                 local alternative = reuseComparison(purposeContext, candidate.facts, held.item_link, "owned alternative", held, function()
                     local state = ownedLoadout(purposeContext, group)
@@ -5114,7 +5187,12 @@ local function ownedPurposeSwap(context, group, candidate, quantity, held, readL
             end
             if (held.state == "bag" or held.state == "bank") and not swap.equipSwap and not swap.equippedComparison then
                 swap.equippedComparison = reuseComparison(purposeContext, candidate.facts, held.item_link, "held against worn", nil,
-                    function() return singleWornSwap(purposeContext, group, candidate.facts, held.item_link, nil, {useContextBuild = true}) end, {})
+                    function()
+                        local worn = singleWornSwap(purposeContext, group, candidate.facts, held.item_link, nil, {useContextBuild = true})
+                        local trace = worn and worn.comparisonTrace
+                        if trace then qualifyDefenseSwap(purposeContext, trace.before, trace.after, worn) end
+                        return worn
+                    end, {})
             end
         end
         swap.badgeEvidence, swap.hasOwnedAlternative = nil, nil
@@ -5168,10 +5246,11 @@ function rating:GetTankMailThreat(context, candidate, live)
     end
     if not self:ReliableGain(worn) or worn.defenseWarning then return end
     if defense then
-        local baselineSafe = self:DefenseReference(defense, state.baselineGear)
-        local currentSafe = self:DefenseReference(defense, threat.equipmentFacts)
-        local proposedSafe = self:DefenseReference(defense, swap.gear)
+        local baselineSafe, _, _, baselinePoints = self:DefenseReference(defense, state.baselineGear)
+        local currentSafe, _, _, currentPoints = self:DefenseReference(defense, threat.equipmentFacts)
+        local proposedSafe, _, _, proposedPoints = self:DefenseReference(defense, swap.gear)
         if (baselineSafe or currentSafe) and proposedSafe == false then return end
+        if proposedPoints and (baselinePoints and baselinePoints > proposedPoints or currentPoints and currentPoints > proposedPoints) then return end
     end
     return swap
 end
@@ -5199,7 +5278,9 @@ function rating:PurposeAdvice(result)
         local baseline = table.concat(names, " + ")
         local label = evaluation.label
         local line
-        if evaluation.relation == "upgrade" then
+        if evaluation.result.defenseUnconfirmed then
+            line = label .. " unconfirmed while current Defense is unavailable"
+        elseif evaluation.relation == "upgrade" then
             line = (evaluation.confidence == "conditional" and "Possible " or "") .. label .. " upgrade"
                 .. (baseline ~= "" and (" over " .. baseline) or " for an empty slot")
             favorable = true
@@ -5800,6 +5881,7 @@ function rating:WeightReversalReason(swap)
 end
 
 function rating:ComparisonConcern(item, result, explanation)
+    if result.defenseUnconfirmed then return "Current Defense unavailable" end
     if result.blocker and result.blocker.stat then return self:GuideItemDependency(result, item) end
     if result.purposeUncertainty then return result.purposeUncertainty end
     if result.blockReversal then return result.blockReversal end
@@ -6230,6 +6312,10 @@ local function gearVerdict(self, input, view)
         view.today = (status == "blocked" and "Can't equip this with your gear"
             or self:GuideItemDependency(result, input.item)) .. suffix
         view.tone = "unknown"
+        return
+    end
+    if result.defenseUnconfirmed then
+        view.today, view.tone = "Current Defense unavailable" .. suffix, "uncertain"
         return
     end
     if status == "equipped" then

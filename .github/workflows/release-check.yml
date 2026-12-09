@@ -218,6 +218,7 @@ jobs:
             build/forever-regression/*/transitions/input-surfaces/*-sites.tsv
             build/forever-regression/*/transitions/*/*.json
             build/forever-regression/*/transitions/*/*.log
+            build/forever-regression/*/controls/*.json
             build/forever-regression/*/controls/*.log
             build/forever-regression/*/guide-reproducibility/*/*.json
             build/forever-regression/*/guide-reproducibility/*/*.lua

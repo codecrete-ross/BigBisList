@@ -1141,75 +1141,89 @@ local function splitFactionNames(factionName)
 end
 
 local function cacheReputationStanding(accessState, factionName, standing)
-    if not accessState or not factionName or not standing then
-        return
-    end
+    local readable = BigBiSList.IsReadableValue
+    if not (accessState and readable(factionName) and type(factionName) == "string" and factionName ~= ""
+        and readable(standing)) then return end
+    local rank = tonumber(standing)
+    if not rank then return end
     accessState.reputations = accessState.reputations or {}
-    accessState.reputations[lower(factionName)] = tonumber(standing)
+    accessState.reputations[lower(factionName)] = rank
+end
+
+local function collectReputationState()
+    local accessState = {reputations = {}}
+    local readable = BigBiSList.IsReadableValue
+    local api = C_Reputation
+    if BigBiSList.isForever and api and api.GetNumFactions and api.GetFactionDataByIndex then
+        local ok, count = pcall(api.GetNumFactions)
+        if ok and readable(count) and type(count) == "number" then
+            for index = 1, count do
+                local read, faction = pcall(api.GetFactionDataByIndex, index)
+                if read and readable(faction) and type(faction) == "table" then
+                    cacheReputationStanding(accessState, faction.name, faction.reaction)
+                end
+            end
+            return accessState.reputations
+        end
+    end
+    if GetNumFactions and GetFactionInfo then
+        local ok, count = pcall(GetNumFactions)
+        if ok and readable(count) and type(count) == "number" then
+            for index = 1, count do
+                local read, name, _, standing = pcall(GetFactionInfo, index)
+                if read then cacheReputationStanding(accessState, name, standing) end
+            end
+        end
+    end
+    return accessState.reputations
 end
 
 local function getSingleFactionStandingRank(factionName, accessState)
-    if not factionName or factionName == "" then
-        return nil
-    end
-
-    local lookupNames = { trim(factionName) }
+    if not factionName or factionName == "" then return end
+    local names = {trim(factionName)}
     local alias = FACTION_NAME_ALIASES[lower(factionName)]
-    if alias and alias ~= lookupNames[1] then
-        table.insert(lookupNames, alias)
+    if alias and alias ~= names[1] then names[#names + 1] = alias end
+    local function find(standings)
+        for _, name in ipairs(names) do
+            if standings[lower(name)] then return standings[lower(name)] end
+        end
     end
-
     if accessState and accessState.reputations then
-        for _, name in ipairs(lookupNames) do
-            local standing = accessState.reputations[lower(name)]
-            if standing then
-                return standing
-            end
-        end
+        local known = find(accessState.reputations)
+        if known then return known end
     end
-
     if C_Reputation and C_Reputation.GetFactionDataByName then
-        for _, name in ipairs(lookupNames) do
+        local readable = BigBiSList.IsReadableValue
+        for _, name in ipairs(names) do
             local ok, data = pcall(C_Reputation.GetFactionDataByName, name)
-            if ok and data then
-                local standing = data.reaction or data.standingID
-                cacheReputationStanding(accessState, name, standing)
-                if data.name then
-                    cacheReputationStanding(accessState, data.name, standing)
-                end
-                return standing
-            end
-        end
-    end
-
-    if GetFactionInfoByName then
-        for _, name in ipairs(lookupNames) do
-            local ok, _, _, standing = pcall(GetFactionInfoByName, name)
-            if ok and standing then
-                cacheReputationStanding(accessState, name, standing)
-                return standing
-            end
-        end
-    end
-
-    if GetNumFactions and GetFactionInfo then
-        local okCount, factionCount = pcall(GetNumFactions)
-        if okCount then
-            for index = 1, factionCount do
-                local okInfo, name, _, standing = pcall(GetFactionInfo, index)
-                if okInfo and name then
+            if ok and readable(data) and type(data) == "table" then
+                local standing = readable(data.reaction) and data.reaction or data.standingID
+                if readable(standing) and tonumber(standing) then
                     cacheReputationStanding(accessState, name, standing)
-                    for _, lookupName in ipairs(lookupNames) do
-                        if name == lookupName then
-                            return standing
-                        end
-                    end
+                    cacheReputationStanding(accessState, data.name, standing)
+                    return tonumber(standing)
                 end
             end
         end
     end
-
-    return nil
+    if GetFactionInfoByName then
+        for _, name in ipairs(names) do
+            local ok, _, _, standing = pcall(GetFactionInfoByName, name)
+            if ok and BigBiSList.IsReadableValue(standing) and tonumber(standing) then
+                cacheReputationStanding(accessState, name, standing)
+                return tonumber(standing)
+            end
+        end
+    end
+    if not (accessState and accessState.reputationRosterRead) then
+        local standings = collectReputationState()
+        if accessState then
+            accessState.reputationRosterRead = true
+            accessState.reputations = accessState.reputations or {}
+            for name, standing in pairs(standings) do accessState.reputations[name] = standing end
+        end
+        return find(standings)
+    end
 end
 
 local function getFactionStandingRank(factionName, accessState)
@@ -1225,24 +1239,6 @@ local function getFactionStandingRank(factionName, accessState)
     return bestStanding
 end
 
-local function collectReputationState()
-    local reputations = {}
-    local accessState = { reputations = reputations }
-
-    if GetNumFactions and GetFactionInfo then
-        local okCount, factionCount = pcall(GetNumFactions)
-        if okCount then
-            for index = 1, factionCount do
-                local okInfo, name, _, standing = pcall(GetFactionInfo, index)
-                if okInfo and name and name ~= "" then
-                    cacheReputationStanding(accessState, name, standing)
-                end
-            end
-        end
-    end
-
-    return reputations
-end
 
 local function getPlayerSide()
     if UnitFactionGroup then
@@ -1279,6 +1275,10 @@ end
 local function isSpellKnownSafe(spellId)
     if not spellId then
         return false
+    end
+    if BigBiSList.isForever and C_SpellBook and C_SpellBook.IsSpellKnown then
+        local ok, known = pcall(C_SpellBook.IsSpellKnown, spellId)
+        if ok and BigBiSList.IsReadableValue(known) and type(known) == "boolean" then return known end
     end
     if IsSpellKnown then
         local ok, known = pcall(IsSpellKnown, spellId)
@@ -1940,6 +1940,7 @@ function UI:BuildAccessState()
     return {
         professions = collectProfessionState(),
         reputations = collectReputationState(),
+        reputationRosterRead = true,
         playerSide = getPlayerSide(),
         playerRace = BigBiSList.GetPlayerRaceName and BigBiSList:GetPlayerRaceName(),
     }
@@ -1985,8 +1986,9 @@ function UI:GuideAccessChanged(event)
     if event == "UPDATE_FACTION" then
         local standings = collectReputationState()
         for name, value in pairs(standings) do if previous.reputations[name] ~= value then return true end end
+        local access = {reputations = standings, reputationRosterRead = true}
         for name, value in pairs(previous.reputations) do
-            if not standings[name] and getSingleFactionStandingRank(name, {reputations = {}}) ~= value then return true end
+            if not standings[name] and getSingleFactionStandingRank(name, access) ~= value then return true end
         end
     else
         local professions = collectProfessionState()
@@ -3563,7 +3565,7 @@ function UI:GetWorkspaceTarget(tab, mode)
     local prior = self.workspaceTargets[key]
     if prior and not prior.stale and prior.signature == signature and prior.owned == owned
         and prior.access == access and prior.character == char then return prior end
-    target.character, target.signature = char, signature
+    target.character, target.signature, target.talentSignature = char, signature, talents
     target.state = copyStateValues(presentation)
     target.current = function()
         return not target.stale and self.workspaceTargets[key] == target and self.currentOwned == owned
@@ -4449,12 +4451,19 @@ function UI:ReturnFromSettings()
         return
     end
     self.settingsSelection = nil
-    if BigBiSList.isForever and self.renderedContextKey and self.renderedContextKey ~= self:GetNavigationContextKey()
-        and not self:IsSlotComparisonOpen() then
-        -- Talent or progression changes can leave an obsolete workspace under Settings.
-        self:BeginNavigationChange("character-context")
-        self.contentPanel:Hide()
-        self.resultCountText:SetText("")
+    if BigBiSList.isForever and not self:IsSlotComparisonOpen() then
+        local navigationChanged = self.renderedContextKey and self.renderedContextKey ~= self:GetNavigationContextKey()
+        local model = self.renderModel
+        local request = model and (model.endgameRequest or model.targetQuery)
+            or self:GetViewKey() == "myGear" and self.gearFrame and self.gearFrame.ratingRequest
+        local published = request and request.workspaceTarget
+        local talentsChanged = published and published.talentSignature ~= BigBiSList.ForeverScoring.talentSignature
+        if navigationChanged then self:BeginNavigationChange("character-context") end
+        if navigationChanged or talentsChanged then
+            -- A rank can change without changing the list's navigation context.
+            self.contentPanel:Hide()
+            self.resultCountText:SetText("")
+        end
     end
     self:SyncSearchBox()
     if self.settingsPanel then self.settingsPanel:Hide() end
@@ -6382,7 +6391,12 @@ function UI:QueueGearAdvisory(data, mode, swap, expanded, isCurrent, onReady, to
             widgets:AddPurposeRows(normal, swap, tooltipView, false, advisory)
             widgets:AddPurposeRows(details, swap, tooltipView, true, advisory)
             result.display = {normal = normal.lines, expanded = details.lines}
-            if not next(trace.context.pending or {}) then
+            local defenseUnconfirmed = compared.defenseUnconfirmed
+            for _, projection in ipairs(advisory or {}) do
+                local decision = projection.result.forecast or projection.result
+                defenseUnconfirmed = defenseUnconfirmed or decision.defenseUnconfirmed
+            end
+            if not defenseUnconfirmed and not next(trace.context.pending or {}) then
                 rating:SaveAdvice(owned, scope, key, result.display, inputs, current, checkpoint)
             end
         end
@@ -7400,7 +7414,7 @@ function UI:BuildGroupedModel(rows, mode, groupBy, defaultTitle, notes, target, 
         end
         local filters = target and target.filters or self.currentFilterPayload or self:GetFilters()
         local shortlist = BigBiSList.isForever and mode == "phase" and groupBy == "slot" and filters.shortlist
-        if shortlist then
+        if shortlist and trim(filters.search) == "" then
             -- Retain a comparison entry point for every slot legal for this spec,
             -- including slots with no rows meeting the displayed rating floor.
             local selection = target and target.selection or self:GetSelection()
@@ -8782,7 +8796,9 @@ function UI:PrepareRowTooltip(data, mode, current, background, target)
                     rating:TrackSavedNative({}, item.statLink, item.nativeFacts)
                 end
             end
-            rating:SaveAdvice(owned, scope, key, state.display, inputs, state.current, step)
+            if not (compared and compared.defenseUnconfirmed) then
+                rating:SaveAdvice(owned, scope, key, state.display, inputs, state.current, step)
+            end
         end
     end, state.current, function()
         if state.notify then state.notify() end
@@ -13966,12 +13982,11 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
 end
 
 function UI:GetDefenseSignature()
-    if not UnitDefense then return "" end
-    local ok, base, modifier = pcall(UnitDefense, "player")
-    if ok and type(base) == "number" and type(modifier) == "number" then
-        return tostring(base) .. "/" .. tostring(modifier)
-    end
-    return ""
+    local rating = BigBiSList.ForeverGearRating
+    if not rating or not rating:UsesLiveDefenseReference(BigBiSList:GetTooltipPlayerContext()) then return "" end
+    local base, modifier, unavailable = rating:ReadPlayerDefense()
+    if base then return tostring(base) .. "/" .. tostring(modifier) end
+    return unavailable and "unavailable" or ""
 end
 
 function BigBiSList:InitUIEvents()
@@ -14054,7 +14069,7 @@ function BigBiSList:InitUIEvents()
             if defense ~= self.UI.defenseSignature then
                 self.UI.defenseSignature = defense
                 self.ForeverScoring:Invalidate()
-                if self.AcquisitionHighlights then self.AcquisitionHighlights:InvalidateStorage() end
+                if self.AcquisitionHighlights then self.AcquisitionHighlights:DefenseChanged() end
                 self:ScheduleItemTooltipRefresh()
                 self:RefreshUI("query", "defense-skill")
             end

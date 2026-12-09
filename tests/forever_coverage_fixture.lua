@@ -33,3 +33,28 @@ local function fromAlias(flag)
     return addon.isForever and flag or 7
 end
 assert(fromAlias(3) == 3 and fromAlias(false) == 7)
+
+if true then
+    assert(true)
+else
+    local function outer()
+        return function()
+            error("unreachable nested closure")
+        end
+    end
+    outer()()
+end
+
+local function uncalled(flag)
+    if flag then return "uncalled but created" end
+end
+assert(type(uncalled) == "function")
+
+local function unreferenced()
+    return "unused fixture closure"
+end
+assert(true)
+
+if false then
+    error("A literal false test took its excluded outcome")
+end

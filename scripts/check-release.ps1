@@ -409,7 +409,7 @@ function Invoke-LuaCompile {
 function Invoke-ReleaseStage {
     param([string]$Name, [scriptblock]$Check)
     $stage = $script:releaseStages[$Name]
-    $stage.State = "running"
+    $stage.State, $stage.Detail = "running", ""
     try {
         & $Check $stage
         if ($stage.State -eq "running") {
@@ -465,11 +465,11 @@ function Invoke-ForeverRegressionCheck {
 }
 
 $foreverFullDataStages = @("Forever packaged player controls", "Forever executable statements and branches",
-    "Forever UI transition coverage", "Forever captured player workflows", "Forever storage host controls", "Forever saved viewport timing",
+    "Forever captured player workflows", "Forever storage host controls", "Forever saved viewport timing",
     "Forever native and Baganator timing", "Forever dynamic comparison timing",
     "Forever exact-item winners", "Forever equipment corpus fidelity",
     "Forever Guide index reproducibility", "Forever published and combined BiS coverage", "Forever leveling coverage",
-    "Forever scoring verification", "Forever gameplay acceptance")
+    "Forever scoring verification", "Forever gameplay acceptance", "Forever UI transition coverage")
 $script:releaseStages = [ordered]@{}
 if ($Flavor -eq "forever") {
     foreach ($stageName in @("Preflight and release metadata", "Forever release suite", "Forever Lua compilation",
@@ -545,10 +545,6 @@ try {
                 param($stage)
                 Invoke-ForeverRegressionCheck -Stage $stage -Python $python -LuaRuntime $luaRuntime -Check code
             }
-            Invoke-ReleaseStage "Forever UI transition coverage" {
-                param($stage)
-                Invoke-ForeverRegressionCheck -Stage $stage -Python $python -LuaRuntime $luaRuntime -Check transitions
-            }
             Invoke-ReleaseStage "Forever captured player workflows" {
                 param($stage)
                 Invoke-ForeverRegressionCheck -Stage $stage -Python $python -LuaRuntime $luaRuntime -Check captures
@@ -594,6 +590,10 @@ try {
                 $acceptanceArgs = @("tools/scrape_wowhead.py", "live-acceptance-audit", "--flavor", "forever")
                 if ($BaselineTag) { $acceptanceArgs += @("--baseline-tag", $BaselineTag) }
                 Invoke-ForeverPublicationCheck -Stage $stage -Python $python -Arguments $acceptanceArgs
+            }
+            Invoke-ReleaseStage "Forever UI transition coverage" {
+                param($stage)
+                Invoke-ForeverRegressionCheck -Stage $stage -Python $python -LuaRuntime $luaRuntime -Check transitions
             }
         } else {
             Write-Warning "Full-data audits were skipped. A release requires -FullData."
@@ -648,7 +648,13 @@ try {
 } finally {
     if ($Flavor -eq "forever") {
         Write-Host "`n== Forever release stage summary =="
+        $preflightPassed = $script:releaseStages["Preflight and release metadata"].State -eq "passed"
         foreach ($stage in $script:releaseStages.Values) {
+            if ($stage.State -eq "running") {
+                $stage.State, $stage.Detail = "blocked", "Run interrupted before this stage recorded a result"
+            } elseif ($preflightPassed -and $stage.State -eq "skipped" -and $stage.Detail -eq "Preflight did not complete") {
+                $stage.Detail = "The gate stopped before this stage ran"
+            }
             $detail = if ($stage.Detail) { " - $($stage.Detail -replace '[\r\n]+', ' ')" } else { "" }
             Write-Host "$($stage.State.ToUpperInvariant()) $($stage.Name)$detail"
         }

@@ -208,11 +208,44 @@ static const char *addon_flag_operand(Proto *proto, int pc)
     return (!strcmp(name, "isForever") || !strcmp(name, "supportsLeveling")) ? name : NULL;
 }
 
+static int excluded_boolean_test(Proto *proto, int pc, int prior)
+{
+    Instruction test = proto->code[pc], load;
+    OpCode opcode = GET_OPCODE(test);
+    int target, is_false;
+    if (prior < 0 || prior != pc - 1 || (opcode != OP_TEST && opcode != OP_TESTSET)) return -1;
+    load = proto->code[prior];
+    if (GET_OPCODE(load) != OP_LOADBOOL || GETARG_C(load) != 0) return -1;
+    target = opcode == OP_TEST ? GETARG_A(test) : GETARG_B(test);
+    if (GETARG_A(load) != target) return -1;
+    /* The VM takes the jump if l_isfalse(value) differs from TEST's C. */
+    is_false = GETARG_B(load) == 0;
+    return is_false != GETARG_C(test) ? 0 : 1;
+}
+
+static const char *created_local(Proto *proto, int next, int target)
+{
+    int index, register_number = 0;
+    /* Lua 5.1.5 keeps active named locals in register order. localfunc
+       starts the binding's debug lifetime after emitting its closure. */
+    for (index = 0; index < proto->sizelocvars; index++) {
+        LocVar *variable = proto->locvars + index;
+        if (variable->startpc > next) break;
+        if (next >= variable->endpc) continue;
+        if (register_number == target) {
+            if (variable->startpc == next && variable->varname) return getstr(variable->varname);
+            break;
+        }
+        register_number++;
+    }
+    return "-";
+}
+
 /* Record instruction successors from Lua 5.1.5 luaV_execute. Visit both
    directions of dynamic tests and allow a C tailcall to fall through. */
 static void write_flow(Proto *proto, const char *module, int ordinal)
 {
-    int pc;
+    int pc, prior = -1;
     for (pc = 0; pc < proto->sizecode; pc++) {
         Instruction instruction = proto->code[pc];
         OpCode opcode = GET_OPCODE(instruction);
@@ -248,11 +281,21 @@ static void write_flow(Proto *proto, const char *module, int ordinal)
         }
         {
             const char *flag = addon_flag_operand(proto, pc);
+            int excluded = excluded_boolean_test(proto, pc, prior);
             fprintf(flow, "%s\t%d\t%d\t%s\t%d\t%d", module, ordinal, pc,
                     luaP_opnames[opcode], first, second);
             if (flag) fprintf(flow, "\t%s\t%d", flag, GETARG_C(instruction));
+            if (excluded >= 0) fprintf(flow, "\tboolean\t%d", excluded);
+            if (opcode == OP_CLOSURE) {
+                Proto *nested = proto->p[GETARG_Bx(instruction)];
+                Function *created = nested->bbl_coverage;
+                if (!created) fatal("closure has no compiler inventory entry");
+                fprintf(flow, "\tcreates\t%d\t%d\t%s", created->ordinal, nested->linedefined,
+                        created_local(proto, first, GETARG_A(instruction)));
+            }
             fputc('\n', flow);
         }
+        prior = pc;
         pc += words - 1;
     }
 }
@@ -261,21 +304,21 @@ static void install_recorder(Proto *proto, Function ***position, int *ordinal, i
 {
     int child;
     Function *tracked;
-    ++*ordinal;
+    int parent = ++*ordinal;
     if (existing) {
         tracked = **position;
         if (!tracked || proto->sizecode != tracked->size) {
             fatal("a covered chunk was loaded with a different instruction layout");
         }
     } else {
-        tracked = make_function(proto, *ordinal);
-        if (flow) write_flow(proto, source, *ordinal);
+        tracked = make_function(proto, parent);
         **position = tracked;
     }
     *position = &tracked->next;
     proto->bbl_coverage = tracked;
     for (child = 0; child < proto->sizep; child++)
         install_recorder(proto->p[child], position, ordinal, existing, source);
+    if (flow && !existing) write_flow(proto, source, parent);
 }
 
 void bbl_cover_compiled(Proto *proto)

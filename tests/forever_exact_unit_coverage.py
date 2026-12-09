@@ -28,6 +28,7 @@ local function archived(path)
     if type(path) ~= "string" then return path end
     local name = path:gsub("\\", "/"):gsub("^%./", "")
     if name:sub(1, #checkout) == checkout then name = name:sub(#checkout + 1) end
+    if name == "Data.lua" then error("Anniversary data cannot enter the exact Forever coverage runner", 2) end
     return members[name] or path
 end
 
@@ -67,7 +68,11 @@ def run(binary: Path, runtime: Path, out: Path, methods: list[str]) -> bool:
         finally:
             traced["sha256"] = digest(log) if log.is_file() else None
 
-    with patch.object(test_addon_runtime_lua, "find_lua51", return_value=str(binary)), patch.object(subprocess, "run", trace):
+    with (
+        patch.dict(os.environ, {"BBL_TEST_FLAVOR": "forever"}),
+        patch.object(test_addon_runtime_lua, "find_lua51", return_value=str(binary)),
+        patch.object(subprocess, "run", trace),
+    ):
         suite = unittest.defaultTestLoader.loadTestsFromNames(methods)
         result = unittest.TextTestRunner(verbosity=2, resultclass=Result).run(suite)
     observed = {entry["method"] for entry in traces if entry["sha256"]}

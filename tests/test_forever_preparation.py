@@ -1330,6 +1330,13 @@ for _, build in ipairs({"71139", "71309", "71346", "999999"}) do
         assert(not restored, "Changed or unknown client retained pre-update advice")
     end
 end
+
+addon:GetCharacterDB().guideComparisons = nil
+use("71346", newSource, "e708de0faace6d7627cfc2ad109ed0cbaca4fb18c360b3997f9265e36b1b4760")
+assert(rating:SaveAdvice(owned, "advice/transition", "band", {notice="active Guide"}, inputs, current))
+use("71346", newSource, newCompiler)
+local restored = rating:ReadAdvice(owned, "advice/transition", "band", current)
+assert(restored and restored.notice == "active Guide", "A byte-identical active Guide rebuild discarded advice")
 ''')
 
     def test_saved_table_can_restore_before_the_advice_index_finishes(self):

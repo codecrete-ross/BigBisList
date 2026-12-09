@@ -1325,8 +1325,13 @@ addon.GetRecommendationHistory = function(_, id, class, spec, phase, slot)
     assert(class == "Paladin" and phase == "PR" and slot == "Ring")
     return {selected = {phase = phase, status = spec == "Protection" and "rated" or "conditional", rank_group = "bis"}}
 end
+-- Blizzard sends the level-up notice before applying UnitLevel.
+H.fireEvent("PLAYER_LEVEL_UP", 60)
+H.settle()
+excludes(tip, "Pre-Raid BiS")
 level = 60
-onEvent(core, "PLAYER_LEVEL_UP"); H.settle()
+H.fireEvent("PLAYER_LEVEL_CHANGED", 47, 60, true)
+H.settle()
 includes(tip, "Pre-Raid BiS")
 local _, badges = text(tip):gsub("Pre%-Raid BiS", "")
 assert(badges == 1)

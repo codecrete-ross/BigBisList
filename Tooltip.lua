@@ -852,6 +852,7 @@ function BigBiSList:PrepareAdviceTooltip(entry, mark, info, checkpoint, onNormal
         local function observe(result)
             if not result then return end
             if result.status == "unavailable" or result.blocker then entry.unavailable = true end
+            if result.defenseUnconfirmed then entry.defenseUnconfirmed = true end
             if result.status == "loading" then waiting = true end
             for id in pairs(result.pending or {}) do block.pending[id], waiting = true, true end
         end
@@ -908,7 +909,7 @@ local function publishHover(addon, tooltip, state, settings, immediate, checkpoi
     state.expanded = expanded
     if not mode then return end
     local widgets, key = addon.Widgets, state.sectionKey
-    local section = tooltip.__bigBisSection or tooltip.__bigBisTextSection
+    local section = tooltip.__bigBisTextSection or tooltip.__bigBisSection
     local firstDraw = not section or not section.signature or section.identity ~= key
     local function current()
         return tooltipStillMatches(tooltip, state) and tooltipExpanded(addon, settings) == expanded
@@ -925,7 +926,9 @@ local function publishHover(addon, tooltip, state, settings, immediate, checkpoi
         and rating:GetFrameSpent() + .25 > budget
     local largeExpansion = synchronous and expandedMode and normal and mode ~= normal and #mode.lines > #normal.lines
         and C_Timer and C_Timer.After and (budget <= .5 or constrained)
-    if largeExpansion then
+    if largeExpansion and state.defenseRecovering and firstDraw then
+        widgets:SetTooltipTextSection(tooltip, mode.lines, mode.signature, key)
+    elseif largeExpansion then
         if firstDraw then widgets:SetTooltipSection(tooltip, normal.lines, normal.signature, false, key) end
         widgets:QueueTooltipSection(tooltip, mode.lines, mode.signature, expanded, key, current, true, true)
     elseif constrained and not firstDraw then
@@ -1001,6 +1004,22 @@ local function previewStorageAdvice(addon, state, settings, player, settled, pen
     state.expandedAdvice = (settings.showAllOnAlt or settings.compact == false) and present(true) or nil
 end
 
+local function previewDefenseAdvice(addon, tooltip, state, info, data, settings, player, notice)
+    local authored = prepareItemTooltip(addon, tooltip, state.itemId, state.link, state.owner, info, settings, data,
+        {compared = true, expanded = true})
+    if not authored or authored.updating then
+        previewStorageAdvice(addon, state, settings, player, false, notice)
+        return
+    end
+    -- Publish a compact authored preview without waiting for personal work.
+    local rows = {}
+    for index = 1, math.min(#authored.matches, settings.compact and 4 or 8) do rows[index] = authored.matches[index] end
+    authored.matches, authored.maxRows, authored.pending = rows, #rows, notice
+    local lines, signature = tooltipPresentation(addon, authored, settings)
+    local mode = {lines = lines, signature = signature}
+    state.normalAdvice, state.expandedAdvice = mode, mode
+end
+
 local function refreshForeverTooltip(addon, tooltip, state, info, data, settings, invalidated, rehover)
     local ui, rating, highlights = addon.UI, addon.ForeverGearRating, addon.AcquisitionHighlights
     local revision, ownership, player = addon.ForeverScoring.revision,
@@ -1015,12 +1034,16 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
             "GetHyperlink", readable(info.getterArgs))
         unverifiedBank = unverified
     end
+    local defense = ui.defenseSignature
+    local defenseChanged = state.defense ~= defense and (state.defense ~= nil or defense == "unavailable")
+        and rating:UsesLiveDefenseReference(player) and tooltipSpecEnabled(settings, player.class, player.spec)
     local changed = revision ~= state.revision or ownership ~= state.ownership or player ~= state.player
         or state.input ~= input or state.offer ~= offer or state.mark ~= mark
         or state.updating ~= not not ui.ownershipUpdating or state.unverifiedBank ~= unverifiedBank
     if changed then
         stopTooltipWork(state, "tooltip inputs changed")
         state.revision, state.ownership, state.player, state.input = revision, ownership, player, input
+        state.defense = defense
         state.offer, state.mark, state.updating = offer, mark, not not ui.ownershipUpdating
         state.storageOffer = offer and offer.owned
         state.unverifiedBank = unverifiedBank
@@ -1035,6 +1058,16 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
     elseif rehover then
         publishHover(addon, tooltip, state, settings, true)
         return
+    end
+    local storageDefenseChanged = defenseChanged and (state.bag or state.managedBinding)
+    if storageDefenseChanged then
+        -- Retire the verdict from the previous Defense input.
+        addon.Widgets:ClearTooltipSection(tooltip)
+        state.defenseRecovering = defense ~= "unavailable" or nil
+        if not state.defenseRecovering then
+            previewDefenseAdvice(addon, tooltip, state, info, data, settings, player, "Current Defense unavailable")
+            publishHover(addon, tooltip, state, settings, true)
+        end
     end
     if unverifiedBank then
         if not state.settled then
@@ -1054,6 +1087,10 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
     if highlights and highlights.GetWarmTooltip and not comparisonTooltipContext(tooltip) then
         warm, warming = highlights:GetWarmTooltip(state.itemId, state.link, state.owner, info, offer)
     end
+    if warm and state.defenseRecovering and tooltipExpanded(addon, settings) and not warm.expanded then
+        -- Keep the authored preview until the selected advice is ready.
+        warm = nil
+    end
     if warm then
         local native = addon:TooltipHasLevelRequirement(tooltip, warm.level, data)
         local function advice(mode)
@@ -1069,14 +1106,19 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
         if state.warmNormal ~= warm.normal or state.warmExpanded ~= warm.expanded then
             state.warmNormal, state.warmExpanded = warm.normal, warm.expanded
             state.normalAdvice, state.expandedAdvice = advice(warm.normal), advice(warm.expanded)
-            publishHover(addon, tooltip, state, settings)
+            publishHover(addon, tooltip, state, settings, state.defenseRecovering)
         end
         if warm.expanded or not settings.showAllOnAlt and settings.compact ~= false then
+            state.defenseRecovering = nil
             stopTooltipWork(state, "prepared tooltip available")
             state.settled, state.pending, state.waiting, state.unavailableFacts = true, {}, nil, nil
             state.adviceStage = "prepared advice"
             return
         end
+    end
+    if state.defenseRecovering and not state.normalAdvice then
+        previewDefenseAdvice(addon, tooltip, state, info, data, settings, player, "Updating Defense comparison…")
+        publishHover(addon, tooltip, state, settings, true)
     end
     if (not state.normalAdvice or invalidated) and (state.bag or state.managedBinding) then
         local pending, unavailable = rating:UnresolvedEquippedAdvice(ui.currentOwned)
@@ -1095,7 +1137,7 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
     local source = {offer = offer, mark = mark, expanded = false}
     local function prepare(checkpoint, block)
         source.rawMatches = nil
-        local section = tooltip.__bigBisSection or tooltip.__bigBisTextSection
+        local section = tooltip.__bigBisTextSection or tooltip.__bigBisSection
         if not block and not (section and section.identity == state.sectionKey and section.signature) then
             source.firstSpec = function(first)
                 checkpoint()

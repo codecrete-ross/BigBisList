@@ -655,13 +655,13 @@ local function strongestGain(result, storage)
     if not result then return end
     local unknownBuild = result.buildUnknownSplit
     if storage and result.equipBuildUnknownSplit ~= nil then unknownBuild = result.equipBuildUnknownSplit end
-    if unknownBuild or result.blocker or result.defenseWarning
+    if unknownBuild or result.blocker or result.defenseWarning or result.defenseUnconfirmed
         or (not storage and result.conditional) then return end
     local best, strength
     local function consider(swap)
         if storage and swap.status ~= "best_owned" then return end
         local action = swap.equipSwap or swap.equippedComparison or (not storage and swap)
-        if not action or action.blocker or action.defenseWarning
+        if not action or action.blocker or action.defenseWarning or action.defenseUnconfirmed
             or (action.delta or 0) <= 0 and not (storage and action.alternativeGain)
             or (storage and uncertainStorageEffect(action))
             or (not storage and not rating:ReliableGain(action)) then return end
@@ -673,7 +673,7 @@ local function strongestGain(result, storage)
         consider(result)
     elseif result.purposes and #result.purposes > 0 then
         for _, purpose in ipairs(result.purposes) do
-            if purpose.result.defenseWarning then return end
+            if purpose.result.defenseWarning or purpose.result.defenseUnconfirmed then return end
             consider(purpose.result)
         end
     else
@@ -824,6 +824,7 @@ local function rankOffers(batch, entry, verdictOnly)
         local assessment, settled = assess(batch, entry, evaluation, verdictOnly)
         if assessment then
             assessments[#assessments + 1] = assessment
+            if assessment.result.defenseUnconfirmed then entry.defenseUnconfirmed = true end
             if not primary and ready and settled and assessment.badgeAction then primary = assessment end
             if not situational and settled and assessment.situation then situational = assessment end
             if primary and verdictOnly then break end
@@ -851,6 +852,7 @@ local function considerStorage(verdict, spec, result, verdictOnly, entry, contex
             and not result.rankScope and not (result.placement and result.placement.rank) or nil}
     local advice = context and rating:GetPublishedSituations(context.class, spec.name, context.phase, entry.itemId, entry.link, result)
     local comparison = result.forecast or result
+    if comparison.defenseUnconfirmed then entry.defenseUnconfirmed = true end
     assessment.situation = comparison.equipBuildCue and "build" or advice and advice.cue
     verdict.assessments[#verdict.assessments + 1] = assessment
     local _, futureLevel = rating:GetLevelingCue(result)
@@ -1702,6 +1704,7 @@ local function decisionFor(entry, previousInputs)
 end
 
 local function decisionEntry(entry, record)
+    entry.defenseUnconfirmed = entry.defenseUnconfirmed or record.defenseUnconfirmed
     if record.assessments then entry.assessments, entry.assessmentKey = record.assessments, record.assessmentKey end
     return record.mark and exactMark(record.mark, entry)
 end
@@ -1709,8 +1712,9 @@ end
 local function publishDecision(record, entry, mark, origin)
     if record.mark ~= nil then return end
     record.origin, record.pending, record.comparisons = origin or "comparison", nil, nil
+    record.defenseUnconfirmed = entry.defenseUnconfirmed
     record.mark, record.assessments, record.assessmentKey = mark or false, entry.assessments, entry.assessmentKey
-    if not record.inputs.waiting.all and not record.inputs.waiting[record.group] then
+    if not entry.defenseUnconfirmed and not record.inputs.waiting.all and not record.inputs.waiting[record.group] then
         rating:SaveBadge(record.scope, record.key, mark and portableMark(mark) or false, entry.owned)
     end
     for binding, publish in pairs(record.bindings) do
@@ -2726,6 +2730,7 @@ function highlights:WarmOwnedAdvice(owned, retained)
                         mark, ready = decisionEntry(entry, direct), true
                     elseif cached and cached.context == context and cached.ready then
                         entry.assessmentKey, entry.assessments = cached.assessmentKey, cached.assessments
+                        entry.defenseUnconfirmed = cached.defenseUnconfirmed
                         mark, ready = cached.mark and exactMark(cached.mark, entry), true
                     else mark, ready = rankStorage(batch, entry, checkpoint, verdictOnly, direct) end
                     if ready and current() then
@@ -2806,12 +2811,12 @@ function highlights:WarmOwnedAdvice(owned, retained)
                 else warm.progress.completed = warm.progress.completed + 1 end
                 if not entry.unavailable then firstReady() end
                 ui:CountPerformance("adviceReady")
-                if inputs and not inputs.changed then
+                if inputs and not inputs.changed and not entry.defenseUnconfirmed then
                     entry.dependencies, entry.adviceNeedsSave = inputs, true
                 end
                 -- An unrelated item update can keep a completed tooltip while
                 -- cancelling the suspended encoder that was saving it.
-                if entry.adviceNeedsSave and rating:SaveAdvice(owned, result.scope, key, {tooltip = entry.tooltip,
+                if entry.adviceNeedsSave and not entry.defenseUnconfirmed and rating:SaveAdvice(owned, result.scope, key, {tooltip = entry.tooltip,
                     assessmentKey = entry.assessmentKey, mark = ready and portableMark(mark) or nil,
                     unavailable = entry.unavailable}, entry.dependencies, current, checkpoint) then
                     entry.adviceNeedsSave = nil
@@ -3241,18 +3246,19 @@ function highlights:ScheduleQuestRefresh(ownershipChanged, itemId)
         local results = evaluateQuest(snapshot, batch, publish, checkpoint)
         if inputs and snapshot.gearSettled then
             snapshot.finishAdvice = function(step)
-                local rows = {}
+                local rows, defenseUnconfirmed = {}, false
                 -- Continue tracking the dependencies of the same reward set in this worker.
                 rating.work.savedInputs = inputs
                 for _, entry in ipairs(snapshot.entries) do
                     step()
                     local mark = results[entry.row]
                     entry.tooltip = addon:PrepareAdviceTooltip(entry, mark and not mark.sellValue and mark, nil, step)
+                    defenseUnconfirmed = defenseUnconfirmed or entry.defenseUnconfirmed
                     if not entry.tooltip and batch.items[entry.link] and batch.items[entry.link].candidate then return end
                     rows[entry.sourceId] = {tooltip = entry.tooltip or false, mark = portableMark(mark),
                         assessmentKey = entry.assessmentKey}
                 end
-                if current() and publishable(true) then
+                if current() and publishable(true) and not defenseUnconfirmed then
                     rating:SaveAdvice(owned, scope, key, {rows = rows, saleEligible = snapshot.saleEligible, questId = snapshot.counts.questId},
                         inputs, function() return current() and snapshot.owned == ui.currentOwned and not ui.ownershipUpdating
                             and snapshot.revision == scorer.revision and snapshot.settings == warmSettings()
@@ -3556,6 +3562,28 @@ function highlights:ResumeOwnedAdvice(itemId)
     self.warm = nil
     self:WarmOwnedAdvice(ui.currentOwned)
     return true
+end
+
+function highlights:DefenseChanged()
+    local player = badgeInputs and badgeInputs.player or addon:GetTooltipPlayerContext()
+    local spec = player and player.spec
+    local redraw
+    if spec then
+        for row, mark in pairs(marks) do
+            local overlay = overlays[row]
+            if overlay and mark.entry and mark.entry.owned and not mark.situationOnly
+                and mark.spec and mark.spec.name == spec then
+                -- The host can refresh its corners later in another frame.
+                if overlay.managed and overlay:IsShown() then
+                    overlay:Hide()
+                    redraw = true
+                end
+                clearMark(row, true, true)
+            end
+        end
+    end
+    self:InvalidateStorage()
+    if redraw then redrawCorners(true) end
 end
 
 function highlights:InvalidateStorage(itemId, statsChanged, observed)

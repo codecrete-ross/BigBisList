@@ -925,6 +925,8 @@ end
 
 -- These compiler changes left every packed catalog and class byte-for-byte intact.
 local compatibleCacheGenerations = {
+    ["b636171e96cc2d28aed69803a74a13281dd4ec0e4c290d31e1664c7adda33cd3"] =
+        "e708de0faace6d7627cfc2ad109ed0cbaca4fb18c360b3997f9265e36b1b4760",
     ["6612236f7f7832770f73414d9419da6d4305a65dde208fc3627e1dccee704c20"] =
         "f02749873e3dd469363b28b80b9074671ba33a1e0479a03e4b6159dac11b9c05",
     ["b6d049c89151e8fbf1c3364e680f31732645d3cdaf99dcd3d5fad28b0564e55d"] =
@@ -1009,7 +1011,7 @@ local function generation(saved)
     local cacheCompiler = compatibleCacheGenerations[compilerGeneration] or compilerGeneration
     local buildNumber = tonumber(build)
     if (buildNumber == 71139 or buildNumber == 71309) and cacheSource == historicalGuide.source
-        and compilerGeneration == historicalGuide.compiler then
+        and cacheCompiler == historicalGuide.compiler then
         cacheSource, cacheCompiler = historicalGuide.previousSource, historicalGuide.previousCompiler
     end
     local key = identity(cacheSource, cacheCompiler)
@@ -2896,12 +2898,20 @@ function rating:SaveAdvice(owned, scope, key, value, inputs, current, checkpoint
     end
 end
 
+local function comparisonDefenseSignature(self, context)
+    local purpose = context.purpose
+    if purpose and (not context.activeBuild or not purpose.defense_reference) then return "" end
+    local captured = self.sharedComparisonDefense
+    return captured and captured.signature
+        or addon.UI and addon.UI.GetDefenseSignature and addon.UI:GetDefenseSignature() or ""
+end
+
 local function comparisonScope(context, missing)
     local owned = context.owned
     if not owned or context.guaranteedRewards or owned.equippedOnly or owned.bagsIncomplete or owned.inventoryIncomplete
         or next(context.pending or {}) or next(context.unresolvedCopies or {})
         or not rating.inventory or context.equipmentFacts ~= rating.inventory.equipment then return end
-    local defense = addon.UI and addon.UI.GetDefenseSignature and addon.UI:GetDefenseSignature() or ""
+    local defense = comparisonDefenseSignature(rating, context)
     local catalog = context.catalog
     local memo = context.savedComparisonScope
     local purpose = context.purpose and context.purpose.id or ""
@@ -2963,7 +2973,7 @@ function rating:ReadSavedOpportunity(context, item, key, missing, shared)
 end
 
 local function resolvedComparison(result, exact)
-    if result.pending and next(result.pending) or result.status == "loading"
+    if result.defenseUnconfirmed or result.pending and next(result.pending) or result.status == "loading"
         or not exact and (result.blocker or result.status == "unavailable") then return false end
     if result.placement and not resolvedComparison(result.placement, exact) then return false end
     if result.forecast and not resolvedComparison(result.forecast, exact) then return false end
@@ -2993,7 +3003,7 @@ function rating:SaveOpportunity(context, item, key, result, missing)
 end
 
 local function comparisonInputs(self, context, inventory, copies, groups, checkpoint, rechecking)
-    local defense = addon.UI:GetDefenseSignature()
+    local defense = comparisonDefenseSignature(self, context)
     local encounter = addon:GetEncounterSignature()
     local byGroup = context.comparisonInputs
     if not byGroup or byGroup.context ~= context or byGroup.inventory ~= inventory
@@ -3165,7 +3175,7 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
         if pending.inventory == inventory then return pending.value or nil end
         finishComparisonWrite(writes, recordKey, pending, checkpoint)
     end
-    local owner = self.sharedComparisonThread
+    local owner, ownerDefense = self.sharedComparisonThread, self.sharedComparisonDefense
     local job = self.work
     if not (debugprofilestop and checkpoint and job and coroutine.running() == job.thread) then job = nil end
     local request = cache.requests[recordKey]
@@ -3246,7 +3256,9 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
         else
             addon.UI:CountPerformance("comparisonMiss_" .. reason)
             if self.onComparisonMiss then self.onComparisonMiss(recordKey, reason) end
-            if job then
+            -- An unreadable live Defense total can leave this answer provisional.
+            -- Only a verified result qualifies for additional persistence time.
+            if job and inputs.defense ~= "unavailable" then
                 request.phase = "score"
                 coroutine.yield()
             end
@@ -3276,15 +3288,23 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
         return result or false
     end
     if not request then
-        request = {thread = coroutine.create(getResult), inventory = inventory}
+        local defense
+        if context.activeBuild and context.purpose and context.purpose.defense_reference then
+            -- A shared comparison can resume after a new skill event. Score
+            -- against the read used to build its exact persistent scope.
+            local skill, modifier = inputs.defense:match("^([^/]+)/([^/]+)$")
+            defense = {signature = inputs.defense, skill = tonumber(skill), modifier = tonumber(modifier),
+                unavailable = inputs.defense == "unavailable"}
+        end
+        request = {thread = coroutine.create(getResult), inventory = inventory, defense = defense}
         cache.requests[recordKey] = request
     end
     while not request.finished do
         switchComparisonPhase(job, request.phase)
         if request.finished then break end
-        self.sharedComparisonThread = request.thread
+        self.sharedComparisonThread, self.sharedComparisonDefense = request.thread, request.defense or ownerDefense
         local ok, result = coroutine.resume(request.thread)
-        self.sharedComparisonThread = owner
+        self.sharedComparisonThread, self.sharedComparisonDefense = owner, ownerDefense
         if not ok or coroutine.status(request.thread) == "dead" then
             request.finished, request.failed, request.result = true, not ok, result
             cache.requests[recordKey] = nil

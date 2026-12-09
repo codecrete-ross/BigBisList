@@ -1756,6 +1756,11 @@ function UI:RenderPreparedEndgame(target, context, prepare)
     local filters = self.currentFilterPayload or target.filters
     local search = filters.search or ""
     local catalog = self:GetBrowseSearchRows(target, context, search)
+    local currentModel = self.renderModel
+    local published = currentModel and currentModel.endgameDisplay
+    -- Retain the matching search while its replacement catalog is prepared.
+    if not catalog and target.search and target.search.job and published and published.catalog and published.search == search
+        and not self.pendingNavigation and currentModel.contextKey == self:GetNavigationContextKey() then return true end
     local displayRevision = self.browseDisplayRevision or 0
     local state = self:GetViewState(target.tab)
     local status
@@ -1789,7 +1794,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
         and previous.available == availability and previous.status == status and previous.facts == revision
         and (previous.job or sameStage or sameHeld or shown and shown.endgameDisplay == previous and not self.pendingNavigation) then return true end
     if previous and previous.job then previous.job:Cancel("display inputs changed") end
-    local display = {data = data, revision = displayRevision, catalog = catalog, available = availability,
+    local display = {data = data, revision = displayRevision, catalog = catalog, search = search, available = availability,
         status = status, facts = revision}
     request.displayProjection = display
     local function inputsMatch()

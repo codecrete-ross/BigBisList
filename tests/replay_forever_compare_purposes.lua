@@ -2,7 +2,7 @@
 local runtime, start, build = assert(arg[1]), assert(arg[2]), assert(arg[3])
 local H = dofile("tests/lua_ui_harness.lua")
 local menu, _, outsideInput, matchingButton = dofile("tests/lua_dropdown_client.lua")(arg[4], arg[5])
-local directOnly = arg[6] == "direct"
+local directOnly, walkControl = arg[6] == "direct", arg[6] == "walk-control"
 local worn = dofile("tests/fixtures/forever_ret59_gear.lua").equipment
 local bandID, bandLink = 22334, "item:22334"
 local function band(bag, slot) return bag == 0 and slot == 1 end
@@ -60,6 +60,9 @@ for page in ("LG"):gmatch(".") do
             end
         end
     end
+end
+if walkControl then
+    actions, states = {"compare", "list"}, {"LS", "LSAR"}
 end
 local function expected(source, action)
     local page, purpose, reference, scope, open = source:match("^(.)(.)(.?)(.?)(.?)$")
@@ -166,13 +169,14 @@ function ui:RebuildComparisonEntries()
     local actual = actualCode()
     assert(actual == publishing.target, "A Ring Compare publication used a superseded reference, scope or purpose")
     checkEntries(self.slotComparison, actual)
-    print(table.concat({"publication", publishing.source, publishing.action, "intervening", publishing.target, actual}, "\t"))
+    print(table.concat({"publication", publishing.source, publishing.action, "intervening",
+        publishing.target, actual, publishing.walkStep}, "\t"))
 end
-local function play(source, action)
+local function play(source, action, walkStep)
     assert(observe() == source)
     local target = expected(source, action)
     local page = source:sub(1, 1)
-    publishing = target and {source = source, action = action, target = target}
+    publishing = target and {source = source, action = action, target = target, walkStep = walkStep}
     if action == "list" or action == "gear" then
         local tab = ui.tabButtons[tabs[action == "list" and "L" or "G"]]
         assert(available(tab))
@@ -216,11 +220,11 @@ local function play(source, action)
     local first = actualCode()
     assert(first == (target or source), source .. "/" .. action .. " showed " .. first .. " on first draw")
     if ui.slotComparison then checkEntries(ui.slotComparison, first) end
-    print(table.concat({"publication", source, action, "first", target or source, first}, "\t"))
+    print(table.concat({"publication", source, action, "first", target or source, first, walkStep}, "\t"))
     H.settle()
     local seen = observe()
     assert(seen == (target or source), source .. "/" .. action .. " reached " .. seen .. " instead of " .. (target or source))
-    print(table.concat({"publication", source, action, "settled", target or source, seen}, "\t"))
+    print(table.concat({"publication", source, action, "settled", target or source, seen, walkStep}, "\t"))
     publishing = nil
     return seen, target
 end
@@ -257,10 +261,7 @@ for _, action in ipairs(actions) do
     print(table.concat({"model", "direct", start, action, target or "unavailable", current}, "\t"))
 end
 if not directOnly then
-    for _, target in ipairs(states) do
-        follow(start)
-        local route = follow(target)
-        print(table.concat({"model", "pair", start, route, target, current}, "\t"))
-    end
+    follow(start)
+    dofile("tests/forever_transition_walk.lua")(start, states, paths, play)
 end
 print("Ring Compare native menus", arg[4] and arg[4] ~= "-" and "pinned" or "contract", start, #states)

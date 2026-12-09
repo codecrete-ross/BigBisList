@@ -987,6 +987,7 @@ end
 function BigBiSList:RefreshTooltipPlayerContext()
     self.tooltipPlayerContext = nil
     self:GetTooltipPlayerContext()
+    if self.isForever and self.UI and self.UI.GetDefenseSignature then self.UI.defenseSignature = self.UI:GetDefenseSignature() end
     if self.AcquisitionHighlights then self.AcquisitionHighlights:ScheduleRefresh(true) end
 end
 

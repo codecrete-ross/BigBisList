@@ -121,6 +121,7 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
         local verdict, tone, effectDetail
         if pending then verdict, tone = "Loading", "uncertain"
         elseif missing then verdict, tone = "Stats unavailable", "uncertain"
+        elseif decision.defenseUnconfirmed then verdict, tone = "Unconfirmed", "uncertain"
         elseif relation == "incompatible" or relation == "blocked" then
             verdict, tone = "Unavailable", "uncertain"
             qualify(relation == "incompatible" and "Wrong spec" or "No legal swap", 1)
@@ -133,7 +134,9 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
             verdict, tone = possible and "Possible downgrade" or "Downgrade", possible and "uncertain" or "loss"
         elseif decision.delta == 0 then verdict, tone = "Similar", "neutral"
         else verdict, tone = "Stats unavailable", "uncertain" end
-        if decision.defenseWarning then
+        if decision.defenseUnconfirmed then
+            qualify("Current Defense unavailable", 1)
+        elseif decision.defenseWarning then
             qualify("Defense below " .. (decision.defenseWarning:match("%d+") or "requirement"), 1)
         elseif decision.blockReversal then qualify("Depends on melee attacks", 3)
         elseif decision.procReversal then
@@ -783,6 +786,10 @@ local function setTooltipSection(self, tooltip, lines, signature, expanded, iden
     if not restoring then
         tooltip.__bigBisSectionRefresh, tooltip.__bigBisSectionBuild = nil, nil
     end
+    if prepared == true then
+        hookTooltipSection(self, tooltip)
+        return useTooltipFallback(tooltip, lines, signature, identity)
+    end
     if type(prepared) == "string" then return useTooltipFallback(tooltip, lines, signature, identity, prepared) end
     if prepared then return commitTooltipSection(tooltip, prepared, lines, signature, identity) end
     hookTooltipSection(self, tooltip)
@@ -858,6 +865,12 @@ end
 
 function Widgets:SetTooltipSection(...)
     return runTooltipWork("tooltip publication", setTooltipSection, self, ...)
+end
+
+-- Publish verified advice through one native line when the styled layout
+-- would need to yield. The native tooltip holds the complete colored text.
+function Widgets:SetTooltipTextSection(tooltip, lines, signature, identity)
+    return self:SetTooltipSection(tooltip, lines, signature, false, identity, nil, true)
 end
 
 function Widgets:QueueTooltipWork(build, current, ready, finished)
@@ -1408,6 +1421,7 @@ function Widgets:SwapExplanationLines(swap, basis, detail, baseline, rarityColor
         return rendered .. (item.state == "bank" and " (bank)" or item.state == "bag" and " (bags)" or "")
     end
     local function add(decision, reference, label, baseline)
+        if decision.defenseUnconfirmed then return end
         local alternative = reference == "owned" and decision.ownedAlternative
         if decision.status == "equipped" or decision.status == "best_owned" and not alternative then
             if decision.weaponSetup and #decision.weaponSetup > 0 then

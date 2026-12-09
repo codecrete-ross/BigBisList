@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from csv import DictReader
 import hashlib
 import json
@@ -26,6 +27,7 @@ PENDING_UI = (
     "Native bags and bank, live and cached Baganator, tooltips, badges, corner competitors and context menus",
     "Crossing saved focus and scroll with combat, cache history, interrupted requests and failed facts",
     "Recycled controls and alternate event orderings across the connected model and external hosts",
+    "Native Auction House event routes require the Camelot loader and its active client controls",
 )
 FACET_ROUTE_ACTIONS = ("drawer", "source", "zone", "outside", "crafted", "dungeon", "spire",
                        "clearSource", "clearZone", "removeCrafted", "removeDungeon", "removeZone",
@@ -37,6 +39,7 @@ RING_MENU_ACTIONS = ("list", "gear", "compare", "referenceMenu", "purposeMenu", 
                      "first", "second", "survival", "threat", "recommended", "owned", "all", "back")
 AVAILABILITY_LIFECYCLE = ROOT / "tests/replay_forever_available_lifecycle.lua"
 ADAPTIVE_SORT = ROOT / "tests/replay_forever_adaptive_sort.lua"
+TRANSITION_WALK = ROOT / "tests/forever_transition_walk.lua"
 AVAILABILITY_ACTIONS = ("available", "drawer", "worse", "clearWorse", "clearAll", "match", "fail",
                         "timeout", "other", "late", "equip")
 BAGANATOR_BANK_EVENTS = ROOT / "tests/replay_forever_bank_host_events.lua"
@@ -44,6 +47,19 @@ BAGANATOR_SKIN_ROUTES = ROOT / "tests/replay_forever_baganator_skin.lua"
 BAGANATOR_SKIN_STATES = tuple(skin + bags + combat for skin in "AB" for bags in "01" for combat in "01")
 BAGANATOR_SKIN_ACTIONS = ("skinA", "skinB", "bags", "combat", "peace")
 NATIVE_LEVEL = ROOT / "tests/replay_forever_native_level.lua"
+NATIVE_DEFENSE = ROOT / "tests/replay_forever_native_defense.lua"
+NATIVE_DEFENSE_BUDGET = ROOT / "tests/forever_defense_budget.lua"
+NATIVE_DEFENSE_STATES = ("L", "H", "U", "UL", "UH")
+NATIVE_DEFENSE_ACTIONS = ("apply439", "apply440", "restrict", "stage439", "stage440", "skills", "wait")
+DEFENSE_WORKSPACE_STATES = tuple(pane + defense for pane in "clsx" for defense in NATIVE_DEFENSE_STATES)
+DEFENSE_WORKSPACE_ACTIONS = (*NATIVE_DEFENSE_ACTIONS, "window", "settings", "back", "skillsBack", "backSkills")
+NATIVE_RECIPE = ROOT / "tests/replay_forever_native_recipe.lua"
+NATIVE_SPELLBOOK = ROOT / "tests/replay_forever_native_spellbook.lua"
+NATIVE_SPELLBOOK_DRIVER = ROOT / "tests/forever_native_spellbook.lua"
+NATIVE_SPELLBOOK_STATES = tuple(f"{surface}{panel}{rank}{remembered}"
+                                for surface in "LGAB" for panel in "ch" for rank in "01"
+                                for remembered in ("01" if surface in "AB" else ("",)))
+NATIVE_SPELLBOOK_ACTIONS = ("list", "gear", "settings", "back", "spellbook", "rank", "duplicate")
 NATIVE_BAG_BUTTONS = ROOT / "tests/forever_bag_buttons.lua"
 NATIVE_TALENT_ROUTES = ROOT / "tests/replay_forever_native_talent_routes.lua"
 NATIVE_TALENT_STATES = tuple(f"{spec}{pane}" for spec in "RP" for pane in ("L", "G", "A0", "A1", "B0", "B1"))
@@ -157,6 +173,8 @@ def verified_package(out: Path, commit: str, provided: Path | None):
 
 
 def run_once(out: Path, name: str, command, key, *, extra_env=None, files=(), timeout=600):
+    # Compare in the format persisted by the receipt, including tuple-valued model inputs.
+    key = json.loads(json.dumps(key))
     receipt = out / f"{name}.json"
     output = out / f"{name}.log"
     if receipt.is_file():
@@ -210,7 +228,7 @@ def sites(path: Path):
 
 
 def instruction_graph(path: Path, inventory):
-    edges, reads = {}, {}
+    edges, reads, closures, booleans = {}, {}, {}, {}
     with path.open(encoding="utf-8") as stream:
         for row in stream:
             if row == "end\n":
@@ -224,7 +242,20 @@ def instruction_graph(path: Path, inventory):
             if address in graph:
                 raise ValueError("Duplicate instruction address in the graph")
             graph[address] = (opcode, int(first), int(second))
-            if operand:
+            if opcode == "CLOSURE":
+                if len(operand) != 4 or operand[0] != "creates":
+                    raise ValueError("Closure has no prototype in the instruction graph")
+                child, definition = map(int, operand[1:3])
+                local_name = operand[3]
+                created = member, child
+                if child <= function[1] or definition < 1 or created in closures:
+                    raise ValueError("Invalid or repeated closure creation in the instruction graph")
+                closures[created] = ((*function, address), definition, local_name)
+            elif operand and operand[0] == "boolean":
+                if opcode not in {"TEST", "TESTSET"} or len(operand) != 2 or operand[1] not in {"0", "1"}:
+                    raise ValueError("Invalid Boolean operand in the instruction graph")
+                booleans[(*function, address)] = int(operand[1])
+            elif operand:
                 flag, expected = operand
                 if flag not in {"isForever", "supportsLeveling"} or expected not in {"0", "1"}:
                     raise ValueError("Invalid flag operand in the instruction graph")
@@ -234,7 +265,9 @@ def instruction_graph(path: Path, inventory):
     for member, ordinal, pc, _, opcode, _ in inventory:
         if edges.get((member, ordinal), {}).get(pc, (None,))[0] != opcode:
             raise ValueError("The instruction graph does not match the coverage inventory")
-    return edges, reads
+    if closures.keys() != {function for function in edges if function[1] != 1}:
+        raise ValueError("The instruction graph does not account for every nested Lua prototype")
+    return edges, reads, closures, booleans
 
 
 def verified_flag_reads(edges, reads):
@@ -256,12 +289,29 @@ def verified_flag_reads(edges, reads):
     return selected
 
 
-def unreachable_instructions(path: Path, inventory, flavor_proofs=None, edges=None):
-    """Prove only instructions unreachable from their own prototype entry."""
-    if edges is None:
-        edges, _ = instruction_graph(path, inventory)
+def compiler_boolean_outcomes(edges, covered, booleans):
+    proofs = {}
+    for site, hits in covered.items():
+        address = site[:3]
+        if address not in booleans:
+            continue
+        pc = address[2]
+        graph = edges[address[:2]]
+        if graph.get(pc - 1) != ("LOADBOOL", pc, -1):
+            raise ValueError("A recorded Boolean operand has no matching LOADBOOL")
+        predecessors = {prior for prior, (_, first, second) in graph.items() if pc in (first, second)}
+        if predecessors == {pc - 1}:
+            excluded = booleans[address]
+            if hits & (1 << excluded):
+                raise ValueError("An excluded compiler Boolean outcome executed")
+            proofs[site] = excluded, f"Only the previous LOADBOOL at pc {pc - 1} can feed this exact tested register."
+    return proofs
+
+
+def unreachable_instructions(edges, known_outcomes=None):
+    """Prove instructions unreachable from their own prototype entry."""
     guards = {}
-    for (member, ordinal, pc, line, _, _), (outcome, _) in (flavor_proofs or {}).items():
+    for (member, ordinal, pc, line, _, _), (outcome, _) in (known_outcomes or {}).items():
         guards.setdefault((member, ordinal), {})[pc] = (outcome, line)
     unreachable = {}
     base_proof = "No path from prototype entry in instruction-successors.tsv, with both edges of each dynamic test"
@@ -289,8 +339,55 @@ def unreachable_instructions(path: Path, inventory, flavor_proofs=None, edges=No
             witness = ", ".join(f"line {line} at pc {pc}, excluded {outcome}"
                                 for pc, (outcome, line) in sorted(decisions.items()))
             for pc in ordinary - allowed:
-                unreachable[member, ordinal, pc] = f"No path in instruction-successors.tsv after certified Forever guards ({witness})"
+                unreachable[member, ordinal, pc] = f"No path in instruction-successors.tsv after certified guard outcomes ({witness})"
     return unreachable
+
+
+def propagate_unreachable_closures(edges, closures, unreachable):
+    # Lua 5.1.5 can create a nested function only at an OP_CLOSURE in
+    # its parent prototype. Parent ordinals precede their descendants.
+    for function, (creation, _, _) in sorted(closures.items()):
+        reason = unreachable.get(creation)
+        if reason is None:
+            continue
+        _, parent, pc = creation
+        proof = f"Requires closure creation at prototype {parent} pc {pc}. {reason}"
+        for address in edges[function]:
+            unreachable.setdefault((*function, address), proof)
+
+
+def reviewed_unused_locals(runtime, order, edges, closures):
+    # A lexical binding with no reference cannot escape its defining chunk.
+    # Leave it unexplained if any packaged Lua could be using stack reflection.
+    reflection = re.compile(r"\b(?:debug|getlocal|setlocal|getupvalue|setupvalue)\b")
+    declaration = re.compile(r"(?m)^local function ([A-Za-z_][A-Za-z0-9_]*)[ \t]*\(")
+    identifier = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")
+    root_creations = {}
+    for function, (creation, definition, local_name) in closures.items():
+        member, parent, pc = creation
+        if parent == 1:
+            root_creations.setdefault((member, definition, local_name), []).append((function, pc))
+    proofs, reviewed = {}, []
+    for member in order:
+        source = (runtime / member).read_text(encoding="utf-8")
+        if reflection.search(source):
+            return {}, {"reviewed": [], "reflection_witness": member}
+        declarations = list(declaration.finditer(source))
+        if not declarations:
+            continue
+        uses = Counter(identifier.findall(source))
+        for declared in declarations:
+            name = declared[1]
+            line = source.count("\n", 0, declared.start()) + 1
+            creation = root_creations.get((member, line, name), ())
+            if uses[name] != 1 or len(creation) != 1:
+                continue
+            function, pc = creation[0]
+            proof = (f"Private local {name} occurs only at its declaration on line {line}. "
+                     f"The compiler records its closure at prototype 1 pc {pc}, with no package stack reflection.")
+            proofs.update({(*function, address): proof for address in edges[function]})
+            reviewed.append({"module": member, "local": name, "line": line, "creation_pc": pc, "prototype": function[1]})
+    return proofs, {"reviewed": reviewed}
 
 
 def verify_runner(out, binary, lua, inputs):
@@ -309,7 +406,7 @@ def verify_runner(out, binary, lua, inputs):
     if stock["exit"] or traced["exit"]:
         raise ValueError("Stock Lua and the coverage runner must both pass the VM control")
     _, coverage = sites(probe)
-    edges, reads = instruction_graph(flow, coverage)
+    edges, reads, closures, booleans = instruction_graph(flow, coverage)
     site_hits = {site[:3]: hits for site, hits in coverage.items()}
     verified = verified_flag_reads(edges, reads)
     witnesses = {(flag, producer) for address, (flag, expected, producer) in verified.items()
@@ -321,12 +418,34 @@ def verify_runner(out, binary, lua, inputs):
     test_edges[max(test_edges) + 1] = ("JMP", address[2], -1)
     if verified_flag_reads({address[:2]: test_edges}, {address: reads[address]}):
         raise ValueError("A jump around a flag operand was incorrectly certified")
-    unreachable = unreachable_instructions(flow, coverage, edges=edges)
+    constant_tests = compiler_boolean_outcomes(edges, coverage, booleans)
+    observed_boolean = next((site for site, (excluded, _) in constant_tests.items()
+                             if coverage[site] == 1 << (1 - excluded)), None)
+    if observed_boolean is None:
+        raise ValueError("No executed Boolean branch validated the compiler operand proof")
+    fn, address = observed_boolean[:2], observed_boolean[:3]
+    branch_graph = dict(edges[fn])
+    branch_graph[max(branch_graph) + 1] = ("JMP", address[2], -1)
+    if compiler_boolean_outcomes({fn: branch_graph}, {observed_boolean: coverage[observed_boolean]}, booleans):
+        raise ValueError("A jump around the compiler Boolean operand was incorrectly certified")
+    unreachable = unreachable_instructions(edges, constant_tests)
+    locals_without_reference, review = reviewed_unused_locals(directory, [fixture.name], edges, closures)
+    unreachable.update(locals_without_reference)
+    propagate_unreachable_closures(edges, closures, unreachable)
+    if [entry["local"] for entry in review["reviewed"]] != ["unreferenced"]:
+        raise ValueError("The graph did not preserve the difference between a declared and referenced local")
     if any(hits and address[:3] in unreachable for address, hits in coverage.items()):
         raise ValueError("The VM executed an instruction outside the compiler graph")
     if not any(address[3] == 9 and address[4] == "BBLSTATEMENT" and address[:3] in unreachable
                for address in coverage):
         raise ValueError("The graph missed the body of an impossible literal branch")
+    fixture_lines = fixture.read_text().splitlines()
+    for marker, expected_depth in (("unreachable nested closure", 2), ("uncalled but created", 0)):
+        line = next(index for index, text in enumerate(fixture_lines, 1) if marker in text)
+        seen = [unreachable.get(site[:3], "").count("Requires closure creation") for site, hits in coverage.items()
+                if site[3] == line and site[4] == "BBLSTATEMENT" and hits == 0]
+        if not seen or set(seen) != {expected_depth}:
+            raise ValueError("The graph did not distinguish an uninstantiated closure from an uncalled function")
     observed = {}
     for (_, proto, pc, line, opcode, const), hits in coverage.items():
         observed.setdefault(opcode, []).append((proto, pc, line, const, hits))
@@ -449,6 +568,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         "564d71021b014f369635f428fcee743b2037d57d789b87b2ab7181bb4db93df9": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
         "b13d58694cada9bddd3768afc7aa218619ef0713fa7b35907387319dcdb447cb": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
         "e4d23f7a55594e80c9a6b6efcdbeded73c83d9f4e7afc42723606908ce232149": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
+        "98d47e2f236711ff32eb4059ca5c347fd7f635dfae1d3b8ea2315fed685a9a5b": (737, 11996, 552, 8868, 8879, 607, 9893, 9919),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -505,6 +625,90 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     return branch_proofs, renderer_proofs, result
 
 
+def reviewed_legacy_enhancement_paths(runtime, order, coverage, edges, workspace):
+    fingerprint = workspace["ordered_lua_sha256"]
+    reviewed = {"96cea4ec30c02937edc0465e8739b8a7fc3fc55223af1bb332a1a545ae03ce16",
+                "e4d23f7a55594e80c9a6b6efcdbeded73c83d9f4e7afc42723606908ce232149",
+                "98d47e2f236711ff32eb4059ca5c347fd7f635dfae1d3b8ea2315fed685a9a5b"}
+    member = "DataIndex.lua"
+    result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
+              "branches": [], "helper_prototypes": []}
+    if not result["reviewed_lua_matches"]:
+        return {}, {}, result
+    if not any(row["renderer"] == "RenderEnhanceTab" for row in workspace["renderer_prototypes"]):
+        result["pending"] = "The packaged legacy renderer requires its Forever dispatch proof"
+        return {}, {}, result
+
+    # The pinned call graph takes its tab from the Forever workspace or the
+    # character selection normalized by Config, including the slash smoke test.
+    # The five legacy convenience getters have no packaged caller.
+    selector = 405
+    reason = ("The reviewed callers pass a normalized Forever workspace or Settings selection. "
+              "Config excludes both legacy Enhance spellings from its saved selection and the UI tab allowlists.")
+    branches = {}
+    for pc, successors, excluded in ((23, (25, 27), 1), (25, (27, 57), 0)):
+        site = member, selector, pc, 8246, "EQ", -1
+        if edges[member, selector].get(pc) != ("EQ", *successors) or site not in coverage:
+            raise ValueError("The reviewed enhancement facet selector changed")
+        if coverage[site] & (1 << excluded):
+            raise ValueError("An excluded enhancement facet decision executed")
+        if coverage[site] & (1 << (1 - excluded)):
+            branches[site] = excluded, reason
+            result["branches"].append({"prototype": selector, "pc": pc, "line": 8246,
+                                       "excluded": excluded, "proof": reason})
+    if len(branches) != 2:
+        result["pending"] = "Both reachable non-enhancement facet decisions must be observed"
+        return branches, {}, result
+
+    helpers = {
+        "consumableCategoryLabel": (143, 2662, 2664), "consumableDetailLabel": (144, 2666, 2672),
+        "gemDetailLabel": (145, 2674, 2680), "enchantDetailLabel": (146, 2682, 2687),
+        "enchantRecommendationSummary": (147, 2689, 2694), "consumableRecommendationSummary": (148, 2696, 2705),
+        "consumableCanGroupAlternatives": (149, 2707, 2723), "consumableDisplayName": (150, 2725, 2738),
+        "consumableSourceSummary": (151, 2740, 2751), "appendAccessOptions": (152, 2753, 2757),
+        "buildConsumableAccessOptions": (153, 2759, 2769), "enhancementReadyAccessFromOptions": (154, 2782, 2830),
+        "enhancementReadyAccessFromSummary": (155, 2832, 2847), "consumableReadyAccessOverride": (156, 2859, 2870),
+        "applyEnhancementReadyAccess": (157, 2872, 2883), "applyItemMetaToEnhancementRow": (414, 8422, 8438),
+        "annotateEnhancementAccessFacets": (415, 8440, 8498), "enhancementAppliedValue": (416, 8500, 8540),
+        "enhancementValueIsApplied": (417, 8542, 8554), "enhancementRowMatchesLocalFilters": (418, 8556, 8576),
+        "cloneFiltersForEnhancementRows": (419, 8578, 8588), "finishEnhancementRow": (420, 8590, 8620),
+        "GetEnhancementRows": (421, 8622, 8773),
+    }
+    ref = re.compile(r"\b(?:" + "|".join(helpers) + r")\b")
+    callers = []
+    for path in order:
+        for line, text in enumerate((runtime / path).read_text(encoding="utf-8").splitlines(), 1):
+            for match in ref.finditer(text):
+                name = match.group()
+                if path == member and any(first <= line <= last for _, first, last in helpers.values()):
+                    continue
+                if name == "GetEnhancementRows" and ((path, line) == (member, 8247)
+                        or path == "UI.lua" and "local sections = BigBiSList:GetEnhancementRows(" in text):
+                    callers.append((path, line))
+                    continue
+                raise ValueError(f"The reviewed enhancement helper gained a caller at {path}:{line}")
+    if sorted(path for path, _ in callers) != [member, "UI.lua"]:
+        raise ValueError("The reviewed enhancement call sites changed")
+    result["callers"] = callers
+
+    proof = ("This prototype belongs to the legacy enhancement renderer or its local helpers. "
+             "The reviewed package reaches it only from the excluded workspace dispatch and facet selector.")
+    bounds = {prototype: (first, last) for prototype, first, last in helpers.values()}
+    proofs, seen = {}, set()
+    for (path, prototype, pc, line, _, _), hits in coverage.items():
+        if path != member or prototype not in bounds:
+            continue
+        first, last = bounds[prototype]
+        if hits or not first < line <= last:
+            raise ValueError(f"The reviewed enhancement prototype disagrees with runtime coverage at {path}:{line}")
+        seen.add(prototype)
+        proofs[path, prototype, pc] = proof
+    if seen != bounds.keys():
+        raise ValueError("The packaged enhancement helper inventory is incomplete")
+    result["helper_prototypes"] = sorted(seen)
+    return branches, proofs, result
+
+
 def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
     """Keep the Guide pack compiler-only body visible as unexecuted."""
     reviewed = {
@@ -512,6 +716,7 @@ def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
         "564d71021b014f369635f428fcee743b2037d57d789b87b2ab7181bb4db93df9",
         "b13d58694cada9bddd3768afc7aa218619ef0713fa7b35907387319dcdb447cb",
         "e4d23f7a55594e80c9a6b6efcdbeded73c83d9f4e7afc42723606908ce232149",
+        "98d47e2f236711ff32eb4059ca5c347fd7f635dfae1d3b8ea2315fed685a9a5b",
     }
     member, first, last, prototype = "DataIndex.lua", 5043, 5075, 273
     name = "GetGuideTargetActivities"
@@ -540,6 +745,59 @@ def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
                   statements=sum(site[4] == "BBLSTATEMENT" for site in body),
                   branch_outcomes=2 * sum(site[4] != "BBLSTATEMENT" for site in body))
     return {site[:3]: reason for site in body}, result
+
+
+def reviewed_legacy_planner_paths(runtime, coverage, edges, fingerprint):
+    """Keep legacy planner branches and helper bodies in the package denominator."""
+    reviewed = {
+        "96cea4ec30c02937edc0465e8739b8a7fc3fc55223af1bb332a1a545ae03ce16",
+        "e4d23f7a55594e80c9a6b6efcdbeded73c83d9f4e7afc42723606908ce232149",
+        "98d47e2f236711ff32eb4059ca5c347fd7f635dfae1d3b8ea2315fed685a9a5b",
+    }
+    result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
+              "branches": [], "helper_prototypes": []}
+    if not result["reviewed_lua_matches"]:
+        return {}, {}, result
+    member, planner = "DataIndex.lua", 379
+    lines = (runtime / member).read_text(encoding="utf-8").splitlines()
+    guard = ("local upgradeBaselines = not self.isForever and "
+             "buildUpgradeBaselines(self, className, specName, selectedPhaseKey, filters.ownedItems)")
+    use_guard = "if upgradeBaselines then"
+    if [lines[line - 1].strip() for line in (7841, 7927)] != [guard, use_guard]:
+        raise ValueError("The reviewed legacy planner guards have changed")
+    branches = (
+        (28, 7841, (30, 38), "The reviewed planner callers bind self to BigBiSList, whose packaged isForever flag is true."),
+        (401, 7927, (403, 411), "The guarded assignment leaves upgradeBaselines false and the value has no later writer."),
+    )
+    proofs = {}
+    for pc, line, successors, reason in branches:
+        site = (member, planner, pc, line, "TEST", -1)
+        if site not in coverage or edges[member, planner].get(pc) != ("TEST", *successors):
+            raise ValueError(f"Reviewed legacy planner decision changed at {member}:{line}")
+        if coverage[site] & 1:
+            raise ValueError(f"Reviewed legacy planner path executed at {member}:{line}")
+        if coverage[site] & 2:
+            proofs[site] = 0, reason
+            result["branches"].append({"prototype": planner, "pc": pc, "line": line, "excluded": 0, "proof": reason})
+    if len(proofs) != len(branches):
+        return proofs, {}, result
+
+    # Only the excluded caller edges can enter these local helpers.
+    helpers = (
+        (322, 6170, 6185, "addOwnedUseContext"), (323, 6187, 6206, "addOwnedItemToUpgradeBaseline"),
+        (324, 6208, 6214, "sortUpgradeBaseline"), (325, 6211, 6211, "sortUpgradeBaseline comparator"),
+        (326, 6216, 6236, "buildUpgradeBaselines"), (327, 6238, 6250, "applyPlannerUpgradeMetadata"),
+        (328, 6252, 6296, "annotatePlannerUpgradeGroup"), (329, 6292, 6292, "owned alternative comparator"),
+    )
+    body_proofs = {}
+    for proto, first, last, method in helpers:
+        body = {site: hits for site, hits in coverage.items() if site[:2] == (member, proto)}
+        if not body or any(hits or not first <= site[3] <= last for site, hits in body.items()):
+            raise ValueError(f"Reviewed legacy planner helper {method} disagrees with package coverage")
+        reason = f"The reviewed local helper {method} is reachable only from the excluded planner edges at 7841 and 7927."
+        body_proofs.update({site[:3]: reason for site in body})
+        result["helper_prototypes"].append({"name": method, "prototype": proto, "first": first, "last": last})
+    return proofs, body_proofs, result
 
 
 def review_guide_load_order(runtime, order, coverage, edges):
@@ -659,6 +917,65 @@ def native_level_fixtures(inputs):
         "Blizzard_SharedXMLGame/Tooltip/TooltipUtil.lua",
     )
     return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
+
+
+def native_defense_fixtures(inputs):
+    members = (
+        "Blizzard_APIDocumentationGenerated/SkillInfoDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/UnitDocumentation.lua",
+        "Blizzard_UIPanels_Game/Camelot/SkillsFrame.lua",
+        "Blizzard_UIPanels_Game/Camelot/SkillsFrame.xml",
+        "Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua",
+        "Blizzard_UIPanels_Game/Mainline/ContainerFrame.xml",
+        "Blizzard_ProjectConstants/Camelot/ProjectConstants.lua",
+        "Blizzard_ItemButton/Mainline/ItemButtonTemplate.lua",
+        "Blizzard_GameTooltip/Mainline/GameTooltip.lua",
+        "Blizzard_ObjectAPI/Mainline/ItemLocation.lua",
+        "Blizzard_SharedXMLGame/Tooltip/TooltipDataHandler.lua",
+        "Blizzard_SharedXMLGame/Tooltip/TooltipUtil.lua",
+    )
+    callers = tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
+    return (*callers, NATIVE_BAG_BUTTONS, NATIVE_TOOLTIP_DRIVER) if callers else ()
+
+
+def native_spellbook_fixtures(inputs):
+    members = (
+        "Blizzard_APIDocumentationGenerated/SpellBookDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/SharedTraitsDocumentation.lua",
+        "Blizzard_PlayerSpells/Blizzard_PlayerSpells.toc",
+        "Blizzard_PlayerSpells/SpellBook/Blizzard_SpellBookFrame.lua",
+        "Blizzard_PlayerSpells/SpellBook/Blizzard_SpellBookFrame.xml",
+        "Blizzard_PlayerSpells/Camelot/SpellBook/Blizzard_SpellBookFrame.lua",
+        "Blizzard_PlayerSpells/Camelot/Blizzard_PlayerSpellsFrame.xml",
+        "Blizzard_FrameXMLUtil/Mainline/PlayerSpellsUtil.lua",
+        "Blizzard_FrameXML/Bindings_Camelot.xml",
+    )
+    return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
+
+
+def native_recipe_fixtures(inputs, spellbook):
+    if not spellbook:
+        return ()
+    fallback = pinned_ui_fixture(inputs, "Blizzard_DeprecatedSpellBook/Deprecated_SpellBook.lua")
+    caller = pinned_ui_fixture(inputs, "Blizzard_CooldownBroadcaster/Blizzard_CooldownBroadcaster.lua")
+    return (*spellbook, *fallback, *caller, NATIVE_SPELLBOOK_DRIVER)
+
+
+def native_reputation_fixtures(inputs, recipe):
+    if not recipe:
+        return ()
+    members = (
+        "Blizzard_APIDocumentationGenerated/PaperDollInfoDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/ReputationInfoDocumentation.lua",
+        "Blizzard_UIPanels_Game/Camelot/ReputationFrame.lua",
+        "Blizzard_UIPanels_Game/Camelot/ReputationFrame.xml",
+        "Blizzard_SharedXMLBase/FrameUtil.lua",
+        "Blizzard_SharedXML/SecureScrollTemplates.lua",
+        "Blizzard_SharedXML/SecureScrollTemplates.xml",
+        "Blizzard_UIPanels_Game/Mainline/ItemRef.lua",
+    )
+    callers = tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
+    return (*recipe, *callers) if callers else ()
 
 
 def native_talent_fixtures(inputs):
@@ -914,6 +1231,8 @@ UNIT_CODE_CONTRACTS = {
         "missing_callback_times_out_and_old_callback_cannot_publish_after_retry",
         "failed_wishlist_refresh_keeps_prior_list_and_offers_explicit_retry",
         "failed_details_calculation_settles_until_explicit_retry",
+        "item_actions_use_item_rows_and_rebind_the_icon",
+        "item_api_failure_can_recover_on_a_new_data_event",
     )),
     "tooltip": ("test_forever_tooltip_style.ForeverTooltipStyleTests", (
         "missing_native_line_anchor_uses_colored_verdict_without_duplicate_lines",
@@ -925,6 +1244,9 @@ UNIT_CODE_CONTRACTS = {
         "cold_style_is_staged_offscreen_and_cancels_on_close",
         "moved_native_slot_clears_without_erasing_another_addon",
         "pooled_rows_keep_rarity_names_and_hide_old_spec_icons",
+        "native_tooltip_renders_independent_upgrade_strength_in_both_modes",
+        "advice_is_inside_native_border_and_uses_its_body_font",
+        "summary_watch_requires_the_same_readable_hover",
     )),
     "badge": ("test_forever_badge_lifecycle.BadgeLifecycleTests", (
         "failed_baganator_registration_is_isolated_and_recovers_once",
@@ -1006,6 +1328,17 @@ UNIT_CODE_CONTRACTS = {
         "guide_keeps_all_qualified_variants_and_filters_after_selection",
         "retribution_ring_swap_scores_passive_spell_power_and_filters_sidegrades",
     )),
+    "combat-scoring-details": ("test_forever_scoring.ForeverScoringTests", (
+        "benchmark_proc_thresholds_caps_and_shared_uses_agree_in_both_scorers",
+        "damage_proc_needs_a_scored_channel_and_breakdown_includes_the_modeled_points",
+        "measured_weapon_procs_apply_target_and_fight_length_in_both_scorers",
+        "personal_shield_mitigation_prices_damage_blocked",
+        "small_pools_spread_colors_and_keep_measured_placements",
+        "stat_ranks_share_ties_and_respect_the_other_slot",
+        "swap_explains_verified_set_thresholds_and_talent_contributions",
+        "tooltip_set_thresholds_activate_once_and_identify_unknown_active_bonuses",
+        "yielding_equipment_comparisons_publish_a_complete_baseline",
+    )),
     "acquisition": ("test_forever_acquisition_highlights.AcquisitionHighlightTests", (
         "bags_and_personal_bank_mark_owned_upgrades_and_refresh_reused_slots",
         "storage_winners_obey_pair_legality_and_copy_ties",
@@ -1015,6 +1348,7 @@ UNIT_CODE_CONTRACTS = {
         "packed_quest_preempts_background_and_keeps_exact_bindings",
         "direct_loot_and_active_rolls_recycle_exact_bindings",
         "purchases_trade_mail_crafting_and_late_bank_scores",
+        "situation_refreshes_a_cached_negative_and_fits_a_managed_corner",
     )),
     "acquisition-and-storage-resumption": ("test_forever_acquisition_highlights.AcquisitionHighlightTests", (
         "baganator_corner_uses_live_slots_and_clears_stale_or_disabled_items",
@@ -1078,6 +1412,7 @@ UNIT_CODE_CONTRACTS = {
         "my_gear_reuses_verified_equipped_verdicts_and_bank_swaps_after_reload",
         "open_equipped_details_follow_the_selected_slot_and_finished_rating",
         "waiting_on_an_equipped_or_banked_item_retries_that_item",
+        "my_gear_binds_both_level_51_outfits_with_finished_advice",
     )),
     "guide-candidate-sources": ("test_forever_guide_performance.ForeverGuidePerformanceTests", (
         "core_route_preparation_finishes_before_showing_click_targets",
@@ -1334,6 +1669,27 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     if level_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
         runs.append(("native-level", NATIVE_LEVEL.name, [exact_root, pin, build_number]))
+    defense_fixtures = native_defense_fixtures(inputs)
+    if defense_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        runs.append(("native-defense", NATIVE_DEFENSE.name, [exact_root, pin, build_number]))
+        runs.append(("native-defense-scope", NATIVE_DEFENSE.name, [exact_root, pin, build_number, "scope"]))
+        runs.append(("native-defense-irrelevant", NATIVE_DEFENSE.name, [exact_root, pin, build_number, "irrelevant"]))
+        runs.append(("native-defense-workspace", NATIVE_DEFENSE.name,
+                     [exact_root, pin, build_number, "workspace-model", "sUL"]))
+    spellbook_fixtures = native_spellbook_fixtures(inputs)
+    recipe_fixtures = native_recipe_fixtures(inputs, spellbook_fixtures)
+    if spellbook_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        runs.append(("native-spellbook", NATIVE_SPELLBOOK.name, [exact_root, pin, build_number, "Lh0", "witness"]))
+        runs.append(("native-spellbook-selected", NATIVE_SPELLBOOK.name,
+                     [exact_root, pin, build_number, "Lh0", "selected-scroll"]))
+        if recipe_fixtures:
+            runs.append(("native-recipe", NATIVE_RECIPE.name, [exact_root, pin, build_number, "list"]))
+            runs.append(("native-recipe-settings", NATIVE_RECIPE.name, [exact_root, pin, build_number, "settings"]))
+    reputation_fixtures = native_reputation_fixtures(inputs, recipe_fixtures)
+    if reputation_fixtures:
+        runs.append(("native-reputation", NATIVE_RECIPE.name, [exact_root, pin, build_number, "reputation"]))
     talent_fixtures = native_talent_fixtures(inputs)
     runs.append(("native-talent-routes", NATIVE_TALENT_ROUTES.name,
                  [exact_root, *native_talent_args(talent_fixtures, "PA1", build_number, "direct")]))
@@ -1384,6 +1740,14 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     paired_host = host_replay_inputs(runtime, inputs, "host-controls")
     if not isinstance(paired_host, dict):
         driver, fixture, base_inputs, base_env, _ = paired_host
+        if defense_fixtures:
+            runs.append(("baganator-defense", NATIVE_DEFENSE.name,
+                         [exact_root, base_env["BBL_FOREVER_UI_SOURCE"], build_number, "transition"]))
+            paired["baganator-defense"] = ({**base_env, "BBL_BAGANATOR_DEFENSE_HOST": base_env["BBL_HOST_ADDONS"]},
+                {**base_inputs, "defense_callers": [digest(path) for path in defense_fixtures]})
+            runs.append(("baganator-defense-workspace", NATIVE_DEFENSE.name,
+                         [exact_root, base_env["BBL_FOREVER_UI_SOURCE"], build_number, "workspace-model", "sUH"]))
+            paired["baganator-defense-workspace"] = paired["baganator-defense"]
         bank_driver = cached_bank_replay(out / "cached-bank-driver.lua")
         runs.append(("cached-bank-settings", bank_driver, ["settings"]))
         paired["cached-bank-settings"] = (base_env, base_inputs)
@@ -1486,6 +1850,13 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["client_callers"] = [digest(path) for path in bank_fixtures]
         elif name == "native-level":
             key["client_callers"] = [digest(path) for path in (*level_fixtures, NATIVE_BAG_BUTTONS, NATIVE_TOOLTIP_DRIVER)]
+        elif name in {"native-defense", "native-defense-scope", "native-defense-irrelevant", "native-defense-workspace"}:
+            key["client_callers"] = [digest(path) for path in defense_fixtures]
+        elif name in {"native-spellbook", "native-spellbook-selected"}:
+            key["client_callers"] = [digest(path) for path in (*spellbook_fixtures, NATIVE_SPELLBOOK_DRIVER)]
+        elif name in {"native-recipe", "native-recipe-settings", "native-reputation"}:
+            callers = reputation_fixtures if name == "native-reputation" else recipe_fixtures
+            key["client_callers"] = [digest(path) for path in callers]
         elif name == "native-talent-routes":
             key["client_callers"] = [digest(path) for path in (*talent_fixtures, NATIVE_TALENT_DRIVER)]
         elif name == "native-trade-routes":
@@ -1574,18 +1945,34 @@ def code(out, runtime, inputs, archive, order, lua, capture):
 
     code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_sites, remaining, cases)
 
-    edges, reads = instruction_graph(flow, inventory)
+    edges, reads, closures, booleans = instruction_graph(flow, inventory)
     fixed_outcomes = locked_forever_outcomes(runtime, order, all_sites, verified_flag_reads(edges, reads))
+    constant_tests = compiler_boolean_outcomes(edges, all_sites, booleans)
+    fixed_outcomes.update(constant_tests)
     workspace_outcomes, renderers, workspace_review = reviewed_workspace_dispatch(runtime, order, all_sites, edges)
     fixed_outcomes.update(workspace_outcomes)
+    enhancement_outcomes, enhancement_helpers, legacy_enhancement = reviewed_legacy_enhancement_paths(
+        runtime, order, all_sites, edges, workspace_review)
+    fixed_outcomes.update(enhancement_outcomes)
+    dump(out / "legacy-enhancement-paths.json", legacy_enhancement)
+    planner_outcomes, planner_helpers, legacy_planner = reviewed_legacy_planner_paths(
+        runtime, all_sites, edges, workspace_review["ordered_lua_sha256"])
+    fixed_outcomes.update(planner_outcomes)
+    dump(out / "legacy-planner-paths.json", legacy_planner)
     guide_outcomes, guide_load_order = review_guide_load_order(runtime, order, all_sites, edges)
     fixed_outcomes.update(guide_outcomes)
     dump(out / "guide-load-order.json", guide_load_order)
-    unreachable = unreachable_instructions(flow, inventory, fixed_outcomes, edges)
+    unreachable = unreachable_instructions(edges, fixed_outcomes)
     unreachable.update(renderers)
+    unreachable.update(enhancement_helpers)
+    unreachable.update(planner_helpers)
     compiler, compiler_review = reviewed_guide_compiler_method(
         runtime, order, all_sites, workspace_review["ordered_lua_sha256"])
     unreachable.update(compiler)
+    locals_without_reference, local_review = reviewed_unused_locals(runtime, order, edges, closures)
+    unreachable.update(locals_without_reference)
+    propagate_unreachable_closures(edges, closures, unreachable)
+    dump(out / "unused-local-functions.json", local_review)
     dump(out / "guide-compiler-method.json", compiler_review)
     dump(out / "workspace-dispatch.json", workspace_review)
     generated, dispatcher_proofs = review_generated_dispatchers(runtime, all_sites, callback_boundary)
@@ -1634,7 +2021,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     return {"status": "failed" if failed else "blocked" if blocked else "passed",
             "totals": totals, "modules": summary, "cases": cases, "generated_callers_pending": dynamic,
             "bundled_dispatchers": generated, "workspace_dispatch": workspace_review,
-            "guide_load_order": guide_load_order, "guide_compiler_method": compiler_review}
+            "guide_load_order": guide_load_order, "guide_compiler_method": compiler_review,
+            "legacy_planner_paths": legacy_planner, "legacy_enhancement_paths": legacy_enhancement,
+            "unused_local_functions": local_review, "compiler_boolean_tests": len(constant_tests)}
 
 
 def mutation_copy(runtime, out, name, module, changes):
@@ -1705,6 +2094,302 @@ def launcher_reload_controls(out, lua, runtime, inputs):
                          {**key, "seed": seed_hash, "mutated_config": digest(mutated / "Config.lua")})
     detected = fault["exit"] != 0 and "The first launcher draw lost its saved position" in log.read_text()
     results.append({"case": fault_name, "exit": fault["exit"], "detected_as_expected": detected, "seed_sha256": seed_hash})
+    return results
+
+
+def native_defense_budget_controls(out, lua, runtime, evidence, pin, build, seed):
+    conservative = '            if job and inputs.defense ~= "unavailable" then\n                request.phase = "score"'
+    borrowed = '            if job then\n                request.phase = "score"'
+    fault = mutation_copy(runtime, out, "extend-provisional-defense-work", "ForeverGuide.lua", [(conservative, borrowed)])
+    reusable = out / "native-defense-solo-result.lua"
+    expected_failure = "Restricted Defense work borrowed fresh comparison time"
+    plans = (
+        ("native-defense-restricted-allowance", runtime, "restricted", seed, None, None),
+        ("native-defense-cold-solo-allowance", runtime, "cold", seed, reusable, None),
+        ("native-defense-reuse-solo-allowance", runtime, "reuse", reusable, None, None),
+        ("extend-provisional-defense-work", fault, "restricted", seed, None, expected_failure),
+    )
+    columns = ("mode", "kind", "purpose", "question", "resumes", "resumes_with_headroom", "extended_resumes",
+               "nested_resumes", "nested_extended_resumes", "allowance_ms", "whole_peak_ms", "ordinary_peak_ms",
+               "extended_score_ms", "extended_write_ms", "durable")
+    cases = []
+    ready = {seed} if seed else set()
+    for name, package, mode, source, saved, failure in plans:
+        if source not in ready:
+            cases.append({"case": name, "exit": None, "detected_as_expected": False,
+                          "status": "blocked by failed Defense seed"})
+            continue
+        key = {**evidence, "seed": digest(source), "budget_driver": digest(NATIVE_DEFENSE_BUDGET),
+               "budget_mode": mode, "runtime_guide": digest(package / "ForeverGuide.lua"), "fault": failure}
+        args = [lua, NATIVE_DEFENSE, package, pin, build, "reload", source, mode]
+        if saved:
+            args.append(saved)
+        record, output = run_once(out, name, args, key, files=(saved,) if saved else (),
+                                  extra_env={"BBL_DEFENSE_BUDGET_REAL": None})
+        log = output.read_text(encoding="utf-8")
+        requests = [dict(zip(columns, row.split("\t")[1:], strict=True)) for row in log.splitlines()
+                    if row.startswith("defense-budget-request\t")]
+        detected = (record["exit"] != 0 and failure in log if failure else
+                    record["exit"] == 0 and "defense-budget-result\t" in log)
+        saved_hash = None
+        if saved and detected and saved.is_file():
+            ready.add(saved)
+            saved_hash = digest(saved)
+        elif saved:
+            detected = False
+        cases.append({"case": name, "exit": record["exit"], "detected_as_expected": detected,
+                      "requests": requests, "input_sha256": key["seed"], "saved_sha256": saved_hash,
+                      "build": build, "log": str(output)})
+    return cases
+
+
+DEFENSE_RECOVERY_DELAY = "Complete saved Defense advice missed its first eligible draw or disappeared"
+
+
+def delay_defense_recovery(out, runtime):
+    return mutation_copy(runtime, out, "delay-saved-defense-advice", "Tooltip.lua", [(
+        "            publishHover(addon, tooltip, state, settings, state.defenseRecovering)",
+        """\
+            if state.defenseRecovering then
+                local normal, expanded = state.normalAdvice, state.expandedAdvice
+                previewDefenseAdvice(addon, tooltip, state, info, data, settings, player, "Updating Defense comparison…")
+                publishHover(addon, tooltip, state, settings, true)
+                state.normalAdvice, state.expandedAdvice = normal, expanded
+                C_Timer.After(.001, function()
+                    if current() then
+                        addon.Widgets:ClearTooltipSection(tooltip)
+                        state.defenseRecovering = true
+                        publishHover(addon, tooltip, state, settings, true)
+                        state.defenseRecovering = nil
+                    end
+                end)
+            else publishHover(addon, tooltip, state, settings) end""",
+    )])
+
+
+def defense_recovery_publication(log):
+    observed = re.search(r"^defense-saved-recovery\t(\d+)\t(native|baganator)\t(\d+)\t(\d+)\t(\d+)\t(\d+)$",
+                         log, re.MULTILINE)
+    if observed:
+        return {"build": observed[1], "host": observed[2], "validation_frame": int(observed[3]),
+                "advice_frame": int(observed[4]), "draw_frame": int(observed[5]), "repeat_scores": int(observed[6])}
+
+
+def native_defense_controls(out, lua, runtime, inputs, fixtures, build):
+    pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+    seed = out / "native-defense-seed.lua"
+    evidence = {**inputs, "driver": digest(NATIVE_DEFENSE), "client_callers": [digest(path) for path in fixtures]}
+    record, _ = run_once(out, "native-defense-seed", [lua, NATIVE_DEFENSE, runtime, pin, build, "seed", seed],
+                         evidence, files=(seed,))
+    seeded = record["exit"] == 0 and seed.is_file()
+    seed_hash = digest(seed) if seeded else None
+    results = [{"case": "native-defense-seed", "exit": record["exit"], "detected_as_expected": seeded,
+                "seed_sha256": seed_hash}]
+    reloads = (("native-defense-reload", runtime, None),
+               ("native-defense-delay-saved-advice", delay_defense_recovery(out, runtime), DEFENSE_RECOVERY_DELAY))
+    for name, package, failure in reloads:
+        if not seeded:
+            results.append({"case": name, "exit": None, "detected_as_expected": False, "status": "blocked by failed seed"})
+            continue
+        record, output = run_once(out, name, [lua, NATIVE_DEFENSE, package, pin, build, "reload", seed],
+                                  {**evidence, "seed": seed_hash, "tooltip": digest(package / "Tooltip.lua"), "fault": failure})
+        trace = output.read_text(encoding="utf-8")
+        publication = defense_recovery_publication(trace)
+        detected = record["exit"] != 0 and failure in trace if failure else record["exit"] == 0 and bool(publication)
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected,
+                        "seed_sha256": seed_hash, "recovery_publication": publication})
+    modeled = mutation_copy(runtime, out, "modeled-defense-when-unreadable", "ForeverGearRating.lua", [(
+        '        if unavailable then\n'
+        '            -- Permanent contributions can still prove that a particular\n'
+        '            -- comparison is independent of the unreadable live total.\n'
+        '            return nil, nil, reference, permanentDefense(context, gear)\n'
+        '        end\n', "",
+    )])
+    live_during_score = mutation_copy(runtime, out, "use-changing-defense-during-comparison", "ForeverGuide.lua", [(
+        "        self.sharedComparisonThread, self.sharedComparisonDefense = request.thread, request.defense or ownerDefense",
+        "        self.sharedComparisonThread = request.thread",
+    )])
+    every_spec = mutation_copy(runtime, out, "invalidate-every-spec-on-defense", "UI.lua", [(
+        '    if not rating or not rating:UsesLiveDefenseReference(BigBiSList:GetTooltipPlayerContext()) then return "" end',
+        '    if not rating then return "" end',
+    )])
+    for name, target, mode, fault in (
+        ("modeled-defense-when-unreadable", modeled, "transition",
+         "The tooltip or badge displayed a definitive answer while Defense was unreadable: restricted-from-440"),
+        ("native-defense-scope", runtime, "scope", None),
+        ("use-changing-defense-during-comparison", live_during_score, "scope",
+         "A resumed comparison used Defense from outside its exact input scope"),
+        ("native-defense-irrelevant", runtime, "irrelevant", None),
+        ("invalidate-every-spec-on-defense", every_spec, "irrelevant",
+         "Changing unrelated Defense invalidated the standing Retribution advice"),
+    ):
+        runtime_inputs = {member: digest(target / member) for member in ("ForeverGuide.lua", "ForeverGearRating.lua", "UI.lua")}
+        record, output = run_once(out, name, [lua, NATIVE_DEFENSE, target, pin, build, mode],
+                                  {**evidence, "mode": mode, "fault": fault, "runtime": runtime_inputs})
+        detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    results.extend(native_defense_budget_controls(out, lua, runtime, evidence, pin, build, seed if seeded else None))
+    results.append(defense_workspace_close_control(out, lua, runtime, evidence, pin, build))
+    return results
+
+
+def native_recipe_controls(out, lua, runtime, inputs, fixtures, build):
+    pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+    legacy = mutation_copy(runtime, out, "use-recipe-compatibility-only", "UI.lua", [
+        ("    if BigBiSList.isForever and C_SpellBook and C_SpellBook.IsSpellKnown then", "    if false then"),
+    ])
+    empty = mutation_copy(runtime, out, "publish-unfinished-catalog", "ForeverBrowse.lua", [
+        ("    if not catalog and target.search and target.search.job and published and published.catalog",
+         "    if false and not catalog and target.search and target.search.job and published and published.catalog"),
+    ])
+    headings = mutation_copy(runtime, out, "add-nonmatching-search-headings", "UI.lua", [
+        ('        if shortlist and trim(filters.search) == "" then', "        if shortlist then"),
+    ])
+    details_start = "    local versions = self.domainVersions or {}\n    local calculationKey ="
+    late = mutation_copy(runtime, out, "delay-learned-recipe-draw", "UI.lua", [(details_start, """\
+    if itemId == 249442 and self.details:IsVisible() and C_SpellBook.IsSpellKnown(1249006)
+        and not self.recipeDelayFinished then
+        local frame = GetTime()
+        if self.recipeDelayFrame == nil then
+            self.recipeDelayFrame = frame
+            C_Timer.After(.001, function()
+                if self.selectedItemId == itemId and self:IsInspectorVisible() then
+                    self:RefreshDetails(self.selectedItemId, self.selectedItemData, self.selectedItemMode)
+                end
+            end)
+        end
+        if self.recipeDelayFrame == frame then return end
+        self.recipeDelayFinished = true
+    end
+""" + details_start)])
+    requirement = '    if prerequisitesText and prerequisitesText ~= "" then'
+    tools = mutation_copy(runtime, out, "hide-recipe-tool-and-reagents", "UI.lua", [(requirement, r"""    if detailItemId == 249442 and prerequisitesText
+        and prerequisitesText:find("Available now - Known recipe: Libram of Invocation", 1, true) then
+        prerequisitesText = prerequisitesText:gsub("\nRequirements %- Carry a Runed Silver Rod[^\n]*", "")
+    end
+""" + requirement)])
+    late_fault = "The first eligible visible Libram Details draw did not show the learned recipe"
+    tools_fault = "The Libram Details lost the independent Runed Silver Rod and reagents requirement"
+    simulations = (
+        ("native-recipe", runtime, "list", None),
+        ("native-recipe-settings", runtime, "settings", None),
+        ("use-recipe-compatibility-only", legacy, "list", "The learned recipe never updated"),
+        ("publish-unfinished-catalog", empty, "list", "The same search lost its Libram row"),
+        ("add-nonmatching-search-headings", headings, "list", "The exact Libram search added unrelated slot headings"),
+        ("delay-learned-recipe-list", late, "list", late_fault),
+        ("delay-learned-recipe-settings", late, "settings", late_fault),
+        ("hide-recipe-tools-list", tools, "list", tools_fault),
+        ("hide-recipe-tools-settings", tools, "settings", tools_fault),
+    )
+    common = {**inputs, "driver": digest(NATIVE_RECIPE), "pinned_callers": [digest(path) for path in fixtures]}
+    results = []
+    for name, package, mode, fault in simulations:
+        key = {**common, "mode": mode, "fault": fault,
+               "runtime": {member: digest(package / member) for member in ("UI.lua", "ForeverBrowse.lua")}}
+        record, output = run_once(out, name, [lua, NATIVE_RECIPE, package, pin, build, mode], key)
+        trace = output.read_text(encoding="utf-8")
+        draw = re.search(r"^recipe-first-learned\t(\d+)$", trace, re.MULTILINE)
+        first_learned = int(draw[1]) if draw else None
+        if fault is None:
+            detected = record["exit"] == 0 and first_learned == 1
+        else:
+            detected = record["exit"] != 0 and fault in trace and (fault != late_fault or first_learned == 2)
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected,
+                        "first_learned_draw": first_learned})
+    return results
+
+
+def native_reputation_controls(out, lua, runtime, inputs, fixtures, build):
+    pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+    legacy = mutation_copy(runtime, out, "use-legacy-reputation-only", "UI.lua", [
+        ("    if BigBiSList.isForever and api and api.GetNumFactions and api.GetFactionDataByIndex then",
+         "    if false then"),
+    ])
+    field = '            if field.key == "recipe_source" or field.key == "recipe_cost" or field.key == "recipe_reputation" then'
+    omitted = mutation_copy(runtime, out, "hide-refreshed-recipe-vendor-gate", "DetailsSources.lua", [(field, """\
+            local standings = self.currentAccess and self.currentAccess.reputations
+            if field.key == "recipe_reputation" and data.item_id == 249442
+                and standings and standings["azeroth commerce authority"] == 5 then field = {} end
+""" + field)])
+    key = {**inputs, "driver": digest(NATIVE_RECIPE), "pinned_callers": [digest(path) for path in fixtures]}
+    lost_standing = "The addon missed the reputation standing shown by the pinned client"
+    lost_display = "The Libram Details lost Alynsia's Friendly requirement during friendly"
+    phases = {"neutral", "duplicate", "withheld", "friendly", "hidden-neutral", "unavailable", "compare-return"}
+    results = []
+    for name, package, fault in (
+        ("native-reputation", runtime, None),
+        ("use-legacy-reputation-only", legacy, lost_standing),
+        ("hide-refreshed-recipe-vendor-gate", omitted, lost_display),
+    ):
+        command = [lua, NATIVE_RECIPE, package, pin, build, "reputation"]
+        members = {member: digest(package / member) for member in ("UI.lua", "DetailsSources.lua")}
+        record, output = run_once(out, name, command, {**key, "runtime": members, "fault": fault})
+        trace = output.read_text(encoding="utf-8")
+        observed = Counter(re.findall(r"^vendor-publication\t([^\t]+)\t", trace, re.MULTILINE))
+        visited_source = "vendor-controls\t249494\t256732\t72" in trace
+        if fault is None:
+            complete = f"native-reputation\t{build}\t4\t5\tunavailable\t3\t" in trace
+            detected = record["exit"] == 0 and visited_source and complete and observed.keys() == phases and observed["withheld"] >= 8
+        else:
+            evaluator_intact = fault != lost_display or "vendor-evaluator\tfriendly\tready" in trace
+            detected = record["exit"] != 0 and visited_source and fault in trace and evaluator_intact
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected,
+                        "vendor_controls": visited_source, "vendor_publications": dict(observed)})
+    return results
+
+
+def ring_walk_publication_controls(out, lua, runtime, inputs, fixtures, build):
+    driver = ROOT / "tests" / "replay_forever_compare_purposes.lua"
+    states, actions = ["LS", "LSAR"], ("compare", "list")
+    base = out / "ring-walk-source"
+    base.mkdir(exist_ok=True)
+    dependencies = (*fixtures, DROPDOWN_DRIVER, ROOT / "tests/fixtures/forever_ret59_gear.lua", TRANSITION_WALK)
+    signature = {**inputs, "driver": digest(driver), "callers_and_model": [digest(path) for path in dependencies]}
+
+    def arguments(start):
+        return [start, build, *menu_source_args(fixtures, 2), "walk-control"]
+
+    original = {
+        start: run_once(base, start, [lua, driver, runtime, *arguments(start)], {**signature, "origin": start})
+        for start in states
+    }
+    cases = (
+        ("ring-walk-publications", "", "", ""),
+        ("ring-walk-missing-first", "publication\tLS\tcompare\tfirst\tLSAR\tLSAR\t1\n", "",
+         "lacks a matching first publication"),
+        ("ring-walk-wrong-settled", "publication\tLS\tcompare\tsettled\tLSAR\tLSAR\t1\n",
+         "publication\tLS\tcompare\tsettled\tLS\tLS\t1\n", "Settled display disagrees with walk destination LSAR"),
+    )
+    results = []
+    for name, before, after, fault in cases:
+        directory = out / name
+        if any(record["exit"] for record, _ in original.values()):
+            results.append({"case": name, "exit": 1, "detected_as_expected": False, "problem": "Native source replay failed"})
+            continue
+
+        def replay(directory, receipt, start, _arguments, _key):
+            record, raw = original[start]
+            transcript = raw.read_text(encoding="utf-8")
+            if fault and start == "LS":
+                if transcript.count(before) != 1:
+                    raise ValueError(f"The pinned ring walk control {name} does not target one publication")
+                transcript = transcript.replace(before, after, 1)
+            log = directory / f"{receipt}.log"
+            write_text(log, transcript)
+            return record, log
+
+        report = transition_ledger(directory, lua, runtime, signature, driver, states, actions, arguments,
+                                   publications_required=True, replay=replay, walk_pairs=True)
+        remaining = json.loads((directory / "outstanding.json").read_text(encoding="utf-8"))
+        if fault:
+            detected = (not report["complete"] and report["invalid_source_logs"] == 1
+                        and report["ordered_pairs_checked"] == report["direct_checked"] == 2
+                        and remaining["pairs"] == [["LS", "LS"], ["LS", "LSAR"]]
+                        and fault in remaining["invalid_source_logs"].get("LS", {}).get("reason", ""))
+        else:
+            detected = report["complete"] and report["ordered_pairs_checked"] == report["direct_checked"] == 4
+        results.append({"case": name, "exit": 0 if report["complete"] else 1, "detected_as_expected": detected,
+                        "report": report, "source_logs": {start: digest(log) for start, (_, log) in original.items()}})
     return results
 
 
@@ -1910,6 +2595,7 @@ def player_controls(out, lua, runtime, inputs):
             "client_callers": {path.name: digest(path) for path in menu_fixtures[:2]}})
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    results.extend(ring_walk_publication_controls(out, lua, runtime, inputs, menu_fixtures[:2], build))
     driver = ROOT / "tests" / "replay_forever_diagnostics.lua"
     unguarded_swap = mutation_copy(runtime, out, "unknown-stats-in-swap-check", "ForeverScoring.lua", [(
         '    return type(facts.stats) == "table" and dependsOnUnmodeledCombat(state, facts, target, slot)\n',
@@ -2012,10 +2698,50 @@ def player_controls(out, lua, runtime, inputs):
             record, output = run_once(out, name, [lua, NATIVE_LEVEL, target, pin, build], key)
             detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text()
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    defense_fixtures = native_defense_fixtures(inputs)
+    if defense_fixtures:
+        results.extend(native_defense_controls(out, lua, runtime, inputs, defense_fixtures, build))
+    spellbook_fixtures = native_spellbook_fixtures(inputs)
+    if spellbook_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        dropped = mutation_copy(runtime, out, "drop-spellbook-event", "UI.lua", [
+            ('    registerEventSafe("SPELLS_CHANGED")\n', ""),
+        ])
+        duplicate = mutation_copy(runtime, out, "repeat-spellbook-invalidation", "UI.lua", [
+            ("and self.ForeverScoring:PlayerTalentsChanged() then",
+             "and (self.ForeverScoring:PlayerTalentsChanged() or true) then"),
+        ])
+        stale_return = mutation_copy(runtime, out, "reveal-previous-talent-rank", "UI.lua", [
+            ("        if navigationChanged or talentsChanged then", "        if navigationChanged then"),
+        ])
+        failure = "A native spell notification invalidated the wrong talent rank"
+        probes = (
+            ("native-spellbook-rank", runtime, "Lh0", "witness", None),
+            ("drop-spellbook-event", dropped, "Lh0", "witness", failure),
+            ("repeat-spellbook-invalidation", duplicate, "Lh0", "witness", failure),
+            ("native-spellbook-scroll", runtime, "Lh0", "scroll", None),
+            ("reveal-previous-talent-rank", stale_return, "Lh0", "scroll", "Ah10/back published Lh0"),
+            ("native-spellbook-selected-scroll", runtime, "Lh0", "selected-scroll", None),
+            ("reveal-previous-talent-rank-selected", stale_return, "Lh0", "selected-scroll", "Ah10/back published Lh0"),
+        )
+        for name, package, origin, mode, expected in probes:
+            key = {**inputs, "driver": digest(NATIVE_SPELLBOOK),
+                   "client_callers": [digest(path) for path in (*spellbook_fixtures, NATIVE_SPELLBOOK_DRIVER)],
+                   "runtime_ui": digest(package / "UI.lua"), "fault": expected, "origin": origin, "mode": mode}
+            command = [lua, NATIVE_SPELLBOOK, package, pin, build, origin, mode]
+            record, output = run_once(out, name, command, key)
+            detected = record["exit"] == 0 if expected is None else record["exit"] != 0 and expected in output.read_text()
+            results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    recipe_fixtures = native_recipe_fixtures(inputs, spellbook_fixtures)
+    if recipe_fixtures:
+        results.extend(native_recipe_controls(out, lua, runtime, inputs, recipe_fixtures, build))
+    reputation_fixtures = native_reputation_fixtures(inputs, recipe_fixtures)
+    if reputation_fixtures:
+        results.extend(native_reputation_controls(out, lua, runtime, inputs, reputation_fixtures, build))
     talent_fixtures = native_talent_fixtures(inputs)
     visible_obsolete = mutation_copy(runtime, out, "reveal-old-settings-workspace", "UI.lua", [(
-        '        self.contentPanel:Hide()\n        self.resultCountText:SetText("")',
-        '        self.resultCountText:SetText("")',
+        '            self.contentPanel:Hide()\n            self.resultCountText:SetText("")',
+        '            self.resultCountText:SetText("")',
     )])
     lost_points_event = mutation_copy(runtime, out, "lose-character-points-event", "Core.lua", [(
         'pcall(frame.RegisterEvent, frame, "CHARACTER_POINTS_CHANGED")\n', "",
@@ -2207,6 +2933,10 @@ def player_controls(out, lua, runtime, inputs):
             "pinned_native_mail_controls": "recorded" if mail_fixtures else "skipped",
             "pinned_native_merchant_controls": "recorded" if merchant_fixtures else "skipped",
             "pinned_native_quest_controls": "recorded" if quest_fixtures else "skipped",
+            "pinned_native_defense_controls": "recorded" if defense_fixtures else "skipped",
+            "pinned_native_spellbook_controls": "recorded" if spellbook_fixtures else "skipped",
+            "pinned_native_recipe_controls": "recorded" if recipe_fixtures else "skipped",
+            "pinned_native_reputation_controls": "recorded" if reputation_fixtures else "skipped",
             "pinned_adaptive_sort_controls": "recorded" if menu_fixtures else "skipped",
             "pinned_native_bank_controls": "recorded" if bank_fixtures else "skipped",
             "pinned_native_talent_controls": "recorded" if talent_fixtures else "contract",
@@ -2214,13 +2944,14 @@ def player_controls(out, lua, runtime, inputs):
 
 
 def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, model=None, fixtures=(),
-                      publications_required=False, replay=None):
+                      publications_required=False, replay=None, walk_pairs=False, settled_display=None):
     out.mkdir(exist_ok=True)
     by_source = actions if isinstance(actions, dict) else dict.fromkeys(states, actions)
     all_direct = {(source, action) for source in states for action in by_source[source]}
     all_pairs = {(source, destination) for source in states for destination in states}
     direct, pairs, published, runs = {}, {}, [], {}
     observations, publication_sources = [], set()
+    walked_steps = 0
     invalid_paths, invalid_replays = {}, {}
     # Keep case-only state names distinct on case-insensitive file systems.
     checkpoint_names = {state: f"from-{state.encode().hex()}" for state in states}
@@ -2255,45 +2986,94 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
         # the collection-wide files once, after checking the legal edges.
         source_direct, source_pairs = {}, {}
         source_transitions, source_observations = [], []
+        walked, walk_state, active_step = [], start, None
         with output.open(encoding="utf-8") as log:
             for line_number, line in enumerate(log, 1):
-                if not line.startswith(("model\t", "publication\t")):
+                if not line.startswith(("model\t", "publication\t", "walk-start\t", "walk\t")):
                     continue
                 fields = line.rstrip("\r\n").split("\t")
                 try:
-                    if len(fields) != 6:
-                        raise ValueError("Incorrect number of replay fields")
-                    if fields[0] == "publication":
-                        _, source, action, phase, expected, seen = fields
-                        if action not in by_source.get(source, ()) or phase not in {
-                                "immediate", "first", "intervening", "workspace", "settled"} or seen != expected:
-                            raise ValueError("Unexpected publication")
-                        source_observations.append({"replay_start": start, "state": source, "action": action,
-                                                    "phase": phase, "expected": expected, "observed": seen})
+                    kind = fields[0]
+                    if kind == "walk-start":
+                        if len(fields) != 5:
+                            raise ValueError("Incorrect number of walk start fields")
+                        _, origin, source, action, token = fields
+                        if (not walk_pairs or active_step is not None or origin != start or source != walk_state
+                                or token != str(len(walked) + 1) or action not in by_source[source]):
+                            raise ValueError("Unexpected walk start")
+                        active_step = {"source": source, "action": action, "token": token, "first": False, "settled": None}
                         continue
+                    if len(fields) != (7 if kind == "publication" and active_step else 6):
+                        raise ValueError("Incorrect number of replay fields")
+                    if kind == "publication":
+                        _, source, action, phase, expected, seen = fields[:6]
+                        allowed = expected.removeprefix("one of ").split("|") if expected.startswith("one of ") else [expected]
+                        if action not in by_source.get(source, ()) or phase not in {
+                                "immediate", "first", "intervening", "workspace", "settled"} or seen not in allowed:
+                            raise ValueError("Unexpected publication")
+                        observation = {"replay_start": start, "state": source, "action": action,
+                                       "phase": phase, "expected": expected, "observed": seen}
+                        if active_step:
+                            if (source, action, fields[6]) != (active_step["source"], active_step["action"], active_step["token"]):
+                                raise ValueError("Publication belongs to a different walk execution")
+                            if active_step["settled"] is not None or phase == "first" and active_step["first"]:
+                                raise ValueError("Unexpected publication order in walk step")
+                            observation["walk_step"] = int(fields[6])
+                            if phase == "first":
+                                active_step["first"] = True
+                            elif phase == "settled":
+                                active_step["settled"] = seen
+                        source_observations.append(observation)
+                        continue
+                    if kind == "walk":
+                        _, origin, source, action, expected, seen = fields
+                        if (not active_step or origin != start or source != active_step["source"]
+                                or action != active_step["action"] or expected not in by_source or expected != seen):
+                            raise ValueError("Walk step does not match its recorded action")
+                        if not active_step["first"]:
+                            raise ValueError("Walk step lacks a matching first publication")
+                        if active_step["settled"] is None:
+                            raise ValueError("Walk step lacks a matching settled publication")
+                        expected_display = settled_display(expected) if settled_display else expected
+                        if active_step["settled"] != expected_display:
+                            raise ValueError(f"Settled display disagrees with walk destination {expected}: "
+                                             f"expected {expected_display}, observed {active_step['settled']}")
+                        walked.append(action)
+                        walk_state, active_step = seen, None
+                        continue
+                    if active_step:
+                        raise ValueError("Walk step has no completion record before the model record")
                     _, kind, source, sequence, expected, seen = fields
+                    steps = sequence.split(",") if sequence else []
                     if kind == "direct":
                         ledger, edge = source_direct, (source, sequence)
                         legal = edge in all_direct and (expected in by_source or expected == "unavailable")
                     else:
                         ledger, edge = source_pairs, (source, expected)
                         legal = kind == "pair" and edge in all_pairs
+                        if walk_pairs and (steps != walked or seen != walk_state):
+                            raise ValueError("Ordered pair does not match the executed walk prefix")
                     if (not legal or source != start or edge in ledger
                             or seen != (source if expected == "unavailable" else expected)):
                         raise ValueError("Unexpected transition")
                     ledger[edge] = (expected, seen)
-                    source_transitions.append({"kind": kind, "start": source, "actions": sequence.split(",") if sequence else [],
+                    source_transitions.append({"kind": kind, "start": source, "actions": steps,
                                                "expected": expected, "observed": seen})
                 except ValueError as exc:
                     invalid_replays[start] = {"reason": str(exc), "log": output.name, "line": line_number, "record": fields}
                     break
             else:
-                direct.update(source_direct)
-                pairs.update(source_pairs)
-                published.extend(source_transitions)
-                if source_observations:
-                    publication_sources.add(start)
-                    observations.extend(source_observations)
+                if active_step:
+                    invalid_replays[start] = {"reason": "Walk step has no completion record at end of log",
+                                              "log": output.name, "line": line_number, "record": active_step}
+                else:
+                    direct.update(source_direct)
+                    pairs.update(source_pairs)
+                    published.extend(source_transitions)
+                    walked_steps += len(walked)
+                    if source_observations:
+                        publication_sources.add(start)
+                        observations.extend(source_observations)
         checkpoint()
     for case in published:
         if case["kind"] != "pair":
@@ -2319,7 +3099,56 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
             "states": len(states), "direct_checked": len(direct), "direct_total": len(all_direct),
             "ordered_pairs_recorded": len(pairs), "ordered_pairs_checked": len(pairs) - len(invalid_paths),
             "ordered_pairs_total": len(all_pairs), "invalid_ordered_pairs": len(invalid_paths),
-            "publications_checked": len(observations)}
+            "publications_checked": len(observations), "continuous_walk_steps": walked_steps}
+
+
+def storage_settings_settled_display(destination):
+    pane, enabled, hovered, available = destination
+    tooltip = "hidden" if hovered == "0" else "ready" if enabled == "1" else "native"
+    if pane == "L":
+        # Frozen ordered item and slot fingerprints for the Protection replay.
+        rows = "1/2133171318/1899203562" if available == "1" else "146/675286009/686481317"
+        return f"{destination}:{tooltip}/{rows}"
+    if pane == "W":
+        return f"{destination}:{tooltip}/wishlist/empty-with-browse"
+    return f"{destination}:{tooltip}"
+
+
+def reviewed_event_owner_exclusions(runtime, code, inputs, declarations, registered, delivered):
+    """Use the exact code receipt to exclude a guarded fallback subscription."""
+    owner = "Core.lua", "PLAYER_LEVEL_UP"
+    if owner in registered or owner in delivered or ("Core.lua", "PLAYER_LEVEL_CHANGED") not in delivered:
+        return {}
+    core = runtime / owner[0]
+    source = core.read_text(encoding="utf-8")
+    route = ('if BigBiSList.isForever then\n'
+             '    frame:RegisterEvent("PLAYER_LEVEL_CHANGED")\n'
+             'else\n'
+             '    frame:RegisterEvent("PLAYER_LEVEL_UP")\n'
+             'end')
+    if source.count(route) != 1:
+        return {}
+    guard = source[:source.index(route)].count("\n") + 1
+    line = guard + 3
+    if {(member, site, event) for member, site, event in declarations if (member, event) == owner} != {
+            (owner[0], line, owner[1])}:
+        return {}
+    report, ledger = code / "report.json", code / "coverage.tsv"
+    if not report.is_file() or not ledger.is_file():
+        return {}
+    if json.loads(report.read_text(encoding="utf-8")).get("inputs") != inputs:
+        return {}
+    with ledger.open(newline="", encoding="utf-8") as rows:
+        sites = [row for row in DictReader(rows, delimiter="\t") if row["module"] == owner[0]
+                 and row["line"] in (str(guard), str(line))]
+    flag_proofs = [row for row in sites if row["line"] == str(guard) and row["kind"] == "TEST"
+                   and row["hit"] == "0" and "fix isForever to true" in row["proof"]]
+    fallback = [row for row in sites if row["line"] == str(line) and row["kind"] == "BBLSTATEMENT"]
+    if len(flag_proofs) != 1 or not fallback or any(row["hit"] != "0" or not row["proof"] for row in fallback):
+        return {}
+    return {owner: {"source_sha256": digest(core), "code_ledger_sha256": digest(ledger), "declaration_line": line,
+                    "guard": flag_proofs[0], "fallback_statements": fallback,
+                    "observed_replacement": ["Core.lua", "PLAYER_LEVEL_CHANGED"]}}
 
 
 def ui_surface_inventory(out, lua, runtime, inputs):
@@ -2376,6 +3205,20 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     if level_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
         runs.append(("native-level", NATIVE_LEVEL.name, [pin, build]))
+    defense_fixtures = native_defense_fixtures(inputs)
+    if defense_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        runs.append(("native-defense", NATIVE_DEFENSE.name, [pin, build]))
+    spellbook_fixtures = native_spellbook_fixtures(inputs)
+    if spellbook_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        runs.append(("native-spellbook", NATIVE_SPELLBOOK.name, [pin, build, "Lh0", "witness"]))
+    recipe_fixtures = native_recipe_fixtures(inputs, spellbook_fixtures)
+    if recipe_fixtures:
+        runs.append(("native-recipe", NATIVE_RECIPE.name, [pin, build, "settings"]))
+    reputation_fixtures = native_reputation_fixtures(inputs, recipe_fixtures)
+    if reputation_fixtures:
+        runs.append(("native-reputation", NATIVE_RECIPE.name, [pin, build, "reputation"]))
     talent_fixtures = native_talent_fixtures(inputs)
     runs.append(("native-talent-routes", NATIVE_TALENT_ROUTES.name,
                  native_talent_args(talent_fixtures, "PA1", build, "direct")))
@@ -2457,6 +3300,13 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             key["client_callers"] = [digest(path) for path in bank_fixtures]
         if name == "native-level":
             key["client_callers"] = [digest(path) for path in (*level_fixtures, NATIVE_BAG_BUTTONS, NATIVE_TOOLTIP_DRIVER)]
+        if name == "native-defense":
+            key["client_callers"] = [digest(path) for path in defense_fixtures]
+        if name == "native-spellbook":
+            key["client_callers"] = [digest(path) for path in (*spellbook_fixtures, NATIVE_SPELLBOOK_DRIVER)]
+        if name in {"native-recipe", "native-reputation"}:
+            callers = reputation_fixtures if name == "native-reputation" else recipe_fixtures
+            key["client_callers"] = [digest(path) for path in callers]
         if name == "native-talent-routes":
             key["client_callers"] = [digest(path) for path in (*talent_fixtures, NATIVE_TALENT_DRIVER)]
         if name == "native-trade-routes":
@@ -2541,6 +3391,10 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     delivered_names = {event for _, _, event, _ in delivered}
     declared_owners = {(member, event) for member, _, event in events}
     delivered_owners = {(member, event) for member, _, event, _ in delivered}
+    registered_owners = {(member, event) for member, _, event, _ in observed}
+    excluded = reviewed_event_owner_exclusions(runtime, out.parent.parent / "code", inputs,
+                                                events, registered_owners, delivered_owners)
+    unexplained_owners = declared_owners - delivered_owners - excluded.keys()
     host_undelivered = host_registrations - host_delivery
     dump(out / "inventory.json", {
         "registered_sites": sorted(observed), "delivered_handlers": sorted(delivered),
@@ -2553,16 +3407,42 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         "host_paths_pending": host_pending,
         "static_names_without_observed_delivery": sorted(event_names - delivered_names),
         "source_owners_without_observed_delivery": sorted(declared_owners - delivered_owners),
+        "proved_unreachable_event_owners": [{"owner": owner, **proof} for owner, proof in sorted(excluded.items())],
+        "source_owners_with_unexplained_delivery": sorted(unexplained_owners),
         "registrations_without_static_declaration": sorted(registered_names - event_names),
         "failures": failures,
     })
     return {"recorded": not failures, "declared_event_sites": len(events), "declared_event_names": len(event_names),
             "registered_event_names": len(registered_names), "delivered_event_names": len(delivered_names),
             "declared_event_owners": len(declared_owners), "declared_event_owners_without_delivery": len(declared_owners - delivered_owners),
+            "proved_unreachable_event_owners": len(excluded), "event_owners_with_unexplained_delivery": len(unexplained_owners),
             "observed_frame_hook_sites": len(frame_scripts), "invoked_frame_script_sites": len(script_calls),
             "registered_host_callback_sites": len(host_registrations), "delivered_host_callback_sites": len(host_delivery),
             "host_callback_sites_without_delivery": len(host_undelivered),
             "host_paths_pending": host_pending}
+
+
+def defense_workspace_ledger(out, lua, runtime, inputs, pin, build, fixtures, environment=None):
+    def replay(directory, receipt, _start, arguments, key):
+        return run_once(directory, receipt, [lua, NATIVE_DEFENSE, runtime, *arguments], key, extra_env=environment)
+
+    return transition_ledger(out, lua, runtime, inputs, NATIVE_DEFENSE, DEFENSE_WORKSPACE_STATES, DEFENSE_WORKSPACE_ACTIONS,
+                             lambda start: [pin, build, "workspace-model", start], fixtures=fixtures,
+                             publications_required=True, replay=replay)
+
+
+def defense_workspace_close_control(out, lua, runtime, evidence, pin, build, environment=None):
+    fault = mutation_copy(runtime, out, "discard-closed-defense-settings", "UI.lua", [
+        ("function UI:Close()\n", "function UI:Close()\n    self.settingsSelection = nil\n"),
+    ])
+    origin = "sUH" if environment else "sUL"
+    name = "discard-closed-defense-settings"
+    reason = f"Wrong publication during {origin}/window at workspace: got c, expected x"
+    record, output = run_once(out, name, [lua, NATIVE_DEFENSE, fault, pin, build, "workspace-model", origin],
+                              {**evidence, "origin": origin, "fault": reason, "runtime_ui": digest(fault / "UI.lua")},
+                              extra_env=environment)
+    detected = record["exit"] != 0 and reason in output.read_text(encoding="utf-8")
+    return {"case": name, "exit": record["exit"], "detected_as_expected": detected}
 
 
 def transitions(out, lua, runtime, inputs):
@@ -2650,7 +3530,8 @@ def transitions(out, lua, runtime, inputs):
     ring_purposes = transition_ledger(
         out / "ring-purpose-reference", lua, runtime, inputs, tests / "replay_forever_compare_purposes.lua",
         ring_states, RING_MENU_ACTIONS, lambda start: [start, build, *menu_source_args(ring_fixtures, 2)],
-        publications_required=True, fixtures=(*ring_fixtures, DROPDOWN_DRIVER, tests / "fixtures/forever_ret59_gear.lua"))
+        publications_required=True, walk_pairs=True,
+        fixtures=(*ring_fixtures, DROPDOWN_DRIVER, tests / "fixtures/forever_ret59_gear.lua", TRANSITION_WALK))
     launcher = transition_ledger(
         out / "launcher", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         [f"{tab}{pane}{shown}{icon}" for tab in "LG" for pane in "WS" for shown in "01" for icon in "01"],
@@ -2733,6 +3614,29 @@ def transitions(out, lua, runtime, inputs):
             publications_required=True)
         models["native-bank-routes"] = bank_model
         bank_status = "passed" if bank_model["complete"] else "failed"
+    defense_fixtures = native_defense_fixtures(inputs)
+    defense_status = "skipped"
+    if defense_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        defense = transition_ledger(
+            out / "native-defense", lua, runtime, inputs, NATIVE_DEFENSE,
+            NATIVE_DEFENSE_STATES, NATIVE_DEFENSE_ACTIONS, lambda start: [pin, build, "model", start],
+            fixtures=defense_fixtures, publications_required=True)
+        models["native-defense"] = defense
+        workspace = defense_workspace_ledger(out / "native-defense-workspace", lua, runtime, inputs, pin, build, defense_fixtures)
+        models["native-defense-workspace"] = workspace
+        defense_status = "passed" if defense["complete"] and workspace["complete"] else "failed"
+    spellbook_fixtures = native_spellbook_fixtures(inputs)
+    spellbook_status = "skipped"
+    if spellbook_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        book_inputs = {**inputs, "client_callers": [digest(path) for path in spellbook_fixtures]}
+        spellbook = transition_ledger(
+            out / "native-spellbook", lua, runtime, book_inputs, NATIVE_SPELLBOOK,
+            NATIVE_SPELLBOOK_STATES, NATIVE_SPELLBOOK_ACTIONS, lambda start: [pin, build, start],
+            model=NATIVE_SPELLBOOK_DRIVER, publications_required=True)
+        models["native-spellbook"] = spellbook
+        spellbook_status = "passed" if spellbook["complete"] else "failed"
     trade_fixtures = native_trade_fixtures(inputs)
     trade_status = "skipped"
     if trade_fixtures:
@@ -2800,6 +3704,10 @@ def transitions(out, lua, runtime, inputs):
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
     open_obligations = PENDING_UI + (() if bank_fixtures else ("Pinned native bank routes require the client source fixture",))
+    if inventory["event_owners_with_unexplained_delivery"]:
+        open_obligations += ("Declared event owners have neither observed delivery nor an exact-package exclusion",)
+    if inventory["host_paths_pending"] or inventory["host_callback_sites_without_delivery"]:
+        open_obligations += ("Native or Baganator callback delivery evidence is outstanding",)
     if not facet_fixtures:
         open_obligations += ("Pinned source and zone menu routes require the client source fixture",)
     if not menu_fixtures:
@@ -2808,6 +3716,12 @@ def transitions(out, lua, runtime, inputs):
         open_obligations += ("Pinned Ring Compare menu routes require the client source fixtures",)
     if not talent_fixtures:
         open_obligations += ("Pinned Paper Doll talent routes require the client source fixtures",)
+    if not defense_fixtures:
+        open_obligations += ("Pinned native Defense routes require the client source fixtures",)
+    if not spellbook_fixtures:
+        open_obligations += ("Pinned native SpellBook routes require the client source fixtures",)
+    if not native_reputation_fixtures(inputs, native_recipe_fixtures(inputs, spellbook_fixtures)):
+        open_obligations += ("Pinned native reputation events require the client source fixtures",)
     if not trade_fixtures:
         open_obligations += ("Pinned native trade routes require the client source fixtures",)
     if not mail_fixtures:
@@ -2823,6 +3737,7 @@ def transitions(out, lua, runtime, inputs):
     status = ("blocked" if open_obligations else "passed") if complete else "failed"
     return {"status": status, "models": models, "input_surfaces": inventory, "open_obligations": open_obligations,
             "native_talent_callers": "pinned" if talent_fixtures else "contract",
+            "pinned_native_defense_routes": defense_status, "pinned_native_spellbook_routes": spellbook_status,
             "pinned_native_trade_routes": trade_status,
             "pinned_native_loot_routes": loot_status,
             "pinned_native_group_loot_routes": group_loot_status,
@@ -3429,13 +4344,80 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
     return cases, pending
 
 
+def baganator_defense_controls(out, lua, runtime, evidence, env, fixtures):
+    out.mkdir(exist_ok=True)
+    pin, build = env["BBL_FOREVER_UI_SOURCE"], env["BBL_REPLAY_BUILD"]
+    environment = {**env, "BBL_BAGANATOR_DEFENSE_HOST": env["BBL_HOST_ADDONS"]}
+    evidence = {**evidence, "host": "baganator", "driver": digest(NATIVE_DEFENSE),
+                "defense_callers": [digest(path) for path in fixtures]}
+    retire_badge = "                if self.AcquisitionHighlights then self.AcquisitionHighlights:DefenseChanged() end"
+    mutants = {}
+    for label, condition in (("confirmed", 'defense == "300/140"'), ("restricted", 'defense == "unavailable"')):
+        mutants[label] = mutation_copy(runtime, out, f"retain-{label}-defense-badge", "UI.lua", [(retire_badge,
+            "                if self.AcquisitionHighlights then\n"
+            f"                    if {condition} then self.AcquisitionHighlights:InvalidateStorage()\n"
+            "                    else self.AcquisitionHighlights:DefenseChanged() end\n"
+            "                end")])
+    seed = out / "baganator-defense-seed.lua"
+    plan = (
+        ("baganator-defense-seed", runtime, "seed", None),
+        ("baganator-defense-reload", runtime, "reload", None),
+        ("baganator-defense-delay-saved-advice", delay_defense_recovery(out, runtime), "reload", DEFENSE_RECOVERY_DELAY),
+        ("baganator-defense-irrelevant", runtime, "irrelevant", None),
+        ("retain-confirmed-defense-badge", mutants["confirmed"], "transition",
+         "The Defense event left the prior positive storage badge visible: applied-440"),
+        ("retain-restricted-defense-badge", mutants["restricted"], "transition",
+         "The Defense event left the prior positive storage badge visible: restricted-from-439"),
+    )
+    results = []
+    seed_hash = None
+    for name, package, mode, failure in plan:
+        if mode == "reload" and not seed_hash:
+            results.append({"case": name, "host": "baganator", "exit": None, "detected_as_expected": False,
+                            "status": "blocked by failed seed"})
+        else:
+            arguments = [lua, NATIVE_DEFENSE, package, pin, build, mode]
+            if mode in {"seed", "reload"}:
+                arguments.append(seed)
+            key = {**evidence, "runtime_ui": digest(package / "UI.lua"),
+                   "runtime_highlights": digest(package / "AcquisitionHighlights.lua"),
+                   "runtime_tooltip": digest(package / "Tooltip.lua"),
+                   "mode": mode, "input_seed": seed_hash if mode == "reload" else None, "fault": failure}
+            record, output = run_once(out, name, arguments, key, extra_env=environment, files=(seed,) if mode == "seed" else ())
+            trace = output.read_text(encoding="utf-8")
+            publication = defense_recovery_publication(trace) if mode == "reload" else None
+            detected = (record["exit"] != 0 and failure in trace if failure else
+                        record["exit"] == 0 and "defense-verification\t" in trace and (mode != "reload" or bool(publication)))
+            if mode == "seed" and detected and seed.is_file():
+                seed_hash = digest(seed)
+            elif mode == "seed":
+                detected = False
+            results.append({"case": name, "host": "baganator", "exit": record["exit"], "detected_as_expected": detected,
+                            "seed_sha256": seed_hash if mode in {"seed", "reload"} else None,
+                            "recovery_publication": publication})
+        dump(out / "controls-progress.json", {"recorded": results, "pending": [entry[0] for entry in plan[len(results):]]})
+
+    def replay(directory, name, start, arguments, key):
+        return run_once(directory, name, [lua, NATIVE_DEFENSE, runtime, *arguments], key, extra_env=environment)
+
+    model = transition_ledger(out / "transitions", lua, runtime, evidence, NATIVE_DEFENSE,
+        NATIVE_DEFENSE_STATES, NATIVE_DEFENSE_ACTIONS, lambda start: [pin, build, "model", start],
+        fixtures=fixtures, publications_required=True, replay=replay)
+    workspace = defense_workspace_ledger(out / "workspace-transitions", lua, runtime, evidence, pin, build, fixtures, environment)
+    results.append({**defense_workspace_close_control(out, lua, runtime, evidence, pin, build, environment), "host": "baganator"})
+    return results, model, workspace
+
+
 def host_controls(out, lua, runtime, inputs, saved_capture):
     setup = host_replay_inputs(runtime, inputs, "host-controls")
     if isinstance(setup, dict):
         return setup
     driver, fixture, evidence, env, host_versions = setup
+    defense_fixtures = native_defense_fixtures(inputs)
+    defense_cases, defense_routes, defense_workspace = baganator_defense_controls(
+        out / "baganator-defense", lua, runtime, evidence, env, defense_fixtures)
     broad_cases, broad_pending = broad_pinned_badge_cases(out, lua, runtime, evidence, env)
-    cases = category_badge_cases(out, lua, runtime, evidence, env) + broad_cases
+    cases = defense_cases + category_badge_cases(out, lua, runtime, evidence, env) + broad_cases
     settings_routes, tooltip_settings_routes = {}, {}
     connected_settings_routes = {}
     ring_settings_routes = {host: {} for host in ("native", "baganator")}
@@ -3729,8 +4711,8 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
                 "BBL_HOVER_FIRST_SAVE_PATH": str(band_seed)}, files=(band_seed,), capture=fixture):
             connected_out = out / "storage-settings-workspaces"
             connected_out.mkdir(exist_ok=True)
-            connected_states = [f"{pane}{flags:03b}" for pane in "LGCWSTUV" for flags in range(8)]
-            connected_actions = ("list", "gear", "compare", "settings", "back", "tooltip", "hover", "leave",
+            connected_states = [f"{pane}{flags:03b}" for pane in "LGCWSTUVlgcwstuv" for flags in range(8)]
+            connected_actions = ("open", "close", "list", "gear", "compare", "settings", "back", "tooltip", "hover", "leave",
                                  "matchingFact", "otherFact", "enableAndLeave", "availability", "wishlist", "browseWishlist")
             connected_model = ROOT / "tests/replay_forever_storage_settings_routes.lua"
             stuck_availability = stage_fault("keep-availability-filter", "ForeverBrowse.lua", [(
@@ -3739,6 +4721,11 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             wrong_browse_tab = mutation_copy(runtime, out, "wrong-wishlist-browse-tab", "UI.lua", [(
                 'if tab == "Wishlist" then actions[#actions+1] = { "Browse items", function() self:SetTab(self:IsLevelingMode() and "Gear Guide" or "By Slot") end } end',
                 'if tab == "Wishlist" then actions[#actions+1] = { "Browse items", function() self:SetTab("Equipped") end } end',
+            )])
+            lose_hidden_settings = mutation_copy(runtime, out, "lose-hidden-settings", "UI.lua", [(
+                '        self.workspaceRequested = nil\n        if self.openingGuide and not self.frame:IsShown() then',
+                '        self.workspaceRequested = nil\n        self.settingsSelection = nil\n'
+                '        if self.openingGuide and not self.frame:IsShown() then',
             )])
             for host in ("native", "baganator"):
                 reload_flags = {**band_flags, "BBL_HOVER_FIRST_SAVED": "reload"}
@@ -3760,10 +4747,15 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
                     connected_out / host, lua, runtime,
                     {**evidence, "host": host, "fixtures": hashes, "seed": digest(band_seed)}, driver,
                     connected_states, connected_actions, lambda _: ["check", str(fixture), str(band_seed), "-", "60", "1"],
-                    model=connected_model, publications_required=True, replay=run_connected)
+                    model=connected_model, fixtures=(TRANSITION_WALK,),
+                    publications_required=True, replay=run_connected, walk_pairs=True, settled_display=storage_settings_settled_display)
                 run(f"{host}-storage-settings-wishlist-fault", host,
                     {**reload_flags, "BBL_HOVER_STORAGE_SETTINGS_START": "W111", "BBL_HOVER_STORAGE_SETTINGS_DIRECT": "1"},
                     saved=band_seed, capture=fixture, variant=wrong_browse_tab, fault="W111/browseWishlist reached G111 instead of L111")
+                run(f"{host}-storage-settings-close-fault", host,
+                    {**reload_flags, "BBL_HOVER_STORAGE_SETTINGS_START": "S111", "BBL_HOVER_STORAGE_SETTINGS_DIRECT": "1"},
+                    saved=band_seed, capture=fixture, variant=lose_hidden_settings,
+                    fault="S111/close published the wrong remembered workspace")
                 run(f"{host}-storage-settings-workspaces-fault", host,
                     {**reload_flags, "BBL_HOVER_STORAGE_SETTINGS_START": "S011"}, saved=band_seed, capture=fixture,
                     variant=disabled_recovery, fault="A connected Settings publication omitted the selected tooltip advice")
@@ -3896,7 +4888,8 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
     else:
         open_cases.append("Cold Baganator binding requires the captured host inventory")
     success = (corners["complete"] and corner_settings["complete"] and cached_bank_routes["complete"]
-               and bank_events["complete"] and skins["complete"] and all(case["detected_as_expected"] for case in cases)
+               and bank_events["complete"] and skins["complete"] and defense_routes["complete"] and defense_workspace["complete"]
+               and all(case["detected_as_expected"] for case in cases)
                and all(graph["complete"] for graph in connected_settings_routes.values()))
     storage_counts = {}
     for host, finished in storage_routes.items():
@@ -3915,6 +4908,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             "baganator_corner_model": corners, "baganator_corner_settings_model": corner_settings,
             "baganator_cached_bank_routes": cached_bank_routes, "baganator_bank_host_events": bank_events,
             "baganator_skin_routes": skins, "ring_settings_routes": ring_settings_routes,
+            "baganator_defense_routes": defense_routes, "baganator_defense_workspace": defense_workspace,
             "player_verification": "The historical missing-tooltip trigger remains open."}
 
 
