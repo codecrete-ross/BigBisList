@@ -921,12 +921,15 @@ local function getItemEquipLocation(itemId)
     return nil
 end
 
-local function parseItemLinkEnhancements(itemLink)
+local function parseItemLinkEnhancements(itemLink, onlyEnhanced)
     local itemString = itemLink and string.match(itemLink, "item:([^|%]]+)")
     if not itemString then
         return nil
     end
 
+    -- A bare ID or five empty modifier fields cannot contain an applied
+    -- enchant or gem. The full reader remains available for bag and bank IDs.
+    if onlyEnhanced and (itemString:match("^%d+:0*:0*:0*:0*:0*:") or itemString:match("^%d+$")) then return end
     local nextField = string.gmatch(itemString .. ":", "([^:]*):")
     local itemId, enchantId = nextField(), nextField()
     local parsed = {
@@ -1731,7 +1734,7 @@ function UI:BuildOwnedItems(equippedOnly, progress, previous, dirty, checkpoint)
     }
 
     local function addEnhancedItem(itemLink, state, locationLabel, slotDefinition)
-        local parsed = parseItemLinkEnhancements(itemLink)
+        local parsed = parseItemLinkEnhancements(itemLink, true)
         if not parsed or not parsed.enchant_id and #parsed.gem_ids == 0 then return end
 
         local equipLocation = getItemEquipLocation(parsed.item_id)

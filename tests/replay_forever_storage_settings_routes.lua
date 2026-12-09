@@ -1,4 +1,4 @@
--- The same saved Band advice crosses By Slot, My Gear, Compare and Tooltips.
+-- The same saved Band advice crosses By Slot, My Gear, Compare, Wishlist and Tooltips.
 -- Exact archived 08840a1e observations on both hosts, with the Protection
 -- capture's other filters held fixed. These counts and two ordered fingerprints
 -- represent only item and slot data from the two tables.
@@ -11,12 +11,12 @@ return function(evidence, item, owner, enter, leave, start)
     local H, addon, tooltip = evidence.harness, BigBiSList, GameTooltip
     local ui, native = addon.UI, evidence.native
     local profile = addon:GetAccountDB().profile.tooltips
-    local settingsFor, returnTo = {L = "S", G = "T", C = "U"}, {S = "L", T = "G", U = "C"}
-    local tabs = {L = "By Slot", G = "Equipped"}
+    local settingsFor, returnTo = {L = "S", G = "T", C = "U", W = "V"}, {S = "L", T = "G", U = "C", V = "W"}
+    local tabs = {L = "By Slot", G = "Equipped", W = "Wishlist"}
     local actions = {"list", "gear", "compare", "settings", "back", "tooltip", "hover", "leave",
-        "matchingFact", "otherFact", "enableAndLeave", "availability"}
+        "matchingFact", "otherFact", "enableAndLeave", "availability", "wishlist", "browseWishlist"}
     local states = {}
-    for pane in ("LGCSTU"):gmatch(".") do
+    for pane in ("LGCWSTUV"):gmatch(".") do
         for flags = 0, 7 do
             local enabled, hover, available = math.floor(flags / 4), math.floor(flags / 2) % 2, flags % 2
             states[#states + 1] = pane .. enabled .. hover .. available
@@ -27,7 +27,8 @@ return function(evidence, item, owner, enter, leave, start)
         local to = action == "settings" and (settingsFor[pane] or pane)
             or action == "back" and (returnTo[pane] or pane == "C" and "G")
             or not returnTo[pane] and (action == "list" and "L" or action == "gear" and "G"
-                or action == "compare" and pane == "G" and "C")
+                or action == "compare" and pane == "G" and "C" or action == "wishlist" and "W"
+                or action == "browseWishlist" and pane == "W" and "L")
         if to then return to .. enabled .. hover .. available end
         if action == "tooltip" and returnTo[pane] then
             return pane .. (enabled == "1" and "0" or "1") .. hover .. available
@@ -129,10 +130,28 @@ return function(evidence, item, owner, enter, leave, start)
         assert(tableRows == expectedRows[choice], "A connected By Slot publication has the wrong ordered rows for " .. choice
             .. ": expected " .. expectedRows[choice] .. ", observed " .. tableRows)
     end
+    local emptyWishlist = "No saved items yet. Select a star beside an item to save it here."
+    local function browseWishlist()
+        if ui:GetSelection().tab ~= tabs.W or ui.settingsSelection then return end
+        for _, button in ipairs(ui.emptyActions or {}) do
+            if available(button) and button.label:GetText() == "Browse items" then return button end
+        end
+    end
+    local function verifyWishlist(loadingAllowed)
+        assert(not ui.renderModel and not ui.stickyHeaderMode and not ui.contentHeaderHost:IsVisible()
+            and ui.emptyLabel:IsVisible(), "The empty Wishlist inherited a gear table")
+        local message = ui.emptyLabel:GetText()
+        if loadingAllowed and message == "Loading" then return "wishlist/loading" end
+        if message ~= emptyWishlist or not browseWishlist() then
+            error(("The empty Wishlist lost its Browse items control: message=%q browse=%s loading=%s"):format(
+                message, tostring(browseWishlist() ~= nil), tostring(loadingAllowed)))
+        end
+        return "wishlist/empty-with-browse"
+    end
     local function observe()
         assert(ui:IsWindowRequested())
         local tab = addon:GetCharacterDB().selection.tab
-        local pane = tab == tabs.L and "L" or tab == tabs.G and "G"
+        local pane = tab == tabs.L and "L" or tab == tabs.G and "G" or tab == tabs.W and "W"
         assert(pane, "The connected Settings route opened an unexpected workspace")
         if ui:IsSlotComparisonOpen() then
             local comparison = ui.slotComparison
@@ -147,6 +166,7 @@ return function(evidence, item, owner, enter, leave, start)
             pane = settingsFor[pane]
         elseif pane == "C" then assert(available(ui.comparisonBackButton))
         elseif pane == "G" then assert(ui.gearFrame:IsVisible())
+        elseif pane == "W" then verifyWishlist(false)
         else verifyTable(availability()) end
         local shown = advice()
         local observed = pane .. (profile.enabled and "1" or "0") .. (shown == "hidden" and "0" or "1") .. availability()
@@ -163,6 +183,12 @@ return function(evidence, item, owner, enter, leave, start)
             publications = publications + 1
             if activeInspect then activeInspect("workspace", true, true) end
         end
+    end
+    local renderEmpty = ui.RenderEmpty
+    function ui:RenderEmpty(message)
+        local result = renderEmpty(self, message)
+        if activeInspect and self:GetSelection().tab == tabs.W and not self.settingsSelection then activeInspect("workspace", true) end
+        return result
     end
     local renderSettings, renderCompare = ui.RenderSettingsTab, ui.RenderSlotComparison
     function ui:RenderSettingsTab(...)
@@ -187,13 +213,15 @@ return function(evidence, item, owner, enter, leave, start)
             or action == "tooltip" and checkbox()
             or action == "availability" and ui.upgradesViewButton
             or action == "compare" and ui.gearFrame and ui.gearFrame.slots.Finger1
+            or action == "wishlist" and ui.tabButtons[tabs.W] or action == "browseWishlist" and browseWishlist()
         if action == "list" or action == "gear" or action == "settings" or action == "back" or action == "tooltip"
-            or action == "compare" or action == "availability" then
+            or action == "compare" or action == "availability" or action == "wishlist" or action == "browseWishlist" then
             assert(available(control) == (target ~= nil), source .. "/" .. action .. " control availability")
         end
         if target then
             local fromAdvice, toAdvice = expectedAdvice(source), expectedAdvice(target)
             local previous, published = nil, false
+            local wishlistPublished = pane == "W"
             local settingChanges = action == "tooltip"
             local choiceBefore, choiceAfter = source:sub(4), target:sub(4)
             local serialBefore = ui.renderModelSerial
@@ -213,6 +241,12 @@ return function(evidence, item, owner, enter, leave, start)
                     local choice = canRetain and choiceBefore or choiceAfter
                     verifyTable(choice)
                     actual, accepted = actual .. "/" .. tableRows, accepted .. "/" .. expectedRows[choice]
+                elseif ui:GetSelection().tab == tabs.W and not ui.settingsSelection and ui.emptyLabel:IsVisible() then
+                    local pending = not wishlistPublished and phase ~= "settled" and target:sub(1, 1) == "W"
+                    local observed = verifyWishlist(pending)
+                    if observed == "wishlist/empty-with-browse" then wishlistPublished = true end
+                    local expected = wishlistPublished and "wishlist/empty-with-browse" or "wishlist/loading"
+                    actual, accepted = actual .. "/" .. observed, accepted .. "/" .. expected
                 end
                 if record or actual ~= previous then
                     print(table.concat({"publication", source, action, phase, accepted, actual}, "\t"))
@@ -281,10 +315,12 @@ return function(evidence, item, owner, enter, leave, start)
         current, target = play(start, action)
         print(table.concat({"model", "direct", start, action, target or "unavailable", current}, "\t"))
     end
-    for _, target in ipairs(states) do
-        reach(start)
-        local sequence = reach(target)
-        print(table.concat({"model", "pair", start, sequence, target, current}, "\t"))
+    if os.getenv("BBL_HOVER_STORAGE_SETTINGS_DIRECT") ~= "1" then
+        for _, target in ipairs(states) do
+            reach(start)
+            local sequence = reach(target)
+            print(table.concat({"model", "pair", start, sequence, target, current}, "\t"))
+        end
     end
     print("connected storage Settings passed", evidence.host, start, "By Slot publications", publications)
 end

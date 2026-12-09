@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from test_addon_runtime_lua import find_lua51
+from tests.test_addon_runtime_lua import find_lua51
 from tools import forever, generate_lua, scrape_wowhead, validate_data
 from tools.forever_sources import evidence_ref
 from tools.project import ADDON_DIR

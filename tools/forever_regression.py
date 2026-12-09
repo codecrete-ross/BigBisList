@@ -664,6 +664,7 @@ UNIT_CODE_CONTRACTS = {
     "saved-storage": ("test_forever_preparation.ForeverPreparationTests", (
         "saved_page_checks_quest_recipe_and_progression_dependencies",
         "targeted_rebuild_reuses_unchanged_physical_locations",
+        "inventory_keeps_exact_links_and_reads_applied_enchant_and_last_socket",
         "saved_tooltip_lines_preserve_method_arguments_and_style",
         "saved_table_can_restore_before_the_advice_index_finishes",
         "saved_badge_read_does_not_need_the_full_advice_index",
@@ -733,6 +734,14 @@ UNIT_CODE_CONTRACTS = {
         "activity_counts_and_sorts_share_recommendations",
         "preview_sources_and_conditional_outcomes",
         "search_can_find_future_targets_and_completed_quest_rewards",
+    )),
+    "quest-and-faction-routes": ("test_forever.ForeverRuntimeTests", (
+        "forever_state_quest_steps_and_explicit_waypoint",
+        "shared_routes_and_faction_alternatives_reach_the_player_views",
+    )),
+    "guide-open-recovery": ("test_forever_guide_performance.ForeverGuidePerformanceTests", (
+        "guide_open_timeout_error_retry_and_close",
+        "guide_restarts_when_snapshot_changes_before_publication",
     )),
     "guide-ownership": ("test_forever_guide_performance.ForeverGuidePerformanceTests", (
         "real_open_controls_keep_the_request_through_equipment_invalidation",
@@ -2572,12 +2581,16 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
                 "BBL_HOVER_FIRST_SAVE_PATH": str(band_seed)}, files=(band_seed,), capture=fixture):
             connected_out = out / "storage-settings-workspaces"
             connected_out.mkdir(exist_ok=True)
-            connected_states = [f"{pane}{flags:03b}" for pane in "LGCSTU" for flags in range(8)]
+            connected_states = [f"{pane}{flags:03b}" for pane in "LGCWSTUV" for flags in range(8)]
             connected_actions = ("list", "gear", "compare", "settings", "back", "tooltip", "hover", "leave",
-                                 "matchingFact", "otherFact", "enableAndLeave", "availability")
+                                 "matchingFact", "otherFact", "enableAndLeave", "availability", "wishlist", "browseWishlist")
             connected_model = ROOT / "tests/replay_forever_storage_settings_routes.lua"
             stuck_availability = stage_fault("keep-availability-filter", "ForeverBrowse.lua", [(
                 '    local availableNow = state.availableNow == true', '    local availableNow = true',
+            )])
+            wrong_browse_tab = mutation_copy(runtime, out, "wrong-wishlist-browse-tab", "UI.lua", [(
+                'if tab == "Wishlist" then actions[#actions+1] = { "Browse items", function() self:SetTab(self:IsLevelingMode() and "Gear Guide" or "By Slot") end } end',
+                'if tab == "Wishlist" then actions[#actions+1] = { "Browse items", function() self:SetTab("Equipped") end } end',
             )])
             for host in ("native", "baganator"):
                 reload_flags = {**band_flags, "BBL_HOVER_FIRST_SAVED": "reload"}
@@ -2591,7 +2604,8 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
                     fault="Re-enabling tooltip advice left the stationary native item unannotated")
 
                 def run_connected(directory, receipt, start, arguments, key):
-                    replay_env = {**env, **reload_flags, "BBL_HOVER_HOST": host, "BBL_HOVER_STORAGE_SETTINGS_START": start}
+                    replay_env = {**env, **reload_flags, "BBL_HOVER_HOST": host, "BBL_HOVER_STORAGE_SETTINGS_START": start,
+                                  "BBL_HOVER_STORAGE_SETTINGS_DIRECT": None}
                     return run_once(directory, receipt, [lua, driver, *arguments], key, extra_env=replay_env)
 
                 connected_settings_routes[host] = transition_ledger(
@@ -2599,6 +2613,9 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
                     {**evidence, "host": host, "fixtures": hashes, "seed": digest(band_seed)}, driver,
                     connected_states, connected_actions, lambda _: ["check", str(fixture), str(band_seed), "-", "60", "1"],
                     model=connected_model, publications_required=True, replay=run_connected)
+                run(f"{host}-storage-settings-wishlist-fault", host,
+                    {**reload_flags, "BBL_HOVER_STORAGE_SETTINGS_START": "W111", "BBL_HOVER_STORAGE_SETTINGS_DIRECT": "1"},
+                    saved=band_seed, capture=fixture, variant=wrong_browse_tab, fault="W111/browseWishlist reached G111 instead of L111")
                 run(f"{host}-storage-settings-workspaces-fault", host,
                     {**reload_flags, "BBL_HOVER_STORAGE_SETTINGS_START": "S011"}, saved=band_seed, capture=fixture,
                     variant=disabled_recovery, fault="A connected Settings publication omitted the selected tooltip advice")

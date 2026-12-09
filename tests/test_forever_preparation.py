@@ -1232,6 +1232,37 @@ ui:BuildOwnedItems()
 assert(combined==1 and split==16, 'A sparse bag kept probing the same ambiguous combined API')
 ''')
 
+    def test_inventory_keeps_exact_links_and_reads_applied_enchant_and_last_socket(self):
+        self.lua_run(r'''
+local inventory = {
+    "item:7719",
+    "item:9479::::::10:0:0",
+    "|cff0070dd|Hitem:12021:0:0:0:0:0:11:0|h[Fixture boots]|h|r",
+    "|cff0070dd|Hitem:16886:1887:0:0:0:23095:10:0|h[Fixture weapon]|h|r",
+    "item:18313:::::23096",
+}
+GetInventoryItemID = function() end
+GetInventoryItemLink = function() end
+C_Container = {
+    GetContainerNumSlots = function(bag) return bag == 0 and #inventory or 0 end,
+    GetContainerItemInfo = function(bag, slot)
+        local link = inventory[slot]
+        return link and {itemID = tonumber(link:match("item:(%d+)")), hyperlink = link}
+    end,
+}
+local owned = ui:BuildOwnedItems()
+for slot, link in ipairs(inventory) do
+    assert(owned.carriedSlots[0][slot].item_link == link, "An exact carried link was lost")
+end
+local applied = owned.enhancementItems
+assert(#applied == 2 and applied[1].item_id == 16886 and applied[1].enchant_id == 1887
+    and #applied[1].gem_ids == 1 and applied[1].gem_ids[1] == 23095,
+    "An enchant and a gem in the last socket did not survive the physical inventory scan")
+assert(applied[2].item_id == 18313 and not applied[2].enchant_id
+    and #applied[2].gem_ids == 1 and applied[2].gem_ids[1] == 23096,
+    "A shorter exact link lost its applied gem")
+''')
+
     def test_saved_tooltip_lines_preserve_method_arguments_and_style(self):
         self.lua_run(r'''
 local owned, scope = ui:GetOwnedSnapshot(), 'advice/lines'
