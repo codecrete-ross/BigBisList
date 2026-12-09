@@ -27,6 +27,7 @@ local storagePanels = setmetatable({}, { __mode = "k" })
 local baganatorItems = setmetatable({}, { __mode = "k" })
 local watchedCachedTooltips = setmetatable({}, { __mode = "k" })
 local nativeItems = setmetatable({}, { __mode = "k" })
+local nativeBindingsPending = setmetatable({}, { __mode = "k" })
 local visibleSources, pendingButtons = {}, {}
 local storageCache = {}
 local storageContext
@@ -503,7 +504,8 @@ local function watchStoragePanel(panel, kind)
     if not panel or not panel.HookScript or storagePanels[panel] then return end
     storagePanels[panel] = kind
     local function refreshBindings()
-        if not shown(panel) then return end
+        local pending = nativeBindingsPending[panel]
+        if not shown(panel) or pending and pending.frame == GetTime() then return end
         if observer then observer:Open(panel, kind); observer:Schedule() end
         local bankType = Enum and Enum.BankType and Enum.BankType.Character
         local validPanel = kind ~= "bank" or (bankType ~= nil and call(panel.GetActiveBankType, panel) == bankType)
@@ -559,7 +561,7 @@ local function collectStorage(items, settings, checkpoint)
     if type(ContainerFrameUtil_EnumerateContainerFrames) == "function" then
         for _, panel in ContainerFrameUtil_EnumerateContainerFrames() do
             if watchStoragePanel(panel, "bags") and shown(panel) then highlights:BindWarmStorage(panel, "bags") end
-            if settings.bags ~= false and shown(panel) and panel.EnumerateValidItems then
+            if settings.bags ~= false and shown(panel) and panel.EnumerateValidItems and not nativeBindingsPending[panel] then
                 for _, row in panel:EnumerateValidItems() do
                     local bag, slot = storagePosition(row, "bags")
                     bindings[#bindings + 1] = { row = row, bag = bag, slot = slot, panel = panel }
@@ -1466,6 +1468,7 @@ local function releaseStorageRow(row, state)
 end
 
 releaseStoragePanel = function(panel)
+    nativeBindingsPending[panel] = nil
     for _, bindings in pairs(visibleSources) do
         for row, state in pairs(bindings) do
             if state.panel == panel or not shown(row) then
@@ -2280,6 +2283,15 @@ refreshDecisionBindings = function(inputsChanged)
             local _, status = rating:PrepareBadgeCache()
             if badgeInputs == inputs then inputs.cachePending = status end
         end
+        local deferred = {}
+        for panel, pending in pairs(nativeBindingsPending) do deferred[panel] = pending end
+        for panel, pending in pairs(deferred) do
+            if nativeBindingsPending[panel] == pending then
+                if observer then observer:NativeBindingStarted(panel) end
+                highlights:BindWarmStorage(panel, "bags", step)
+                if nativeBindingsPending[panel] == pending then nativeBindingsPending[panel] = nil end
+            end
+        end
         local first = badgeInputs
         if first and first.directBadgeStore then
             local status
@@ -2483,7 +2495,7 @@ local function restoreVisibleBadgeInputs()
     rating:DispatchWork()
 end
 
-function highlights:BindWarmStorage(panel, kind)
+function highlights:BindWarmStorage(panel, kind, checkpoint)
     if not panel.EnumerateValidItems or not shown(panel)
         or kind == "bank" and not ui.personalBankOpen then return end
     local settings = addon:GetAccountDB().profile.gearHighlights
@@ -2493,7 +2505,24 @@ function highlights:BindWarmStorage(panel, kind)
         if not personal or read(call(panel.GetActiveBankType, panel), "number") ~= personal then return end
     end
     restoreVisibleBadgeInputs()
+    local pending = nativeBindingsPending[panel]
+    if kind == "bags" and not checkpoint and not badgeInputs and not storageContext and BigBiSList.isForever then
+        if not pending then
+            nativeBindingsPending[panel] = {frame = GetTime()}
+            if observer then observer:NativeBindingQueued(panel) end
+            refreshDecisionBindings(true)
+        end
+        return
+    end
+    if not checkpoint and pending then
+        nativeBindingsPending[panel] = nil
+        if observer then observer:NativeBindingStarted(panel) end
+    end
     local function bind(row)
+        if checkpoint then
+            checkpoint(.17)
+            if nativeBindingsPending[panel] ~= pending then return end
+        end
         if shown(row) then
             local state = nativeItems[row]
             if not state then

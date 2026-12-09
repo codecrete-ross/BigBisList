@@ -153,6 +153,18 @@ function observer:Open(panel, kind, viewport)
     count(current, "opened")
     return current
 end
+function observer:NativeBindingQueued(panel)
+    local opening = self:Open(panel, "bags")
+    if opening then opening.summary.nativeBindingQueuedMs = now() - opening.start end
+end
+
+function observer:NativeBindingStarted(panel)
+    local opening = self.panels[panel]
+    if opening and opening.summary.nativeBindingQueuedMs then
+        opening.summary.nativeBindingStartedMs = now() - opening.start
+    end
+end
+
 local function detail(panel, row)
     local d = row.data
     local kind = panel.summary.kind

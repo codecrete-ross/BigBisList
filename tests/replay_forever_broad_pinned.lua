@@ -41,7 +41,7 @@ return function(H, addon, fixture, mode, host)
         local rgb = colors[quality] or {157,157,157}
         return rgb[1]/255, rgb[2]/255, rgb[3]/255
     end
-    local open, rows, verifyNativeRefresh
+    local open, rows, verifyNativeRefresh, closeFirstBag
     if host == "baganator" then
         dofile("tests/replay_forever_category.lua")(H, highlights, ui, installedHosts, {
             exactButtons = true,
@@ -93,6 +93,8 @@ return function(H, addon, fixture, mode, host)
         local body = {
             assert(code:match("(local function OpenBag_Individual%b().-\nend)\n")),
             assert(code:match("(function OpenBag%b().-\nend)\n")),
+            assert(code:match("(local function CloseBag_Individual%b().-\nend)\n")),
+            assert(code:match("(function CloseBag%b().-\nend)\n")),
             assert(code:match("(function ContainerFrame_GenerateFrame%b().-\nend)\n")),
             assert(code:match("(function ContainerFrameMixin:Update%b().-\nend)\n")),
             assert(code:match("(do\n\tlocal function iterator%(container, index%).-\nend)\n")),
@@ -131,7 +133,11 @@ return function(H, addon, fixture, mode, host)
         UpdateContainerFrameAnchors = noop
         ContainerFrame_GetContainerNumSlots = storage.GetContainerNumSlots
         ContainerFrame_GetOpenFrame = function(id) return frames[id + 1] end
-        ContainerFrameUtil_GetShownFrameForID = function(id) return frames[id + 1], frames[id + 1]:IsShown() end
+        ContainerFrameUtil_GetShownFrameForID = function(id)
+            local frame = frames[id + 1]
+            if frame:IsShown() then return frame, true end
+        end
+        UpdateNewItemList = noop
         function ContainerFrameUtil_EnumerateContainerFrames() return ipairs(frames) end
         ContainerFrame_ShouldDoTutorialChecks = off
         SetItemButtonQuality, SetItemButtonCount, SetItemButtonDesaturated, ClearItemButtonOverlay = noop, noop, noop, noop
@@ -139,6 +145,13 @@ return function(H, addon, fixture, mode, host)
             for bag = 0, 4 do OpenBag(bag) end
         end
         rows = function() return buttons end
+        closeFirstBag = function()
+            assert(CloseBag(0) and not frames[1]:IsShown())
+            return function()
+                OpenBag(0)
+                assert(frames[1]:IsShown())
+            end
+        end
         verifyNativeRefresh = function(hasBadge)
             local original, calls = storage.GetContainerItemLink, 0
             storage.GetContainerItemLink = function(...)
@@ -218,13 +231,32 @@ return function(H, addon, fixture, mode, host)
                 end
             end
         end
+        local startupRoute = os.getenv("BBL_BROAD_NATIVE_STARTUP_ROUTE") == "1"
+        local firstOpen, openingReads, hiddenReads, closed = true, 0, 0, false
+        local originalGUID = ui.GetStorageItemGUID
+        if startupRoute then
+            assert(host == "native" and mode == "reload")
+            function ui:GetStorageItemGUID(bag, ...)
+                if firstOpen then openingReads = openingReads + 1 end
+                if closed and bag == 0 then hiddenReads = hiddenReads + 1 end
+                return originalGUID(self, bag, ...)
+            end
+        end
         open()
+        firstOpen = false
+        local reopen = startupRoute and closeFirstBag()
+        closed = not not reopen
         observe()
         local firstDrawScores, firstDrawComparisons = scores, comparisons
         local settled
         for frame = 1, fps * seconds do
             H.now = H.now + 1 / fps
             H.tick()
+            if reopen and frame == 8 then
+                closed = false
+                reopen()
+                reopen = nil
+            end
             observe()
             if not rating.workScheduled and #H.timers == 0 and highlights.warm and highlights.warm.settled and present == expectedCount then
                 settled = frame
@@ -242,7 +274,13 @@ return function(H, addon, fixture, mode, host)
             save:write("return ", serialize({character = char, account = BigBiSListDB}), "\n")
             assert(save:close())
         end
-        if os.getenv("BBL_BROAD_NATIVE_OPEN_ROUTE") == "1" then
+        if startupRoute then
+            ui.GetStorageItemGUID = originalGUID
+            print("pinned-native-startup", build, openingReads, hiddenReads)
+            assert(openingReads == 0, "Native startup bound the entire inventory before its shared inputs")
+            assert(hiddenReads == 0, "The pending startup attempted to bind a closed bag")
+            assert(scores == 0 and comparisons == 0 and losses == 0, "Native startup repeated or lost saved advice")
+        elseif os.getenv("BBL_BROAD_NATIVE_OPEN_ROUTE") == "1" then
             assert(mode == "reload" and verifyNativeRefresh)
             assert(comparisons == 0 and scores == 0 and losses == 0, "The native control did not settle its saved badges")
             verifyNativeRefresh(findBadge)

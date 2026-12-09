@@ -442,6 +442,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         "537c6a833236941a45b7ba71b62267ca521d93da13b42bec7d7377f1e882c553": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
         "fafdf86745f50a51e49bc65a13d21bbafe39840bbcc60e4a8305a6be250bd61b": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
         "4a0a1fe2ded0e177f39202c11bb89d55a8c9a90328adba40385a26bc7fe39065": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
+        "564d71021b014f369635f428fcee743b2037d57d789b87b2ab7181bb4db93df9": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -3217,12 +3218,18 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
         '        if shown(panel) then highlights:BindWarmStorage(panel, "bags") end',
     )])
 
+    unprepared_bag = mutation_copy(runtime, out, "broad-native-open-unprepared", "AcquisitionHighlights.lua", [(
+        '    if kind == "bags" and not checkpoint and not badgeInputs and not storageContext and BigBiSList.isForever then',
+        '    if false and kind == "bags" and not checkpoint and not badgeInputs and not storageContext and BigBiSList.isForever then',
+    )])
+
     def scenarios(client, host):
         regular = [("seed", runtime, None), ("reload", runtime, None)]
         if host == "native":
-            regular.append(("native-open-route", runtime, None))
+            regular.extend((("native-open-route", runtime, None), ("native-startup-route", runtime, None)))
             if client == current:
-                regular.append(("native-open-route", repeated_bag_open, "An unchanged OpenBag reread the visible inventory"))
+                regular.extend((("native-open-route", repeated_bag_open, "An unchanged OpenBag reread the visible inventory"),
+                                ("native-startup-route", unprepared_bag, "Native startup bound the entire inventory before its shared inputs")))
         if client == current:
             regular.extend((("reload", repeat, "The pinned host repeated scoring through settlement"),
                             ("seed", flicker, "The recorded cold control dropped a current owned badge")))
@@ -3260,25 +3267,32 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
                 writes_seed = mode == "seed" and reason is None
                 cached = "-" if mode == "seed" else save
                 target = save if writes_seed else "-"
-                native_route = mode == "native-open-route"
-                entry = "reload" if native_route else mode
+                native_open = mode == "native-open-route"
+                native_startup = mode == "native-startup-route"
+                entry = "reload" if native_open or native_startup else mode
                 metrics = [lua, driver, "60", "Gear Guide", cached, target, "-", "180", build,
                            "-", "default", entry, package, "-", "bags", "-", "fixed", "-", host]
                 record, output = run_once(out, name, metrics, {**key, **info, "fault": reason,
                     "seed": digest(save) if mode != "seed" else None},
                     extra_env={**env, "BBL_FOREVER_UI_SOURCE": str(source),
-                               "BBL_BROAD_NATIVE_OPEN_ROUTE": "1" if native_route else None},
+                               "BBL_BROAD_NATIVE_OPEN_ROUTE": "1" if native_open else None,
+                               "BBL_BROAD_NATIVE_STARTUP_ROUTE": "1" if native_startup else None},
                     files=(save,) if writes_seed else ())
                 text = output.read_text(encoding="utf-8")
                 observed = re.search(r"^broad-pinned (.+)$", text, re.MULTILINE)
                 measured = dict(pair.split("=", 1) for pair in observed[1].split()) if observed else None
                 valid = measured and all(measured[k] == str(v) for k, v in (
                     ("build", build), ("host", host), ("mode", entry), ("fps", 60), ("missing", 0)))
-                if native_route:
+                if native_open:
                     reads = re.search(r"^pinned-native-open\t(\d+)\t(\d+)\t(\d+)$", text, re.MULTILINE)
                     valid = valid and reads and reads[1] == build and int(reads[3]) > 0
                     if valid:
                         measured.update(unchanged_link_reads=int(reads[2]), changed_link_reads=int(reads[3]))
+                if native_startup:
+                    reads = re.search(r"^pinned-native-startup\t(\d+)\t(\d+)\t(\d+)$", text, re.MULTILINE)
+                    valid = valid and reads and reads[1] == build
+                    if valid:
+                        measured.update(opening_guid_reads=int(reads[2]), closed_panel_guid_reads=int(reads[3]))
                 passed = (record["exit"] != 0 and reason in text) if reason else record["exit"] == 0
                 checkpoint({**info, "exit": record["exit"], "detected_as_expected": bool(valid and passed),
                             "observed": measured})
