@@ -2035,7 +2035,9 @@ end
 
 -- The rating service has already checked equipment and physical copy legality.
 function Scoring:HasUnmodeledSwap(state, facts, target, slot)
-    return dependsOnUnmodeledCombat(state, facts, target, slot)
+    -- A published variant can have no usable stats. Its unresolved verdict
+    -- cannot identify a change in any of the active build's stat inputs.
+    return type(facts.stats) == "table" and dependsOnUnmodeledCombat(state, facts, target, slot)
 end
 
 function Scoring:EvaluateSwap(state, facts, link, target, slot, roleWeights, includeBreakdown)

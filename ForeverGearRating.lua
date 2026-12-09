@@ -418,11 +418,12 @@ local function comparisonAllowance(self, frame, elapsed, previous, combat, viewp
 end
 
 function rating:DispatchWork(elapsed)
+    local started = debugprofilestop and debugprofilestop()
     local frame = GetTime and GetTime()
     if self.dispatchedFrame == frame then return end
     self.dispatchedFrame = frame
     local beforeDispatch = self:GetFrameSpent()
-    self.dispatchStarted, self.dispatching = debugprofilestop and debugprofilestop(), true
+    self.dispatchStarted, self.dispatching = started, true
     -- Checkpoints cannot interrupt a Lua call. Leave time for the queue walk,
     -- coroutine bookkeeping, and publication after the final checkpoint.
     local ordinaryCap = self:GetFrameBudget()
@@ -557,10 +558,6 @@ function rating:DispatchWork(elapsed)
         if pending then queue[#queue + 1] = job end
         resumes = resumes + 1
     end
-    local duration = self.dispatchStarted and debugprofilestop() - self.dispatchStarted
-    self.dispatchStarted, self.dispatching = nil, nil
-    timing.actual = duration and beforeDispatch + duration
-    if duration and addon.UI then addon.UI:RecordAddonTime("dispatcher", duration) end
     local pause = combat and #queue > 0
     if pause then
         for _, job in ipairs(queue) do
@@ -573,6 +570,11 @@ function rating:DispatchWork(elapsed)
         self.workFrame:SetScript("OnUpdate", nil)
         self.workFrame:Hide()
     end
+    -- Releasing the work frame also consumes this frame's ordinary allowance.
+    local duration = started and debugprofilestop() - started
+    self.dispatchStarted, self.dispatching = nil, nil
+    timing.actual = duration and beforeDispatch + duration
+    if duration and addon.UI then addon.UI:RecordAddonTime("dispatcher", duration) end
 end
 
 function rating:ResumeWork()

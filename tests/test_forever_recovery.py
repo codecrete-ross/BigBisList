@@ -166,18 +166,29 @@ assert(ui:GetPerformanceStats().frameTime < 4)
 for _ = 1, 2 do frame(1/60, .5) end
 frame(1/60, 4)
 fresh:Cancel()
+local originalHide = rating.workFrame.Hide
+function rating.workFrame:Hide()
+    clock = clock + .05
+    originalHide(self)
+end
 H.now = H.now + 1/60
 H.tick()
 assert(not rating.workScheduled, "A settled worker retained its frame callback")
+local teardown = ui:GetPerformanceStats()
+assert(teardown.timingFrame == H.now and math.abs(teardown.frameTime - .05) < .00001,
+    "Frame accounting omitted dispatcher teardown")
+assert(rating.comparisonFrame.score == 0 and rating.comparisonFrame.save == 0,
+    "Dispatcher teardown counted as a fresh comparison")
 ''')
 
     def test_adaptive_timing_gate_rejects_protected_spending_and_charges_ordinary_work(self):
         base = {"signal": "steady", "combat": "0", "viewport_pending": "0", "mouse_held": "0", "input_age": "inf",
                 "work_pending": "1", "dispatch": "1", "prior_ms": "0", "eligible_cap": "0", "allowance_ms": "0.5",
                 "addon_ms": "0.4", "score_ms": "0", "save_ms": "0", "dispatch_frame_ms": "0.4", "ordinary_cap": "0.5"}
-        rows = [dict(base, seconds="0", elapsed="0", dispatch="0")]
+        rows = [dict(base, seconds="0", elapsed="0", dispatch="0", dispatch_frame_ms="0")]
         rows.extend(dict(base, seconds=str(index / 60), elapsed=str(1 / 60)) for index in range(1, 6))
-        extended = dict(rows[-1], eligible_cap="4", allowance_ms="4", addon_ms="3.7", score_ms="3.2", save_ms="0.1")
+        extended = dict(rows[-1], eligible_cap="4", allowance_ms="4", addon_ms="3.7", score_ms="3.2", save_ms="0.1",
+                        dispatch_frame_ms="3.7")
         matched = adaptive_frame_report([*rows[:-1], extended], "closed")
         self.assertEqual(matched["spent_extended_frames"], 1)
         self.assertEqual(matched["policy_violations"], [])
@@ -200,12 +211,14 @@ assert(not rating.workScheduled, "A settled worker retained its frame callback")
         after_overlap = dict(extended, seconds=str(6 / 60))
         backed_off = adaptive_frame_report([*rows[:-1], dict(extended, score_ms="2.9"), after_overlap], "closed")
         self.assertIn("slow or uncertain cadence", backed_off["policy_violations"][0]["protected"])
-        recovered = [dict(base, seconds="0", elapsed="0", dispatch="0")]
+        recovered = [dict(base, seconds="0", elapsed="0", dispatch="0", dispatch_frame_ms="0")]
         recovered.extend(dict(base, seconds=str(index / 144), elapsed=str(1 / 144)) for index in range(1, 6))
-        early_144 = dict(recovered[-1], eligible_cap="3.7", allowance_ms="3.7", addon_ms="2.1", score_ms="1.7")
+        early_144 = dict(recovered[-1], eligible_cap="3.7", allowance_ms="3.7", addon_ms="2.1", score_ms="1.7",
+                         dispatch_frame_ms="2.1")
         self.assertAlmostEqual(adaptive_frame_report([*recovered[:-1], early_144], "closed")["policy_violations"][0]
                                ["permitted_ms"], 320 / 144)
-        for malformed in ({"elapsed": "0.007"}, {"ordinary_cap": "2"}, {"score_ms": "0.1"}):
+        for malformed in ({"elapsed": "0.007"}, {"ordinary_cap": "2"}, {"score_ms": "0.1"},
+                          {"dispatch_frame_ms": "0.6"}, {"prior_ms": "0.41"}):
             with self.subTest(accounting=malformed):
                 invalid = adaptive_frame_report([*rows[:-1], rows[-1] | malformed], "closed")
                 self.assertTrue(invalid["policy_violations"][0]["invalid_accounting"])

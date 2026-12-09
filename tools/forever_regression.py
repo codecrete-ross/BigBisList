@@ -866,6 +866,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("facet-routes", "replay_forever_facet_routes.lua", [exact_root, "S111", build_number, facet_source]),
         ("acquisition-details", "replay_forever_acquisition_details.lua", [exact_root, "X11", build_number]),
         ("item-menu", "replay_forever_item_menu.lua", [exact_root, "Z", build_number, *item_menu_sources(item_menu_callers)]),
+        ("diagnostics-endgame", "replay_forever_diagnostics.lua", [exact_root, "endgame", build_number]),
+        ("diagnostics-leveling", "replay_forever_diagnostics.lua", [exact_root, "leveling", build_number]),
+        ("diagnostics-restricted", "replay_forever_diagnostics.lua", [exact_root, "restricted", build_number]),
         ("available-presentation", "replay_forever_available_now.lua", [exact_root, "Retribution", "presentation"]),
         ("yielding-presentation", "replay_forever_available_now.lua", [exact_root, "Retribution", "yielding-presentation"]),
         ("yielding-controls", "replay_forever_available_now.lua", [exact_root, "Retribution", "yielding-controls"]),
@@ -1307,6 +1310,18 @@ def player_controls(out, lua, runtime, inputs):
         record, output = run_once(out, name, [lua, driver, target.as_posix(), "Z", build, *item_menu_sources(menu_fixtures)], key)
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    driver = ROOT / "tests" / "replay_forever_diagnostics.lua"
+    unguarded_swap = mutation_copy(runtime, out, "unknown-stats-in-swap-check", "ForeverScoring.lua", [(
+        '    return type(facts.stats) == "table" and dependsOnUnmodeledCombat(state, facts, target, slot)\n',
+        '    return dependsOnUnmodeledCombat(state, facts, target, slot)\n',
+    )])
+    for mode, target, fault in (("endgame", runtime, None), ("leveling", runtime, None), ("restricted", runtime, None),
+                                ("endgame", unguarded_swap, "attempt to index field 'stats' (a boolean value)")):
+        name = "unknown-stats-in-swap-check" if fault else f"diagnostics-{mode}"
+        record, output = run_once(out, name, [lua, driver, target.as_posix(), mode, build],
+                                  {**inputs, "driver": digest(driver), "mode": mode, "fault": fault})
+        detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     driver = ROOT / "tests" / "replay_forever_compare_routes.lua"
     for name, target, fault in (("compare-sort-control", runtime, None),
                                 ("stuck-compare-sort", fixed_direction, "LR5/itemName reached LR5 instead of LR6")):
@@ -1494,6 +1509,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     item_menu_callers = item_menu_fixtures(inputs)
     runs.append(("item-menu", "replay_forever_item_menu.lua",
                  ["Z", inputs["client"]["build"].rsplit(".", 1)[-1], *item_menu_sources(item_menu_callers)]))
+    runs.append(("diagnostics-logout", "replay_forever_diagnostics.lua",
+                 ["endgame", inputs["client"]["build"].rsplit(".", 1)[-1]]))
     bank_fixtures = native_bank_fixtures(inputs)
     if bank_fixtures:
         pinned = Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve()
@@ -2807,8 +2824,12 @@ def adaptive_frame_report(rows, window):
         if allowance > cap + tolerance or eligible > cap + tolerance:
             report["policy_violations"].append({"at": at, "signal": row["signal"], "protected": protected,
                                                 "permitted_ms": cap, "selected_ms": allowance, "eligible_ms": eligible})
+        prior, dispatched = (float(row[field]) for field in ("prior_ms", "dispatch_frame_ms"))
         if (abs(float(row["elapsed"]) - elapsed) > tolerance or float(row["ordinary_cap"]) != ordinary
-            or allowance < ordinary - tolerance or min(scoring, writing) < 0 or whole + tolerance < scoring + writing
+            or allowance < ordinary - tolerance or min(scoring, writing, prior, dispatched) < 0
+            or whole + tolerance < max(scoring + writing, dispatched)
+            or row["dispatch"] == "1" and dispatched + tolerance < prior + scoring + writing
+            or row["dispatch"] == "0" and max(prior, dispatched, eligible) > tolerance
             or allowance <= ordinary + tolerance and scoring + writing > tolerance):
             report["policy_violations"].append({"at": at, "signal": row["signal"], "invalid_accounting": True})
         if whole > allowance + tolerance:
@@ -2840,7 +2861,8 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
     )])
     cases, gains, reloads = [], [], []
     seed_paths = {}
-    planned = {}
+    fault_name = "cached-table-in-comparison-allowance"
+    planned = {fault_name: "pending"}
     for host in ("native", "baganator"):
         for fps in (20, 60, 144):
             for window in ("closed", "open"):
@@ -2862,6 +2884,7 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
         observe_idle = variant == "candidate" and window == "closed" and mode == "cold"
         case_env = {**env, **capture_env, "BBL_FOREVER_EXACT_HOST_PACKAGE": str(package),
                     "BBL_HOVER_HOST": host, "BBL_HOVER_WINDOW": window, "BBL_HOVER_CONTROL": "adaptive-band",
+                    "BBL_HOVER_CACHE": "cold", "BBL_HOVER_TRACE": None, "BBL_HOVER_PAUSE_GC": None,
                     "BBL_ADAPTIVE_CASE": mode, "BBL_HOVER_FRAME_LEDGER": str(ledger), "BBL_ADAPTIVE_PROFILE": None,
                     "BBL_ADAPTIVE_IDLE": None, "BBL_HOVER_FIRST_SAVE_PATH": None}
         if observe_idle:
@@ -2950,10 +2973,32 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                             "exit": result["exit"], "seed": digest(seed)})
             planned[name] = reloads[-1]["status"]
             checkpoint()
-    failed = any(case["status"] == "failed" for case in [*cases, *reloads])
+    during_score = mutation_copy(runtime, out, fault_name, "ForeverGearRating.lua", [(
+        "    local phaseStart = start and extendedComparison and phase and debugprofilestop()\n",
+        "    local phaseStart = start and extendedComparison and phase and debugprofilestop()\n"
+        "    if phaseStart and addon.UI.renderModel and not self.replayedSavedTable then\n"
+        "        self.replayedSavedTable = true\n"
+        "        addon.UI:RenderListModel(addon.UI.renderModel)\n"
+        "    end\n",
+    )])
+    ledger = out / f"{fault_name}-frames.csv"
+    fault_env = {**env, **capture_env, "BBL_FOREVER_EXACT_HOST_PACKAGE": str(during_score), "BBL_HOVER_HOST": "native",
+                 "BBL_HOVER_WINDOW": "open", "BBL_HOVER_CONTROL": "adaptive-band", "BBL_ADAPTIVE_CASE": "cold",
+                 "BBL_HOVER_CACHE": "cold", "BBL_HOVER_TRACE": None, "BBL_HOVER_PAUSE_GC": None,
+                 "BBL_HOVER_FRAME_LEDGER": str(ledger), "BBL_ADAPTIVE_PROFILE": None, "BBL_ADAPTIVE_IDLE": None,
+                 "BBL_HOVER_FIRST_SAVE_PATH": None}
+    fault_key = {**evidence, "capture": hashes, "fps": 60, "fault": digest(during_score / "ForeverGearRating.lua")}
+    fault_run, fault_output = run_once(out, fault_name, [lua, driver, "check", fixture, "-", "-", "60", "1"],
+                                       fault_key, extra_env=fault_env, files=(ledger,), timeout=240)
+    fault_detected = bool(fault_run["exit"] and "The saved list projected rows inside an extended comparison phase"
+                          in fault_output.read_text(encoding="utf-8") and ledger.is_file())
+    planned[fault_name] = "passed" if fault_detected else "failed"
+    checkpoint()
+    failed = not fault_detected or any(case["status"] == "failed" for case in [*cases, *reloads])
     blocked = any(case["status"] == "blocked" for case in reloads)
     return {"status": "failed" if failed else "blocked" if blocked else "passed", "host_versions": host_versions,
-            "cases": cases, "comparison": gains, "partial_reloads": reloads, "capture_sha256": hashes}
+            "cases": cases, "comparison": gains, "partial_reloads": reloads, "capture_sha256": hashes,
+            "cached_projection_fault": {"exit": fault_run["exit"], "detected": fault_detected, "frame_ledger": str(ledger)}}
 
 
 def main() -> int:

@@ -72,12 +72,17 @@ return function(evidence, item, owner, enter, window)
         end
         return saved
     end
-    local publish = ui.PublishGuidePage
-    function ui:PublishGuidePage(...)
-        local job = rating.work
-        if job and job.comparisonPhase then cachedProjectionInPhase = true end
-        return publish(self, ...)
+    local function watchOrdinaryWork(owner, method)
+        local run = assert(owner[method])
+        owner[method] = function(self, ...)
+            local job = rating.work
+            if job and job.extendedComparison then cachedProjectionInPhase = true end
+            return run(self, ...)
+        end
     end
+    watchOrdinaryWork(rating, "GetSavedPreparedPage")
+    watchOrdinaryWork(ui, "RenderListModel")
+    watchOrdinaryWork(ui, "PublishGuidePage")
     local onWork = H.onWork
     H.onWork = function(kind, work)
         local frame = rating.workFrame
