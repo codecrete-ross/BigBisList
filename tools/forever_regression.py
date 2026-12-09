@@ -989,6 +989,25 @@ UNIT_CODE_CONTRACTS = {
     "full-purpose-contexts": ("test_forever_purposes.ForeverPurposeTests", (
         "all_140_contexts_follow_role_mechanics_after_talents_and_rating_conversion",
     )),
+    "storage-rating-and-presentation": ("test_forever_acquisition_highlights.AcquisitionHighlightTests", (
+        "unverified_client_keeps_a_qualified_bag_upgrade_visible",
+        "baganator_redraw_retains_the_qualified_upgrade_corner",
+        "upgrade_badge_frames_the_full_color_spec_art",
+        "bags_choose_one_off_spec_belt_and_explain_close_alternatives",
+        "best_owned_belt_drives_loot_badges_tooltips_lists_and_details",
+        "level_49_revenant_chest_uses_verified_passives_and_storage_comparison",
+        "storage_and_guide_use_the_same_ranking_outdoors_and_in_dungeons",
+    )),
+    "view-retention-and-recovery": ("test_forever_guide_performance.ForeverGuidePerformanceTests", (
+        "cancelled_within_reach_query_restarts_when_the_guide_reopens",
+        "retired_home_and_settings_preserve_workspace_and_saved_gear",
+        "endgame_first_page_keeps_its_hovered_click_target_during_updates",
+        "forever_wishlist_and_upgrade_ranges_follow_content",
+    )),
+    "planner-entry-controls": ("test_ui_gear_workflow.GearWorkflowTests", (
+        "find_upgrades_and_slot_picker_use_existing_filters",
+        "pre_raid_planner_surfaces_reference_upgrades_at_level_60",
+    )),
     "tank-armor-comparisons": ("test_forever_tank_armor.ForeverTankArmorTests", (
         "live_packed_rankings_and_threat_comparisons",
     )),
