@@ -30,6 +30,7 @@ PENDING_UI = (
 FACET_ROUTE_ACTIONS = ("drawer", "source", "zone", "outside", "crafted", "dungeon", "spire",
                        "clearSource", "clearZone", "removeCrafted", "removeDungeon", "removeZone",
                        "clearAll", "drawerClear")
+ACQUISITION_DETAIL_ACTIONS = ("lionheart", "stalwart", "routes", "compare", "close", "back")
 
 
 def git(*args: str) -> bytes:
@@ -849,6 +850,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("slot-events", "replay_forever_available_now.lua", [exact_root, "Retribution", "slot-events"]),
         ("slot-picker", "replay_forever_available_now.lua", [exact_root, "Protection", "slot-picker", "P111"]),
         ("facet-routes", "replay_forever_facet_routes.lua", [exact_root, "S111", build_number, facet_source]),
+        ("acquisition-details", "replay_forever_acquisition_details.lua", [exact_root, "X11", build_number]),
         ("available-presentation", "replay_forever_available_now.lua", [exact_root, "Retribution", "presentation"]),
         ("yielding-presentation", "replay_forever_available_now.lua", [exact_root, "Retribution", "yielding-presentation"]),
         ("yielding-controls", "replay_forever_available_now.lua", [exact_root, "Retribution", "yielding-controls"]),
@@ -1255,6 +1257,20 @@ def player_controls(out, lua, runtime, inputs):
         record, output = run_once(out, name, [lua, driver, target.as_posix(), "S111", build, facet_source], key)
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    driver = ROOT / "tests" / "replay_forever_acquisition_details.lua"
+    shared_disclosure = mutation_copy(runtime, out, "shared-acquisition-disclosure", "DetailsSources.lua", [(
+        "    local expanded = self:IsDetailsSectionExpanded(sectionKey, defaultExpanded)\n",
+        "    local expanded = self:IsDetailsSectionExpanded(sectionKey, defaultExpanded)\n"
+        '        or self:IsDetailsSectionExpanded("item:12640:other-routes", defaultExpanded)\n',
+    )])
+    for name, target, fault in (
+        ("acquisition-details-control", runtime, None),
+        ("shared-acquisition-disclosure", shared_disclosure, "Other routes leaked across item details or were lost on return"),
+    ):
+        record, output = run_once(out, name, [lua, driver, target.as_posix(), "X11", build],
+                                  {**inputs, "driver": digest(driver), "fault": fault})
+        detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     driver = ROOT / "tests" / "replay_forever_compare_routes.lua"
     for name, target, fault in (("compare-sort-control", runtime, None),
                                 ("stuck-compare-sort", fixed_direction, "LR5/itemName reached LR5 instead of LR6")):
@@ -1437,6 +1453,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     facet_source = str(facet_callers[0]) if facet_callers else "-"
     runs.append(("facet-routes", "replay_forever_facet_routes.lua",
                  ["S111", inputs["client"]["build"].rsplit(".", 1)[-1], facet_source]))
+    runs.append(("acquisition-details", "replay_forever_acquisition_details.lua",
+                 ["X11", inputs["client"]["build"].rsplit(".", 1)[-1]]))
     bank_fixtures = native_bank_fixtures(inputs)
     if bank_fixtures:
         pinned = Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve()
@@ -1684,6 +1702,10 @@ def transitions(out, lua, runtime, inputs):
         [f"{pane}{flags:03b}" for pane in "CDSZ" for flags in range(8)], FACET_ROUTE_ACTIONS,
         lambda start: [start, build, facet_source],
         fixtures=(*facet_fixtures, tests / "fixtures/forever_ret_pre_raid_facets.lua"), publications_required=True)
+    acquisition_details = transition_ledger(
+        out / "acquisition-details", lua, runtime, inputs, tests / "replay_forever_acquisition_details.lua",
+        [f"{pane}{flags:02b}" for pane in "abABXY" for flags in range(4)], ACQUISITION_DETAIL_ACTIONS,
+        lambda start: [start, build], publications_required=True)
     models = {"by-slot": filters, "filter-strip": filter_strip, "combat": combat, "workspace": workspace,
               "viewport-routes": viewport, "activity-routes": activity, "activity-workspaces": activity_workspaces,
               "wishlist": wishlist, "hidden-filters": hidden_filters,
@@ -1691,7 +1713,7 @@ def transitions(out, lua, runtime, inputs):
               "launcher": launcher,
               "search-focus": search_focus,
               "settings-routes": settings, "slot-picker": slot_picker, "search-combat": search_combat,
-              "facet-routes": facet_routes}
+              "facet-routes": facet_routes, "acquisition-details": acquisition_details}
     bank_fixtures = native_bank_fixtures(inputs)
     bank_status = "skipped"
     if bank_fixtures:
