@@ -63,6 +63,9 @@ NATIVE_GROUP_LOOT_ROUTES = ROOT / "tests/replay_forever_native_group_loot_routes
 NATIVE_GROUP_LOOT_STATES = ("C", "G0", "G1", "F0", "F1", "D0", "D1", "L0", "L1")
 NATIVE_GROUP_LOOT_ACTIONS = ("gear", "linkless", "ineligible", "cloth", "hover", "leave", "need", "greed", "pass",
                              "cancel", "cancelAll", "unrelated")
+NATIVE_GROUP_LOOT_QUEUE = ROOT / "tests/replay_forever_group_loot_queue.lua"
+NATIVE_GROUP_LOOT_QUEUE_STATES = ("E", "P0", "P1", "Q0", "Q1", "W0", "W1", "R0", "R1", "T")
+NATIVE_GROUP_LOOT_QUEUE_ACTIONS = ("fill", "queue", "cancelWaiting", "cancelFront", "clear", "hover", "leave", "unrelated")
 NATIVE_TOOLTIP_DRIVER = ROOT / "tests/forever_native_tooltip.lua"
 DROPDOWN_DRIVER = ROOT / "tests" / "lua_dropdown_client.lua"
 
@@ -1192,6 +1195,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     if group_loot_fixtures:
         runs.append(("native-group-loot-routes", NATIVE_GROUP_LOOT_ROUTES.name,
                      [exact_root, "G1", build_number, *menu_source_args(group_loot_fixtures, 5), "direct"]))
+        runs.append(("native-group-loot-queue", NATIVE_GROUP_LOOT_ROUTES.name,
+                     [exact_root, "Q1", build_number, *menu_source_args(group_loot_fixtures, 5), "queue"]))
     legacy_seed = os.getenv("BBL_FOREVER_LEGACY_SHORTLIST_SEED")
     if capture and legacy_seed:
         capture_env, hashes = captured_files(capture, {
@@ -1313,9 +1318,11 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         elif name == "native-loot-routes":
             key["client_callers"] = [digest(path) for path in loot_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
-        elif name == "native-group-loot-routes":
+        elif name in {"native-group-loot-routes", "native-group-loot-queue"}:
             key["client_callers"] = [digest(path) for path in group_loot_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
+            if name == "native-group-loot-queue":
+                key["model"] = digest(NATIVE_GROUP_LOOT_QUEUE)
         elif name.startswith("native-mail-"):
             key["client_callers"] = [digest(path) for path in mail_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
@@ -1891,6 +1898,17 @@ def player_controls(out, lua, runtime, inputs):
             record, output = run_once(out, name, [lua, NATIVE_GROUP_LOOT_ROUTES, target, *arguments], key)
             detected = record["exit"] == 0 if not failure else record["exit"] != 0 and failure in output.read_text()
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+        arguments = ["Q1", build, *menu_source_args(group_loot_fixtures, 5), "queue"]
+        for name, target, failure in (
+            ("native-group-loot-queue", runtime, None),
+            ("keep-dequeued-roll-mark", stale_roll_badge, "cancelFront immediate expected Mark of Fordring|false|"),
+        ):
+            key = {**inputs, "driver": digest(NATIVE_GROUP_LOOT_ROUTES), "model": digest(NATIVE_GROUP_LOOT_QUEUE),
+                   "tooltip_driver": digest(NATIVE_TOOLTIP_DRIVER), "fixtures": [digest(path) for path in group_loot_fixtures],
+                   "args": arguments, "runtime": digest(target / "AcquisitionHighlights.lua"), "fault": failure}
+            record, output = run_once(out, name, [lua, NATIVE_GROUP_LOOT_ROUTES, target, *arguments], key)
+            detected = record["exit"] == 0 if not failure else record["exit"] != 0 and failure in output.read_text()
+            results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     return {"status": "passed" if all(case["detected_as_expected"] for case in results) else "failed", "cases": results,
             "pinned_native_group_loot_controls": "recorded" if group_loot_fixtures else "skipped",
             "pinned_native_trade_controls": "recorded" if trade_fixtures else "skipped",
@@ -2078,6 +2096,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     if group_loot_fixtures:
         runs.append(("native-group-loot-routes", NATIVE_GROUP_LOOT_ROUTES.name,
                      ["G1", build, *menu_source_args(group_loot_fixtures, 5), "direct"]))
+        runs.append(("native-group-loot-queue", NATIVE_GROUP_LOOT_ROUTES.name,
+                     ["Q1", build, *menu_source_args(group_loot_fixtures, 5), "queue"]))
     for specialization in ("fire", "holy", "combat"):
         name = f"applied-weapons-{specialization}"
         runs.append((name, "replay_forever_applied_weapon_stats.lua", [specialization, "-", build]))
@@ -2137,9 +2157,11 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         if name == "native-loot-routes":
             key["client_callers"] = [digest(path) for path in loot_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
-        if name == "native-group-loot-routes":
+        if name in {"native-group-loot-routes", "native-group-loot-queue"}:
             key["client_callers"] = [digest(path) for path in group_loot_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
+            if name == "native-group-loot-queue":
+                key["model"] = digest(NATIVE_GROUP_LOOT_QUEUE)
         if name == "native-mail-routes":
             key["client_callers"] = [digest(path) for path in mail_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
@@ -2432,8 +2454,14 @@ def transitions(out, lua, runtime, inputs):
             NATIVE_GROUP_LOOT_STATES, NATIVE_GROUP_LOOT_ACTIONS,
             lambda start: [start, build, *menu_source_args(group_loot_fixtures, 5)],
             fixtures=(NATIVE_TOOLTIP_DRIVER,), publications_required=True)
+        group_loot_queue = transition_ledger(
+            out / "native-group-loot-queue", lua, runtime, evidence, NATIVE_GROUP_LOOT_ROUTES,
+            NATIVE_GROUP_LOOT_QUEUE_STATES, NATIVE_GROUP_LOOT_QUEUE_ACTIONS,
+            lambda start: [start, build, *menu_source_args(group_loot_fixtures, 5), "queue"],
+            model=NATIVE_GROUP_LOOT_QUEUE, fixtures=(NATIVE_TOOLTIP_DRIVER,), publications_required=True)
         models["native-group-loot-routes"] = group_loot_model
-        group_loot_status = "passed" if group_loot_model["complete"] else "failed"
+        models["native-group-loot-queue"] = group_loot_queue
+        group_loot_status = "passed" if group_loot_model["complete"] and group_loot_queue["complete"] else "failed"
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
     open_obligations = PENDING_UI + (() if bank_fixtures else ("Pinned native bank routes require the client source fixture",))

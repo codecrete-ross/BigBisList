@@ -1,6 +1,6 @@
 -- Native keyboard and mouse group loot uses the Mainline family in Camelot.
 local root, start, build, panelSource, xmlSource, eventSource, routingSource, camelotRouting = unpack(arg)
-local directOnly = arg[9] == "direct"
+local mode = arg[9]
 local H = dofile("tests/lua_ui_harness.lua")
 local function noop() end
 local function no() return false end
@@ -197,6 +197,44 @@ H.fireEvent("PLAYER_LOGIN")
 H.fireEvent("PLAYER_ENTERING_WORLD", false, false)
 H.settle()
 
+local function exercise(start, states, actions, expected, observe, check, directOnly)
+    local function paths(source)
+        local queue, routes, position = {source}, {[source] = {}}, 1
+        while queue[position] do
+            local current = queue[position]
+            position = position + 1
+            for _, action in ipairs(actions) do
+                local target = expected(current, action)
+                if target and not routes[target] then
+                    local path = {unpack(routes[current])}
+                    path[#path + 1] = action
+                    routes[target], queue[#queue + 1] = path, target
+                end
+            end
+        end
+        return routes
+    end
+    local current = observe()
+    local function reach(target)
+        local sequence = assert(paths(current)[target], current .. " cannot reach " .. target)
+        for _, action in ipairs(sequence) do current = check(current, action) end
+        return table.concat(sequence, ",")
+    end
+    for _, action in ipairs(actions) do
+        reach(start)
+        local target
+        current, target = check(current, action)
+        print(table.concat({"model", "direct", start, action, target or "unavailable", current}, "\t"))
+    end
+    if not directOnly then
+        for _, target in ipairs(states) do
+            reach(start)
+            local path = reach(target)
+            print(table.concat({"model", "pair", start, path, target, current}, "\t"))
+        end
+    end
+end
+
 local row = cards[1]
 local states, actions = {"C", "G0", "G1", "F0", "F1", "D0", "D1", "L0", "L1"},
     {"gear", "linkless", "ineligible", "cloth", "hover", "leave", "need", "greed", "pass", "cancel", "cancelAll", "unrelated"}
@@ -233,8 +271,9 @@ local function getState()
     end
     return page .. (GameTooltip:IsShown() and "1" or "0")
 end
-local function mark()
-    for _, anchor in ipairs({row, row.IconFrame}) do
+local function mark(card)
+    card = card or row
+    for _, anchor in ipairs({card, card.IconFrame}) do
         for _, child in ipairs({anchor:GetChildren()}) do
             if child.corner and child.corner.symbol and child:IsVisible() then
                 assert(child.corner.symbol:GetTexture() == 135873, "Group loot used the wrong badge artwork")
@@ -250,6 +289,12 @@ end
 local function pointer(enter)
     local scriptName = enter and "OnEnter" or "OnLeave"
     row.IconFrame:GetScript(scriptName)(row.IconFrame)
+end
+if mode == "queue" then
+    return dofile("tests/replay_forever_group_loot_queue.lua")({
+        harness = H, cards = cards, offers = offers, active = function() return active end,
+        arrive = arrive, cancel = cancel, mark = mark, advise = advise, pointer = pointer, iconUpdate = icons[row],
+    }, start, exercise)
 end
 local function check(source, action)
     assert(getState() == source)
@@ -332,38 +377,4 @@ local function check(source, action)
     assert(native:Postcalls() == oldDraws + draws, source .. "/" .. action .. " unexpectedly redrew native loot advice")
     return destination, target
 end
-local function paths(source)
-    local queue, routes, position = {source}, {[source] = {}}, 1
-    while queue[position] do
-        local current = queue[position]
-        position = position + 1
-        for _, action in ipairs(actions) do
-            local target = expected(current, action)
-            if target and not routes[target] then
-                local path = {unpack(routes[current])}
-                path[#path + 1] = action
-                routes[target], queue[#queue + 1] = path, target
-            end
-        end
-    end
-    return routes
-end
-local current = getState()
-local function reach(target)
-    local sequence = assert(paths(current)[target], current .. " cannot reach " .. target)
-    for _, action in ipairs(sequence) do current = check(current, action) end
-    return table.concat(sequence, ",")
-end
-for _, action in ipairs(actions) do
-    reach(start)
-    local target
-    current, target = check(current, action)
-    print(table.concat({"model", "direct", start, action, target or "unavailable", current}, "\t"))
-end
-if not directOnly then
-    for _, target in ipairs(states) do
-        reach(start)
-        local path = reach(target)
-        print(table.concat({"model", "pair", start, path, target, current}, "\t"))
-    end
-end
+exercise(start, states, actions, expected, getState, check, mode == "direct")
