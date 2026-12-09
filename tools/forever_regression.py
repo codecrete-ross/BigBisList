@@ -571,6 +571,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         "98d47e2f236711ff32eb4059ca5c347fd7f635dfae1d3b8ea2315fed685a9a5b": (737, 11996, 552, 8868, 8879, 607, 9893, 9919),
         "a93cfc5c4875daca6423206e84e5dff544a3cd240097dd49d3721f8314296d58": (737, 11996, 552, 8868, 8879, 607, 9893, 9919),
         "1a553f83ca5070be2e6b23e96c39a95626e4eb213b5c173f8c23804dceac09a9": (737, 11996, 552, 8868, 8879, 607, 9893, 9919),
+        "a7f9d0fa4d3b05a8cb1b539f5c9b6f566b1575d760d8db213081b75b9e6c93ec": (737, 11996, 552, 8868, 8879, 607, 9893, 9919),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -633,7 +634,8 @@ def reviewed_legacy_enhancement_paths(runtime, order, coverage, edges, workspace
                 "e4d23f7a55594e80c9a6b6efcdbeded73c83d9f4e7afc42723606908ce232149",
                 "98d47e2f236711ff32eb4059ca5c347fd7f635dfae1d3b8ea2315fed685a9a5b",
                 "a93cfc5c4875daca6423206e84e5dff544a3cd240097dd49d3721f8314296d58",
-                "1a553f83ca5070be2e6b23e96c39a95626e4eb213b5c173f8c23804dceac09a9"}
+                "1a553f83ca5070be2e6b23e96c39a95626e4eb213b5c173f8c23804dceac09a9",
+                "a7f9d0fa4d3b05a8cb1b539f5c9b6f566b1575d760d8db213081b75b9e6c93ec"}
     member = "DataIndex.lua"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -723,6 +725,7 @@ def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
         "98d47e2f236711ff32eb4059ca5c347fd7f635dfae1d3b8ea2315fed685a9a5b",
         "a93cfc5c4875daca6423206e84e5dff544a3cd240097dd49d3721f8314296d58",
         "1a553f83ca5070be2e6b23e96c39a95626e4eb213b5c173f8c23804dceac09a9",
+        "a7f9d0fa4d3b05a8cb1b539f5c9b6f566b1575d760d8db213081b75b9e6c93ec",
     }
     member, first, last, prototype = "DataIndex.lua", 5043, 5075, 273
     name = "GetGuideTargetActivities"
@@ -761,6 +764,7 @@ def reviewed_legacy_planner_paths(runtime, coverage, edges, fingerprint):
         "98d47e2f236711ff32eb4059ca5c347fd7f635dfae1d3b8ea2315fed685a9a5b",
         "a93cfc5c4875daca6423206e84e5dff544a3cd240097dd49d3721f8314296d58",
         "1a553f83ca5070be2e6b23e96c39a95626e4eb213b5c173f8c23804dceac09a9",
+        "a7f9d0fa4d3b05a8cb1b539f5c9b6f566b1575d760d8db213081b75b9e6c93ec",
     }
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -2492,6 +2496,31 @@ def player_controls(out, lua, runtime, inputs):
         record, output = run_once(out, name, [lua, script, target.as_posix(), *arguments], key)
         confirmed = record["exit"] == 0 if expected is None else record["exit"] != 0 and expected in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": confirmed})
+    head_driver = ROOT / "tests" / "replay_forever_endgame.lua"
+    input_path = "Blizzard_SharedXML/Shared/InputBox/InputBoxTemplates"
+    head_callers = (*pinned_ui_fixture(inputs, f"{input_path}.lua"),
+                    *pinned_ui_fixture(inputs, f"{input_path}.xml"))
+    head_client_code = head_callers[0] if head_callers else "-"
+    head_build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    missing_head_compare = mutation_copy(runtime, out, "lost-empty-head-compare", "UI.lua", [(
+        '        if shortlist and (trim(filters.search) == "" or #rows == 0 and next(filters.slots or {})) then',
+        '        if shortlist and trim(filters.search) == "" then',
+    )])
+    for level in ("58", "60"):
+        for name, target, fault in (
+            ("empty-head-compare", runtime, None),
+            ("lost-empty-head-compare", missing_head_compare,
+             "An empty Head search publication lost its available Compare control"),
+        ):
+            key = {**inputs, "driver": digest(head_driver), "level": level, "fault": fault,
+                   "client_callers": {path.name: digest(path) for path in head_callers}, "ui": digest(target / "UI.lua")}
+            record, output = run_once(out, f"{name}-{level}",
+                [lua, head_driver, level, "filtered-compare", head_client_code, head_build], key,
+                extra_env={"BBL_FOREVER_RUNTIME_ROOT": target.as_posix(), "BBL_TEST_EXACT_TOC": "1"})
+            seen = output.read_text(encoding="utf-8")
+            detected = record["exit"] == 0 and "empty-head-compare\t" in seen if fault is None else record["exit"] != 0 and fault in seen
+            results.append({"case": f"{name}-{level}", "exit": record["exit"], "detected_as_expected": detected,
+                            "pinned_search": bool(head_callers)})
     driver = ROOT / "tests" / "replay_forever_packaged_art.lua"
     artwork = ROOT / "tests" / "replay_forever_visible_rows.lua"
     expected = "Stranded artwork for item 226969"

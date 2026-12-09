@@ -7414,9 +7414,9 @@ function UI:BuildGroupedModel(rows, mode, groupBy, defaultTitle, notes, target, 
         end
         local filters = target and target.filters or self.currentFilterPayload or self:GetFilters()
         local shortlist = BigBiSList.isForever and mode == "phase" and groupBy == "slot" and filters.shortlist
-        if shortlist and trim(filters.search) == "" then
-            -- Retain a comparison entry point for every slot legal for this spec,
-            -- including slots with no rows meeting the displayed rating floor.
+        if shortlist and (trim(filters.search) == "" or #rows == 0 and next(filters.slots or {})) then
+            -- Keep Compare for each selected legal slot, including a slot
+            -- whose shortlist has no matches for the active search.
             local selection = target and target.selection or self:GetSelection()
             local guideContext = BigBiSList.ForeverGearRating:GetGuideContext(selection.class, selection.spec, "PR", 60,
                 filters.race, filters.faction)

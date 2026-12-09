@@ -2,7 +2,26 @@
 -- Pass 58 or 60 to evaluate the same recorded equipment at either level.
 local H = dofile("tests/lua_ui_harness.lua")
 local recorded = dofile("tests/fixtures/forever_ret59_gear.lua")
-local level = assert(tonumber(arg[1]))
+local level, focused = assert(tonumber(arg[1])), arg[2] == "filtered-compare"
+local clientSearch, clientBuild = arg[3], arg[4]
+if clientBuild then
+    GetBuildInfo = function() return "1.60.1", clientBuild, nil, 16001 end
+end
+if clientSearch and clientSearch ~= "-" then
+    dofile(clientSearch)
+    local createFrame = CreateFrame
+    CreateFrame = function(kind, name, parent, template, ...)
+        local frame = createFrame(kind, name, parent, template, ...)
+        if template == "SearchBoxTemplate" then
+            frame.searchIcon = frame:CreateTexture()
+            frame:SetScript("OnEditFocusGained", SearchBoxTemplate_OnEditFocusGained)
+            frame:SetScript("OnEditFocusLost", SearchBoxTemplate_OnEditFocusLost)
+            frame:SetScript("OnTextChanged", SearchBoxTemplate_OnTextChanged)
+            frame:SetScript("OnEnterPressed", EditBox_ClearFocus)
+        end
+        return frame
+    end
+end
 UnitLevel = function() return level end
 UnitClass = function() return "Paladin", "PALADIN" end
 UnitClassBase = function() return "PALADIN" end
@@ -162,13 +181,47 @@ ui:CloseSlotComparison()
 settle()
 assert(ui.selectedRowKey == selected and ui:GetFilters().slots.Head)
 assert(math.abs(ui.contentScroll:GetVerticalScroll() - scroll) < 1)
-ui:SetFilter("search", "no-such-head-item-zz")
-settle()
+local function submitSearch(text)
+    local input = ui.searchBox
+    assert(input:IsVisible() and input:IsEnabled())
+    input:SetFocus()
+    local gained = input:GetScript("OnEditFocusGained")
+    if gained then gained(input) end
+    input:SetText(text)
+    input:GetScript("OnTextChanged")(input, true)
+    input:GetScript("OnEnterPressed")(input)
+    local lost = input:GetScript("OnEditFocusLost")
+    if lost then lost(input) end
+    settle()
+    assert(ui:GetFilters("By Slot").search == text, "The search control did not commit the draft")
+end
+local noMatch, emptyPublications = "no-such-head-item-zz", 0
+local publishPage = ui.PublishGuidePage
+function ui:PublishGuidePage(page)
+    local prior = self.renderModelSerial
+    publishPage(self, page)
+    local model = self.renderModel
+    if prior == self.renderModelSerial or not model or not model.endgameDisplay
+        or model.endgameDisplay.search ~= noMatch or model.rowCount ~= 0 then return end
+    emptyPublications = emptyPublications + 1
+    local compare
+    for _, entry in ipairs(model.entries) do
+        if entry.compareSlot == "Head" and entry.openComparison then compare = visibleFrame(entry); break end
+    end
+    assert(model.columnMode == "phase" and self.stickyHeaderMode == "phase" and compare and compare:IsVisible(),
+        "An empty Head search publication lost its available Compare control")
+end
+submitSearch(noMatch)
 local empty, emptyHeader = headEntries()
-assert(not next(empty))
+assert(not next(empty) and emptyPublications > 0, "The exact empty Head search was never published")
 assert(visibleFrame(emptyHeader)):Click()
 settle()
-assert(#ui.slotComparison.rows > 0, "empty filtered shortlist hid slot peers")
+assert(ui.slotComparison.candidateSlot == "Head" and #ui.slotComparison.rows > 0,
+    "The filtered shortlist lost its Head comparison peers")
+if focused then
+    print("empty-head-compare", level, clientBuild or "default", emptyPublications, #ui.slotComparison.rows)
+    return
+end
 if level == 60 then
     choose(ui.comparisonSpec, "Protection")
     assert(ui.slotComparison.purposeLabel == "Survivability")
@@ -180,7 +233,7 @@ if level == 60 then
     assert(ui.slotComparison.purposeLabel == "Threat", "selected purpose was lost across specs")
 end
 ui:CloseSlotComparison(); settle()
-ui:SetFilter("search", "Spellweaver's Turban"); settle()
+submitSearch("Spellweaver's Turban")
 local filtered = assert(headEntries(true)["22267"])
 ui:HandleEntityGesture(filtered, "phase", "LeftButton"); settle()
 ui.detailsCompareButton:Click(); settle()
@@ -188,7 +241,7 @@ assert(ui.slotComparison.focusKey == filtered.stat_identity and ui.slotCompariso
 assert(#ui.slotComparison.entries > 1, "the search match lost its comparison peers")
 ui:CloseSlotComparison(); settle()
 assert(ui.selectedItemId == 22267 and ui:GetFilters().search == "Spellweaver's Turban")
-ui:SetFilter("search", ""); settle()
+submitSearch("")
 local _, expanded = headEntries()
 assert(visibleFrame(expanded).toggle):Click(); settle()
 local _, collapsed = headEntries()
