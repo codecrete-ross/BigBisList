@@ -444,6 +444,75 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     return branch_proofs, renderer_proofs, result
 
 
+def review_guide_load_order(runtime, order, coverage, edges):
+    """Prove the rank pack's generation guards from the packaged load order."""
+    names = ("DataForever.lua", "PublishedGearForever.lua", "GuideDataForever.lua", "GuideRanksForever.lua")
+    result = {"members": names, "branches": []}
+    if not all(name in order for name in names) or tuple(order[order.index(names[0]):][:len(names)]) != names:
+        return {}, {**result, "pending": "The generated data, index and rank pack are not consecutive TOC entries"}
+    data, published, writer, reader = names
+    with (runtime / data).open("rb") as stream:
+        stream.readline(256)
+        data_start = stream.readline(256).strip()
+    with (runtime / writer).open("rb") as stream:
+        stream.readline(256)
+        writer_start = stream.readline(384).strip()
+        stream.seek(-min(384, (runtime / writer).stat().st_size), os.SEEK_END)
+        writer_end = stream.read().rstrip().rsplit(b"\n", 1)[-1]
+    with (runtime / reader).open("rb") as stream:
+        stream.readline(256)
+        reader_start = stream.readline(256).strip()
+    assigned = re.fullmatch(rb'BigBiSListData\.guide_index\.generation="([0-9a-f]{64})"', writer_end)
+    tested = re.fullmatch(rb'if BigBiSListData\.guide_index and BigBiSListData\.guide_index\.generation == "([0-9a-f]{64})" then',
+                         reader_start)
+    if (data_start != b"BigBiSListData = {" or not writer_start.startswith(b"BigBiSListData.guide_index = {version=")
+            or not assigned or not tested or assigned[1] != tested[1]):
+        return {}, {**result, "pending": "The constructor and rank guard do not establish the same literal generation"}
+
+    constructors = {"BBLSTATEMENT", "GETGLOBAL", "GETTABLE", "LOADBOOL", "LOADK", "LOADNIL", "NEWTABLE",
+                    "SETGLOBAL", "SETLIST", "SETTABLE"}
+    for member in (data, published, writer):
+        body = edges[member, 1]
+        last = max(body)
+        if (body[last] != ("RETURN", -1, -1)
+                or any(opcode not in constructors or not pc < successor <= last or alternate != -1
+                       for pc, (opcode, successor, alternate) in body.items() if pc != last)):
+            return {}, {**result, "pending": f"{member} contains a non-constructor instruction"}
+    # The tail store and return have one predecessor chain, with no calls or
+    # branches between the assignment and the reader's consecutive TOC entry.
+    body = edges[writer, 1]
+    end = max(body)
+    write = end - 6
+    store = ("BBLSTATEMENT", "GETGLOBAL", "GETTABLE", "LOADK", "LOADK", "SETTABLE")
+    writer_sites = [site for site in coverage if site[:3] == (writer, 1, write) and site[4] == "BBLSTATEMENT"]
+    if (tuple(body.get(pc) for pc in range(write, end)) != tuple(
+            (opcode, pc + 1, -1) for pc, opcode in enumerate(store, write))
+            or len(writer_sites) != 1 or not coverage[writer_sites[0]]):
+        return {}, {**result, "pending": "The packaged writer did not witness its final generation store"}
+    body = edges[reader, 1]
+    end = max(body)
+    guard = ("BBLSTATEMENT", "GETGLOBAL", "GETTABLE", "TEST", "JMP", "GETGLOBAL", "GETTABLE", "GETTABLE", "EQ", "JMP")
+    successors = ((1, -1), (2, -1), (3, -1), (5, end), (end, -1),
+                  (6, -1), (7, -1), (8, -1), (10, end), (end, -1))
+    if (body[end] != ("RETURN", -1, -1)
+            or tuple(body.get(pc) for pc in range(len(guard))) != tuple(
+                (opcode, *following) for opcode, following in zip(guard, successors, strict=True))):
+        return {}, {**result, "pending": "The rank pack generation guards changed their control flow"}
+    reason = ("Consecutive TOC data constructors create the Guide index and assign this exact generation "
+              "before the rank pack checks it. The instruction graphs show no alternate writer path or call.")
+    proofs = {}
+    for pc, opcode in ((3, "TEST"), (8, "EQ")):
+        site = (reader, 1, pc, 2, opcode, -1)
+        hits = coverage.get(site)
+        if hits is None or hits & 2:
+            raise ValueError(f"Contradictory Guide generation guard witness at {reader}:2 pc {pc}")
+        if hits & 1:
+            proofs[site] = 1, reason
+            result["branches"].append({"line": 2, "pc": pc, "kind": opcode, "excluded": 1, "proof": reason})
+    result["writer"] = {"line": writer_sites[0][3], "pc": write, "generation": assigned[1].decode("ascii")}
+    return proofs, result
+
+
 def pinned_ui_fixture(inputs, member):
     ui_source = os.getenv("BBL_FOREVER_UI_SOURCE")
     if not ui_source:
@@ -1153,6 +1222,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     fixed_outcomes = locked_forever_outcomes(runtime, order, all_sites, verified_flag_reads(edges, reads))
     workspace_outcomes, renderers, workspace_review = reviewed_workspace_dispatch(runtime, order, all_sites, edges)
     fixed_outcomes.update(workspace_outcomes)
+    guide_outcomes, guide_load_order = review_guide_load_order(runtime, order, all_sites, edges)
+    fixed_outcomes.update(guide_outcomes)
+    dump(out / "guide-load-order.json", guide_load_order)
     unreachable = unreachable_instructions(flow, inventory, fixed_outcomes, edges)
     unreachable.update(renderers)
     dump(out / "workspace-dispatch.json", workspace_review)
@@ -1201,7 +1273,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     blocked = any(row["unexplained"] for row in totals.values()) or dynamic
     return {"status": "failed" if failed else "blocked" if blocked else "passed",
             "totals": totals, "modules": summary, "cases": cases, "generated_callers_pending": dynamic,
-            "bundled_dispatchers": generated, "workspace_dispatch": workspace_review}
+            "bundled_dispatchers": generated, "workspace_dispatch": workspace_review,
+            "guide_load_order": guide_load_order}
 
 
 def mutation_copy(runtime, out, name, module, changes):
