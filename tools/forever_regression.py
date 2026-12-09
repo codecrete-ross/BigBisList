@@ -5073,9 +5073,10 @@ def host_performance(out, lua, runtime, inputs, capture):
             idle_passed = f"{idle_label}/{fps}fps" in log and result["exit"] == 0
             contention = "simultaneous hover, filter and inventory publication" in log
             event = re.search(r"^pending-bag-event-frame\t([0-9.]+)$", log, re.MULTILINE)
+            binding_wait = re.search(r"^pending-bag-retry-wait-ms\t([0-9.]+)$", log, re.MULTILINE)
             if (result["exit"] or not idle_passed or peak is None or overruns or ordinary_overruns
                     or control == "band-redraw-reentrant" and extra_allowances
-                    or control == "band-pending-data" and not event):
+                    or control == "band-pending-data" and not (event and binding_wait)):
                 status = "failed"
             elif window == "open" and not control and not contention:
                 status = "blocked"
@@ -5086,6 +5087,7 @@ def host_performance(out, lua, runtime, inputs, capture):
                           "ordinary_peak_ms": max((float(row["ordinary_ms"]) for row in frames), default=None),
                           "ordinary_over_budget_samples": ordinary_overruns, "frame_ledger": str(ledger),
                           "broad_event_frame_ms": float(event[1]) if event else None,
+                          "bag_binding_retry_wait_ms": float(binding_wait[1]) if binding_wait else None,
                           "measured_active_frames": len(frames), "ten_minute_idle_passed": idle_passed,
                           "contention_exercised": contention})
     status = "failed" if any(case["status"] == "failed" for case in cases) else (

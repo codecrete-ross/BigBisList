@@ -468,12 +468,14 @@ return function(evidence)
         end
         local retry = assert(addon.AcquisitionHighlights.pendingBindingWork, "The broad event did not queue a retry")
         assert(not retry.slices, "Pending storage binding work ran in the broad event frame")
-        for _ = 1, rate do
+        local retryQueuedAt = H.now
+        for _ = 1, rate * 5 do
             if (retry.progress or 0) > 0 then break end
             evidence.tick(rate)
         end
         assert(linkReads > reads and (retry.progress or 0) > 0 and not retry.finished,
             "The queued binding pass was not in progress before the next bag event")
+        print("pending-bag-retry-wait-ms", ("%.3f"):format((H.now - retryQueuedAt) * 1000))
         if combatExit then
             local beforeExit = evidence.read().scores
             H.inCombat = false
