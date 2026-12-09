@@ -336,7 +336,7 @@ return function(evidence)
         assert(conditioned and not pick or not conditioned and pick and pick.itemID == 2901, "Wrong Mining Pick control input")
     end
     if control == "adaptive-band" then
-        return dofile("tests/replay_forever_adaptive.lua")(evidence, item, owner, bag, window)
+        return dofile("tests/replay_forever_adaptive.lua")(evidence, item, owner, bag, window, function() buttons:Leave() end)
     end
     if control == "baganator-corners" then
         local start = assert(os.getenv("BBL_HOVER_CORNER_START"))

@@ -3626,7 +3626,7 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
         "    timing.score, timing.save = 0, 0\n    local slow =",
         "    comparisonCap, timing.eligible = nil, nil\n    timing.score, timing.save = 0, 0\n    local slow =",
     )])
-    cases, gains, reloads, viewports, first_advice = [], [], [], [], []
+    cases, gains, reloads, viewports, first_advice, hover_priority = [], [], [], [], [], []
     seed_paths, viewport_seeds = {}, {}
     fault_name = "cached-table-in-comparison-allowance"
     host_fault_name = "synchronous-saved-viewport-dispatch"
@@ -3649,6 +3649,9 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
         dump(out / "progress.json", {"commit": inputs["commit"], "archive_sha256": inputs["package"], "capture": hashes,
                                       "client": inputs["client"], "replays": evidence["replays"], "scenarios": planned})
 
+    for host in ("native", "baganator"):
+        for condition in ("active", "left", "unclaimed"):
+            planned[f"{host}-storage-hover-priority-{condition}"] = "pending"
     for variant in ("fixed", "candidate"):
         planned[f"baganator-open-60-first-advice-{variant}"] = "pending"
         for host in ("native", "baganator"):
@@ -3838,6 +3841,32 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
             planned[witness_failure_name] = copy_witness_fault["status"]
         checkpoint()
 
+    unclaimed = mutation_copy(runtime, out, "unclaimed-storage-hover", "AcquisitionHighlights.lua", [(
+        "        if hovered and hovered.itemId == itemId and rating:SameExactItemLink(itemId, link, hovered.link)\n",
+        "        if false and hovered and hovered.itemId == itemId and rating:SameExactItemLink(itemId, link, hovered.link)\n",
+    )])
+    for host in ("native", "baganator"):
+        for mode, package, fault in (("active", runtime, None), ("left", runtime, None),
+                                      ("active", unclaimed, "The stationary exact hover fell behind other saved advice")):
+            condition = "unclaimed" if fault else mode
+            name = f"{host}-storage-hover-priority-{condition}"
+            case_env = {**env, **capture_env, "BBL_FOREVER_EXACT_HOST_PACKAGE": str(package),
+                        "BBL_HOVER_HOST": host, "BBL_HOVER_WINDOW": "open", "BBL_HOVER_CONTROL": "adaptive-band",
+                        "BBL_HOVER_CACHE": "cold", "BBL_ADAPTIVE_CASE": f"hover-priority-{mode}"}
+            key = {**evidence, "capture": hashes, "host": host, "mode": mode, "fault": fault,
+                   "acquisition_source": digest(package / "AcquisitionHighlights.lua")}
+            result, output = run_once(out, name, [lua, driver, "check", fixture, "-", "-", "60", "1"], key,
+                                      extra_env=case_env, timeout=120)
+            log = output.read_text(encoding="utf-8")
+            diagnostic = f"hover-priority-first-owned\t{host}\t{mode}\t"
+            observed = next((line for line in log.splitlines() if line.startswith(diagnostic)), None)
+            verified = observed is not None and (bool(result["exit"]) and fault in log if fault else result["exit"] == 0)
+            case = {"name": name, "host": host, "condition": condition, "status": "passed" if verified else "failed",
+                    "exit": result["exit"], "fault": fault, "observation": observed, "log": str(output)}
+            hover_priority.append(case)
+            planned[name] = case["status"]
+            checkpoint()
+
     for variant, package in (("fixed", fixed), ("candidate", runtime)):
         name = f"baganator-open-60-first-advice-{variant}"
         seed = out / f"{name}.lua"
@@ -3888,12 +3917,12 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                           in fault_output.read_text(encoding="utf-8") and ledger.is_file())
     planned[fault_name] = "passed" if fault_detected else "failed"
     checkpoint()
-    restart_checks = [*reloads, *viewports, *first_advice, host_fault, copy_witness, copy_witness_fault]
+    restart_checks = [*reloads, *viewports, *first_advice, *hover_priority, host_fault, copy_witness, copy_witness_fault]
     failed = not fault_detected or any(case["status"] == "failed" for case in [*cases, *restart_checks])
     blocked = any(case["status"] == "blocked" for case in restart_checks)
     return {"status": "failed" if failed else "blocked" if blocked else "passed", "host_versions": host_versions,
             "cases": cases, "comparison": gains, "partial_reloads": reloads, "partial_viewports": viewports,
-            "first_complete_advice": first_advice,
+            "first_complete_advice": first_advice, "hover_priority": hover_priority,
             "capture_sha256": hashes, "synchronous_host_fault": host_fault,
             "pending_host_copy": copy_witness, "pending_host_copy_fault": copy_witness_fault,
             "cached_projection_fault": {"exit": fault_run["exit"], "detected": fault_detected, "frame_ledger": str(ledger)}}

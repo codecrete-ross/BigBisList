@@ -2681,6 +2681,14 @@ function highlights:WarmOwnedAdvice(owned, retained)
         end
         warm.job.priority = 2
         prepareQuestHints(warm, checkpoint, batch)
+        -- A hover may settle before this producer has an inventory roster.
+        local sourceId, itemId, link, guid = addon:GetLiveStorageHover()
+        local position = sourceId and warm.positions[sourceId]
+        local hovered = position and roster[position]
+        if hovered and hovered.itemId == itemId and rating:SameExactItemLink(itemId, link, hovered.link)
+            and liveGUIDMatches(hovered.guid, guid) then
+            warm.nextSource = sourceId
+        end
         for index = 1, #roster do
             checkpoint()
             local promoted = warm.nextSource and warm.positions[warm.nextSource]

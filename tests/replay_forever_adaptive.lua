@@ -110,12 +110,47 @@ local function savedViewport(evidence, item, witness)
     else assert(viewport <= 100.000001 and late == 0, "The partial restart missed the saved viewport timing target") end
 end
 
-return function(evidence, item, owner, enter, window)
+local function watchStorageHoverPriority(evidence, item, enter, leave, mode)
+    local H, addon = evidence.harness, BigBiSList
+    local first, left
+    local prepare = addon.PrepareAdviceTooltip
+    function addon:PrepareAdviceTooltip(entry, ...)
+        local warm = self.AcquisitionHighlights.warm
+        if not first and warm and warm.buildingSource == entry.sourceId then first = entry.sourceId end
+        return prepare(self, entry, ...)
+    end
+    evidence.enterWorld()
+    SlashCmdList.BIGBISLIST("")
+    enter()
+    for _ = 1, 130 * evidence.fps do
+        evidence.tick(evidence.fps)
+        if mode == "left" and not left and H.tooltipText(GameTooltip):find("Threat best owned", 1, true) then
+            leave()
+            assert(not GameTooltip:IsShown(), "The actual leave callback kept the storage tooltip open")
+            left = true
+        end
+        if first then break end
+    end
+    addon.PrepareAdviceTooltip = prepare
+    assert(first and (mode ~= "left" or left), "The roster never reached the first owned item after the host control")
+    print("hover-priority-first-owned", evidence.host, mode, first, item.key)
+    if mode == "active" then
+        assert(first == item.key, "The stationary exact hover fell behind other saved advice")
+    else
+        assert(first ~= item.key, "A departed hover retained priority in the saved advice roster")
+    end
+end
+
+return function(evidence, item, owner, enter, window, leave)
     local H, fps = evidence.harness, evidence.fps
     local addon, tooltip = BigBiSList, GameTooltip
     local ui, rating = addon.UI, addon.ForeverGearRating
     local observer = addon.BadgeDiagnostics
     local mode = os.getenv("BBL_ADAPTIVE_CASE") or "cold"
+    if mode == "hover-priority-active" or mode == "hover-priority-left" then
+        assert(not evidence.reload and window == "open" and fps == 60)
+        return watchStorageHoverPriority(evidence, item, enter, leave, mode:match("priority%-(.+)"))
+    end
     if mode == "partial-viewport" or mode == "partial-viewport-witness" then
         local witness = mode == "partial-viewport-witness"
         assert(evidence.reload and window == "closed" and fps == 60 and (not witness or evidence.host == "baganator"))

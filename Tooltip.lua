@@ -670,6 +670,15 @@ local function tooltipStillMatches(tooltip, state)
     return true, info
 end
 
+function BigBiSList:GetLiveStorageHover()
+    local tooltip = GameTooltip
+    local state = tooltip and tooltip.__bigBisListState
+    if state and state.bag ~= nil and state.bagSlot and state.link and not state.identityPending
+        and tooltipStillMatches(tooltip, state) then
+        return state.bag .. ":" .. state.bagSlot, state.itemId, state.link, state.nativeGUID
+    end
+end
+
 local function tooltipExpanded(addon, settings)
     return (addon.isForever and settings.compact == false) or not not (settings.showAllOnAlt and IsAltKeyDown and IsAltKeyDown())
 end
