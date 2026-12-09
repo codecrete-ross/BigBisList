@@ -4021,8 +4021,8 @@ end
 local function bindNativeBags()
     if type(ContainerFrameUtil_EnumerateContainerFrames) ~= "function" then return end
     for _, panel in ContainerFrameUtil_EnumerateContainerFrames() do
-        watchStoragePanel(panel, "bags")
-        if shown(panel) then highlights:BindWarmStorage(panel, "bags") end
+        -- Existing panels bind from their own OnShow and UpdateItems hooks.
+        if watchStoragePanel(panel, "bags") and shown(panel) then highlights:BindWarmStorage(panel, "bags") end
     end
 end
 

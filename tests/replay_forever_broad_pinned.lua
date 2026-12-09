@@ -41,7 +41,7 @@ return function(H, addon, fixture, mode, host)
         local rgb = colors[quality] or {157,157,157}
         return rgb[1]/255, rgb[2]/255, rgb[3]/255
     end
-    local open, rows
+    local open, rows, verifyNativeRefresh
     if host == "baganator" then
         dofile("tests/replay_forever_category.lua")(H, highlights, ui, installedHosts, {
             exactButtons = true,
@@ -93,6 +93,8 @@ return function(H, addon, fixture, mode, host)
         local body = {
             assert(code:match("(local function OpenBag_Individual%b().-\nend)\n")),
             assert(code:match("(function OpenBag%b().-\nend)\n")),
+            assert(code:match("(function ContainerFrame_GenerateFrame%b().-\nend)\n")),
+            assert(code:match("(function ContainerFrameMixin:Update%b().-\nend)\n")),
             assert(code:match("(do\n\tlocal function iterator%(container, index%).-\nend)\n")),
             assert(code:match("(function ContainerFrameMixin:UpdateItems%b().-\nend)\n")),
         }
@@ -105,7 +107,13 @@ return function(H, addon, fixture, mode, host)
             bagFrame.GetID = function() return bag end
             bagFrame.GetBagSize = function() return storage.GetContainerNumSlots(bag) end
             bagFrame.EnumerateValidItems = BaseContainerFrameMixin.EnumerateValidItems
-            bagFrame.UpdateItems = ContainerFrameMixin.UpdateItems
+            bagFrame.UpdateItems, bagFrame.Update = ContainerFrameMixin.UpdateItems, ContainerFrameMixin.Update
+            bagFrame.SetBagID = function(_, id) assert(id == bag) end
+            bagFrame.SetBagSize = function(_, size) assert(size == bagFrame:GetBagSize()) end
+            bagFrame.AddItemsForRefresh = function(self) self:UpdateItems() end
+            for _, name in ipairs({"UpdateItemSlots", "Raise", "UpdateName", "UpdateBackground", "UpdateMiscellaneousFrames",
+                "UpdateFrameSize", "UpdateItemLayout", "CheckUpdateDynamicContents", "UpdateFilterIcon", "UpdateSearchBox",
+                "CloseTutorial", "UpdateItemContextMatching"}) do bagFrame[name] = noop end
             frames[#frames + 1] = bagFrame
             for slot = 1, bagFrame:GetBagSize() do
                 local row = CreateFrame("ItemButton", nil, bagFrame, templates.native)
@@ -119,22 +127,41 @@ return function(H, addon, fixture, mode, host)
             end
         end
         ContainerFrame_AllowedToOpenBags = function() return true end
-        ContainerFrameSettingsManager = {IsUsingCombinedBags = off}
+        ContainerFrameSettingsManager = {IsUsingCombinedBags = off, CheckBagSetup = noop, MarkBagsShownDirty = noop}
+        UpdateContainerFrameAnchors = noop
         ContainerFrame_GetContainerNumSlots = storage.GetContainerNumSlots
         ContainerFrame_GetOpenFrame = function(id) return frames[id + 1] end
         ContainerFrameUtil_GetShownFrameForID = function(id) return frames[id + 1], frames[id + 1]:IsShown() end
         function ContainerFrameUtil_EnumerateContainerFrames() return ipairs(frames) end
-        function ContainerFrame_GenerateFrame(panel, size, id)
-            assert(size == #panel.Items and id == panel:GetID())
-            panel:Show()
-            panel:UpdateItems()
-        end
         ContainerFrame_ShouldDoTutorialChecks = off
         SetItemButtonQuality, SetItemButtonCount, SetItemButtonDesaturated, ClearItemButtonOverlay = noop, noop, noop, noop
         open = function()
             for bag = 0, 4 do OpenBag(bag) end
         end
         rows = function() return buttons end
+        verifyNativeRefresh = function(hasBadge)
+            local original, calls = storage.GetContainerItemLink, 0
+            storage.GetContainerItemLink = function(...)
+                calls = calls + 1
+                return original(...)
+            end
+            local item = assert(fixture.bags[0][2])
+            local button = assert(buttons["0:2"])
+            assert(hasBadge(button), "The native control needs an already-badged slot")
+            OpenBag(0)
+            local unchanged = calls
+            assert(hasBadge(button), "An unchanged native open dropped the settled badge")
+            fixture.bags[0][2] = nil
+            OpenBag(0, true)
+            local refreshed = calls - unchanged
+            assert(refreshed > 0 and not hasBadge(button), "The forced native update left the retired badge visible")
+            fixture.bags[0][2] = item
+            OpenBag(0, true)
+            storage.GetContainerItemLink = original
+            assert(hasBadge(button), "The forced native update did not restore the exact copy")
+            print("pinned-native-open", build, unchanged, refreshed)
+            assert(unchanged == 0, "An unchanged OpenBag reread the visible inventory")
+        end
     end
 
     local comparisons, scores = 0, 0
@@ -160,6 +187,12 @@ return function(H, addon, fixture, mode, host)
         local first, last, missing = nil, nil, expectedCount
         local exposed, visibleBefore = {}, {}
         local fixtureRows, present, losses = 0, 0, 0
+        local function findBadge(row)
+            for _, child in ipairs({row:GetChildren()}) do
+                if child:IsVisible() and child.visualKey and child.icon
+                    and (host == "native" and not child.managed or host == "baganator" and child.managed) then return child end
+            end
+        end
         local function observe()
             fixtureRows, present = 0, 0
             for source, row in pairs(rows()) do
@@ -167,14 +200,7 @@ return function(H, addon, fixture, mode, host)
                 local wanted = expected[source]
                 if wanted then
                     assert(bagItem(row:GetBagID(), row:GetID()).id == wanted, "The host changed the recorded identity of " .. source)
-                    local badge
-                    for _, child in ipairs({row:GetChildren()}) do
-                        if child:IsVisible() and child.visualKey
-                            and child.icon and (host == "native" and not child.managed or host == "baganator" and child.managed) then
-                            badge = child
-                            break
-                        end
-                    end
+                    local badge = findBadge(row)
                     if badge then
                         local expectedIcon = wanted == 20219 and 135873 or 135893
                         H.expectBadgeArt(badge, badge.icon, expectedIcon)
@@ -216,7 +242,11 @@ return function(H, addon, fixture, mode, host)
             save:write("return ", serialize({character = char, account = BigBiSListDB}), "\n")
             assert(save:close())
         end
-        if mode == "seed" then
+        if os.getenv("BBL_BROAD_NATIVE_OPEN_ROUTE") == "1" then
+            assert(mode == "reload" and verifyNativeRefresh)
+            assert(comparisons == 0 and scores == 0 and losses == 0, "The native control did not settle its saved badges")
+            verifyNativeRefresh(findBadge)
+        elseif mode == "seed" then
             assert(losses == 0, "The recorded cold control dropped a current owned badge")
         elseif mode == "reload" then
             assert(firstDrawComparisons == 0 and firstDrawScores == 0, "The pinned host rescored the initial draw")
