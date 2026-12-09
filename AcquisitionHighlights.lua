@@ -2297,7 +2297,10 @@ bindOffers = function(kind)
         present[row] = true
         local entry = offerBindings[row]
         if not entry or not sameOffer(item, entry) then
-            if entry then unsubscribe(entry) end
+            if entry then
+                if kind == "vendor" then addon:InvalidateVendorTooltip(entry) end
+                unsubscribe(entry)
+            end
             clearMark(row, true)
             entry = item
             offerBindings[row] = entry
@@ -2320,6 +2323,7 @@ bindOffers = function(kind)
     end
     for row, entry in pairs(offerBindings) do
         if entry.kind == kind and not present[row] then
+            if kind == "vendor" then addon:InvalidateVendorTooltip(entry) end
             unsubscribe(entry)
             offerBindings[row] = nil
             clearMark(row, true)

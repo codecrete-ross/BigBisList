@@ -1,7 +1,7 @@
 -- The harness supplies frames and client data. The pinned Blizzard code owns
 -- getter dispatch, clear/processing order, native rows and item identity.
-return function(H)
-    local source = os.getenv("BBL_FOREVER_UI_SOURCE") or "vendor/reference/forever-ui-source"
+return function(H, pinnedSource)
+    local source = pinnedSource or os.getenv("BBL_FOREVER_UI_SOURCE") or "vendor/reference/forever-ui-source"
     local directory = source .. "/Interface/AddOns/Blizzard_SharedXMLGame/Tooltip/"
     local function extract(file, pattern)
         local source = assert(io.open(directory .. file, "r"))
@@ -45,7 +45,7 @@ return function(H)
     env.AddTooltipDataAccessor(handler, "SetInventoryItem", "GetInventoryItem")
 
     local replay = {}
-    function replay:Configure(bagItem, itemName, equippedItem, tradeItem, inboxItem, lootItem, rollItem)
+    function replay:Configure(bagItem, itemName, equippedItem, tradeItem, inboxItem, lootItem, rollItem, merchantItem, buybackItem)
         local function payload(link, id, guid, name)
             instance = instance + 1
             return {type = Enum.TooltipDataType.Item, dataInstanceID = instance, guid = guid, hyperlink = link,
@@ -91,6 +91,8 @@ return function(H)
         addItemGetter("SetInboxItem", "GetInboxItem", inboxItem)
         addItemGetter("SetLootItem", "GetLootItem", lootItem)
         addItemGetter("SetLootRollItem", "GetLootRollItem", rollItem)
+        addItemGetter("SetMerchantItem", "GetMerchantItem", merchantItem)
+        addItemGetter("SetBuybackItem", "GetBuybackItem", buybackItem)
         local link, id = C_Container.GetContainerItemLink, C_Container.GetContainerItemID
         C_Container.GetContainerItemLink = function(bag, slot)
             if self.partial and self.partial == bagItem(bag, slot) then return end

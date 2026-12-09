@@ -45,6 +45,10 @@ BAGANATOR_SKIN_ACTIONS = ("skinA", "skinB", "bags", "combat", "peace")
 NATIVE_TALENT_ROUTES = ROOT / "tests/replay_forever_native_talent_routes.lua"
 NATIVE_TALENT_STATES = tuple(f"{spec}{pane}" for spec in "RP" for pane in ("L", "G", "A0", "A1", "B0", "B1"))
 NATIVE_TALENT_ACTIONS = ("list", "gear", "settings", "back", "talent", "points", "sameTalent", "samePoints")
+NATIVE_MERCHANT_ROUTES = ROOT / "tests/replay_forever_native_merchant_routes.lua"
+NATIVE_MERCHANT_STATES = tuple(panel + window for panel in ("C", "P0", "P1", "Q0", "Q1", "A0", "A1", "B0", "B1")
+                               for window in "co")
+NATIVE_MERCHANT_ACTIONS = ("open", "close", "prev", "next", "offers", "buyback", "hover", "leave", "refresh", "list")
 NATIVE_TRADE_ROUTES = ROOT / "tests/replay_forever_native_trade_routes.lua"
 NATIVE_TRADE_STATES = ("C", "E0", "E1", "G0", "G1", "G2", "L0", "L1")
 NATIVE_TRADE_ACTIONS = ("open", "close", "cancel", "gear", "cloth", "remove", "hover", "leave", "update")
@@ -597,6 +601,23 @@ def native_trade_fixtures(inputs):
     return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
 
 
+def native_merchant_fixtures(inputs):
+    members = (
+        "Blizzard_UIPanels_Game/Shared/PlayerInteractionFrameManager.lua",
+        "Blizzard_UIPanels_Game/Mainline/MerchantFrame.lua",
+        "Blizzard_UIPanels_Game/Mainline/MerchantFrame.xml",
+        "Blizzard_SharedXML/Mainline/SharedUIPanelTemplates.lua",
+        "Blizzard_GameTooltip/Mainline/GameTooltip.lua",
+        "Blizzard_APIDocumentationGenerated/PlayerInteractionManagerConstantsDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/PlayerInteractionManagerDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/MerchantFrameDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/TooltipInfoDocumentation.lua",
+        "Blizzard_SharedXMLGame/Tooltip/TooltipDataHandler.lua",
+        "Blizzard_SharedXMLGame/Tooltip/TooltipUtil.lua",
+    )
+    return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
+
+
 def native_mail_fixtures(inputs):
     members = (
         "Blizzard_UIPanels_Game/Shared/PlayerInteractionFrameManager.lua",
@@ -1016,6 +1037,20 @@ UNIT_CODE_CONTRACTS = {
     "tank-armor-comparisons": ("test_forever_tank_armor.ForeverTankArmorTests", (
         "live_packed_rankings_and_threat_comparisons",
     )),
+    "prepared-page-lifecycle": ("test_forever_preparation.ForeverPreparationTests", (
+        "build_scoped_guide_generation_preserves_historical_advice",
+        "guide_keeps_activities_visible_during_a_slot_recheck",
+        "row_paint_includes_preparation_already_spent_in_the_same_frame",
+        "purpose_rows_are_short_and_keep_requirements",
+        "row_signatures_only_follow_the_displayed_purpose_content",
+        "storage_badge_rechecks_only_legacy_conditional_positive_decisions",
+        "view_writes_are_atomic_without_an_age_cutoff",
+        "saved_advice_is_atomic_and_survives_past_the_former_byte_limit",
+        "formatted_advice_and_wishlist_keys_advance_independently",
+        "saved_guide_validates_after_initial_owned_facts",
+        "endgame_views_publish_populated_content_and_recover_when_hidden",
+        "endgame_item_result_keeps_the_clock_and_completed_slots",
+    )),
 }
 
 
@@ -1183,6 +1218,12 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     if trade_fixtures:
         runs.append(("native-trade-routes", NATIVE_TRADE_ROUTES.name,
                      [exact_root, "G1", build_number, *menu_source_args(trade_fixtures, 2), "direct"]))
+    merchant_fixtures = native_merchant_fixtures(inputs)
+    if merchant_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        for mode in ("direct", "stock"):
+            runs.append((f"native-merchant-{mode}", NATIVE_MERCHANT_ROUTES.name,
+                         [exact_root, pin, "P1o", build_number, mode]))
     mail_fixtures = native_mail_fixtures(inputs)
     if mail_fixtures:
         for mode in ("direct", "take", "settings", "timing"):
@@ -1324,6 +1365,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
             if name == "native-group-loot-queue":
                 key["model"] = digest(NATIVE_GROUP_LOOT_QUEUE)
+        elif name.startswith("native-merchant-"):
+            key["client_callers"] = [digest(path) for path in merchant_fixtures]
+            key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
         elif name.startswith("native-mail-"):
             key["client_callers"] = [digest(path) for path in mail_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
@@ -1819,6 +1863,30 @@ def player_controls(out, lua, runtime, inputs):
             record, output = run_once(out, name, [lua, NATIVE_TRADE_ROUTES, target.as_posix(), *arguments], key)
             detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    merchant_fixtures = native_merchant_fixtures(inputs)
+    if merchant_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        stale_merchant = mutation_copy(runtime, out, "keep-sold-out-advice", "AcquisitionHighlights.lua", [(
+            '        if entry.kind == kind and not present[row] then\n'
+            '            if kind == "vendor" then addon:InvalidateVendorTooltip(entry) end\n',
+            '        if entry.kind == kind and not present[row] then\n',
+        )])
+        missing_update = mutation_copy(runtime, out, "lose-merchant-update-hook", "AcquisitionHighlights.lua", [(
+            '    hookGlobal("MerchantFrame_Update", onUpdated("vendor"))\n', "",
+        )])
+        for name, target, mode, failure in (
+            ("native-merchant-stock", runtime, "stock", None),
+            ("native-merchant-pages", runtime, "direct", None),
+            ("keep-sold-out-advice", stale_merchant, "stock", "P1c/soldOut first expected"),
+            ("lose-merchant-update-hook", missing_update, "direct", "P1o/next first expected"),
+        ):
+            args = [pin, "P1o", build, mode]
+            key = {**inputs, "driver": digest(NATIVE_MERCHANT_ROUTES), "tooltip_driver": digest(NATIVE_TOOLTIP_DRIVER),
+                   "fixtures": [digest(path) for path in merchant_fixtures], "args": args, "fault": failure,
+                   "runtime": digest(target / "AcquisitionHighlights.lua")}
+            record, output = run_once(out, name, [lua, NATIVE_MERCHANT_ROUTES, target, *args], key)
+            detected = record["exit"] == 0 if not failure else record["exit"] != 0 and failure in output.read_text()
+            results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     mail_fixtures = native_mail_fixtures(inputs)
     if mail_fixtures:
         uncharged_mail = mutation_copy(runtime, out, "unaccounted-mail-update", "AcquisitionHighlights.lua", [(
@@ -1915,6 +1983,7 @@ def player_controls(out, lua, runtime, inputs):
             "pinned_native_trade_controls": "recorded" if trade_fixtures else "skipped",
             "pinned_native_loot_controls": "recorded" if loot_fixtures else "skipped",
             "pinned_native_mail_controls": "recorded" if mail_fixtures else "skipped",
+            "pinned_native_merchant_controls": "recorded" if merchant_fixtures else "skipped",
             "pinned_native_bank_controls": "recorded" if bank_fixtures else "skipped",
             "pinned_native_talent_controls": "recorded" if talent_fixtures else "contract",
             "pinned_head_item_callback": "recorded" if item_fixtures else "skipped"}
@@ -2086,6 +2155,10 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     if trade_fixtures:
         runs.append(("native-trade-routes", NATIVE_TRADE_ROUTES.name,
                      ["G1", build, *menu_source_args(trade_fixtures, 2), "direct"]))
+    merchant_fixtures = native_merchant_fixtures(inputs)
+    if merchant_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        runs.append(("native-merchant-routes", NATIVE_MERCHANT_ROUTES.name, [pin, "P1o", build, "direct"]))
     mail_fixtures = native_mail_fixtures(inputs)
     if mail_fixtures:
         runs.append(("native-mail-routes", NATIVE_MAIL_ROUTES.name,
@@ -2163,6 +2236,9 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
             if name == "native-group-loot-queue":
                 key["model"] = digest(NATIVE_GROUP_LOOT_QUEUE)
+        if name == "native-merchant-routes":
+            key["client_callers"] = [digest(path) for path in merchant_fixtures]
+            key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
         if name == "native-mail-routes":
             key["client_callers"] = [digest(path) for path in mail_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
@@ -2428,6 +2504,16 @@ def transitions(out, lua, runtime, inputs):
             fixtures=(*trade_fixtures, NATIVE_TOOLTIP_DRIVER), publications_required=True)
         models["native-trade-routes"] = trade_model
         trade_status = "passed" if trade_model["complete"] else "failed"
+    merchant_fixtures = native_merchant_fixtures(inputs)
+    merchant_status = "skipped"
+    if merchant_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        merchant_model = transition_ledger(
+            out / "native-merchant-routes", lua, runtime, inputs, NATIVE_MERCHANT_ROUTES,
+            NATIVE_MERCHANT_STATES, NATIVE_MERCHANT_ACTIONS, lambda start: [pin, start, build],
+            fixtures=(*merchant_fixtures, NATIVE_TOOLTIP_DRIVER), publications_required=True)
+        models["native-merchant-routes"] = merchant_model
+        merchant_status = "passed" if merchant_model["complete"] else "failed"
     mail_fixtures = native_mail_fixtures(inputs)
     mail_status = "skipped"
     if mail_fixtures:
@@ -2478,6 +2564,8 @@ def transitions(out, lua, runtime, inputs):
         open_obligations += ("Pinned native trade routes require the client source fixtures",)
     if not mail_fixtures:
         open_obligations += ("Pinned native mail routes require the client source fixtures",)
+    if not merchant_fixtures:
+        open_obligations += ("Pinned native merchant routes require the client source fixture",)
     if not loot_fixtures:
         open_obligations += ("Pinned native loot routes require the client source fixtures",)
     if not group_loot_fixtures:
@@ -2488,7 +2576,7 @@ def transitions(out, lua, runtime, inputs):
             "pinned_native_trade_routes": trade_status,
             "pinned_native_loot_routes": loot_status,
             "pinned_native_group_loot_routes": group_loot_status,
-            "pinned_native_mail_routes": mail_status,
+            "pinned_native_mail_routes": mail_status, "pinned_native_merchant_routes": merchant_status,
             "pinned_native_bank_routes": bank_status, "facet_menu_caller": "pinned" if facet_fixtures else "contract",
             "availability_item_callback": "pinned" if callback_fixtures else "contract",
             "ring_menu_callers": "pinned" if ring_fixtures else "contract",
