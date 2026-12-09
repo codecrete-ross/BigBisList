@@ -3742,9 +3742,10 @@ local function hookBaganator()
         -- including their fast path that skips all corner callbacks.
         if not state.cached and not state.ineligible and type(row.SetID) == "function" then
             local function onLocation(newID)
-                if not shown(row) then return end
+                if not state.active then return end
                 local details = read(row.BGR, "table")
-                local bag, slot = managedPosition(row, state, details, read(newID, "number"))
+                local newSlot = read(newID, "number")
+                local bag, slot = managedPosition(row, state, details, newSlot)
                 local mark = marks[row]
                 local link = details and read(details.itemLink, "string")
                 local guid = details and read(details.guid, "string")
@@ -3758,13 +3759,16 @@ local function hookBaganator()
                 end
                 -- A higher-priority corner can win every pass without calling
                 -- our widget. A repeated SetID with the same facts needs no retry.
-                slot = slot or read(newID, "number")
+                slot = slot or newSlot
                 local id = details and read(details.itemID, "number")
                 local redraw = state.locationRedraw
                 if not mark and redraw and redraw.bag == bag and redraw.slot == slot
                     and redraw.link == link and redraw.guid == guid and redraw.id == id then
                     return
                 end
+                -- Unchanged layouts exit above. A change may write to the
+                -- widget only while the row is visible and accessible.
+                if not shown(row) then return end
                 redraw = redraw or {}
                 redraw.bag, redraw.slot, redraw.link, redraw.guid, redraw.id = bag, slot, link, guid, id
                 state.locationRedraw = redraw
