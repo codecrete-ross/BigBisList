@@ -213,6 +213,8 @@ jobs:
             build/forever-regression/*/transitions/*/*.json
             build/forever-regression/*/transitions/*/*.log
             build/forever-regression/*/controls/*.log
+            build/forever-regression/*/guide-reproducibility/*/*.json
+            build/forever-regression/*/guide-reproducibility/*/*.lua
 
       - name: Report Forever timing failures
         if: ${{ !cancelled() && steps.forever-timing.outcome == 'failure' }}

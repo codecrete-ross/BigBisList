@@ -14,7 +14,7 @@ from tools.project import FOREVER_CANONICAL_DIR, SLOT_NAMES, dataset_json, load_
 from tools.recommend_leveling import materialized_items, merged_stats, normalized_slot, profile_weights, separate_weapon_dps
 from tools.sources import summarize_sources
 from tools.forever_stats import normalized_stats, published_build_review, school_damage_weights, weight_review
-from tools.forever_compatibility import supported_builds, target_class_restrictions, target_item_updates
+from tools.forever_compatibility import client_item_updates, supported_builds, target_class_restrictions, target_item_updates
 
 
 VERSION = "forever-stat-ranks-1"
@@ -462,6 +462,7 @@ def compile_comparison_data(item_stats: list[dict], *, data: dict | None = None,
         "roll_builds": supported_builds(catalog=catalog),
         "roll_templates": catalog["templates"],
         "roll_groups": catalog["groups"],
+        "client_item_updates": client_item_updates(),
         "flat_passive_stats": [list(rule) for rule in FLAT_PASSIVE_STATS],
         "profiles": profiles,
         "guide_effects": guide_effects,

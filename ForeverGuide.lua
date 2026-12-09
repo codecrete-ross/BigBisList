@@ -857,6 +857,15 @@ function rating:SavedEffectKey(facts, link, temporary)
     local id = link and tonumber(link:match("item:%d+:(%d+)"))
     local tableOfRules = model and model.enchant_rules
     local enchant = id and tableOfRules and (tableOfRules[id] or tableOfRules[tostring(id)])
+    local scorer = addon.ForeverScoring
+    if id and id > 0 and scorer and GetBuildInfo then
+        local _, build = GetBuildInfo()
+        local adjusted = addon.IsReadableValue(build) and scorer:GetFlatEnchantTuning(id, tonumber(build))
+        if adjusted then
+            reviewed = reviewed or {}
+            reviewed[#reviewed + 1] = adjusted.review
+        end
+    end
     if enchant and enchant.review and not enchant.temporary_weapon then
         reviewed = reviewed or {}
         reviewed[#reviewed + 1] = enchant.review
@@ -938,6 +947,15 @@ local compatibleCacheGenerations = {
         "8f0718b9088bf3db2e76fe539de23e15e99f25654d24ed966172017f5ebdad8a",
 }
 
+-- Both packed Guides have identical catalog and rank data. The two older
+-- clients also keep their original scoring and item-effect facts.
+local historicalGuide = {
+    source = "3365c4bedb3cbaeeb1dde76c18168d96c2df56081480fb1b855881d09b59fdae",
+    compiler = "e708de0faace6d7627cfc2ad109ed0cbaca4fb18c360b3997f9265e36b1b4760",
+    previousSource = "b90d5cb7297f49a3b90f484a94c0ba9b7a116b40e5137e7f4a565395b6169c26",
+    previousCompiler = "f02749873e3dd469363b28b80b9074671ba33a1e0479a03e4b6159dac11b9c05",
+}
+
 -- These packages saved the same graph format. Each consumer still checks
 -- its exact item, view and loadout dependencies before restoring an answer.
 local effectUpgrade = {
@@ -987,12 +1005,18 @@ local function generation(saved)
         return rating:SavedInputKey(signature, compiler, scoring.version, scoring.build, revision, published,
             addon.IsReadableValue(build) and build or false, addon.IsReadableValue(guid) and guid or false)
     end
+    local cacheSource = source.guide_signature
     local cacheCompiler = compatibleCacheGenerations[compilerGeneration] or compilerGeneration
-    local key = identity(source.guide_signature, cacheCompiler)
+    local buildNumber = tonumber(build)
+    if (buildNumber == 71139 or buildNumber == 71309) and cacheSource == historicalGuide.source
+        and compilerGeneration == historicalGuide.compiler then
+        cacheSource, cacheCompiler = historicalGuide.previousSource, historicalGuide.previousCompiler
+    end
+    local key = identity(cacheSource, cacheCompiler)
     local compatible, effectBaselines
     -- A 71309 context changes the scoring inputs used by earlier packages' fallback.
-    if tonumber(build) ~= 71309 and bundle and bundle.signature == source.guide_signature
-        and source.guide_signature == effectUpgrade.toSource
+    if buildNumber ~= 71309 and bundle and bundle.signature == source.guide_signature
+        and cacheSource == effectUpgrade.toSource
         and cacheCompiler == effectUpgrade.toCompiler then
         compatible, effectBaselines = {}, {}
         for _, prior in ipairs(effectUpgrade.from) do

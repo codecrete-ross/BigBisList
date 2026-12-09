@@ -123,10 +123,26 @@ def profile_build_tuning(snapshot: dict, profiles: dict) -> dict:
                         or not any(rule["entry"] == entry for rule in operations)
                         or any(rule["entry"] == entry for rule in tuning.get("operations", ()) if name in rule["profiles"])):
                     raise ValueError(f"Recheck the removed Forever talent dependencies for {name}/{entry}")
+                scoped.setdefault("reference_operations", operations)
                 scoped["entries"] = [identifier for identifier in entries if identifier != entry]
                 scoped["operations"] = [rule for rule in operations if rule["entry"] != entry]
+        flat_enchants = {}
+        for update in tuning.get("flat_enchants", ()):
+            identifier, facts = update["id"], update["client_facts"]
+            source = snapshot["enchants"][str(identifier)]
+            if (type(identifier) is not int or identifier in flat_enchants
+                    or mechanics_digest(source) != update["source_enchant_sha256"]
+                    or facts.keys() != source.keys()
+                    or facts["spell_effect_ids"] != source["spell_effect_ids"]
+                    or facts["name"] != source["name"]
+                    or facts["stats"].keys() != source["stats"].keys()
+                    or not all(numeric(value) and value > 0 for value in facts["stats"].values())
+                    or facts["stats"] == source["stats"]):
+                raise ValueError(f"Recheck Forever enchant {identifier} for {target['client_build']}")
+            flat_enchants[identifier] = {"stats": facts["stats"], "review": mechanics_digest(facts)}
         tuning_by_build[int(target["client_build"].rsplit(".", 1)[1])] = {
             "health_per_stamina": health_per_stamina, "profiles": changed_profiles,
+            **({"flat_enchants": flat_enchants} if flat_enchants else {}),
         }
     return tuning_by_build
 
@@ -180,6 +196,12 @@ def supported_builds(snapshot: dict | None = None, catalog: dict | None = None) 
 
 def target_class_restrictions() -> dict:
     return dataset_json("forever", "runtime_compatibility")["class_restrictions"]
+
+
+def client_item_updates() -> dict:
+    return {int(target["client_build"].rsplit(".", 1)[1]): target["client_item_updates"]
+            for target in scoped_targets(dataset_json("forever", "runtime_compatibility"))
+            if target.get("client_item_updates")}
 
 
 def target_item_updates() -> dict:

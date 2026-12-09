@@ -5,12 +5,15 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
+import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from threading import Lock
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -114,14 +117,78 @@ def pack_archive(part: Path, packed: Path) -> None:
         out.write(b"end\n")
 
 
-def compile_index(lua: str, *, output: Path = OUTPUT) -> None:
+class GuideRebuildCheckpoint:
+    def __init__(self, root: Path, lua: str, signature: str, names: list[str]):
+        from tools.forever_regression import digest, git, verified_package
+        from tools.project import load_json
+
+        commit = git("rev-parse", "HEAD").decode().strip()
+        supplied = os.getenv("BBL_FOREVER_REGRESSION_ARCHIVE")
+        evidence = root / commit
+        evidence.mkdir(parents=True, exist_ok=True)
+        _, package = verified_package(evidence, commit, Path(supplied) if supplied else None)
+        client = load_json(ROOT / "docs/internal/forever-api-builds.json")["live"]
+        executable = Path(shutil.which(lua) or lua).resolve()
+        runtime = {path.name: digest(path) for path in (executable, *sorted(executable.parent.glob("lua*.dll")))}
+        self.inputs = {"commit": commit, "archive_sha256": package["archive_sha256"], "model": signature,
+                       "client": client, "fixtures": {"Config.lua": digest(ROOT / "Config.lua"),
+                           "leveling_rules": digest(ROOT / "data/canonical/forever/leveling_rules.json")},
+                       "lua": runtime, "python": list(sys.version_info[:3]), "parts": names}
+        key = sha256(json.dumps(self.inputs, sort_keys=True).encode()).hexdigest()
+        self.directory = evidence / "guide-reproducibility" / key
+        self.directory.mkdir(parents=True, exist_ok=True)
+        self.lock = Lock()
+        self.completed = {name: path for name in names if (path := self.read(name))}
+        self.progress()
+
+    def read(self, name: str) -> Path | None:
+        from tools.forever_regression import digest
+        from tools.project import load_json
+
+        part = self.directory / f"{name}.lua"
+        try:
+            receipt = load_json(self.directory / f"{name}.json")
+            if receipt == {"bytes": part.stat().st_size, "sha256": digest(part)}:
+                return part
+        except (OSError, ValueError, TypeError):
+            pass
+        return None
+
+    def progress(self) -> None:
+        from tools.forever_regression import dump
+
+        dump(self.directory / "progress.json", {**self.inputs, "completed": sorted(self.completed),
+             "outstanding": [name for name in self.inputs["parts"] if name not in self.completed]})
+
+    def store(self, name: str, raw: Path) -> Path:
+        from tools.forever_regression import digest, dump
+
+        destination = self.directory / f"{name}.lua"
+        with TemporaryDirectory(prefix="part-", dir=self.directory) as directory:
+            pending = Path(directory) / destination.name
+            shutil.copyfile(raw, pending)
+            receipt = {"bytes": pending.stat().st_size, "sha256": digest(pending)}
+            pending.replace(destination)
+        dump(self.directory / f"{name}.json", receipt)
+        with self.lock:
+            self.completed[name] = destination
+            self.progress()
+        return destination
+
+
+def compile_index(lua: str, *, output: Path = OUTPUT, checkpoint_root: Path | None = None) -> None:
     signature = contents_digest()
-    names = sorted({key.split("/")[0] for key in dataset_json("forever", "leveling_rules")["spec_policies"]})
+    names = ["catalog", *sorted({key.split("/")[0] for key in dataset_json("forever", "leveling_rules")["spec_policies"]})]
+    checkpoint = GuideRebuildCheckpoint(checkpoint_root, lua, signature, names) if checkpoint_root else None
     build = ROOT / "build"
     build.mkdir(exist_ok=True)
     with TemporaryDirectory(prefix="forever-guide-", dir=build) as staging:
         staging = Path(staging)
         def compile_part(name: str) -> Path:
+            saved = checkpoint and checkpoint.completed.get(name)
+            if saved:
+                print(f"{name} Guide index: resumed a verified part", flush=True)
+                return saved
             raw = staging / (name + ".lua")
             process = subprocess.run([lua, str(COMPILER), name, str(raw), str(ROOT / "DataForever.lua")],
                                      cwd=ROOT, capture_output=True, check=False)
@@ -133,13 +200,13 @@ def compile_index(lua: str, *, output: Path = OUTPUT) -> None:
                 result = staging / (name + ".packed.lua")
                 pack_archive(raw, result)
             print(f"{name} Guide index: {result.stat().st_size:,} bytes", flush=True)
-            return result
+            return checkpoint.store(name, result) if checkpoint else result
 
         workers = int(os.environ.get("BBL_GUIDE_WORKERS", "6"))
         if not 1 <= workers <= 6:
             raise ValueError("BBL_GUIDE_WORKERS must be between 1 and 6")
         with ThreadPoolExecutor(max_workers=min(workers, os.cpu_count() or 1)) as executor:
-            parts = list(executor.map(compile_part, ["catalog", *names]))
+            parts = list(executor.map(compile_part, names))
 
         if contents_digest() != signature:
             raise ValueError("Forever Guide inputs changed during generation. Rebuild the index with the current inputs.")
@@ -175,14 +242,17 @@ def check_index() -> bool:
     return all(check_part(path, signature) for path in (OUTPUT, OUTPUT.with_name(CONTINUATION)))
 
 
-def verify_index(lua: str) -> bool:
+def verify_index(lua: str, checkpoint_root: Path | None = None) -> bool:
     """Rebuild from the trusted compiler before accepting a data-only patch."""
     if not check_index():
         return False
     (ROOT / "build").mkdir(exist_ok=True)
     with TemporaryDirectory(prefix="forever-guide-verify-", dir=ROOT / "build") as directory:
         rebuilt = Path(directory) / OUTPUT.name
-        compile_index(lua, output=rebuilt)
+        if checkpoint_root:
+            compile_index(lua, output=rebuilt, checkpoint_root=checkpoint_root)
+        else:
+            compile_index(lua, output=rebuilt)
         for path in (OUTPUT, OUTPUT.with_name(CONTINUATION)):
             with path.open("rb") as published, rebuilt.with_name(path.name).open("rb") as fresh:
                 if any(published.readline().replace(b"\r\n", b"\n") != line for line in fresh) or published.read(1):
@@ -196,7 +266,10 @@ def main() -> int:
     checks.add_argument("--check", action="store_true")
     checks.add_argument("--verify", action="store_true", help="Rebuild and compare the shipped Guide index.")
     parser.add_argument("--lua")
+    parser.add_argument("--checkpoint", type=Path, help="Retain verified Guide parts for this release rebuild.")
     args = parser.parse_args()
+    if args.checkpoint and not args.verify:
+        parser.error("--checkpoint requires --verify on an exact packaged commit")
     if args.check:
         current = check_index()
         print(f"{OUTPUT.name} is {'up to date' if current else 'stale. Run tools/forever_guide_index.py'}.")
@@ -205,7 +278,7 @@ def main() -> int:
     if not lua:
         parser.error("A working Lua 5.1 executable is required")
     if args.verify:
-        valid = verify_index(lua)
+        valid = verify_index(lua, args.checkpoint)
         print(f"{OUTPUT.name} {'matches' if valid else 'differs from'} the rebuilt Guide index.")
         return 0 if valid else 1
     compile_index(lua)

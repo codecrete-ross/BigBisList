@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -149,6 +150,41 @@ class ForeverEquipmentTests(unittest.TestCase):
                 continuation.write_bytes(b"ranks\n")
                 payload.write_bytes(b"changed with a valid header\n")
                 self.assertFalse(forever_guide_index.verify_index("lua"))
+
+    def test_guide_rebuild_resumes_only_verified_parts_of_the_exact_archive(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            fixtures = {
+                "Config.lua": "config",
+                "lua": "stock Lua",
+                "docs/internal/forever-api-builds.json": '{"live":{"build":"1.60.1.71346","commit":"client"}}',
+                "data/canonical/forever/leveling_rules.json": "class rules",
+            }
+            for file, content in fixtures.items():
+                target = root / file
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content, encoding="utf-8")
+            compiled = root / "part.lua"
+            compiled.write_bytes(b"independently rebuilt catalog")
+            wanted = ["catalog", "Paladin", "Warrior"]
+            package = {"archive_sha256": "package"}
+            with (patch.object(forever_guide_index, "ROOT", root),
+                  patch("tools.forever_regression.git", return_value=b"commit"),
+                  patch("tools.forever_regression.verified_package", return_value=(root, package))):
+                def start():
+                    return forever_guide_index.GuideRebuildCheckpoint(root, str(root / "lua"), "model", wanted)
+
+                first = start()
+                result = first.store("catalog", compiled)
+                resumed = start()
+                self.assertEqual(resumed.completed, {"catalog": result})
+                progress = json.loads((resumed.directory / "progress.json").read_text())
+                self.assertEqual(progress["outstanding"], ["Paladin", "Warrior"])
+                result.write_bytes(b"truncated part")
+                self.assertEqual(start().completed, {})
+                start().store("catalog", compiled)
+                package["archive_sha256"] = "different package"
+                self.assertEqual(start().completed, {})
 
     def test_old_404_is_retried_outside_the_leveling_queue(self):
         item_url = WOWHEAD_ROOT + "item=9418"

@@ -149,6 +149,8 @@ bands and Pre-Raid. Public publishing runs both audits and the version-scoped le
 `data/canonical/forever/live_acceptance.json` to pass
 `python tools/scrape_wowhead.py live-acceptance-audit --flavor forever`;
 the authoritative `-FullData` gate runs that audit itself.
+
+The Forever Guide rebuild records each completed class pack and lists the outstanding packs in the FullData evidence directory. The checkpoint is tied to the exact commit, packaged archive, compiler model, pinned client, fixtures and Lua runtime. A resumed hosted attempt verifies each part's bytes and still compares the complete rebuilt indexes against the packaged indexes.
 [Scoring audit](forever-scoring.md#verification-and-rollout)
 
 For a local prerelease built on the Mac, follow the [Windows Forever client installation procedure](forever-client-installation.md) for staging, rollback rehearsal and the checked installation receipt.

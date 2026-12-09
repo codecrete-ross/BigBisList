@@ -26,8 +26,12 @@ local function character(key, actor, id, chosenLevel, chosenRanks)
     scoring:Invalidate()
 end
 
+local buildOrder = {71139, 71309}
+if liveBuild ~= 71139 and liveBuild ~= 71309 then buildOrder[#buildOrder + 1] = liveBuild end
+local testedBuilds = {unpack(buildOrder)}
+testedBuilds[#testedBuilds + 1] = 79999
 local contexts, purposes, fallback = 0, 0, 0
-for _, version in ipairs({71139, 71309, 79999}) do
+for _, version in ipairs(testedBuilds) do
     build = version
     for key, profile in pairs(model.profiles) do
         for _, mode in ipairs({"leveling", "pre_raid"}) do
@@ -60,7 +64,7 @@ for _, version in ipairs({71139, 71309, 79999}) do
         end
     end
 end
-assert(contexts == 216 and fallback == 120 and purposes > 216)
+assert(contexts == 108 * #buildOrder and fallback == 112 + 4 * #buildOrder and purposes > contexts)
 
 build = liveBuild
 for _, key in ipairs({"Paladin/Protection", "Paladin/Retribution"}) do
@@ -81,7 +85,19 @@ if liveBuild == 71346 then
     local removed = 129646
     local node = (model.traits[removed] or model.traits[tostring(removed)]).node_id
     for _, key in ipairs({"Hunter/Beast mastery", "Hunter/Marksmanship", "Hunter/Survival"}) do
-        character(key, {"Orc", "Horde"}, 2, 60)
+        build = 71309
+        local profile = model.profiles[key]
+        local ranks = {}
+        for _, entry in ipairs(profile.entries) do ranks[#ranks + 1] = 0 end
+        local untrained = table.concat(ranks, ",")
+        character(key, {"Orc", "Horde"}, 2, 60, untrained)
+        local original = assert(scoring:GetContext(class, spec, "pre_raid", level, {live = true}))
+        assert(original.ranks[removed] == 0, "The previous build must expose the original untrained tree node")
+        local gear = {[11] = {stats = {agility = 40}}}
+        local before = scoring.ScoreLoadout(gear, original.weights, original.profile.operations, original.ranks,
+            original.scenario, original.race, level)
+        build = liveBuild
+        character(key, {"Orc", "Horde"}, 2, 60, untrained)
         local nativeNodeInfo, removedReads = C_Traits.GetNodeInfo, 0
         C_Traits.GetNodeInfo = function(config, id)
             if id == node then removedReads = removedReads + 1; return nil end
@@ -93,6 +109,9 @@ if liveBuild == 71346 then
         for _, rule in ipairs(context.profile.operations) do
             assert(rule.entry ~= removed, key .. " retained the retired talent's agility scaling")
         end
+        local current = scoring.ScoreLoadout(gear, context.weights, context.profile.operations, context.ranks,
+            context.scenario, context.race, level)
+        assert(math.abs(current - before) < 0.00001, key .. " lost reference normalization for the retired talent")
         local signature = scoring:GetPlayerTalentSignature()
         assert(signature:sub(1, #key + 4) == key .. "/60/" and removedReads == 0,
             key .. " queried a retired talent or lost its retained talent signature")
@@ -109,17 +128,17 @@ local function close(actual, wanted)
     assert(math.abs(actual - wanted) < 0.00001, tostring(actual) .. " expected " .. tostring(wanted))
 end
 
-for _, version in ipairs({71139, 71309}) do
+for _, version in ipairs(buildOrder) do
     build = version
     character("Rogue/Combat", {"Human", "Alliance"}, 1, 60)
     local rogue = assert(scoring:GetContext(class, spec, "pre_raid", level, {live = true}))
     local dual = assert(operation(rogue, 141297, "offhand_damage"))
-    assert(dual.factors[2] == (build == 71309 and 1 or .5))
+    assert(dual.factors[2] == (build >= 71309 and 1 or .5))
     local weapon = {[17] = {stats = {dps = 40}}}
     local referenceValue = 40 * rogue.scenario.offhand_dps_factor
     close(scoring.ScoreLoadout(weapon, {dps = 1}, {dual}, {[141297] = 2}, rogue.scenario, 1, 60),
-        referenceValue * (build == 71309 and 4 / 3 or 1))
-    assert((rogue.scenario.health_per_stamina or 10) == (build == 71309 and 15 or 10))
+        referenceValue * (build >= 71309 and 4 / 3 or 1))
+    assert((rogue.scenario.health_per_stamina or 10) == (build >= 71309 and 15 or 10))
 
     local profile = model.profiles["Shaman/Enhancement"]
     local ranks = {}
@@ -128,12 +147,46 @@ for _, version in ipairs({71139, 71309}) do
     local shaman = assert(scoring:GetContext(class, spec, "pre_raid", level, {live = true}))
     assert(shaman.ranks[129401] == 5 and shaman.profile.weapon_speed_proc.spell == 408498)
     local maelstrom = operation(shaman, 129401, "add")
-    if build == 71309 then
+    if build >= 71309 then
         assert(maelstrom and maelstrom.factors[1] == 1 and maelstrom.factors[5] == 9)
         assert(shaman.scenario.patch_uncertain_stats.nature_damage:find("Maelstrom", 1, true))
     else
         assert(not maelstrom and not shaman.scenario.patch_uncertain_stats)
     end
+end
+
+if liveBuild == 71346 then
+    local oldReview, newReview
+    for _, version in ipairs(testedBuilds) do
+        build, rating.catalog = version, nil
+        local buildKnown, patched = build ~= 79999, build == 71346
+        local stats, uncertain = scoring:GetExactStats(13397, {armor = 52}, "item:13397:925")
+        assert(stats.armor == 52 and stats.defense == (buildKnown and (patched and 5 or 2) or nil))
+        assert(not not uncertain == not buildKnown)
+        local enchantRevision = rating:SavedEffectKey(nil, "item:13397:925")
+        assert((enchantRevision ~= nil) == patched, "Only the changed permanent enchant may invalidate this saved item")
+        assert(rating:SavedEffectKey(nil, "item:13397:0") == nil)
+        local ankh = assert(rating:GetPublishedFacts("1713"))
+        local effect = assert(ankh.effect_rules[1])
+        assert(effect.amounts.proc_hps == (patched and 900 or 720) and #ankh.effect_rules == 1)
+        if patched then newReview = rating:SavedEffectKey(ankh, "item:1713:0")
+        else oldReview = rating:SavedEffectKey(ankh, "item:1713:0") end
+        assert(effect.cooldown == 300 and effect.shared_cooldown == 120)
+        local gear = {[13] = scoring:ReferenceItem(ankh, ankh.stats or {})}
+        local scenario = {effect_expectations = {[ankh.key] = {[effect.key] = {per_minute = .2, useful_fraction = 1}}}}
+        local points, _, applied = scoring.ScoreLoadout(gear, {proc_hps = 1}, {}, {}, scenario, 1, 60)
+        close(points, patched and 3 or 2.4)
+        assert(applied[13][effect.label] and not scoring:HasUnresolvedEffects(gear[13], applied[13]))
+        local cap = assert(rating:GetPublishedFacts("12752"))
+        if patched then
+            assert(cap.level == 0 and #cap.classes == 5)
+            assert(not table.concat(cap.classes, "/"):find("Paladin", 1, true))
+            assert(table.concat(cap.classes, "/") == "Druid/Mage/Priest/Shaman/Warlock")
+        else
+            assert(cap.classes == nil, "The new class restriction leaked into an unverified older catalog")
+        end
+    end
+    assert(oldReview and newReview and newReview ~= oldReview, "Ankh of Life retained the previous build's advice key")
 end
 
 local activeID, location, subclass, seconds
@@ -155,9 +208,7 @@ local function allows(mask, bit)
     return not mask or mask == 0 or math.floor(mask / 2 ^ bit) % 2 == 1
 end
 
-local enchantBuilds = {71139, 71309, 79999}
-if liveBuild ~= 71139 and liveBuild ~= 71309 then table.insert(enchantBuilds, 3, liveBuild) end
-for _, version in ipairs(enchantBuilds) do
+for _, version in ipairs(testedBuilds) do
     build = version
     local count = 0
     for id, rule in pairs(model.temporary_weapon_rules) do
@@ -192,4 +243,4 @@ end
 print(("Forever client compatibility · %d active contexts · %d purpose checks · %d fallback contexts · 19 temporary rules and Crusader")
     :format(contexts, purposes, fallback))
 print(("Pinned Forever build %d · four Paladin live contexts · %d builds checked for temporary rules")
-    :format(liveBuild, #enchantBuilds))
+    :format(liveBuild, #testedBuilds))

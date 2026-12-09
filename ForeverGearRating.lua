@@ -753,9 +753,12 @@ function rating:GetCatalog(data)
     if self.catalog and self.catalog.data == data then return self.catalog end
     local checkpoint = rating:GetWorkCheckpoint()
     local _, build = call(GetBuildInfo)
+    build = tonumber(build)
     local slotKeys = data.slot_key_items == data.items and data.slot_keys
+    local updates = data.client_item_updates
+    local clientItems = updates and (updates[build] or updates[tostring(build)])
     local catalog = { data = data, slots = slotKeys or {}, families = {}, observed = {},
-        rollBuildMatches = not data.roll_build or tonumber(build) == data.roll_build or contains(data.roll_builds, tonumber(build)) }
+        rollBuildMatches = not data.roll_build or build == data.roll_build or contains(data.roll_builds, build) }
     if not slotKeys then
         for key, row in pairs(data.items) do
             if checkpoint then checkpoint() end
@@ -769,6 +772,9 @@ function rating:GetCatalog(data)
         local item = { key = key }
         if row then
             for index, field in ipairs(data.item_fields) do item[field] = row[index] end
+            local updated = clientItems and clientItems[key]
+            if updated then for field, value in pairs(updated) do item[field] = value end end
+            if item.effect_rules then addon.ForeverScoring:SelectItemEffectVersion(item, build) end
             item.effect_set = item.set_key and data.effect_sets and data.effect_sets[item.set_key]
             item.variant_link = data.variant_links and data.variant_links[key]
         else

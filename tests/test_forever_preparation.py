@@ -1303,6 +1303,35 @@ rating.savedResults, rating.savedGeneration = nil, nil
 assert(not rating:GetSavedPreparedPage(owned, "inherited-view"), "Unreviewed Guide generation restored stale data")
 ''')
 
+    def test_build_scoped_guide_generation_preserves_historical_advice(self):
+        self.lua_run(r'''
+local source = BigBiSListData.runtime_indexes
+local bundle = assert(BigBiSListData.guide_index)
+local newSource, newCompiler = source.guide_signature, bundle.generation
+local oldSource = "b90d5cb7297f49a3b90f484a94c0ba9b7a116b40e5137e7f4a565395b6169c26"
+local oldCompiler = "f02749873e3dd469363b28b80b9074671ba33a1e0479a03e4b6159dac11b9c05"
+local owned = ui:GetOwnedSnapshot()
+local inputs = {progression=ui:GetProgressionCacheKey(), quests={}, recipes={}, standings={}, native={}, observed={}}
+local function current() return true end
+local function use(build, signature, compiler)
+    GetBuildInfo = function() return "1.60.1", build end
+    source.guide_signature, bundle.signature, bundle.generation = signature, signature, compiler
+    rating.savedResults, rating.savedGeneration, rating.savedResultsBuild = nil, nil, nil
+end
+for _, build in ipairs({"71139", "71309", "71346", "999999"}) do
+    addon:GetCharacterDB().guideComparisons = nil
+    use(build, oldSource, oldCompiler)
+    assert(rating:SaveAdvice(owned, "advice/transition", "band", {notice=build}, inputs, current))
+    use(build, newSource, newCompiler)
+    local restored = rating:ReadAdvice(owned, "advice/transition", "band", current)
+    if build == "71139" or build == "71309" then
+        assert(restored and restored.notice == build, "Equivalent historical advice was lost")
+    else
+        assert(not restored, "Changed or unknown client retained pre-update advice")
+    end
+end
+''')
+
     def test_saved_table_can_restore_before_the_advice_index_finishes(self):
         self.lua_run(r'''
 local owned = ui:GetOwnedSnapshot()

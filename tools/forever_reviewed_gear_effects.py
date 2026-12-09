@@ -217,6 +217,24 @@ def validate_evidence(entry: dict, sources: dict, payload: dict) -> None:
     raise ValueError("The Forever client does not declare the reviewed activation rate")
 
 
+def versioned_heal(entry: dict, version: dict, payload: dict) -> dict:
+    changes = version["rule"]
+    amount = changes["amounts"]["proc_hps"]
+    spell = payload["spells"][str(entry["rule"]["spell_id"])]
+    rows = [row for row in spell["effects"] if row["ID"] in entry["verified_effect_rows"]]
+    if (entry["rule"]["kind"] != "instant" or entry["rule"]["trigger"] != "use"
+            or set(changes) != {"amounts", "label"} or set(changes["amounts"]) != {"proc_hps"}
+            or len(rows) != 1 or rows[0]["Effect"] != 10 or amount != rows[0]["EffectBasePointsF"]
+            or rows[0]["EffectBonusCoefficient"] or rows[0]["EffectRealPointsPerLevel"]):
+        raise ValueError("A build-specific healing amount must match the reviewed client spell")
+    spread = amount * rows[0]["Variance"] / 2
+    label = (f"Use: Heal your target for {round(amount - spread)} to {round(amount + spread)}."
+             f" ({entry['rule']['cooldown'] // 60} Min Cooldown)")
+    if changes["label"] != label:
+        raise ValueError("A build-specific healing range must match the client spell variance")
+    return {**entry, "client_digest": version["client_digest"], "rule": {**entry["rule"], **changes}}
+
+
 def validate(index: dict, ledger: dict, client: str) -> None:
     if (index["version"] != VERSION or ledger["version"] != VERSION or index["source"]["product"] != "wowf"
             or ledger["product"] != "wowf" or index["source"]["build"] != client or ledger["build"] != client):
@@ -233,6 +251,11 @@ def validate(index: dict, ledger: dict, client: str) -> None:
             raise ValueError(f"Duplicate reviewed effect on Forever item {item}")
         for entry in entries:
             payload = item_payload(index, item, entry["item_effect_id"])
+            versions = entry.get("build_overrides", {})
+            if versions.keys() - {client, *ledger.get("compatible_builds", {})}:
+                raise ValueError(f"An item effect version requires a reviewed Forever build for item {item}")
+            if client in versions:
+                entry = versioned_heal(entry, versions[client], payload)
             effect = payload["effect"]
             rule = entry["rule"]
             if (effect["SpellID"] != rule["spell_id"] or effect["TriggerType"] != entry["trigger_type"]
@@ -351,8 +374,17 @@ def reviewed_item_rules(item: dict) -> list[dict]:
         spell_ids = {int(match[1]) for lead in item.get("effect_leads", [])
                      if (match := re.match(rf"{trigger}: (\d+)\b", lead, re.I))}
         if not spell_ids or rule["spell_id"] in spell_ids:
-            result.append({**rule, "key": sha256(rule["label"].encode()).hexdigest()[:16],
-                           "review": digest([entry["client_digest"], rule, entry["evidence"]])})
+            prepared = {**rule, "key": sha256(rule["label"].encode()).hexdigest()[:16],
+                        "review": digest([entry["client_digest"], rule, entry["evidence"]])}
+            if versions := entry.get("build_overrides"):
+                prepared["build_overrides"] = {}
+                for build, version in versions.items():
+                    changes = version["rule"]
+                    prepared["build_overrides"][int(build.rsplit(".", 1)[1])] = {
+                        **changes, "key": sha256(changes["label"].encode()).hexdigest()[:16],
+                        "review": digest([version["client_digest"], {**rule, **changes}, entry["evidence"]]),
+                    }
+            result.append(prepared)
     return result
 
 

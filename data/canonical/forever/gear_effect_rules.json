@@ -1,12 +1,19 @@
 {
-  "build": "1.60.1.71309",
+  "build": "1.60.1.71346",
   "compatible_builds": {
     "1.60.1.71139": {
-      "scope_sha256": "e703e9bbc09f75625919e052943945f97986b479ad60f80aa39dc86fd32587c2",
+      "scope_sha256": "20ba630a487d39c450aefba29e1f0b400631c6b352128f54ff8de6650a12d31d",
       "source_export_revision": "b843e38cf07b9b669c9e11362855cbaab39a65f4",
       "source_push_list_sha256": "5d8779a8a5054d01109c3506fb93f35c74cdd956cba4e69ed5e274281003c838",
-      "target_export_revision": "96e67e5e08546bd67e2470cf91f95dadcb0c816b",
-      "target_push_list_sha256": "303d1399e614ccbca2f046f78e368a47bf1c7a27949853fce717ea94b37e432c"
+      "target_export_revision": "354686b7f1664bdde798dba5ad56e8f61d22a5ba",
+      "target_push_list_sha256": "8fc442b25109901a07d2b84254b6587db285f69f2120870c23aa675fc223d260"
+    },
+    "1.60.1.71309": {
+      "scope_sha256": "20ba630a487d39c450aefba29e1f0b400631c6b352128f54ff8de6650a12d31d",
+      "source_export_revision": "96e67e5e08546bd67e2470cf91f95dadcb0c816b",
+      "source_push_list_sha256": "303d1399e614ccbca2f046f78e368a47bf1c7a27949853fce717ea94b37e432c",
+      "target_export_revision": "354686b7f1664bdde798dba5ad56e8f61d22a5ba",
+      "target_push_list_sha256": "8fc442b25109901a07d2b84254b6587db285f69f2120870c23aa675fc223d260"
     }
   },
   "enchants": {
@@ -2745,6 +2752,17 @@
       ]
     },
     "1713": {
+      "build_overrides": {
+        "1.60.1.71346": {
+          "client_digest": "8fc4443f78b2cd44483e986282f902f0a824b3632bfa4a82d6dfa68930c58223",
+          "rule": {
+            "amounts": {
+              "proc_hps": 900
+            },
+            "label": "Use: Heal your target for 810 to 990. (5 Min Cooldown)"
+          }
+        }
+      },
       "client_digest": "1eff16a3e6cfe8fa55a2104af1bcedccfb6598724b80ac22eabfc76fb6fdcd60",
       "evidence": [
         "client",
@@ -3476,7 +3494,7 @@
     "log-0177": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0177-proc-rates-of-five-weapons-and-red-whelp-gloves-from-the-11-22-sweep.md",
     "ankh-item": "https://www.wowhead.com/forever/item=1713/ankh-of-life",
     "assistant-item": "https://www.wowhead.com/forever/item=272437/adaptive-combat-assistant",
-    "client": "https://github.com/wowsims/gamedata/tree/96e67e5e08546bd67e2470cf91f95dadcb0c816b",
+    "client": "https://github.com/wowsims/gamedata/tree/354686b7f1664bdde798dba5ad56e8f61d22a5ba",
     "crest-item": "https://www.wowhead.com/forever/item=13375/crest-of-retribution",
     "crest-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0149-revelation-which-hits-roll-the-chance-and-the-charge.md",
     "crusader-rate": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0135-crusader-procs-per-minute.md",

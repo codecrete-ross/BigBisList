@@ -432,13 +432,14 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
     end
     local talents = copy(scenario.reference_bonuses or {})
     local coefficients = weights
-    if scenario.reference_ranks and #operations > 0 then
+    local referenceOperations = scenario.reference_operations or operations
+    if scenario.reference_ranks and #referenceOperations > 0 then
         coefficients = copy(weights)
         -- Published gear weights include the reference talent pipeline.
         -- Invert it on the coefficients, then apply the active pipeline to
         -- stats. This preserves interactions such as Intellect scaling before
         -- converting Intellect to spell power.
-        for _, operation in ipairs(operations) do
+        for _, operation in ipairs(referenceOperations) do
             local rank = byId(scenario.reference_ranks, operation.entry) or 0
             if rank > 0 and level >= (operation.min_level or 1) and level <= (operation.max_level or 60) then
                 local factor = (operation.reference_factors or operation.factors)[rank] or 0
@@ -1619,6 +1620,31 @@ function Scoring:HasUnresolvedEffects(item, applied)
     return false
 end
 
+function Scoring:SelectItemEffectVersion(item, build)
+    local base = item.effect_rules
+    if not (build and base) then return end
+    local resolved
+    for index, rule in ipairs(base) do
+        local variant = byId(rule.build_overrides, build)
+        if variant then
+            resolved = resolved or copy(base)
+            local changed = copy(rule)
+            for key, value in pairs(variant) do changed[key] = value end
+            changed.build_overrides = nil
+            changed.aliases = copy(rule.aliases or EMPTY)
+            changed.aliases[#changed.aliases + 1] = rule.label
+            resolved[index] = changed
+        end
+    end
+    if resolved then item.effect_rules = resolved end
+end
+
+function Scoring:GetFlatEnchantTuning(id, build)
+    local model = BigBiSListData and BigBiSListData.character_scoring
+    local version = byId(model and model.build_tuning, build)
+    return version and byId(version.flat_enchants, id)
+end
+
 local function itemIdentity(itemId, link)
     if not link then return tostring(itemId), nil end
     if not readable(link) or type(link) ~= "string" then return nil end
@@ -1659,7 +1685,8 @@ function Scoring:GetExactStats(itemId, stats, link)
     for index = 2, 6 do
         local id = tonumber(fields[index]) or 0
         if id ~= 0 then
-            local modifier = byId(index == 2 and model.enchants or model.gems, id)
+            local adjustment = index == 2 and self:GetFlatEnchantTuning(id, tonumber(build))
+            local modifier = adjustment and adjustment.stats or byId(index == 2 and model.enchants or model.gems, id)
             local rule = index == 2 and effectBuildMatches(model, build)
                 and byId(model.enchant_rules, id)
             if index == 2 and byId(model.temporary_weapon_rules, id) then modifier, rule = nil, nil end
@@ -1734,6 +1761,10 @@ local function swapItem(model, mode, id, link, facts)
     local item = copy(known or facts or {})
     for field, value in pairs(facts or {}) do item[field] = value end
     item.key, item.link = key, link
+    if not facts and item.effect_rules and GetBuildInfo then
+        local _, build = GetBuildInfo()
+        if readable(build) then Scoring:SelectItemEffectVersion(item, tonumber(build)) end
+    end
     item.shield = item.armor_type == "Shield" or item.shield
     item.set_id = item.set_id or byId(model.item_sets, id)
     local stats, uncertain, enchants = Scoring:GetExactStats(id, item.stats, link)
@@ -1874,6 +1905,7 @@ local function clientTuning(model, build, key, profile, scenario)
     scenario = copy(scenario)
     scenario.health_per_stamina = tuning.health_per_stamina
     scenario.patch_uncertain_stats = scope and scope.uncertain_stats
+    scenario.reference_operations = scope and scope.reference_operations
     return profile, scenario
 end
 

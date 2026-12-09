@@ -352,7 +352,7 @@ assert(s.ScoreLoadout(gear,{dps=1},{},{},withEffects,nil,60)==22)
         with self.assertRaisesRegex(ValueError, "compatibility"):
             supported_builds(snapshot=changed)
         catalog = dataset_json("forever", "guide_equipment")
-        self.assertEqual(supported_builds(catalog=catalog), [71037, 71139, 71309])
+        self.assertEqual(supported_builds(catalog=catalog), [71037, 71139, 71309, 71346])
         self.assertEqual(supported_builds(snapshot=snapshot, catalog=catalog), [71037])
         family = next(row for row in catalog["items"] if len(row) > 10 and row[10])
         family[10] += 1
@@ -367,6 +367,7 @@ assert(s.ScoreLoadout(gear,{dps=1},{},{},withEffects,nil,60)==22)
         profiles = builds[71139]
         self.assertEqual(set(profiles), set(model["profiles"]) - {"Druid/Balance"})
         self.assertEqual(builds[71309], profiles)
+        self.assertEqual(builds[71346], profiles)
         self.assertTrue(profiles["Paladin/Protection"])
         changed = copy.deepcopy(snapshot)
         changed["traits"]["130354"]["effects"][0]["ranks"][0]["value"] += 1
@@ -398,7 +399,8 @@ assert(s.ScoreLoadout(gear,{dps=1},{},{},withEffects,nil,60)==22)
         with patch("tools.forever_compatibility.scoped_targets", return_value=[earlier, current]):
             scopes = profile_build_tuning(snapshot, {name: profile})
             self.assertEqual(scopes[71309]["profiles"], {})
-            self.assertEqual(scopes[71346]["profiles"][name], {"entries": [retained], "operations": [stamina]})
+            self.assertEqual(scopes[71346]["profiles"][name], {"entries": [retained], "operations": [stamina],
+                                                               "reference_operations": [agility, stamina]})
             self.assertEqual(profile["entries"], [removed, retained])
             self.assertEqual(profile["operations"], [agility, stamina])
             profile["scenarios"]["pre_raid"]["published_build_selectors"] = [removed]

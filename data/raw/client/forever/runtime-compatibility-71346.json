@@ -1,0 +1,420 @@
+{
+  "class_restrictions_digest": "751b2439af9db1eecfa7989775da1be748dd5fd43c0dd54d2b843441a44605bf",
+  "client_build": "1.60.1.71346",
+  "client_item_updates": {
+    "12752": {
+      "classes": [
+        "Druid",
+        "Mage",
+        "Priest",
+        "Shaman",
+        "Warlock"
+      ],
+      "level": 0
+    },
+    "12756": {
+      "level": 0
+    },
+    "12757": {
+      "level": 0
+    }
+  },
+  "inputs": {
+    "blizzard_current": "https://worldofwarcraft.blizzard.com/en-us/news/24315281/wow-forever-hotfixes-december-8-2026",
+    "blizzard_stamina": "https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-4-2026/2403040/17",
+    "blizzard_tuning": "https://us.forums.blizzard.com/en/wow/t/class-tuning-incoming-%E2%80%93-december-4-7/2438971",
+    "client_export": {
+      "build": "1.60.1.71346",
+      "cache_sha256": "3f9fe6521e3a1730cad3ad9541847343eaeaa3512d1417fc5c7cda976674836e",
+      "cache_url": "https://storage.googleapis.com/raidbots-static/wow%2F71346%2FenUS%2FDBCache-3wfXDr2beyeBauboqe1cKu.bin",
+      "export_revision": "354686b7f1664bdde798dba5ad56e8f61d22a5ba",
+      "highest_push": 114888,
+      "locked_rows": [
+        {
+          "key": "DA0E7785727A0A65",
+          "rows": 52,
+          "table": "Item"
+        },
+        {
+          "key": "DA0E7785727A0A65",
+          "rows": 25,
+          "table": "ItemEffect"
+        },
+        {
+          "key": "DA0E7785727A0A65",
+          "rows": 63,
+          "table": "ItemSparse"
+        },
+        {
+          "key": "DA0E7785727A0A65",
+          "rows": 32,
+          "table": "ItemXItemEffect"
+        },
+        {
+          "key": "0DA4670DB36FB2A9",
+          "rows": 278,
+          "table": "Spell"
+        },
+        {
+          "key": "DA0E7785727A0A65",
+          "rows": 53,
+          "table": "Spell"
+        },
+        {
+          "key": "0DA4670DB36FB2A9",
+          "rows": 40,
+          "table": "SpellAuraOptions"
+        },
+        {
+          "key": "DA0E7785727A0A65",
+          "rows": 8,
+          "table": "SpellAuraOptions"
+        },
+        {
+          "key": "0DA4670DB36FB2A9",
+          "rows": 5,
+          "table": "SpellAuraRestrictions"
+        },
+        {
+          "key": "DA0E7785727A0A65",
+          "rows": 9,
+          "table": "SpellAuraRestrictions"
+        },
+        {
+          "key": "0DA4670DB36FB2A9",
+          "rows": 219,
+          "table": "SpellCategories"
+        },
+        {
+          "key": "DA0E7785727A0A65",
+          "rows": 18,
+          "table": "SpellCategories"
+        },
+        {
+          "key": "0DA4670DB36FB2A9",
+          "rows": 5,
+          "table": "SpellClassOptions"
+        },
+        {
+          "key": "0DA4670DB36FB2A9",
+          "rows": 38,
+          "table": "SpellCooldowns"
+        },
+        {
+          "key": "DA0E7785727A0A65",
+          "rows": 8,
+          "table": "SpellCooldowns"
+        },
+        {
+          "key": "0DA4670DB36FB2A9",
+          "rows": 665,
+          "table": "SpellEffect"
+        },
+        {
+          "key": "DA0E7785727A0A65",
+          "rows": 211,
+          "table": "SpellEffect"
+        },
+        {
+          "key": "0DA4670DB36FB2A9",
+          "rows": 7,
+          "table": "SpellEquippedItems"
+        },
+        {
+          "key": "0DA4670DB36FB2A9",
+          "rows": 93,
+          "table": "SpellLevels"
+        },
+        {
+          "key": "DA0E7785727A0A65",
+          "rows": 2,
+          "table": "SpellLevels"
+        },
+        {
+          "key": "0DA4670DB36FB2A9",
+          "rows": 509,
+          "table": "SpellMisc"
+        },
+        {
+          "key": "DA0E7785727A0A65",
+          "rows": 109,
+          "table": "SpellMisc"
+        },
+        {
+          "key": "0DA4670DB36FB2A9",
+          "rows": 293,
+          "table": "SpellName"
+        },
+        {
+          "key": "DA0E7785727A0A65",
+          "rows": 87,
+          "table": "SpellName"
+        },
+        {
+          "key": "0DA4670DB36FB2A9",
+          "rows": 96,
+          "table": "SpellTargetRestrictions"
+        },
+        {
+          "key": "DA0E7785727A0A65",
+          "rows": 12,
+          "table": "SpellTargetRestrictions"
+        }
+      ],
+      "product": "wowf",
+      "push_count": 6463,
+      "push_list_sha256": "8fc442b25109901a07d2b84254b6587db285f69f2120870c23aa675fc223d260",
+      "region": "us",
+      "tool_revision": "9d41fb062cec6ed1998a20ab24d83f02e7c7772e"
+    },
+    "game_data": "https://github.com/wowsims/gamedata/tree/354686b7f1664bdde798dba5ad56e8f61d22a5ba",
+    "item_table_comparison": {
+      "ArmorLocation": 0,
+      "ChrClasses": 0,
+      "Item": 0,
+      "ItemArmorQuality": 0,
+      "ItemArmorShield": 0,
+      "ItemArmorTotal": 0,
+      "ItemBonus": 0,
+      "ItemBonusTreeNode": 0,
+      "ItemClass": 0,
+      "ItemNameDescription": 0,
+      "ItemSet": 0,
+      "ItemSetSpell": 0,
+      "ItemSparse": 126,
+      "ItemSubClass": 0,
+      "ItemXBonusTree": 0,
+      "PlayerExpectedStat": 0,
+      "RandPropPoints": 0,
+      "SpellItemEnchantment": 0
+    },
+    "scoped_raw_receipts_sha256": {
+      "changed-mechanics-71346.json": "9d282c6b02c3c6c0f50ffdaf612871d5acd6112daf41c0df4ec85e33473a00fd",
+      "profile-and-equipment-proof.json": "b2d71bf1bf7f74bd58251895440dbe9202397beef3610ddfc8d76cc16e2d2d53",
+      "reviewed-effect-bindings.json": "edc2f81ee6c3c151cf1c1c72b86e3da25ef096a616ecfb28d1dcd580e4fa95f9"
+    },
+    "ui_source": "https://github.com/Gethe/wow-ui-source/tree/733304ddcbc8d5253be566457fd2e95f59985d76",
+    "unchanged_authored_selectors": {
+      "Warlock/Demonology": {
+        "130619": true,
+        "130638": true
+      }
+    },
+    "verified_attribute_scope": "1accca258d54091179d2e51ad6af429e4fc970a94ba343c8b4ddec38c7e82fa6"
+  },
+  "mechanics_source_build": "1.60.1.70959",
+  "profile_traits": {
+    "Druid/Feral dps": "c12593cb1fbab1a6580e8cd54a95588bfbd029dc5f069039a04d2df01d5ebf8b",
+    "Druid/Feral tank": "c12593cb1fbab1a6580e8cd54a95588bfbd029dc5f069039a04d2df01d5ebf8b",
+    "Druid/Restoration": "7914b51de5931a92232561b35dca287cf61de4b76975b37be601d0f220f2b4af",
+    "Hunter/Beast mastery": "9ca106ddb12609deae3999341917bb13fdf03d44c7b78fd8a74cc02b83616a30",
+    "Hunter/Marksmanship": "9ca106ddb12609deae3999341917bb13fdf03d44c7b78fd8a74cc02b83616a30",
+    "Hunter/Survival": "9ca106ddb12609deae3999341917bb13fdf03d44c7b78fd8a74cc02b83616a30",
+    "Mage/Arcane": "26b9accb5f4f4d657d1b92f333f43a2a04d4588a5b9dba3982be5ad752224ef4",
+    "Mage/Fire": "4cc0f831c6eb64ed28fd17da1dd9fc914de4693e6010dea30cc66c7762dd5435",
+    "Mage/Frost": "8e2d95cef2077baaf32b3779a3f6d4e5bea6256a2cc9636818458221602c0a18",
+    "Paladin/Holy": "8b710e7bc6e8d3dd7dca53904846719a201eccdf81e01e75b59f3af03fb548ee",
+    "Paladin/Protection": "c08d1a3c2279d28c1e4994afa6b4e051f6c09707751c9d522702e72db3a71b64",
+    "Paladin/Retribution": "f0c20a62bef9ea4c842963199bf94ae496a191fadd9b2946aa387d2ba2b62f01",
+    "Priest/Discipline": "0514750901598742f38769dbfa5bdc0bc3b78a0c959d57b404961bdeb5f26354",
+    "Priest/Holy": "0514750901598742f38769dbfa5bdc0bc3b78a0c959d57b404961bdeb5f26354",
+    "Priest/Shadow": "f54f3f1bb4604f1d1d0098afecaf8a3dba70cf5d8eb88834324d0555092089fd",
+    "Rogue/Assassination": "9375137896336827f21da8b96d8e25ba80886f363f854dc435bf7005194539e8",
+    "Rogue/Combat": "561d2859352e1c3a6ce07ef2b50081f9aa06312470009857237f8922a83cd97f",
+    "Rogue/Subtlety": "9ee5bd56e592cb4cc722a7a8107f48d2d5b23599cd791682452da5b910909be3",
+    "Shaman/Elemental": "d19f5f15de202a45eab24a6ba2764384734fb514422af225bb23a967b59829cc",
+    "Shaman/Enhancement": "9ad3f854d22e1f5fad48c3e6f938216d6a082216fd3f7aeecaa646264dec1a72",
+    "Shaman/Restoration": "f1b4f8f86a8118a0678127a017042bb74d89665339358675ded1a374fa05c38a",
+    "Warlock/Affliction": "cb3bace4e3ae47d37789a24ada7ab64505ff2d5c52fddbc8504bc58b89bd9b2a",
+    "Warlock/Demonology": "cb3bace4e3ae47d37789a24ada7ab64505ff2d5c52fddbc8504bc58b89bd9b2a",
+    "Warlock/Destruction": "100153d839208877f1c4b6afe40454abfa4f2627669ee5d1ed941336f3d4acd7",
+    "Warrior/Arms": "3e36ca7c3d2471406056ebb1201a2497fe40a70eb498c7236e45344c7586808e",
+    "Warrior/Fury": "09053195145e852b51dc5c76b841bc3aa06c1014c6091e08208b1003f36d2a8e",
+    "Warrior/Protection": "fb1c16b8d5f269485d9b5909f94589a99fa32c20691b9e95d363fc98333bf042"
+  },
+  "reviewed_at": "2026-12-09",
+  "roll_scope_digest": "2f7ffa77698c444eeaebde59dbb24ea26e84c379ddc6b448af4a19fd776a1de8",
+  "roll_source_build": "1.60.1.70959",
+  "shared_mechanics_digest": "6928d4fe329d85dc78fd69f80b275ab0cd874bdda959a25de5c4e455cba18cad",
+  "tuning": {
+    "flat_enchants": [
+      {
+        "client_facts": {
+          "name": "Defense +5",
+          "spell_effect_ids": [
+            691136
+          ],
+          "stats": {
+            "defense": 5
+          }
+        },
+        "id": 925,
+        "source_enchant_sha256": "348bf9421ac30501525a1e4efaf1f6b75aa0613e98531acb9c7b484606c18bde"
+      }
+    ],
+    "health_per_stamina": 15,
+    "operations": [
+      {
+        "client_rows": {
+          "curve": 128136,
+          "rank_rows": [
+            372078,
+            372079
+          ]
+        },
+        "effect": 0,
+        "entry": 141297,
+        "profiles": [
+          "Rogue/Assassination",
+          "Rogue/Combat",
+          "Rogue/Subtlety"
+        ],
+        "ranks": [
+          50.0,
+          100.0
+        ],
+        "source_trait_sha256": "81a5523d5600994c0a462c0d66a7f7eb23e5ef6258bc8c263f2ae65eb5513086"
+      },
+      {
+        "client_rows": {
+          "curve": 129214,
+          "rank_rows": [
+            374941,
+            374942,
+            374943,
+            374944,
+            374945
+          ],
+          "spell_effect": 1377255
+        },
+        "effect": 3,
+        "entry": 129401,
+        "profiles": [
+          "Shaman/Enhancement"
+        ],
+        "ranks": [
+          1.0,
+          3.0,
+          5.0,
+          7.0,
+          9.0
+        ],
+        "source_trait_sha256": "c5b6598f0ffb76e7de73c7f0e25890669204f9a157c821056b0d73fc6df9061c",
+        "stat": "spell_hit_percent"
+      }
+    ],
+    "removed_traits": [
+      {
+        "entry": 129646,
+        "profiles": [
+          "Hunter/Beast mastery",
+          "Hunter/Marksmanship",
+          "Hunter/Survival"
+        ],
+        "source_trait_sha256": "76b4a2f7984d2425fd964d1c0b8e1fcd132c67af94730f731a08a47bd77ff644"
+      }
+    ],
+    "uncertain_stats": {
+      "Druid/Feral tank": {
+        "attack_power": "Bear Form threat and Defense scaling changed.",
+        "defense": "Bear Form threat and Defense scaling changed.",
+        "dps": "Bear Form threat and Defense scaling changed.",
+        "strength": "Bear Form threat and Defense scaling changed."
+      },
+      "Hunter/Beast mastery": {
+        "arcane_damage": "Hunter shot and pet weighting varies after the live tuning.",
+        "attack_power": "Hunter shot and pet weighting varies after the live tuning.",
+        "mp5": "Hunter shot and pet weighting varies after the live tuning.",
+        "ranged_attack_power": "Hunter shot and pet weighting varies after the live tuning.",
+        "spell_damage": "Hunter shot and pet weighting varies after the live tuning.",
+        "spell_power": "Hunter shot and pet weighting varies after the live tuning."
+      },
+      "Hunter/Marksmanship": {
+        "arcane_damage": "Hunter shot and pet weighting varies after the live tuning.",
+        "attack_power": "Hunter shot and pet weighting varies after the live tuning.",
+        "mp5": "Hunter shot and pet weighting varies after the live tuning.",
+        "ranged_attack_power": "Hunter shot and pet weighting varies after the live tuning.",
+        "spell_damage": "Hunter shot and pet weighting varies after the live tuning.",
+        "spell_power": "Hunter shot and pet weighting varies after the live tuning."
+      },
+      "Hunter/Survival": {
+        "arcane_damage": "Hunter shot and pet weighting varies after the live tuning.",
+        "attack_power": "Hunter shot and pet weighting varies after the live tuning.",
+        "mp5": "Hunter shot and pet weighting varies after the live tuning.",
+        "ranged_attack_power": "Hunter shot and pet weighting varies after the live tuning.",
+        "spell_damage": "Hunter shot and pet weighting varies after the live tuning.",
+        "spell_power": "Hunter shot and pet weighting varies after the live tuning."
+      },
+      "Paladin/Holy": {
+        "healing_power": "Holy Shock and Oath of Light have changed healing contributions.",
+        "intellect": "Holy Shock and Oath of Light have changed healing contributions.",
+        "spell_crit_percent": "Holy Shock and Oath of Light have changed healing contributions.",
+        "spell_power": "Holy Shock and Oath of Light have changed healing contributions."
+      },
+      "Paladin/Protection": {
+        "healing_power": "Seal of Fury changes the balance of threat and absorbs.",
+        "holy_damage": "Seal of Fury changes the balance of threat and absorbs.",
+        "spell_damage": "Seal of Fury changes the balance of threat and absorbs.",
+        "spell_power": "Seal of Fury changes the balance of threat and absorbs."
+      },
+      "Priest/Shadow": {
+        "shadow_damage": "Shadow Weaving and Mind Flay have changed damage shares.",
+        "spell_damage": "Shadow Weaving and Mind Flay have changed damage shares.",
+        "spell_power": "Shadow Weaving and Mind Flay have changed damage shares.",
+        "wand_dps": "Shadow Weaving and Mind Flay have changed damage shares."
+      },
+      "Rogue/Assassination": {
+        "attack_power": "Rogue finishers and poisons have changed damage shares.",
+        "nature_damage": "Rogue finishers and poisons have changed damage shares.",
+        "physical_crit_percent": "Rogue finishers and poisons have changed damage shares.",
+        "spell_damage": "Rogue finishers and poisons have changed damage shares.",
+        "spell_power": "Rogue finishers and poisons have changed damage shares."
+      },
+      "Rogue/Combat": {
+        "attack_power": "Rogue finishers and poisons have changed damage shares.",
+        "nature_damage": "Rogue finishers and poisons have changed damage shares.",
+        "physical_crit_percent": "Rogue finishers and poisons have changed damage shares.",
+        "spell_damage": "Rogue finishers and poisons have changed damage shares.",
+        "spell_power": "Rogue finishers and poisons have changed damage shares."
+      },
+      "Rogue/Subtlety": {
+        "attack_power": "Rogue finishers and poisons have changed damage shares.",
+        "nature_damage": "Rogue finishers and poisons have changed damage shares.",
+        "physical_crit_percent": "Rogue finishers and poisons have changed damage shares.",
+        "spell_damage": "Rogue finishers and poisons have changed damage shares.",
+        "spell_power": "Rogue finishers and poisons have changed damage shares."
+      },
+      "Shaman/Elemental": {
+        "intellect": "Lightning spell mana and cooldowns have changed.",
+        "mp5": "Lightning spell mana and cooldowns have changed.",
+        "nature_damage": "Lightning spell mana and cooldowns have changed.",
+        "spell_damage": "Lightning spell mana and cooldowns have changed.",
+        "spell_power": "Lightning spell mana and cooldowns have changed."
+      },
+      "Shaman/Enhancement": {
+        "intellect": "Lightning Bolt value depends on Maelstrom stacks and cast cadence.",
+        "nature_damage": "Lightning Bolt value depends on Maelstrom stacks and cast cadence.",
+        "spell_damage": "Lightning Bolt value depends on Maelstrom stacks and cast cadence.",
+        "spell_power": "Lightning Bolt value depends on Maelstrom stacks and cast cadence.",
+        "weapon_speed": "Lightning Bolt value depends on Maelstrom stacks and cast cadence."
+      }
+    },
+    "unpriced_rotation": {
+      "Shaman/Enhancement": {
+        "effect_row": 1377257,
+        "lightning_bolt_damage_per_stack_by_rank": [
+          3.0,
+          6.0,
+          9.0,
+          12.0,
+          15.0
+        ],
+        "maximum_stacks": 5,
+        "spell": 408505
+      }
+    }
+  },
+  "unverified_profiles": {
+    "Druid/Balance": "Blizzard removed Moonfury and changed Moonkin Form, Eclipse and other active talent mechanics."
+  }
+}

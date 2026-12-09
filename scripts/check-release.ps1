@@ -576,7 +576,8 @@ try {
                 Invoke-CheckedCommand -Label "Forever equipment corpus fidelity" -Executable $python -Arguments @("tools/scrape_wowhead.py", "coverage", "--flavor", "forever", "--family", "item_corpus", "--summary", "--strict")
             }
             Invoke-ReleaseStage "Forever Guide index reproducibility" {
-                Invoke-CheckedCommand -Label "Forever Guide index reproducibility" -Executable $python -Arguments @("-m", "tools.forever_guide_index", "--verify", "--lua", $luaRuntime)
+                $checkpoint = if ($env:BBL_FOREVER_REGRESSION_EVIDENCE) { $env:BBL_FOREVER_REGRESSION_EVIDENCE } else { "build/forever-regression" }
+                Invoke-CheckedCommand -Label "Forever Guide index reproducibility" -Executable $python -Arguments @("-m", "tools.forever_guide_index", "--verify", "--lua", $luaRuntime, "--checkpoint", $checkpoint)
             }
             Invoke-ReleaseStage "Forever published and combined BiS coverage" {
                 Invoke-CheckedCommand -Label "Forever published and combined BiS coverage" -Executable $python -Arguments @("-m", "tools.forever_published_bis", "--lua", $luaRuntime)
