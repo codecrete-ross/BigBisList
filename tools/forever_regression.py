@@ -800,6 +800,7 @@ UNIT_CODE_CONTRACTS = {
         "reward_recycling_restores_sell_coin_and_upgrade_paint",
     )),
     "gear-effects": ("test_forever_gear_effects.GearEffectTests", (
+        "loadout_totals_and_detailed_talent_evidence_agree",
         "packaged_felstriker_refresh_and_same_swing_order",
         "packaged_weapon_enchants_follow_the_wielding_hand_and_crusader_stacks",
         "packaged_druid_set_counts_exact_mixed_variants_and_scopes_resource_events",

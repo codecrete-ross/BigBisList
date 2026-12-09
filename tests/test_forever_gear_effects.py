@@ -46,6 +46,34 @@ class GearEffectTests(unittest.TestCase):
                                 capture_output=True, timeout=120)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_loadout_totals_and_detailed_talent_evidence_agree(self):
+        self.lua_run(r'''
+local H = dofile("tests/lua_ui_harness.lua")
+H.load("forever")
+local scorer = BigBiSList.ForeverScoring
+local gear = { [11] = {stats = {strength = 10, spell_power = 2}} }
+local weights = {strength = 2, spell_power = 3}
+local operations = {
+    {entry = 1, kind = "scale", stats = {"strength"}, factors = {.5}},
+    {entry = 2, kind = "add", stats = {"spell_power"}, factors = {100}, min_level = 55},
+    {entry = 3, kind = "convert", from_stat = "strength", stats = {"spell_power"}, factors = {.1}},
+}
+local ranks, scenario = {[1] = 1, [2] = 1, [3] = 1}, {caps = {strength = 12}}
+local plain, changes = scorer.ScoreLoadout(gear, weights, operations, ranks, scenario, nil, 54)
+assert(plain == 34.5 and changes[1] == 4 and changes[2] == nil and changes[3] == 4.5)
+local evidence = {caps = {}, derived = {}}
+local detailed, details, _, _, contributions = scorer.ScoreLoadout(
+    gear, weights, operations, ranks, scenario, nil, 54, true, evidence)
+assert(detailed == plain and details[1] == 4 and details[2] == nil and details[3] == 4.5)
+assert(contributions.strength == 24 and contributions.spell_power == 10.5)
+assert(evidence.caps.strength.minimum == 15 and evidence.caps.strength.maximum == 15)
+local conversion = assert(evidence.derived["strength/spell_power"])
+assert(conversion.amount == 1.5 and conversion.points == 4.5)
+local unchanged, unchangedDetails = scorer.ScoreLoadout(
+    gear, weights, operations, {[2] = 1}, scenario, nil, 54)
+assert(unchanged == 26 and next(unchangedDetails) == nil)
+''')
+
     def test_packaged_quiver_swaps(self):
         for build in ("71139", "71309"):
             with self.subTest(build=build):

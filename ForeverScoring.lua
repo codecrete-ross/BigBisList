@@ -2,6 +2,7 @@ local BigBiSList = _G.BigBiSList
 local Scoring = {adviceModelRevision = 3}
 BigBiSList.ForeverScoring = Scoring
 
+local EMPTY = {}
 local VERSION = "forever-character-scoring-2"
 local SLOTS = {
     Head = {1}, Neck = {2}, Shoulder = {3}, Chest = {5}, Waist = {6},
@@ -342,8 +343,8 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
             tooltipSets[key] = item
             sets[key] = (sets[key] or 0) + 1
         end
-        for _, proc in ipairs(item.procs or {}) do
-            local events = (scenario.events_per_minute or {})[proc.trigger] or 0
+        for _, proc in ipairs(item.procs or EMPTY) do
+            local events = (scenario.events_per_minute or EMPTY)[proc.trigger] or 0
             local rate = math.min(events * proc.chance, proc.max_per_minute or events)
             addStats(stats, proc.stats, math.min(1, rate * proc.duration / 60))
         end
@@ -352,7 +353,7 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
     stats.dps = (stats.dps or 0) - offhandDps * (1 - offhandFactor)
     stats.weapon_speed = mainHand and mainHand.stats.weapon_speed or 0
     addStats(stats, bonusStats)
-    for _, bonus in ipairs(scenario.sets or {}) do
+    for _, bonus in ipairs(scenario.sets or EMPTY) do
         if (sets[bonus.set_id] or 0) >= bonus.pieces then
             local model = evidence and BigBiSListData and BigBiSListData.character_scoring
             addSetBonus(stats, bonus, bonus.set_id, model and byId(model.set_names, bonus.set_id), evidence)
@@ -364,7 +365,7 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
                 if (bonus.stats or bonus.resource_rule or bonus.timed_rule) and sets[key] >= bonus.pieces then
                     local credited
                     if item.set_id then
-                        for _, legacy in ipairs(scenario.sets or {}) do
+                        for _, legacy in ipairs(scenario.sets or EMPTY) do
                             if legacy.set_id == item.set_id and legacy.pieces == bonus.pieces then credited = true; break end
                         end
                     end
@@ -397,12 +398,12 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
         local outside = (stats.spell_hit_percent or 0) - bonusHit + (stats.hit_percent or 0)
         stats.spell_hit_percent = stats.spell_hit_percent - math.max(0, bonusHit - math.max(0, scenario.effect_benchmark.spell_hit_cap - outside))
     end
-    for _, racial in ipairs(scenario.racial_scaling or {}) do
+    for _, racial in ipairs(scenario.racial_scaling or EMPTY) do
         if racial.race_id == raceId then
             stats[racial.stat] = (stats[racial.stat] or 0) * racial.multiplier
         end
     end
-    for _, conversion in ipairs(scenario.conversions or {}) do
+    for _, conversion in ipairs(scenario.conversions or EMPTY) do
         if conversion.condition ~= "shield" or shield then
             local amount = (stats[conversion.from_stat] or 0) * conversion.factor
             stats[conversion.stat] = (stats[conversion.stat] or 0) + amount
@@ -472,7 +473,7 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
         for stat, weight in pairs(coefficients) do
             local contribution = 0
             if weight ~= 0 and not (scenario.shield_block and stat == "block_percent") then
-                local cap, bonus = (scenario.caps or {})[stat] or math.huge, talents[stat] or 0
+                local cap, bonus = (scenario.caps or EMPTY)[stat] or math.huge, talents[stat] or 0
                 local effective = stats[stat] or 0
                 if stat == "crit_percent" and intellectCritRate ~= 0 then
                     effective = effective + (stats.intellect or 0) * intellectCritRate * spellShare
@@ -506,6 +507,8 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
         end
         return total
     end
+    -- The previous operation's final score is the next operation's starting score.
+    local lastValue
     for _, operation in ipairs(operations) do
         local rank = byId(ranks, operation.entry) or 0
         local referenceRank = byId(scenario.reference_ranks, operation.entry) or 0
@@ -516,7 +519,7 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
             if step then step(.075) end
             local factor = active and operation.factors[rank] or 0
             local reference = referenced and (operation.reference_factors or operation.factors)[referenceRank] or 0
-            local before = value()
+            local before = lastValue or value()
             if active and operation.schools then
                 if coefficients == weights then coefficients = copy(weights) end
                 scaleSchoolDamage(coefficients, operation.schools, 1 + factor)
@@ -546,7 +549,8 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
                     end
                 end
             end
-            explanations[operation.entry] = (explanations[operation.entry] or 0) + value() - before
+            lastValue = value()
+            explanations[operation.entry] = (explanations[operation.entry] or 0) + lastValue - before
         end
     end
     if derived then
@@ -556,12 +560,14 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
         end
         for key, entry in pairs(derived) do
             local weight = coefficients[entry.stat] or 0
-            if weight == 0 or (scenario.caps or {})[entry.stat] then derived[key] = nil
+            if weight == 0 or (scenario.caps or EMPTY)[entry.stat] then derived[key] = nil
             else entry.points = entry.priced * weight end
         end
     end
     if step then step(.065) end
-    return value(breakdown), explanations, sets, derived
+    -- The detailed pass still records individual contributions and caps.
+    local total = breakdown and value(breakdown) or lastValue or value()
+    return total, explanations, sets, derived
 end
 
 -- Critical-strike protection requires permanent Defense, not an averaged proc
@@ -573,7 +579,7 @@ function Scoring:PermanentDefense(loadout, scenario, level)
         local piece = copy(item)
         piece.procs = nil
         permanent[position] = piece
-        for _, rule in ipairs(item.effect_rules or {}) do
+        for _, rule in ipairs(item.effect_rules or EMPTY) do
             if rule.kind == "passive_stats" then addStats(flat, rule.stats) end
         end
     end
@@ -603,7 +609,7 @@ local function scoredChannels(loadout, weights, operations, ranks, scenario, lev
         or scenario.crit_domain == "physical" and "physical_crit_percent"
     if crit and not weights[crit] then channels[crit] = channels.crit_percent end
     if scenario.crit_domain == "spell" and not weights.spell_hit_percent then channels.spell_hit_percent = channels.hit_percent end
-    for channel, share in pairs(scenario.crit_shares or {}) do
+    for channel, share in pairs(scenario.crit_shares or EMPTY) do
         if share > 0 then
             channels[channel .. "_crit_percent"] = channels.crit_percent
             channels[channel .. "_haste_percent"] = channels.haste_percent
@@ -623,7 +629,7 @@ local function scoredChannels(loadout, weights, operations, ranks, scenario, lev
     end
     if channels.dps or channels.ranged_dps then channels.weapon_damage = true end
     if scenario.form_attack_period and channels.attack_power then channels.feral_attack_power = true end
-    local conversions = scenario.conversions or {}
+    local conversions = scenario.conversions or EMPTY
     for index = #conversions, 1, -1 do
         local rule = conversions[index]
         if channels[rule.stat] and (rule.condition ~= "shield" or shield) then channels[rule.from_stat] = true end
@@ -1184,7 +1190,7 @@ local function projectTemporaryWeaponStats(loadout, scenario, level, applied)
         local item = loadout[position]
         local temporary = item and item.temporaryEnchant
         if temporary then
-            for _, rule in ipairs(item.effect_rules or {}) do
+            for _, rule in ipairs(item.effect_rules or EMPTY) do
                 if rule.kind == "temporary_stats" then
                     local window = math.min(duration, temporary.seconds)
                     local uptime = window / duration
@@ -1217,7 +1223,7 @@ local function rangedContainerStats(loadout, scenario, applied)
     local highest, matching = 0, {}
     for position, item in pairs(loadout) do
         if item.slot == "Quiver" then
-            for _, rule in ipairs(item.effect_rules or {}) do
+            for _, rule in ipairs(item.effect_rules or EMPTY) do
                 if rule.kind == "ranged_container_haste" then
                     if base and base > 0 and contains(rule.weapon_types, weapon) then
                         highest = math.max(highest, rule.haste_percent)
@@ -1303,7 +1309,7 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
     local breakdown = includeBreakdown and {} or nil
     local hasRules, budget = false
     for _, item in pairs(loadout) do
-        for _, rule in ipairs(item.effect_rules or {}) do
+        for _, rule in ipairs(item.effect_rules or EMPTY) do
             hasRules = hasRules or (rule.kind ~= "ranged_container_haste" and rule.kind ~= "temporary_stats")
             if rule.use_lockout and rule.rates and scenario.effect_benchmark then
                 local category = rule.use_category or 1141
@@ -1323,7 +1329,7 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
     local channels = scoredChannels(loadout, weights, operations, ranks, scenario, level)
     local useRules = {}
     for position, item in pairs(loadout) do
-        for _, rule in ipairs(item.effect_rules or {}) do
+        for _, rule in ipairs(item.effect_rules or EMPTY) do
             if rule.trigger == "use" then
                 useRules[#useRules + 1] = position .. ":" .. (item.key or item.variant_id or item.id) .. ":" .. rule.key
             end
@@ -1334,7 +1340,7 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
     for position = 1, 18 do
         local item = loadout[position]
         local expectations = item and byId(scenario.effect_expectations, item.key or item.variant_id or item.id)
-        for _, rule in ipairs(item and item.effect_rules or {}) do
+        for _, rule in ipairs(item and item.effect_rules or EMPTY) do
             if step then step(.08) end
             local useScale = rule.use_lockout and budget and 1 / math.max(1, budget[rule.use_category or 1141] or 0) or 1
             local observation = expectations and expectations[rule.key]
@@ -1424,7 +1430,7 @@ local function applyEnchantmentEffects(item, rules)
     if not rules then return item end
     local effects, combined = {}, {}
     for _, label in ipairs(item.effects or {}) do effects[#effects + 1] = label end
-    for _, rule in ipairs(item.effect_rules or {}) do combined[#combined + 1] = rule end
+    for _, rule in ipairs(item.effect_rules or EMPTY) do combined[#combined + 1] = rule end
     for _, rule in ipairs(rules) do
         effects[#effects + 1] = rule.label
         combined[#combined + 1] = rule
@@ -1468,7 +1474,7 @@ function Scoring:ProcReversal(before, after, weights, operations, ranks, scenari
         counts[side] = counts[side] + 1
     end
     local function consider(item)
-        for _, rule in ipairs(item and item.effect_rules or {}) do
+        for _, rule in ipairs(item and item.effect_rules or EMPTY) do
             local procOil = rule.kind == "damage" and rule.temporary_weapon
             local onlyUsefulMana = rule.kind == "temporary_stats" and rule.stats.mp5
             if (rule.ppm_range or rule.chance_range or rule.chance_target_family or rule.damage_target_family
@@ -1790,7 +1796,7 @@ local function acquireContext(model, profile, scenario, mode, level, raceId)
         local ability = model.triggers[tostring(profile.ability.spell)]
         if ability then
             scenarioForScore = copy(scenarioForScore)
-            scenarioForScore.events_per_minute = copy(scenario.events_per_minute or {})
+            scenarioForScore.events_per_minute = copy(scenario.events_per_minute or EMPTY)
             for _, trigger in ipairs(ability.activates) do
                 scenarioForScore.events_per_minute[trigger] = (scenarioForScore.events_per_minute[trigger] or 0) + scenario.judgement_per_minute
             end
@@ -1978,7 +1984,7 @@ local function swapEffects(state, effects, baselineEffects, sets, baselineSets)
         end
     end
     local names = state.model and state.model.set_names
-    for _, bonus in ipairs(names and state.scenario.sets or {}) do
+    for _, bonus in ipairs(names and state.scenario.sets or EMPTY) do
         local name = byId(names, bonus.set_id)
         local before = (baselineSets[bonus.set_id] or 0) >= bonus.pieces
         local after = (sets[bonus.set_id] or 0) >= bonus.pieces
