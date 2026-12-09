@@ -140,9 +140,21 @@ local function GetCurrentKeyBoardFocus() return nil end
             .. "\nreturn GameEvent.HandleGlobalMouseEvent", "@" .. eventPath))()
         mouseEvent = function(button, event) handler(nil, event, button) end
     end
-    return list, options, function(button, overMenu, event)
+    local function outsideInput(button, overMenu, event)
         inside = overMenu == true
         mouseEvent(button or "LeftButton", event or "GLOBAL_MOUSE_DOWN")
         inside = false
     end
+    local function matchingButton(frame, matches)
+        if not list:IsVisible() or list.dropdown ~= frame then return end
+        local found
+        for _, button in pairs(options) do
+            if button:IsVisible() and button:IsEnabled() and matches(button.value) then
+                assert(not found, "The native menu duplicated an enabled choice")
+                found = button
+            end
+        end
+        return found
+    end
+    return list, options, outsideInput, matchingButton
 end

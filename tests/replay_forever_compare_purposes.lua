@@ -1,6 +1,8 @@
 -- Ring Compare keeps purpose, owned scope and the chosen physical reference as inputs.
 local runtime, start, build = assert(arg[1]), assert(arg[2]), assert(arg[3])
 local H = dofile("tests/lua_ui_harness.lua")
+local menu, _, outsideInput, matchingButton = dofile("tests/lua_dropdown_client.lua")(arg[4], arg[5])
+local directOnly = arg[6] == "direct"
 local worn = dofile("tests/fixtures/forever_ret59_gear.lua").equipment
 local bandID, bandLink = 22334, "item:22334"
 local function band(bag, slot) return bag == 0 and slot == 1 end
@@ -39,52 +41,51 @@ local purposeIDs = {S = "survival", T = "threat"}
 local purposeLabels = {S = "Survivability", T = "Threat"}
 local references = {A = "Finger0", B = "Finger1"}
 local referenceIDs = {A = 12548, B = 22255}
-local scopes = {R = "recommended", O = "owned"}
-local scopeLabels = {R = "Recommended", O = "Owned gear"}
-local actions = {"list", "gear", "compare", "first", "second", "survival", "threat", "recommended", "owned", "back"}
+local scopeLabels = {R = "Recommended", O = "Owned gear", A = "All candidates"}
+local scopeCodes = {recommended = "R", owned = "O", all = "A"}
+local menuFields = {V = "comparisonReference", P = "comparisonPurpose", F = "comparisonOwnership"}
+local openActions = {referenceMenu = "V", purposeMenu = "P", ownershipMenu = "F"}
+local menuChoices = {first = "V", second = "V", survival = "P", threat = "P", recommended = "F", owned = "F", all = "F"}
+local actions = {"list", "gear", "compare", "referenceMenu", "purposeMenu", "ownershipMenu", "outside",
+    "first", "second", "survival", "threat", "recommended", "owned", "all", "back"}
 local states = {}
 for page in ("LG"):gmatch(".") do
     for purpose in ("ST"):gmatch(".") do
         states[#states + 1] = page .. purpose
         for reference in ("AB"):gmatch(".") do
-            for scope in ("RO"):gmatch(".") do states[#states + 1] = page .. purpose .. reference .. scope end
+            for scope in ("ROA"):gmatch(".") do
+                for open in ("-VPF"):gmatch(".") do
+                    states[#states + 1] = page .. purpose .. reference .. scope .. (open == "-" and "" or open)
+                end
+            end
         end
     end
 end
 local function expected(source, action)
-    local page, purpose, reference, scope = source:match("^(.)(.)(.?)(.?)$")
+    local page, purpose, reference, scope, open = source:match("^(.)(.)(.?)(.?)(.?)$")
     if action == "list" then return "L" .. purpose end
     if action == "gear" then return "G" .. purpose end
     if reference == "" then
         if action == "compare" then return page .. purpose .. (page == "L" and "A" or "B") .. "R" end
         return
     end
+    if action == "back" then return page .. purpose end
+    local settled = page .. purpose .. reference .. scope
+    local opened = openActions[action]
+    if opened then return settled .. (open == opened and "" or opened) end
+    if action == "outside" and open ~= "" then return settled end
+    if menuChoices[action] ~= open then return end
     if action == "first" then return page .. purpose .. "A" .. scope end
     if action == "second" then return page .. purpose .. "B" .. scope end
     if action == "survival" then return page .. "S" .. reference .. scope end
     if action == "threat" then return page .. "T" .. reference .. scope end
-    if action == "recommended" then return page .. purpose .. reference .. "R" end
-    if action == "owned" then return page .. purpose .. reference .. "O" end
-    if action == "back" then return page .. purpose end
+    if scopeCodes[action] then return page .. purpose .. reference .. scopeCodes[action] end
 end
 local function available(frame) return frame and frame:IsVisible() and frame:IsEnabled() or false end
 local function ringControl()
     for _, frame in ipairs(ui.activeRenderFrames or {}) do
         if frame:IsVisible() and frame.compareSlot == "Ring" then return frame.compareButton end
     end
-end
-local function selectOption(dropdown, matches)
-    local add, selected = UIDropDownMenu_AddButton
-    UIDropDownMenu_AddButton = function(option)
-        if not option.disabled and matches(option.value) then
-            assert(not selected, "The reference or purpose menu duplicated a valid option")
-            selected = option.func
-        end
-        return add(option)
-    end
-    dropdown.clickCover:Click()
-    UIDropDownMenu_AddButton = add
-    assert(selected, "Missing enabled Ring Compare choice")()
 end
 local function actualCode()
     local selection, active = ui:GetSelection(), ui.slotComparison
@@ -94,14 +95,24 @@ local function actualCode()
     local saved = preferences["Paladin/Protection"]
     assert(not saved or saved == "survival" or saved == "threat")
     local purpose = saved == "threat" and "T" or "S"
-    if not active then return page .. purpose end
+    if not active then
+        assert(not menu:IsVisible(), "The native menu survived leaving Ring Compare")
+        return page .. purpose
+    end
     local reference = active.reference and active.reference.slotKey
     local code = reference == references.A and "A" or reference == references.B and "B"
-    local scope = active.ownership == "owned" and "O" or active.ownership == "recommended" and "R"
+    local scope = scopeCodes[active.ownership]
     assert(active.origin.label == originLabels[page] and active.slot == "Ring" and code and scope
         and active.purpose == purposeIDs[purpose] and active.filters.purpose == purposeIDs[purpose]
         and active.purposeLabel == purposeLabels[purpose], "Ring Compare lost the selected inputs")
-    return page .. purpose .. code .. scope
+    local open
+    if menu:IsVisible() then
+        for key, field in pairs(menuFields) do
+            if menu.dropdown == ui[field] then open = key; break end
+        end
+        assert(open, "Ring Compare published the wrong native menu")
+    end
+    return page .. purpose .. code .. scope .. (open or "")
 end
 local function checkEntries(state, code)
     if state.poolJob then
@@ -129,6 +140,8 @@ local function checkEntries(state, code)
     end
     if code:sub(4, 4) == "O" then
         assert(band, "Ring Compare's owned scope lost the one eligible carried ring")
+    elseif code:sub(4, 4) == "A" then
+        assert(rows > 1 and band, "All candidates lost the carried ring or the alternatives")
     else assert(rows > 0, "The completed Ring Compare lost the reviewed recommendations") end
 end
 local function observe()
@@ -155,8 +168,6 @@ function ui:RebuildComparisonEntries()
     checkEntries(self.slotComparison, actual)
     print(table.concat({"publication", publishing.source, publishing.action, "intervening", publishing.target, actual}, "\t"))
 end
-local menus = {first = "comparisonReference", second = "comparisonReference", survival = "comparisonPurpose",
-    threat = "comparisonPurpose", recommended = "comparisonOwnership", owned = "comparisonOwnership"}
 local function play(source, action)
     assert(observe() == source)
     local target = expected(source, action)
@@ -165,6 +176,7 @@ local function play(source, action)
     if action == "list" or action == "gear" then
         local tab = ui.tabButtons[tabs[action == "list" and "L" or "G"]]
         assert(available(tab))
+        if menu:IsVisible() then outsideInput() end
         tab:Click()
     elseif action == "compare" then
         local button = page == "L" and ringControl() or page == "G" and ui.gearFrame.slots.Finger1
@@ -180,19 +192,31 @@ local function play(source, action)
         end
     elseif action == "back" then
         assert(available(ui.comparisonBackButton) == (target ~= nil))
-        if target then ui.comparisonBackButton:Click() end
-    else
-        local dropdown = ui[menus[action]]
-        assert(available(dropdown) == (target ~= nil))
         if target then
-            selectOption(dropdown, function(value)
-                if action == "first" or action == "second" then
-                    return type(value) == "table" and value.dataSlots and value.slotKey == references[target:sub(3, 3)]
-                end
-                return value == action
-            end)
+            if menu:IsVisible() then outsideInput() end
+            ui.comparisonBackButton:Click()
         end
+    elseif action == "outside" then
+        assert(menu:IsVisible() == (target ~= nil))
+        if target then outsideInput() end
+    elseif openActions[action] then
+        local dropdown = ui[menuFields[openActions[action]]]
+        local cover = dropdown and dropdown.clickCover
+        assert(available(cover) == (target ~= nil))
+        if target then cover:Click() end
+    else
+        local ref = (action == "first" and references.A) or (action == "second" and references.B)
+        local button = matchingButton(ui[menuFields[menuChoices[action]]], function(value)
+            if ref then return type(value) == "table" and value.dataSlots and value.slotKey == ref end
+            return value == action
+        end)
+        assert((button ~= nil) == (target ~= nil), source .. "/" .. action .. " native choice availability")
+        if target then button:Click("LeftButton") end
     end
+    local first = actualCode()
+    assert(first == (target or source), source .. "/" .. action .. " showed " .. first .. " on first draw")
+    if ui.slotComparison then checkEntries(ui.slotComparison, first) end
+    print(table.concat({"publication", source, action, "first", target or source, first}, "\t"))
     H.settle()
     local seen = observe()
     assert(seen == (target or source), source .. "/" .. action .. " reached " .. seen .. " instead of " .. (target or source))
@@ -232,8 +256,11 @@ for _, action in ipairs(actions) do
     current, target = play(start, action)
     print(table.concat({"model", "direct", start, action, target or "unavailable", current}, "\t"))
 end
-for _, target in ipairs(states) do
-    follow(start)
-    local route = follow(target)
-    print(table.concat({"model", "pair", start, route, target, current}, "\t"))
+if not directOnly then
+    for _, target in ipairs(states) do
+        follow(start)
+        local route = follow(target)
+        print(table.concat({"model", "pair", start, route, target, current}, "\t"))
+    end
 end
+print("Ring Compare native menus", arg[4] and arg[4] ~= "-" and "pinned" or "contract", start, #states)

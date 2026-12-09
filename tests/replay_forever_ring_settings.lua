@@ -4,6 +4,10 @@ return function(evidence, owner, wornID, order)
     local H, native, tooltip = evidence.harness, evidence.native, GameTooltip
     local addon, ui = BigBiSList, BigBiSList.UI
     local profile = addon:GetAccountDB().profile.tooltips
+    local pinned = assert(os.getenv("BBL_FOREVER_UI_SOURCE")) .. "/Interface/AddOns/"
+    local menu, _, _, matchingButton = dofile("tests/lua_dropdown_client.lua")(
+        pinned .. "Blizzard_SharedXML/Mainline/UIDropDownMenu.lua",
+        pinned .. "Blizzard_Game/Mainline/EventImplementation.lua")
     local draws = native:Postcalls()
     local missing = "Item data unavailable: Chivalrous Signet"
     local function visible(control)
@@ -88,16 +92,12 @@ return function(evidence, owner, wornID, order)
     assert(ui.slotComparison.origin.label == "My Gear" and ui.slotComparison.slot == "Ring"
         and ui.slotComparison.reference.slotKey == "Finger1", "Compare lost the recovered equipped ring")
     local function select(control, value, name)
-        local add, choose = UIDropDownMenu_AddButton, nil
-        UIDropDownMenu_AddButton = function(info)
-            local matches = type(value) == "function" and value(info.value) or info.value == value
-            if not info.disabled and matches then choose = info.func end
-            return add(info)
-        end
+        local matches = type(value) == "function" and value or function(option) return option == value end
         follow(name or value, "settled", "settled", {}, function()
             click(control.clickCover)
-            UIDropDownMenu_AddButton = add
-            assert(choose, "The expected Compare choice is unavailable")()
+            assert(menu:IsVisible() and menu.dropdown == control)
+            click(assert(matchingButton(control, matches), "The expected native Compare choice is unavailable"))
+            assert(not menu:IsVisible(), "The native single-choice Compare menu stayed open")
         end)
     end
     local function bandSwap()

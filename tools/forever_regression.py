@@ -33,6 +33,8 @@ FACET_ROUTE_ACTIONS = ("drawer", "source", "zone", "outside", "crafted", "dungeo
 ACQUISITION_DETAIL_ACTIONS = ("lionheart", "stalwart", "routes", "compare", "close", "back")
 ITEM_MENU_STATES = tuple("LABWMXYZ")
 ITEM_MENU_ACTIONS = ("list", "wishlist", "lionheart", "stalwart", "outside", "buttonUp", "compare", "back")
+RING_MENU_ACTIONS = ("list", "gear", "compare", "referenceMenu", "purposeMenu", "ownershipMenu", "outside",
+                     "first", "second", "survival", "threat", "recommended", "owned", "all", "back")
 DROPDOWN_DRIVER = ROOT / "tests" / "lua_dropdown_client.lua"
 
 
@@ -475,14 +477,18 @@ def facet_menu_fixture(inputs):
     return pinned_ui_fixture(inputs, "Blizzard_SharedXML/Mainline/UIDropDownMenu.lua")
 
 
-def item_menu_fixtures(inputs):
+def dropdown_mouse_fixtures(inputs):
     return (*facet_menu_fixture(inputs),
-            *pinned_ui_fixture(inputs, "Blizzard_Game/Mainline/EventImplementation.lua"),
+            *pinned_ui_fixture(inputs, "Blizzard_Game/Mainline/EventImplementation.lua"))
+
+
+def item_menu_fixtures(inputs):
+    return (*dropdown_mouse_fixtures(inputs),
             *pinned_ui_fixture(inputs, "Blizzard_UIPanels_Game/Mainline/ItemRef.lua"))
 
 
-def item_menu_sources(fixtures):
-    return [str(path) for path in fixtures] if fixtures else ["-", "-", "-"]
+def menu_source_args(fixtures, count):
+    return [str(path) for path in fixtures[:count]] if fixtures else ["-"] * count
 
 
 def item_callback_fixtures(inputs):
@@ -865,7 +871,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("slot-picker", "replay_forever_available_now.lua", [exact_root, "Protection", "slot-picker", "P111"]),
         ("facet-routes", "replay_forever_facet_routes.lua", [exact_root, "S111", build_number, facet_source]),
         ("acquisition-details", "replay_forever_acquisition_details.lua", [exact_root, "X11", build_number]),
-        ("item-menu", "replay_forever_item_menu.lua", [exact_root, "Z", build_number, *item_menu_sources(item_menu_callers)]),
+        ("item-menu", "replay_forever_item_menu.lua", [exact_root, "Z", build_number, *menu_source_args(item_menu_callers, 3)]),
         ("diagnostics-endgame", "replay_forever_diagnostics.lua", [exact_root, "endgame", build_number]),
         ("diagnostics-leveling", "replay_forever_diagnostics.lua", [exact_root, "leveling", build_number]),
         ("diagnostics-restricted", "replay_forever_diagnostics.lua", [exact_root, "restricted", build_number]),
@@ -880,7 +886,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("settings-routes", "replay_forever_available_now.lua", [exact_root, "Retribution", "settings-routes", "SG01"]),
         ("compare-routes", "replay_forever_compare_routes.lua", [exact_root, "LRD", build_number]),
         ("compare-sort", "replay_forever_compare_routes.lua", [exact_root, "GA4", build_number, "sort"]),
-        ("ring-purpose-reference", "replay_forever_compare_purposes.lua", [exact_root, "LS", build_number]),
+        ("ring-purpose-reference", "replay_forever_compare_purposes.lua",
+         [exact_root, "LSARV", build_number, *menu_source_args(item_menu_callers, 2), "direct"]),
         ("viewport-routes", "replay_forever_viewport_routes.lua", [exact_root, "S1"]),
         ("activity-routes", "replay_forever_activity_routes.lua", [exact_root, "T0b", build_number]),
         ("activity-workspaces", "replay_forever_activity_workspaces.lua", [exact_root, "E1m", build_number]),
@@ -980,6 +987,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 for host in ("native", "baganator"):
                     cover_host(f"dependent-ring-{host}", host, {**capture_env, "BBL_HOVER_CONTROL": "band-relevant",
                         "BBL_HOVER_RELEVANT_TIMEOUT": "1"}, {"captured_inputs": hashes})
+                    cover_host(f"ring-settings-native-menu-{host}", host, {**capture_env, "BBL_HOVER_CONTROL": "band-relevant",
+                        "BBL_HOVER_RELEVANT_TIMEOUT": "1", "BBL_HOVER_RELEVANT_WORKSPACE": "1",
+                        "BBL_HOVER_RELEVANT_SETTINGS_ORDER": "setting-first"}, {"captured_inputs": hashes})
                 cover_host("pending-bag-events", "baganator", {**capture_env, "BBL_HOVER_CONTROL": "band-pending-bag-event",
                     "BBL_HOVER_CACHE": "cached", "BBL_HOVER_WINDOW": "combat"}, {"captured_inputs": hashes})
                 cover_host("cached-bag-item-data", "baganator", {**capture_env, "BBL_HOVER_CONTROL": "band-pending-data",
@@ -1015,12 +1025,14 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         elif name == "slot-picker":
             key["model"] = digest(ROOT / "tests/replay_forever_slot_picker.lua")
             key["client_callers"] = [digest(path) for path in slot_menu_fixture(inputs)]
-        elif name in {"facet-routes", "item-menu"}:
+        elif name in {"facet-routes", "item-menu", "ring-purpose-reference"}:
             callers = facet_callers if name == "facet-routes" else item_menu_callers
             key["client_callers"] = [digest(path) for path in callers]
             key["dropdown_driver"] = digest(DROPDOWN_DRIVER)
             if name == "facet-routes":
                 key["items"] = digest(ROOT / "tests/fixtures/forever_ret_pre_raid_facets.lua")
+            elif name == "ring-purpose-reference":
+                key["items"] = digest(ROOT / "tests/fixtures/forever_ret59_gear.lua")
         elif name in {"slot-events", "launcher", "search-focus", "hidden-filters"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
@@ -1307,7 +1319,20 @@ def player_controls(out, lua, runtime, inputs):
                                 ("wrong-item-menu-wishlist-target", wrong_menu_item, "Native item menu changed the wrong item")):
         key = {**inputs, "driver": digest(driver), "fault": fault, "dropdown_driver": digest(DROPDOWN_DRIVER),
                "client_callers": {path.name: digest(path) for path in menu_fixtures}}
-        record, output = run_once(out, name, [lua, driver, target.as_posix(), "Z", build, *item_menu_sources(menu_fixtures)], key)
+        record, output = run_once(out, name, [lua, driver, target.as_posix(), "Z", build, *menu_source_args(menu_fixtures, 3)], key)
+        detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    driver = ROOT / "tests" / "replay_forever_compare_purposes.lua"
+    stuck_reference = mutation_copy(runtime, out, "stuck-native-ring-reference", "ComparisonUI.lua", [(
+        '        end, function(value) self:SetComparisonReference(value) end)',
+        '        end, function() end)',
+    )])
+    for name, target, fault in (("native-ring-reference", runtime, None),
+                                ("stuck-native-ring-reference", stuck_reference, "LSARV/second showed LSAR on first draw")):
+        args = [lua, driver, target.as_posix(), "LSARV", build, *menu_source_args(menu_fixtures, 2), "direct"]
+        record, output = run_once(out, name, args, {**inputs, "driver": digest(driver), "fault": fault,
+            "dropdown_driver": digest(DROPDOWN_DRIVER), "fixture": digest(ROOT / "tests/fixtures/forever_ret59_gear.lua"),
+            "client_callers": {path.name: digest(path) for path in menu_fixtures[:2]}})
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     driver = ROOT / "tests" / "replay_forever_diagnostics.lua"
@@ -1481,6 +1506,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     observed, unregistered, delivered, frame_scripts = set(), set(), set(), set()
     script_calls, host_registrations, host_delivery = set(), set(), set()
     failures = []
+    item_menu_callers = item_menu_fixtures(inputs)
     runs = [
         ("connected", "replay_forever_available_now.lua", ["Protection", "connected", "L00"]),
         ("workspace", "replay_forever_workspace_states.lua", ["E11W", inputs["client"]["build"].rsplit(".", 1)[-1]]),
@@ -1492,7 +1518,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         ("compare-routes", "replay_forever_compare_routes.lua",
          ["LRD", inputs["client"]["build"].rsplit(".", 1)[-1]]),
         ("ring-purpose-reference", "replay_forever_compare_purposes.lua",
-         ["LS", inputs["client"]["build"].rsplit(".", 1)[-1]]),
+         ["LSARV", inputs["client"]["build"].rsplit(".", 1)[-1], *menu_source_args(item_menu_callers, 2), "direct"]),
     ]
     runs.append(("launcher", "replay_forever_available_now.lua", ["Retribution", "launcher", "GS00"]))
     runs.append(("activity-workspaces", "replay_forever_activity_workspaces.lua",
@@ -1506,9 +1532,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
                  ["S111", inputs["client"]["build"].rsplit(".", 1)[-1], facet_source]))
     runs.append(("acquisition-details", "replay_forever_acquisition_details.lua",
                  ["X11", inputs["client"]["build"].rsplit(".", 1)[-1]]))
-    item_menu_callers = item_menu_fixtures(inputs)
     runs.append(("item-menu", "replay_forever_item_menu.lua",
-                 ["Z", inputs["client"]["build"].rsplit(".", 1)[-1], *item_menu_sources(item_menu_callers)]))
+                 ["Z", inputs["client"]["build"].rsplit(".", 1)[-1], *menu_source_args(item_menu_callers, 3)]))
     runs.append(("diagnostics-logout", "replay_forever_diagnostics.lua",
                  ["endgame", inputs["client"]["build"].rsplit(".", 1)[-1]]))
     bank_fixtures = native_bank_fixtures(inputs)
@@ -1556,7 +1581,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             key["client_callers"] = [digest(path) for path in settings_scroll_fixture(inputs)]
         if name == "slot-picker":
             key["client_callers"] = [digest(path) for path in slot_menu_fixture(inputs)]
-        if name in {"facet-routes", "item-menu"}:
+        if name in {"facet-routes", "item-menu", "ring-purpose-reference"}:
             callers = facet_callers if name == "facet-routes" else item_menu_callers
             key["client_callers"] = [digest(path) for path in callers]
             key["dropdown_driver"] = digest(DROPDOWN_DRIVER)
@@ -1718,13 +1743,14 @@ def transitions(out, lua, runtime, inputs):
         ("list", "gear", "compare", "recommended", "owned", "all", "guideOrder", "itemName", "change", "back"),
         lambda start: [start, build, "sort"],
         fixtures=tuple(tests / "fixtures" / path for path in ("forever_ret59_gear.lua", "forever_level56_gear.lua")))
+    ring_fixtures = dropdown_mouse_fixtures(inputs)
+    ring_states = [f"{origin}{purpose}" for origin in "LG" for purpose in "ST"]
+    ring_states.extend(f"{origin}{purpose}{reference}{scope}{menu}" for origin in "LG" for purpose in "ST"
+                       for reference in "AB" for scope in "ROA" for menu in ("", "V", "P", "F"))
     ring_purposes = transition_ledger(
         out / "ring-purpose-reference", lua, runtime, inputs, tests / "replay_forever_compare_purposes.lua",
-        [f"{origin}{purpose}{reference}{scope}" for origin in "LG" for purpose in "ST"
-         for reference, scope in (("", ""), ("A", "R"), ("A", "O"), ("B", "R"), ("B", "O"))],
-        ("list", "gear", "compare", "first", "second", "survival", "threat", "recommended", "owned", "back"),
-        lambda start: [start, build], publications_required=True,
-        fixtures=tuple(tests / "fixtures" / path for path in ("forever_ret59_gear.lua", "forever_level56_gear.lua")))
+        ring_states, RING_MENU_ACTIONS, lambda start: [start, build, *menu_source_args(ring_fixtures, 2)],
+        publications_required=True, fixtures=(*ring_fixtures, DROPDOWN_DRIVER, tests / "fixtures/forever_ret59_gear.lua"))
     launcher = transition_ledger(
         out / "launcher", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         [f"{tab}{pane}{shown}{icon}" for tab in "LG" for pane in "WS" for shown in "01" for icon in "01"],
@@ -1769,7 +1795,7 @@ def transitions(out, lua, runtime, inputs):
     menu_fixtures = item_menu_fixtures(inputs)
     item_menu = transition_ledger(
         out / "item-menu", lua, runtime, inputs, tests / "replay_forever_item_menu.lua",
-        list(ITEM_MENU_STATES), ITEM_MENU_ACTIONS, lambda start: [start, build, *item_menu_sources(menu_fixtures)],
+        list(ITEM_MENU_STATES), ITEM_MENU_ACTIONS, lambda start: [start, build, *menu_source_args(menu_fixtures, 3)],
         fixtures=(*menu_fixtures, DROPDOWN_DRIVER), publications_required=True)
     models = {"by-slot": filters, "filter-strip": filter_strip, "combat": combat, "workspace": workspace,
               "viewport-routes": viewport, "activity-routes": activity, "activity-workspaces": activity_workspaces,
@@ -1800,9 +1826,12 @@ def transitions(out, lua, runtime, inputs):
         open_obligations += ("Pinned source and zone menu routes require the client source fixture",)
     if not menu_fixtures:
         open_obligations += ("Pinned context-menu routes require the client source fixtures",)
+    if not ring_fixtures:
+        open_obligations += ("Pinned Ring Compare menu routes require the client source fixtures",)
     status = ("blocked" if open_obligations else "passed") if complete else "failed"
     return {"status": status, "models": models, "input_surfaces": inventory, "open_obligations": open_obligations,
             "pinned_native_bank_routes": bank_status, "facet_menu_caller": "pinned" if facet_fixtures else "contract",
+            "ring_menu_callers": "pinned" if ring_fixtures else "contract",
             "item_menu_callers": "pinned" if menu_fixtures else "contract"}
 
 
@@ -2061,6 +2090,7 @@ def host_replay_inputs(runtime, inputs, check):
         "Blizzard_APIDocumentationGenerated/ContainerDocumentation.lua",
         "Blizzard_NewPlayerExperience/Blizzard_TutorialWatchers.lua",
     ))
+    sources.update(dropdown_mouse_fixtures(inputs))
     evidence = {
         **inputs, "host_sources": files_digest(host_root, (
             file for host in hosts for file in (host_root / host).rglob("*") if file.is_file())),
