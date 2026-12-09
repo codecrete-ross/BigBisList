@@ -987,7 +987,11 @@ end
 function BigBiSList:RefreshTooltipPlayerContext()
     self.tooltipPlayerContext = nil
     self:GetTooltipPlayerContext()
-    if self.isForever and self.UI and self.UI.GetDefenseSignature then self.UI.defenseSignature = self.UI:GetDefenseSignature() end
+    if self.isForever and self.UI and self.UI.GetDefenseSignature then
+        local defense = self.UI:GetDefenseSignature()
+        -- An uninitialized Defense scope and an empty scope have the same inputs.
+        if self.UI.defenseSignature ~= nil or defense ~= "" then self.UI.defenseSignature = defense end
+    end
     if self.AcquisitionHighlights then self.AcquisitionHighlights:ScheduleRefresh(true) end
 end
 

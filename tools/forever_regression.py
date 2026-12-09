@@ -569,6 +569,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         "b13d58694cada9bddd3768afc7aa218619ef0713fa7b35907387319dcdb447cb": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
         "e4d23f7a55594e80c9a6b6efcdbeded73c83d9f4e7afc42723606908ce232149": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
         "98d47e2f236711ff32eb4059ca5c347fd7f635dfae1d3b8ea2315fed685a9a5b": (737, 11996, 552, 8868, 8879, 607, 9893, 9919),
+        "a93cfc5c4875daca6423206e84e5dff544a3cd240097dd49d3721f8314296d58": (737, 11996, 552, 8868, 8879, 607, 9893, 9919),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -629,7 +630,8 @@ def reviewed_legacy_enhancement_paths(runtime, order, coverage, edges, workspace
     fingerprint = workspace["ordered_lua_sha256"]
     reviewed = {"96cea4ec30c02937edc0465e8739b8a7fc3fc55223af1bb332a1a545ae03ce16",
                 "e4d23f7a55594e80c9a6b6efcdbeded73c83d9f4e7afc42723606908ce232149",
-                "98d47e2f236711ff32eb4059ca5c347fd7f635dfae1d3b8ea2315fed685a9a5b"}
+                "98d47e2f236711ff32eb4059ca5c347fd7f635dfae1d3b8ea2315fed685a9a5b",
+                "a93cfc5c4875daca6423206e84e5dff544a3cd240097dd49d3721f8314296d58"}
     member = "DataIndex.lua"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -717,6 +719,7 @@ def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
         "b13d58694cada9bddd3768afc7aa218619ef0713fa7b35907387319dcdb447cb",
         "e4d23f7a55594e80c9a6b6efcdbeded73c83d9f4e7afc42723606908ce232149",
         "98d47e2f236711ff32eb4059ca5c347fd7f635dfae1d3b8ea2315fed685a9a5b",
+        "a93cfc5c4875daca6423206e84e5dff544a3cd240097dd49d3721f8314296d58",
     }
     member, first, last, prototype = "DataIndex.lua", 5043, 5075, 273
     name = "GetGuideTargetActivities"
@@ -753,6 +756,7 @@ def reviewed_legacy_planner_paths(runtime, coverage, edges, fingerprint):
         "96cea4ec30c02937edc0465e8739b8a7fc3fc55223af1bb332a1a545ae03ce16",
         "e4d23f7a55594e80c9a6b6efcdbeded73c83d9f4e7afc42723606908ce232149",
         "98d47e2f236711ff32eb4059ca5c347fd7f635dfae1d3b8ea2315fed685a9a5b",
+        "a93cfc5c4875daca6423206e84e5dff544a3cd240097dd49d3721f8314296d58",
     }
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}

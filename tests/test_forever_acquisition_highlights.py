@@ -412,7 +412,8 @@ highlights:Initialize(); H.settle()
 panel:Show()
 assert(not startTip(rows[1], contents[1]):find("Big BiS List", 1, true))
 local obsolete = assert(GameTooltip.__bigBisListState)
-assert(H.tick() and highlights.queued)
+assert(H.tick() and obsolete.job and (highlights.queued or rating.workScheduled),
+    "The original hover needs an unfinished request before its slot changes")
 
 contents[1], contents[2] = link(901004), link(901002)
 panel:UpdateItems()
