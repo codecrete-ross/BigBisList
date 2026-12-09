@@ -2210,20 +2210,22 @@ def ring_settings_order(log, order):
     else:
         expected.update({"enable": ("native", "failed", ("native",)),
                          "matching": ("failed", "settled", ("failed", "pending"))})
-    for action in ("settings-back", "select-ring", "compare", "threat", "owned", "compare-settings",
-                   "survival", "magni-reference", "signet-reference", "return-threat"):
+    for action in ("settings-back", "select-ring", "compare", "threat", "owned", "compare-settings"):
         expected[action] = ("settled", "settled", ())
     expected.update({"compare-tooltip-off": ("settled", "native", ("settled",)),
                      "same-band-while-off": ("native", "native", ()),
                      "compare-tooltip-on": ("native", "settled", ("native",)),
-                     "return-comparison": ("settled", "settled", ()),
-                     "compare-back": ("settled", "settled", ())})
+                     "return-comparison": ("settled", "settled", ())})
+    for action in ("survival", "magni-reference", "signet-reference", "return-threat", "compare-back"):
+        expected[action] = ("settled", "settled", ())
     required = [action for action in expected if action not in {"threat", "owned"}]
     records = {}
     for line in log.splitlines():
         if not line.startswith("ring-settings-order\t"):
             continue
         _, seen_order, action, source, target, states = line.split("\t")
+        if action not in expected:
+            raise ValueError(f"Unexpected action in the {order} ring Settings route: {action}")
         before, after, intermediate = expected[action]
         observed = states.split(",")
         publications = iter((*intermediate, after))
@@ -2659,7 +2661,10 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
                 flags = {**relevant, "BBL_HOVER_RELEVANT_TIMEOUT": "1", "BBL_HOVER_RELEVANT_WORKSPACE": "1",
                          "BBL_HOVER_RELEVANT_SETTINGS_ORDER": order}
                 passed = run(name, host, flags, capture=fixture)
-                route = ring_settings_order((out / f"{name}.log").read_text(encoding="utf-8"), order)
+                try:
+                    route = ring_settings_order((out / f"{name}.log").read_text(encoding="utf-8"), order)
+                except ValueError as exception:
+                    route = {"complete": False, "problem": str(exception), "log": f"{name}.log"}
                 cases[-1]["detected_as_expected"] = passed and route["complete"]
                 ring_settings_routes[host][order] = route
                 checkpoint_ring_settings()
