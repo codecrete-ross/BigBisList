@@ -254,10 +254,17 @@ return function(evidence)
     end
     if hosted then
         scene.panel.isLive = not cachedHost
-        scene.panel:Show()
-        refreshBag()
-        owner = assert(managedOwner(item), "The paired Baganator did not expose the measured copy")
         assert(scene.host.Constants.IsForever and not scene.host.Constants.IsClassic, "The initialized host is not Forever")
+        local function openManagedBag()
+            scene.panel:Show()
+            refreshBag()
+            owner = assert(managedOwner(item), "The paired Baganator did not expose the measured copy")
+        end
+        if control == "adaptive-band" and os.getenv("BBL_ADAPTIVE_CASE") == "partial-viewport-contention" then
+            evidence.openBagDuringViewport = openManagedBag
+        else
+            openManagedBag()
+        end
     else
         bagFrame = CreateFrame("Frame", nil, UIParent)
         bagFrame.GetID = function() return item.bagID end
@@ -273,7 +280,7 @@ return function(evidence)
         end
     end
     local getter = cachedHost and "GetHyperlink" or "GetBagItem"
-    print("bag-button-template", evidence.host, owner.replayTemplate, getter)
+    if owner then print("bag-button-template", evidence.host, owner.replayTemplate, getter) end
     if evidence.cache == "cached" or evidence.cache == "invalidated" then
         evidence.enterWorld()
         addon.UI:PrepareRememberedWorkspace()

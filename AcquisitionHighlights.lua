@@ -1550,17 +1550,19 @@ local function applyPendingTooltipEvidence()
     end
 end
 
-local function prepareInputs()
+local function prepareInputs(firstSavedDraw)
     local step = rating:GetWorkCheckpoint()
     local owned, inputs, current
     repeat
         owned = ui:GetOwnedSnapshot()
+        if firstSavedDraw and next(owned.unreadableEquipmentSlots or {}) then return end
         inputs = rating:BuildBadgeInputs(owned, addon:GetTooltipPlayerContext())
         current = inputsCurrent(inputs)
         if current then
-            if not badgeInputs and rating.work and rating.work.restoreOnDraw then
+            if not badgeInputs and (firstSavedDraw or rating.work and rating.work.restoreOnDraw) then
                 inputs.directBadgeStore = rating:CurrentBadgeStore()
             end
+            if firstSavedDraw and (not inputs.directBadgeStore or inputs.waiting.all) then return end
             if inputs.directBadgeStore then break end
             local _, cacheStatus = rating:PrepareBadgeCache()
             inputs.cachePending = cacheStatus
@@ -2484,17 +2486,22 @@ function highlights:GetWarmTooltip(id, link, owner, info, offer)
     return tooltip, building
 end
 
--- Advance the existing startup job once before a live host draws. Item
--- validation and all remaining work use the same dispatcher and frame cap.
+-- Validate the first saved draw once using current physical facts. Leave
+-- scoring, migrations and indexing the detailed ledger to the dispatcher.
 local function restoreVisibleBadgeInputs()
     local job = highlights.inputJob
-    if not job or badgeInputs or rating.dispatching or rating.dispatchedFrame == GetTime()
-        or not debugprofilestop or not rating:HasFrameBudget() then return end
-    -- A host layout can draw more rows after this callback returns. Let the
-    -- ordinary dispatcher share that frame with their work and the saved view.
+    if not job or badgeInputs or rating.dispatching or not debugprofilestop then return end
+    -- Keep the requested saved viewport in control of startup while it paints.
     if ui:IsWindowRequested() and not ui.hasRenderedContent and rating:HasSavedViews() then return end
     local saved = addon:GetCharacterDB().guideComparisons
     if type(saved) ~= "table" or type(saved.comparisons) ~= "table" or not next(saved.comparisons) then return end
+    if not highlights.checkedFirstSavedDraw and not ui.ownershipUpdating
+        and not (InCombatLockdown and InCombatLockdown()) then
+        highlights.checkedFirstSavedDraw = true
+        prepareInputs(true)
+        if badgeInputs then return end
+    end
+    if rating.dispatchedFrame == GetTime() or not rating:HasFrameBudget() then return end
     job.priority, job.adviceBackground, job.restoreOnDraw = -4, nil, true
     rating:DispatchWork()
 end

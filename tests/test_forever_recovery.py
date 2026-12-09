@@ -112,14 +112,15 @@ class ForeverRecoveryTests(unittest.TestCase):
                   "policy_violations": [], "variant": "candidate", "whole_overruns": [], "ordinary_overruns": []}
         partial = {"host": "baganator", "viewport_ms": "116.667", "behavior_passed": True,
                    "latency_within_target": False, "ordinary_frames_within_target": False,
-                   "restored": "1", "repeat_misses": "0", "nested_dispatches": "0"}
+                   "restored": "1", "repeat_misses": "0", "nested_dispatches": "0", "synchronous_inputs": "0"}
         report = {"status": "failed", "cases": [{**normal, "name": f"sample-{index}"} for index in range(30)],
                   "partial_viewports": [{**partial, "host": "native", "latency_within_target": True,
                                          "ordinary_frames_within_target": True}, partial],
                   **{key: [{"name": f"{key}-{index}", "status": "passed"} for index in range(6)]
                      for key in ("partial_reloads", "first_complete_advice", "hover_priority")},
                   "cached_projection_fault": {"detected": True},
-                  **{key: {"status": "passed"} for key in ("synchronous_host_fault", "pending_host_copy", "pending_host_copy_fault")}}
+                  **{key: {"status": "passed"} for key in ("synchronous_host_control", "synchronous_host_fault", "pending_host_copy",
+                                                          "pending_host_copy_fault")}}
         local = local_timing_disposition("adaptive", report)
         self.assertEqual(local["status"], "diagnostic")
         self.assertEqual(len(local["numerical_diagnostics"]), 2)

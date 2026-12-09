@@ -582,6 +582,9 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         "a93cfc5c4875daca6423206e84e5dff544a3cd240097dd49d3721f8314296d58": (737, 11996, 552, 8868, 8879, 607, 9893, 9919),
         "1a553f83ca5070be2e6b23e96c39a95626e4eb213b5c173f8c23804dceac09a9": (737, 11996, 552, 8868, 8879, 607, 9893, 9919),
         "a7f9d0fa4d3b05a8cb1b539f5c9b6f566b1575d760d8db213081b75b9e6c93ec": (737, 11996, 552, 8868, 8879, 607, 9893, 9919),
+        # First saved storage validation changes only acquisition inputs. It
+        # adds no caller of the legacy workspace or compiler paths.
+        "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b": (737, 11996, 552, 8868, 8879, 607, 9893, 9919),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -645,7 +648,8 @@ def reviewed_legacy_enhancement_paths(runtime, order, coverage, edges, workspace
                 "98d47e2f236711ff32eb4059ca5c347fd7f635dfae1d3b8ea2315fed685a9a5b",
                 "a93cfc5c4875daca6423206e84e5dff544a3cd240097dd49d3721f8314296d58",
                 "1a553f83ca5070be2e6b23e96c39a95626e4eb213b5c173f8c23804dceac09a9",
-                "a7f9d0fa4d3b05a8cb1b539f5c9b6f566b1575d760d8db213081b75b9e6c93ec"}
+                "a7f9d0fa4d3b05a8cb1b539f5c9b6f566b1575d760d8db213081b75b9e6c93ec",
+                "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b"}
     member = "DataIndex.lua"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -736,6 +740,7 @@ def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
         "a93cfc5c4875daca6423206e84e5dff544a3cd240097dd49d3721f8314296d58",
         "1a553f83ca5070be2e6b23e96c39a95626e4eb213b5c173f8c23804dceac09a9",
         "a7f9d0fa4d3b05a8cb1b539f5c9b6f566b1575d760d8db213081b75b9e6c93ec",
+        "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b",
     }
     member, first, last, prototype = "DataIndex.lua", 5043, 5075, 273
     name = "GetGuideTargetActivities"
@@ -775,6 +780,7 @@ def reviewed_legacy_planner_paths(runtime, coverage, edges, fingerprint):
         "a93cfc5c4875daca6423206e84e5dff544a3cd240097dd49d3721f8314296d58",
         "1a553f83ca5070be2e6b23e96c39a95626e4eb213b5c173f8c23804dceac09a9",
         "a7f9d0fa4d3b05a8cb1b539f5c9b6f566b1575d760d8db213081b75b9e6c93ec",
+        "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b",
     }
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -4432,6 +4438,10 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
         "if not (mark and mark.currentOwnedComparison and type(owned) == \"string\"",
         "if not (false and mark and mark.currentOwnedComparison and type(owned) == \"string\"",
     )])
+    late_draw = mutation_copy(runtime, out, "broad-badge-late-first-draw", "AcquisitionHighlights.lua", [(
+        "        prepareInputs(true)\n",
+        "",
+    )])
     repeated_bag_open = mutation_copy(runtime, out, "broad-native-open-rescan", "AcquisitionHighlights.lua", [(
         '        -- Existing panels bind from their own OnShow and UpdateItems hooks.\n'
         '        if watchStoragePanel(panel, "bags") and shown(panel) then highlights:BindWarmStorage(panel, "bags") end',
@@ -4453,7 +4463,8 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
                                 ("native-startup-route", unprepared_bag, "Native startup bound the entire inventory before its shared inputs")))
         if client == current:
             regular.extend((("reload", repeat, "The pinned host repeated scoring through settlement"),
-                            ("seed", flicker, "The recorded cold control dropped a current owned badge")))
+                            ("seed", flicker, "The recorded cold control dropped a current owned badge"),
+                            ("late-first-draw", late_draw, "The pinned host missed its first eligible saved draw")))
         return regular
 
     def case_name(build, host, mode, reason):
@@ -4490,7 +4501,7 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
                 target = save if writes_seed else "-"
                 native_open = mode == "native-open-route"
                 native_startup = mode == "native-startup-route"
-                entry = "reload" if native_open or native_startup else mode
+                entry = "reload" if native_open or native_startup or mode == "late-first-draw" else mode
                 metrics = [lua, driver, "60", "Gear Guide", cached, target, "-", "180", build,
                            "-", "default", entry, package, "-", "bags", "-", "fixed", "-", host]
                 record, output = run_once(out, name, metrics, {**key, **info, "fault": reason,
@@ -4504,6 +4515,11 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
                 measured = dict(pair.split("=", 1) for pair in observed[1].split()) if observed else None
                 valid = measured and all(measured[k] == str(v) for k, v in (
                     ("build", build), ("host", host), ("mode", entry), ("fps", 60), ("missing", 0)))
+                opening = re.search(rf"^broad-opening-frame\t{build}\t{host}\t{entry}\t([0-9.]+)\t([0-9.]+)$",
+                                    text, re.MULTILINE)
+                valid = valid and opening
+                if valid:
+                    measured.update(opening_addon_frame_ms=float(opening[1]), opening_callback_ms=float(opening[2]))
                 if native_open:
                     reads = re.search(r"^pinned-native-open\t(\d+)\t(\d+)\t(\d+)$", text, re.MULTILINE)
                     valid = valid and reads and reads[1] == build and int(reads[3]) > 0
@@ -5324,11 +5340,13 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
     fault_name = "cached-table-in-comparison-allowance"
     host_fault_name = "synchronous-saved-viewport-dispatch"
     host_fault = {"status": "blocked", "reason": "No partially completed Baganator seed with a saved viewport"}
+    host_control_name = "saved-viewport-contention-control"
+    host_control = dict(host_fault)
     witness_name = "baganator-pending-copy-witness"
     witness_failure_name = "recheck-identical-pending-copy"
     copy_witness = {"status": "blocked", "reason": host_fault["reason"]}
     copy_witness_fault = dict(copy_witness)
-    planned = dict.fromkeys((fault_name, host_fault_name, witness_name, witness_failure_name), "pending")
+    planned = dict.fromkeys((fault_name, host_control_name, host_fault_name, witness_name, witness_failure_name), "pending")
     for host in ("native", "baganator"):
         for fps in (20, 60, 144):
             for window in ("closed", "open"):
@@ -5497,16 +5515,26 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                     "behavior_passed": behavior, "latency_within_target": target, "ordinary_frames_within_target": ordinary,
                     "status": "passed" if behavior and target and ordinary else "failed"}
             if host == "baganator":
+                contention_env = {**case_env, "BBL_ADAPTIVE_CASE": "partial-viewport-contention"}
+                contention_key = {**key, "host_open": "after saved viewport request"}
+                overlap, overlap_log = run_once(out, host_control_name,
+                    [lua, driver, "check", fixture, seed, "-", "60", "1"], contention_key,
+                    extra_env=contention_env, timeout=240)
+                overlap_ok = overlap["exit"] == 0 and "adaptive-partial-viewport-behavior=passed" in overlap_log.read_text(encoding="utf-8")
+                host_control = {"status": "passed" if overlap_ok else "failed", "exit": overlap["exit"], "log": str(overlap_log)}
                 nested = mutation_copy(runtime, out, host_fault_name, "AcquisitionHighlights.lua", [(
                     "    if ui:IsWindowRequested() and not ui.hasRenderedContent and rating:HasSavedViews() then return end\n",
                     "",
                 )])
-                fault_env = {**case_env, "BBL_FOREVER_EXACT_HOST_PACKAGE": str(nested)}
-                fault_key = {**key, "fault": digest(nested / "AcquisitionHighlights.lua")}
+                fault_env = {**contention_env, "BBL_FOREVER_EXACT_HOST_PACKAGE": str(nested)}
+                fault_key = {**contention_key, "fault": digest(nested / "AcquisitionHighlights.lua")}
                 fault, output = run_once(out, host_fault_name, [lua, driver, "check", fixture, seed, "-", "60", "1"],
                                          fault_key, extra_env=fault_env, timeout=240)
-                detected = bool(fault["exit"] and "A synchronous host draw dispatched saved viewport work"
-                                in output.read_text(encoding="utf-8"))
+                fault_log = output.read_text(encoding="utf-8")
+                detected = bool(fault["exit"] and any(reason in fault_log for reason in (
+                    "A synchronous host draw dispatched saved viewport work",
+                    "A synchronous host draw validated inventory while the saved viewport was pending",
+                )))
                 host_fault = {"exit": fault["exit"], "detected": detected, "status": "passed" if detected else "failed"}
                 witness_env = {**case_env, "BBL_ADAPTIVE_CASE": "partial-viewport-witness"}
                 witness_key = {**key, "binding_witness": True}
@@ -5534,6 +5562,7 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
         viewports.append(case)
         planned[name] = case["status"]
         if host == "baganator":
+            planned[host_control_name] = host_control["status"]
             planned[host_fault_name] = host_fault["status"]
             planned[witness_name] = copy_witness["status"]
             planned[witness_failure_name] = copy_witness_fault["status"]
@@ -5615,13 +5644,13 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                           in fault_output.read_text(encoding="utf-8") and ledger.is_file())
     planned[fault_name] = "passed" if fault_detected else "failed"
     checkpoint()
-    restart_checks = [*reloads, *viewports, *first_advice, *hover_priority, host_fault, copy_witness, copy_witness_fault]
+    restart_checks = [*reloads, *viewports, *first_advice, *hover_priority, host_control, host_fault, copy_witness, copy_witness_fault]
     failed = not fault_detected or any(case["status"] == "failed" for case in [*cases, *restart_checks])
     blocked = any(case["status"] == "blocked" for case in restart_checks)
     return {"status": "failed" if failed else "blocked" if blocked else "passed", "host_versions": host_versions,
             "cases": cases, "comparison": gains, "partial_reloads": reloads, "partial_viewports": viewports,
             "first_complete_advice": first_advice, "hover_priority": hover_priority,
-            "capture_sha256": hashes, "synchronous_host_fault": host_fault,
+            "capture_sha256": hashes, "synchronous_host_control": host_control, "synchronous_host_fault": host_fault,
             "pending_host_copy": copy_witness, "pending_host_copy_fault": copy_witness_fault,
             "cached_projection_fault": {"exit": fault_run["exit"], "detected": fault_detected, "frame_ledger": str(ledger)}}
 
@@ -5692,6 +5721,8 @@ def local_timing_disposition(check, report):
             record(case, "A saved viewport was restored", "behavior", row["viewport_ms"] != "-" and int(row.get("restored", 0)) > 0)
             record(case, "No repeated scoring for the saved viewport", "behavior", int(row["repeat_misses"]) == 0)
             record(case, "No synchronous host dispatch of saved work", "policy", int(row["nested_dispatches"]) == 0)
+            record(case, "No synchronous host inventory validation while restoring the viewport", "policy",
+                   None if "synchronous_inputs" not in row else int(row["synchronous_inputs"]) == 0)
             for name, field, category in (
                 ("Partial saved viewport within 100 ms", "latency_within_target", "threshold"),
                 ("Partial saved viewport frames within 2 ms", "ordinary_frames_within_target", "threshold"),
@@ -5701,7 +5732,8 @@ def local_timing_disposition(check, report):
             for row in complete_cohort(key, 6):
                 record(row.get("name", key), "Expected behavior and fault controls", "required",
                        None if row["status"] == "blocked" else row["status"] == "passed")
-        for key in ("synchronous_host_fault", "pending_host_copy", "pending_host_copy_fault", "cached_projection_fault"):
+        for key in ("synchronous_host_control", "synchronous_host_fault", "pending_host_copy", "pending_host_copy_fault",
+                    "cached_projection_fault"):
             probe = report.get(key, {})
             detected = probe.get("detected") if key == "cached_projection_fault" else probe.get("status")
             record(key, "Required host or scheduling control", "required",

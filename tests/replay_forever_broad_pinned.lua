@@ -234,19 +234,32 @@ return function(H, addon, fixture, mode, host)
         local startupRoute = os.getenv("BBL_BROAD_NATIVE_STARTUP_ROUTE") == "1"
         local firstOpen, openingReads, hiddenReads, closed = true, 0, 0, false
         local originalGUID = ui.GetStorageItemGUID
+        local equippedID, equippedLink, withheldSlot = GetInventoryItemID, GetInventoryItemLink, 12
         if startupRoute then
             assert(host == "native" and mode == "reload")
+            assert(equippedLink("player", withheldSlot), "The startup control needs a worn dependency")
+            GetInventoryItemID = function(unit, slot)
+                if slot == withheldSlot then error("Controlled restriction of the worn item ID") end
+                return equippedID(unit, slot)
+            end
+            GetInventoryItemLink = function(unit, slot)
+                if slot ~= withheldSlot then return equippedLink(unit, slot) end
+            end
             function ui:GetStorageItemGUID(bag, ...)
                 if firstOpen then openingReads = openingReads + 1 end
                 if closed and bag == 0 then hiddenReads = hiddenReads + 1 end
                 return originalGUID(self, bag, ...)
             end
         end
+        local timer = ui:GetPerformanceStats()
+        local before = timer.timingFrame == H.now and timer.frameTime or 0
         open()
+        print("broad-opening-frame", build, host, mode, timer.frameTime, timer.frameTime - before)
         firstOpen = false
         local reopen = startupRoute and closeFirstBag()
         closed = not not reopen
         observe()
+        if reopen then assert(present == 0, "The unreadable startup painted a verified badge") end
         local firstDrawScores, firstDrawComparisons = scores, comparisons
         local settled
         for frame = 1, fps * seconds do
@@ -254,10 +267,13 @@ return function(H, addon, fixture, mode, host)
             H.tick()
             if reopen and frame == 8 then
                 closed = false
+                GetInventoryItemID, GetInventoryItemLink = equippedID, equippedLink
+                H.fireEvent("PLAYER_EQUIPMENT_CHANGED", withheldSlot, true)
                 reopen()
                 reopen = nil
             end
             observe()
+            if reopen then assert(present == 0, "A badge appeared before the worn identity was readable") end
             if not rating.workScheduled and #H.timers == 0 and highlights.warm and highlights.warm.settled and present == expectedCount then
                 settled = frame
                 break
@@ -279,7 +295,7 @@ return function(H, addon, fixture, mode, host)
             print("pinned-native-startup", build, openingReads, hiddenReads)
             assert(openingReads == 0, "Native startup bound the entire inventory before its shared inputs")
             assert(hiddenReads == 0, "The pending startup attempted to bind a closed bag")
-            assert(scores == 0 and comparisons == 0 and losses == 0, "Native startup repeated or lost saved advice")
+            assert(scores == 0 and losses == 0, "Native startup rescored or lost saved advice on recovery")
         elseif os.getenv("BBL_BROAD_NATIVE_OPEN_ROUTE") == "1" then
             assert(mode == "reload" and verifyNativeRefresh)
             assert(comparisons == 0 and scores == 0 and losses == 0, "The native control did not settle its saved badges")

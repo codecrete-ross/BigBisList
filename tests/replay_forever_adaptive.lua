@@ -47,13 +47,20 @@ local function savedViewport(evidence, item, witness)
             for key in pairs(records) do known[scope][key] = true end
         end
     end
-    local repeated, restored, nestedDispatches = 0, 0, 0
+    local repeated, restored, nestedDispatches, synchronousInputs = 0, 0, 0, 0
     local dispatch = rating.DispatchWork
     function rating:DispatchWork(elapsed)
         if not elapsed and ui:IsWindowRequested() and not ui.hasRenderedContent then
             nestedDispatches = nestedDispatches + 1
         end
         return dispatch(self, elapsed)
+    end
+    local buildBadgeInputs = rating.BuildBadgeInputs
+    function rating:BuildBadgeInputs(...)
+        if not self.dispatching and ui:IsWindowRequested() and not ui.hasRenderedContent then
+            synchronousInputs = synchronousInputs + 1
+        end
+        return buildBadgeInputs(self, ...)
     end
     function rating.onComparisonMiss(key)
         local scope, record = key:match("/(result/3/%d+)/(.+)$")
@@ -94,6 +101,10 @@ local function savedViewport(evidence, item, witness)
     end
     evidence.enterWorld()
     SlashCmdList.BIGBISLIST("")
+    if evidence.openBagDuringViewport then
+        assert(ui:IsWindowRequested() and not ui.hasRenderedContent, "The contention control needs a pending saved viewport")
+        evidence.openBagDuringViewport()
+    end
     frame()
     for _ = 1, 120 do
         if first then break end
@@ -102,9 +113,11 @@ local function savedViewport(evidence, item, witness)
     end
     local viewport = first and (first - start) * 1000
     local withinTarget = viewport ~= nil and viewport <= 100.000001
-    print(("adaptive-partial-viewport host=%s viewport_ms=%s peak_ms=%.3f over_2ms=%d restored=%d repeat_misses=%d nested_dispatches=%d viewport_limit_met=%s"):format(
-        evidence.host, viewport and ("%.3f"):format(viewport) or "-", peak, late, restored, repeated, nestedDispatches, tostring(withinTarget)))
+    print(("adaptive-partial-viewport host=%s viewport_ms=%s peak_ms=%.3f over_2ms=%d restored=%d repeat_misses=%d nested_dispatches=%d synchronous_inputs=%d viewport_limit_met=%s"):format(
+        evidence.host, viewport and ("%.3f"):format(viewport) or "-", peak, late, restored, repeated, nestedDispatches,
+        synchronousInputs, tostring(withinTarget)))
     assert(nestedDispatches == 0, "A synchronous host draw dispatched saved viewport work")
+    assert(synchronousInputs == 0, "A synchronous host draw validated inventory while the saved viewport was pending")
     assert(viewport and restored > 0, "The partial restart missed the prepared viewport")
     assert(repeated == 0, "The saved viewport repeated an exact comparison")
     if finishWitness then
@@ -156,7 +169,7 @@ return function(evidence, item, owner, enter, window, leave)
         assert(not evidence.reload and window == "open" and fps == 60)
         return watchStorageHoverPriority(evidence, item, enter, leave, mode:match("priority%-(.+)"))
     end
-    if mode == "partial-viewport" or mode == "partial-viewport-witness" then
+    if mode == "partial-viewport" or mode == "partial-viewport-witness" or mode == "partial-viewport-contention" then
         local witness = mode == "partial-viewport-witness"
         assert(evidence.reload and window == "closed" and fps == 60 and (not witness or evidence.host == "baganator"))
         return savedViewport(evidence, item, witness)
