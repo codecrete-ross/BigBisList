@@ -35,6 +35,9 @@ ITEM_MENU_STATES = tuple("LABWMXYZ")
 ITEM_MENU_ACTIONS = ("list", "wishlist", "lionheart", "stalwart", "outside", "buttonUp", "compare", "back")
 RING_MENU_ACTIONS = ("list", "gear", "compare", "referenceMenu", "purposeMenu", "ownershipMenu", "outside",
                      "first", "second", "survival", "threat", "recommended", "owned", "all", "back")
+AVAILABILITY_LIFECYCLE = ROOT / "tests/replay_forever_available_lifecycle.lua"
+AVAILABILITY_ACTIONS = ("available", "drawer", "worse", "clearWorse", "clearAll", "match", "fail",
+                        "timeout", "other", "late", "equip")
 DROPDOWN_DRIVER = ROOT / "tests" / "lua_dropdown_client.lua"
 
 
@@ -701,6 +704,15 @@ UNIT_CODE_CONTRACTS = {
         "direct_loot_and_active_rolls_recycle_exact_bindings",
         "purchases_trade_mail_crafting_and_late_bank_scores",
     )),
+    "acquisition-and-storage-resumption": ("test_forever_acquisition_highlights.AcquisitionHighlightTests", (
+        "baganator_corner_uses_live_slots_and_clears_stale_or_disabled_items",
+        "storage_refresh_slices_cold_work_and_reuses_results_after_non_gear_changes",
+        "storage_refresh_discards_a_cold_hover_and_stale_gear_when_a_slot_changes",
+        "future_reward_and_bag_badges_show_the_equip_level",
+        "best_reward_requires_a_winner_across_provisional_stats",
+        "quest_choice_badge_changes_with_owned_forecast_and_effects",
+        "advisory_reward_wins_withhold_universal_cues_and_vendor_coins",
+    )),
     "hover-scope-and-presentation": ("test_forever_tooltips.ForeverTooltipTests", (
         "alt_names_the_displaced_ring_without_wide_columns",
         "background_tooltip_completion_never_rebuilds_native_content_or_anchor",
@@ -889,6 +901,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("yielding-presentation", "replay_forever_available_now.lua", [exact_root, "Retribution", "yielding-presentation"]),
         ("yielding-controls", "replay_forever_available_now.lua", [exact_root, "Retribution", "yielding-controls"]),
         ("late-head", "replay_forever_available_now.lua", [exact_root, "Retribution", "late-head"]),
+        ("availability-lifecycle", "replay_forever_available_now.lua",
+         [exact_root, "Retribution", "availability-lifecycle", "P100", "direct"]),
         ("wishlist-actions", "replay_forever_available_now.lua", [exact_root, "Protection", "wishlist", "list--"]),
         ("connected-navigation", "replay_forever_available_now.lua", [exact_root, "Protection", "connected", "L00"]),
         ("search-focus", "replay_forever_available_now.lua", [exact_root, "Retribution", "search-focus", "S01"]),
@@ -1051,8 +1065,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         elif name == "native-bank-routes":
             key["client_callers"] = [digest(path) for path in bank_fixtures]
-        elif name == "late-head":
+        elif name in {"late-head", "availability-lifecycle"}:
             key["client_callers"] = [digest(path) for path in item_callback_fixtures(inputs)]
+            if name == "availability-lifecycle":
+                key["model"] = digest(AVAILABILITY_LIFECYCLE)
         elif name == "yielding-controls":
             key["replay"] = digest(ROOT / "tests/replay_forever_refresh_controls.lua")
         elif name == "stat-advice":
@@ -1243,6 +1259,14 @@ def player_controls(out, lua, runtime, inputs):
     ]:
         target = mutation_copy(runtime, out, name, "ForeverBrowse.lua", [(before, after)])
         probes.append((name, target, ["Retribution"], expected))
+    lost_terminal_status = mutation_copy(runtime, out, "lost-availability-terminal-status", "ForeverBrowse.lua", [(
+        '            status = "Availability could not be checked."',
+        '            status = "Checking available upgrades…"',
+    )])
+    lifecycle_arguments = ["Retribution", "availability-lifecycle", "P100", "direct"]
+    probes.extend((("availability-lifecycle", runtime, lifecycle_arguments, None),
+                   ("lost-availability-terminal-status", lost_terminal_status, lifecycle_arguments,
+                    "Availability lifecycle did not publish its expected state: F100")))
     results = []
     item_fixtures = item_callback_fixtures(inputs)
     for name, target, arguments, expected in probes:
@@ -1252,8 +1276,10 @@ def player_controls(out, lua, runtime, inputs):
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         if name == "yielding-controls":
             key["replay"] = digest(ROOT / "tests/replay_forever_refresh_controls.lua")
-        if len(arguments) > 1 and arguments[1] == "late-head":
+        if len(arguments) > 1 and arguments[1] in {"late-head", "availability-lifecycle"}:
             key["client_callers"] = {path.name: digest(path) for path in item_fixtures}
+        if arguments == lifecycle_arguments:
+            key["model"] = digest(AVAILABILITY_LIFECYCLE)
         record, output = run_once(out, name, [lua, script, target.as_posix(), *arguments], key)
         confirmed = record["exit"] == 0 if expected is None else record["exit"] != 0 and expected in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": confirmed})
@@ -1526,6 +1552,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         ("no-input", "replay_forever_available_now.lua", ["Retribution", "no-input"]),
         ("slot-events", "replay_forever_available_now.lua", ["Retribution", "slot-events"]),
         ("late-head", "replay_forever_available_now.lua", ["Retribution", "late-head"]),
+        ("availability-lifecycle", "replay_forever_available_now.lua",
+         ["Retribution", "availability-lifecycle", "P100", "direct"]),
         ("hidden-filters", "replay_forever_available_now.lua", ["Retribution", "hidden-filters", "H111"]),
         ("combat-transitions", "replay_forever_available_now.lua", ["Retribution", "combat-transitions", "0001"]),
         ("compare-routes", "replay_forever_compare_routes.lua",
@@ -1602,8 +1630,10 @@ def ui_surface_inventory(out, lua, runtime, inputs):
                 key["items"] = digest(ROOT / "tests/fixtures/forever_ret_pre_raid_facets.lua")
         if name == "native-bank-routes":
             key["client_callers"] = [digest(path) for path in bank_fixtures]
-        if name == "late-head":
+        if name in {"late-head", "availability-lifecycle"}:
             key["client_callers"] = [digest(path) for path in item_callback_fixtures(inputs)]
+        if name == "availability-lifecycle":
+            key["model"] = digest(AVAILABILITY_LIFECYCLE)
         if name in {"connected", "slot-events", "launcher", "search-focus", "settings-routes", "slot-picker", "hidden-filters"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
@@ -1691,6 +1721,12 @@ def transitions(out, lua, runtime, inputs):
         out / "by-slot", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         [f"{number:03b}" for number in range(8)], ("available", "drawer", "worse", "clearWorse", "clearAll"),
         lambda start: ["Retribution", "transitions", start])
+    callback_fixtures = item_callback_fixtures(inputs)
+    lifecycle = transition_ledger(
+        out / "availability-lifecycle", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
+        [f"{phase}{flags:03b}" for phase in "PRF" for flags in range(8)], AVAILABILITY_ACTIONS,
+        lambda start: ["Retribution", "availability-lifecycle", start],
+        model=AVAILABILITY_LIFECYCLE, fixtures=callback_fixtures, publications_required=True)
     filter_strip = transition_ledger(
         out / "filter-strip", lua, runtime, inputs, tests / "replay_forever_filter_strip.lua",
         [f"{width}{query}{available}" for width in "NW" for query in "01" for available in "01"],
@@ -1810,7 +1846,8 @@ def transitions(out, lua, runtime, inputs):
         out / "item-menu", lua, runtime, inputs, tests / "replay_forever_item_menu.lua",
         list(ITEM_MENU_STATES), ITEM_MENU_ACTIONS, lambda start: [start, build, *menu_source_args(menu_fixtures, 3)],
         fixtures=(*menu_fixtures, DROPDOWN_DRIVER), publications_required=True)
-    models = {"by-slot": filters, "filter-strip": filter_strip, "combat": combat, "workspace": workspace,
+    models = {"by-slot": filters, "availability-lifecycle": lifecycle, "filter-strip": filter_strip,
+              "combat": combat, "workspace": workspace,
               "viewport-routes": viewport, "activity-routes": activity, "activity-workspaces": activity_workspaces,
               "wishlist": wishlist, "hidden-filters": hidden_filters,
               "connected": connected, "compare": compare, "compare-sort": compare_sort, "ring-purpose-reference": ring_purposes,
@@ -1844,6 +1881,7 @@ def transitions(out, lua, runtime, inputs):
     status = ("blocked" if open_obligations else "passed") if complete else "failed"
     return {"status": status, "models": models, "input_surfaces": inventory, "open_obligations": open_obligations,
             "pinned_native_bank_routes": bank_status, "facet_menu_caller": "pinned" if facet_fixtures else "contract",
+            "availability_item_callback": "pinned" if callback_fixtures else "contract",
             "ring_menu_callers": "pinned" if ring_fixtures else "contract",
             "item_menu_callers": "pinned" if menu_fixtures else "contract"}
 

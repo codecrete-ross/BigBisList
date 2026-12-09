@@ -6,6 +6,12 @@ local suite = (os.getenv("BBL_REPLAY_SUITE") or "tests") .. "/"
 local H = dofile(suite .. "lua_ui_harness.lua")
 local spec = arg[2] or "Retribution"
 local case = arg[3]
+local lifecycle = case == "availability-lifecycle"
+local equippedVariant, serviceResult = 1, nil
+if lifecycle then
+    GetInventoryItemID = function(_, slot) if slot == 11 then return 20505 end end
+    GetInventoryItemLink = function(_, slot) if slot == 11 then return "item:20505:" .. equippedVariant end end
+end
 local expectedFailure = ({
     unavailable = "Fixture availability lookup failed",
     ["no-input"] = "Preparation stopped making progress",
@@ -79,7 +85,12 @@ function addon:GetPlannerRows(class, chosen, phase, filters)
         return getPlannerRows(self, class, chosen, phase, filters)
     end
     plannerEntered = true
-    while not readyToEquip do coroutine.yield() end
+    if lifecycle then
+        while not serviceResult do coroutine.yield() end
+        if serviceResult == "fail" then error("Fixture availability lookup failed") end
+    else
+        while not readyToEquip do coroutine.yield() end
+    end
     if case == "unavailable" then error(expectedFailure) end
     local action = gear(helm, "Head", ready.name, "missing", "Ready Helm Route")
     action.hasCurrent = true
@@ -91,6 +102,7 @@ H.fireEvent("ADDON_LOADED", "BigBiSList")
 addon:SetContentMode("endgame")
 addon:SetSelection("Paladin", spec, "PR", "By Slot")
 ui:GetFilters().ownedState, ui:GetFilters().hideWorseThanOwned = "missing", true
+if lifecycle then ui:GetFilters().ownedState, ui:GetFilters().hideWorseThanOwned = "all", false end
 local state = ui:GetViewState()
 state.availableNow, state.groupBy, state.sort, state.sortDirection = true, "slot", "stat_rank", "asc"
 H.fireEvent("PLAYER_LOGIN")
@@ -123,7 +135,7 @@ local function observe()
     for _, button in ipairs(ui.stickyColumnHeader and ui.stickyColumnHeader.columnButtons or {}) do
         if button:IsVisible() then columns[#columns + 1] = button.label:GetText() end
     end
-    local r, g, b = addon.Widgets:GetRankColor(4)
+    local r, g, b = 0xa3 / 255, 0x35 / 255, 0xee / 255
     for _, frame in ipairs(ui.activeRenderFrames or {}) do
         local entry = frame.__bigBisBoundRenderEntry
         if entry and entry.kind == "row" and frame:IsVisible() then
@@ -140,6 +152,7 @@ local function observe()
     end
     events[#events + 1] = {list = ids(rows), columns = table.concat(columns, "|"),
         mode = ui.stickyHeaderMode, complete = model and model.complete, painted = painted,
+        request = model and model.endgameRequest,
         group = table.concat(grouping, "|"),
         status = ui.resultCountText and ui.resultCountText:GetText()}
     local last = events[#events]
@@ -168,6 +181,19 @@ end
 framesUntil(function() return events[#events] and events[#events].list == "18718,22334" end)
 local tableBefore = events[#events]
 assert(tableBefore.mode == "phase" and tableBefore.columns ~= "", "Missing pending gear-table columns")
+
+if lifecycle then
+    return dofile(suite .. "replay_forever_available_lifecycle.lua")(H, addon, ui, events, {
+        result = function(id, success)
+            assert(id == helm and type(success) == "boolean")
+            serviceResult = success and "match" or "fail"
+        end,
+        equip = function()
+            serviceResult = nil
+            equippedVariant = equippedVariant + 1
+        end,
+    }, assert(arg[4]), arg[5] == "direct")
+end
 
 if lateHead then
     local request = ui.currentWorkspaceTarget.request
