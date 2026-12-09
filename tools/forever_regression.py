@@ -38,6 +38,7 @@ RING_MENU_ACTIONS = ("list", "gear", "compare", "referenceMenu", "purposeMenu", 
 AVAILABILITY_LIFECYCLE = ROOT / "tests/replay_forever_available_lifecycle.lua"
 AVAILABILITY_ACTIONS = ("available", "drawer", "worse", "clearWorse", "clearAll", "match", "fail",
                         "timeout", "other", "late", "equip")
+BAGANATOR_BANK_EVENTS = ROOT / "tests/replay_forever_bank_host_events.lua"
 DROPDOWN_DRIVER = ROOT / "tests" / "lua_dropdown_client.lua"
 
 
@@ -986,6 +987,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         paired["cached-bank-settings"] = (base_env, base_inputs)
         runs.append(("cached-bank-routes", bank_driver, ["routes", "witness"]))
         paired["cached-bank-routes"] = (base_env, base_inputs)
+        runs.append(("baganator-bank-events", bank_driver, ["host-events", "C1"]))
+        paired["baganator-bank-events"] = (base_env, {**base_inputs, "model": digest(BAGANATOR_BANK_EVENTS)})
         runs.append(("cached-backpack-tooltip", driver, ["check", "-", "-", "-", "60", "0"]))
         paired["cached-backpack-tooltip"] = ({**base_env, "BBL_HOVER_HOST": "baganator-cached", "BBL_HOVER_CACHE": "cold",
             "BBL_HOVER_WINDOW": "open", "BBL_REPLAY_NO_BADGE_CORNER": "1"}, {**base_inputs, "inventory": "bundled"})
@@ -1592,6 +1595,9 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         replay_inputs[name] = ({}, {"BBL_FOREVER_RUNTIME_ROOT": runtime.as_posix(), "BBL_TEST_EXACT_TOC": "1"})
     if not host_pending:
         driver, fixture, evidence, environment, _ = host
+        bank_driver = cached_bank_replay(out / "cached-bank-driver.lua")
+        runs.append(("baganator-bank-events", bank_driver, ["host-events", "C1"]))
+        replay_inputs["baganator-bank-events"] = ({**evidence, "model": digest(BAGANATOR_BANK_EVENTS)}, environment)
         for host_name in ("native", "baganator"):
             name = f"{host_name}-identity"
             runs.append((name, driver.name, ["check", str(fixture) if fixture else "-", "-", "-", "60", "1"]))
@@ -2292,7 +2298,7 @@ BigBiSList:EnsureDatabase()""")
 local native = dofile("tests/forever_native_tooltip.lua")(H)
 local checkFirstDraw = dofile("tests/replay_forever_cached_bank_restore.lua")(H, addon, native, mode, save)
 dofile("tests/replay_forever_category.lua")(H, highlights, ui, assert(os.getenv("BBL_HOST_ADDONS")),
-    {bankControl = checkFirstDraw})
+    {bankControl = checkFirstDraw, bankHostStart = mode == "host-events" and save})
 assert(#H.errors == 0, table.concat(H.errors, "\n"))
 """)
     return bank_driver
@@ -2495,6 +2501,24 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
     bank_driver = cached_bank_replay(out / "cached-bank-driver.lua")
     bank_key = {**evidence, "fixture_driver": digest(bank_driver)}
     cached_bank_routes = cached_bank_route_matrix(out / "cached-bank-routes", lua, runtime, bank_key, env, bank_driver)
+    def replay_bank_event(directory, receipt, _, arguments, key):
+        return run_once(directory, receipt, [lua, bank_driver, *arguments], key, extra_env=env)
+
+    bank_events = transition_ledger(
+        out / "baganator-bank-events", lua, runtime, bank_key, bank_driver,
+        ["C0", "C1", "W0", "W1"], ("character", "warband", "confirm", "withhold"),
+        lambda start: ["host-events", start], model=BAGANATOR_BANK_EVENTS,
+        publications_required=True, replay=replay_bank_event)
+    missing_cache_listener = stage_fault("baganator-no-cache-listener", "AcquisitionHighlights.lua", [(
+        "        if syndicator and syndicator.RegisterCallback then\n", "        if false then\n",
+    )])
+    if missing_cache_listener:
+        record, output = run_once(out, "baganator-no-cache-listener", [lua, bank_driver, "host-events", "C1"],
+                                  {**bank_key, "fault": digest(missing_cache_listener / "AcquisitionHighlights.lua")},
+                                  extra_env={**env, "BBL_FOREVER_EXACT_HOST_PACKAGE": missing_cache_listener.as_posix()})
+        cases.append({"case": "baganator-no-cache-listener", "host": "baganator", "exit": record["exit"],
+                      "detected_as_expected": record["exit"] != 0 and "Unverified bank history retained the previous glyph"
+                      in output.read_text(encoding="utf-8")})
     for fault_name, module, before, after, reason in (
         ("cached-bank-no-history-wake", "AcquisitionHighlights.lua",
          "            if addon.IsReadableValue(owner) and owner == row then\n"
@@ -2788,7 +2812,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
     else:
         open_cases.append("Cold Baganator binding requires the captured host inventory")
     success = (corners["complete"] and corner_settings["complete"] and cached_bank_routes["complete"]
-               and all(case["detected_as_expected"] for case in cases)
+               and bank_events["complete"] and all(case["detected_as_expected"] for case in cases)
                and all(graph["complete"] for graph in connected_settings_routes.values()))
     storage_counts = {}
     for host, finished in storage_routes.items():
@@ -2805,7 +2829,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             "storage_settings_models": settings_routes, "tooltip_settings_models": tooltip_settings_routes,
             "connected_settings_models": connected_settings_routes,
             "baganator_corner_model": corners, "baganator_corner_settings_model": corner_settings,
-            "baganator_cached_bank_routes": cached_bank_routes,
+            "baganator_cached_bank_routes": cached_bank_routes, "baganator_bank_host_events": bank_events,
             "ring_settings_routes": ring_settings_routes,
             "player_verification": "The historical missing-tooltip trigger remains open."}
 

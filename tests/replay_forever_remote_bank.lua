@@ -1,6 +1,6 @@
 -- Exercise the client's personal bank-away layout with original AsBags ShowTab,
 -- cached button pooling, actual corner arbitration, and unreadable live tabs.
-return function(H, highlights, ui, host, registry, settings, root, checkFirstDraw)
+return function(H, highlights, ui, host, registry, settings, root, checkFirstDraw, bankHostStart)
     local function noop() end
     local function cached(id) return {itemID=id, itemLink="item:"..id, itemCount=1, quality=2, iconTexture=1} end
     local own, alt = "owner", "alternate"
@@ -164,6 +164,11 @@ return function(H, highlights, ui, host, registry, settings, root, checkFirstDra
     local function updateHistory(confirmed)
         ownData.bankTabs[1].slots[4] = cached(confirmed and 901007 or 901008)
         registry:TriggerEvent("BagCacheUpdate", own, {bank = {[6] = true}, bags = {}, containerBags = {}})
+    end
+    if bankHostStart then
+        local scene = {bank = bank, pane = pane, owner = own, ownerData = ownData, current = current, badge = shown,
+            outcome = outcome, setPhysical = function(value) physical = value end}
+        return dofile("tests/replay_forever_bank_host_events.lua")(H, host, registry, settings, root, scene, bankHostStart)
     end
     if checkFirstDraw then return checkFirstDraw(current(901004), offer, current, updateHistory) end
     local addon, rating = BigBiSList, BigBiSList.ForeverGearRating

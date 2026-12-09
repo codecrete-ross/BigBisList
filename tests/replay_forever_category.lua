@@ -99,7 +99,8 @@ return function(H, highlights, ui, root, variant)
     end
     if variant == "bank" or type(variant) == "table" and variant.bankControl then
         local check = type(variant) == "table" and variant.bankControl
-        return dofile("tests/replay_forever_remote_bank.lua")(H, highlights, ui, host, registry, settings, root, check)
+        local hostStart = type(variant) == "table" and variant.bankHostStart
+        return dofile("tests/replay_forever_remote_bank.lua")(H, highlights, ui, host, registry, settings, root, check, hostStart)
     end
     local function pool(create) return {Acquire = create, ReleaseAll = noop, Release = function(_, v) v:Hide() end} end
     local function id(frame)
