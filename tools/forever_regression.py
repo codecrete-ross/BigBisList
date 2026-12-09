@@ -434,6 +434,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         # The full 71346 package, followed by the bounded sort notification change.
         "96cea4ec30c02937edc0465e8739b8a7fc3fc55223af1bb332a1a545ae03ce16": (736, 11975, 551, 8847, 8858, 606, 9872, 9898),
         "03c69f4239fc45070a71ade983fcd57c57935190ce845484c14b46232f6a8e93": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
+        "79fc95a0ac5f70d43245abc91285e8c8e15f2b2980c9c16f2f96525b624c1a80": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -559,8 +560,8 @@ def review_guide_load_order(runtime, order, coverage, edges):
     return proofs, result
 
 
-def pinned_ui_fixture(inputs, member):
-    ui_source = os.getenv("BBL_FOREVER_UI_SOURCE")
+def pinned_ui_fixture(inputs, member, source=None):
+    ui_source = source or os.getenv("BBL_FOREVER_UI_SOURCE")
     if not ui_source:
         return ()
     root = Path(ui_source)
@@ -3103,12 +3104,91 @@ assert(#H.errors == 0, table.concat(H.errors, "\n"))
     return cases
 
 
+def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
+    cases, pending = [], []
+    current = evidence["client"]
+    clients = [(current, env["BBL_FOREVER_UI_SOURCE"])]
+    if current["build"] != "1.60.1.71139":
+        previous = os.getenv("BBL_PRIOR_FOREVER_UI_SOURCE")
+        if previous:
+            clients.append(({"build": "1.60.1.71139", "commit": "d9c22e32cb240afb82bb2ecefbb78ef935333f59"}, previous))
+        else:
+            pending.append("Broad pinned first draw on 71139 requires its verified client source")
+    driver = ROOT / "tests/replay_forever_preparation.lua"
+    replay = ROOT / "tests/replay_forever_broad_pinned.lua"
+    fixture = ROOT / "tests/fixtures/forever_ret59_gear.lua"
+    facts = ROOT / "tests/fixtures/forever_level56_gear.lua"
+    callers = (
+        "Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua", "Blizzard_UIPanels_Game/Mainline/ContainerFrame.xml",
+        "Blizzard_ProjectConstants/Camelot/ProjectConstants.lua", "Blizzard_ItemButton/Mainline/ItemButtonTemplate.lua",
+        "Blizzard_ObjectAPI/Mainline/ItemLocation.lua", "Blizzard_GameTooltip/Mainline/GameTooltip.lua",
+        "Blizzard_APIDocumentationGenerated/ContainerDocumentation.lua",
+    )
+    repeat = mutation_copy(runtime, out, "broad-badge-repeat-score", "AcquisitionHighlights.lua", [(
+        "local restored = item.owned and restoreUnavailableStorageAdvice(item, inputs, current, step)",
+        "local restored = false",
+    )])
+    def scenarios(client):
+        regular = [("seed", runtime, None), ("reload", runtime, None)]
+        if client == current:
+            regular.append(("reload", repeat, "The pinned host repeated scoring through settlement"))
+        return regular
+
+    def case_name(build, host, mode, reason):
+        return f"broad-bags-{build}-{host}-{mode}" + ("-fault" if reason else "")
+
+    planned = [case_name(client["build"].rsplit(".", 1)[-1], host, mode, reason)
+               for client, _ in clients for host in ("native", "baganator") for mode, _, reason in scenarios(client)]
+
+    def checkpoint(case=None):
+        if case:
+            cases.append(case)
+        recorded = {entry["case"] for entry in cases}
+        dump(out / "broad-bags-progress.json", {"pending": [name for name in planned if name not in recorded],
+                                               "open_obligations": pending, "recorded": cases})
+
+    checkpoint()
+    for client, source in clients:
+        build = client["build"].rsplit(".", 1)[-1]
+        contract = {"client": client}
+        members = [pinned_ui_fixture(contract, file, source)[0] for file in callers]
+        key = {**evidence, **contract, "native_callers": [digest(member) for member in members], "fps": 60,
+               "driver": digest(driver), "model": digest(replay), "inventory": [digest(fixture), digest(facts)]}
+        for host in ("native", "baganator"):
+            save = out / f"broad-bags-{build}-{host}.lua"
+            seeded = False
+            for mode, package, reason in scenarios(client):
+                name = case_name(build, host, mode, reason)
+                info = {"case": name, "build": build, "host": host, "mode": mode}
+                if mode != "seed" and not seeded:
+                    checkpoint({**info, "status": "blocked by seed", "detected_as_expected": False})
+                    continue
+                cached, target = (save, "-") if mode != "seed" else ("-", save)
+                metrics = [lua, driver, "60", "Gear Guide", cached, target, "-", "180", build,
+                           "-", "default", mode, package, "-", "bags", "-", "fixed", "-", host]
+                record, output = run_once(out, name, metrics, {**key, **info, "fault": reason,
+                    "seed": digest(save) if mode != "seed" else None},
+                    extra_env={**env, "BBL_FOREVER_UI_SOURCE": str(source)}, files=(save,) if mode == "seed" else ())
+                text = output.read_text(encoding="utf-8")
+                observed = re.search(r"^broad-pinned (.+)$", text, re.MULTILINE)
+                measured = dict(pair.split("=", 1) for pair in observed[1].split()) if observed else None
+                valid = measured and all(measured[k] == str(v) for k, v in (
+                    ("build", build), ("host", host), ("mode", mode), ("fps", 60), ("missing", 0)))
+                passed = (record["exit"] != 0 and reason in text) if reason else record["exit"] == 0
+                checkpoint({**info, "exit": record["exit"], "detected_as_expected": bool(valid and passed),
+                            "observed": measured})
+                if mode == "seed":
+                    seeded = bool(valid and passed and save.is_file())
+    return cases, pending
+
+
 def host_controls(out, lua, runtime, inputs, saved_capture):
     setup = host_replay_inputs(runtime, inputs, "host-controls")
     if isinstance(setup, dict):
         return setup
     driver, fixture, evidence, env, host_versions = setup
-    cases = category_badge_cases(out, lua, runtime, evidence, env)
+    broad_cases, broad_pending = broad_pinned_badge_cases(out, lua, runtime, evidence, env)
+    cases = category_badge_cases(out, lua, runtime, evidence, env) + broad_cases
     settings_routes, tooltip_settings_routes = {}, {}
     connected_settings_routes = {}
     ring_settings_routes = {host: {} for host in ("native", "baganator")}
@@ -3316,7 +3396,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
                   "detected_as_expected": bank_settings["exit"] == 0 and "storage-settings-passed" in log
                   and settings_routes["baganator-cached"]["complete"]})
 
-    open_cases = []
+    open_cases = list(broad_pending)
     if fixture and saved_capture:
         capture_env, hashes = captured_files(saved_capture, {
             "BBL_CAPTURE_ACCOUNT": "account.lua", "BBL_CAPTURE_CHARACTER": "character.lua",

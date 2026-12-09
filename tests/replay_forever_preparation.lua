@@ -6,7 +6,8 @@
 -- Arguments 11 and 12 can select a deployed runtime and the baseline control.
 -- Argument 13 selects a targeted replay, with the Ret level in argument 14
 -- for compare-slot. Use '-' to omit paths. Build defaults to the installed Forever build.
--- Bag timing replays take fixed/variable cadence in argument 15 and an optional badge slice (ms) in 16.
+-- Bag timing replays take cadence in argument 15, an optional badge slice in
+-- argument 16, and an optional pinned storage host in argument 17.
 -- The private session replay reads BBL_SESSION_CHARACTER, BBL_SESSION_ACCOUNT and BBL_SESSION_SYNDICATOR.
 local replayClock = hostClock
 local clockModule = os.getenv('BBL_REPLAY_CLOCK')
@@ -29,8 +30,10 @@ local compareLevel = compareReplay and assert(tonumber(arg[14]), 'Ret level requ
 local fixture=dofile(recordedRet and 'tests/fixtures/forever_ret59_gear.lua' or 'tests/fixtures/forever_level56_gear.lua')
 if privateCharacter then
  local native=dofile('tests/fixtures/forever_ret59_gear.lua').native
+ local bundle = fixture
  fixture=dofile('tests/fixtures/forever_private_session.lua')(privateCharacter,os.getenv('BBL_SESSION_ACCOUNT'),
   os.getenv('BBL_SESSION_SYNDICATOR'),native)
+ fixture.badgeProbe, fixture.expectedBadges = bundle.badgeProbe, bundle.expectedBadges
 end
 local playerSpec = fixture.playerSpec or (recordedRet and 'Retribution' or 'Protection')
 local fps,view=tonumber(arg[1]) or 60,arg[2] or 'Gear Guide'
@@ -192,7 +195,15 @@ end
 -- SavedVariables are present before ADDON_LOADED on both entry paths.
 BigBiSListCharDB={forever=character}
 BigBiSListDB=fixture.account or BigBiSListDB
-local replayBags = bagReplay and dofile('tests/replay_forever_bags.lua')(H, addon, fixture, mode)
+local replayBags
+if bagReplay then
+ local pinnedHost = arg[17]
+ if pinnedHost then
+  replayBags = dofile('tests/replay_forever_broad_pinned.lua')(H, addon, fixture, mode, pinnedHost)
+ else
+  replayBags = dofile('tests/replay_forever_bags.lua')(H, addon, fixture, mode)
+ end
+end
 local guideRestoreOrder = arg[13] == 'guide-restore-inventory'
 local releaseStartupInventory, inventoryLedRestore
 if guideRestoreOrder then

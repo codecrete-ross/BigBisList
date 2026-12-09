@@ -1788,6 +1788,25 @@ function highlights:PublishStorageComparison(source, context, spec, result, offe
     else tooltipEvidence[source] = evidence; refreshDecisionBindings() end
 end
 
+local function restoreUnavailableStorageAdvice(item, inputs, current, checkpoint)
+    local store = addon:GetCharacterDB().guideComparisons
+    local comparisons = type(store) == "table" and store.comparisons
+    if type(comparisons) ~= "table" or not next(comparisons) then return end
+    local scope = rating:AdviceScope(inputs.owned, inputs.player, item)
+    local records = scope and comparisons[scope]
+    if type(records) ~= "table" then return end
+    local key = rating:SavedInputKey(item.kind, item.sourceId, item.link, item.guid)
+    if type(records[key]) ~= "table" then return end
+    local saved, dependencies = rating:ReadAdvice(inputs.owned, scope, key, current, checkpoint)
+    if not saved or saved.unavailable ~= true or saved.mark ~= nil or type(saved.tooltip) ~= "table" then return end
+    local warm = highlights.warm
+    if warm and warm.owned == inputs.owned and adviceCurrent(warm) then
+        warm.earlyAdvice = warm.earlyAdvice or {}
+        warm.earlyAdvice[key] = {saved = saved, dependencies = dependencies}
+    end
+    return true
+end
+
 requestDecision = function(entry, binding, publish)
     local record = decisionFor(entry)
     if record ~= binding.decision then unsubscribe(binding) end
@@ -1818,23 +1837,37 @@ requestDecision = function(entry, binding, publish)
     local changedWornSlot = inputs.wornChangedGroups and inputs.wornChangedGroups[group]
     local priority = not entry.owned and -5 or changedWornSlot and -4.5 or inputs.changedGroups[group] and -4 or -3
     local job = rating:QueueWork(priority, function(step)
-        local batch = newBatch(inputs.player, inputs.owned)
+        local batch
         for _, request in ipairs(queue) do
             local item, decision = request[1], request[2]
             if decision.mark == nil and next(decision.bindings) then
-                batch.pending = {}
                 decision.dispatched = true
                 observeBindings(decision)
-                local mark, ready
-                if item.owned then mark, ready = rankStorage(batch, item, step, true, decision)
-                else mark, ready = rankOffers(batch, item, true) end
-                step(.17)
-                if decisionFor(item) == decision then
-                    if ready then publishDecision(decision, item, mark)
-                    else
-                        decision.pending = batch.pending
+                local function current()
+                    return badgeInputs == inputs and inputsCurrent(inputs) and next(decision.bindings) ~= nil
+                end
+                local restored = item.owned and restoreUnavailableStorageAdvice(item, inputs, current, step)
+                if restored then
+                    if current() and decision.mark == nil then
+                        -- The completed tooltip verified the same unavailable inputs.
+                        -- Keep this decision distinct from a settled negative badge.
+                        decision.origin, decision.pending = "saved", {}
                         observeBindings(decision)
-                        if next(batch.pending) then ui:QueueStatLoads(batch.pending) end
+                    end
+                elseif current() and decision.mark == nil then
+                    batch = batch or newBatch(inputs.player, inputs.owned)
+                    batch.pending = {}
+                    local mark, ready
+                    if item.owned then mark, ready = rankStorage(batch, item, step, true, decision)
+                    else mark, ready = rankOffers(batch, item, true) end
+                    step(.17)
+                    if decisionFor(item) == decision then
+                        if ready then publishDecision(decision, item, mark)
+                        else
+                            decision.pending = batch.pending
+                            observeBindings(decision)
+                            if next(batch.pending) then ui:QueueStatLoads(batch.pending) end
+                        end
                     end
                 end
                 decision.dispatched = nil

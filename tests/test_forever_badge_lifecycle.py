@@ -1,4 +1,5 @@
 """Corner widget redraws, semantic snapshots, and pooled texture state."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -221,6 +222,19 @@ assert(#H.errors == 0, table.concat(H.errors, "\n"))
                               (144, "mixed"), (144, "vendor-change")):
                 with self.subTest(fps=fps, mode=mode):
                     replay(fps, mode, cache, "-", "variable" if fps == 144 else "fixed")
+
+    def test_live_build_first_draw_of_recorded_inventory(self):
+        pin = acquisition.ADDON_DIR / "docs/internal/forever-api-builds.json"
+        build = json.loads(pin.read_text(encoding="utf-8"))["live"]["build"].rsplit(".", 1)[1]
+        with TemporaryDirectory() as directory:
+            saved = str(Path(directory) / f"character-{build}.lua")
+            for source, target, mode in (("-", saved, "seed"), (saved, "-", "reload")):
+                run = subprocess.run(
+                    [self.lua, "tests/replay_forever_preparation.lua", "60", "Gear Guide", source, target,
+                     "-", "300", build, "-", "default", mode, "-", "-", "bags", "-", "fixed"],
+                    cwd=acquisition.ADDON_DIR, capture_output=True, encoding="utf-8", timeout=150,
+                )
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
     def test_installed_category_layout_assigns_and_arbitrates_grouped_slots(self):
         root = Path(os.environ.get("BBL_HOST_ADDONS", "G:/Battle.net Games/World of Warcraft/_forever_/Interface/AddOns"))

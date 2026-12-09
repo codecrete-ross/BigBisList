@@ -1,0 +1,226 @@
+-- Use the recorded level 59 inventory with one pinned storage host per process.
+return function(H, addon, fixture, mode, host)
+    local highlights, rating, ui = addon.AcquisitionHighlights, addon.ForeverGearRating, addon.UI
+    local pinned = assert(os.getenv("BBL_FOREVER_UI_SOURCE"))
+    local installedHosts = assert(os.getenv("BBL_HOST_ADDONS"))
+    local _, build = GetBuildInfo()
+    Enum, NUM_TOTAL_BAG_FRAMES = Enum or {}, 5
+    local function read(path)
+        local file = assert(io.open(path, "r"))
+        local content = file:read("*a"):gsub("\r\n", "\n")
+        file:close()
+        return content
+    end
+    assert(read(pinned .. "/version.txt"):match("^1%.60%.1%." .. build .. "[\r\n]"))
+    local function noop() end
+    local function off() return false end
+    local expected = fixture.expectedBadges
+    local expectedCount = 0
+    for _ in pairs(expected) do expectedCount = expectedCount + 1 end
+    fixture.bags[0][21] = fixture.badgeProbe
+    local function bagItem(bag, slot) return fixture.bags[bag] and fixture.bags[bag][slot] end
+    local storage = C_Container
+    function storage.GetContainerItemInfo(bag, slot)
+        local item = bagItem(bag, slot)
+        if not item then return end
+        return {itemID = item.id, hyperlink = item.link, iconFileID = 136243, quality = 3, stackCount = 1, isLocked = false}
+    end
+    function storage.GetContainerItemQuestInfo() return {} end
+    local function guid(location)
+        local item = location.bagID and bagItem(location.bagID, location.slotIndex)
+        if item then return ("Item-Broad-%d-%d-%d"):format(location.bagID, location.slotIndex, item.id) end
+    end
+    GetNumSpecGroups = function() return 2 end
+    C_SpecializationInfo = {GetActiveSpecGroup = function() return 1 end}
+    addon.DetectPlayerSpec = function()
+        return "Retribution", {{displayName="Retribution", icon=135873}, {displayName="Protection", icon=135893}}
+    end
+    BigBiSListCharDB.forever.tooltipTalentSpecs = {[1] = "Retribution", [2] = "Protection"}
+    local colors = {{255,255,255}, {30,255,0}, {0,112,221}, {163,53,238}, {255,128,0}}
+    GetItemQualityColor = function(quality)
+        local rgb = colors[quality] or {157,157,157}
+        return rgb[1]/255, rgb[2]/255, rgb[3]/255
+    end
+    local open, rows
+    if host == "baganator" then
+        dofile("tests/replay_forever_category.lua")(H, highlights, ui, installedHosts, {
+            exactButtons = true,
+            before = function(scene)
+                scene.panel:Hide()
+                scene.host.Utilities.LoadItemData = function(_, done) C_Timer.After(0, done) end
+                C_Container, C_Item.GetItemGUID = storage, guid
+                for i = #scene.cache, 1, -1 do scene.cache[i] = nil end
+                for bag = 0, 4 do
+                    if bag ~= 0 then scene.bagIDs[#scene.bagIDs + 1] = bag end
+                    for slot = 1, storage.GetContainerNumSlots(bag) do
+                        local item = bagItem(bag, slot)
+                        if item then
+                            scene.cache[#scene.cache + 1] = {key = bag .. ":" .. slot, keyLink = item.link, bagID = bag,
+                                slotID = slot, itemID = item.id, itemLink = item.link, itemCount = 1, quality = 3, iconTexture = 136243}
+                        end
+                    end
+                end
+            end,
+            run = function(scene)
+                assert(scene.host.Constants.IsForever and not scene.host.Constants.IsClassic)
+                open = function()
+                    scene.panel:Show()
+                    scene.registry:TriggerEvent("RefreshStateChange", {[scene.host.Constants.RefreshReason.ItemWidgets] = true})
+                end
+                rows = function()
+                    local buttons = {}
+                    for _, layout in ipairs(scene.panel.activeLayouts or {}) do
+                        for _, row in ipairs(layout.buttons) do
+                            assert(row.replayTemplate == scene.buttons.live)
+                            local pos = row.BGR and row.BGR.itemLocation
+                            if pos and pos.slotIndex then buttons[pos.bagID .. ":" .. pos.slotIndex] = row end
+                        end
+                    end
+                    return buttons
+                end
+            end,
+        })
+    else
+        assert(host == "native")
+        function Mixin(target, source)
+            for key, value in pairs(source) do target[key] = value end
+            return target
+        end
+        local templates = dofile("tests/forever_bag_buttons.lua")(installedHosts)
+        C_Item.GetItemGUID = guid
+        local code = read(pinned .. "/Interface/AddOns/Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua")
+        BaseContainerFrameMixin, ContainerFrameMixin = {}, {}
+        local body = {
+            assert(code:match("(local function OpenBag_Individual%b().-\nend)\n")),
+            assert(code:match("(function OpenBag%b().-\nend)\n")),
+            assert(code:match("(do\n\tlocal function iterator%(container, index%).-\nend)\n")),
+            assert(code:match("(function ContainerFrameMixin:UpdateItems%b().-\nend)\n")),
+        }
+        assert(loadstring(table.concat(body, "\n"), "Pinned native bag frame open and update"))()
+        local frames, buttons = {}, {}
+        for bag = 0, 4 do
+            local bagFrame = CreateFrame("Frame", nil, UIParent)
+            bagFrame:Hide()
+            bagFrame.Items = {}
+            bagFrame.GetID = function() return bag end
+            bagFrame.GetBagSize = function() return storage.GetContainerNumSlots(bag) end
+            bagFrame.EnumerateValidItems = BaseContainerFrameMixin.EnumerateValidItems
+            bagFrame.UpdateItems = ContainerFrameMixin.UpdateItems
+            frames[#frames + 1] = bagFrame
+            for slot = 1, bagFrame:GetBagSize() do
+                local row = CreateFrame("ItemButton", nil, bagFrame, templates.native)
+                row:SetID(slot)
+                row:SetSize(37, 37)
+                for _, name in ipairs({"SyncAppearanceWithHasItem", "UpdateExtended", "UpdateNewItem", "UpdateCooldown",
+                    "SetItemButtonTexture", "CheckForTutorials", "CheckUpdateTooltip"}) do row[name] = noop end
+                bagFrame.Items[slot] = row
+                if bagItem(bag, slot) then buttons[bag .. ":" .. slot] = row end
+                row:Show()
+            end
+        end
+        ContainerFrame_AllowedToOpenBags = function() return true end
+        ContainerFrameSettingsManager = {IsUsingCombinedBags = off}
+        ContainerFrame_GetContainerNumSlots = storage.GetContainerNumSlots
+        ContainerFrame_GetOpenFrame = function(id) return frames[id + 1] end
+        ContainerFrameUtil_GetShownFrameForID = function(id) return frames[id + 1], frames[id + 1]:IsShown() end
+        function ContainerFrameUtil_EnumerateContainerFrames() return ipairs(frames) end
+        function ContainerFrame_GenerateFrame(panel, size, id)
+            assert(size == #panel.Items and id == panel:GetID())
+            panel:Show()
+            panel:UpdateItems()
+        end
+        ContainerFrame_ShouldDoTutorialChecks = off
+        SetItemButtonQuality, SetItemButtonCount, SetItemButtonDesaturated, ClearItemButtonOverlay = noop, noop, noop, noop
+        open = function()
+            for bag = 0, 4 do OpenBag(bag) end
+        end
+        rows = function() return buttons end
+    end
+
+    local comparisons, scores = 0, 0
+    local compare, score = rating.GetStorageComparison, addon.ForeverScoring.ScoreLoadout
+    function rating:GetStorageComparison(...)
+        comparisons = comparisons + 1
+        return compare(self, ...)
+    end
+    function addon.ForeverScoring.ScoreLoadout(...)
+        scores = scores + 1
+        return score(...)
+    end
+
+    local function serialize(value)
+        if type(value) == "string" then return ("%q"):format(value) end
+        if type(value) ~= "table" then return tostring(value) end
+        local fields = {}
+        for key, child in pairs(value) do fields[#fields + 1] = "[" .. serialize(key) .. "]=" .. serialize(child) end
+        return "{" .. table.concat(fields, ",") .. "}"
+    end
+    return function(fps, seconds, char, _, savePath)
+        local earliest = H.now
+        local first, last, missing = nil, nil, expectedCount
+        local exposed, visibleBefore = {}, {}
+        local fixtureRows, present, losses = 0, 0, 0
+        local function observe()
+            fixtureRows, present = 0, 0
+            for source, row in pairs(rows()) do
+                fixtureRows = fixtureRows + 1
+                local wanted = expected[source]
+                if wanted then
+                    assert(bagItem(row:GetBagID(), row:GetID()).id == wanted, "The host changed the recorded identity of " .. source)
+                    local badge
+                    for _, child in ipairs({row:GetChildren()}) do
+                        if child:IsVisible() and child.visualKey
+                            and child.icon and (host == "native" and not child.managed or host == "baganator" and child.managed) then
+                            badge = child
+                            break
+                        end
+                    end
+                    if badge then
+                        local expectedIcon = wanted == 20219 and 135873 or 135893
+                        H.expectBadgeArt(badge, badge.icon, expectedIcon)
+                        present = present + 1
+                    elseif visibleBefore[source] then
+                        losses = losses + 1
+                        print("pinned-bag-visibility-loss", build, host, mode, source, (H.now - earliest) * 1000)
+                    end
+                    visibleBefore[source] = badge ~= nil
+                    if badge and not exposed[source] then
+                        local at = 1000 * (H.now - earliest)
+                        first, last = first or at, at
+                        exposed[source], missing = true, missing - 1
+                    end
+                end
+            end
+        end
+        open()
+        observe()
+        local firstDrawScores, firstDrawComparisons = scores, comparisons
+        local settled
+        for frame = 1, fps * seconds do
+            H.now = H.now + 1 / fps
+            H.tick()
+            observe()
+            if not rating.workScheduled and #H.timers == 0 and highlights.warm and highlights.warm.settled and present == expectedCount then
+                settled = frame
+                break
+            end
+        end
+        print(("broad-pinned build=%s host=%s mode=%s fps=%d rows=%d expected=%d first_ms=%s last_ms=%s missing=%d"
+            .. " present=%d losses=%d initial_comparisons=%d initial_scores=%d comparisons=%d scores=%d settled_frame=%s"):format(
+            build, host, mode, fps, fixtureRows, expectedCount, tostring(first), tostring(last), missing, present,
+            losses, firstDrawComparisons, firstDrawScores, comparisons, scores, tostring(settled)))
+        assert(#H.errors == 0, table.concat(H.errors, "\n"))
+        assert(settled and present == expectedCount, "The pinned host did not settle all recorded badges")
+        if savePath then
+            local save = assert(io.open(savePath, "w"))
+            save:write("return ", serialize({character = char, account = BigBiSListDB}), "\n")
+            assert(save:close())
+        end
+        if mode == "reload" then
+            assert(firstDrawComparisons == 0 and firstDrawScores == 0, "The pinned host rescored the initial draw")
+            assert(scores == 0, "The pinned host repeated scoring through settlement")
+            assert(losses == 0, "The unchanged pinned host lost a saved badge")
+            assert(last == 0, "The pinned host missed its first eligible saved draw")
+        end
+    end
+end

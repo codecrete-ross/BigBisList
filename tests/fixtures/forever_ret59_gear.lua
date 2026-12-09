@@ -1,6 +1,12 @@
 -- Recorded level 59 Retribution inventory. Creator identifiers removed.
 local native = dofile('tests/fixtures/forever_level56_gear.lua').native
 return {native = native, bank = {},
+badgeProbe = {id = 276739, link = "item:276739::::::::59:1486"},
+expectedBadges = {
+    ["0:2"]=1203, ["0:3"]=276737, ["0:5"]=11755, ["0:6"]=274642, ["0:7"]=17711,
+    ["0:9"]=16723, ["0:13"]=11987, ["0:15"]=10804, ["0:17"]=20219, ["1:2"]=11669,
+    ["1:4"]=17774, ["1:6"]=276742, ["2:10"]=11927, ["3:4"]=12465, ["3:13"]=7673,
+},
 equipment = {
     [1] = {id = 22223, link = "|cnIQ3:|Hitem:22223::::::::59:1486::1::1:28:5238:::::|h[Foreman's Head Protector]|h|r"},
     [2] = {id = 276740, link = "|cnIQ3:|Hitem:276740::::::::59:1486::1::1:28:6061:::::|h[Sentimental Locket]|h|r"},

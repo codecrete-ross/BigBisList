@@ -108,8 +108,7 @@ return function(H, addon, fixture, mode)
         end
         assert(broken, "the damaged-record replay needs a confirmed positive")
     end
-    local control = {id = 276739, link = "item:276739::::::::59:1486"}
-    fixture.bags[0][21] = control -- Explicit probe in addition to the recorded inventory.
+    fixture.bags[0][21] = fixture.badgeProbe -- Explicit probe in addition to the recorded inventory.
     if mode == "chest-control" then fixture.equipment[5] = nil end
     local readLink = C_Container.GetContainerItemLink
     local partial = mode == "partial"
@@ -192,23 +191,25 @@ return function(H, addon, fixture, mode)
         return "{" .. table.concat(out, ",") .. "}"
     end
     return function(fps, seconds, char, _, savePath, old)
+        local _, build = GetBuildInfo()
         local first, ready, paints, maxLag, costs = {}, {}, {}, {native=0,managed=0}, {}
         local loadWait, readableFrame, firstVerdict, firstDraw
         local initial = os.clock()
-        local expected = {
-            ["0:2"]=1203, ["0:3"]=276737, ["0:5"]=11755, ["0:6"]=274642, ["0:7"]=17711,
-            ["0:9"]=16723, ["0:13"]=11987, ["0:15"]=10804, ["0:17"]=20219, ["1:2"]=11669,
-            ["1:4"]=17774, ["1:6"]=276742, ["2:10"]=11927, ["3:4"]=12465, ["3:13"]=7673,
-        }
+        local expected = {}
+        for source, itemId in pairs(fixture.expectedBadges) do expected[source] = itemId end
         if mode == "chest-control" then expected["0:10"], expected["0:21"] = 10203, 276739 end
         local exposure = {native = {}, managed = {}}
+        local exposureTimes, drawErrors = {}, {}
         local allDrawn = false
-        local function checkExposureDeadline(case, actual, oldFrames, oldShare)
+        local function checkExposureDeadline(case, actual, oldFrames, oldShare, recordFailure)
             local currentShare = math.min(rating:GetFrameBudget(), highlights.visibleBudgetMs)
             local limit = math.ceil(oldFrames * math.max(1, oldShare / currentShare))
             print(string.format("recorded deadline case=%s observed=%d historical=%d capped=%d share_ms=%.2f",
                 case, actual, oldFrames, limit, currentShare))
-            assert(actual <= limit, case .. " stalled under the current frame budget")
+            local message = case .. " stalled under the current frame budget"
+            if recordFailure then
+                if actual > limit then drawErrors[#drawErrors + 1] = message end
+            else assert(actual <= limit, message) end
         end
         local intervals = {1/144, 1/20, 1/60, 1/240, 1/30}
         local function advance(frame)
@@ -221,6 +222,7 @@ return function(H, addon, fixture, mode)
                 for index, button in ipairs(buttons) do
                     if expected[button.source] and not exposure[kind][index] and heldBadge(button, kind == "managed") then
                         exposure[kind][index] = frame
+                        exposureTimes[frame] = (H.now - started) * 1000
                     end
                 end
             end
@@ -234,8 +236,10 @@ return function(H, addon, fixture, mode)
                 local measured = timing:report(mode, fps, (loadWait or 0)*1000)
                 if enforceDeadline then
                     if mode == "mixed" then
-                        assert(measured.firstFrame == 0, "The mixed cache missed its first available draw")
-                        checkExposureDeadline("partial cache draw", measured.lastFrame, 48, 1.5)
+                        if measured.firstFrame ~= 0 then
+                            drawErrors[#drawErrors + 1] = "The mixed cache missed its first available draw"
+                        end
+                        checkExposureDeadline("partial cache draw", measured.lastFrame, 48, 1.5, true)
                     elseif mode == "partial" then
                         assert(readableFrame, "The exact link never became readable")
                         checkExposureDeadline("late exact link recovery", measured.lastFrame - readableFrame, 30, 1.5)
@@ -263,8 +267,8 @@ return function(H, addon, fixture, mode)
         observe(0)
         print("initial draw", "native", #native, "held comparisons", comparisons, "candidate scans", scans, "scores", scores)
         local restored = mode == "reload" or mode == "relog" or mode == "login" or mode == "variable"
-        if restored then
-            assert(comparisons == 0 and scans == 0 and scores == 0, "first host draw repeated a comparison or score")
+        if restored and (comparisons ~= 0 or scans ~= 0 or scores ~= 0) then
+            drawErrors[#drawErrors + 1] = "first host draw repeated a comparison or score"
         end
         for frame = 1, fps * seconds do
             advance(frame)
@@ -326,8 +330,13 @@ return function(H, addon, fixture, mode)
             end
             print("host exposure", kind, "first frame", first, "last frame", last, "unshown", missing,
                 "badge saves", ui:GetPerformanceStats().badgeSaved, "badge hits", ui:GetPerformanceStats().badgeRestored)
+            print(table.concat({"bag-host-exposure", build, fps, mode, kind, #buttons, countExpected,
+                tostring(first), tostring(last), first and ("%.3f"):format(exposureTimes[first]) or "unavailable",
+                last and ("%.3f"):format(exposureTimes[last]) or "unavailable", missing}, "\t"))
             if restored then
-                assert(last == 0 and missing == 0, "unchanged held gear missed first " .. kind .. " draw")
+                if last ~= 0 or missing ~= 0 then
+                    drawErrors[#drawErrors + 1] = "unchanged held gear missed first " .. kind .. " draw"
+                end
             elseif mode == "mixed" then
                 assert(last and missing == 0, "missing badge with mixed inventory")
             elseif mode == "partial" then
@@ -340,6 +349,12 @@ return function(H, addon, fixture, mode)
                 end
             end
         end
+        if restored and scores ~= 0 then
+            drawErrors[#drawErrors + 1] = "unchanged recorded inventory repeated scoring through settlement"
+        end
+        local performance = ui:GetPerformanceStats()
+        print(table.concat({"bag-work-totals", build, fps, mode, tostring(first.settled), comparisons, scans, scores,
+            performance.badgeRestored or 0, performance.adviceRestored or 0, ("%.3f"):format(now * 1000)}, "\t"))
         local count, ids = 0, {}
         for _, button in ipairs(managed) do
             if ready[button.source] then
@@ -404,6 +419,7 @@ return function(H, addon, fixture, mode)
         end
         assert(count > 0 and first.settled, "bag advice did not finish")
         if not old then assert(maxLag.native <= 1 and maxLag.managed <= 1, "publication missed next widget pass") end
+        assert(#drawErrors == 0, table.concat(drawErrors, "\n"))
         if vendor then
             local at, scoreCount = H.now, scores
             timing:start()
