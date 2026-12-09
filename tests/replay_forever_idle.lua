@@ -368,6 +368,13 @@ dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
             self.sync()
             return self.slots[location.key]
         end
+        function scene:MoveSlot(location, destination)
+            local bag = assert(bags[location.bagID])
+            assert(bag[location.slotID] and not bag[destination])
+            bag[location.slotID], bag[destination] = nil, bag[location.slotID]
+            self.sync()
+            return self.slots[location.bagID .. ":" .. destination]
+        end
         C_Container.GetContainerNumSlots = function(bag) return bags[bag] and bags[bag].size or 0 end
         C_Container.GetContainerItemID = function(bag, slot)
             totals.reads = totals.reads + 1

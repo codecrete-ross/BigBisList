@@ -3430,10 +3430,12 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
 
     corners = corner_model("baganator-corners", ["C00", "C10", "O00", "O01", "O10", "O11"],
                            ("open", "close", "compete", "release", "hover", "leave", "redraw", "matchingFact", "otherFact"))
+    recycled_corner = {"BBL_HOVER_CONTROL": "baganator-corners", "BBL_HOVER_CACHE": "cached",
+                       "BBL_HOVER_CORNER_START": "O00", "BBL_HOVER_CORNER_RECYCLE": "1"}
+    run("baganator-recycled-competing-corner", "baganator", recycled_corner)
     if corner_fault:
-        run("baganator-corner-redraw-fault", "baganator", {"BBL_HOVER_CONTROL": "baganator-corners",
-            "BBL_HOVER_CACHE": "cached", "BBL_HOVER_CORNER_START": "O00"},
-            variant=corner_fault, fault="An unchanged competing corner kept scheduling Baganator layouts")
+        run("baganator-corner-redraw-fault", "baganator", recycled_corner, variant=corner_fault,
+            fault="An unchanged competing corner scheduled a third Baganator layout")
     corner_settings_fault = stage_fault("badge-setting-invalidates-tooltip", "AcquisitionHighlights.lua", [(
         "    return rating:SavedInputKey(addon:GetAccountDB().profile.tooltips, addon:GetEncounterSignature())",
         "    local profile = addon:GetAccountDB().profile\n"

@@ -39,6 +39,51 @@ return function(evidence, start, item, owner, enter, leave)
     local function redraw()
         Baganator.API.RequestItemButtonsRefresh({scene.host.Constants.RefreshReason.ItemWidgets})
     end
+    if os.getenv("BBL_HOVER_CORNER_RECYCLE") == "1" then
+        local row = owner()
+        local widget = assert(row.cornerPlugins.big_bis_list)
+        assert(widget:IsVisible(), "The replay needs an already-badged row")
+        local destinationSlot
+        for slot = 1, C_Container.GetContainerNumSlots(item.bagID) do
+            if not scene.slots[item.bagID .. ":" .. slot] then destinationSlot = slot; break end
+        end
+        assert(destinationSlot, "The replay needs a vacant slot in the same bag")
+        scene:CornerCompetitor(true)
+        redraw()
+        evidence.drain(fps)
+        assert(row.cornerPlugins.first:IsVisible() and not widget:IsVisible())
+        local before, scores = scene.draws(), evidence.read().scores
+        local destination = scene:MoveSlot(item, destinationSlot)
+        scene.registry:TriggerEvent("RefreshStateChange", {[scene.host.Constants.RefreshReason.Layout] = true})
+        local function verify()
+            local found
+            for _, layout in ipairs(scene.panel.activeLayouts) do
+                for _, button in ipairs(layout.buttons) do
+                    local location = button.BGR.itemLocation
+                    if location and location.bagID == destination.bagID and location.slotIndex == destination.slotID then
+                        found = button
+                    end
+                end
+            end
+            assert(found == row and row:GetID() == destinationSlot and row.BGR.itemLink == item.itemLink,
+                "The pinned category did not rebind the original row to its new slot")
+            assert(row.cornerPlugins.first:IsVisible() and not widget:IsVisible(),
+                "The recycled row displayed its previous addon corner ahead of the competitor")
+        end
+        verify()
+        assert(scene.draws() == before + 1, "The actual location change must publish one layout")
+        -- WoW location changes during the host pass need its one queued retry.
+        -- The host competitor wins both passes and never calls the addon corner.
+        for _ = 1, 14 do
+            evidence.tick(fps)
+            verify()
+            assert(scene.draws() <= before + 2, "An unchanged competing corner scheduled a third Baganator layout")
+        end
+        print("recycled-competing-corner", scene.draws() - before, item.slotID, destination.slotID,
+            evidence.read().scores - scores)
+        assert(scene.draws() == before + 2, "The settled competing corner missed the one follow-up")
+        return
+    end
     local publishing
     local layout = scene.panel.UpdateForCharacter
     function scene.panel:UpdateForCharacter(...)
