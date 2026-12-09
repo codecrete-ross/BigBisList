@@ -1689,6 +1689,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("acquisition-details", "replay_forever_acquisition_details.lua", [exact_root, "X11", build_number]),
         ("phase-rankings", PHASE_RANKINGS.name, [exact_root, "P14x", build_number, "direct"]),
         ("my-gear-physical-slots", MY_GEAR_SLOTS.name, [exact_root, build_number]),
+        ("my-gear-rank-calculation", MY_GEAR_SLOTS.name, [exact_root, build_number, "calculation"]),
         ("my-gear-slots-settings", MY_GEAR_SLOTS.name, [exact_root, build_number, "SFinger1", "direct"]),
         ("item-menu", "replay_forever_item_menu.lua", [exact_root, "Z", build_number, *menu_source_args(item_menu_callers, 3)]),
         ("diagnostics-endgame", "replay_forever_diagnostics.lua", [exact_root, "endgame", build_number]),
@@ -2022,7 +2023,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["fixture"] = digest(ROOT / "tests/fixtures/forever_ret59_gear.lua")
             if name in equipment_modes:
                 key["seed"] = digest(equipment_seed)
-        elif name in {"my-gear-physical-slots", "my-gear-slots-settings"}:
+        elif name in {"my-gear-physical-slots", "my-gear-slots-settings", "my-gear-rank-calculation"}:
             key["fixtures"] = [digest(path) for path in MY_GEAR_FIXTURES]
         elif name.startswith("endgame-") or name == "compare-routes":
             key["fixtures"] = [digest(ROOT / "tests" / "fixtures" / path) for path in (
@@ -2732,13 +2733,39 @@ def player_controls(out, lua, runtime, inputs):
         "                self.gearSlotKey = data.slotKey\n",
         '                self.gearSlotKey = data.slotKey == "Finger1" and "Finger0" or data.slotKey\n',
     )])
-    for name, target, fault in (
-        ("my-gear-physical-slots", runtime, None),
-        ("crossed-my-gear-ring-slot", crossed_slots, "My Gear showed another slot's summary for Finger1"),
+    shared_calculation = mutation_copy(runtime, out, "shared-my-gear-rank-calculation", "UI.lua", [(
+        "function UI:IsDetailsSectionExpanded(sectionKey, defaultExpanded)\n",
+        'function UI:IsDetailsSectionExpanded(sectionKey, defaultExpanded)\n'
+        '    if sectionKey:match("^calculation:") then sectionKey = "calculation:22223" end\n',
+    )])
+    toggle_disclosure = (
+        "            UI.expandedSellerSections = UI.expandedSellerSections or {}\n"
+        "            UI.expandedSellerSections[selfBlock.sectionKey] = not UI:IsDetailsSectionExpanded(selfBlock.sectionKey, selfBlock.defaultExpanded)\n"
+    )
+    delay_calculation = mutation_copy(runtime, out, "late-my-gear-rank-calculation", "UI.lua", [(
+        toggle_disclosure,
+        '            if selfBlock.sectionKey == "calculation:22223" then\n'
+        '                C_Timer.After(0, function()\n'
+        '                    UI.expandedSellerSections = UI.expandedSellerSections or {}\n'
+        '                    UI.expandedSellerSections["calculation:22223"] = true\n'
+        '                    UI.detailsRenderSignature = nil\n'
+        '                    UI:RefreshDetails(UI.selectedItemId, UI.selectedItemData, UI.selectedItemMode)\n'
+        '                end)\n'
+        '                return\n'
+        '            end\n' + toggle_disclosure,
+    )])
+    for name, target, args, fault in (
+        ("my-gear-physical-slots", runtime, [build], None),
+        ("crossed-my-gear-ring-slot", crossed_slots, [build], "My Gear showed another slot's summary for Finger1"),
+        ("my-gear-rank-calculation", runtime, [build, "calculation"], None),
+        ("shared-my-gear-rank-calculation", shared_calculation, [build, "calculation"],
+         "Rank calculation disclosure appeared on the wrong draw for Neck"),
+        ("late-my-gear-rank-calculation", delay_calculation, [build, "calculation"],
+         "Rank calculation disclosure appeared on the wrong draw for Head"),
     ):
-        key = {**inputs, "driver": digest(MY_GEAR_SLOTS), "args": [build], "fault": fault,
+        key = {**inputs, "driver": digest(MY_GEAR_SLOTS), "args": args, "fault": fault,
                "fixtures": [digest(path) for path in MY_GEAR_FIXTURES]}
-        record, output = run_once(out, name, [lua, MY_GEAR_SLOTS, target.as_posix(), build], key)
+        record, output = run_once(out, name, [lua, MY_GEAR_SLOTS, target.as_posix(), *args], key)
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     missing_live_marker = mutation_copy(runtime, out, "missing-live-phase-marker", "UI.lua", [(
@@ -3412,6 +3439,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     runs.append(("phase-rankings", PHASE_RANKINGS.name,
                  ["P14x", inputs["client"]["build"].rsplit(".", 1)[-1], "direct"]))
     runs.append(("my-gear-physical-slots", MY_GEAR_SLOTS.name, [inputs["client"]["build"].rsplit(".", 1)[-1]]))
+    runs.append(("my-gear-rank-calculation", MY_GEAR_SLOTS.name, [inputs["client"]["build"].rsplit(".", 1)[-1], "calculation"]))
     runs.append(("item-menu", "replay_forever_item_menu.lua",
                  ["Z", inputs["client"]["build"].rsplit(".", 1)[-1], *menu_source_args(item_menu_callers, 3)]))
     runs.append(("diagnostics-logout", "replay_forever_diagnostics.lua",
@@ -3570,7 +3598,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         if name == "launcher-position":
             key["model"] = digest(LAUNCHER)
-        if name == "my-gear-physical-slots":
+        if name in {"my-gear-physical-slots", "my-gear-rank-calculation"}:
             key["fixtures"] = [digest(path) for path in MY_GEAR_FIXTURES]
         setup = replay_inputs.get(name)
         if setup:

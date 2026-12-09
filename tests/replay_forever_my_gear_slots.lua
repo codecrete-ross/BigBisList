@@ -148,13 +148,14 @@ local function checkSummary(slot, details)
     end
     return key .. (details and "/details" or "/summary")
 end
-local function checkCompare(slot, settled)
+local function checkCompare(slot, settled, origin)
+    origin = origin or "My Gear"
     local key, label, id, filter = unpack(slot, 1, 4)
     local title = ({Rings = "Ring", Trinkets = "Trinket"})[filter] or label
     local weaponSlots = {["Main Hand"] = true, ["Two Hand"] = true, ["Dual Wield"] = true, ["One Hand"] = true}
     local state, piece = ui.slotComparison, worn[id]
-    assert(state and ui.comparisonFrame:IsVisible() and state.origin.label == "My Gear" and ui.comparisonBackButton:IsVisible()
-        and ui.comparisonBackButton.label:GetText() == "Back to My Gear", "Missing My Gear comparison or return")
+    assert(state and ui.comparisonFrame:IsVisible() and state.origin.label == origin and ui.comparisonBackButton:IsVisible()
+        and ui.comparisonBackButton.label:GetText() == "Back to " .. origin, "Missing My Gear comparison or return")
     local reference, heading = state.reference, ui.comparisonTitle:GetText()
     assert(reference.slotKey == key and (reference.item_id == piece.id or state.poolJob and reference.item_id == nil)
         and heading == "Compare " .. title,
@@ -178,6 +179,79 @@ local function checkCompare(slot, settled)
 end
 
 checkTiles()
+if start == "calculation" then
+    local head, neck = slots[1], slots[2]
+    local lines = {
+        Head = {"Use Foreman's Head Protector", "+15 Strength (+24 points)", "55.8 points"},
+        Neck = {"Use Sentimental Locket", "+1 percentage point Hit (+45.1 points)", "56.3 points"},
+    }
+    local function disclosure(key)
+        for _, block in ipairs(ui.detailsWidgetPools.collapsible or {}) do
+            if block:IsVisible() and block.title:GetText() == "Rank and calculation" then
+                assert(block.sectionKey == key, "A recycled Details disclosure kept the previous item")
+                return block
+            end
+        end
+        error("The selected item's rank calculation was missing")
+    end
+    local function detailsWithCalculation(slot, open)
+        checkSummary(slot, true)
+        local key, id = slot[1], worn[slot[3]].id
+        local block = disclosure("calculation:" .. id)
+        assert(block.body:IsVisible() == open, "Rank calculation disclosure appeared on the wrong draw for " .. key)
+        if open then
+            local text = fullText(block.body)
+            local other = key == "Head" and "Neck" or "Head"
+            assert(text:find("Default spec weights · Retribution · Pre-Raid", 1, true)
+                and not text:find(lines[other][1], 1, true), "Rank calculation changed its item or scoring basis")
+            for _, line in ipairs(lines[key]) do
+                assert(text:find(line, 1, true), "Rank calculation lost verified evidence for " .. key .. ": " .. line)
+            end
+        end
+        return key .. (open and "/expanded" or "/collapsed")
+    end
+
+    report = true
+    local from = transition("gear", "head", gear.slots.Head, "Head/summary", nil,
+        function() return checkSummary(head, false) end)
+    from = transition(from, "details", summary.detailsButton, "Head/collapsed", nil,
+        function() return detailsWithCalculation(head, false) end)
+    from = transition(from, "expand", disclosure("calculation:22223"), "Head/expanded", nil,
+        function() return detailsWithCalculation(head, true) end)
+    from = transition(from, "neck", gear.slots.Neck, "Neck/collapsed", nil,
+        function() return detailsWithCalculation(neck, false) end)
+    from = transition(from, "expand", disclosure("calculation:276740"), "Neck/expanded", nil,
+        function() return detailsWithCalculation(neck, true) end)
+    from = transition(from, "head", gear.slots.Head, "Head/expanded", nil,
+        function() return detailsWithCalculation(head, true) end)
+    from = transition(from, "settings", ui.settingsButton, "Head/settings", "Head/settings-pending", function(settled)
+        if ui.settingsPanel and ui.settingsPanel:IsVisible() then
+            assert(ui.settingsBackButton:IsVisible() and ui.settingsBackButton.label:GetText() == "Back to Details"
+                and not ui.details:IsVisible() and addon:GetSelection().tab == "Equipped",
+                "Settings lost the selected calculation return")
+            return "Head/settings"
+        end
+        assert(not settled)
+        return "Head/settings-pending"
+    end)
+    from = transition(from, "back", ui.settingsBackButton, "Head/expanded", "Head/details-pending", function(settled)
+        if ui.details:IsVisible() and ui.detailsIdentity and ui.detailsIdentity:IsVisible() then
+            return detailsWithCalculation(head, true)
+        end
+        assert(not settled)
+        return "Head/details-pending"
+    end)
+    from = transition(from, "compare", ui.detailsCompareButton, "Head/compare", "Head/compare-pending",
+        function(settled) return checkCompare(head, settled, "Details") end)
+    from = transition(from, "back", ui.comparisonBackButton, "Head/expanded", nil,
+        function() return detailsWithCalculation(head, true) end)
+    from = transition(from, "collapse", disclosure("calculation:22223"), "Head/collapsed", nil,
+        function() return detailsWithCalculation(head, false) end)
+    transition(from, "neck", gear.slots.Neck, "Neck/expanded", nil,
+        function() return detailsWithCalculation(neck, true) end)
+    print("My Gear rank calculation", actions, "actions", publications, "publications")
+    return
+end
 if start then
     local slotsByKey, states, choices = {}, {}, {}
     for _, slot in ipairs(slots) do
