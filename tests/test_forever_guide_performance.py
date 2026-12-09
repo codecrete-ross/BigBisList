@@ -108,6 +108,58 @@ H.settle()
 assert(ui.guideDisplay.model == model and not ui.guideStage and not rating.workScheduled)
 ''')
 
+    def test_guide_replacement_reserves_time_for_publication(self):
+        self.lua_run(r'''
+ui:Open(); H.settle()
+local function page(text)
+    local model = ui:NewListRenderModel()
+    model.packed, model.endgame, model.complete, model.endgameDisplay = true, true, true, {}
+    model.columnMode = "phase"
+    ui:AddListRenderEntry(model, {kind = "note", text = text, height = 28})
+    return model
+end
+local first, replacement = page("Existing viewport"), page("Replacement row")
+ui:QueueGuidePage(first, true); H.settle()
+assert(ui.guideDisplay.model == first)
+local clock, publications = 0, 0
+debugprofilestop = function() return clock end
+local bind, publish = ui.BindListEntry, ui.PublishGuidePage
+function ui:BindListEntry(...)
+    clock = clock + .36
+    return bind(self, ...)
+end
+function ui:PublishGuidePage(...)
+    clock = clock + .45
+    publications = publications + 1
+    return publish(self, ...)
+end
+local stats = ui:GetPerformanceStats()
+stats.timingFrame, stats.frameTime = H.now, 1.20
+ui:QueueGuidePage(replacement, true)
+assert(publications == 0 and ui.guideDisplay.model == first, "A replacement committed without room in the current frame")
+assert(ui.guideStage and ui.guideStage.index > #ui.guideStage.entries, "The replacement rows should already be prepared")
+assert(ui.packedPaintPending.notBeforeFrame == H.now)
+H.settle()
+assert(ui.guideDisplay.model == replacement and publications == 1, "The prepared replacement did not commit on a new frame")
+local combatPage = page("Combat viewport")
+InCombatLockdown = function() return true end
+clock = 0
+function ui:BindListEntry(...)
+    clock = clock + .06
+    return bind(self, ...)
+end
+function ui:PublishGuidePage(...)
+    clock = clock + .18
+    publications = publications + 1
+    return publish(self, ...)
+end
+stats.timingFrame, stats.frameTime = H.now, .40
+ui:QueueGuidePage(combatPage, true)
+assert(ui.guideDisplay.model == replacement and publications == 1)
+H.settle()
+assert(ui.guideDisplay.model == combatPage and publications == 2, "The ordinary combat cap prevented a prepared view from settling")
+''')
+
     def test_saved_viewport_text_measurements_preserve_exact_cell_layout(self):
         self.lua_run(r'''
 local widgets = addon.Widgets

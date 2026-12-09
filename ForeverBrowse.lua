@@ -2817,7 +2817,7 @@ function UI:FillGuideViewport()
     local start, spent, budget = debugprofilestop(), rating:GetFrameSpent(), rating:GetFrameBudget()
     local restoredPhase = display.restored and display.model.endgameDisplay and display.model.cachedOnly
     if restoredPhase and (display.publishedAt == GetTime() or not self:IsWindowRequested()) then return end
-    local reserve = restoredPhase and math.min(.45, budget * .75) or 0
+    local reserve = math.min(restoredPhase and .45 or .22, budget * .75)
     local realized = 0
     while display.fillIndex <= #display.fill do
         if C_Timer and C_Timer.After and spent + debugprofilestop() - start >= budget - reserve then break end
@@ -3017,7 +3017,12 @@ function UI:PaintGuideSlice()
     -- this interaction frame; a paint can finish on the next frame.
     local firstRestored = not display and page.restored
     local paintBudget = rating:GetFrameBudget()
-    local reserve = page.model.endgameDisplay and math.min(.35, paintBudget / 3) or 0
+    local buildReserve = page.model.endgameDisplay and math.min(.35, paintBudget / 3) or 0
+    -- Replacing a visible page can verify ownership and release the old
+    -- rows during the commit. Keep those costs in the ordinary allowance.
+    local publishReserve = display and math.min(.55, paintBudget * .5) or 0
+    local buildHeadroom = display and math.min(publishReserve + .16, paintBudget * .60) or 0
+    local reserve = math.max(buildReserve, buildHeadroom)
     while page.index <= #page.entries do
         if C_Timer and C_Timer.After and start and spent + debugprofilestop() - start >= paintBudget - reserve then break end
         local entry = page.entries[page.index]
@@ -3045,7 +3050,8 @@ function UI:PaintGuideSlice()
     elseif page.index > #page.entries then
         if (display or page.model.endgame) and start and C_Timer and C_Timer.After
             and (not firstRestored or paintBudget <= 0.5)
-            and spent + debugprofilestop() - start >= paintBudget and not page.commitDeferred then
+            and spent + debugprofilestop() - start >= paintBudget - publishReserve
+            and (display or not page.commitDeferred) then
             page.commitDeferred = true
             self:ScheduleGuidePaint(true)
         elseif page.automatic and wouldMovePointer(self, page) then

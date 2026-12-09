@@ -448,6 +448,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         "4a0a1fe2ded0e177f39202c11bb89d55a8c9a90328adba40385a26bc7fe39065": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
         "564d71021b014f369635f428fcee743b2037d57d789b87b2ab7181bb4db93df9": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
         "b13d58694cada9bddd3768afc7aa218619ef0713fa7b35907387319dcdb447cb": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
+        "e4d23f7a55594e80c9a6b6efcdbeded73c83d9f4e7afc42723606908ce232149": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -510,6 +511,7 @@ def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
         "96cea4ec30c02937edc0465e8739b8a7fc3fc55223af1bb332a1a545ae03ce16",
         "564d71021b014f369635f428fcee743b2037d57d789b87b2ab7181bb4db93df9",
         "b13d58694cada9bddd3768afc7aa218619ef0713fa7b35907387319dcdb447cb",
+        "e4d23f7a55594e80c9a6b6efcdbeded73c83d9f4e7afc42723606908ce232149",
     }
     member, first, last, prototype = "DataIndex.lua", 5043, 5075, 273
     name = "GetGuideTargetActivities"
