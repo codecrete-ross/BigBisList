@@ -333,8 +333,10 @@ function observer:RequestProbe(button)
 end
 
 function observer:ClearProbe(button)
-    self.pendingProbes[button] = nil
-    if self.activeProbes then self.activeProbes[button] = nil end
+    local pending, active = self.pendingProbes, self.activeProbes
+    if pending[button] then pending[button] = nil end
+    -- Keep the row key while the active iterator may resume from it.
+    if active and active[button] then active[button] = false end
 end
 
 function observer:Schedule()

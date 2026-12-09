@@ -1066,6 +1066,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("packaged-libraries", "replay_forever_packaged_libraries.lua", [exact_root]),
         ("minimap-broker-api", "replay_forever_minimap_broker.lua", [exact_root]),
         ("callback-api", "replay_forever_callback_api.lua", [exact_root]),
+        ("badge-probe-cancellation", "replay_forever_badge_probe_cancellation.lua", [exact_root]),
         ("launcher", "replay_forever_available_now.lua", [exact_root, "Retribution", "launcher", "GS00"]),
         ("launcher-position", "replay_forever_available_now.lua", [exact_root, "Retribution", "launcher", "LS10W"]),
     ]
@@ -1075,6 +1076,14 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     for mode in ("partial", "vendor-change"):
         runs.append((f"bags-{mode}", "replay_forever_preparation.lua",
                      ["60", "Gear Guide", "-", "-", "-", "300", build_number, "-", "default", mode,
+                      exact_root, "-", "bags", "-", "fixed"]))
+    equipment_seed = out / "badge-equipment-seed.lua"
+    equipment_modes = {"bags-chest-change", "bags-chest-after", "bags-chest-overlap"}
+    equipment_ready = False
+    for mode in ("seed", "chest-change", "chest-after", "chest-overlap"):
+        previous, saved = ("-", str(equipment_seed)) if mode == "seed" else (str(equipment_seed), "-")
+        runs.append((f"bags-{mode}", "replay_forever_preparation.lua",
+                     ["60", "Gear Guide", previous, saved, "-", "300", "71309", "-", "default", mode,
                       exact_root, "-", "bags", "-", "fixed"]))
     # The Windows timing DLL is built for stock Lua and must not load in the coverage VM.
     env = {"BBL_COVERAGE_ROOT": exact_root, "BBL_REPLAY_CLOCK": None,
@@ -1208,6 +1217,12 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     remaining.extend(f"unit-{group}" for group in UNIT_CODE_CONTRACTS)
     dump(out / "progress.json", {"pending": remaining, "recorded": cases})
     for name, script, extra in runs:
+        if name in equipment_modes and not equipment_ready:
+            cases.append({"name": name, "exit": None, "ledger_complete": False, "status": "blocked",
+                          "problem": "The corresponding packaged equipment seed failed"})
+            remaining.remove(name)
+            dump(out / "progress.json", {"pending": remaining, "recorded": cases})
+            continue
         probe = out / f"{name}.tsv"
         test = ROOT / "tests" / script
         key = {**inputs, "runner": digest(binary), "script": digest(test), "args": extra,
@@ -1262,6 +1277,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         elif name.startswith("bags-"):
             key["replay"] = digest(ROOT / "tests/replay_forever_bags.lua")
             key["fixture"] = digest(ROOT / "tests/fixtures/forever_ret59_gear.lua")
+            if name in equipment_modes:
+                key["seed"] = digest(equipment_seed)
         elif name.startswith("endgame-") or name == "compare-routes":
             key["fixtures"] = [digest(ROOT / "tests" / "fixtures" / path) for path in (
                 "forever_ret59_gear.lua", "forever_level56_gear.lua")]
@@ -1273,11 +1290,15 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         if name == "inventory":
             replay_env["BBL_COVERAGE_FLOW"] = str(flow)
             artifacts = (probe, flow)
+        elif name == "bags-seed":
+            artifacts = (probe, equipment_seed)
         elif name == "item-winner-branches":
             artifacts = (probe, winner_observations)
         else:
             artifacts = (probe,)
         record, output = run_once(out, name, [binary, test, *extra], key, extra_env=replay_env, files=artifacts)
+        if name == "bags-seed":
+            equipment_ready = record["exit"] == 0 and equipment_seed.is_file()
         if name == "callback-api" and record["exit"] == 0:
             callback_boundary = "callback-api-arities\t1\t55\tfirst rejected\t56" in output.read_text(encoding="utf-8")
         case = {"name": name, "exit": record["exit"], "ledger_complete": False}

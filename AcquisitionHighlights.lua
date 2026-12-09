@@ -3979,8 +3979,8 @@ if observer then
     observer.probeRows = function(pending, checkpoint)
         local api = Baganator and Baganator.API
         for row, exposure in pairs(pending) do
-            if checkpoint then checkpoint() end
-            if pending[row] == exposure and observer.rows[row] == exposure and shown(exposure.panel.frame) then
+            if exposure and checkpoint then checkpoint() end
+            if exposure and pending[row] == exposure and observer.rows[row] == exposure and shown(exposure.panel.frame) then
                 local start = debugprofilestop and debugprofilestop()
                 local mark, badge = marks[row], overlays[row]
                 local state = baganatorItems[row]
