@@ -2047,14 +2047,16 @@ local function bindButton(row, state, details, immediate)
         end
         local pendingId = details and read(details.itemID, "number") or itemIdFromLink(expected)
         if source and not id then
-            local getter = C_Container and C_Container.GetContainerItemID or GetContainerItemID
-            local ok, value = pcall(getter, bag, slot)
-            if ok and addon.IsReadableValue(value) then
-                pendingId = pendingId or read(value, "number")
-                if linkReadable and not pendingId and value == nil then
-                    pendingButtons[row] = nil
-                    if observer then observer:Stage(row, "ineligible") end
-                    return false
+            if not pendingId then
+                local getter = C_Container and C_Container.GetContainerItemID or GetContainerItemID
+                local ok, value = pcall(getter, bag, slot)
+                if ok and addon.IsReadableValue(value) then
+                    pendingId = read(value, "number")
+                    if linkReadable and value == nil then
+                        pendingButtons[row] = nil
+                        if observer then observer:Stage(row, "ineligible") end
+                        return false
+                    end
                 end
             end
             -- Client and host data both resume through their own events.

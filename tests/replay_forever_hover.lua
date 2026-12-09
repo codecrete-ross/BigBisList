@@ -393,6 +393,26 @@ return function(evidence)
         end
         local originalLink = C_Container.GetContainerItemLink
         local originalInfo = C_Container.GetContainerItemInfo
+        local originalID, timed = C_Container.GetContainerItemID, ui.RunTimed
+        local countHostReads = os.getenv("BBL_HOVER_KNOWN_HOST_ITEM") == "1"
+        local knownDraws, extraReads, hostDraw = 0, 0, false
+        if countHostReads then
+            function ui:RunTimed(kind, callback, ...)
+                local _, details = ...
+                if kind ~= "Baganator badge" or not details or type(details.itemID) ~= "number" then
+                    return timed(self, kind, callback, ...)
+                end
+                knownDraws = knownDraws + 1
+                hostDraw = true
+                local result = timed(self, kind, callback, ...)
+                hostDraw = false
+                return result
+            end
+            function C_Container.GetContainerItemID(...)
+                if hostDraw then extraReads = extraReads + 1 end
+                return originalID(...)
+            end
+        end
         local linkReads = 0
         C_Container.GetContainerItemLink = function()
             linkReads = linkReads + 1
@@ -406,6 +426,11 @@ return function(evidence)
         evidence.tick(rate)
         assert(linkReads >= 20 and not owner.cornerPlugins.big_bis_list:IsVisible(),
             "The pinned Baganator layout did not expose the controlled pending bindings")
+        if countHostReads then
+            C_Container.GetContainerItemID, ui.RunTimed = originalID, timed
+            print("pending-host-known-item-draws-and-native-id-reads", knownDraws, extraReads)
+            assert(knownDraws > 0 and extraReads == 0, "A known Baganator item repeated the native ID lookup")
+        end
         if itemDataRequests then
             assert(not next(itemDataRequests) and ui:GetPerformanceStats().itemLoadRequests == presentationRequests,
                 "A missing bag link started an item request despite cached item facts")

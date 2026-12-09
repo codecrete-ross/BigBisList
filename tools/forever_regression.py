@@ -980,6 +980,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 cover_host("pending-bag-events", "baganator", {**capture_env, "BBL_HOVER_CONTROL": "band-pending-bag-event",
                     "BBL_HOVER_CACHE": "cached", "BBL_HOVER_WINDOW": "combat"}, {"captured_inputs": hashes})
                 cover_host("cached-bag-item-data", "baganator", {**capture_env, "BBL_HOVER_CONTROL": "band-pending-data",
+                    "BBL_HOVER_KNOWN_HOST_ITEM": "1",
                     "BBL_HOVER_CACHE": "cached", "BBL_HOVER_WINDOW": "closed"}, {"captured_inputs": hashes})
                 cover_host("pending-native-item-data", "native", {**capture_env, "BBL_HOVER_CONTROL": "band-native-pending-data",
                     "BBL_HOVER_CACHE": "cached", "BBL_HOVER_WINDOW": "closed"}, {"captured_inputs": hashes})
@@ -2453,6 +2454,14 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             "                    requestStorageItemData(pendingId)",
             "                    ui:QueueStatLoads({[pendingId] = true})",
         )])
+        redundant_id_read = stage_fault("lookup-known-host-item", "AcquisitionHighlights.lua", [(
+            "        if source and not id then\n            if not pendingId then\n",
+            "        if source and not id then\n            if true then\n",
+        ), (
+            '                    pendingId = read(value, "number")\n                    if linkReadable and value == nil then\n',
+            '                    pendingId = pendingId or read(value, "number")\n'
+            '                    if linkReadable and not pendingId and value == nil then\n',
+        )])
         stale_advice = stage_fault("ownership-published-without-advice", "UI.lua", [(
             "        if highlights and highlights.WarmOwnedAdvice and not owned.inventoryIncomplete then\n"
             "            highlights:WarmOwnedAdvice(owned)\n"
@@ -2468,8 +2477,11 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             if synchronous_bindings:
                 run(f"{name}-fault", "baganator", flags, variant=synchronous_bindings, capture=fixture,
                     fault="A broad bag event rechecked pending storage rows synchronously")
-            cached_data = {**flags, "BBL_HOVER_CONTROL": "band-pending-data"}
+            cached_data = {**flags, "BBL_HOVER_CONTROL": "band-pending-data", "BBL_HOVER_KNOWN_HOST_ITEM": "1"}
             run(f"{name}-cached-facts", "baganator", cached_data, capture=fixture)
+            if window == "closed" and redundant_id_read:
+                run(f"{name}-id-fault", "baganator", cached_data, variant=redundant_id_read, capture=fixture,
+                    fault="A known Baganator item repeated the native ID lookup")
             if redundant_stats:
                 run(f"{name}-cached-facts-fault", "baganator", cached_data, variant=redundant_stats, capture=fixture,
                     fault="A missing bag link started an item request despite cached item facts")
