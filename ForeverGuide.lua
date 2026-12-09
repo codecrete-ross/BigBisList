@@ -2069,6 +2069,7 @@ function rating:BuildBadgeInputs(owned, player)
     local checkpoint = self:GetWorkCheckpoint()
     local observed = inventory.catalog.observedVersion
     local global, wornGroups, groups, waiting, positions = {}, {}, {}, {}, {}
+    local ownedGroups, ownedObservations = {}, {}
     local ordinals, copyCounts, equippedCopyKeys = {}, {}, {}
     local missingEffectGroups = {}
     if owned.rangedContainersUnavailable then waiting.Quiver, waiting.Ranged = true, true end
@@ -2158,20 +2159,31 @@ function rating:BuildBadgeInputs(owned, player)
         local group = self:GetComparisonGroup(item)
         if group then
             local raw = item.nativeFacts or item
+            local observation = self:SavedInputKey(key, nativeValue(raw))
+            if type(item.id) ~= "number" or owned[item.id] then
+                ownedObservations[#ownedObservations + 1] = self:SavedInputKey(group, item.id, observation)
+            end
+            if ownedGroups[group] == nil then
+                local values = groups[group]
+                if values then table.sort(values) end
+                ownedGroups[group] = values and table.concat(values, "\030") or false
+            end
             local previous = rechecking and self:SavedInputKey(key, nativeValue(plan24Facts(raw)))
-            append(group, self:SavedInputKey(key, nativeValue(raw)), previous)
+            append(group, observation, previous)
         end
     end
     for group, values in pairs(groups) do
         if checkpoint then checkpoint() end
         table.sort(values)
         groups[group] = table.concat(values, "\030")
+        if ownedGroups[group] == nil then ownedGroups[group] = groups[group] end
     end
     for group, values in pairs(previousGroups or {}) do
         if checkpoint then checkpoint() end
         table.sort(values)
         previousGroups[group] = table.concat(values, "\030")
     end
+    table.sort(ownedObservations)
     local scorer = addon.ForeverScoring
     local encounter = addon:GetEncounterSignature()
     local characterKey = self:SavedInputKey(groups["*"], waiting.all, player.class, player.spec, player.phase, player.level,
@@ -2184,7 +2196,9 @@ function rating:BuildBadgeInputs(owned, player)
         addon:GetPlayerFactionName(), addon:GetAvailabilityPhaseIndex(player.phase), owned.equippedTwoHand)
     local inputs = {owned = owned, player = player, legacyCommon = common, characterKey = characterKey, groups = groups, waiting = waiting, positions = positions,
         worn = global, wornGroups = wornGroups, changedGroups = {}, copyCounts = copyCounts, missingEffectGroups = missingEffectGroups,
-        scopes = {}, inventory = inventory, observed = observed, talents = scorer.talentSignature,
+        ownedGroups = ownedGroups, ownedObservationKey = table.concat(ownedObservations, "\030"),
+        scopes = {}, inventory = inventory,
+        observed = observed, talents = scorer.talentSignature,
         modelRevision = scorer.adviceModelRevision,
         defense = addon.UI.defenseSignature, data = BigBiSListData.stat_rank, encounter = encounter}
     addon.BadgeDependencies:WornProjection(inputs)
@@ -2232,7 +2246,7 @@ end
 -- Badge marks can be read directly during a draw without decoding their
 -- detailed tooltip comparisons.
 local markFields = {appearance="table", sellValue="number", result="table", spec="table", bestChoice="boolean",
-    situation="string", situationOnly="boolean",
+    situation="string", situationOnly="boolean", currentOwnedComparison="boolean",
     outline="boolean", labels="table"}
 local resultFields = {bis="boolean", delta="number", status="string", bank="boolean", equipSwap="table",
     conditional="boolean", defenseWarning="string", placement="table"}

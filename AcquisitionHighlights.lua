@@ -838,7 +838,9 @@ local function considerStorage(verdict, spec, result, verdictOnly, entry, contex
     verdict.ready = earlierReady and resolved
     if not result then return end
     local gain = strongestGain(result, true)
-    local assessment = {spec = spec, result = result, badgeOnly = verdictOnly, storageAction = gain}
+    local assessment = {spec = spec, result = result, badgeOnly = verdictOnly, storageAction = gain,
+        currentOwnedComparison = verdictOnly and gain ~= nil and not result.preview and not result.forecast
+            and not result.rankScope and not (result.placement and result.placement.rank) or nil}
     local advice = context and rating:GetPublishedSituations(context.class, spec.name, context.phase, entry.itemId, entry.link, result)
     local comparison = result.forecast or result
     assessment.situation = comparison.equipBuildCue and "build" or advice and advice.cue
@@ -1402,7 +1404,7 @@ local function portableMark(mark)
     local result = mark.result or {}
     return {spec = {name = mark.spec.name, icon = mark.spec.icon, role = mark.spec.role},
         appearance = prepareAppearance(mark), bestChoice = mark.bestChoice, situation = mark.situation,
-        situationOnly = mark.situationOnly,
+        situationOnly = mark.situationOnly, currentOwnedComparison = mark.currentOwnedComparison,
         result = {bis = result.bis, delta = result.delta, status = result.status, bank = result.bank,
             equipSwap = result.equipSwap and {delta = result.equipSwap.delta, status = result.equipSwap.status},
             conditional = result.conditional, defenseWarning = result.defenseWarning, placement = {

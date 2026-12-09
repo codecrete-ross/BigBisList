@@ -435,6 +435,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         "96cea4ec30c02937edc0465e8739b8a7fc3fc55223af1bb332a1a545ae03ce16": (736, 11975, 551, 8847, 8858, 606, 9872, 9898),
         "03c69f4239fc45070a71ade983fcd57c57935190ce845484c14b46232f6a8e93": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
         "79fc95a0ac5f70d43245abc91285e8c8e15f2b2980c9c16f2f96525b624c1a80": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
+        "537c6a833236941a45b7ba71b62267ca521d93da13b42bec7d7377f1e882c553": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -932,6 +933,7 @@ UNIT_CODE_CONTRACTS = {
         "bag_hover_explains_the_equipped_glove_swap_before_other_specs",
     )),
     "badge-category-recovery": ("test_forever_badge_lifecycle.BadgeLifecycleTests", (
+        "current_owned_badges_retain_only_independent_catalog_changes",
         "live_category_rebind_and_pending_location_recover_without_hover",
         "baganator_badge_uses_actual_gain_tier_around_the_glyph",
         "bag_badge_uses_strongest_purpose_instead_of_the_first_gain",
@@ -3128,10 +3130,15 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
         "local restored = item.owned and restoreUnavailableStorageAdvice(item, inputs, current, step)",
         "local restored = false",
     )])
+    flicker = mutation_copy(runtime, out, "broad-badge-cold-flicker", "BadgeDependencies.lua", [(
+        "if not (mark and mark.currentOwnedComparison and type(owned) == \"string\"",
+        "if not (false and mark and mark.currentOwnedComparison and type(owned) == \"string\"",
+    )])
     def scenarios(client):
         regular = [("seed", runtime, None), ("reload", runtime, None)]
         if client == current:
-            regular.append(("reload", repeat, "The pinned host repeated scoring through settlement"))
+            regular.extend((("reload", repeat, "The pinned host repeated scoring through settlement"),
+                            ("seed", flicker, "The recorded cold control dropped a current owned badge")))
         return regular
 
     def case_name(build, host, mode, reason):
@@ -3163,12 +3170,14 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
                 if mode != "seed" and not seeded:
                     checkpoint({**info, "status": "blocked by seed", "detected_as_expected": False})
                     continue
-                cached, target = (save, "-") if mode != "seed" else ("-", save)
+                writes_seed = mode == "seed" and reason is None
+                cached = "-" if mode == "seed" else save
+                target = save if writes_seed else "-"
                 metrics = [lua, driver, "60", "Gear Guide", cached, target, "-", "180", build,
                            "-", "default", mode, package, "-", "bags", "-", "fixed", "-", host]
                 record, output = run_once(out, name, metrics, {**key, **info, "fault": reason,
                     "seed": digest(save) if mode != "seed" else None},
-                    extra_env={**env, "BBL_FOREVER_UI_SOURCE": str(source)}, files=(save,) if mode == "seed" else ())
+                    extra_env={**env, "BBL_FOREVER_UI_SOURCE": str(source)}, files=(save,) if writes_seed else ())
                 text = output.read_text(encoding="utf-8")
                 observed = re.search(r"^broad-pinned (.+)$", text, re.MULTILINE)
                 measured = dict(pair.split("=", 1) for pair in observed[1].split()) if observed else None
@@ -3177,7 +3186,7 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
                 passed = (record["exit"] != 0 and reason in text) if reason else record["exit"] == 0
                 checkpoint({**info, "exit": record["exit"], "detected_as_expected": bool(valid and passed),
                             "observed": measured})
-                if mode == "seed":
+                if writes_seed:
                     seeded = bool(valid and passed and save.is_file())
     return cases, pending
 

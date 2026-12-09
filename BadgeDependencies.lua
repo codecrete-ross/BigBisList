@@ -233,7 +233,16 @@ function deps:Changes(before, after)
 end
 
 function deps:Retains(changes, before, after, group, mark, itemId)
-    if not changes or changes.groups[group] or before.groups[group] ~= after.groups[group] then return false end
+    if not changes or changes.groups[group] then return false end
+    if before.groups[group] ~= after.groups[group] then
+        -- Earned current badges skip the reference shortlist. A discovered
+        -- unowned option leaves their exact worn and competing copies intact.
+        local owned = before.ownedGroups and before.ownedGroups[group]
+        if not (mark and mark.currentOwnedComparison and type(owned) == "string"
+            and after.ownedGroups and owned == after.ownedGroups[group]
+            and before.owned == after.owned and before.outside == after.outside
+            and before.ownedObservationKey and before.ownedObservationKey == after.ownedObservationKey) then return false end
+    end
     if before.encounter ~= after.encounter or mark and mark.situation then return false end
     if itemId and BigBiSListData.published_gear then
         local player = after.player

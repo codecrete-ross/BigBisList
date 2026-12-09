@@ -216,7 +216,9 @@ return function(H, addon, fixture, mode, host)
             save:write("return ", serialize({character = char, account = BigBiSListDB}), "\n")
             assert(save:close())
         end
-        if mode == "reload" then
+        if mode == "seed" then
+            assert(losses == 0, "The recorded cold control dropped a current owned badge")
+        elseif mode == "reload" then
             assert(firstDrawComparisons == 0 and firstDrawScores == 0, "The pinned host rescored the initial draw")
             assert(scores == 0, "The pinned host repeated scoring through settlement")
             assert(losses == 0, "The unchanged pinned host lost a saved badge")

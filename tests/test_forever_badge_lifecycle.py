@@ -202,6 +202,33 @@ assert(#H.errors == 0, table.concat(H.errors, "\n"))
                              encoding="utf-8", capture_output=True, timeout=120)
         self.assertEqual(run.returncode, 0, run.stderr or run.stdout)
 
+    def test_current_owned_badges_retain_only_independent_catalog_changes(self):
+        self.run_lua(r"""
+local dependencies = addon.BadgeDependencies
+local owned = {[1203] = "bag", [10804] = "bag"}
+local before = {owned = owned, outside = "worn", groups = {Weapons = "held"}, ownedGroups = {Weapons = "held"},
+    ownedObservationKey = "shield"}
+local after = {owned = owned, outside = "worn", groups = {Weapons = "held plus reference"},
+    ownedGroups = {Weapons = "held"}, ownedObservationKey = "shield"}
+local mark = {currentOwnedComparison = true}
+local function retains(value)
+    return dependencies:Retains({groups = {}, stats = {}}, before, after, "Weapons", value)
+end
+assert(retains(mark), "An unowned reference item displaced a proved current badge")
+assert(not retains({appearance = {futureLevel = 60}}), "A future badge reused an older comparison pool")
+after.ownedObservationKey = "changed shield"
+assert(not retains(mark), "Changed facts for an owned item reused the current badge")
+after.ownedObservationKey = before.ownedObservationKey
+after.ownedGroups.Weapons = "changed held copy"
+assert(not retains(mark), "A changed physical group reused the current badge")
+after.ownedGroups.Weapons = before.ownedGroups.Weapons
+after.outside = "changed worn inputs"
+assert(not retains(mark), "A changed worn scope reused the current badge")
+after.outside = before.outside
+mark.situation = "build"
+assert(not retains(mark), "A situation-only cue inherited the current owned shortcut")
+""")
+
     def test_recorded_inventory_draw_deadlines(self):
         with TemporaryDirectory() as directory:
             cache = str(Path(directory) / "character.lua")
