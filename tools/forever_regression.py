@@ -504,6 +504,42 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     return branch_proofs, renderer_proofs, result
 
 
+def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
+    """Keep the Guide pack compiler-only body visible as unexecuted."""
+    reviewed = {
+        "96cea4ec30c02937edc0465e8739b8a7fc3fc55223af1bb332a1a545ae03ce16",
+        "564d71021b014f369635f428fcee743b2037d57d789b87b2ab7181bb4db93df9",
+        "b13d58694cada9bddd3768afc7aa218619ef0713fa7b35907387319dcdb447cb",
+    }
+    member, first, last, prototype = "DataIndex.lua", 5043, 5075, 273
+    name = "GetGuideTargetActivities"
+    result = {"ordered_lua_sha256": fingerprint, "method": name, "reviewed_lua_matches": fingerprint in reviewed}
+    if not result["reviewed_lua_matches"]:
+        return {}, result
+
+    # The reviewed package has no dynamic lookup of this method. Check that
+    # its sole literal reference is the definition that sets up the closure.
+    reference = re.compile(r"\b" + name + r"\b")
+    references = []
+    for path in order:
+        with (runtime / path).open(encoding="utf-8") as source:
+            references.extend((path, line_no, line.strip()) for line_no, line in enumerate(source, 1)
+                              if reference.search(line))
+    if references != [(member, first, f"function BigBiSList:{name}(context, options)")]:
+        raise ValueError("The packaged Guide compiler method gained a runtime reference")
+
+    body = {site: hits for site, hits in coverage.items() if site[:2] == (member, prototype)}
+    if not body or any(hits or not first < site[3] <= last for site, hits in body.items()):
+        raise ValueError("The Guide compiler-only prototype disagrees with the package coverage")
+    reason = ("The reviewed TOC has no recorded caller or dynamic dispatch of this method. "
+              "Its only project entry points are the offline Guide compiler and source audit.")
+    result.update(definition={"member": member, "line": first}, prototype=prototype, proof=reason,
+                  offline_callers=["tools/build_forever_guide.lua", "tools/audit_forever_guide_routes.lua"],
+                  statements=sum(site[4] == "BBLSTATEMENT" for site in body),
+                  branch_outcomes=2 * sum(site[4] != "BBLSTATEMENT" for site in body))
+    return {site[:3]: reason for site in body}, result
+
+
 def review_guide_load_order(runtime, order, coverage, edges):
     """Prove the rank pack's generation guards from the packaged load order."""
     names = ("DataForever.lua", "PublishedGearForever.lua", "GuideDataForever.lua", "GuideRanksForever.lua")
@@ -1545,6 +1581,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     dump(out / "guide-load-order.json", guide_load_order)
     unreachable = unreachable_instructions(flow, inventory, fixed_outcomes, edges)
     unreachable.update(renderers)
+    compiler, compiler_review = reviewed_guide_compiler_method(
+        runtime, order, all_sites, workspace_review["ordered_lua_sha256"])
+    unreachable.update(compiler)
+    dump(out / "guide-compiler-method.json", compiler_review)
     dump(out / "workspace-dispatch.json", workspace_review)
     generated, dispatcher_proofs = review_generated_dispatchers(runtime, all_sites, callback_boundary)
     summary = {}
@@ -1592,7 +1632,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     return {"status": "failed" if failed else "blocked" if blocked else "passed",
             "totals": totals, "modules": summary, "cases": cases, "generated_callers_pending": dynamic,
             "bundled_dispatchers": generated, "workspace_dispatch": workspace_review,
-            "guide_load_order": guide_load_order}
+            "guide_load_order": guide_load_order, "guide_compiler_method": compiler_review}
 
 
 def mutation_copy(runtime, out, name, module, changes):
