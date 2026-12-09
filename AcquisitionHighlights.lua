@@ -2429,6 +2429,9 @@ local function restoreVisibleBadgeInputs()
     local job = highlights.inputJob
     if not job or badgeInputs or rating.dispatching or rating.dispatchedFrame == GetTime()
         or not debugprofilestop or not rating:HasFrameBudget() then return end
+    -- A host layout can draw more rows after this callback returns. Let the
+    -- ordinary dispatcher share that frame with their work and the saved view.
+    if ui:IsWindowRequested() and not ui.hasRenderedContent and rating:HasSavedViews() then return end
     local saved = addon:GetCharacterDB().guideComparisons
     if type(saved) ~= "table" or type(saved.comparisons) ~= "table" or not next(saved.comparisons) then return end
     job.priority, job.adviceBackground, job.restoreOnDraw = -4, nil, true

@@ -486,7 +486,7 @@ function rating:DispatchWork(elapsed)
         if not (ordinary or badge or boost or overdue or restore or extra and extra > 0) then break end
         local first, best, hiddenFirst, hiddenOrder, preferred, preferredOrder
         local badgeFirst, badgeOrder, oldestBadge, oldestAt, oldestOrder
-        local comparisonFirst, comparisonOrder, visibleOrdinary
+        local comparisonFirst, comparisonOrder, visibleOrdinary, viewportFirst, viewportOrder
         for index = #queue, 1, -1 do
             if not workCurrent(queue[index]) then table.remove(queue, index) end
         end
@@ -498,6 +498,10 @@ function rating:DispatchWork(elapsed)
             local lane = hidden and (job.adviceBackground and "advice" or "workspace")
             local badgeLimit = job.badgePhase and (boostFor(job) or (badge or overdue) and badgeBudget)
             if job.notBeforeFrame ~= frame then
+                if not hidden and visibleRestore(job) and (not reserve or restoreBudget - spent > reserve)
+                    and (not viewportOrder or order < viewportOrder) then
+                    viewportFirst, viewportOrder = index, order
+                end
                 if extra and job.comparisonPhase and extra > (reserve or 0)
                     and (not comparisonOrder or order < comparisonOrder) then
                     comparisonFirst, comparisonOrder = index, order
@@ -527,7 +531,11 @@ function rating:DispatchWork(elapsed)
         local turns = self.badgePriorityTurns or 0
         local takeOldest = badgeFirst and (not (badge or boost) or turns >= 3)
         if takeOldest then badgeFirst = oldestBadge end
-        first = badgeFirst or first
+        -- An explicit saved viewport is visible work. Passive bag badges can
+        -- share the remaining allowance after its first publication.
+        if viewportFirst then
+            first, badgeFirst, takeOldest = viewportFirst, nil, nil
+        else first = badgeFirst or first end
         local extendedComparison = comparisonFirst and (not first or queue[first].comparisonPhase and not visibleOrdinary)
         if extendedComparison then
             first = comparisonFirst

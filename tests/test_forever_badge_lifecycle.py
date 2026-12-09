@@ -78,6 +78,39 @@ visible, combat = true, true
 assert(oneFrame("quest", 0) == 0.375, "Combat left no headroom for dispatcher overhead")
 ''')
 
+    def test_saved_viewport_precedes_passive_badges_with_an_open_window(self):
+        self.run_lua(r'''
+local elapsed, combat = 0, false
+debugprofilestop = function() return elapsed end
+InCombatLockdown = function() return combat end
+ui.IsWindowRequested = function() return true end
+highlights.HasVisibleBindings = function() return true end
+local function firstWork(saved)
+    H.now = H.now + 1/60
+    ui.hasRenderedContent = nil
+    local order = {}
+    local badge = rating:QueueWork(-4, function()
+        order[#order + 1] = "badge"
+        elapsed = elapsed + 0.125
+    end, function() return true end)
+    highlights:ConfigureBadgeJob(badge, "inputs")
+    local viewport = rating:QueueWork(0, function()
+        order[#order + 1] = "viewport"
+        ui.hasRenderedContent = true
+        elapsed = elapsed + 0.125
+    end, function() return true end)
+    viewport.restoringView, viewport.viewportBuild = saved, saved
+    rating:DispatchWork()
+    assert(#order == 2, "An eligible job was starved")
+    assert(ui:GetPerformanceStats().frameTime <= rating:GetFrameBudget(), "Visible work exceeded the frame budget")
+    return order[1]
+end
+assert(firstWork(true) == "viewport", "A passive badge delayed the remembered table")
+assert(firstWork(false) == "badge", "A new table preempted the visible badge lane")
+combat = true
+assert(firstWork(true) == "badge", "Combat used the out-of-combat viewport priority")
+''')
+
     def test_oldest_visible_job_advances_while_higher_priorities_keep_arriving(self):
         self.run_lua(r'''
 local elapsed, window = 0, false

@@ -784,6 +784,7 @@ UNIT_CODE_CONTRACTS = {
     )),
     "dispatch-and-score-range": ("test_forever_badge_lifecycle.BadgeLifecycleTests", (
         "visible_badge_work_shares_the_active_frame_budget",
+        "saved_viewport_precedes_passive_badges_with_an_open_window",
         "oldest_visible_job_advances_while_higher_priorities_keep_arriving",
         "exact_tooltip_and_waiting_badges_share_dispatcher_work",
         "logout_keeps_three_sessions_and_counts_unobserved_rows",
@@ -2918,7 +2919,9 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
     cases, gains, reloads, viewports = [], [], [], []
     seed_paths, viewport_seeds = {}, {}
     fault_name = "cached-table-in-comparison-allowance"
-    planned = {fault_name: "pending"}
+    host_fault_name = "synchronous-saved-viewport-dispatch"
+    host_fault = {"status": "blocked", "reason": "No partially completed Baganator seed with a saved viewport"}
+    planned = {fault_name: "pending", host_fault_name: "pending"}
     for host in ("native", "baganator"):
         for fps in (20, 60, 144):
             for window in ("closed", "open"):
@@ -3052,10 +3055,24 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                             for line in log.splitlines() if line.startswith(f"adaptive-partial-viewport host={host} ")), {})
             case = {"host": host, "fps": 60, **metrics, "exit": result["exit"], "seed": digest(seed),
                     "status": "passed" if result["exit"] == 0 and metrics else "failed"}
+            if host == "baganator":
+                nested = mutation_copy(runtime, out, host_fault_name, "AcquisitionHighlights.lua", [(
+                    "    if ui:IsWindowRequested() and not ui.hasRenderedContent and rating:HasSavedViews() then return end\n",
+                    "",
+                )])
+                fault_env = {**case_env, "BBL_FOREVER_EXACT_HOST_PACKAGE": str(nested)}
+                fault_key = {**key, "fault": digest(nested / "AcquisitionHighlights.lua")}
+                fault, output = run_once(out, host_fault_name, [lua, driver, "check", fixture, seed, "-", "60", "1"],
+                                         fault_key, extra_env=fault_env, timeout=240)
+                detected = bool(fault["exit"] and "A synchronous host draw dispatched saved viewport work"
+                                in output.read_text(encoding="utf-8"))
+                host_fault = {"exit": fault["exit"], "detected": detected, "status": "passed" if detected else "failed"}
         else:
             case = {"host": host, "fps": 60, "status": "blocked", "reason": "No partially completed seed with a saved viewport"}
         viewports.append(case)
         planned[name] = case["status"]
+        if host == "baganator":
+            planned[host_fault_name] = host_fault["status"]
         checkpoint()
 
     during_score = mutation_copy(runtime, out, fault_name, "ForeverGearRating.lua", [(
@@ -3079,11 +3096,11 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                           in fault_output.read_text(encoding="utf-8") and ledger.is_file())
     planned[fault_name] = "passed" if fault_detected else "failed"
     checkpoint()
-    failed = not fault_detected or any(case["status"] == "failed" for case in [*cases, *reloads, *viewports])
-    blocked = any(case["status"] == "blocked" for case in [*reloads, *viewports])
+    failed = not fault_detected or any(case["status"] == "failed" for case in [*cases, *reloads, *viewports, host_fault])
+    blocked = any(case["status"] == "blocked" for case in [*reloads, *viewports, host_fault])
     return {"status": "failed" if failed else "blocked" if blocked else "passed", "host_versions": host_versions,
             "cases": cases, "comparison": gains, "partial_reloads": reloads, "partial_viewports": viewports,
-            "capture_sha256": hashes,
+            "capture_sha256": hashes, "synchronous_host_fault": host_fault,
             "cached_projection_fault": {"exit": fault_run["exit"], "detected": fault_detected, "frame_ledger": str(ledger)}}
 
 

@@ -12,7 +12,14 @@ local function savedViewport(evidence)
             for key in pairs(records) do known[scope][key] = true end
         end
     end
-    local repeated, restored = 0, 0
+    local repeated, restored, nestedDispatches = 0, 0, 0
+    local dispatch = rating.DispatchWork
+    function rating:DispatchWork(elapsed)
+        if not elapsed and ui:IsWindowRequested() and not ui.hasRenderedContent then
+            nestedDispatches = nestedDispatches + 1
+        end
+        return dispatch(self, elapsed)
+    end
     function rating.onComparisonMiss(key)
         local scope, record = key:match("/(result/3/%d+)/(.+)$")
         if known[scope] and known[scope][record] then repeated = repeated + 1 end
@@ -59,8 +66,9 @@ local function savedViewport(evidence)
         frame()
     end
     local viewport = first and (first - start) * 1000
-    print(("adaptive-partial-viewport host=%s viewport_ms=%s peak_ms=%.3f over_2ms=%d restored=%d repeat_misses=%d"):format(
-        evidence.host, viewport and ("%.3f"):format(viewport) or "-", peak, late, restored, repeated))
+    print(("adaptive-partial-viewport host=%s viewport_ms=%s peak_ms=%.3f over_2ms=%d restored=%d repeat_misses=%d nested_dispatches=%d"):format(
+        evidence.host, viewport and ("%.3f"):format(viewport) or "-", peak, late, restored, repeated, nestedDispatches))
+    assert(nestedDispatches == 0, "A synchronous host draw dispatched saved viewport work")
     assert(viewport and restored > 0, "The partial restart missed the prepared viewport")
     assert(repeated == 0, "The saved viewport repeated an exact comparison")
     assert(viewport <= 100.000001 and late == 0, "The partial restart missed the saved viewport timing target")
