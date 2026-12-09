@@ -904,6 +904,54 @@ ui:Invalidate("ownership", "better-item"); panel:UpdateItems(); H.settle()
 assert(not mark(rows[1], 901031) and bestSwap(rows[2], 901034))
 ''')
 
+    def test_baganator_pending_binding_reuses_a_verified_copy_across_host_details(self):
+        self.run_lua(r'''
+local registration
+Baganator = {API = {RegisterCornerWidget = function(_, _, redraw, initialize)
+    registration = {draw = redraw, initialize = initialize}
+end}}
+local function hostBinding() end
+BaganatorRetailLiveContainerItemButtonMixin = {SetItemDetails = hostBinding}
+local reads, physicalGUID, physicalItem = 0, "Item-verified", 901002
+C_Item.GetItemGUID = function(location)
+    if location.bagID == 0 and location.slotIndex == 1 then return physicalGUID end
+end
+C_Container = {
+    GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end,
+    GetContainerItemID = function(bag, slot) if bag == 0 and slot == 1 then return physicalItem end end,
+    GetContainerItemLink = function(bag, slot)
+        if bag ~= 0 or slot ~= 1 then return end
+        reads = reads + 1
+        return link(physicalItem)
+    end,
+}
+local button = row(UIParent, 1)
+button.SetItemDetails, button.GetBagID = hostBinding, function() return 0 end
+highlights:Initialize()
+H.fireEvent("ADDON_LOADED", "Baganator")
+local plugin = assert(registration)
+local overlay = assert(plugin.initialize(button))
+local function draw(guid, id, location)
+    local details = {itemID = id, itemLink = link(id), itemLocation = location, guid = guid}
+    button.BGR = details
+    local before = reads
+    assert(not plugin.draw(overlay, details))
+    return reads - before
+end
+local function location() return {bagID = 0, slotIndex = 1} end
+assert(draw(physicalGUID, physicalItem, location()) == 1)
+assert(draw(physicalGUID, physicalItem, location()) == 0,
+    "A verified unchanged Baganator copy repeated its native slot lookup")
+assert(draw(nil, physicalItem, location()) == 1, "An unverified copy skipped its native slot read")
+physicalGUID = "Item-different-GUID"
+assert(draw(physicalGUID, physicalItem, location()) == 1, "A changed GUID reused the previous pending copy")
+physicalItem, physicalGUID = 901004, "Item-recycled"
+assert(draw(physicalGUID, physicalItem, location()) == 1, "A recycled row reused the previous link")
+H.settle()
+assert(not mark(button, 901002) and mark(button, 901004),
+    "Recovery did not publish only the current physical copy")
+''')
+
     def test_baganator_corner_uses_live_slots_and_clears_stale_or_disabled_items(self):
         self.run_lua(r'''
 local contents = {[0] = {link(901002)}, [20] = {link(901004)}}

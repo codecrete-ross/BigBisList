@@ -992,6 +992,7 @@ UNIT_CODE_CONTRACTS = {
     "storage-rating-and-presentation": ("test_forever_acquisition_highlights.AcquisitionHighlightTests", (
         "unverified_client_keeps_a_qualified_bag_upgrade_visible",
         "baganator_redraw_retains_the_qualified_upgrade_corner",
+        "baganator_pending_binding_reuses_a_verified_copy_across_host_details",
         "upgrade_badge_frames_the_full_color_spec_art",
         "bags_choose_one_off_spec_belt_and_explain_close_alternatives",
         "best_owned_belt_drives_loot_badges_tooltips_lists_and_details",
