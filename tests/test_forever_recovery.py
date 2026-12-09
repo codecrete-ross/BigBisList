@@ -1,5 +1,6 @@
 """Failure and recovery contracts for the shared Forever worker and item loader."""
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -7,7 +8,7 @@ from tempfile import TemporaryDirectory
 from tests.test_addon_runtime_lua import find_lua51
 from tests.test_forever_tooltips import FIXTURE
 from tests.test_forever_guide_performance import SETUP
-from tools.forever_regression import adaptive_frame_report, transition_ledger
+from tools.forever_regression import adaptive_frame_report, run_once, transition_ledger
 from tools.project import ADDON_DIR
 
 
@@ -267,6 +268,38 @@ assert(resumed == H.now and fresh.state == "completed", "The extended job did no
             with self.subTest(accounting=malformed):
                 invalid = adaptive_frame_report([*rows[:-1], rows[-1] | malformed], "closed")
                 self.assertTrue(invalid["policy_violations"][0]["invalid_accounting"])
+
+    def test_replay_resumes_only_from_intact_matching_evidence(self):
+        command = """from pathlib import Path
+import sys
+counter, witness = map(Path, sys.argv[1:])
+count = int(counter.read_text()) + 1 if counter.exists() else 1
+counter.write_text(str(count))
+witness.write_text(str(count))
+print(count)
+"""
+        with TemporaryDirectory() as scratch:
+            out = Path(scratch)
+            counter, witness, receipt = (out / name for name in ("calls", "witness", "replay.json"))
+            args = [sys.executable, "-c", command, counter, witness]
+            matching = {"commit": "abc", "archive": "def", "client": "71309", "fixture": "one"}
+
+            def replay(inputs, expected):
+                record, output = run_once(out, "replay", args, inputs, files=(witness,))
+                self.assertEqual(record["exit"], 0)
+                self.assertEqual(witness.read_text(), str(expected))
+                self.assertEqual(output.read_text().strip(), str(expected))
+                self.assertEqual(counter.read_text(), str(expected))
+
+            replay(matching, 1)
+            replay(matching, 1)
+            receipt.write_text('{"inputs":')
+            replay(matching, 2)
+            receipt.write_bytes(bytes([0xFF]))
+            replay(matching, 3)
+            witness.write_text("changed")
+            replay(matching, 4)
+            replay({**matching, "fixture": "two"}, 5)
 
     def test_transition_ledger_requires_a_verified_direct_edge_for_each_path_step(self):
         for path_step in ("switch", "disabled"):

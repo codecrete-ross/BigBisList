@@ -140,10 +140,17 @@ def run_once(out: Path, name: str, command, key, *, extra_env=None, files=(), ti
     receipt = out / f"{name}.json"
     output = out / f"{name}.log"
     if receipt.is_file():
-        record = json.loads(receipt.read_text())
-        if (record["inputs"] == key and record["exit"] == 0 and output.is_file()
-                and record["output"] == digest(output) and all(p.is_file() and digest(p) == record["files"].get(p.name) for p in files)):
-            return record, output
+        try:
+            record = json.loads(receipt.read_text(encoding="utf-8"))
+        except ValueError:
+            # A partial artifact download must not stop recovery of this case.
+            receipt.unlink()
+        else:
+            if (isinstance(record, dict) and record.get("inputs") == key and record.get("exit") == 0
+                    and isinstance(record.get("files"), dict) and output.is_file()
+                    and record.get("output") == digest(output)
+                    and all(path.is_file() and digest(path) == record["files"].get(path.name) for path in files)):
+                return record, output
     for file in files:
         file.unlink(missing_ok=True)
     environment = {name: value for name, value in {**os.environ, **(extra_env or {})}.items() if value is not None}
@@ -989,7 +996,7 @@ def code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_site
         if checkpoint.is_file():
             try:
                 list(receipts())
-            except (ValueError, KeyError):
+            except (ValueError, KeyError, TypeError):
                 checkpoint.unlink()
         record, _ = run_once(out, name, [
             sys.executable, "-m", "tests.forever_exact_unit_coverage", binary, runtime, directory, *methods,
