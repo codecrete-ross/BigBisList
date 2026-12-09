@@ -39,6 +39,9 @@ AVAILABILITY_LIFECYCLE = ROOT / "tests/replay_forever_available_lifecycle.lua"
 AVAILABILITY_ACTIONS = ("available", "drawer", "worse", "clearWorse", "clearAll", "match", "fail",
                         "timeout", "other", "late", "equip")
 BAGANATOR_BANK_EVENTS = ROOT / "tests/replay_forever_bank_host_events.lua"
+BAGANATOR_SKIN_ROUTES = ROOT / "tests/replay_forever_baganator_skin.lua"
+BAGANATOR_SKIN_STATES = tuple(skin + bags + combat for skin in "AB" for bags in "01" for combat in "01")
+BAGANATOR_SKIN_ACTIONS = ("skinA", "skinB", "bags", "combat", "peace")
 NATIVE_TALENT_ROUTES = ROOT / "tests/replay_forever_native_talent_routes.lua"
 NATIVE_TALENT_STATES = tuple(f"{spec}{pane}" for spec in "RP" for pane in ("L", "G", "A0", "A1", "B0", "B1"))
 NATIVE_TALENT_ACTIONS = ("list", "gear", "settings", "back", "talent", "points", "sameTalent", "samePoints")
@@ -1099,6 +1102,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         paired["cached-bank-routes"] = (base_env, base_inputs)
         runs.append(("baganator-bank-events", bank_driver, ["host-events", "C1"]))
         paired["baganator-bank-events"] = (base_env, {**base_inputs, "model": digest(BAGANATOR_BANK_EVENTS)})
+        skin_menu, skin_args = baganator_skin_fixtures(inputs, base_env)
+        runs.append(("baganator-skin-routes", BAGANATOR_SKIN_ROUTES.name, [exact_root, *skin_args, "B10", "direct"]))
+        paired["baganator-skin-routes"] = (base_env, {**base_inputs, "skin_menu": digest(skin_menu)})
         runs.append(("cached-backpack-tooltip", driver, ["check", "-", "-", "-", "60", "0"]))
         paired["cached-backpack-tooltip"] = ({**base_env, "BBL_HOVER_HOST": "baganator-cached", "BBL_HOVER_CACHE": "cold",
             "BBL_HOVER_WINDOW": "open", "BBL_REPLAY_NO_BADGE_CORNER": "1"}, {**base_inputs, "inventory": "bundled"})
@@ -1768,6 +1774,10 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         bank_driver = cached_bank_replay(out / "cached-bank-driver.lua")
         runs.append(("baganator-bank-events", bank_driver, ["host-events", "C1"]))
         replay_inputs["baganator-bank-events"] = ({**evidence, "model": digest(BAGANATOR_BANK_EVENTS)}, environment)
+        skin_menu, skin_args = baganator_skin_fixtures(inputs, environment)
+        runs.append(("baganator-skin-routes", BAGANATOR_SKIN_ROUTES.name,
+                     [runtime.as_posix(), *skin_args, "B10", "direct"]))
+        replay_inputs["baganator-skin-routes"] = ({**evidence, "skin_menu": digest(skin_menu)}, environment)
         for host_name in ("native", "baganator"):
             name = f"{host_name}-identity"
             runs.append((name, driver.name, ["check", str(fixture) if fixture else "-", "-", "-", "60", "1"]))
@@ -2358,6 +2368,11 @@ def host_replay_inputs(runtime, inputs, check):
     return driver, fixture, evidence, env, hosts
 
 
+def baganator_skin_fixtures(inputs, host_environment):
+    menu, = pinned_ui_fixture(inputs, "Blizzard_Menu/MenuUtil.lua")
+    return menu, [host_environment["BBL_HOST_ADDONS"], menu.as_posix(), host_environment["BBL_REPLAY_BUILD"]]
+
+
 def storage_settings_transitions(log):
     states = {"00", "01", "10", "11"}
     direct, pairs = {}, {}
@@ -2706,6 +2721,22 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
         ["C0", "C1", "W0", "W1"], ("character", "warband", "confirm", "withhold"),
         lambda start: ["host-events", start], model=BAGANATOR_BANK_EVENTS,
         publications_required=True, replay=replay_bank_event)
+    skin_menu, skin_args = baganator_skin_fixtures(inputs, env)
+    skins = transition_ledger(
+        out / "baganator-skin-routes", lua, runtime, evidence, BAGANATOR_SKIN_ROUTES,
+        BAGANATOR_SKIN_STATES, BAGANATOR_SKIN_ACTIONS, lambda start: [*skin_args, start],
+        fixtures=(skin_menu,), publications_required=True)
+    missing_skin_listener = stage_fault("baganator-no-skin-listener", "AcquisitionHighlights.lua", [(
+        '{"ViewComplete", "BankViewChanged", "FrameGroupSwapped"}', '{"ViewComplete", "BankViewChanged"}',
+    )])
+    if missing_skin_listener:
+        record, output = run_once(out, "baganator-no-skin-listener",
+                                  [lua, BAGANATOR_SKIN_ROUTES, missing_skin_listener, *skin_args, "B10", "direct"],
+                                  {**evidence, "skin_menu": digest(skin_menu), "driver": digest(BAGANATOR_SKIN_ROUTES),
+                                   "fault": digest(missing_skin_listener / "AcquisitionHighlights.lua")})
+        cases.append({"case": "baganator-no-skin-listener", "host": "baganator", "exit": record["exit"],
+                      "detected_as_expected": bool(record["exit"] and
+                          "The packaged observer lost a genuine Baganator frame swap" in output.read_text(encoding="utf-8"))})
     missing_cache_listener = stage_fault("baganator-no-cache-listener", "AcquisitionHighlights.lua", [(
         "        if syndicator and syndicator.RegisterCallback then\n", "        if false then\n",
     )])
@@ -3009,7 +3040,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
     else:
         open_cases.append("Cold Baganator binding requires the captured host inventory")
     success = (corners["complete"] and corner_settings["complete"] and cached_bank_routes["complete"]
-               and bank_events["complete"] and all(case["detected_as_expected"] for case in cases)
+               and bank_events["complete"] and skins["complete"] and all(case["detected_as_expected"] for case in cases)
                and all(graph["complete"] for graph in connected_settings_routes.values()))
     storage_counts = {}
     for host, finished in storage_routes.items():
@@ -3027,7 +3058,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             "connected_settings_models": connected_settings_routes,
             "baganator_corner_model": corners, "baganator_corner_settings_model": corner_settings,
             "baganator_cached_bank_routes": cached_bank_routes, "baganator_bank_host_events": bank_events,
-            "ring_settings_routes": ring_settings_routes,
+            "baganator_skin_routes": skins, "ring_settings_routes": ring_settings_routes,
             "player_verification": "The historical missing-tooltip trigger remains open."}
 
 
