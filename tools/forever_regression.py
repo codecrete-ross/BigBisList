@@ -33,6 +33,11 @@ FACET_ROUTE_ACTIONS = ("drawer", "source", "zone", "outside", "crafted", "dungeo
                        "clearSource", "clearZone", "removeCrafted", "removeDungeon", "removeZone",
                        "clearAll", "drawerClear")
 ACQUISITION_DETAIL_ACTIONS = ("lionheart", "stalwart", "routes", "compare", "close", "back")
+PHASE_RANKINGS = ROOT / "tests/replay_forever_phase_rankings.lua"
+PHASE_RANKING_STATES = tuple(f"{pane}{flag}{cache}" for cache in "xy" for pane in "pbPB" + cache.upper() for flag in "01") + tuple(
+    f"P1{cell}{cache}" for cache in "xy" for cell in range(3, 9))
+PHASE_RANKING_ACTIONS = ("painweaver", "martyr", "toggle", "compare", "back", "close", "leave",
+                         *(f"hover{cell}" for cell in range(3, 9)))
 SELECTED_SLOT_HEADERS = '        if shortlist and (trim(filters.search) == "" or #rows == 0 and next(filters.slots or {})) then'
 ITEM_MENU_STATES = tuple("LABWMXYZ")
 ITEM_MENU_ACTIONS = ("list", "wishlist", "lionheart", "stalwart", "outside", "buttonUp", "compare", "back")
@@ -1619,6 +1624,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("slot-picker", "replay_forever_available_now.lua", [exact_root, "Protection", "slot-picker", "P111"]),
         ("facet-routes", "replay_forever_facet_routes.lua", [exact_root, "S111", build_number, facet_source]),
         ("acquisition-details", "replay_forever_acquisition_details.lua", [exact_root, "X11", build_number]),
+        ("phase-rankings", PHASE_RANKINGS.name, [exact_root, "P14x", build_number, "direct"]),
         ("item-menu", "replay_forever_item_menu.lua", [exact_root, "Z", build_number, *menu_source_args(item_menu_callers, 3)]),
         ("diagnostics-endgame", "replay_forever_diagnostics.lua", [exact_root, "endgame", build_number]),
         ("diagnostics-leveling", "replay_forever_diagnostics.lua", [exact_root, "leveling", build_number]),
@@ -2648,6 +2654,24 @@ def player_controls(out, lua, runtime, inputs):
                                   {**inputs, "driver": digest(driver), "fault": fault})
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    missing_live_marker = mutation_copy(runtime, out, "missing-live-phase-marker", "UI.lua", [(
+        '            mark:SetSize(cellWidth - 2, 2); mark:SetColorTexture(0.3, 0.75, 1, 0.9); mark:Show()',
+        '            mark:SetSize(cellWidth - 2, 2); mark:SetColorTexture(0.3, 0.75, 1, 0.9); mark:Hide()',
+    )])
+    stale_rank_target = mutation_copy(runtime, out, "stale-phase-ranking-target", "UI.lua", [(
+        '    for _, target in pairs(block.matrixTargets or {}) do target:Hide() end\n', '',
+    )])
+    for name, target, mode, fault in (
+        ("phase-rankings-cold", runtime, "cold", None),
+        ("phase-rankings-reused", runtime, "direct", None),
+        ("missing-live-phase-marker", missing_live_marker, "direct", "Phase rankings published the wrong set of markers"),
+        ("stale-phase-ranking-target", stale_rank_target, "direct", "Phase rankings left a stale rank hover target"),
+    ):
+        args = [target.as_posix(), "P14x", build, mode]
+        key = {**inputs, "driver": digest(PHASE_RANKINGS), "args": args, "runtime": digest(target / "UI.lua"), "fault": fault}
+        record, output = run_once(out, name, [lua, PHASE_RANKINGS, *args], key)
+        detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     driver = ROOT / "tests" / "replay_forever_item_menu.lua"
     menu_fixtures = item_menu_fixtures(inputs)
     wrong_menu_item = mutation_copy(runtime, out, "wrong-item-menu-wishlist-target", "UI.lua", [(
@@ -3298,6 +3322,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
                  ["S111", inputs["client"]["build"].rsplit(".", 1)[-1], facet_source]))
     runs.append(("acquisition-details", "replay_forever_acquisition_details.lua",
                  ["X11", inputs["client"]["build"].rsplit(".", 1)[-1]]))
+    runs.append(("phase-rankings", PHASE_RANKINGS.name,
+                 ["P14x", inputs["client"]["build"].rsplit(".", 1)[-1], "direct"]))
     runs.append(("item-menu", "replay_forever_item_menu.lua",
                  ["Z", inputs["client"]["build"].rsplit(".", 1)[-1], *menu_source_args(item_menu_callers, 3)]))
     runs.append(("diagnostics-logout", "replay_forever_diagnostics.lua",
@@ -3695,6 +3721,9 @@ def transitions(out, lua, runtime, inputs):
         out / "acquisition-details", lua, runtime, inputs, tests / "replay_forever_acquisition_details.lua",
         [f"{pane}{flags:02b}" for pane in "abABXY" for flags in range(4)], ACQUISITION_DETAIL_ACTIONS,
         lambda start: [start, build], publications_required=True)
+    phase_rankings = transition_ledger(
+        out / "phase-rankings", lua, runtime, inputs, PHASE_RANKINGS, PHASE_RANKING_STATES, PHASE_RANKING_ACTIONS,
+        lambda start: [start, build], publications_required=True, walk_pairs=True, fixtures=(TRANSITION_WALK,))
     menu_fixtures = item_menu_fixtures(inputs)
     item_menu = transition_ledger(
         out / "item-menu", lua, runtime, inputs, tests / "replay_forever_item_menu.lua",
@@ -3716,7 +3745,8 @@ def transitions(out, lua, runtime, inputs):
               "launcher-position": launcher_position,
               "search-focus": search_focus,
               "settings-routes": settings, "slot-picker": slot_picker, "search-combat": search_combat,
-              "facet-routes": facet_routes, "acquisition-details": acquisition_details, "item-menu": item_menu}
+              "facet-routes": facet_routes, "acquisition-details": acquisition_details, "phase-rankings": phase_rankings,
+              "item-menu": item_menu}
     bank_fixtures = native_bank_fixtures(inputs)
     bank_status = "skipped"
     if bank_fixtures:
@@ -4147,6 +4177,15 @@ def host_replay_inputs(runtime, inputs, check):
     env = {"BBL_FOREVER_EXACT_HOST_PACKAGE": runtime.as_posix(),
            "BBL_HOST_ADDONS": str(host_root), "BBL_FOREVER_UI_SOURCE": str(ui_source),
            "BBL_REPLAY_BUILD": inputs["client"]["build"].rsplit(".", 1)[-1]}
+    if check in {"hosts", "adaptive"}:
+        # Qualification selects its own driver, workload and capture. A local
+        # diagnostic can change any of these, including the collector itself.
+        diagnostic_env = dict.fromkeys(name for name in os.environ if name.startswith(("BBL_HOVER_", "BBL_ADAPTIVE_")))
+        diagnostic_env.update(dict.fromkeys(("BBL_REPLAY_SUITE", "BBL_REPLAY_NO_BADGE_CORNER", "BBL_GUID_ONLY_REPLAY",
+                                            "BBL_NATIVE_REPLAY", "BBL_CAPTURE_ACCOUNT", "BBL_CAPTURE_CHARACTER",
+                                            "BBL_CAPTURE_SYNDICATOR")))
+        env = {**diagnostic_env, **env}
+        evidence["timing_environment"] = "stock replay with gate-selected inputs"
     return driver, fixture, evidence, env, hosts
 
 

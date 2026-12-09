@@ -1,15 +1,19 @@
 """Failure and recovery contracts for the shared Forever worker and item loader."""
 import json
+import os
 import subprocess
 import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from tests.test_addon_runtime_lua import find_lua51
 from tests.test_forever_tooltips import FIXTURE
 from tests.test_forever_guide_performance import SETUP
-from tools.forever_regression import adaptive_frame_report, reviewed_event_owner_exclusions, run_once, transition_ledger
+from tools.forever_regression import (
+    adaptive_frame_report, host_replay_inputs, reviewed_event_owner_exclusions, run_once, transition_ledger,
+)
 from tools.project import ADDON_DIR
 
 
@@ -54,6 +58,31 @@ class ForeverRecoveryTests(unittest.TestCase):
                 with self.subTest(evidence=evidence, registered=registered, delivered=delivered):
                     self.assertFalse(reviewed_event_owner_exclusions(package, code, evidence, declarations,
                                                                       registered, delivered))
+
+    def test_qualification_host_timing_clears_inherited_diagnostics(self):
+        diagnostic = ("BBL_HOVER_TRACE", "BBL_HOVER_PAUSE_GC", "BBL_HOVER_CONDITIONED_PICK", "BBL_ADAPTIVE_PROFILE",
+                      "BBL_REPLAY_SUITE", "BBL_REPLAY_NO_BADGE_CORNER", "BBL_CAPTURE_CHARACTER")
+        client = {"client": {"build": "1.60.1.71346"}}
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            for name, version in (("Baganator", "870"), ("Syndicator", "293")):
+                (root / name).mkdir()
+                (root / name / f"{name}.toc").write_text(f"## Version: {version}\n", encoding="utf-8")
+            (root / "version.txt").write_text("1.60.1.71346\n", encoding="utf-8")
+            supplied = dict.fromkeys(diagnostic, "1")
+            supplied.update(dict.fromkeys(("BBL_HOST_ADDONS", "BBL_FOREVER_UI_SOURCE", "BBL_FOREVER_HOST_FIXTURE"), str(root)))
+            with (patch.dict(os.environ, supplied),
+                  patch("tools.forever_regression.files_digest", return_value="verified fixture"),
+                  patch("tools.forever_regression.dropdown_mouse_fixtures", return_value=())):
+                for stage in ("hosts", "adaptive"):
+                    with self.subTest(stage=stage):
+                        _, _, inputs, env, _ = host_replay_inputs(root, client, stage)
+                        self.assertIn("timing_environment", inputs)
+                        check = "import os, sys; assert not (set(sys.argv[1:]) & os.environ.keys())"
+                        result, log = run_once(root, stage, [sys.executable, "-c", check, *diagnostic], inputs, extra_env=env)
+                        self.assertEqual(result["exit"], 0, log.read_text(encoding="utf-8"))
+                _, _, _, control_env, _ = host_replay_inputs(root, client, "host-controls")
+                self.assertTrue(control_env.keys().isdisjoint(diagnostic))
 
     def test_exhausted_budget_does_not_spin_zero_delay_timers(self):
         self.run_lua(r'''
