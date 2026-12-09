@@ -779,6 +779,11 @@ return function(evidence)
             assert(H.tooltipText(tooltip):find("Item data unavailable: Chivalrous Signet", 1, true),
                 "My Gear changed the failed bag tooltip before the matching event")
         end
+        if os.getenv("BBL_HOVER_UNRESOLVED_RING_COMPARE") == "1" then
+            dofile("tests/replay_forever_unresolved_ring_compare.lua")(evidence, owner, id)
+            reportMisses()
+            return
+        end
         local settingsOrder = os.getenv("BBL_HOVER_RELEVANT_SETTINGS_ORDER")
         if settingsOrder then
             dofile("tests/replay_forever_ring_settings.lua")(evidence, owner, id, settingsOrder)
@@ -1117,9 +1122,13 @@ return function(evidence)
     evidence.drain(rate)
     if control == "stale-callback" then
         local previous = assert(tooltip.__bigBisListState)
-        UnitDefense = function() return 300, 1 end
+        UnitDefenseSkill = function(unit)
+            assert(unit == "player")
+            return 300, 1
+        end
         H.fireEvent("SKILL_LINES_CHANGED")
-        local queued = assert(addon.queuedItemTooltips and addon.queuedItemTooltips[tooltip])
+        local queued = assert(addon.queuedItemTooltips and addon.queuedItemTooltips[tooltip],
+            "The pinned Defense event did not queue advice for the first hover")
         assert(queued.state == previous, "The old binding did not own a queued tooltip update")
         local original, originalOwner = item, owner
         item = scene:ReplaceSlot(original, anotherGear())

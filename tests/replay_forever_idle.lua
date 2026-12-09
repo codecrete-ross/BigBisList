@@ -105,7 +105,8 @@ end
 local control = os.getenv("BBL_HOVER_CONTROL")
 if control == "band-workflow" or control == "band-relevant" or control == "storage-settings"
     or control == "adaptive-band" or control == "band-redraw-reentrant"
-    or control == "band-pending-bag-event" or control == "band-pending-data" or control == "band-native-pending-data" then
+    or control == "band-pending-bag-event" or control == "band-pending-data" or control == "band-native-pending-data"
+    or control == "stale-callback" then
     H.usePaladinReferenceTalents("Protection")
 else
     addon.DetectPlayerSpec = function() return "Retribution" end

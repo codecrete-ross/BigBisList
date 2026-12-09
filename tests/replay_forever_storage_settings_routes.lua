@@ -296,10 +296,10 @@ return function(evidence, item, owner, enter, leave, start)
                 assert(observe() == target, source .. "/" .. action .. " published the wrong remembered workspace")
             end
             evidence.drain(evidence.fps, function() inspect("intervening") end)
+            assert(published, "A connected Settings publication omitted the selected tooltip advice")
             seen = observe()
             inspect("settled", true, nil, seen)
             activeInspect = nil
-            assert(published, "A connected Settings publication omitted the selected tooltip advice")
             assert(native:Postcalls() - draws == (action == "hover" and 1 or 0),
                 "The connected Settings action redrew the stationary native tooltip")
             if action == "hover" or action == "tooltip" or action == "enableAndLeave" or action == "availability" then

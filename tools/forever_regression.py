@@ -1803,6 +1803,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                     cover_host(f"ring-settings-native-menu-{host}", host, {**capture_env, "BBL_HOVER_CONTROL": "band-relevant",
                         "BBL_HOVER_RELEVANT_TIMEOUT": "1", "BBL_HOVER_RELEVANT_WORKSPACE": "1",
                         "BBL_HOVER_RELEVANT_SETTINGS_ORDER": "setting-first"}, {"captured_inputs": hashes})
+                    cover_host(f"unresolved-ring-compare-{host}", host,
+                        {**capture_env, **UNRESOLVED_RING_COMPARE}, {"captured_inputs": hashes})
                 cover_host("pending-bag-events", "baganator", {**capture_env, "BBL_HOVER_CONTROL": "band-pending-bag-event",
                     "BBL_HOVER_CACHE": "cached", "BBL_HOVER_WINDOW": "combat"}, {"captured_inputs": hashes})
                 cover_host("pending-link-across-combat-exit", "baganator", {**capture_env,
@@ -4151,6 +4153,10 @@ def tooltip_settings_transitions(log):
 
 
 RING_SETTINGS_ORDERS = ("fact-first", "setting-first")
+UNRESOLVED_RING_COMPARE = {
+    "BBL_HOVER_CONTROL": "band-relevant", "BBL_HOVER_RELEVANT_TIMEOUT": "1",
+    "BBL_HOVER_RELEVANT_WORKSPACE": "1", "BBL_HOVER_UNRESOLVED_RING_COMPARE": "1",
+}
 
 
 def ring_settings_order(log, order):
@@ -4486,12 +4492,19 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
         })
     checkpoint_storage()
 
+    capture_env, hashes = captured_files(saved_capture, {
+        "BBL_CAPTURE_ACCOUNT": "account.lua", "BBL_CAPTURE_CHARACTER": "character.lua",
+        "BBL_CAPTURE_SYNDICATOR": "syndicator.lua",
+    }) if fixture and saved_capture else ({}, {})
+
     def run(name, host, extra_env, *, saved=None, fps=60, fault=None, variant=None, files=(), capture=None):
         case_env = {**env, "BBL_HOVER_HOST": host, **extra_env}
         if variant:
             case_env["BBL_FOREVER_EXACT_HOST_PACKAGE"] = variant.as_posix()
         key = {**evidence, "host": host, "controls": extra_env, "saved": digest(saved) if saved else None,
                "fps": fps, "fault": fault, "captured_inventory": capture is not None}
+        if capture_env.keys() & extra_env.keys():
+            key["captured_inputs"] = hashes
         if "BBL_HOVER_SURFACE_START" in extra_env:
             key["model"] = digest(ROOT / "tests/replay_forever_storage_routes.lua")
         result, output = run_once(out, name, [lua, driver, "check", capture or "-", saved or "-", "-", str(fps), "1"],
@@ -4707,10 +4720,6 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
 
     open_cases = list(broad_pending)
     if fixture and saved_capture:
-        capture_env, hashes = captured_files(saved_capture, {
-            "BBL_CAPTURE_ACCOUNT": "account.lua", "BBL_CAPTURE_CHARACTER": "character.lua",
-            "BBL_CAPTURE_SYNDICATOR": "syndicator.lua",
-        })
         recheck_pending = stage_fault("synchronous-pending-badge-lookup", "AcquisitionHighlights.lua", [(
             "previous.mark and mark or previous.pending and not mark) and inputsCurrent(badgeInputs) then",
             "previous.mark and mark) and inputsCurrent(badgeInputs) then",
@@ -4866,6 +4875,10 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
                                                    "outstanding_actions": sorted(set(storage_actions) - checked_actions),
                                                    "outstanding_destinations": sorted(set(storage_states) - pairs)}
                     checkpoint_storage()
+        wrong_ring_verdict = stage_fault("unverified-ring-compare-upgrade", "ComparisonUI.lua", [(
+            ' .. "\\n" .. (swap.delta > 0 and "Upgrade" or "Downgrade")) or "Unavailable"',
+            ' .. "\\n" .. (swap.delta > 0 and "Upgrade" or "Downgrade")) or (data.item_id == 22334 and "Upgrade" or "Unavailable")',
+        )])
         for host in ("native", "baganator"):
             relevant = {**capture_env, "BBL_HOVER_CONTROL": "band-relevant"}
             run(f"{host}-band-relevant-fact", host, relevant, capture=fixture)
@@ -4875,6 +4888,22 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             run(f"{host}-band-relevant-rehover", host,
                 {**relevant, "BBL_HOVER_RELEVANT_TIMEOUT": "1", "BBL_HOVER_RELEVANT_WORKSPACE": "1",
                  "BBL_HOVER_RELEVANT_REHOVER": "1"}, capture=fixture)
+            unresolved = {**capture_env, **UNRESOLVED_RING_COMPARE}
+            name = f"{host}-unresolved-ring-compare"
+            passed = run(name, host, unresolved, capture=fixture)
+            if passed:
+                log = (out / f"{name}.log").read_text(encoding="utf-8")
+                result = re.search(rf"^unresolved-ring-compare-passed\t{host}\t(\d+)\t(\d+)\t(\d+)\t(\d+)$",
+                                   log, re.MULTILINE)
+                cases[-1]["detected_as_expected"] = result is not None
+                if result:
+                    matching, compare, tooltip, publications = map(int, result.groups())
+                    cases[-1].update(matching_frame=matching, first_compare_frame=compare,
+                                     first_tooltip_frame=tooltip, publications_checked=publications,
+                                     detected_as_expected=min(compare, tooltip) >= matching and publications > 0)
+            if wrong_ring_verdict:
+                run(f"{name}-fault", host, unresolved, capture=fixture, variant=wrong_ring_verdict,
+                    fault="Unexpected Band Compare verdict Upgrade")
             for order in RING_SETTINGS_ORDERS:
                 name = f"{host}-ring-settings-{order}"
                 flags = {**relevant, "BBL_HOVER_RELEVANT_TIMEOUT": "1", "BBL_HOVER_RELEVANT_WORKSPACE": "1",
