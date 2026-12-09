@@ -48,6 +48,8 @@ NATIVE_BAG_BUTTONS = ROOT / "tests/forever_bag_buttons.lua"
 NATIVE_TALENT_ROUTES = ROOT / "tests/replay_forever_native_talent_routes.lua"
 NATIVE_TALENT_STATES = tuple(f"{spec}{pane}" for spec in "RP" for pane in ("L", "G", "A0", "A1", "B0", "B1"))
 NATIVE_TALENT_ACTIONS = ("list", "gear", "settings", "back", "talent", "points", "sameTalent", "samePoints")
+NATIVE_TALENT_CONFIGURATION = ("config", "sameConfig", "trait", "otherTrait")
+NATIVE_TALENT_DRIVER = ROOT / "tests/forever_native_talent_config.lua"
 NATIVE_MERCHANT_ROUTES = ROOT / "tests/replay_forever_native_merchant_routes.lua"
 NATIVE_MERCHANT_STATES = tuple(panel + window for panel in ("C", "P0", "P1", "Q0", "Q1", "A0", "A1", "B0", "B1")
                                for window in "co")
@@ -630,8 +632,19 @@ def native_talent_fixtures(inputs):
         "Blizzard_APIDocumentationGenerated/SpecializationInfoDocumentation.lua",
         "Blizzard_APIDocumentationGenerated/ClassTalentsDocumentation.lua",
         "Blizzard_APIDocumentationGenerated/TraitConfigDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/SharedTraitsDocumentation.lua",
+        "Blizzard_SharedTalentUI/Blizzard_SharedTalentFrame.lua",
+        "Blizzard_SharedTalentUI/Blizzard_SharedTalentFrame.xml",
+        "Blizzard_PlayerSpells/ClassTalents/Blizzard_ClassTalentsFrame.lua",
+        "Blizzard_PlayerSpells/Camelot/ClassTalents/Blizzard_ClassTalentsFrame.lua",
+        "Blizzard_PlayerSpells/Camelot/ClassTalents/Blizzard_ClassTalentsFrame.xml",
     )
     return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
+
+
+def native_talent_args(fixtures, start, build, mode="-"):
+    pin = Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve() if fixtures else "-"
+    return [start, build, *menu_source_args(fixtures, 2), mode, str(pin)]
 
 
 def native_trade_fixtures(inputs):
@@ -1285,7 +1298,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         runs.append(("native-level", NATIVE_LEVEL.name, [exact_root, pin, build_number]))
     talent_fixtures = native_talent_fixtures(inputs)
     runs.append(("native-talent-routes", NATIVE_TALENT_ROUTES.name,
-                 [exact_root, "PA1", build_number, *menu_source_args(talent_fixtures, 2), "direct"]))
+                 [exact_root, *native_talent_args(talent_fixtures, "PA1", build_number, "direct")]))
     trade_fixtures = native_trade_fixtures(inputs)
     if trade_fixtures:
         runs.append(("native-trade-routes", NATIVE_TRADE_ROUTES.name,
@@ -1436,7 +1449,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         elif name == "native-level":
             key["client_callers"] = [digest(path) for path in (*level_fixtures, NATIVE_BAG_BUTTONS, NATIVE_TOOLTIP_DRIVER)]
         elif name == "native-talent-routes":
-            key["client_callers"] = [digest(path) for path in talent_fixtures]
+            key["client_callers"] = [digest(path) for path in (*talent_fixtures, NATIVE_TALENT_DRIVER)]
         elif name == "native-trade-routes":
             key["client_callers"] = [digest(path) for path in trade_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
@@ -1965,15 +1978,24 @@ def player_controls(out, lua, runtime, inputs):
     lost_points_event = mutation_copy(runtime, out, "lose-character-points-event", "Core.lua", [(
         'pcall(frame.RegisterEvent, frame, "CHARACTER_POINTS_CHANGED")\n', "",
     )])
-    for name, target, fault in (
+    missed_change = "A changed native profile did not invalidate exactly once"
+    talent_controls = [
         ("talent-settings-return", runtime, None),
         ("reveal-old-settings-workspace", visible_obsolete, "Wrong workspace visible during PA1/back"),
-        ("lose-character-points-event", lost_points_event, "A changed native profile did not invalidate exactly once"),
-    ):
-        arguments = ["PA1", build, *menu_source_args(talent_fixtures, 2), "direct"]
+        ("lose-character-points-event", lost_points_event, missed_change),
+    ]
+    if talent_fixtures:
+        for event, name in (("ACTIVE_COMBAT_CONFIG_CHANGED", "lose-active-combat-config"),
+                            ("TRAIT_CONFIG_UPDATED", "lose-trait-config")):
+            missing_config = mutation_copy(runtime, out, name, "Core.lua", [(
+                f'    pcall(frame.RegisterEvent, frame, "{event}")\n', "",
+            )])
+            talent_controls.append((name, missing_config, missed_change))
+    for name, target, fault in talent_controls:
+        arguments = native_talent_args(talent_fixtures, "PA1", build, "direct")
         record, output = run_once(out, name, [lua, NATIVE_TALENT_ROUTES, target.as_posix(), *arguments],
                                   {**inputs, "args": arguments, "driver": digest(NATIVE_TALENT_ROUTES), "fault": fault,
-                                   "client_callers": {path.name: digest(path) for path in talent_fixtures},
+                                   "client_callers": [digest(path) for path in (*talent_fixtures, NATIVE_TALENT_DRIVER)],
                                    "runtime": {path: digest(target / path) for path in ("UI.lua", "Core.lua")}})
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
@@ -2314,7 +2336,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         runs.append(("native-level", NATIVE_LEVEL.name, [pin, build]))
     talent_fixtures = native_talent_fixtures(inputs)
     runs.append(("native-talent-routes", NATIVE_TALENT_ROUTES.name,
-                 ["PA1", build, *menu_source_args(talent_fixtures, 2), "direct"]))
+                 native_talent_args(talent_fixtures, "PA1", build, "direct")))
     trade_fixtures = native_trade_fixtures(inputs)
     if trade_fixtures:
         runs.append(("native-trade-routes", NATIVE_TRADE_ROUTES.name,
@@ -2394,7 +2416,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         if name == "native-level":
             key["client_callers"] = [digest(path) for path in (*level_fixtures, NATIVE_BAG_BUTTONS, NATIVE_TOOLTIP_DRIVER)]
         if name == "native-talent-routes":
-            key["client_callers"] = [digest(path) for path in talent_fixtures]
+            key["client_callers"] = [digest(path) for path in (*talent_fixtures, NATIVE_TALENT_DRIVER)]
         if name == "native-trade-routes":
             key["client_callers"] = [digest(path) for path in trade_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
@@ -2640,9 +2662,9 @@ def transitions(out, lua, runtime, inputs):
     talent_fixtures = native_talent_fixtures(inputs)
     talent_routes = transition_ledger(
         out / "native-talent-routes", lua, runtime, inputs, NATIVE_TALENT_ROUTES,
-        NATIVE_TALENT_STATES, NATIVE_TALENT_ACTIONS,
-        lambda start: [start, build, *menu_source_args(talent_fixtures, 2)],
-        fixtures=talent_fixtures, publications_required=True)
+        NATIVE_TALENT_STATES, NATIVE_TALENT_ACTIONS + (NATIVE_TALENT_CONFIGURATION if talent_fixtures else ()),
+        lambda start: native_talent_args(talent_fixtures, start, build),
+        fixtures=(*talent_fixtures, NATIVE_TALENT_DRIVER), publications_required=True)
     models = {"by-slot": filters, "availability-lifecycle": lifecycle, "filter-strip": filter_strip,
               "native-talent-routes": talent_routes,
               "combat": combat, "workspace": workspace,

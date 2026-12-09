@@ -11,9 +11,11 @@ UnitLevel = function() return 60 end
 local ui = H.loadForeverPackage(root)
 local addon, scorer = BigBiSList, BigBiSList.ForeverScoring
 local specs = {R = "Retribution", P = "Protection"}
+local configs = {R = 11, P = 19}
 local active = "R"
 local function useTalents(which)
     H.usePaladinReferenceTalents(specs[which])
+    C_ClassTalents.GetActiveConfigID = function() return configs[which] end
     active = which
 end
 useTalents(active)
@@ -69,18 +71,30 @@ if paperSource ~= "-" then
     PaperDollFrame_OnLoad(PaperDollFrame)
     PaperDollFrame:SetScript("OnEvent", PaperDollFrame_OnEvent)
 end
+local nativeConfig = arg[7] and arg[7] ~= "-" and dofile("tests/forever_native_talent_config.lua")(arg[7])
+local events = {
+    talent = {name = "PLAYER_TALENT_UPDATE", changes = true}, sameTalent = {name = "PLAYER_TALENT_UPDATE"},
+    points = {name = "CHARACTER_POINTS_CHANGED", changes = true}, samePoints = {name = "CHARACTER_POINTS_CHANGED"},
+    config = {name = "ACTIVE_COMBAT_CONFIG_CHANGED", changes = true, config = true, native = "configUpdates"},
+    sameConfig = {name = "ACTIVE_COMBAT_CONFIG_CHANGED", config = true, native = "configUpdates"},
+    trait = {name = "TRAIT_CONFIG_UPDATED", changes = true, config = true, native = "sameConfigUpdates"},
+    otherTrait = {name = "TRAIT_CONFIG_UPDATED", config = true},
+}
 local actions = {"list", "gear", "settings", "back", "talent", "points", "sameTalent", "samePoints"}
+if nativeConfig then
+    for _, action in ipairs({"config", "sameConfig", "trait", "otherTrait"}) do actions[#actions + 1] = action end
+end
 -- Settings remembers both the current role and the workspace it covered.
 -- Its display can return immediately to a matching page or wait for a new one.
 local states = {"RL", "RG", "RA0", "RA1", "RB0", "RB1", "PL", "PG", "PA0", "PA1", "PB0", "PB1"}
 local function expected(source, action)
     local spec, page, obscured = source:sub(1, 1), source:sub(2, 2), source:sub(3)
-    if action == "talent" or action == "points" then
+    if events[action] and events[action].changes then
         local nextSpec = spec == "R" and "P" or "R"
         local nextObscured = obscured ~= "" and (obscured == "0" and "1" or "0") or ""
         return nextSpec .. page .. nextObscured
     end
-    if action == "sameTalent" or action == "samePoints" then return source end
+    if events[action] then return source end
     if action == "back" then
         if page == "A" or page == "B" then return spec .. (page == "A" and "L" or "G") end
         return
@@ -175,14 +189,24 @@ local function play(action)
         if target then button:Click() end
     else
         useTalents(want:sub(1, 1))
-        event = (action == "talent" or action == "sameTalent") and "PLAYER_TALENT_UPDATE" or "CHARACTER_POINTS_CHANGED"
+        local expectedEvent = assert(events[action])
+        event = expectedEvent.name
         nativeCount = native.statUpdates
-        H.fireEvent(event)
+        local nativeBefore = nativeConfig and (nativeConfig.configUpdates + nativeConfig.sameConfigUpdates)
+        if expectedEvent.config then
+            local other = active == "R" and "P" or "R"
+            H.fireEvent(event, configs[action == "otherTrait" and other or active])
+            local delta = expectedEvent.native and 1 or 0
+            assert(nativeConfig.configUpdates + nativeConfig.sameConfigUpdates == nativeBefore + delta,
+                "The pinned Camelot talent handler refreshed the wrong configuration")
+        else
+            H.fireEvent(event)
+        end
         if paperSource ~= "-" and event == "PLAYER_TALENT_UPDATE" then
             assert(CharacterLevelText:GetText():find(specs[active], 1, true), "The pinned PaperDoll did not observe the new spec")
             assert(PaperDollFrame:GetScript("OnUpdate"), "The pinned PaperDoll did not queue its stat redraw")
         end
-        if action == "talent" or action == "points" then
+        if expectedEvent.changes then
             assert(scorer.revision == before + 1 and scorer.talentSignature ~= signature,
                 "A changed native profile did not invalidate exactly once")
         else
