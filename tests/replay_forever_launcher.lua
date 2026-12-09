@@ -4,19 +4,26 @@ return function(H, addon, ui, publications, columns, start)
     local nav = {list = "L", gear = "G"}
     local tabs = {L = "By Slot", G = "Equipped"}
     local commands = {["settings-command"] = "settings", ["config-command"] = "config"}
-    local actions = {"settings-command", "config-command", "slash", "left", "right", "list", "gear", "settings", "back", "icon"}
+    local trackPosition = #start == 5
+    local positions = trackPosition and {"E", "W"} or {""}
+    local dragTo = {dragEast = "E", dragWest = "W"}
+    local actions = trackPosition
+        and {"settings-command", "slash", "left", "right", "settings", "back", "icon", "dragEast", "dragWest", "hover"}
+        or {"settings-command", "config-command", "slash", "left", "right", "list", "gear", "settings", "back", "icon"}
     local states = {}
-    for _, tab in ipairs({"L", "G"}) do
+    for _, tab in ipairs(trackPosition and {"L"} or {"L", "G"}) do
         for _, pane in ipairs({"W", "S"}) do
             for _, shown in ipairs({"0", "1"}) do
-                for _, icon in ipairs({"0", "1"}) do states[#states + 1] = tab .. pane .. shown .. icon end
+                for _, icon in ipairs({"0", "1"}) do
+                    for _, position in ipairs(positions) do states[#states + 1] = tab .. pane .. shown .. icon .. position end
+                end
             end
         end
     end
     table.sort(states)
 
     local function expected(source, action)
-        local tab, pane, shown, icon = source:match("(.)(.)(.)(.)")
+        local tab, pane, shown, icon, position = source:match("^(.)(.)(.)(.)(.?)$")
         if action == "slash" or action == "left" and icon == "1" then
             shown = shown == "1" and "0" or "1"
         elseif commands[action] or action == "right" and icon == "1" then
@@ -29,8 +36,10 @@ return function(H, addon, ui, publications, columns, start)
             icon = icon == "1" and "0" or "1"
         elseif nav[action] and shown == "1" and pane == "W" then
             tab = nav[action]
-        else return end
-        return tab .. pane .. shown .. icon
+        elseif dragTo[action] and icon == "1" then
+            position = dragTo[action]
+        elseif action ~= "hover" or icon ~= "1" then return end
+        return tab .. pane .. shown .. icon .. position
     end
 
     local function available(control)
@@ -41,6 +50,28 @@ return function(H, addon, ui, publications, columns, start)
             if row:IsVisible() and row.label:GetText() == "Show minimap button" then return row.button end
         end
     end
+    local function emit(event)
+        assert(launcher:GetScript(event), "Missing launcher " .. event)(launcher)
+    end
+
+    local function drag(position, afterMove)
+        local previousCursor = GetCursorPosition
+        local x, y = Minimap:GetCenter()
+        local scale = Minimap:GetEffectiveScale()
+        GetCursorPosition = function() return (x + (position == "E" and 20 or -20)) * scale, y * scale end
+        emit("OnDragStart")
+        emit("OnUpdate")
+        if afterMove then afterMove() end
+        emit("OnDragStop")
+        GetCursorPosition = previousCursor
+        assert(not launcher:GetScript("OnUpdate") and not launcher.isMouseDown, "The stopped launcher kept consuming drag frames")
+    end
+
+    if trackPosition then
+        launcher.LockHighlight, launcher.UnlockHighlight = function() end, function() end
+        drag("E")
+    end
+
     local function observe()
         assert(#H.errors == 0 and not ui.failedRefresh, table.concat(H.errors, "\n"))
         local tabName = addon:GetCharacterDB().selection.tab
@@ -59,7 +90,20 @@ return function(H, addon, ui, publications, columns, start)
             if tab == "G" then assert(ui.gearFrame:IsVisible()) end
             if tab == "L" then assert(ui.stickyHeaderMode == "phase" and ui:GetViewState(tabs.L).availableNow) end
         end
-        return tab .. (settings and "S" or "W") .. (open and "1" or "0") .. (shown and "1" or "0")
+        local position = ""
+        if trackPosition then
+            local saved = addon:GetAccountDB().profile.minimap.minimapPos
+            local _, _, _, x, y = launcher:GetPoint()
+            position = saved == 0 and "E" or saved == 180 and "W"
+            assert(position and math.abs(y) < .00001 and (position == "E" and x > 0 or position == "W" and x < 0),
+                "The saved launcher position did not follow the visible anchor")
+        end
+        return tab .. (settings and "S" or "W") .. (open and "1" or "0") .. (shown and "1" or "0") .. position
+    end
+
+    local function publication(source, action, phase, expectedValue, actualValue, description)
+        assert(expectedValue == actualValue, description)
+        print(table.concat({"publication", source, action, phase, expectedValue, actualValue}, "\t"))
     end
 
     local function perform(source, action)
@@ -71,6 +115,29 @@ return function(H, addon, ui, publications, columns, start)
                 assert(SlashCmdList.BIGBISLIST and SLASH_BIGBISLIST1 == "/bigbis" and SLASH_BIGBISLIST2 == "/bbl")
             end
             SlashCmdList.BIGBISLIST(commands[action] or "")
+        elseif dragTo[action] or action == "hover" then
+            assert(available(launcher) == (target ~= nil), source .. "/" .. action .. " launcher hit target")
+            if target and dragTo[action] then
+                drag(dragTo[action], function()
+                    publication(source, action, "immediate", target, observe(), "The first drag frame did not move the launcher")
+                end)
+            elseif target then
+                emit("OnEnter")
+                local tooltip = assert(LibDBIconTooltip)
+                local text = H.tooltipText(tooltip)
+                local guide = {"Left-click: open or close", "Right-click: settings", "Drag: move button"}
+                local visibleControls = {}
+                if tooltip:IsVisible() and tooltip:GetOwner() == launcher then
+                    for _, instruction in ipairs(guide) do
+                        if text:find(instruction, 1, true) then visibleControls[#visibleControls + 1] = instruction end
+                    end
+                end
+                publication(source, action, "first", table.concat(guide, "|"), table.concat(visibleControls, "|"),
+                    "The visible launcher hover omitted its available controls")
+                emit("OnLeave")
+                publication(source, action, "intervening", "hidden", tooltip:IsVisible() and "visible" or "hidden",
+                    "The launcher tooltip remained after the pointer left")
+            end
         else
             local control = ({left = launcher, right = launcher, list = ui.tabButtons[tabs.L], gear = ui.tabButtons[tabs.G],
                 settings = ui.settingsButton, back = ui.settingsBackButton, icon = checkbox()})[action]
@@ -80,6 +147,9 @@ return function(H, addon, ui, publications, columns, start)
         H.settle()
         local actual = observe()
         assert(actual == (target or source), ("%s/%s expected %s, saw %s"):format(source, action, target or source, actual))
+        if trackPosition then
+            print(table.concat({"publication", source, action, "settled", target or source, actual}, "\t"))
+        end
         for index = before + 1, #publications do
             local page = publications[index]
             assert(page.list == "18718" and page.columns == columns and page.mode == "phase",

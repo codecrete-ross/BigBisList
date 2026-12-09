@@ -51,6 +51,11 @@ NATIVE_TRADE_ACTIONS = ("open", "close", "cancel", "gear", "cloth", "remove", "h
 NATIVE_MAIL_ROUTES = ROOT / "tests/replay_forever_native_mail_routes.lua"
 NATIVE_MAIL_STATES = ("C", "I", "G0", "G1", "G2", "L0", "L1")
 NATIVE_MAIL_ACTIONS = ("open", "close", "gear", "cloth", "hover", "leave", "update")
+LAUNCHER = ROOT / "tests/replay_forever_launcher.lua"
+LAUNCHER_POSITION_ACTIONS = ("settings-command", "slash", "left", "right", "settings", "back", "icon",
+                             "dragEast", "dragWest", "hover")
+LAUNCHER_POSITION_STATES = tuple(f"L{pane}{shown}{icon}{position}" for pane in "WS" for shown in "01"
+                                 for icon in "01" for position in "EW")
 NATIVE_TOOLTIP_DRIVER = ROOT / "tests/forever_native_tooltip.lua"
 DROPDOWN_DRIVER = ROOT / "tests" / "lua_dropdown_client.lua"
 
@@ -1046,6 +1051,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("minimap-broker-api", "replay_forever_minimap_broker.lua", [exact_root]),
         ("callback-api", "replay_forever_callback_api.lua", [exact_root]),
         ("launcher", "replay_forever_available_now.lua", [exact_root, "Retribution", "launcher", "GS00"]),
+        ("launcher-position", "replay_forever_available_now.lua", [exact_root, "Retribution", "launcher", "LS10W"]),
     ]
     for name, view in (("cold-list", "By Slot"), ("cold-guide", "Gear Guide"), ("cold-my-gear", "Equipped")):
         runs.append((name, "replay_forever_preparation.lua",
@@ -1207,6 +1213,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         elif name in {"slot-events", "launcher", "search-focus", "hidden-filters"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
+        elif name == "launcher-position":
+            key["model"] = digest(LAUNCHER)
         elif name == "native-bank-routes":
             key["client_callers"] = [digest(path) for path in bank_fixtures]
         elif name == "native-talent-routes":
@@ -1406,6 +1414,14 @@ def player_controls(out, lua, runtime, inputs):
     probes.extend((("launcher-settings-command", runtime, launcher, None),
                    ("legacy-settings-command", legacy_settings_command, launcher,
                     "LW11/settings-command expected LS11, saw LW11")))
+    displaced_launcher = mutation_copy(runtime, out, "stranded-launcher-position", "lib/LibDBIcon-1.0/LibDBIcon-1.0.lua", [(
+        "\t\t\tself.db.minimapPos = pos\n",
+        "\t\t\tif pos ~= 180 then self.db.minimapPos = pos end\n",
+    )])
+    launcher_position = ["Retribution", "launcher", "LW11W"]
+    probes.extend((("launcher-position", runtime, launcher_position, None),
+                   ("stranded-launcher-position", displaced_launcher, launcher_position,
+                    "The saved launcher position did not follow the visible anchor")))
     for name, before, after, expected in [
         ("headerless", '        model.columnMode, model.resultText = "phase", status',
          '        model.columnMode, model.resultText = not availability and "phase" or nil, status',
@@ -1789,6 +1805,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
          ["LSARV", inputs["client"]["build"].rsplit(".", 1)[-1], *menu_source_args(item_menu_callers, 2), "direct"]),
     ]
     runs.append(("launcher", "replay_forever_available_now.lua", ["Retribution", "launcher", "GS00"]))
+    runs.append(("launcher-position", "replay_forever_available_now.lua", ["Retribution", "launcher", "LW11W"]))
     runs.append(("activity-workspaces", "replay_forever_activity_workspaces.lua",
                  ["E1m", inputs["client"]["build"].rsplit(".", 1)[-1]]))
     runs.append(("search-focus", "replay_forever_available_now.lua", ["Retribution", "search-focus", "L10"]))
@@ -1890,6 +1907,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         if name in {"connected", "slot-events", "launcher", "search-focus", "settings-routes", "slot-picker", "hidden-filters"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
+        if name == "launcher-position":
+            key["model"] = digest(LAUNCHER)
         setup = replay_inputs.get(name)
         if setup:
             key["environment_inputs"], environment = setup
@@ -2059,6 +2078,10 @@ def transitions(out, lua, runtime, inputs):
         ("settings-command", "config-command", "slash", "left", "right", "list", "gear", "settings", "back", "icon"),
         lambda start: ["Retribution", "launcher", start], model=tests / "replay_forever_launcher.lua",
         publications_required=True)
+    launcher_position = transition_ledger(
+        out / "launcher-position", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
+        LAUNCHER_POSITION_STATES, LAUNCHER_POSITION_ACTIONS,
+        lambda start: ["Retribution", "launcher", start], model=LAUNCHER, publications_required=True)
     search_focus = transition_ledger(
         out / "search-focus", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         [f"{panel}{query}{draft}" for panel in "FLS" for query in "01" for draft in "01"],
@@ -2112,6 +2135,7 @@ def transitions(out, lua, runtime, inputs):
               "wishlist": wishlist, "hidden-filters": hidden_filters,
               "connected": connected, "compare": compare, "compare-sort": compare_sort, "ring-purpose-reference": ring_purposes,
               "launcher": launcher,
+              "launcher-position": launcher_position,
               "search-focus": search_focus,
               "settings-routes": settings, "slot-picker": slot_picker, "search-combat": search_combat,
               "facet-routes": facet_routes, "acquisition-details": acquisition_details, "item-menu": item_menu}
