@@ -23,7 +23,7 @@ TOC = "BigBiSList_Camelot.toc"
 PACKAGE_ROOT = "BigBiSList"
 PENDING_UI = (
     "Crossing Compare purposes, alternative reference copies, equipment groups and origins beyond By Slot and My Gear",
-    "Settings sections, persistent collections, Gear Guide activities, My Gear slots and Wishlist filters",
+    "Settings sections, persistent collections, Gear Guide activities, other My Gear outfits and states, and Wishlist filters",
     "Native bags and bank, live and cached Baganator, tooltips, badges, corner competitors and context menus",
     "Crossing saved focus and scroll with combat, cache history, interrupted requests and failed facts",
     "Recycled controls and alternate event orderings across the connected model and external hosts",
@@ -33,6 +33,12 @@ FACET_ROUTE_ACTIONS = ("drawer", "source", "zone", "outside", "crafted", "dungeo
                        "clearSource", "clearZone", "removeCrafted", "removeDungeon", "removeZone",
                        "clearAll", "drawerClear")
 ACQUISITION_DETAIL_ACTIONS = ("lionheart", "stalwart", "routes", "compare", "close", "back")
+MY_GEAR_SLOTS = ROOT / "tests/replay_forever_my_gear_slots.lua"
+MY_GEAR_KEYS = ("Head", "Neck", "Shoulder", "Back", "Chest", "Wrist", "Hands", "Waist", "Legs", "Feet",
+               "Finger0", "Finger1", "Trinket0", "Trinket1", "MainHand", "OffHand", "Ranged")
+MY_GEAR_STATES = tuple(pane + slot for slot in MY_GEAR_KEYS for pane in "GS")
+MY_GEAR_ACTIONS = (*(f"select-{slot}" for slot in MY_GEAR_KEYS), "settings", "back")
+MY_GEAR_FIXTURES = tuple(ROOT / "tests" / "fixtures" / name for name in ("forever_ret59_gear.lua", "forever_level56_gear.lua"))
 PHASE_RANKINGS = ROOT / "tests/replay_forever_phase_rankings.lua"
 PHASE_RANKING_STATES = tuple(f"{pane}{flag}{cache}" for cache in "xy" for pane in "pbPB" + cache.upper() for flag in "01") + tuple(
     f"P1{cell}{cache}" for cache in "xy" for cell in range(3, 9))
@@ -826,6 +832,57 @@ def reviewed_legacy_planner_paths(runtime, coverage, edges, fingerprint):
         body_proofs.update({site[:3]: reason for site in body})
         result["helper_prototypes"].append({"name": method, "prototype": proto, "first": first, "last": last})
     return proofs, body_proofs, result
+
+
+def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fingerprint):
+    """Prove argument and service guards without excluding the comparison caller."""
+    reviewed = fingerprint == "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b"
+    result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": reviewed, "branches": [], "references": []}
+    if not reviewed:
+        return {}, result
+
+    name, member, prototype = "CompareRecommendationItems", "DataIndex.lua", 302
+    references = [(file, index, line.strip()) for file in order
+                  for index, line in enumerate((runtime / file).read_text(encoding="utf-8").splitlines(), 1)
+                  if name in line]
+    if [(file, line) for file, line, _ in references] != [
+        (member, 5590), (member, 6265), (member, 6286), (member, 6467), ("UI.lua", 10964),
+    ]:
+        raise ValueError("The reviewed comparison call sites changed")
+    result["references"] = [{"member": file, "line": line, "source": code} for file, line, code in references]
+    ui_call = ("UI.lua", 697, 191)
+    if ui_call not in excluded:
+        result["pending"] = "The only eight-argument comparison call requires its Forever graph exclusion."
+        return {}, result
+
+    # The exact TOC always assigns the table before any caller can run. The
+    # reviewed package never replaces it, and the three DataIndex calls bind self to the addon.
+    service, index = "ForeverGearRating.lua", order.index(member)
+    if order.index(service) > index or (runtime / service).read_text(encoding="utf-8").splitlines()[:3] != [
+            "local addon = BigBiSList", "local rating = {}", "addon.ForeverGearRating = rating"]:
+        raise ValueError("The reviewed comparison service initialization changed")
+    argument = "Every remaining packaged comparison call omits candidateRow, so the argument and its derived link are nil."
+    rating = "The Forever TOC initializes the rating table before DataIndex. All remaining callers bind self to the addon."
+    guards = (
+        (42, 5600, "TEST", (44, 151), 1, rating),
+        (55, 5601, "TESTSET", (57, 58), 0, argument),
+        (59, 5602, "TEST", (61, 67), 0, argument),
+        (73, 5604, "TEST", (75, 82), 0, argument),
+        (161, 5622, "TEST", (163, 173), 0, rating),
+        (176, 5623, "TEST", (178, 239), 0, "The false scoring fallback guard leaves state false."),
+    )
+    proof = {}
+    for pc, line, opcode, successors, outcome, reason in guards:
+        site = (member, prototype, pc, line, opcode, -1)
+        if site not in coverage or edges[member, prototype].get(pc) != (opcode, *successors):
+            raise ValueError(f"The reviewed comparison decision changed at {member}:{line}")
+        if coverage[site] & (1 << outcome):
+            raise ValueError(f"A reviewed excluded comparison outcome executed at {member}:{line}")
+        proof[site] = outcome, reason
+        result["branches"].append({"prototype": prototype, "pc": pc, "line": line, "excluded": outcome, "proof": reason})
+    result["excluded_ui_call"] = {"member": ui_call[0], "prototype": ui_call[1], "pc": ui_call[2],
+                                  "proof": excluded[ui_call]}
+    return proof, result
 
 
 def review_guide_load_order(runtime, order, coverage, edges):
@@ -1631,6 +1688,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("facet-routes", "replay_forever_facet_routes.lua", [exact_root, "S111", build_number, facet_source]),
         ("acquisition-details", "replay_forever_acquisition_details.lua", [exact_root, "X11", build_number]),
         ("phase-rankings", PHASE_RANKINGS.name, [exact_root, "P14x", build_number, "direct"]),
+        ("my-gear-physical-slots", MY_GEAR_SLOTS.name, [exact_root, build_number]),
+        ("my-gear-slots-settings", MY_GEAR_SLOTS.name, [exact_root, build_number, "SFinger1", "direct"]),
         ("item-menu", "replay_forever_item_menu.lua", [exact_root, "Z", build_number, *menu_source_args(item_menu_callers, 3)]),
         ("diagnostics-endgame", "replay_forever_diagnostics.lua", [exact_root, "endgame", build_number]),
         ("diagnostics-leveling", "replay_forever_diagnostics.lua", [exact_root, "leveling", build_number]),
@@ -1963,6 +2022,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["fixture"] = digest(ROOT / "tests/fixtures/forever_ret59_gear.lua")
             if name in equipment_modes:
                 key["seed"] = digest(equipment_seed)
+        elif name in {"my-gear-physical-slots", "my-gear-slots-settings"}:
+            key["fixtures"] = [digest(path) for path in MY_GEAR_FIXTURES]
         elif name.startswith("endgame-") or name == "compare-routes":
             key["fixtures"] = [digest(ROOT / "tests" / "fixtures" / path) for path in (
                 "forever_ret59_gear.lua", "forever_level56_gear.lua")]
@@ -2031,6 +2092,12 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     fixed_outcomes.update(guide_outcomes)
     dump(out / "guide-load-order.json", guide_load_order)
     unreachable = unreachable_instructions(edges, fixed_outcomes)
+    comparison_outcomes, comparison_review = reviewed_comparison_arguments(
+        runtime, order, all_sites, edges, unreachable, workspace_review["ordered_lua_sha256"])
+    if comparison_outcomes:
+        fixed_outcomes.update(comparison_outcomes)
+        unreachable = unreachable_instructions(edges, fixed_outcomes)
+    dump(out / "comparison-arguments.json", comparison_review)
     unreachable.update(renderers)
     unreachable.update(enhancement_helpers)
     unreachable.update(planner_helpers)
@@ -2091,7 +2158,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             "bundled_dispatchers": generated, "workspace_dispatch": workspace_review,
             "guide_load_order": guide_load_order, "guide_compiler_method": compiler_review,
             "legacy_planner_paths": legacy_planner, "legacy_enhancement_paths": legacy_enhancement,
-            "unused_local_functions": local_review, "compiler_boolean_tests": len(constant_tests)}
+            "comparison_arguments": comparison_review, "unused_local_functions": local_review,
+            "compiler_boolean_tests": len(constant_tests)}
 
 
 def mutation_copy(runtime, out, name, module, changes):
@@ -2658,6 +2726,19 @@ def player_controls(out, lua, runtime, inputs):
     ):
         record, output = run_once(out, name, [lua, driver, target.as_posix(), "X11", build],
                                   {**inputs, "driver": digest(driver), "fault": fault})
+        detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    crossed_slots = mutation_copy(runtime, out, "crossed-my-gear-ring-slot", "UI.lua", [(
+        "                self.gearSlotKey = data.slotKey\n",
+        '                self.gearSlotKey = data.slotKey == "Finger1" and "Finger0" or data.slotKey\n',
+    )])
+    for name, target, fault in (
+        ("my-gear-physical-slots", runtime, None),
+        ("crossed-my-gear-ring-slot", crossed_slots, "My Gear showed another slot's summary for Finger1"),
+    ):
+        key = {**inputs, "driver": digest(MY_GEAR_SLOTS), "args": [build], "fault": fault,
+               "fixtures": [digest(path) for path in MY_GEAR_FIXTURES]}
+        record, output = run_once(out, name, [lua, MY_GEAR_SLOTS, target.as_posix(), build], key)
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     missing_live_marker = mutation_copy(runtime, out, "missing-live-phase-marker", "UI.lua", [(
@@ -3330,6 +3411,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
                  ["X11", inputs["client"]["build"].rsplit(".", 1)[-1]]))
     runs.append(("phase-rankings", PHASE_RANKINGS.name,
                  ["P14x", inputs["client"]["build"].rsplit(".", 1)[-1], "direct"]))
+    runs.append(("my-gear-physical-slots", MY_GEAR_SLOTS.name, [inputs["client"]["build"].rsplit(".", 1)[-1]]))
     runs.append(("item-menu", "replay_forever_item_menu.lua",
                  ["Z", inputs["client"]["build"].rsplit(".", 1)[-1], *menu_source_args(item_menu_callers, 3)]))
     runs.append(("diagnostics-logout", "replay_forever_diagnostics.lua",
@@ -3488,6 +3570,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         if name == "launcher-position":
             key["model"] = digest(LAUNCHER)
+        if name == "my-gear-physical-slots":
+            key["fixtures"] = [digest(path) for path in MY_GEAR_FIXTURES]
         setup = replay_inputs.get(name)
         if setup:
             key["environment_inputs"], environment = setup
@@ -3730,6 +3814,10 @@ def transitions(out, lua, runtime, inputs):
     phase_rankings = transition_ledger(
         out / "phase-rankings", lua, runtime, inputs, PHASE_RANKINGS, PHASE_RANKING_STATES, PHASE_RANKING_ACTIONS,
         lambda start: [start, build], publications_required=True, walk_pairs=True, fixtures=(TRANSITION_WALK,))
+    my_gear = transition_ledger(
+        out / "my-gear-slots", lua, runtime, inputs, MY_GEAR_SLOTS, MY_GEAR_STATES, MY_GEAR_ACTIONS,
+        lambda start: [build, start], publications_required=True, walk_pairs=True,
+        fixtures=(*MY_GEAR_FIXTURES, TRANSITION_WALK,))
     menu_fixtures = item_menu_fixtures(inputs)
     item_menu = transition_ledger(
         out / "item-menu", lua, runtime, inputs, tests / "replay_forever_item_menu.lua",
@@ -3752,7 +3840,7 @@ def transitions(out, lua, runtime, inputs):
               "search-focus": search_focus,
               "settings-routes": settings, "slot-picker": slot_picker, "search-combat": search_combat,
               "facet-routes": facet_routes, "acquisition-details": acquisition_details, "phase-rankings": phase_rankings,
-              "item-menu": item_menu}
+              "item-menu": item_menu, "my-gear-slots": my_gear}
     bank_fixtures = native_bank_fixtures(inputs)
     bank_status = "skipped"
     if bank_fixtures:
