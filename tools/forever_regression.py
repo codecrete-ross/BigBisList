@@ -1368,6 +1368,53 @@ def mutation_copy(runtime, out, name, module, changes):
     return destination
 
 
+def launcher_reload_controls(out, lua, runtime, inputs):
+    driver = ROOT / "tests/replay_forever_launcher_reload.lua"
+    harness = ROOT / "tests/lua_ui_harness.lua"
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    key = {**inputs, "driver": digest(driver), "harness": digest(harness)}
+    results = []
+    seeds = {}
+    for side in ("east", "west"):
+        for visibility in ("shown", "hidden"):
+            name = f"launcher-{side}-{visibility}"
+            seed = out / f"{name}-saved.lua"
+            args = [build, side, visibility]
+            seed_run, seed_log = run_once(out, f"{name}-seed", [lua, driver, runtime, "seed", seed, *args],
+                                         {**key, "args": args}, files=(seed,))
+            seeded = (seed_run["exit"] == 0 and seed.is_file()
+                      and f"launcher-saved\t{side}\t{visibility}" in seed_log.read_text())
+            results.append({"case": f"{name}-seed", "exit": seed_run["exit"], "detected_as_expected": seeded})
+            if not seeded:
+                results.append({"case": f"{name}-reload", "exit": None, "detected_as_expected": False,
+                                "status": "blocked", "reason": "The corresponding seed failed"})
+                continue
+            seed_hash = digest(seed)
+            seeds[side, visibility] = seed, seed_hash
+            reload_run, reload_log = run_once(out, f"{name}-reload", [lua, driver, runtime, "reload", seed, *args],
+                                             {**key, "args": args, "seed": seed_hash})
+            restored = (reload_run["exit"] == 0
+                        and f"launcher-restored\t{side}\t{visibility}" in reload_log.read_text())
+            results.append({"case": f"{name}-reload", "exit": reload_run["exit"], "detected_as_expected": restored,
+                            "seed_sha256": seed_hash})
+
+    fault_name = "launcher-reset-saved-angle"
+    if ("west", "hidden") not in seeds:
+        results.append({"case": fault_name, "exit": None, "detected_as_expected": False,
+                        "status": "blocked", "reason": "The west hidden seed failed"})
+        return results
+    seed, seed_hash = seeds["west", "hidden"]
+    mutated = mutation_copy(runtime, out, fault_name, "Config.lua", [(
+        "    minimap.angle = nil\n",
+        "    minimap.angle = nil\n    minimap.minimapPos = 0\n",
+    )])
+    fault, log = run_once(out, fault_name, [lua, driver, mutated, "reload", seed, build, "west", "hidden"],
+                         {**key, "seed": seed_hash, "mutated_config": digest(mutated / "Config.lua")})
+    detected = fault["exit"] != 0 and "The first launcher draw lost its saved position" in log.read_text()
+    results.append({"case": fault_name, "exit": fault["exit"], "detected_as_expected": detected, "seed_sha256": seed_hash})
+    return results
+
+
 def player_controls(out, lua, runtime, inputs):
     script = ROOT / "tests" / "replay_forever_available_now.lua"
     probes = [(spec.lower(), runtime, [spec], None) for spec in ("Retribution", "Protection")]
@@ -1439,7 +1486,7 @@ def player_controls(out, lua, runtime, inputs):
     probes.extend((("availability-lifecycle", runtime, lifecycle_arguments, None),
                    ("lost-availability-terminal-status", lost_terminal_status, lifecycle_arguments,
                     "Availability lifecycle did not publish its expected state: F100")))
-    results = []
+    results = launcher_reload_controls(out, lua, runtime, inputs)
     item_fixtures = item_callback_fixtures(inputs)
     for name, target, arguments, expected in probes:
         key = {**inputs, "args": arguments, "fault": expected, "driver": digest(script)}
