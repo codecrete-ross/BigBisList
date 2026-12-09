@@ -1982,36 +1982,43 @@ def captured_workflows(out, lua, runtime, inputs, capture):
 def saved_viewport_performance(out, lua, runtime, inputs, capture):
     if capture is None:
         return missing_captured_workflows()
+    slot_apis = ("split", "container-info")
     cases = []
     for spec, suffix in (("Retribution", ".bak"), ("Protection", "")):
         seed_result, seed, case, common, env, evidence = captured_preparation(
             out.parent / "captures", lua, runtime, inputs, capture, spec, suffix)
         if seed_result["exit"]:
-            cases.append({"spec": spec, "seed_exit": seed_result["exit"], "status": "blocked"})
+            cases.extend({"spec": spec, "fps": 60, "slot_api": slot_api, "seed_exit": seed_result["exit"],
+                          "status": "blocked"} for slot_api in slot_apis)
             continue
         env["BBL_SAVED_VIEWPORT_REPORT_ONLY"] = "1"
         env["BBL_MEASURE_SAVED_VIEWPORT_ONLY"] = "1"
-        name = spec.lower() + "-saved-viewport"
-        ledger = out / (name + ".csv")
-        reload_args = [*case, seed, "-", ledger, *common[1:], "reload", runtime.as_posix()]
-        run, output = run_once(out, name, reload_args, {**evidence, "seed": digest(seed), "viewport_only": True},
-                               extra_env=env, files=(ledger,))
-        log = output.read_text(encoding="utf-8")
-        view = re.search(r"\bvalidated_cached_viewport_ms=([0-9.]+)", log)
-        start = re.search(r"^open_frame_addon_ms=([0-9.]+)", log, re.MULTILINE)
-        active = []
-        if ledger.is_file():
-            with ledger.open(newline="", encoding="utf-8") as stream:
-                active = [float(row["addon_ms"]) for row in DictReader(stream) if row["addon_active"] == "1"]
-        if start:
-            active.insert(0, float(start[1]))
-        viewport = float(view[1]) if view else None
-        peak = max(active, default=None)
-        overruns = sum(ms > 2.000001 for ms in active)
-        cases.append({"spec": spec, "fps": 60, "exit": run["exit"], "viewport_ms": viewport,
-                      "peak_ms": peak, "active_frames": len(active), "over_budget_frames": overruns,
-                      "status": "passed" if run["exit"] == 0 and viewport is not None and viewport <= 100
-                      and peak is not None and not overruns else "failed"})
+        seed_digest = digest(seed)
+        for slot_api in slot_apis:
+            name = f"{spec.lower()}-saved-viewport-{slot_api}"
+            ledger = out / (name + ".csv")
+            reload_args = [*case, seed, "-", ledger, *common[1:], "reload", runtime.as_posix()]
+            replay_env = {**env, "BBL_REPLAY_CONTAINER_ITEM_INFO": "1" if slot_api == "container-info" else None}
+            run, output = run_once(out, name, reload_args,
+                                   {**evidence, "seed": seed_digest, "viewport_only": True, "slot_api": slot_api},
+                                   extra_env=replay_env, files=(ledger,))
+            log = output.read_text(encoding="utf-8")
+            view = re.search(r"\bvalidated_cached_viewport_ms=([0-9.]+)", log)
+            start = re.search(r"^open_frame_addon_ms=([0-9.]+)", log, re.MULTILINE)
+            active = []
+            if ledger.is_file():
+                with ledger.open(newline="", encoding="utf-8") as stream:
+                    active = [float(row["addon_ms"]) for row in DictReader(stream) if row["addon_active"] == "1"]
+            if start:
+                active.insert(0, float(start[1]))
+            viewport = float(view[1]) if view else None
+            peak = max(active, default=None)
+            overruns = sum(ms > 2.000001 for ms in active)
+            passed = (run["exit"] == 0 and f"bag_slot_api={slot_api}\n" in log and viewport is not None
+                      and viewport <= 100 and peak is not None and not overruns)
+            cases.append({"spec": spec, "fps": 60, "slot_api": slot_api, "exit": run["exit"], "viewport_ms": viewport,
+                          "peak_ms": peak, "active_frames": len(active), "over_budget_frames": overruns,
+                          "status": "passed" if passed else "failed"})
     status = "failed" if any(case["status"] == "failed" for case in cases) else (
         "blocked" if any(case["status"] == "blocked" for case in cases) else "passed")
     return {"status": status, "cases": cases}
@@ -2512,7 +2519,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             run("native-pending-item-data-fault", "native", native_data, variant=redundant_stats, capture=fixture,
                 fault="The unresolved native Band did not request its matching item data")
         band_seed = out / "intact-band-advice.lua"
-        band_flags = {**capture_env, "BBL_HOVER_CONTROL": "band-workflow"}
+        band_flags = {**capture_env, "BBL_HOVER_CONTROL": "band-workflow", "BBL_HOVER_CACHE": "cold"}
         disabled_recovery = mutation_copy(runtime, out, "stationary-tooltip-disabled", "UI.lua", [(
             '                    BigBiSList:ScheduleItemTooltipRefresh(nil, key == "enabled" and value)',
             '                    BigBiSList:ScheduleItemTooltipRefresh()',
@@ -2521,10 +2528,13 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
                 "BBL_HOVER_FIRST_SAVE_PATH": str(band_seed)}, files=(band_seed,), capture=fixture):
             connected_out = out / "storage-settings-workspaces"
             connected_out.mkdir(exist_ok=True)
-            connected_states = [f"{pane}{enabled}{hover}" for pane in "LGCSTU" for enabled in "01" for hover in "01"]
+            connected_states = [f"{pane}{flags:03b}" for pane in "LGCSTU" for flags in range(8)]
             connected_actions = ("list", "gear", "compare", "settings", "back", "tooltip", "hover", "leave",
-                                 "matchingFact", "otherFact", "enableAndLeave")
+                                 "matchingFact", "otherFact", "enableAndLeave", "availability")
             connected_model = ROOT / "tests/replay_forever_storage_settings_routes.lua"
+            stuck_availability = stage_fault("keep-availability-filter", "ForeverBrowse.lua", [(
+                '    local availableNow = state.availableNow == true', '    local availableNow = true',
+            )])
             for host in ("native", "baganator"):
                 reload_flags = {**band_flags, "BBL_HOVER_FIRST_SAVED": "reload"}
                 run(f"{host}-intact-band-first-draw", host, reload_flags, saved=band_seed, capture=fixture)
@@ -2537,8 +2547,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
                     fault="Re-enabling tooltip advice left the stationary native item unannotated")
 
                 def run_connected(directory, receipt, start, arguments, key):
-                    replay_env = {**env, **reload_flags, "BBL_HOVER_HOST": host, "BBL_HOVER_CACHE": "cached",
-                                  "BBL_HOVER_STORAGE_SETTINGS_START": start}
+                    replay_env = {**env, **reload_flags, "BBL_HOVER_HOST": host, "BBL_HOVER_STORAGE_SETTINGS_START": start}
                     return run_once(directory, receipt, [lua, driver, *arguments], key, extra_env=replay_env)
 
                 connected_settings_routes[host] = transition_ledger(
@@ -2547,8 +2556,12 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
                     connected_states, connected_actions, lambda _: ["check", str(fixture), str(band_seed), "-", "60", "1"],
                     model=connected_model, publications_required=True, replay=run_connected)
                 run(f"{host}-storage-settings-workspaces-fault", host,
-                    {**reload_flags, "BBL_HOVER_STORAGE_SETTINGS_START": "S01"}, saved=band_seed, capture=fixture,
+                    {**reload_flags, "BBL_HOVER_STORAGE_SETTINGS_START": "S011"}, saved=band_seed, capture=fixture,
                     variant=disabled_recovery, fault="A connected Settings publication omitted the selected tooltip advice")
+                if stuck_availability:
+                    run(f"{host}-storage-settings-availability-fault", host,
+                        {**reload_flags, "BBL_HOVER_STORAGE_SETTINGS_START": "L111"}, saved=band_seed, capture=fixture,
+                        variant=stuck_availability, fault="A connected By Slot publication has the wrong ordered rows")
                 for state in storage_states:
                     name = f"{host}-storage-route-{state.encode().hex()}"
                     passed = run(name, host, {**reload_flags, "BBL_HOVER_SURFACE_START": state},

@@ -1,4 +1,12 @@
 -- The same saved Band advice crosses By Slot, My Gear, Compare and Tooltips.
+-- Exact archived 08840a1e observations on both hosts, with the Protection
+-- capture's other filters held fixed. These counts and two ordered fingerprints
+-- represent only item and slot data from the two tables.
+local expectedRows = {
+    ["0"] = "146/675286009/686481317",
+    ["1"] = "1/2133171318/1899203562",
+}
+
 return function(evidence, item, owner, enter, leave, start)
     local H, addon, tooltip = evidence.harness, BigBiSList, GameTooltip
     local ui, native = addon.UI, evidence.native
@@ -6,24 +14,32 @@ return function(evidence, item, owner, enter, leave, start)
     local settingsFor, returnTo = {L = "S", G = "T", C = "U"}, {S = "L", T = "G", U = "C"}
     local tabs = {L = "By Slot", G = "Equipped"}
     local actions = {"list", "gear", "compare", "settings", "back", "tooltip", "hover", "leave",
-        "matchingFact", "otherFact", "enableAndLeave"}
+        "matchingFact", "otherFact", "enableAndLeave", "availability"}
     local states = {}
     for pane in ("LGCSTU"):gmatch(".") do
-        for enabled in ("01"):gmatch(".") do
-            for hover in ("01"):gmatch(".") do states[#states + 1] = pane .. enabled .. hover end
+        for flags = 0, 7 do
+            local enabled, hover, available = math.floor(flags / 4), math.floor(flags / 2) % 2, flags % 2
+            states[#states + 1] = pane .. enabled .. hover .. available
         end
     end
     local function expected(source, action)
-        local pane, enabled, hover = source:match("^(.)(.)(.)$")
+        local pane, enabled, hover, available = source:match("^(.)(.)(.)(.)$")
         local to = action == "settings" and (settingsFor[pane] or pane)
             or action == "back" and (returnTo[pane] or pane == "C" and "G")
             or not returnTo[pane] and (action == "list" and "L" or action == "gear" and "G"
                 or action == "compare" and pane == "G" and "C")
-        if to then return to .. enabled .. hover end
-        if action == "tooltip" and returnTo[pane] then return pane .. (enabled == "1" and "0" or "1") .. hover end
-        if action == "hover" and hover == "0" then return pane .. enabled .. "1" end
-        if action == "leave" and hover == "1" then return pane .. enabled .. "0" end
-        if action == "enableAndLeave" and returnTo[pane] and enabled == "0" and hover == "1" then return pane .. "10" end
+        if to then return to .. enabled .. hover .. available end
+        if action == "tooltip" and returnTo[pane] then
+            return pane .. (enabled == "1" and "0" or "1") .. hover .. available
+        end
+        if action == "hover" and hover == "0" then return pane .. enabled .. "1" .. available end
+        if action == "leave" and hover == "1" then return pane .. enabled .. "0" .. available end
+        if action == "enableAndLeave" and returnTo[pane] and enabled == "0" and hover == "1" then
+            return pane .. "10" .. available
+        end
+        if action == "availability" and pane == "L" then
+            return pane .. enabled .. hover .. (available == "1" and "0" or "1")
+        end
         if action == "matchingFact" or action == "otherFact" then return source end
     end
     local function available(control)
@@ -76,9 +92,45 @@ return function(evidence, item, owner, enter, leave, start)
     assert(item.itemID == 22334 and advice() == "ready")
     SlashCmdList.BIGBISLIST("")
     evidence.drain(evidence.fps, function() assert(advice() == "ready") end)
-    local originalAvailability = ui:GetViewState(tabs.L).availableNow
+    local function availability()
+        local view, filters = ui:GetViewState(tabs.L), ui:GetFilters(tabs.L)
+        assert(view.sort == "stat_rank" and view.sortDirection == "asc" and view.groupBy == "slot"
+            and filters.ownedState == "missing" and filters.hideWorseThanOwned,
+            "The connected route changed a companion filter, group, or sort")
+        return view.availableNow and "1" or "0"
+    end
+    local tableSerial, tableRows
+    local function verifyTable(choice)
+        local model = ui.renderModel
+        assert(model and model.columnMode == "phase" and model.complete and ui.stickyHeaderMode == "phase"
+            and ui.contentHeaderHost:IsVisible(), "A connected By Slot publication lost its ordinary gear table")
+        local columns = {}
+        for _, button in ipairs(ui.stickyColumnHeader.columnButtons) do
+            if button:IsVisible() then columns[#columns + 1] = button.label:GetText() end
+        end
+        assert(table.concat(columns, "|") == "Item|Guide rank|Where to go|Owned|",
+            "A connected By Slot publication changed its visible columns")
+        if tableSerial ~= ui.renderModelSerial then
+            local rows = {}
+            ui:VisitListEntries(model, 0, math.huge, function(entry)
+                assert(entry.kind ~= "action" and entry.kind ~= "item-action", "An action replaced the connected gear table")
+                if entry.kind == "row" then
+                    assert(entry.mode == "phase" and entry.data, "A connected gear row lost its ordinary columns")
+                    rows[#rows + 1] = entry.data.item_id .. ":" .. entry.data.slot
+                end
+            end)
+            local ordered, first, second = table.concat(rows, ","), 0, 0
+            for index = 1, #ordered do
+                local byte = ordered:byte(index)
+                first, second = (first * 131 + byte) % 2147483647, (second * 257 + byte) % 2147483629
+            end
+            tableSerial, tableRows = ui.renderModelSerial, table.concat({#rows, first, second}, "/")
+        end
+        assert(tableRows == expectedRows[choice], "A connected By Slot publication has the wrong ordered rows for " .. choice
+            .. ": expected " .. expectedRows[choice] .. ", observed " .. tableRows)
+    end
     local function observe()
-        assert(ui:IsWindowRequested() and ui:GetViewState(tabs.L).availableNow == originalAvailability)
+        assert(ui:IsWindowRequested())
         local tab = addon:GetCharacterDB().selection.tab
         local pane = tab == tabs.L and "L" or tab == tabs.G and "G"
         assert(pane, "The connected Settings route opened an unexpected workspace")
@@ -95,9 +147,9 @@ return function(evidence, item, owner, enter, leave, start)
             pane = settingsFor[pane]
         elseif pane == "C" then assert(available(ui.comparisonBackButton))
         elseif pane == "G" then assert(ui.gearFrame:IsVisible())
-        else assert(ui.renderModel and ui.renderModel.columnMode == "phase" and ui.stickyHeaderMode == "phase") end
+        else verifyTable(availability()) end
         local shown = advice()
-        local observed = pane .. (profile.enabled and "1" or "0") .. (shown == "hidden" and "0" or "1")
+        local observed = pane .. (profile.enabled and "1" or "0") .. (shown == "hidden" and "0" or "1") .. availability()
         assert(shown == expectedAdvice(observed), "The settled Settings choice and exact tooltip disagree")
         return observed
     end
@@ -107,11 +159,9 @@ return function(evidence, item, owner, enter, leave, start)
         local serial = self.renderModelSerial
         publish(self, page)
         if self.renderModelSerial ~= serial and page.model.endgameRequest then
-            assert(self.stickyHeaderMode == "phase" and self.renderModel.columnMode == "phase"
-                and self:GetViewState(tabs.L).availableNow == originalAvailability,
-                "A connected Settings publication changed the underlying By Slot table")
+            verifyTable(availability())
             publications = publications + 1
-            if activeInspect then activeInspect("workspace", true) end
+            if activeInspect then activeInspect("workspace", true, true) end
         end
     end
     local renderSettings, renderCompare = ui.RenderSettingsTab, ui.RenderSlotComparison
@@ -135,25 +185,36 @@ return function(evidence, item, owner, enter, leave, start)
             or action == "settings" and ui.settingsButton
             or action == "back" and (ui.settingsSelection and ui.settingsBackButton or ui.comparisonBackButton)
             or action == "tooltip" and checkbox()
+            or action == "availability" and ui.upgradesViewButton
             or action == "compare" and ui.gearFrame and ui.gearFrame.slots.Finger1
         if action == "list" or action == "gear" or action == "settings" or action == "back" or action == "tooltip"
-            or action == "compare" then
+            or action == "compare" or action == "availability" then
             assert(available(control) == (target ~= nil), source .. "/" .. action .. " control availability")
         end
         if target then
             local fromAdvice, toAdvice = expectedAdvice(source), expectedAdvice(target)
             local previous, published = nil, false
             local settingChanges = action == "tooltip"
+            local choiceBefore, choiceAfter = source:sub(4), target:sub(4)
+            local serialBefore = ui.renderModelSerial
             local draws, scores = native:Postcalls(), evidence.read().scores
-            local function inspect(phase, record)
+            local function inspect(phase, record, tablePublication)
                 local actual = advice()
                 if actual == toAdvice then published = true
                 else
                     assert(settingChanges and not published and actual == fromAdvice,
                         source .. "/" .. action .. " reached unexpected tooltip state " .. actual)
                 end
+                local accepted = settingChanges and not published and fromAdvice or toAdvice
+                local shownTable = ui:GetSelection().tab == tabs.L and not ui.settingsSelection
+                    and ui.contentScroll:IsVisible() and ui.renderModel and ui.renderModel.columnMode == "phase"
+                if shownTable or tablePublication then
+                    local canRetain = not tablePublication and phase ~= "settled" and ui.renderModelSerial == serialBefore
+                    local choice = canRetain and choiceBefore or choiceAfter
+                    verifyTable(choice)
+                    actual, accepted = actual .. "/" .. tableRows, accepted .. "/" .. expectedRows[choice]
+                end
                 if record or actual ~= previous then
-                    local accepted = settingChanges and not published and fromAdvice or toAdvice
                     print(table.concat({"publication", source, action, phase, accepted, actual}, "\t"))
                     previous = actual
                 end
@@ -182,7 +243,7 @@ return function(evidence, item, owner, enter, leave, start)
             assert(published, "A connected Settings publication omitted the selected tooltip advice")
             assert(native:Postcalls() - draws == (action == "hover" and 1 or 0),
                 "The connected Settings action redrew the stationary native tooltip")
-            if action == "hover" or action == "tooltip" or action == "enableAndLeave" then
+            if action == "hover" or action == "tooltip" or action == "enableAndLeave" or action == "availability" then
                 assert(evidence.read().scores == scores, "The connected Settings action repeated settled scoring")
             end
         end

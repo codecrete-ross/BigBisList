@@ -22,6 +22,7 @@ local repairShortlist = arg[13] == 'legacy-shortlist-repair'
 local privateCharacter = os.getenv('BBL_SESSION_CHARACTER')
 local captureWorkflow = os.getenv('BBL_REPLAY_SAVED_FILTERS') == '1'
 local viewportTimingOnly = os.getenv('BBL_MEASURE_SAVED_VIEWPORT_ONLY') == '1'
+local containerInfo = os.getenv('BBL_REPLAY_CONTAINER_ITEM_INFO') == '1'
 local processStarted = os.clock()
 local recordedRet = bagReplay or compareReplay
 local compareLevel = compareReplay and assert(tonumber(arg[14]), 'Ret level required')
@@ -75,9 +76,17 @@ GetInventoryItemLink=function(_,slot) return equipment[slot] and equipment[slot]
 C_Container={GetContainerNumSlots=function(bag) local max=0;for index in pairs(bags[bag] or {}) do max=math.max(max,index) end;return max end,
 GetContainerItemID=function(bag,index) return bags[bag] and bags[bag][index] and bags[bag][index].id end,
 GetContainerItemLink=function(bag,index) return bags[bag] and bags[bag][index] and bags[bag][index].link end}
+if containerInfo then
+ -- The pinned API returns a ContainerItemInfo record or no results for an empty slot.
+ C_Container.GetContainerItemInfo=function(bag,index)
+  local item=bags[bag] and bags[bag][index]
+  if item then return {itemID=item.id,hyperlink=item.link} end
+ end
+end
 debugprofilestop=function() return os.clock()*1000 end
 local clockSource=clockModule and 'Windows QueryPerformanceCounter' or replayClock and 'hostClock' or 'os.clock'
 print('client_build='..clientBuild..' clock='..clockSource..' render_clock=simulated_fps variant='..variant..' entry='..mode)
+print('bag_slot_api='..(containerInfo and 'container-info' or 'split'))
 SlashCmdList={};strmatch=string.match;H.installMinimap()
 local started=os.clock()
 local parseMs,executeMs,private=0,0,{}
