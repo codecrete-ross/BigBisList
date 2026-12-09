@@ -382,7 +382,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # Bind the call-graph review to every executable member and its load order.
     inventory = [(name, digest(runtime / name)) for name in order]
     fingerprint = hashlib.sha256(json.dumps(inventory, separators=(",", ":")).encode()).hexdigest()
-    reviewed = "c0cde6cee983b255bb1874204a880408186c0bdc56f88b1af144e519fced464d"
+    reviewed = "014acad3cc7cd822d2cffddc666bb1e62af65014fcf4333a997056f5dde75c63"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint == reviewed,
               "branches": [], "renderer_prototypes": []}
     if fingerprint != reviewed:
