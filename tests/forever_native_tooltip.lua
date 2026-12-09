@@ -45,7 +45,7 @@ return function(H)
     env.AddTooltipDataAccessor(handler, "SetInventoryItem", "GetInventoryItem")
 
     local replay = {}
-    function replay:Configure(bagItem, itemName, equippedItem, tradeItem)
+    function replay:Configure(bagItem, itemName, equippedItem, tradeItem, inboxItem)
         local function payload(link, id, guid, name)
             instance = instance + 1
             return {type = Enum.TooltipDataType.Item, dataInstanceID = instance, guid = guid, hyperlink = link,
@@ -77,15 +77,18 @@ return function(H)
             local link = equippedItem and equippedItem(unit, slot)
             if link then return payload(link, tonumber(link:match("item:(%d+)")), nil, itemName(link)) end
         end
-        if tradeItem then
-            assert(extract("TooltipDataHandler.lua", '(SetTradeTargetItem = "GetTradeTargetItem")'))
-            env.AddTooltipDataAccessor(handler, "SetTradeTargetItem", "GetTradeTargetItem")
-            dataAPI.GetTradeTargetItem = function(slot)
-                local link = tradeItem(slot)
+        local function addItemGetter(setter, getter, itemLink)
+            if not itemLink then return end
+            assert(extract("TooltipDataHandler.lua", '(' .. setter .. ' = "' .. getter .. '")'))
+            env.AddTooltipDataAccessor(handler, setter, getter)
+            dataAPI[getter] = function(...)
+                local link = itemLink(...)
                 if link then return payload(link, tonumber(link:match("item:(%d+)")), nil, itemName(link)) end
             end
-            GameTooltip.SetTradeTargetItem = handler.SetTradeTargetItem
+            GameTooltip[setter] = handler[setter]
         end
+        addItemGetter("SetTradeTargetItem", "GetTradeTargetItem", tradeItem)
+        addItemGetter("SetInboxItem", "GetInboxItem", inboxItem)
         local link, id = C_Container.GetContainerItemLink, C_Container.GetContainerItemID
         C_Container.GetContainerItemLink = function(bag, slot)
             if self.partial and self.partial == bagItem(bag, slot) then return end

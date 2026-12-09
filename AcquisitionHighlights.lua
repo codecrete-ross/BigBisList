@@ -3650,6 +3650,13 @@ local function onUpdated(kind)
     end
 end
 
+local function hookPanelUpdate(panel, method, key, kind)
+    if not panel or type(panel[method]) ~= "function" or hooked[key] then return end
+    local updated = onUpdated(kind)
+    hooksecurefunc(panel, method, function(...) return runTimed("acquisition panel update", updated, ...) end)
+    hooked[key] = true
+end
+
 local function migrateBaganatorCorner()
     -- Baganator applies each widget's default corner once per profile.
     local settings = addon:GetAccountDB().profile.gearHighlights
@@ -4018,21 +4025,11 @@ local function hookPanels(integrationReady, containersReady)
         highlights:ScheduleRefresh()
     end)
     hookGlobal("GroupLootFrame_OnHide", function(row) rollCards[row] = nil; clearMark(row, true) end)
-    if OpenMailFrame and OpenMailFrame.Update and not hooked.mail then
-        hooksecurefunc(OpenMailFrame, "Update", onUpdated("mail"))
-        hooked.mail = true
-    end
-    local form = craftingForm()
+    hookPanelUpdate(OpenMailFrame, "Update", "mail", "mail")
     local buy = AuctionHouseFrame and AuctionHouseFrame.ItemBuyFrame
     local list = buy and buy.ItemList
-    if list and type(list.RefreshScrollFrame) == "function" and not hooked[list] then
-        hooksecurefunc(list, "RefreshScrollFrame", onUpdated("auction"))
-        hooked[list] = true
-    end
-    if form and form.UpdateOutputItem and not hooked.crafting then
-        hooksecurefunc(form, "UpdateOutputItem", onUpdated("crafting"))
-        hooked.crafting = true
-    end
+    if list then hookPanelUpdate(list, "RefreshScrollFrame", list, "auction") end
+    hookPanelUpdate(craftingForm(), "UpdateOutputItem", "crafting", "crafting")
 end
 
 function highlights:Initialize()

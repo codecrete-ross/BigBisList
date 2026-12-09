@@ -48,6 +48,9 @@ NATIVE_TALENT_ACTIONS = ("list", "gear", "settings", "back", "talent", "points",
 NATIVE_TRADE_ROUTES = ROOT / "tests/replay_forever_native_trade_routes.lua"
 NATIVE_TRADE_STATES = ("C", "E0", "E1", "G0", "G1", "G2", "L0", "L1")
 NATIVE_TRADE_ACTIONS = ("open", "close", "cancel", "gear", "cloth", "remove", "hover", "leave", "update")
+NATIVE_MAIL_ROUTES = ROOT / "tests/replay_forever_native_mail_routes.lua"
+NATIVE_MAIL_STATES = ("C", "I", "G0", "G1", "G2", "L0", "L1")
+NATIVE_MAIL_ACTIONS = ("open", "close", "gear", "cloth", "hover", "leave", "update")
 NATIVE_TOOLTIP_DRIVER = ROOT / "tests/forever_native_tooltip.lua"
 DROPDOWN_DRIVER = ROOT / "tests" / "lua_dropdown_client.lua"
 
@@ -572,6 +575,21 @@ def native_trade_fixtures(inputs):
     return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
 
 
+def native_mail_fixtures(inputs):
+    members = (
+        "Blizzard_UIPanels_Game/Shared/PlayerInteractionFrameManager.lua",
+        "Blizzard_MailFrame/MailFrame.lua",
+        "Blizzard_MailFrame/MailFrame.xml",
+        "Blizzard_APIDocumentationGenerated/PlayerInteractionManagerConstantsDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/PlayerInteractionManagerDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/MailInfoDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/TooltipInfoDocumentation.lua",
+        "Blizzard_SharedXMLGame/Tooltip/TooltipDataHandler.lua",
+        "Blizzard_SharedXMLGame/Tooltip/TooltipUtil.lua",
+    )
+    return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
+
+
 def settings_scroll_fixture(inputs):
     return pinned_ui_fixture(inputs, "Blizzard_SharedXML/SecureScrollTemplates.lua")
 
@@ -1080,6 +1098,11 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     if trade_fixtures:
         runs.append(("native-trade-routes", NATIVE_TRADE_ROUTES.name,
                      [exact_root, "G1", build_number, *menu_source_args(trade_fixtures, 2), "direct"]))
+    mail_fixtures = native_mail_fixtures(inputs)
+    if mail_fixtures:
+        for mode in ("direct", "take", "settings", "timing"):
+            runs.append((f"native-mail-{mode}", NATIVE_MAIL_ROUTES.name,
+                         [exact_root, "G1", build_number, *menu_source_args(mail_fixtures, 3), mode]))
     legacy_seed = os.getenv("BBL_FOREVER_LEGACY_SHORTLIST_SEED")
     if capture and legacy_seed:
         capture_env, hashes = captured_files(capture, {
@@ -1189,6 +1212,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["client_callers"] = [digest(path) for path in talent_fixtures]
         elif name == "native-trade-routes":
             key["client_callers"] = [digest(path) for path in trade_fixtures]
+            key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
+        elif name.startswith("native-mail-"):
+            key["client_callers"] = [digest(path) for path in mail_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
         elif name in {"late-head", "availability-lifecycle"}:
             key["client_callers"] = [digest(path) for path in item_callback_fixtures(inputs)]
@@ -1621,8 +1647,35 @@ def player_controls(out, lua, runtime, inputs):
             record, output = run_once(out, name, [lua, NATIVE_TRADE_ROUTES, target.as_posix(), *arguments], key)
             detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    mail_fixtures = native_mail_fixtures(inputs)
+    if mail_fixtures:
+        uncharged_mail = mutation_copy(runtime, out, "unaccounted-mail-update", "AcquisitionHighlights.lua", [(
+            '    hooksecurefunc(panel, method, function(...) return runTimed("acquisition panel update", updated, ...) end)',
+            '    hooksecurefunc(panel, method, updated)',
+        )])
+        missing_mail_advice = mutation_copy(runtime, out, "ignore-native-mail-tooltip", "Tooltip.lua", [(
+            '    if info and readable(info.append) then return end',
+            '    if info and (readable(info.append) or readable(info.getterName) == "GetInboxItem") then return end',
+        )])
+        for mode, target, fault in (
+            ("take", runtime, None),
+            ("settings", runtime, None),
+            ("timing", runtime, None),
+            ("timing", uncharged_mail, "The native mail update callback escaped whole-addon frame accounting"),
+            ("cold", missing_mail_advice, "showed the wrong mail advice"),
+        ):
+            name = target.name if fault else f"native-mail-{mode}"
+            arguments = ["G1", build, *menu_source_args(mail_fixtures, 3), mode]
+            key = {**inputs, "driver": digest(NATIVE_MAIL_ROUTES), "tooltip_driver": digest(NATIVE_TOOLTIP_DRIVER),
+                   "fixtures": {path.name: digest(path) for path in mail_fixtures}, "args": arguments,
+                   "runtime": {path: digest(target / path) for path in ("AcquisitionHighlights.lua", "Tooltip.lua")},
+                   "fault": fault}
+            record, output = run_once(out, name, [lua, NATIVE_MAIL_ROUTES, target.as_posix(), *arguments], key)
+            detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+            results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     return {"status": "passed" if all(case["detected_as_expected"] for case in results) else "failed", "cases": results,
             "pinned_native_trade_controls": "recorded" if trade_fixtures else "skipped",
+            "pinned_native_mail_controls": "recorded" if mail_fixtures else "skipped",
             "pinned_native_bank_controls": "recorded" if bank_fixtures else "skipped",
             "pinned_native_talent_controls": "recorded" if talent_fixtures else "contract",
             "pinned_head_item_callback": "recorded" if item_fixtures else "skipped"}
@@ -1766,6 +1819,10 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     if trade_fixtures:
         runs.append(("native-trade-routes", NATIVE_TRADE_ROUTES.name,
                      ["G1", build, *menu_source_args(trade_fixtures, 2), "direct"]))
+    mail_fixtures = native_mail_fixtures(inputs)
+    if mail_fixtures:
+        runs.append(("native-mail-routes", NATIVE_MAIL_ROUTES.name,
+                     ["G1", build, *menu_source_args(mail_fixtures, 3), "direct"]))
     for specialization in ("fire", "holy", "combat"):
         name = f"applied-weapons-{specialization}"
         runs.append((name, "replay_forever_applied_weapon_stats.lua", [specialization, "-", build]))
@@ -1821,6 +1878,9 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             key["client_callers"] = [digest(path) for path in talent_fixtures]
         if name == "native-trade-routes":
             key["client_callers"] = [digest(path) for path in trade_fixtures]
+            key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
+        if name == "native-mail-routes":
+            key["client_callers"] = [digest(path) for path in mail_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
         if name in {"late-head", "availability-lifecycle"}:
             key["client_callers"] = [digest(path) for path in item_callback_fixtures(inputs)]
@@ -2077,6 +2137,15 @@ def transitions(out, lua, runtime, inputs):
             fixtures=(*trade_fixtures, NATIVE_TOOLTIP_DRIVER), publications_required=True)
         models["native-trade-routes"] = trade_model
         trade_status = "passed" if trade_model["complete"] else "failed"
+    mail_fixtures = native_mail_fixtures(inputs)
+    mail_status = "skipped"
+    if mail_fixtures:
+        mail_model = transition_ledger(
+            out / "native-mail-routes", lua, runtime, inputs, NATIVE_MAIL_ROUTES,
+            NATIVE_MAIL_STATES, NATIVE_MAIL_ACTIONS, lambda start: [start, build, *menu_source_args(mail_fixtures, 3)],
+            fixtures=(*mail_fixtures, NATIVE_TOOLTIP_DRIVER), publications_required=True)
+        models["native-mail-routes"] = mail_model
+        mail_status = "passed" if mail_model["complete"] else "failed"
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
     open_obligations = PENDING_UI + (() if bank_fixtures else ("Pinned native bank routes require the client source fixture",))
@@ -2090,10 +2159,13 @@ def transitions(out, lua, runtime, inputs):
         open_obligations += ("Pinned Paper Doll talent routes require the client source fixtures",)
     if not trade_fixtures:
         open_obligations += ("Pinned native trade routes require the client source fixtures",)
+    if not mail_fixtures:
+        open_obligations += ("Pinned native mail routes require the client source fixtures",)
     status = ("blocked" if open_obligations else "passed") if complete else "failed"
     return {"status": status, "models": models, "input_surfaces": inventory, "open_obligations": open_obligations,
             "native_talent_callers": "pinned" if talent_fixtures else "contract",
             "pinned_native_trade_routes": trade_status,
+            "pinned_native_mail_routes": mail_status,
             "pinned_native_bank_routes": bank_status, "facet_menu_caller": "pinned" if facet_fixtures else "contract",
             "availability_item_callback": "pinned" if callback_fixtures else "contract",
             "ring_menu_callers": "pinned" if ring_fixtures else "contract",
