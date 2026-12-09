@@ -43,6 +43,8 @@ BAGANATOR_BANK_EVENTS = ROOT / "tests/replay_forever_bank_host_events.lua"
 BAGANATOR_SKIN_ROUTES = ROOT / "tests/replay_forever_baganator_skin.lua"
 BAGANATOR_SKIN_STATES = tuple(skin + bags + combat for skin in "AB" for bags in "01" for combat in "01")
 BAGANATOR_SKIN_ACTIONS = ("skinA", "skinB", "bags", "combat", "peace")
+NATIVE_LEVEL = ROOT / "tests/replay_forever_native_level.lua"
+NATIVE_BAG_BUTTONS = ROOT / "tests/forever_bag_buttons.lua"
 NATIVE_TALENT_ROUTES = ROOT / "tests/replay_forever_native_talent_routes.lua"
 NATIVE_TALENT_STATES = tuple(f"{spec}{pane}" for spec in "RP" for pane in ("L", "G", "A0", "A1", "B0", "B1"))
 NATIVE_TALENT_ACTIONS = ("list", "gear", "settings", "back", "talent", "points", "sameTalent", "samePoints")
@@ -443,6 +445,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         "fafdf86745f50a51e49bc65a13d21bbafe39840bbcc60e4a8305a6be250bd61b": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
         "4a0a1fe2ded0e177f39202c11bb89d55a8c9a90328adba40385a26bc7fe39065": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
         "564d71021b014f369635f428fcee743b2037d57d789b87b2ab7181bb4db93df9": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
+        "b13d58694cada9bddd3768afc7aa218619ef0713fa7b35907387319dcdb447cb": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -597,6 +600,23 @@ def native_bank_fixtures(inputs):
         "Blizzard_APIDocumentationGenerated/BagIndexConstantsDocumentation.lua",
         "Blizzard_APIDocumentationGenerated/BankDocumentation.lua",
         "Blizzard_APIDocumentationGenerated/ContainerDocumentation.lua",
+    )
+    return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
+
+
+def native_level_fixtures(inputs):
+    members = (
+        "Blizzard_APIDocumentationGenerated/UnitDocumentation.lua",
+        "Blizzard_MicroMenu/Mainline/MicroMenuContainer.xml",
+        "Blizzard_MicroMenu/Shared/MicroMenuContainer.lua",
+        "Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua",
+        "Blizzard_UIPanels_Game/Mainline/ContainerFrame.xml",
+        "Blizzard_ProjectConstants/Camelot/ProjectConstants.lua",
+        "Blizzard_ItemButton/Mainline/ItemButtonTemplate.lua",
+        "Blizzard_GameTooltip/Mainline/GameTooltip.lua",
+        "Blizzard_ObjectAPI/Mainline/ItemLocation.lua",
+        "Blizzard_SharedXMLGame/Tooltip/TooltipDataHandler.lua",
+        "Blizzard_SharedXMLGame/Tooltip/TooltipUtil.lua",
     )
     return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
 
@@ -1259,6 +1279,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     if bank_fixtures:
         pinned = Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve()
         runs.append(("native-bank-routes", "replay_forever_native_bank_routes.lua", [exact_root, str(pinned), "OFAB", build_number]))
+    level_fixtures = native_level_fixtures(inputs)
+    if level_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        runs.append(("native-level", NATIVE_LEVEL.name, [exact_root, pin, build_number]))
     talent_fixtures = native_talent_fixtures(inputs)
     runs.append(("native-talent-routes", NATIVE_TALENT_ROUTES.name,
                  [exact_root, "PA1", build_number, *menu_source_args(talent_fixtures, 2), "direct"]))
@@ -1409,6 +1433,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["dropdown_driver"] = digest(DROPDOWN_DRIVER)
         elif name == "native-bank-routes":
             key["client_callers"] = [digest(path) for path in bank_fixtures]
+        elif name == "native-level":
+            key["client_callers"] = [digest(path) for path in (*level_fixtures, NATIVE_BAG_BUTTONS, NATIVE_TOOLTIP_DRIVER)]
         elif name == "native-talent-routes":
             key["client_callers"] = [digest(path) for path in talent_fixtures]
         elif name == "native-trade-routes":
@@ -1910,6 +1936,27 @@ def player_controls(out, lua, runtime, inputs):
                                       {**inputs, "driver": digest(driver), "client_callers": witnesses, "fault": fault})
             detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    level_fixtures = native_level_fixtures(inputs)
+    if level_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        early_level = mutation_copy(runtime, out, "level-before-native-application", "Core.lua", [(
+            'local playerLevelEvent = BigBiSList.isForever and "PLAYER_LEVEL_CHANGED" or "PLAYER_LEVEL_UP"',
+            'local playerLevelEvent = "PLAYER_LEVEL_UP"',
+        ), (
+            'if BigBiSList.isForever then\n    frame:RegisterEvent("PLAYER_LEVEL_CHANGED")\n'
+            'else\n    frame:RegisterEvent("PLAYER_LEVEL_UP")\nend',
+            'frame:RegisterEvent("PLAYER_LEVEL_UP")',
+        )])
+        dependencies = [digest(path) for path in (*level_fixtures, NATIVE_BAG_BUTTONS, NATIVE_TOOLTIP_DRIVER)]
+        for name, target, fault in (
+            ("native-level-change", runtime, None),
+            ("level-before-native-application", early_level, "The Forever tooltip context stayed at the pre-level-up level"),
+        ):
+            key = {**inputs, "driver": digest(NATIVE_LEVEL), "fixtures": dependencies, "fault": fault,
+                   "core": digest(target / "Core.lua")}
+            record, output = run_once(out, name, [lua, NATIVE_LEVEL, target, pin, build], key)
+            detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text()
+            results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     talent_fixtures = native_talent_fixtures(inputs)
     visible_obsolete = mutation_copy(runtime, out, "reveal-old-settings-workspace", "UI.lua", [(
         '        self.contentPanel:Hide()\n        self.resultCountText:SetText("")',
@@ -2261,6 +2308,10 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     host_pending = isinstance(host, dict)
     replay_inputs = {}
     build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    level_fixtures = native_level_fixtures(inputs)
+    if level_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        runs.append(("native-level", NATIVE_LEVEL.name, [pin, build]))
     talent_fixtures = native_talent_fixtures(inputs)
     runs.append(("native-talent-routes", NATIVE_TALENT_ROUTES.name,
                  ["PA1", build, *menu_source_args(talent_fixtures, 2), "direct"]))
@@ -2340,6 +2391,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
                 key["items"] = digest(ROOT / "tests/fixtures/forever_ret_pre_raid_facets.lua")
         if name == "native-bank-routes":
             key["client_callers"] = [digest(path) for path in bank_fixtures]
+        if name == "native-level":
+            key["client_callers"] = [digest(path) for path in (*level_fixtures, NATIVE_BAG_BUTTONS, NATIVE_TOOLTIP_DRIVER)]
         if name == "native-talent-routes":
             key["client_callers"] = [digest(path) for path in talent_fixtures]
         if name == "native-trade-routes":

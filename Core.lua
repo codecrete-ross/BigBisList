@@ -196,8 +196,15 @@ if BigBiSList.isForever then
     pcall(frame.RegisterEvent, frame, "TRAIT_CONFIG_UPDATED")
     pcall(frame.RegisterEvent, frame, "ACTIVE_COMBAT_CONFIG_CHANGED")
 end
-frame:RegisterEvent("PLAYER_LEVEL_UP")
-local function onEvent(_, event, loadedAddon)
+-- Forever's level-up notification can precede the UnitLevel change.
+local playerLevelEvent = BigBiSList.isForever and "PLAYER_LEVEL_CHANGED" or "PLAYER_LEVEL_UP"
+if BigBiSList.isForever then
+    frame:RegisterEvent("PLAYER_LEVEL_CHANGED")
+else
+    frame:RegisterEvent("PLAYER_LEVEL_UP")
+end
+
+local function onEvent(_, event, loadedAddon, newLevel, realLevel)
     if event == "PLAYER_LOGOUT" then
         BigBiSList.ForeverGearRating:FlushCompletedComparisons()
         local ui = BigBiSList.UI
@@ -211,10 +218,13 @@ local function onEvent(_, event, loadedAddon)
         or event == "CHARACTER_POINTS_CHANGED"
         or event == "TRAIT_CONFIG_UPDATED"
         or event == "ACTIVE_COMBAT_CONFIG_CHANGED"
-        or event == "PLAYER_LEVEL_UP" then
+        or event == playerLevelEvent then
+        if event == "PLAYER_LEVEL_CHANGED" and (not BigBiSList.IsReadableValue(realLevel) or realLevel ~= true
+            or not BigBiSList.IsReadableValue(loadedAddon) or type(loadedAddon) ~= "number"
+            or not BigBiSList.IsReadableValue(newLevel) or type(newLevel) ~= "number" or newLevel == loadedAddon) then return end
         local scoringChanged
         if addonInitialized and BigBiSList.ForeverScoring then
-            scoringChanged = BigBiSList.ForeverScoring:PlayerTalentsChanged() or event == "PLAYER_LEVEL_UP"
+            scoringChanged = BigBiSList.ForeverScoring:PlayerTalentsChanged() or event == playerLevelEvent
             if scoringChanged then
                 BigBiSList.ForeverScoring:Invalidate()
                 BigBiSList:RefreshUI("query", event)

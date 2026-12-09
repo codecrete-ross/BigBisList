@@ -1,7 +1,7 @@
 -- Bind the relevant XML scripts to simulated frames. The host chooses its
 -- template through Pools.lua and the client Lua controls hover and refresh.
-return function(root)
-    local client = (os.getenv("BBL_FOREVER_UI_SOURCE") or "vendor/reference/forever-ui-source") .. "/Interface/AddOns/"
+return function(root, pinnedSource)
+    local client = (pinnedSource or os.getenv("BBL_FOREVER_UI_SOURCE") or "vendor/reference/forever-ui-source") .. "/Interface/AddOns/"
     local function read(path)
         local file = assert(io.open(path, "r"))
         local text = file:read("*a"):gsub("\r\n", "\n")
@@ -54,12 +54,13 @@ return function(root)
 
     local originalCreate = CreateFrame
     local nativeXML = read(client .. containers .. ".xml")
-    local hostXML = read(root .. "/Baganator/ItemViewCommon/ItemButton.xml")
+    local hostXML = root and read(root .. "/Baganator/ItemViewCommon/ItemButton.xml")
     local nativeTemplate = "ContainerFrameItemButtonTemplate"
     local liveTemplate = "BaganatorRetailLiveContainerItemButtonTemplate"
     local cachedTemplate = "BaganatorRetailCachedItemButtonTemplate"
     local definitions = {}
-    for _, name in ipairs({nativeTemplate, liveTemplate, cachedTemplate}) do
+    local templates = root and {nativeTemplate, liveTemplate, cachedTemplate} or {nativeTemplate}
+    for _, name in ipairs(templates) do
         local xml = name == nativeTemplate and nativeXML or hostXML
         local attributes, body = xml:match('<ItemButton name="' .. name .. '"([^>]*)>(.-)</ItemButton>')
         assert(attributes and body, "Missing ItemButton XML for " .. name)
@@ -73,9 +74,11 @@ return function(root)
         if load then definition.prependLoad = assert(loadstring("return function(self) " .. load .. " end", "@" .. name .. ".xml"))() end
         definitions[name] = definition
     end
-    assert(definitions[liveTemplate].parent == nativeTemplate and definitions[liveTemplate].prependLoad)
     assert(definitions[nativeTemplate].OnEnter == ContainerFrameItemButton_OnEnter)
-    assert(definitions[cachedTemplate].mixin == "BaganatorRetailCachedItemButtonMixin")
+    if root then
+        assert(definitions[liveTemplate].parent == nativeTemplate and definitions[liveTemplate].prependLoad)
+        assert(definitions[cachedTemplate].mixin == "BaganatorRetailCachedItemButtonMixin")
+    end
 
     local function bind(frame, name)
         local definition = definitions[name]

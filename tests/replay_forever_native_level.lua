@@ -1,0 +1,115 @@
+-- Follow the pinned two-event level change with a stationary bag tooltip.
+local root, pin, build = assert(arg[1]), assert(arg[2]), assert(arg[3])
+local H = dofile("tests/lua_ui_harness.lua")
+local level = 59
+GetBuildInfo = function() return "1.60.1", build, nil, 16001 end
+UnitClass = function() return "Paladin", "PALADIN", 2 end
+UnitClassBase = function() return "PALADIN" end
+UnitRace = function() return "Human", "Human", 1 end
+UnitFactionGroup = function() return "Alliance" end
+UnitLevel = function() return level end
+GetNumSpecGroups = function() return 1 end
+local function read(path)
+    local file = assert(io.open(path, "r"))
+    local text = file:read("*a"):gsub("\r\n", "\n")
+    file:close()
+    return text
+end
+assert(read(pin .. "/version.txt"):match("^1%.60%.1%." .. build .. "\n"))
+local source = pin .. "/Interface/AddOns/"
+local contracts = {}
+APIDocumentation = {AddDocumentationTable = function(_, document)
+    for _, event in ipairs(document.Events or {}) do contracts[event.LiteralName] = event end
+end}
+dofile(source .. "Blizzard_APIDocumentationGenerated/UnitDocumentation.lua")
+APIDocumentation = nil
+local early, applied = contracts.PLAYER_LEVEL_UP, contracts.PLAYER_LEVEL_CHANGED
+assert(early.SynchronousEvent and applied.SynchronousEvent and #early.Payload == 10 and #applied.Payload == 3)
+assert(early.Payload[1].Name == "level")
+assert(applied.Payload[1].Name == "oldLevel" and applied.Payload[2].Name == "newLevel"
+    and applied.Payload[3].Name == "real" and applied.Payload[3].Type == "bool")
+local menuXml = read(source .. "Blizzard_MicroMenu/Mainline/MicroMenuContainer.xml")
+assert(menuXml:find('<OnLoad method="OnLoad"', 1, true) and menuXml:find('<OnEvent method="OnEvent"', 1, true))
+dofile(source .. "Blizzard_MicroMenu/Shared/MicroMenuContainer.lua")
+local menu = CreateFrame("Frame", nil, UIParent)
+local nativeLevels = {}
+UpdateMicroButtons = function() nativeLevels[#nativeLevels + 1] = UnitLevel("player") end
+MicroMenuContainerMixin.OnLoad(menu)
+menu:SetScript("OnEvent", MicroMenuContainerMixin.OnEvent)
+
+local item = {itemID = 280061, itemLink = "item:280061"}
+C_Container = {
+    GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end,
+    GetContainerItemLink = function(bag, slot) if bag == 0 and slot == 1 then return item.itemLink end end,
+    GetContainerItemID = function(bag, slot) if bag == 0 and slot == 1 then return item.itemID end end,
+}
+C_Item = {GetItemInfo = GetItemInfo, GetItemInfoInstant = GetItemInfoInstant}
+function Mixin(frame, ...)
+    for index = 1, select("#", ...) do
+        for key, value in pairs(select(index, ...)) do frame[key] = value end
+    end
+    return frame
+end
+function CreateFromMixins(...) return Mixin({}, ...) end
+Enum = {}
+local buttons = dofile("tests/forever_bag_buttons.lua")(nil, pin)
+local native = dofile("tests/forever_native_tooltip.lua")(H, pin)
+native:Configure(function(bag, slot) if bag == 0 and slot == 1 then return item end end,
+    function() return "Spike Crested Bracers" end)
+H.loadForeverPackage(root)
+local addon = BigBiSList
+H.usePaladinReferenceTalents("Retribution")
+H.fireEvent("ADDON_LOADED", "BigBiSList")
+H.fireEvent("PLAYER_LOGIN")
+H.fireEvent("PLAYER_ENTERING_WORLD", true, false)
+local original = assert(addon:GetTooltipPlayerContext())
+assert(original.level == 59 and original.phase == "LEVELING")
+local bag = CreateFrame("Frame", nil, UIParent)
+bag.GetID = function() return 0 end
+local owner = CreateFrame("ItemButton", nil, bag, buttons.native)
+owner:SetID(1)
+owner:Show()
+buttons:Enter(owner, buttons.native)
+local function checkHover(expected, phase)
+    local tooltip = GameTooltip
+    local primary = assert(tooltip:GetPrimaryTooltipInfo())
+    assert(tooltip:IsShown() and tooltip:IsOwned(owner) and primary.getterName == "GetBagItem"
+        and primary.tooltipData.id == item.itemID and tooltip.lines[1] == "Spike Crested Bracers",
+        "The stationary location lost the native tooltip")
+    local player = assert(tooltip.__bigBisListState and tooltip.__bigBisListState.player)
+    assert(player.level == expected and player.phase == phase,
+        ("The standing bag tooltip compared for level %d/%s instead of %d/%s"):format(player.level, player.phase, expected, phase))
+end
+checkHover(59, "LEVELING")
+local scorer = addon.ForeverScoring
+local revision = scorer.revision
+H.fireEvent("PLAYER_LEVEL_UP", 60, 34, 0, 1, 0, 2, 1, 2, 1, 0)
+assert(level == 59 and #nativeLevels == 0)
+local earlyRevision = scorer.revision - revision
+H.now = H.now + 1/60
+H.tick()
+checkHover(59, "LEVELING")
+print("native-level-publication", "early", level, earlyRevision)
+level = 60
+H.fireEvent("PLAYER_LEVEL_CHANGED", 59, 60, true)
+assert(nativeLevels[1] == 60 and nativeLevels[2] == nil)
+local changed = assert(addon:GetTooltipPlayerContext())
+assert(changed.level == 60 and changed.phase == "PR",
+    "The Forever tooltip context stayed at the pre-level-up level after Blizzard applied the change")
+assert(earlyRevision == 0 and scorer.revision == revision + 1, "The two native notifications invalidated advice more than once")
+for _ = 1, 10 do
+    H.now = H.now + 1/60
+    H.tick()
+    checkHover(60, "PR")
+end
+print("native-level-publication", "changed", level, scorer.revision - revision)
+H.fireEvent("PLAYER_LEVEL_CHANGED", 60, 56, false)
+assert(nativeLevels[2] == 60 and addon:GetTooltipPlayerContext() == changed and scorer.revision == revision + 1,
+    "An effective level notification invalidated unchanged actual-level advice")
+checkHover(60, "PR")
+H.fireEvent("PLAYER_LEVEL_CHANGED", 60, 60, true)
+assert(nativeLevels[3] == 60 and addon:GetTooltipPlayerContext() == changed and scorer.revision == revision + 1,
+    "An unchanged actual-level notification invalidated advice")
+assert(native:Postcalls() == 1, "The replay moved the cursor or replaced the native tooltip")
+assert(#H.errors == 0, table.concat(H.errors, "\n"))
+print("native-level-publication", "effective-only", level, scorer.revision - revision, native:Postcalls())
