@@ -2915,8 +2915,8 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
         "    timing.score, timing.save = 0, 0\n    local slow =",
         "    comparisonCap, timing.eligible = nil, nil\n    timing.score, timing.save = 0, 0\n    local slow =",
     )])
-    cases, gains, reloads = [], [], []
-    seed_paths = {}
+    cases, gains, reloads, viewports = [], [], [], []
+    seed_paths, viewport_seeds = {}, {}
     fault_name = "cached-table-in-comparison-allowance"
     planned = {fault_name: "pending"}
     for host in ("native", "baganator"):
@@ -2926,6 +2926,7 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                     planned[f"{host}-{window}-{fps}-cold-{variant}"] = "pending"
             planned[f"{host}-closed-{fps}-protected-candidate"] = "pending"
             planned[f"{host}-{fps}-partial-reload"] = "pending"
+        planned[f"{host}-60-partial-viewport"] = "pending"
 
     def checkpoint():
         dump(out / "progress.json", {"commit": inputs["commit"], "archive_sha256": inputs["package"], "capture": hashes,
@@ -2996,7 +2997,11 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
     for host in ("native", "baganator"):
         for fps in (20, 60, 144):
             for window in ("closed", "open"):
-                seed = out / f"{host}-{fps}-partial.lua" if window == "closed" else None
+                seed = None
+                if window == "closed":
+                    seed = out / f"{host}-{fps}-partial.lua"
+                elif fps == 60:
+                    seed = out / f"{host}-{fps}-partial-viewport.lua"
                 unchanged = measure(host, window, fps, "cold", fixed)
                 candidate = measure(host, window, fps, "cold", runtime, seed)
                 metrics = ("visible_ms", "badge_ms", "first_saved_ms", "last_saved_ms", "advice_saved_ms", "queue_ms")
@@ -3004,8 +3009,11 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                         for metric in metrics if unchanged["timings"].get(metric, "-") != "-"
                         and candidate["timings"].get(metric, "-") != "-"}
                 gains.append({"host": host, "fps": fps, "window": window, "fixed_minus_candidate_ms": gain})
-                if seed and candidate["timings"].get("unfinished") == "true" and seed.is_file():
-                    seed_paths[host, fps] = seed
+                if seed and candidate["exit"] == 0 and candidate["timings"].get("unfinished") == "true" and seed.is_file():
+                    if window == "closed":
+                        seed_paths[host, fps] = seed
+                    else:
+                        viewport_seeds[host] = seed
             measure(host, "closed", fps, "protected", runtime)
 
     for host in ("native", "baganator"):
@@ -3029,6 +3037,27 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                             "exit": result["exit"], "seed": digest(seed)})
             planned[name] = reloads[-1]["status"]
             checkpoint()
+
+        name = f"{host}-60-partial-viewport"
+        seed = viewport_seeds.get(host)
+        if seed:
+            case_env = {**env, **capture_env, "BBL_HOVER_HOST": host, "BBL_HOVER_WINDOW": "closed",
+                        "BBL_ADAPTIVE_CASE": "partial-viewport", "BBL_HOVER_CONTROL": "adaptive-band",
+                        "BBL_HOVER_CACHE": "cold", "BBL_HOVER_TRACE": None, "BBL_HOVER_PAUSE_GC": None}
+            key = {**evidence, "capture": hashes, "host": host, "fps": 60, "seed": digest(seed), "viewport_only": True}
+            result, output = run_once(out, name, [lua, driver, "check", fixture, seed, "-", "60", "1"], key,
+                                      extra_env=case_env, timeout=240)
+            log = output.read_text(encoding="utf-8")
+            metrics = next((dict(part.split("=", 1) for part in line.split()[2:])
+                            for line in log.splitlines() if line.startswith(f"adaptive-partial-viewport host={host} ")), {})
+            case = {"host": host, "fps": 60, **metrics, "exit": result["exit"], "seed": digest(seed),
+                    "status": "passed" if result["exit"] == 0 and metrics else "failed"}
+        else:
+            case = {"host": host, "fps": 60, "status": "blocked", "reason": "No partially completed seed with a saved viewport"}
+        viewports.append(case)
+        planned[name] = case["status"]
+        checkpoint()
+
     during_score = mutation_copy(runtime, out, fault_name, "ForeverGearRating.lua", [(
         "    local phaseStart = start and extendedComparison and phase and debugprofilestop()\n",
         "    local phaseStart = start and extendedComparison and phase and debugprofilestop()\n"
@@ -3050,10 +3079,11 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                           in fault_output.read_text(encoding="utf-8") and ledger.is_file())
     planned[fault_name] = "passed" if fault_detected else "failed"
     checkpoint()
-    failed = not fault_detected or any(case["status"] == "failed" for case in [*cases, *reloads])
-    blocked = any(case["status"] == "blocked" for case in reloads)
+    failed = not fault_detected or any(case["status"] == "failed" for case in [*cases, *reloads, *viewports])
+    blocked = any(case["status"] == "blocked" for case in [*reloads, *viewports])
     return {"status": "failed" if failed else "blocked" if blocked else "passed", "host_versions": host_versions,
-            "cases": cases, "comparison": gains, "partial_reloads": reloads, "capture_sha256": hashes,
+            "cases": cases, "comparison": gains, "partial_reloads": reloads, "partial_viewports": viewports,
+            "capture_sha256": hashes,
             "cached_projection_fault": {"exit": fault_run["exit"], "detected": fault_detected, "frame_ledger": str(ledger)}}
 
 

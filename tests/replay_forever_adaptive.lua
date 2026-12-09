@@ -1,11 +1,81 @@
 -- The physical Band and Mining Pick remain in the captured slots. Only the
 -- comparison ledger is cold. Both package revisions take the same host route.
+local function savedViewport(evidence)
+    local H, addon = evidence.harness, BigBiSList
+    local ui, rating = addon.UI, addon.ForeverGearRating
+    local character = addon:GetCharacterDB()
+    local saved = assert(character.guideComparisons)
+    local known = {}
+    for scope, records in pairs(saved.comparisons) do
+        if scope:match("^result/3/%d+$") then
+            known[scope] = {}
+            for key in pairs(records) do known[scope][key] = true end
+        end
+    end
+    local repeated, restored = 0, 0
+    function rating.onComparisonMiss(key)
+        local scope, record = key:match("/(result/3/%d+)/(.+)$")
+        if known[scope] and known[scope][record] then repeated = repeated + 1 end
+    end
+    local getProjection = rating.GetSavedBrowseProjection
+    function rating:GetSavedBrowseProjection(...)
+        local result = getProjection(self, ...)
+        if result then restored = restored + 1 end
+        return result
+    end
+    local selection, view = character.selection, ui:GetViewState("By Slot")
+    local filters = ui:GetFilters("By Slot")
+    assert(selection.mode == "endgame" and selection.phase == "PR" and selection.tab == "By Slot"
+        and selection.spec == "Protection" and view.availableNow and view.sort == "stat_rank"
+        and view.sortDirection == "asc" and view.groupBy == "slot"
+        and filters.ownedState == "missing" and filters.hideWorseThanOwned)
+    local start, peak, late, first = H.now, 0, 0
+    local function frame()
+        local stats = ui:GetPerformanceStats()
+        if stats.timingFrame == H.now then
+            peak = math.max(peak, stats.frameTime)
+            if stats.frameTime > 2.000001 then late = late + 1 end
+        end
+        local model = ui.renderModel
+        if not (model and model.complete and model.endgameRequest and model.endgameRequest.validatedRestore) then return end
+        assert(model.rowCount == 1 and ui.stickyHeaderMode == "phase" and ui.contentHeaderHost:IsVisible(),
+            "The partial restart published the wrong saved table")
+        for _, item in ipairs(ui.activeRenderFrames or {}) do
+            if ui:IsCurrentRenderFrame(item) and item.boundData then
+                assert(item.boundData.item_id == 17045 and item.boundMode == "phase"
+                    and item.cells.stat_rank.fullText ~= "" and item.cells.owned.fullText == "Missing",
+                    "The partial restart painted different saved gear or columns")
+                first = H.now
+                break
+            end
+        end
+    end
+    evidence.enterWorld()
+    SlashCmdList.BIGBISLIST("")
+    frame()
+    for _ = 1, 120 do
+        if first then break end
+        evidence.tick(evidence.fps)
+        frame()
+    end
+    local viewport = first and (first - start) * 1000
+    print(("adaptive-partial-viewport host=%s viewport_ms=%s peak_ms=%.3f over_2ms=%d restored=%d repeat_misses=%d"):format(
+        evidence.host, viewport and ("%.3f"):format(viewport) or "-", peak, late, restored, repeated))
+    assert(viewport and restored > 0, "The partial restart missed the prepared viewport")
+    assert(repeated == 0, "The saved viewport repeated an exact comparison")
+    assert(viewport <= 100.000001 and late == 0, "The partial restart missed the saved viewport timing target")
+end
+
 return function(evidence, item, owner, enter, window)
     local H, fps = evidence.harness, evidence.fps
     local addon, tooltip = BigBiSList, GameTooltip
     local ui, rating = addon.UI, addon.ForeverGearRating
     local observer = addon.BadgeDiagnostics
     local mode = os.getenv("BBL_ADAPTIVE_CASE") or "cold"
+    if mode == "partial-viewport" then
+        assert(evidence.reload and window == "closed" and fps == 60)
+        return savedViewport(evidence)
+    end
     assert((mode == "cold" or mode == "protected") and (window == "closed" or window == "open") and not evidence.reload)
     local start, frames, exact, observedKeys = H.now, {}, {}, {}
     local firstScore, firstSaved, lastSaved, fullAdvice, firstBadge, firstVisible, queueWait
@@ -160,6 +230,12 @@ return function(evidence, item, owner, enter, window)
     observe(0, "start", window == "open", rating.workScheduled)
     local protection = {"input", "moving", "held", "slow", "recovering", "combat", "combat", "combat", "left-combat"}
     local protectIndex, seed = nil, os.getenv("BBL_HOVER_FIRST_SAVE_PATH")
+    local needsViewport = seed and window == "open"
+    local function viewportSaved()
+        local target = ui.workspaceTargets and ui.workspaceTargets["endgame/By Slot"]
+        local page = target and target.request and target.request.savedDisplayPage
+        return page and page.record and page.record.browseProjection
+    end
     for _ = 1, 240 * fps do
         local signal = protectIndex and protection[protectIndex] or "steady"
         local elapsed = signal == "slow" and .085 or 1 / fps
@@ -179,9 +255,13 @@ return function(evidence, item, owner, enter, window)
         if protectIndex then protectIndex = protectIndex + 1
         elseif mode == "protected" and (used or fps == 20 and active and firstScore) then protectIndex = 1 end
 
-        if fullAdvice and firstVisible and firstBadge and firstSaved and (mode ~= "protected" or protectIndex and protectIndex > #protection) then
+        if fullAdvice and firstVisible and firstBadge and firstSaved and (not needsViewport or viewportSaved())
+            and (mode ~= "protected" or protectIndex and protectIndex > #protection) then
             workContinues = rating.workScheduled or #H.timers > 0
-            if seed then evidence.saveSession(seed) end
+            if seed and workContinues then
+                H.fireEvent("PLAYER_LOGOUT")
+                evidence.saveSession(seed)
+            end
             break
         end
     end
@@ -204,7 +284,10 @@ return function(evidence, item, owner, enter, window)
         "The cold Band comparison did not persist an actual scoring result")
     assert(repeatedKeys == 0, "An identical exact Band comparison scored again")
     assert(not cachedProjectionInPhase, "The saved list projected rows inside an extended comparison phase")
-    if seed then assert(workContinues, "The partial seed let all work finish before interruption") end
+    if seed then
+        assert(not needsViewport or viewportSaved(), "The partial run did not write a prepared viewport")
+        assert(workContinues, "The partial seed let all work finish before interruption")
+    end
     if mode == "protected" then
         assert(protectIndex and protectIndex > #protection, "The protection sequence never interrupted adaptive work")
     end
