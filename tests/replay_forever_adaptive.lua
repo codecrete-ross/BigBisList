@@ -191,7 +191,7 @@ return function(evidence, item, owner, enter, window)
             viewport and 1 or 0,
             H.mouseDown and 1 or 0, H.now - inputAt, ordinary, activeBefore and 1 or 0,
             sample and 1 or 0, sample and sample.spent or 0, phase and phase.eligible or 0, allowance, whole, score, save,
-            phase and phase.actual or 0}
+            phase and phase.actual or 0, phase and phase.callbacks or 0}
         if diagnose then
             local heap = collectgarbage("count")
             local over = whole > allowance or whole - score - save > ordinary
@@ -274,9 +274,9 @@ return function(evidence, item, owner, enter, window)
         end
     end
     local output = assert(io.open(assert(os.getenv("BBL_HOVER_FRAME_LEDGER")), "w"))
-    output:write("seconds,elapsed,signal,combat,viewport_pending,mouse_held,input_age,ordinary_cap,work_pending,dispatch,prior_ms,eligible_cap,allowance_ms,addon_ms,score_ms,save_ms,dispatch_frame_ms\n")
+    output:write("seconds,elapsed,signal,combat,viewport_pending,mouse_held,input_age,ordinary_cap,work_pending,dispatch,prior_ms,eligible_cap,allowance_ms,addon_ms,score_ms,save_ms,dispatch_frame_ms,ordinary_callback_ms\n")
     for _, row in ipairs(frames) do
-        output:write(("%.9f,%.9f,%s,%d,%d,%d,%.9f,%.2f,%d,%d,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f\n"):format(unpack(row)))
+        output:write(("%.9f,%.9f,%s,%d,%d,%d,%.9f,%.2f,%d,%d,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f\n"):format(unpack(row)))
     end
     assert(output:close())
     local function ms(at) return at and ("%.3f"):format((at - start) * 1000) or "-" end

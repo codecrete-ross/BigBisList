@@ -664,6 +664,7 @@ UNIT_CODE_CONTRACTS = {
     "dispatcher-recovery": ("test_forever_recovery.ForeverRecoveryTests", (
         "exhausted_budget_does_not_spin_zero_delay_timers",
         "fresh_comparison_budget_yields_to_the_viewport_and_player_input",
+        "reentrant_host_callbacks_keep_their_ordinary_frame_cost",
         "refreshes_cannot_reschedule_forever_in_the_same_frame",
         "native_completion_cannot_rearm_exhausted_stats_and_later_facts_recover",
         "defense_skill_changes_invalidate_personal_comparisons_once",
@@ -3143,7 +3144,7 @@ def adaptive_frame_report(rows, window):
     cadence = previous_frame = None
     steady_frames, overloaded = 0, False
     report = {"frames": len(rows), "extended_frames": 0, "spent_extended_frames": 0, "protected_active_frames": {},
-              "whole_peak_ms": 0, "ordinary_peak_ms": 0, "allowance_peak_ms": 0,
+              "whole_peak_ms": 0, "ordinary_peak_ms": 0, "allowance_peak_ms": 0, "ordinary_callback_peak_ms": 0,
               "whole_overruns": [], "ordinary_overruns": [], "policy_violations": []}
     tolerance = 0.000001
     for row in rows:
@@ -3194,12 +3195,13 @@ def adaptive_frame_report(rows, window):
             report["policy_violations"].append({"at": at, "signal": row["signal"], "protected": protected,
                                                 "permitted_ms": cap, "selected_ms": allowance, "eligible_ms": eligible})
         prior, dispatched = (float(row[field]) for field in ("prior_ms", "dispatch_frame_ms"))
+        callbacks = float(row["ordinary_callback_ms"])
         if (abs(float(row["elapsed"]) - elapsed) > tolerance or float(row["ordinary_cap"]) != ordinary
-            or allowance < ordinary - tolerance or min(scoring, writing, prior, dispatched) < 0
-            or whole + tolerance < max(scoring + writing, dispatched)
-            or row["dispatch"] == "1" and dispatched + tolerance < prior + scoring + writing
+            or allowance < ordinary - tolerance or min(scoring, writing, prior, dispatched, callbacks) < 0
+            or whole + tolerance < max(scoring + writing + callbacks, dispatched)
+            or row["dispatch"] == "1" and dispatched + tolerance < prior + scoring + writing + callbacks
             or row["dispatch"] == "0" and max(prior, dispatched, eligible) > tolerance
-            or allowance <= ordinary + tolerance and scoring + writing > tolerance):
+            or allowance <= ordinary + tolerance and scoring + writing + callbacks > tolerance):
             report["policy_violations"].append({"at": at, "signal": row["signal"], "invalid_accounting": True})
         if whole > allowance + tolerance:
             report["whole_overruns"].append((at, whole, allowance))
@@ -3209,6 +3211,7 @@ def adaptive_frame_report(rows, window):
         report["whole_peak_ms"] = max(report["whole_peak_ms"], whole)
         report["ordinary_peak_ms"] = max(report["ordinary_peak_ms"], ordinary_spent)
         report["allowance_peak_ms"] = max(report["allowance_peak_ms"], allowance)
+        report["ordinary_callback_peak_ms"] = max(report["ordinary_callback_peak_ms"], callbacks)
     return report
 
 

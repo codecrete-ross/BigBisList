@@ -2963,9 +2963,13 @@ function UI:RecordRuntimeEvent(event, duration)
     entry.maxMs = math.max(entry.maxMs, duration or 0)
 end
 
-local function finishTimedCall(self, kind, event, start, outer, ok, ...)
+local function finishTimedCall(self, kind, event, start, outer, comparison, ok, ...)
     local elapsed = debugprofilestop() - start
     if outer then self.addonTimingStarted = nil end
+    if comparison then
+        comparison.timingCallback = nil
+        comparison.comparisonCallbackMs = comparison.comparisonCallbackMs + elapsed
+    end
     if event then self:RecordRuntimeEvent(kind, elapsed) end
     self:RecordAddonTime(kind, elapsed)
     if not ok then error((...), 0) end
@@ -2982,8 +2986,11 @@ local function runTimed(self, kind, event, callback, ...)
     local start = debugprofilestop()
     local rating = BigBiSList.ForeverGearRating
     local outer = not self.addonTimingStarted and not (rating and rating.dispatching)
+    local job = rating and rating.work
+    local comparison = job and job.comparisonCallbackMs and not job.timingCallback
     if outer then self.addonTimingStarted = start end
-    return finishTimedCall(self, kind, event, start, outer, pcall(callback, ...))
+    if comparison then job.timingCallback = true end
+    return finishTimedCall(self, kind, event, start, outer, comparison and job, pcall(callback, ...))
 end
 
 function UI:RunTimed(kind, callback, ...)

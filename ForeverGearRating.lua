@@ -318,8 +318,8 @@ local function runWorkSlice(self, job, start, frameBudget, badgeBudget, backgrou
     job.state = "running"
     job.slices = (job.slices or 0) + 1
     job.started, job.steps = start, 0
+    local spent = start and self:GetFrameSpent()
     if start then
-        local spent = self:GetFrameSpent()
         local remaining = math.max(0, frameBudget - spent)
         job.frameDeadline = start + math.min(remaining, backgroundBudget or remaining)
         job.deadline = (job.restoringView or extendedComparison) and job.frameDeadline
@@ -332,10 +332,19 @@ local function runWorkSlice(self, job, start, frameBudget, badgeBudget, backgrou
     self.work, job.extendedComparison = job, extendedComparison
     local phase = job.comparisonPhase
     local phaseStart = start and extendedComparison and phase and debugprofilestop()
+    local timing = self.comparisonFrame
+    if phaseStart then
+        job.comparisonCallbackMs = 0
+        job.comparisonOrdinaryBefore = spent - timing.score - timing.save
+    end
     local ok, result = coroutine.resume(job.thread, job.checkpoint)
     if phaseStart then
-        local timing = self.comparisonFrame
-        timing[phase] = timing[phase] + (debugprofilestop() - phaseStart)
+        -- Reentrant host callbacks count against ordinary time on the same frame.
+        local callbacks = job.comparisonCallbackMs
+        local comparisonMs = math.max(0, debugprofilestop() - phaseStart - callbacks)
+        timing[phase] = timing[phase] + comparisonMs
+        timing.callbacks = timing.callbacks + callbacks
+        job.comparisonCallbackMs, job.comparisonOrdinaryBefore = nil, nil
     end
     job.extendedComparison = nil
     self.work = nil
@@ -438,6 +447,7 @@ function rating:DispatchWork(elapsed)
     self.comparisonFrame = timing
     timing.frame, timing.ordinary, timing.allowance, timing.eligible = frame, ordinaryCap, ordinaryCap, comparisonCap
     timing.before, timing.whole = beforeDispatch, nil
+    timing.callbacks = 0
     timing.score, timing.save = 0, 0
     local slow = elapsed and self.frameCadence and elapsed > math.max(.022, self.frameCadence * 1.6)
     self.slowFrame = slow and frame or nil
@@ -602,9 +612,14 @@ function rating:QueueWork(priority, build, isCurrent, onReady, firstSlice, onFin
         finishWork(self, "cancelled")
     end
     job.checkpoint = function(reserve)
-        if job.extendedComparison and self.comparisonInputAt == GetTime() then
-            job.notBeforeFrame = self.comparisonInputAt
-            coroutine.yield()
+        if job.extendedComparison then
+            local frame = GetTime()
+            local callback = job.comparisonCallbackMs
+            if self.comparisonInputAt == frame or callback and callback > 0
+                and job.comparisonOrdinaryBefore + callback >= self.comparisonFrame.ordinary - .08 then
+                job.notBeforeFrame = frame
+                coroutine.yield()
+            end
         end
         local now = job.started and debugprofilestop()
         local required = job.stepReserveMs and (reserve or job.stepReserveMs)

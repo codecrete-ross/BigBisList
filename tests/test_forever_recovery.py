@@ -181,18 +181,63 @@ assert(rating.comparisonFrame.score == 0 and rating.comparisonFrame.save == 0,
     "Dispatcher teardown counted as a fresh comparison")
 ''')
 
+    def test_reentrant_host_callbacks_keep_their_ordinary_frame_cost(self):
+        self.run_lua(r'''
+H.settle()
+local clock, callbackFrame, resumed = 0
+debugprofilestop = function() return clock end
+GetCursorPosition = function() return 50, 80 end
+IsMouseButtonDown = function() return false end
+InCombatLockdown = function() return false end
+ui.IsWindowRequested = function() return false end
+rating.frameCadence, rating.comparisonSteadyFrames = nil, nil
+local fresh = rating:QueueWork(1, function(step)
+    local job = rating.work
+    job.comparisonPhase = "score"
+    coroutine.yield()
+    while not job.extendedComparison do
+        clock = clock + .02
+        step()
+    end
+    callbackFrame = H.now
+    clock = clock + .1
+    ui:RunTimed("host row update", function()
+        clock = clock + .15
+        ui:RunTimed("native tooltip draw", function() clock = clock + .30 end)
+    end)
+    step()
+    resumed = H.now
+end, function() return true end)
+fresh.stepReserveMs = .03
+for _ = 1, 4 do H.now = H.now + 1 / 60; H.tick() end
+local frame, totals = rating.comparisonFrame, ui:GetPerformanceStats()
+assert(callbackFrame == H.now and frame.allowance == 4, "The control did not run in a longer comparison frame")
+assert(math.abs(frame.score - .10) < .00001 and frame.save == 0, "Host callback time was attributed to scoring")
+assert(math.abs(frame.callbacks - .45) < .00001, "Nested host callback evidence was lost or double-counted")
+assert(math.abs(totals.frameTime - .55) < .00001 and
+    math.abs(totals.frameTime - frame.score - .45) < .00001, "The whole frame lost or double-counted an ordinary callback")
+assert(not resumed, "Comparison continued after ordinary callbacks reached the frame reserve")
+H.now = H.now + 1 / 60
+H.tick()
+assert(resumed == H.now and fresh.state == "completed", "The extended job did not resume on the next frame")
+''')
+
     def test_adaptive_timing_gate_rejects_protected_spending_and_charges_ordinary_work(self):
         base = {"signal": "steady", "combat": "0", "viewport_pending": "0", "mouse_held": "0", "input_age": "inf",
                 "work_pending": "1", "dispatch": "1", "prior_ms": "0", "eligible_cap": "0", "allowance_ms": "0.5",
-                "addon_ms": "0.4", "score_ms": "0", "save_ms": "0", "dispatch_frame_ms": "0.4", "ordinary_cap": "0.5"}
+                "addon_ms": "0.4", "score_ms": "0", "save_ms": "0", "dispatch_frame_ms": "0.4", "ordinary_cap": "0.5",
+                "ordinary_callback_ms": "0"}
         rows = [dict(base, seconds="0", elapsed="0", dispatch="0", dispatch_frame_ms="0")]
         rows.extend(dict(base, seconds=str(index / 60), elapsed=str(1 / 60)) for index in range(1, 6))
         extended = dict(rows[-1], eligible_cap="4", allowance_ms="4", addon_ms="3.7", score_ms="3.2", save_ms="0.1",
-                        dispatch_frame_ms="3.7")
+                        dispatch_frame_ms="3.7", ordinary_callback_ms="0.4")
         matched = adaptive_frame_report([*rows[:-1], extended], "closed")
         self.assertEqual(matched["spent_extended_frames"], 1)
         self.assertEqual(matched["policy_violations"], [])
         self.assertEqual(matched["ordinary_overruns"], [])
+        self.assertEqual(matched["ordinary_callback_peak_ms"], 0.4)
+        relabeled = adaptive_frame_report([*rows[:-1], dict(extended, score_ms="3.55")], "closed")
+        self.assertTrue(relabeled["policy_violations"][0]["invalid_accounting"])
         cases = {
             "combat": {"combat": "1"},
             "input": {"input_age": "0"},
