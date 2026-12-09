@@ -2,6 +2,12 @@
 
 At handoff, record the implementation chat and the repository path, branch and starting commit. Update this record when the implementation chat sends its report or the player supplies live results. Keep the [approved texts and chat links](index.md) intact. Include local and live verification separately, outstanding work and reasons, and relevant commits, PRs and evidence.
 
+## Forever stat priorities, Top 3 per slot, and pre-raid dungeon targets
+
+**December 9, 2026. Plan 28 is approved and queued for the verified Plan 27/27a G-drive installation.** One GPT‑6.2 Sol Max [implementation chat](thread://01a25cd3-60f2-7a23-921a-d5d0d97ac18f?hostId=local) owns the [approved plan](28-forever-stat-priorities-slot-picks-and-dungeon-targets.md) through delivery. The planning checkout at approval was `/Users/kehlankrumme/Documents/Big BiS List`, branch `codex/wow-forever`, commit `6fb4626271ecbc34b028b2f5c8331cd73f04cf8c`. When Plan 27 reports delivery, planning will forward the exact installed starting commit, live build, rollback rehearsal and ordinary-player verification to that chat. [Sequencing decision](../adr/2026-12-09-sequence-forever-guide-views.md)
+
+The December 9 ordinary-player inspection verified all 29 installed Plan 25 files at `ebd0630b6b2389695041aee48db370d0c99a6937` on Forever `1.60.1.71346`. [Windows inspection](../../../.migration/staging/plan27/continuation/windows-reachability-1121c6ff/verified-prior.json) · [Current installation receipt](../../../.migration/receipts/current-forever-install.json)
+
 ## Forever gear browser and regression coverage
 
 **December 9, 2026. The faster Ring Compare replay reached every destination from two tested starting states on build 71346.** Each start exercised 15 direct actions and reached 100 destinations through the controls. Reusing the actions already taken in one continuous sequence reduced test time from 23.00 to 10.47 seconds and from 26.65 to 11.30 seconds. A separate storage and Settings route exercised 16 actions and reached 128 destinations from one starting state in native bags and one in Baganator. The four raw logs contain first and settled observations for all 630 steps, and each recorded ordered pair matches the action sequence that reached it. The other starting states still need the exact package run. [Ring Compare trials](../../../.migration/staging/plan27/continuation/ordered-transition-walk/trial.json) · [Storage and Settings trials](../../../.migration/staging/plan27/continuation/ordered-transition-walk/storage-walks.json)
