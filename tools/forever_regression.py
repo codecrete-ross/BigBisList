@@ -587,11 +587,16 @@ def native_bank_fixtures(inputs):
     members = (
         "Blizzard_UIPanels_Game/Shared/PlayerInteractionFrameManager.lua",
         "Blizzard_UIPanels_Game/Mainline/BankFrameTemplates.lua",
+        "Blizzard_UIPanels_Game/Camelot/BankFrame.lua",
+        "Blizzard_ObjectAPI/Mainline/ItemLocation.lua",
+        "Blizzard_FrameXML/Mainline/EquipmentManager.lua",
         "Blizzard_APIDocumentationGenerated/PlayerInteractionManagerConstantsDocumentation.lua",
         "Blizzard_APIDocumentationGenerated/PlayerInteractionManagerDocumentation.lua",
         "Blizzard_APIDocumentationGenerated/ItemConstantsDocumentation.lua",
         "Blizzard_APIDocumentationGenerated/BagConstantsDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/BagIndexConstantsDocumentation.lua",
         "Blizzard_APIDocumentationGenerated/BankDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/ContainerDocumentation.lua",
     )
     return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
 
@@ -1889,12 +1894,17 @@ def player_controls(out, lua, runtime, inputs):
             "interaction ~= interactions.Banker and interaction ~= interactions.CharacterBanker",
             "interaction ~= interactions.Banker",
         )])
+        missing_slot_notice = mutation_copy(runtime, out, "lose-personal-bank-slot-event", "UI.lua", [(
+            '    registerEventSafe("PLAYERBANKSLOTS_CHANGED")\n', "",
+        )])
         witnesses = {path.name: digest(path) for path in bank_fixtures}
         for name, target, start, fault in (
             ("native-character-bank", runtime, "character-only", None),
             ("native-account-bank", runtime, "account", None),
             ("generic-banker-only", old_interaction, "character-only",
              "The CharacterBanker panel opened without a personal storage scope"),
+            ("native-bank-notifications", runtime, "ORAA", None),
+            ("lose-personal-bank-slot-event", missing_slot_notice, "ORAA", "ORAA/bankSlot reached ORBA instead of ORBB"),
         ):
             record, output = run_once(out, name, [lua, driver, target.as_posix(), pinned, start, build],
                                       {**inputs, "driver": digest(driver), "client_callers": witnesses, "fault": fault})
@@ -2601,7 +2611,8 @@ def transitions(out, lua, runtime, inputs):
             out / "native-bank-routes", lua, runtime, inputs, tests / "replay_forever_native_bank_routes.lua",
             bank_states,
             ("open", "close", "openCharacter", "closeCharacter", "alternate", "primary", "fail", "recover",
-             "tabs", "merchant", "hover"), lambda start: [str(pinned), start, build], fixtures=bank_fixtures,
+             "tabs", "merchant", "hover", "openNotice", "closeNotice", "bankSlot", "containerNotice"),
+            lambda start: [str(pinned), start, build], fixtures=bank_fixtures,
             publications_required=True)
         models["native-bank-routes"] = bank_model
         bank_status = "passed" if bank_model["complete"] else "failed"

@@ -12,11 +12,11 @@ local client = pin .. "/Interface/AddOns/Blizzard_UIPanels_Game/"
 assert(assert(io.open(pin .. "/version.txt")):read("*line") == "1.60.1." .. build,
     "The native bank sources belong to a different client build")
 Enum = {}
-local interactionEvents = {}
+local clientEvents = {}
 local declarations = pin .. "/Interface/AddOns/Blizzard_APIDocumentationGenerated/"
 APIDocumentation = {AddDocumentationTable = function(_, document)
     for _, event in ipairs(document.Events or {}) do
-        if event.LiteralName then interactionEvents[event.LiteralName] = event.Payload end
+        if event.LiteralName then clientEvents[event.LiteralName] = event end
     end
     for _, specification in ipairs(document.Tables or {}) do
         if specification.Type == "Enumeration" then
@@ -26,9 +26,16 @@ APIDocumentation = {AddDocumentationTable = function(_, document)
         end
     end
 end}
-for _, name in ipairs({"PlayerInteractionManagerConstants", "PlayerInteractionManager", "ItemConstants", "BagConstants", "Bank"}) do
+for _, name in ipairs({"PlayerInteractionManagerConstants", "PlayerInteractionManager", "ItemConstants", "BagConstants",
+    "BagIndexConstants", "Bank", "Container"}) do
     dofile(declarations .. name .. "Documentation.lua")
 end
+for _, event in ipairs({"BANKFRAME_OPENED", "BANKFRAME_CLOSED", "BAG_CONTAINER_UPDATE"}) do
+    local declaration = assert(clientEvents[event])
+    assert(declaration.SynchronousEvent and not declaration.Payload, event .. " changed its declared arguments")
+end
+local slotPayload = assert(clientEvents.PLAYERBANKSLOTS_CHANGED.Payload)
+assert(#slotPayload == 1 and slotPayload[1].Type == "number" and not slotPayload[1].Nilable)
 StaticPopupDialogs = {}
 function Mixin(target, ...)
     for index = 1, select("#", ...) do
@@ -48,7 +55,7 @@ ResetCursor = function() end
 local primary, alternate = 22334, 18718
 local contents, available = primary, true
 local tabId, selection = 20, Enum.BankType.Character
-local scans = 0
+local scans, nativeSlots, nativeRefreshes = 0, 0, 0
 C_Bank = {
     AreAnyBankTypesViewable = function() return true end,
     FetchPurchasedBankTabIDs = function(bankType)
@@ -79,23 +86,52 @@ BankFrame.SetPortraitToUnit = function() end
 BankFrame:Hide()
 dofile(client .. "Shared/PlayerInteractionFrameManager.lua")
 dofile(client .. "Mainline/BankFrameTemplates.lua")
+SidePanelTabButtonMixin = {}
+dofile(client .. "Camelot/BankFrame.lua")
+dofile(pin .. "/Interface/AddOns/Blizzard_ObjectAPI/Mainline/ItemLocation.lua")
+
+-- The interaction opens the inherited panel, and Camelot bag selectors
+-- receive separate engine notifications for slot identity and layout.
+BankFrame.RefreshAll = BankFrameMixin.RefreshAll
+BankFrame.RefreshBagButtons = function() nativeRefreshes = nativeRefreshes + 1 end
+BankFrame.RefreshBankTabHighlights = function() end
 local panel = CreateFrame("Frame", nil, BankFrame)
 BankFrame.BankPanel = panel
 Mixin(panel, BankPanelMixin)
 panel.bankType = selection
+panel.MoneyDisplay = {Refresh = function() end}
 panel.Reset = function(self) self:RefreshAllItemsForSelectedTab() end
 panel.MarkDirty = function(self) self:RefreshAllItemsForSelectedTab() end
 panel.selectedTabID = tabId
 panel:RegisterEvent("BANK_TABS_CHANGED")
 panel:RegisterEvent("BAG_UPDATE")
 panel:SetScript("OnEvent", BankPanelMixin.OnEvent)
-local row = Mixin(CreateFrame("ItemButton", nil, panel), BankPanelItemButtonMixin)
+local row = Mixin(CreateFrame("ItemButton", nil, panel), BankPanelItemButtonMixin, CamelotBankPanelItemButtonMixin)
 row:SetBankTabID(tabId)
 row:SetContainerSlotID(1)
 row.Refresh = function() end
 row:SetScript("OnEnter", BankPanelItemButtonMixin.OnEnter)
 row:SetScript("OnLeave", BankPanelItemButtonMixin.OnLeave)
 panel.itemButtonPool = {EnumerateActive = function() return next, {[row] = true} end}
+local bankBag = Mixin(CreateFrame("ItemButton", nil, BankFrame), BankItemButtonBagMixin)
+bankBag.bankType, bankBag.bagSlotID = selection, 1
+bankBag.SetItemLocation = function(_, location)
+    local bag, slot = location:GetBagAndSlot()
+    assert(bag == Enum.BagIndex.Characterbanktab and slot == 1, "The native selector refreshed the wrong bank bag")
+    nativeSlots = nativeSlots + 1
+end
+FrameUtil = {
+    RegisterFrameForEvents = function(frame, events) for _, event in ipairs(events) do frame:RegisterEvent(event) end end,
+    UnregisterFrameForEvents = function(frame, events) for _, event in ipairs(events) do frame:UnregisterEvent(event) end end,
+}
+bankBag:SetScript("OnEvent", BankItemButtonBagMixin.OnEvent)
+BankFrame:HookScript("OnShow", function() bankBag:OnShow() end)
+BankFrame:HookScript("OnHide", function() bankBag:OnHide() end)
+
+-- The native equipment manager consumes the two no-argument bank notices.
+KEYRING_CONTAINER, NUM_TOTAL_EQUIPPED_BAG_SLOTS = -2, 4
+dofile(pin .. "/Interface/AddOns/Blizzard_FrameXML/Mainline/EquipmentManager.lua")
+assert(EquipmentManager.events.BANKFRAME_OPENED and EquipmentManager.events.BANKFRAME_CLOSED)
 
 local ui = H.loadForeverPackage(root)
 local addon = BigBiSList
@@ -105,7 +141,7 @@ H.fireEvent("PLAYER_LOGIN")
 H.fireEvent("PLAYER_ENTERING_WORLD", false, true)
 local interaction = "PLAYER_INTERACTION_MANAGER_FRAME_"
 for _, suffix in ipairs({"SHOW", "HIDE"}) do
-    local payload = assert(interactionEvents[interaction .. suffix])
+    local payload = assert(clientEvents[interaction .. suffix].Payload)
     assert(#payload == 1 and payload[1].Type == "PlayerInteractionType" and payload[1].Nilable == false)
 end
 local banker = Enum.PlayerInteractionType.Banker
@@ -148,7 +184,7 @@ end
 
 local states = {}
 local actions = {"open", "close", "openCharacter", "closeCharacter", "alternate", "primary", "fail", "recover",
-    "tabs", "merchant", "hover"}
+    "tabs", "merchant", "hover", "openNotice", "closeNotice", "bankSlot", "containerNotice"}
 for _, page in ipairs({"O", "C"}) do
     for _, readable in ipairs({"R", "F"}) do
         for _, physical in ipairs({"A", "B"}) do
@@ -162,12 +198,15 @@ for _, page in ipairs({"O", "C"}) do
 end
 local function expected(source, action)
     local page, readable, physical, saved = source:match("(.)(.)(.)(.)")
-    if action == "open" or action == "openCharacter" then page = "O"
-    elseif action == "close" or action == "closeCharacter" then page = "C"
+    if action == "open" or action == "openCharacter" or action == "openNotice" then page = "O"
+    elseif action == "close" or action == "closeCharacter" or action == "closeNotice" then page = "C"
     elseif action == "alternate" then physical = "B"
     elseif action == "primary" then physical = "A"
     elseif action == "fail" then readable = "F"
     elseif action == "recover" then readable = "R"
+    elseif action == "bankSlot" then
+        if page ~= "O" then return end
+        physical = physical == "A" and "B" or "A"
     elseif action == "hover" and page ~= "O" then return end
     if page == "O" and readable == "R" then saved = physical end
     return page .. readable .. physical .. saved
@@ -207,8 +246,41 @@ local function redraw()
         H.fireEvent("BAG_UPDATE_DELAYED")
     end
 end
+local function observeNotice(frameWasOpen, bankWasOpen, prior)
+    local expected = (frameWasOpen and "open" or "closed") .. (bankWasOpen and "/personal" or "/inactive") .. "/retained"
+    local seen = (BankFrame:IsShown() and "open" or "closed") .. (ui.personalBankOpen and "/personal" or "/inactive")
+        .. (prior == addon:GetCharacterDB().bankCache and "/retained" or "/replaced")
+    assert(seen == expected, "A synchronous bank notice published a different scope or saved bank")
+    print(table.concat({"publication", from, control, "intervening", expected, seen}, "\t"))
+end
+
 local controls = {
     open = open, close = close, openCharacter = openCharacter, closeCharacter = closeCharacter,
+    openNotice = function()
+        local prior = addon:GetCharacterDB().bankCache
+        open()
+        observeNotice(true, true, prior)
+        H.fireEvent("BANKFRAME_OPENED")
+        observeNotice(true, true, prior)
+    end,
+    closeNotice = function()
+        local frameWasOpen, prior = BankFrame:IsShown(), addon:GetCharacterDB().bankCache
+        H.fireEvent("BANKFRAME_CLOSED")
+        observeNotice(frameWasOpen, false, prior)
+        close()
+    end,
+    bankSlot = function()
+        local before = nativeSlots
+        contents = contents == primary and alternate or primary
+        H.fireEvent("PLAYERBANKSLOTS_CHANGED", 1)
+        assert(nativeSlots == before + 1, "The native Camelot bank selector missed the slot event")
+    end,
+    containerNotice = function()
+        local before = nativeRefreshes
+        local openBank = BankFrame:IsVisible()
+        H.fireEvent("BAG_CONTAINER_UPDATE")
+        assert(nativeRefreshes == before + (openBank and 1 or 0), "The native bank refreshed the wrong layout lifetime")
+    end,
     alternate = function() contents = alternate; redraw() end,
     primary = function() contents = primary; redraw() end,
     fail = function() available = false; redraw() end,
@@ -242,7 +314,7 @@ local function perform(source, action)
     end
     H.settle()
     target = nil
-    if source:sub(1, 1) == "C" and action ~= "open" and action ~= "openCharacter" then
+    if source:sub(1, 1) == "C" and (not goal or goal:sub(1, 1) == "C") then
         assert(scans == before, "A closed bank accepted a scan")
     end
     local seen = observe()
