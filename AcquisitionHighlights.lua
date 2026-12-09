@@ -3684,14 +3684,17 @@ local function migrateBaganatorCorner()
     settings.baganatorCornerVersion = 1
 end
 
-local function pendingManagedDraw(details, expected)
+local function pendingManagedDraw(details, expected, live)
     local data = read(details, "table")
     local location = data and read(data.itemLocation, "table")
     local link, guid = data and read(data.itemLink, "string"), data and read(data.guid, "string")
     local id = data and read(data.itemID, "number")
     local bag, slot = location and read(location.bagID, "number"), location and read(location.slotIndex, "number")
     if expected then
-        return expected.details == data and expected.bag == bag and expected.slot == slot
+        -- The pinned live host creates a new details table on each layout.
+        -- Only complete native identity can keep a pending binding across them.
+        local sameCopy = live and bag and slot and slot > 0 and link and guid
+        return (expected.details == data or sameCopy) and expected.bag == bag and expected.slot == slot
             and expected.link == link and expected.guid == guid and expected.id == id
     end
     return {details = data, bag = bag, slot = slot, link = link, guid = guid, id = id}
@@ -3708,7 +3711,8 @@ local function hookBaganator()
         if not state or state.widget ~= widget or details ~= row.BGR
             or state.panel and not shown(state.panel) and not shown(row) then return false end
         state.active = true
-        if state.pendingDraw and pendingManagedDraw(details, state.pendingDraw) then return false end
+        if state.pendingDraw and pendingManagedDraw(details, state.pendingDraw, state.live and not state.cached
+            and not state.waitingForLink) then return false end
         if not badgeInputs and not state.cached and not state.ineligible and read(details, "table")
             and read(details.itemID, "number") and addon:GetAccountDB().profile.gearHighlights.bags ~= false then
             restoreVisibleBadgeInputs()

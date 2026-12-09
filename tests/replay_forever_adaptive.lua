@@ -1,8 +1,43 @@
 -- The physical Band and Mining Pick remain in the captured slots. Only the
 -- comparison ledger is cold. Both package revisions take the same host route.
-local function savedViewport(evidence)
+local function watchPendingHostBinding(ui, item)
+    local nativeLink, nativeGUID = C_Container.GetContainerItemLink, C_Item.GetItemGUID
+    local runTimed = ui.RunTimed
+    local previous, checks, draws, binding = nil, 0, 0, false
+    function C_Container.GetContainerItemLink(bag, slot)
+        if binding and bag == item.bagID and slot == item.slotID then checks = checks + 1 end
+        return nativeLink(bag, slot)
+    end
+    function ui:RunTimed(kind, callback, ...)
+        if kind ~= "Baganator badge" then return runTimed(self, kind, callback, ...) end
+        local widget, details = ...
+        local location = details and details.itemLocation
+        if not location or location.bagID ~= item.bagID or location.slotIndex ~= item.slotID
+            or details.itemID ~= item.itemID or details.itemLink ~= item.itemLink
+            or not details.guid or nativeGUID(location) ~= details.guid
+            or nativeLink(location.bagID, location.slotIndex) ~= details.itemLink then
+            return runTimed(self, kind, callback, ...)
+        end
+        binding = previous and previous.widget == widget and previous.details ~= details
+            and previous.guid == details.guid and not previous.shown
+        if binding then draws = draws + 1 end
+        local shown = runTimed(self, kind, callback, ...)
+        previous = {widget = widget, details = details, guid = details.guid, shown = shown}
+        binding = false
+        return shown
+    end
+    return function()
+        ui.RunTimed, C_Container.GetContainerItemLink = runTimed, nativeLink
+        print("pending-band-native-witness", draws, checks)
+        assert(draws > 0, "The pinned host never redrew the unchanged pending Band with new details")
+        assert(checks == 0, "A verified unchanged Baganator copy repeated its native slot lookup")
+    end
+end
+
+local function savedViewport(evidence, item, witness)
     local H, addon = evidence.harness, BigBiSList
     local ui, rating = addon.UI, addon.ForeverGearRating
+    local finishWitness = witness and watchPendingHostBinding(ui, item)
     local character = addon:GetCharacterDB()
     local saved = assert(character.guideComparisons)
     local known = {}
@@ -71,7 +106,8 @@ local function savedViewport(evidence)
     assert(nestedDispatches == 0, "A synchronous host draw dispatched saved viewport work")
     assert(viewport and restored > 0, "The partial restart missed the prepared viewport")
     assert(repeated == 0, "The saved viewport repeated an exact comparison")
-    assert(viewport <= 100.000001 and late == 0, "The partial restart missed the saved viewport timing target")
+    if finishWitness then finishWitness()
+    else assert(viewport <= 100.000001 and late == 0, "The partial restart missed the saved viewport timing target") end
 end
 
 return function(evidence, item, owner, enter, window)
@@ -80,9 +116,10 @@ return function(evidence, item, owner, enter, window)
     local ui, rating = addon.UI, addon.ForeverGearRating
     local observer = addon.BadgeDiagnostics
     local mode = os.getenv("BBL_ADAPTIVE_CASE") or "cold"
-    if mode == "partial-viewport" then
-        assert(evidence.reload and window == "closed" and fps == 60)
-        return savedViewport(evidence)
+    if mode == "partial-viewport" or mode == "partial-viewport-witness" then
+        local witness = mode == "partial-viewport-witness"
+        assert(evidence.reload and window == "closed" and fps == 60 and (not witness or evidence.host == "baganator"))
+        return savedViewport(evidence, item, witness)
     end
     assert((mode == "cold" or mode == "protected") and (window == "closed" or window == "open") and not evidence.reload)
     local start, frames, exact, observedKeys = H.now, {}, {}, {}

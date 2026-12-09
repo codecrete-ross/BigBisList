@@ -3601,7 +3601,11 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
     fault_name = "cached-table-in-comparison-allowance"
     host_fault_name = "synchronous-saved-viewport-dispatch"
     host_fault = {"status": "blocked", "reason": "No partially completed Baganator seed with a saved viewport"}
-    planned = {fault_name: "pending", host_fault_name: "pending"}
+    witness_name = "baganator-pending-copy-witness"
+    witness_failure_name = "recheck-identical-pending-copy"
+    copy_witness = {"status": "blocked", "reason": host_fault["reason"]}
+    copy_witness_fault = dict(copy_witness)
+    planned = dict.fromkeys((fault_name, host_fault_name, witness_name, witness_failure_name), "pending")
     for host in ("native", "baganator"):
         for fps in (20, 60, 144):
             for window in ("closed", "open"):
@@ -3747,12 +3751,35 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                 detected = bool(fault["exit"] and "A synchronous host draw dispatched saved viewport work"
                                 in output.read_text(encoding="utf-8"))
                 host_fault = {"exit": fault["exit"], "detected": detected, "status": "passed" if detected else "failed"}
+                witness_env = {**case_env, "BBL_ADAPTIVE_CASE": "partial-viewport-witness"}
+                witness_key = {**key, "binding_witness": True}
+                result, output = run_once(out, witness_name, [lua, driver, "check", fixture, seed, "-", "60", "1"],
+                                          witness_key, extra_env=witness_env, timeout=240)
+                match = re.search(r"^pending-band-native-witness\t(\d+)\t(\d+)$", output.read_text(encoding="utf-8"), re.M)
+                draws, checks = map(int, match.groups()) if match else (0, 0)
+                copy_witness = {"exit": result["exit"], "draws": draws, "native_lookups": checks,
+                                "status": "passed" if result["exit"] == 0 and draws and checks == 0 else "failed"}
+
+                reread = mutation_copy(runtime, out, witness_failure_name, "AcquisitionHighlights.lua", [(
+                    "        return (expected.details == data or sameCopy) and expected.bag == bag and expected.slot == slot",
+                    "        return expected.details == data and expected.bag == bag and expected.slot == slot",
+                )])
+                fault_env = {**witness_env, "BBL_FOREVER_EXACT_HOST_PACKAGE": str(reread)}
+                fault_key = {**witness_key, "fault": digest(reread / "AcquisitionHighlights.lua")}
+                record, output = run_once(out, witness_failure_name, [lua, driver, "check", fixture, seed, "-", "60", "1"],
+                                          fault_key, extra_env=fault_env, timeout=240)
+                observed = bool(record["exit"] and "A verified unchanged Baganator copy repeated its native slot lookup"
+                                in output.read_text(encoding="utf-8"))
+                copy_witness_fault = {"exit": record["exit"], "detected": observed,
+                                      "status": "passed" if observed else "failed"}
         else:
             case = {"host": host, "fps": 60, "status": "blocked", "reason": "No partially completed seed with a saved viewport"}
         viewports.append(case)
         planned[name] = case["status"]
         if host == "baganator":
             planned[host_fault_name] = host_fault["status"]
+            planned[witness_name] = copy_witness["status"]
+            planned[witness_failure_name] = copy_witness_fault["status"]
         checkpoint()
 
     during_score = mutation_copy(runtime, out, fault_name, "ForeverGearRating.lua", [(
@@ -3776,11 +3803,13 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                           in fault_output.read_text(encoding="utf-8") and ledger.is_file())
     planned[fault_name] = "passed" if fault_detected else "failed"
     checkpoint()
-    failed = not fault_detected or any(case["status"] == "failed" for case in [*cases, *reloads, *viewports, host_fault])
-    blocked = any(case["status"] == "blocked" for case in [*reloads, *viewports, host_fault])
+    restart_checks = [*reloads, *viewports, host_fault, copy_witness, copy_witness_fault]
+    failed = not fault_detected or any(case["status"] == "failed" for case in [*cases, *restart_checks])
+    blocked = any(case["status"] == "blocked" for case in restart_checks)
     return {"status": "failed" if failed else "blocked" if blocked else "passed", "host_versions": host_versions,
             "cases": cases, "comparison": gains, "partial_reloads": reloads, "partial_viewports": viewports,
             "capture_sha256": hashes, "synchronous_host_fault": host_fault,
+            "pending_host_copy": copy_witness, "pending_host_copy_fault": copy_witness_fault,
             "cached_projection_fault": {"exit": fault_run["exit"], "detected": fault_detected, "frame_ledger": str(ledger)}}
 
 
