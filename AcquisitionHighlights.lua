@@ -3394,7 +3394,6 @@ local function refresh()
                             entry.mark, entry.ready = mark, ready
                             entry.waiting = not ready and next(batch.pending) ~= nil
                             storageCache[entry.sourceId] = entry
-                            if not ready then context.unavailable = true end
                         end
                         currentOffers[entry.row] = entry
                         publishStorage(entry, mark, settings.animate ~= false)
@@ -4241,8 +4240,8 @@ function highlights:Initialize()
             if deferred and deferred.owned == ui.currentOwned then
                 self:WarmOwnedAdvice(deferred.owned, deferred.retained)
             end
-            if not storageContext or not storageContext.unavailable then return end
-            self:InvalidateStorage()
+            -- The pending binding retry and deferred advice own combat recovery.
+            return
         end
         if (event == "BAG_UPDATE_DELAYED" or event == "BAG_CONTAINER_UPDATE") and not self:HasVisibleBindings() then return end
         self:ScheduleRefresh(nil, nil, event)

@@ -353,6 +353,13 @@ return function(evidence)
     if control == "band-pending-bag-event" or control == "band-pending-data" then
         assert(hosted and not cachedHost and evidence.cache == "cached")
         assert(owner.cornerPlugins.big_bis_list:IsVisible(), "The controlled Band must begin with a settled badge")
+        local combatExit = os.getenv("BBL_HOVER_PENDING_COMBAT_EXIT") == "1"
+        if combatExit then
+            assert(window == "combat" and InCombatLockdown())
+            InCombatLockdown = function() return H.inCombat == true end
+            H.inCombat = true
+            H.fireEvent("PLAYER_REGEN_DISABLED")
+        end
         if ledgerPath then
             evidence.tick(rate)
             frames, startFrame, previousSpent, queuePeak = {}, H.now, 0, 0
@@ -467,6 +474,16 @@ return function(evidence)
         end
         assert(linkReads > reads and (retry.progress or 0) > 0 and not retry.finished,
             "The queued binding pass was not in progress before the next bag event")
+        if combatExit then
+            local beforeExit = evidence.read().scores
+            H.inCombat = false
+            H.fireEvent("PLAYER_REGEN_ENABLED")
+            evidence.drain(rate)
+            local waiting = assert(managedOwner(item))
+            assert(not waiting.cornerPlugins.big_bis_list:IsVisible(),
+                "Combat ending published the Band while its exact link was unreadable")
+            print("pending-combat-exit-awaits-link", evidence.host, evidence.read().scores - beforeExit)
+        end
         C_Container.GetContainerItemLink, C_Container.GetContainerItemInfo = originalLink, originalInfo
         H.fireEvent("BAG_UPDATE_DELAYED")
         evidence.drain(rate)

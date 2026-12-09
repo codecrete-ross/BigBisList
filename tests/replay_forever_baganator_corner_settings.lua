@@ -3,23 +3,40 @@ return function(evidence, start, item, owner, hover, leave)
     local H, scene, fps = evidence.harness, evidence.scene, evidence.fps
     local addon, tooltip = BigBiSList, GameTooltip
     local ui, profile = addon.UI, addon:GetAccountDB().profile.gearHighlights
+    local trackCombat = #start == 5
     local states, actions = {}, {"settings", "back", "toggle", "compete", "release", "hover", "leave", "redraw",
         "matchingFact", "otherFact", "disableAndFact"}
+    local combatActions = {enterCombat = true, leaveCombat = false, enterThenFact = true, factThenEnter = true}
+    if trackCombat then
+        InCombatLockdown = function() return H.inCombat == true end
+        for _, action in ipairs({"enterCombat", "leaveCombat", "enterThenFact", "factThenEnter"}) do
+            actions[#actions + 1] = action
+        end
+    end
     for pane in ("LS"):gmatch(".") do
         for flags = 0, 7 do
-            states[#states + 1] = ("%s%d%d%d"):format(pane, math.floor(flags / 4), math.floor(flags / 2) % 2, flags % 2)
+            local state = ("%s%d%d%d"):format(pane, math.floor(flags / 4), math.floor(flags / 2) % 2, flags % 2)
+            states[#states + 1] = state .. (trackCombat and "0" or "")
+            if trackCombat then states[#states + 1] = state .. "1" end
         end
     end
     local function expected(source, action)
-        local pane, enabled, higher, hovering = source:match("^(%a)(%d)(%d)(%d)$")
-        if action == "settings" then return "S" .. enabled .. higher .. hovering end
-        if action == "back" and pane == "S" then return "L" .. enabled .. higher .. hovering end
-        if action == "toggle" and pane == "S" then return pane .. (enabled == "1" and "0" or "1") .. higher .. hovering end
-        if action == "compete" then return pane .. enabled .. "1" .. hovering end
-        if action == "release" then return pane .. enabled .. "0" .. hovering end
-        if action == "hover" and hovering == "0" then return pane .. enabled .. higher .. "1" end
-        if action == "leave" and hovering == "1" then return pane .. enabled .. higher .. "0" end
-        if action == "disableAndFact" and pane == "S" and enabled == "1" and hovering == "1" then return "S0" .. higher .. "1" end
+        local pane, enabled, higher, hovering, combat = source:match("^(%a)(%d)(%d)(%d)(%d?)$")
+        local nextCombat = combatActions[action]
+        if nextCombat ~= nil then
+            local flag = nextCombat and "1" or "0"
+            local needsHover = action == "enterThenFact" or action == "factThenEnter"
+            if combat ~= flag and (not needsHover or hovering == "1") then return source:sub(1, 4) .. flag end
+            return
+        end
+        if action == "settings" then return "S" .. enabled .. higher .. hovering .. combat end
+        if action == "back" and pane == "S" then return "L" .. enabled .. higher .. hovering .. combat end
+        if action == "toggle" and pane == "S" then return pane .. (enabled == "1" and "0" or "1") .. higher .. hovering .. combat end
+        if action == "compete" then return pane .. enabled .. "1" .. hovering .. combat end
+        if action == "release" then return pane .. enabled .. "0" .. hovering .. combat end
+        if action == "hover" and hovering == "0" then return pane .. enabled .. higher .. "1" .. combat end
+        if action == "leave" and hovering == "1" then return pane .. enabled .. higher .. "0" .. combat end
+        if action == "disableAndFact" and pane == "S" and enabled == "1" and hovering == "1" then return "S0" .. higher .. "1" .. combat end
         if action == "redraw" or action == "matchingFact" or action == "otherFact" then return source end
     end
     local function available(button)
@@ -88,7 +105,7 @@ return function(evidence, start, item, owner, hover, leave)
             assert(ui.renderModel and ui.renderModel.columnMode == "phase" and ui.stickyHeaderMode == "phase")
         end
         return pane .. (profile.bags and "1" or "0") .. (scene:CornerCompetitor() and "1" or "0")
-            .. (tooltip:IsShown() and "1" or "0")
+            .. (tooltip:IsShown() and "1" or "0") .. (trackCombat and (InCombatLockdown() and "1" or "0") or "")
     end
     local publishing
     local hostLayout, renderSettings, publishPage = scene.panel.UpdateForCharacter, ui.RenderSettingsTab, ui.PublishGuidePage
@@ -108,7 +125,7 @@ return function(evidence, start, item, owner, hover, leave)
             publishing("workspace", true)
         end
     end
-    local function play(source, action)
+    local function play(source, action, execution)
         assert(observe() == source and visibleCorner() == expectedCorner(source))
         local target = expected(source, action)
         local button = action == "settings" and ui.settingsButton or action == "back" and ui.settingsBackButton
@@ -119,16 +136,33 @@ return function(evidence, start, item, owner, hover, leave)
         local priorScores, priorDraws = evidence.read().scores, evidence.native:Postcalls()
         local expectedTarget = target or source
         local beforeCorner, afterCorner = expectedCorner(source), expectedCorner(expectedTarget)
-        local reached, previous = beforeCorner == afterCorner, nil
+        local cornerCommitted, stateCommitted = beforeCorner == afterCorner, source == expectedTarget
+        local previous
         publishing = function(phase, record)
-            local corner = visibleCorner()
-            if corner == afterCorner then reached = true end
-            local accepted = reached and afterCorner or beforeCorner
-            assert(corner == accepted, source .. "/" .. action .. " published an unexpected corner " .. tostring(corner))
+            local state, corner = observe(), visibleCorner()
+            local allowedStates = phase == "settled" or stateCommitted
+            local allowedCorners = phase == "settled" or cornerCommitted
+            local stateOptions = allowedStates and {expectedTarget} or {source, expectedTarget}
+            local cornerOptions = allowedCorners and {afterCorner} or {beforeCorner, afterCorner}
+            local choices, accepts = {}, false
+            local observed = state .. ":" .. (corner or "empty")
+            for _, wantedState in ipairs(stateOptions) do
+                for _, wantedCorner in ipairs(cornerOptions) do
+                    local candidate = wantedState .. ":" .. wantedCorner
+                    choices[#choices + 1] = candidate
+                    if observed == candidate then accepts = true end
+                end
+            end
+            assert(accepts, source .. "/" .. action .. " published an unexpected corner or Settings state " .. observed)
+            cornerCommitted = cornerCommitted or corner == afterCorner
+            stateCommitted = stateCommitted or state == expectedTarget
             checkTooltip(expectedTarget:sub(4, 4))
-            if record or corner ~= previous then
-                print(table.concat({"publication", source, action, phase, accepted, corner}, "\t"))
-                previous = corner
+            if record or observed ~= previous then
+                local wanted = #choices == 1 and choices[1] or "one of " .. table.concat(choices, "|")
+                local publication = {"publication", source, action, phase, wanted, observed}
+                publication[7] = execution
+                print(table.concat(publication, "\t"))
+                previous = observed
             end
         end
         if target then
@@ -139,6 +173,11 @@ return function(evidence, start, item, owner, hover, leave)
             elseif action == "hover" then hover()
             elseif action == "leave" then leave()
             elseif action == "redraw" then redraw()
+            elseif combatActions[action] ~= nil then
+                if action == "factThenEnter" then H.fireEvent("GET_ITEM_INFO_RECEIVED", item.itemID, true) end
+                H.inCombat = combatActions[action]
+                H.fireEvent(H.inCombat and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
+                if action == "enterThenFact" then H.fireEvent("GET_ITEM_INFO_RECEIVED", item.itemID, true) end
             else
                 if action == "disableAndFact" then click(button) end
                 H.fireEvent("GET_ITEM_INFO_RECEIVED", action == "otherFact" and 2901 or item.itemID, true)
@@ -148,15 +187,16 @@ return function(evidence, start, item, owner, hover, leave)
         evidence.drain(fps, function() publishing("intervening") end)
         publishing("settled", true)
         publishing = nil
-        assert(reached and observe() == expectedTarget, source .. "/" .. action .. " did not publish its final corner and Settings state")
-        assert(evidence.read().scores == priorScores, "The connected corner Settings route repeated saved scoring")
+        assert(cornerCommitted and stateCommitted)
+        local scores = evidence.read().scores - priorScores
+        assert(scores == 0, source .. "/" .. action .. " repeated saved scoring, additional calls " .. scores)
         assert(evidence.native:Postcalls() - priorDraws == (target and action == "hover" and 1 or 0),
             "A corner Settings action rebuilt the stationary native tooltip")
         return expectedTarget, target
     end
-    local function path(from, to)
+    local function paths(from)
         local queue, routes, index = {from}, {[from] = {}}, 1
-        while queue[index] and not routes[to] do
+        while queue[index] do
             local here = queue[index]
             index = index + 1
             for _, action in ipairs(actions) do
@@ -168,14 +208,13 @@ return function(evidence, start, item, owner, hover, leave)
                 end
             end
         end
-        return assert(routes[to])
+        return routes
     end
     local current = observe()
     local function visit(target)
-        local steps = path(current, target)
+        local steps = assert(paths(current)[target])
         for _, action in ipairs(steps) do current = play(current, action) end
         assert(observe() == target)
-        return table.concat(steps, ",")
     end
     for _, action in ipairs(actions) do
         visit(start)
@@ -183,9 +222,7 @@ return function(evidence, start, item, owner, hover, leave)
         current, target = play(start, action)
         print(table.concat({"model", "direct", start, action, target or "unavailable", current}, "\t"))
     end
-    for _, target in ipairs(states) do
-        visit(start)
-        local steps = visit(target)
-        print(table.concat({"model", "pair", start, steps, target, current}, "\t"))
-    end
+    visit(start)
+    local walk = dofile("tests/forever_transition_walk.lua")
+    walk(start, states, paths, play)
 end
