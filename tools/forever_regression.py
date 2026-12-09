@@ -2520,6 +2520,29 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             for host in ("native", "baganator"):
                 run(f"{host}-conditioned-band-first-draw", host, {**conditioned_flags, "BBL_HOVER_FIRST_SAVED": "reload"},
                     saved=conditioned, capture=fixture)
+        repeated_band = stage_fault("band-saved-comparison-miss", "ForeverGuide.lua", [(
+            "function rating:ReadSavedOpportunity(context, item, key, missing, shared)\n",
+            "function rating:ReadSavedOpportunity(context, item, key, missing, shared)\n"
+            "    if shared and item.id == 22334 then return end\n",
+        )])
+        for route, flags in (("intact", band_flags), ("conditioned", conditioned_flags)):
+            full_seed = out / f"{route}-band-compared.lua"
+            repeat_flags = {**flags, "BBL_HOVER_REPEAT_COMPARE_SESSION": "1",
+                            "BBL_HOVER_CACHE": "cold", "BBL_HOVER_WINDOW": "closed"}
+            seeded = run(f"{route}-band-compare-save", "baganator", {**repeat_flags, "BBL_HOVER_FIRST_SAVED": "seed",
+                         "BBL_HOVER_FIRST_SAVE_PATH": str(full_seed)}, files=(full_seed,), capture=fixture)
+            reload_flags = {**repeat_flags, "BBL_HOVER_FIRST_SAVED": "reload"}
+            for host in ("native", "baganator"):
+                case = f"{host}-{route}-band-compare-reload"
+                if not seeded:
+                    skipped = (case, case + "-fault") if route == "intact" and repeated_band else (case,)
+                    cases.extend({"case": name, "host": host, "state": "blocked by seed", "detected_as_expected": False}
+                                 for name in skipped)
+                    continue
+                run(case, host, reload_flags, saved=full_seed, capture=fixture)
+                if route == "intact" and repeated_band:
+                    run(case + "-fault", host, reload_flags, saved=full_seed, capture=fixture,
+                        variant=repeated_band, fault="The same saved Band comparisons repeated scoring after reload")
         stale_settings = mutation_copy(runtime, out, "stale-storage-settings", "UI.lua", [(
             "                highlights:SettingsChanged(key)",
             "                highlights:ScheduleRefresh()",

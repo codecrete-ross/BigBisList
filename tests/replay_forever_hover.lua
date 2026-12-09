@@ -328,6 +328,7 @@ return function(evidence)
             function() evidence.drain(rate) end, nativeHover)
     end
     local firstSaved = os.getenv("BBL_HOVER_FIRST_SAVED")
+    local repeatCompare = os.getenv("BBL_HOVER_REPEAT_COMPARE_SESSION") == "1"
     if band then
         local pick = scene.slots["0:13"]
         local conditioned = os.getenv("BBL_HOVER_CONDITIONED_PICK") == "1"
@@ -802,6 +803,11 @@ return function(evidence)
             local seedKey = rating:SavedInputKey(entry.kind, entry.sourceId, entry.link, entry.guid)
             local saved = rating:ReadAdvice(warm.owned, seedScope, seedKey, function() return true end)
             assert(saved and saved.tooltip and saved.tooltip.normal, "The seed did not write a valid saved tooltip record")
+            if repeatCompare then
+                assert(band)
+                dofile("tests/replay_forever_band_workflow.lua")(evidence, item, owner, bag, phase, "seed")
+                H.fireEvent("PLAYER_LOGOUT")
+            end
             evidence.saveSession(assert(os.getenv("BBL_HOVER_FIRST_SAVE_PATH")))
             print("first-draw seed saved", evidence.host, item.itemID)
             return
@@ -856,7 +862,8 @@ return function(evidence)
                 function() buttons:Leave() end, settingsStart)
         end
         if band then
-            return dofile("tests/replay_forever_band_workflow.lua")(evidence, item, owner, bag, phase)
+            return dofile("tests/replay_forever_band_workflow.lua")(evidence, item, owner, bag, phase,
+                repeatCompare and "reload" or nil)
         end
         return
     end

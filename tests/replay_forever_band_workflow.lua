@@ -1,6 +1,6 @@
 -- Follow the exact saved Band of Mending copy through the pinned live host
 -- and both entry points to ring Compare. The harness supplies the item facts.
-return function(evidence, item, row, bag, phase)
+return function(evidence, item, row, bag, phase, repeatMode)
     local H, rate = evidence.harness, evidence.fps
     local addon, tooltip = BigBiSList, GameTooltip
     local ui, rating = addon.UI, addon.ForeverGearRating
@@ -195,4 +195,16 @@ return function(evidence, item, row, bag, phase)
         "Opening the identical ring comparison from My Gear repeated scoring")
     record("My Gear Compare")
     print("band-workflow-passed", fromGear.delta)
+    if repeatMode then
+        print("band-compare-session", repeatMode, calls.requests, calls.comparisonHits, calls.compute, calls.scores)
+        assert(calls.requests >= 3, "The repeat session did not open the same Band comparisons")
+        if repeatMode == "reload" then
+            assert(calls.compute == 0 and calls.scores == 0, "The same saved Band comparisons repeated scoring after reload")
+        else
+            pick(ui.comparisonPurpose, function(value) return value == "survival" end)
+            ui.tabButtons["By Slot"]:Click()
+            evidence.drain(rate)
+            assert(ui:GetSelection().tab == "By Slot" and not ui.slotComparison)
+        end
+    end
 end
