@@ -1,4 +1,5 @@
 """Failure and recovery contracts for the shared Forever worker and item loader."""
+import json
 import subprocess
 import sys
 import unittest
@@ -323,6 +324,41 @@ print(count)
                 self.assertEqual(report["ordered_pairs_recorded"], 4)
                 self.assertEqual(report["ordered_pairs_checked"], 4 if valid else 3)
                 self.assertEqual(report["invalid_ordered_pairs"], 0 if valid else 1)
+
+    def test_invalid_source_log_preserves_other_replays_and_outstanding_cases(self):
+        with TemporaryDirectory() as scratch:
+            out = Path(scratch)
+
+            def replay(directory, receipt, source, _arguments, _inputs):
+                progress = json.loads((out / "outstanding.json").read_text())
+                self.assertFalse(progress["aggregate_ready"])
+                self.assertFalse((out / "publications.json").exists())
+                target = "B" if source == "A" else "A"
+                log = directory / f"{receipt}.log"
+                log.write_text(f"model\tdirect\t{source}\tswitch\t{target}\t{target}\n"
+                               f"publication\t{source}\tswitch\tfirst\t{target}\t{target}\n"
+                               f"model\tpair\t{source}\t\t{source}\t{source}\n"
+                               f"model\tpair\t{source}\tswitch\t{target}\t{target}\n",
+                               encoding="utf-8")
+                if source == "A":
+                    with log.open("a", encoding="utf-8") as stream:
+                        stream.write("publication\tA\tswitch\tsettled\tB\tA\n")
+                return {"exit": 0}, log
+
+            report = transition_ledger(out, self.lua, out, {}, Path(__file__), ["A", "B"], ("switch",),
+                                       lambda _: [], replay=replay, publications_required=True)
+            self.assertFalse(report["complete"])
+            self.assertEqual(report["invalid_source_logs"], 1)
+            self.assertEqual(report["direct_checked"], 1)
+            self.assertEqual(report["ordered_pairs_recorded"], 2)
+            self.assertEqual(report["publications_checked"], 1)
+            progress = json.loads((out / "outstanding.json").read_text())
+            self.assertTrue(progress["aggregate_ready"])
+            self.assertEqual(progress["direct"], [["A", "switch"]])
+            self.assertEqual(progress["publication_sources"], ["A"])
+            self.assertEqual(progress["invalid_source_logs"]["A"]["line"], 5)
+            self.assertEqual(progress["invalid_source_logs"]["A"]["log"], "from-41.log")
+            self.assertEqual(json.loads((out / "publications.json").read_text())[0]["replay_start"], "B")
 
     def test_native_load_completion_event_does_not_request_itself_again(self):
         for synchronous in (False, True):

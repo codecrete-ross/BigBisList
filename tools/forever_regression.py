@@ -1828,17 +1828,20 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
     all_pairs = {(source, destination) for source in states for destination in states}
     direct, pairs, published, runs = {}, {}, [], {}
     observations, publication_sources = [], set()
-    invalid_paths = {}
+    invalid_paths, invalid_replays = {}, {}
     # Keep case-only state names distinct on case-insensitive file systems.
     checkpoint_names = {state: f"from-{state.encode().hex()}" for state in states}
-    def checkpoint():
-        dump(out / "transitions.json", published)
-        dump(out / "publications.json", observations)
+    def checkpoint(aggregate=False):
+        if aggregate:
+            dump(out / "transitions.json", published)
+            dump(out / "publications.json", observations)
         dump(out / "outstanding.json", {"source_replays": {source: runs.get(source, "pending") for source in states},
                                        "source_receipts": {source: f"{name}.json" for source, name in checkpoint_names.items()},
+                                       "aggregate_ready": aggregate,
                                        "direct": sorted(all_direct - direct.keys()),
                                        "pairs": sorted((all_pairs - pairs.keys()) | invalid_paths.keys()),
                                        "invalid_path_steps": list(invalid_paths.values()),
+                                       "invalid_source_logs": invalid_replays,
                                        "publication_sources": sorted(set(states) - publication_sources) if publications_required else []})
     checkpoint()
     for start in states:
@@ -1855,26 +1858,49 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
         else:
             record, output = replay(out, checkpoint_names[start], start, driver_args, key)
         runs[start] = record["exit"]
-        for row in output.read_text(encoding="utf-8").splitlines():
-            if row.startswith("publication\t"):
-                _, source, action, phase, expected, seen = row.split("\t")
-                if action not in by_source.get(source, ()) or phase not in {
-                        "immediate", "first", "intervening", "workspace", "settled"} or seen != expected:
-                    raise ValueError(f"Invalid observed publication {row}")
-                publication_sources.add(start)
-                observations.append({"replay_start": start, "state": source, "action": action, "phase": phase,
-                                     "expected": expected, "observed": seen})
-                continue
-            if not row.startswith("model\t"):
-                continue
-            _, kind, source, sequence, expected, seen = row.split("\t")
-            ledger, key = (direct, (source, sequence)) if kind == "direct" else (pairs, (source, expected))
-            if kind not in ("direct", "pair") or source != start or key in ledger or seen != (
-                    source if expected == "unavailable" else expected):
-                raise ValueError(f"Invalid observed transition {row}")
-            ledger[key] = (expected, seen)
-            published.append({"kind": kind, "start": source, "actions": sequence.split(",") if sequence else [],
-                              "expected": expected, "observed": seen})
+        # Each source log is its resumable publication record. Only rebuild
+        # the collection-wide files once, after checking the legal edges.
+        source_direct, source_pairs = {}, {}
+        source_transitions, source_observations = [], []
+        with output.open(encoding="utf-8") as log:
+            for line_number, line in enumerate(log, 1):
+                if not line.startswith(("model\t", "publication\t")):
+                    continue
+                fields = line.rstrip("\r\n").split("\t")
+                try:
+                    if len(fields) != 6:
+                        raise ValueError("Incorrect number of replay fields")
+                    if fields[0] == "publication":
+                        _, source, action, phase, expected, seen = fields
+                        if action not in by_source.get(source, ()) or phase not in {
+                                "immediate", "first", "intervening", "workspace", "settled"} or seen != expected:
+                            raise ValueError("Unexpected publication")
+                        source_observations.append({"replay_start": start, "state": source, "action": action,
+                                                    "phase": phase, "expected": expected, "observed": seen})
+                        continue
+                    _, kind, source, sequence, expected, seen = fields
+                    if kind == "direct":
+                        ledger, edge = source_direct, (source, sequence)
+                        legal = edge in all_direct and (expected in by_source or expected == "unavailable")
+                    else:
+                        ledger, edge = source_pairs, (source, expected)
+                        legal = kind == "pair" and edge in all_pairs
+                    if (not legal or source != start or edge in ledger
+                            or seen != (source if expected == "unavailable" else expected)):
+                        raise ValueError("Unexpected transition")
+                    ledger[edge] = (expected, seen)
+                    source_transitions.append({"kind": kind, "start": source, "actions": sequence.split(",") if sequence else [],
+                                               "expected": expected, "observed": seen})
+                except ValueError as exc:
+                    invalid_replays[start] = {"reason": str(exc), "log": output.name, "line": line_number, "record": fields}
+                    break
+            else:
+                direct.update(source_direct)
+                pairs.update(source_pairs)
+                published.extend(source_transitions)
+                if source_observations:
+                    publication_sources.add(start)
+                    observations.extend(source_observations)
         checkpoint()
     for case in published:
         if case["kind"] != "pair":
@@ -1892,10 +1918,11 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
             if current != destination:
                 invalid_paths[source, destination] = {"start": source, "target": destination, "state": current,
                                                      "reason": "Direct edges reached a different final state"}
-    checkpoint()
+    checkpoint(aggregate=True)
     publication_sources_complete = not publications_required or publication_sources == set(states)
     return {"complete": not any(runs.values()) and all_direct == direct.keys() and all_pairs == pairs.keys()
-            and not invalid_paths and publication_sources_complete, "publication_sources_complete": publication_sources_complete,
+            and not invalid_paths and not invalid_replays and publication_sources_complete,
+            "invalid_source_logs": len(invalid_replays), "publication_sources_complete": publication_sources_complete,
             "states": len(states), "direct_checked": len(direct), "direct_total": len(all_direct),
             "ordered_pairs_recorded": len(pairs), "ordered_pairs_checked": len(pairs) - len(invalid_paths),
             "ordered_pairs_total": len(all_pairs), "invalid_ordered_pairs": len(invalid_paths),
