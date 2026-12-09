@@ -123,7 +123,7 @@ return function(evidence, item, owner, enter, window)
     end
     assert((mode == "cold" or mode == "protected") and (window == "closed" or window == "open") and not evidence.reload)
     local start, frames, exact, observedKeys = H.now, {}, {}, {}
-    local firstScore, firstSaved, lastSaved, fullAdvice, firstBadge, firstVisible
+    local firstScore, firstSaved, lastSaved, firstBadge, firstVisible
     local badgeQueueWait, badgeOrigin, scorerQueueWait
     local ordinaryHigh, wholeHigh, maximum = 0, 0, 0
     local phaseFrames, requests, scoring, cacheHits, exactScores = 0, 0, 0, 0, 0
@@ -184,15 +184,39 @@ return function(evidence, item, owner, enter, window)
         if facts.id == item.itemID and value then cacheHits = cacheHits + 1 end
         return value, damage
     end
-    local adviceKey
+    local function hasSelectedVerdicts(text)
+        return text and text:find("Survivability downgrade", 1, true)
+            and text:find("Threat best owned", 1, true)
+    end
+    local function hasSelectedDetails(text)
+        if not hasSelectedVerdicts(text) then return false end
+        local plain = text:gsub("|cn[%w_]+:", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+        return plain:find("-12.2 points", 1, true)
+            and plain:find("+3 estimated points", 1, true)
+            and plain:find("Band of Mending replaces Chivalrous Signet", 1, true) ~= nil
+    end
+    local adviceWrites, firstAdvice = {}, nil
+    local firstAdvicePath = os.getenv("BBL_ADAPTIVE_FIRST_ADVICE_PATH")
     local saveAdvice = rating.SaveAdvice
-    function rating:SaveAdvice(owned, scope, key, value, ...)
-        local isBand = key:find("1:8", 1, true) and key:find("item:22334", 1, true) and value.tooltip
-        local saved = saveAdvice(self, owned, scope, key, value, ...)
-        if isBand and saved then
-            adviceKey, fullAdvice = key, H.now
-            assert(addon:GetCharacterDB().guideComparisons.comparisons[scope][adviceKey],
-                "The reported completion has no durable exact advice")
+    local adviceKey
+    function rating:SaveAdvice(owned, scope, key, value, inputs, ...)
+        local model = value.tooltip
+        if model and not adviceKey and key:find(item.key, 1, true) and key:find("item:22334", 1, true) then
+            local guid = ui:GetStorageItemGUID(item.bagID, item.slotID)
+            adviceKey = rating:SavedInputKey("bags", item.key, item.itemLink, guid)
+        end
+        local saved = saveAdvice(self, owned, scope, key, value, inputs, ...)
+        if model and key == adviceKey and saved then
+            local store = addon:GetCharacterDB().guideComparisons.comparisons[scope]
+            local record = assert(store[key], "The reported completion has no durable exact advice")
+            local settings = addon:GetAccountDB().profile.tooltips
+            local complete = not value.unavailable and hasSelectedVerdicts(model.normal and model.normal.signature)
+                and (not (settings.compact == false or settings.showAllOnAlt) or hasSelectedDetails(model.expanded and model.expanded.signature))
+            local write = {at = H.now, scope = scope, key = key, store = store, record = record, value = value,
+                inputs = inputs, sharedNative = self.snapshot == owned and self.inventory and self.inventory.nativeInputs,
+                complete = not not complete, scores = exactScores}
+            adviceWrites[#adviceWrites + 1] = write
+            if complete and not firstAdvice then firstAdvice = write end
         end
         return saved
     end
@@ -265,8 +289,7 @@ return function(evidence, item, owner, enter, window)
             local state = tooltip.__bigBisListState
             if state and state.settled and state.itemId == item.itemID then
                 local text = H.tooltipText(tooltip)
-                if text:find("Survivability downgrade", 1, true) and text:find("Threat best owned", 1, true)
-                    and text:find("Band of Mending replaces Chivalrous Signet", 1, true) then firstVisible = H.now end
+                if hasSelectedDetails(text) then firstVisible = H.now end
             end
         end
         local row = observer.rows[owner]
@@ -292,6 +315,7 @@ return function(evidence, item, owner, enter, window)
     local protection = {"input", "moving", "held", "slow", "recovering", "combat", "combat", "combat", "left-combat"}
     local protectIndex, seed = nil, os.getenv("BBL_HOVER_FIRST_SAVE_PATH")
     local needsViewport = seed and window == "open"
+    local firstAdviceSnapshot, interruptedAtFirst
     local function viewportSaved()
         local target = ui.workspaceTargets and ui.workspaceTargets["endgame/By Slot"]
         local page = target and target.request and target.request.savedDisplayPage
@@ -316,7 +340,14 @@ return function(evidence, item, owner, enter, window)
         if protectIndex then protectIndex = protectIndex + 1
         elseif mode == "protected" and (used or fps == 20 and active and firstScore) then protectIndex = 1 end
 
-        if fullAdvice and firstVisible and firstBadge and firstSaved and (not needsViewport or viewportSaved())
+        if firstAdvicePath and firstAdvice and not firstAdviceSnapshot then
+            assert(firstAdvice.store[firstAdvice.key] == firstAdvice.record,
+                "A later write replaced the first complete advice in its publication frame")
+            interruptedAtFirst = rating.workScheduled or #H.timers > 0
+            evidence.saveSession(firstAdvicePath)
+            firstAdviceSnapshot = true
+        end
+        if firstAdvice and firstVisible and firstBadge and firstSaved and (not needsViewport or viewportSaved())
             and (mode ~= "protected" or protectIndex and protectIndex > #protection) then
             workContinues = rating.workScheduled or #H.timers > 0
             if seed and workContinues then
@@ -326,6 +357,7 @@ return function(evidence, item, owner, enter, window)
             break
         end
     end
+    if firstAdvicePath and firstAdviceSnapshot then evidence.drain(fps) end
     local output = assert(io.open(assert(os.getenv("BBL_HOVER_FRAME_LEDGER")), "w"))
     output:write("seconds,elapsed,signal,combat,viewport_pending,mouse_held,input_age,ordinary_cap,work_pending,dispatch,prior_ms,eligible_cap,allowance_ms,addon_ms,score_ms,save_ms,dispatch_frame_ms,ordinary_callback_ms\n")
     for _, row in ipairs(frames) do
@@ -336,13 +368,38 @@ return function(evidence, item, owner, enter, window)
     local persisted = 0
     for _, record in ipairs(exact) do if record[3] then persisted = persisted + 1 end end
     local function duration(value) return value and ("%.3f"):format(value) or "-" end
-    print(("adaptive-band visible_ms=%s badge_ms=%s queue_ms=%s badge_origin=%s scorer_queue_ms=%s first_score_ms=%s first_saved_ms=%s last_saved_ms=%s advice_saved_ms=%s requests=%d calculations=%d comparison_hits=%d exact_saved=%d exact_misses=%d score_calls=%d exact_score_calls=%d native_draws=%d extended_frames=%d allowance_ms=%.3f whole_ms=%.3f ordinary_ms=%.3f unfinished=%s"):format(
+    local previous
+    for _, write in ipairs(adviceWrites) do
+        local inputs, native = write.inputs, {}
+        for link, fact in pairs(inputs.native) do
+            if not write.sharedNative or write.sharedNative[link] ~= fact then native[link] = fact end
+        end
+        local dependencies = rating:SavedInputKey(native, inputs.slots, inputs.progression, inputs.quests, inputs.recipes, inputs.standings)
+        local contents = rating:SavedInputKey(write.value)
+        print(("adaptive-advice-write at_ms=%s complete=%s scope_changed=%s dependencies_changed=%s contents_changed=%s exact_scores=%d"):format(
+            ms(write.at), tostring(write.complete), previous and tostring(previous.scope ~= write.scope or previous.key ~= write.key) or "-",
+            previous and tostring(previous.dependencies ~= dependencies) or "-",
+            previous and tostring(previous.contents ~= contents) or "-", write.scores))
+        previous = {scope = write.scope, key = write.key, dependencies = dependencies, contents = contents}
+    end
+    local lastAdvice = adviceWrites[#adviceWrites]
+    local settled = not (rating.workScheduled or #H.timers > 0 or observer.scheduled)
+    print(("adaptive-band visible_ms=%s badge_ms=%s queue_ms=%s badge_origin=%s scorer_queue_ms=%s first_score_ms=%s "
+        .. "first_saved_ms=%s last_saved_ms=%s first_complete_advice_ms=%s last_advice_write_ms=%s advice_writes=%d "
+        .. "advice_observed_until_ms=%s advice_observed_settled=%s requests=%d calculations=%d comparison_hits=%d "
+        .. "exact_saved=%d exact_misses=%d score_calls=%d exact_score_calls=%d native_draws=%d "
+        .. "extended_frames=%d allowance_ms=%.3f whole_ms=%.3f ordinary_ms=%.3f unfinished=%s"):format(
         ms(firstVisible), ms(firstBadge), duration(badgeQueueWait), badgeOrigin or "-", duration(scorerQueueWait),
-        ms(firstScore), ms(firstSaved), ms(lastSaved), ms(fullAdvice), requests, scoring,
+        ms(firstScore), ms(firstSaved), ms(lastSaved), ms(firstAdvice and firstAdvice.at), ms(lastAdvice and lastAdvice.at),
+        #adviceWrites, ms(H.now), tostring(settled), requests, scoring,
         cacheHits, persisted, #exact, evidence.read().scores, exactScores, evidence.native:Postcalls() - initialDraws,
         phaseFrames, maximum, wholeHigh, ordinaryHigh, tostring(workContinues == true)))
-    assert(firstScore and firstSaved and fullAdvice and firstBadge and firstVisible,
+    assert(firstScore and firstSaved and firstAdvice and firstBadge and firstVisible,
         "The cold exact Band did not finish its durable and visible advice")
+    if firstAdvicePath then
+        assert(firstAdviceSnapshot and interruptedAtFirst,
+            "The first-advice witness did not capture a complete record with unfinished work")
+    end
     assert(firstSaved >= firstScore and persisted > 0 and persisted <= scoring and exactScores > 0,
         "The cold Band comparison did not persist an actual scoring result")
     assert(repeatedKeys == 0, "An identical exact Band comparison scored again")

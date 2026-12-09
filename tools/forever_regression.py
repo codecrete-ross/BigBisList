@@ -3626,7 +3626,7 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
         "    timing.score, timing.save = 0, 0\n    local slow =",
         "    comparisonCap, timing.eligible = nil, nil\n    timing.score, timing.save = 0, 0\n    local slow =",
     )])
-    cases, gains, reloads, viewports = [], [], [], []
+    cases, gains, reloads, viewports, first_advice = [], [], [], [], []
     seed_paths, viewport_seeds = {}, {}
     fault_name = "cached-table-in-comparison-allowance"
     host_fault_name = "synchronous-saved-viewport-dispatch"
@@ -3649,7 +3649,44 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
         dump(out / "progress.json", {"commit": inputs["commit"], "archive_sha256": inputs["package"], "capture": hashes,
                                       "client": inputs["client"], "replays": evidence["replays"], "scenarios": planned})
 
+    for variant in ("fixed", "candidate"):
+        planned[f"baganator-open-60-first-advice-{variant}"] = "pending"
+        for host in ("native", "baganator"):
+            planned[f"{host}-60-first-advice-{variant}-reload"] = "pending"
+
     checkpoint()
+
+    def get_advice_evidence(log):
+        timing, writes = {}, []
+        for line in log.splitlines():
+            if line.startswith("adaptive-band visible_ms="):
+                timing = dict(part.split("=", 1) for part in line.split()[1:])
+            elif line.startswith("adaptive-advice-write "):
+                writes.append(dict(part.split("=", 1) for part in line.split()[1:]))
+        first = next((row["at_ms"] for row in writes if row["complete"] == "true"), None)
+        times = [float(row["at_ms"]) for row in writes]
+        valid = (first is not None and first == timing.get("first_complete_advice_ms")
+                 and writes[-1]["at_ms"] == timing.get("last_advice_write_ms")
+                 and len(writes) == int(timing.get("advice_writes", -1))
+                 and times == sorted(times)
+                 and times[-1] <= float(timing.get("advice_observed_until_ms", -1)))
+        return timing, writes, valid
+
+    def verify_partial_restart(name, host, fps, seed, package):
+        if not seed:
+            return {"name": name, "host": host, "fps": fps, "status": "blocked", "reason": "No verified seed"}
+        case_env = {**env, **capture_env, "BBL_FOREVER_EXACT_HOST_PACKAGE": str(package),
+                    "BBL_HOVER_HOST": host, "BBL_HOVER_WINDOW": "closed",
+                    "BBL_HOVER_CONTROL": "band-workflow", "BBL_HOVER_FIRST_SAVED": "reload"}
+        key = {**evidence, "capture": hashes, "host": host, "fps": fps, "seed": digest(seed),
+               "policy_source": digest(package / "ForeverGearRating.lua")}
+        result, output = run_once(out, name, [lua, driver, "check", fixture, seed, "-", str(fps), "1"], key,
+                                  extra_env=case_env, timeout=240)
+        log = output.read_text(encoding="utf-8")
+        verified = (result["exit"] == 0 and f"first-draw counters\t{host}\t1\t1\t0\t1" in log
+                    and "band-badge-first\tvisible\ttrue" in log and "band-repeated-scores\t0" in log)
+        return {"name": name, "host": host, "fps": fps, "status": "passed" if verified else "failed",
+                "exit": result["exit"], "seed": key["seed"], "log": str(output)}
 
     def measure(host, window, fps, mode, package, seed=None):
         variant = "fixed" if package == fixed else "candidate"
@@ -3660,7 +3697,7 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                     "BBL_HOVER_HOST": host, "BBL_HOVER_WINDOW": window, "BBL_HOVER_CONTROL": "adaptive-band",
                     "BBL_HOVER_CACHE": "cold", "BBL_HOVER_TRACE": None, "BBL_HOVER_PAUSE_GC": None,
                     "BBL_ADAPTIVE_CASE": mode, "BBL_HOVER_FRAME_LEDGER": str(ledger), "BBL_ADAPTIVE_PROFILE": None,
-                    "BBL_ADAPTIVE_IDLE": None, "BBL_HOVER_FIRST_SAVE_PATH": None}
+                    "BBL_ADAPTIVE_IDLE": None, "BBL_HOVER_FIRST_SAVE_PATH": None, "BBL_ADAPTIVE_FIRST_ADVICE_PATH": None}
         if observe_idle:
             case_env["BBL_ADAPTIVE_IDLE"] = "1"
         if seed:
@@ -3670,17 +3707,14 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
         result, output = run_once(out, name, [lua, driver, "check", fixture, "-", "-", str(fps), "600"],
                                   key, extra_env=case_env, files=(ledger, seed) if seed else (ledger,), timeout=240)
         log = output.read_text(encoding="utf-8")
-        measurements = {}
-        for line in log.splitlines():
-            if line.startswith("adaptive-band visible_ms="):
-                measurements = dict(part.split("=", 1) for part in line.split()[1:])
+        measurements, writes, complete = get_advice_evidence(log)
         rows = []
         if ledger.is_file():
             with ledger.open(newline="", encoding="utf-8") as stream:
                 rows = list(DictReader(stream))
         frame_report = adaptive_frame_report(rows, window)
         case = {"name": name, "host": host, "window": window, "fps": fps, "mode": mode, "variant": variant,
-                "exit": result["exit"], "timings": measurements, "frame_ledger": str(ledger), **frame_report,
+                "exit": result["exit"], "timings": measurements, "advice_writes": writes, "frame_ledger": str(ledger), **frame_report,
                 "idle_passed": (result["exit"] == 0 and f"adaptive-band-settled/{fps}fps" in log) if observe_idle else None,
                 "signals": sorted({row["signal"] for row in rows if row["work_pending"] == "1"}),
                 "dispatched_signals": sorted({row["signal"] for row in rows
@@ -3688,6 +3722,8 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
         failures = []
         if case["exit"] or not case["frames"] or not measurements:
             failures.append("The replay did not record complete measurements")
+        if not complete:
+            failures.append("The first complete advice or subsequent writes were not independently recorded")
         if case["policy_violations"]:
             failures.append("The measured allowance or attribution disagreed with the frame oracle")
         scorer_wait = measurements.get("scorer_queue_ms", "-")
@@ -3724,8 +3760,8 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                     seed = out / f"{host}-{fps}-partial-viewport.lua"
                 unchanged = measure(host, window, fps, "cold", fixed)
                 candidate = measure(host, window, fps, "cold", runtime, seed)
-                metrics = ("visible_ms", "badge_ms", "first_saved_ms", "last_saved_ms", "advice_saved_ms",
-                           "queue_ms", "scorer_queue_ms")
+                metrics = ("visible_ms", "badge_ms", "first_saved_ms", "last_saved_ms", "first_complete_advice_ms",
+                           "last_advice_write_ms", "queue_ms", "scorer_queue_ms")
                 gain = {metric: float(unchanged["timings"][metric]) - float(candidate["timings"][metric])
                         for metric in metrics if unchanged["timings"].get(metric, "-") != "-"
                         and candidate["timings"].get(metric, "-") != "-"}
@@ -3741,21 +3777,7 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
         for fps in (20, 60, 144):
             name = f"{host}-{fps}-partial-reload"
             seed = seed_paths.get((host, fps))
-            if not seed:
-                reloads.append({"host": host, "fps": fps, "status": "blocked", "reason": "No partial seed"})
-                planned[name] = "blocked"
-                checkpoint()
-                continue
-            case_env = {**env, **capture_env, "BBL_HOVER_HOST": host, "BBL_HOVER_WINDOW": "closed",
-                        "BBL_HOVER_CONTROL": "band-workflow", "BBL_HOVER_FIRST_SAVED": "reload"}
-            key = {**evidence, "capture": hashes, "host": host, "fps": fps, "seed": digest(seed)}
-            result, output = run_once(out, name, [lua, driver, "check", fixture, seed, "-", str(fps), "1"], key,
-                                      extra_env=case_env, timeout=240)
-            log = output.read_text(encoding="utf-8")
-            verified = (result["exit"] == 0 and f"first-draw counters\t{host}\t1\t1\t0\t1" in log
-                        and "band-badge-first\tvisible\ttrue" in log and "band-repeated-scores\t0" in log)
-            reloads.append({"host": host, "fps": fps, "status": "passed" if verified else "failed",
-                            "exit": result["exit"], "seed": digest(seed)})
+            reloads.append(verify_partial_restart(name, host, fps, seed, runtime))
             planned[name] = reloads[-1]["status"]
             checkpoint()
 
@@ -3816,6 +3838,35 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
             planned[witness_failure_name] = copy_witness_fault["status"]
         checkpoint()
 
+    for variant, package in (("fixed", fixed), ("candidate", runtime)):
+        name = f"baganator-open-60-first-advice-{variant}"
+        seed = out / f"{name}.lua"
+        ledger = out / f"{name}-frames.csv"
+        case_env = {**env, **capture_env, "BBL_FOREVER_EXACT_HOST_PACKAGE": str(package),
+                    "BBL_HOVER_HOST": "baganator", "BBL_HOVER_WINDOW": "open", "BBL_HOVER_CONTROL": "adaptive-band",
+                    "BBL_HOVER_CACHE": "cold", "BBL_ADAPTIVE_CASE": "cold", "BBL_HOVER_FRAME_LEDGER": str(ledger),
+                    "BBL_HOVER_TRACE": None, "BBL_HOVER_PAUSE_GC": None, "BBL_ADAPTIVE_IDLE": None, "BBL_ADAPTIVE_PROFILE": None,
+                    "BBL_HOVER_FIRST_SAVE_PATH": None, "BBL_ADAPTIVE_FIRST_ADVICE_PATH": str(seed)}
+        key = {**evidence, "capture": hashes, "policy_source": digest(package / "ForeverGearRating.lua"),
+               "host": "baganator", "fps": 60, "window": "open", "early_advice": True}
+        result, output = run_once(out, name, [lua, driver, "check", fixture, "-", "-", "60", "1"], key,
+                                  extra_env=case_env, files=(seed, ledger), timeout=240)
+        timing, writes, complete = get_advice_evidence(output.read_text(encoding="utf-8"))
+        verified = (result["exit"] == 0 and complete and seed.is_file()
+                    and timing.get("advice_observed_settled") == "true")
+        capture_case = {"name": name, "policy": variant, "status": "passed" if verified else "failed",
+                        "exit": result["exit"], "log": str(output), "timings": timing, "writes": writes,
+                        "seed": digest(seed) if verified else None}
+        first_advice.append(capture_case)
+        planned[name] = capture_case["status"]
+        checkpoint()
+        for host in ("native", "baganator"):
+            name = f"{host}-60-first-advice-{variant}-reload"
+            result = verify_partial_restart(name, host, 60, seed if verified else None, package)
+            first_advice.append(result)
+            planned[name] = result["status"]
+            checkpoint()
+
     during_score = mutation_copy(runtime, out, fault_name, "ForeverGearRating.lua", [(
         "    local phaseStart = start and extendedComparison and phase and debugprofilestop()\n",
         "    local phaseStart = start and extendedComparison and phase and debugprofilestop()\n"
@@ -3829,7 +3880,7 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                  "BBL_HOVER_WINDOW": "open", "BBL_HOVER_CONTROL": "adaptive-band", "BBL_ADAPTIVE_CASE": "cold",
                  "BBL_HOVER_CACHE": "cold", "BBL_HOVER_TRACE": None, "BBL_HOVER_PAUSE_GC": None,
                  "BBL_HOVER_FRAME_LEDGER": str(ledger), "BBL_ADAPTIVE_PROFILE": None, "BBL_ADAPTIVE_IDLE": None,
-                 "BBL_HOVER_FIRST_SAVE_PATH": None}
+                 "BBL_HOVER_FIRST_SAVE_PATH": None, "BBL_ADAPTIVE_FIRST_ADVICE_PATH": None}
     fault_key = {**evidence, "capture": hashes, "fps": 60, "fault": digest(during_score / "ForeverGearRating.lua")}
     fault_run, fault_output = run_once(out, fault_name, [lua, driver, "check", fixture, "-", "-", "60", "1"],
                                        fault_key, extra_env=fault_env, files=(ledger,), timeout=240)
@@ -3837,11 +3888,12 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                           in fault_output.read_text(encoding="utf-8") and ledger.is_file())
     planned[fault_name] = "passed" if fault_detected else "failed"
     checkpoint()
-    restart_checks = [*reloads, *viewports, host_fault, copy_witness, copy_witness_fault]
+    restart_checks = [*reloads, *viewports, *first_advice, host_fault, copy_witness, copy_witness_fault]
     failed = not fault_detected or any(case["status"] == "failed" for case in [*cases, *restart_checks])
     blocked = any(case["status"] == "blocked" for case in restart_checks)
     return {"status": "failed" if failed else "blocked" if blocked else "passed", "host_versions": host_versions,
             "cases": cases, "comparison": gains, "partial_reloads": reloads, "partial_viewports": viewports,
+            "first_complete_advice": first_advice,
             "capture_sha256": hashes, "synchronous_host_fault": host_fault,
             "pending_host_copy": copy_witness, "pending_host_copy_fault": copy_witness_fault,
             "cached_projection_fault": {"exit": fault_run["exit"], "detected": fault_detected, "frame_ledger": str(ledger)}}
