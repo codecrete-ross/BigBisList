@@ -1057,8 +1057,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     # The Windows timing DLL is built for stock Lua and must not load in the coverage VM.
     env = {"BBL_COVERAGE_ROOT": exact_root, "BBL_REPLAY_CLOCK": None,
            "BBL_FOREVER_RUNTIME_ROOT": exact_root, "BBL_TEST_EXACT_TOC": "1"}
-    for name in ("guide_ranks", "scrolling", "shortlist", "temporary_enchants", "client_compatibility"):
+    for name in ("guide_ranks", "scrolling", "shortlist", "temporary_enchants"):
         runs.append((name.replace("_", "-"), f"replay_forever_{name}.lua", []))
+    runs.append(("client-compatibility", "replay_forever_client_compatibility.lua", [build_number]))
     for specialization in ("fire", "holy", "combat"):
         runs.append((f"applied-weapons-{specialization}", "replay_forever_applied_weapon_stats.lua",
                      [specialization, "-", build_number]))

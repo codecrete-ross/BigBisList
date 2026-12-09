@@ -105,6 +105,26 @@ def profile_build_tuning(snapshot: dict, profiles: dict) -> dict:
                                          "factors": [rank / 100 for rank in factors]}
                 else:
                     raise ValueError(f"No supported Forever tuning operation for {name}/{entry}/{effect}")
+        for removed in tuning.get("removed_traits", ()):
+            entry = removed["entry"]
+            base = snapshot["traits"][str(entry)]
+            if mechanics_digest(base) != removed["source_trait_sha256"]:
+                raise ValueError(f"Recheck the removed Forever talent entry {entry}")
+            for name in removed["profiles"]:
+                profile = profiles[name]
+                scoped = changed_profiles.setdefault(name, {})
+                entries = scoped.get("entries", profile["entries"])
+                operations = scoped.get("operations", profile["operations"])
+                selectors = {identifier for scenario in profile["scenarios"].values()
+                             for identifier in scenario.get("published_build_selectors", ())}
+                dependencies = {rule["entry"] for key in ("ability", "weapon_speed_proc") if (rule := profile[key])}
+                dependencies.update(identifier for rule in profile["uncertainty"] for identifier in rule.get("entries", ()))
+                if (name not in target["profile_traits"] or entry not in entries or entry in selectors | dependencies
+                        or not any(rule["entry"] == entry for rule in operations)
+                        or any(rule["entry"] == entry for rule in tuning.get("operations", ()) if name in rule["profiles"])):
+                    raise ValueError(f"Recheck the removed Forever talent dependencies for {name}/{entry}")
+                scoped["entries"] = [identifier for identifier in entries if identifier != entry]
+                scoped["operations"] = [rule for rule in operations if rule["entry"] != entry]
         tuning_by_build[int(target["client_build"].rsplit(".", 1)[1])] = {
             "health_per_stamina": health_per_stamina, "profiles": changed_profiles,
         }

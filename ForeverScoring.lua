@@ -1814,6 +1814,11 @@ function Scoring:Invalidate()
     self.revision = (self.revision or 0) + 1
 end
 
+local function profileTuning(model, build, key)
+    local tuning = byId(model.build_tuning, tonumber(build))
+    return tuning and tuning.profiles[key], tuning
+end
+
 function Scoring:GetPlayerTalentSignature()
     local class = BigBiSList:DetectPlayerClass()
     local spec = class and BigBiSList:DetectPlayerSpec(class)
@@ -1829,10 +1834,12 @@ function Scoring:GetPlayerTalentSignature()
     local key = profileKey .. "/" .. tostring(level)
     local profile = model and model.profiles and model.profiles[profileKey]
     if profile and self:IsBuildSupported(model, build, profileKey) and level then
-        local ok, ranks = pcall(readRanks, model, profile, level)
+        local scope = profileTuning(model, build, profileKey)
+        local entries = scope and scope.entries or profile.entries
+        local ok, ranks = pcall(readRanks, model, profile, level, entries)
         if ok and ranks then
             local values = {}
-            for _, id in ipairs(profile.entries) do values[#values + 1] = ranks[id] or 0 end
+            for _, id in ipairs(entries) do values[#values + 1] = ranks[id] or 0 end
             key = key .. "/" .. table.concat(values, ",")
             local scenario = profile.scenarios[level >= 60 and "pre_raid" or "leveling"]
             if scenario and scenario.published_build_selectors then
@@ -1851,12 +1858,12 @@ function Scoring:PlayerTalentsChanged()
 end
 
 local function clientTuning(model, build, key, profile, scenario)
-    local tuning = byId(model.build_tuning, tonumber(build))
+    local scope, tuning = profileTuning(model, build, key)
     if not tuning then return profile, scenario end
-    local scope = tuning.profiles[key]
-    if scope and scope.operations then
+    if scope and (scope.operations or scope.entries) then
         profile = copy(profile)
-        profile.operations = scope.operations
+        profile.operations = scope.operations or profile.operations
+        profile.entries = scope.entries or profile.entries
     end
     scenario = copy(scenario)
     scenario.health_per_stamina = tuning.health_per_stamina

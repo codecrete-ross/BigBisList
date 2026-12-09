@@ -377,6 +377,34 @@ assert(s.ScoreLoadout(gear,{dps=1},{},{},withEffects,nil,60)==22)
         with self.assertRaisesRegex(ValueError, "shared mechanics"):
             supported_profile_builds(changed, model)
 
+    def test_retired_talent_override_preserves_other_builds_and_rejects_selector_dependencies(self):
+        from unittest.mock import patch
+        from tools.forever_compatibility import mechanics_digest, profile_build_tuning
+
+        name, removed, retained = "Hunter/Beast mastery", 129646, 129656
+        agility = {"entry": removed, "kind": "scale", "stats": ["agility"], "factors": [.03, .06, .09, .12, .15]}
+        stamina = {"entry": retained, "kind": "scale", "stats": ["stamina"], "factors": [.02, .04, .06, .08, .1]}
+        profile = {"entries": [removed, retained], "operations": [agility, stamina], "scenarios": {"pre_raid": {}},
+                   "ability": None, "weapon_speed_proc": None, "uncertainty": []}
+        source = {"name": "Lightning Reflexes"}
+        snapshot = {"traits": {str(removed): source}}
+        earlier = {"client_build": "1.60.1.71309", "profile_traits": {name: True},
+                   "tuning": {"health_per_stamina": 15}}
+        current = {**earlier, "client_build": "1.60.1.71346", "tuning": {
+            "health_per_stamina": 15, "removed_traits": [
+                {"entry": removed, "profiles": [name], "source_trait_sha256": mechanics_digest(source)},
+            ],
+        }}
+        with patch("tools.forever_compatibility.scoped_targets", return_value=[earlier, current]):
+            scopes = profile_build_tuning(snapshot, {name: profile})
+            self.assertEqual(scopes[71309]["profiles"], {})
+            self.assertEqual(scopes[71346]["profiles"][name], {"entries": [retained], "operations": [stamina]})
+            self.assertEqual(profile["entries"], [removed, retained])
+            self.assertEqual(profile["operations"], [agility, stamina])
+            profile["scenarios"]["pre_raid"]["published_build_selectors"] = [removed]
+            with self.assertRaisesRegex(ValueError, "removed Forever talent dependencies"):
+                profile_build_tuning(snapshot, {name: profile})
+
     def test_packaged_reference_prices_hotfixed_and_previously_zero_items(self):
         lua = find_lua51()
         if not lua:

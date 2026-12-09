@@ -24,7 +24,7 @@ from tools.forever_reviewed_gear_effects import LEDGER, reviewed_enchants, revie
 from tools.forever_scoring import set_buff_stats, swap_score
 from tools.forever_weekly import effect_review_blocked
 from tools.generate_lua import lua_value
-from tools.project import ADDON_DIR, dataset_json, load_json
+from tools.project import ADDON_DIR, ROOT, dataset_json, load_json
 
 
 class GearEffectTests(unittest.TestCase):
@@ -63,7 +63,9 @@ class GearEffectTests(unittest.TestCase):
                     self.lua_run(f'arg = {{"{spec}", "", "{build}"}}; dofile("tests/replay_forever_applied_weapon_stats.lua")')
 
     def test_packaged_client_compatibility(self):
-        self.lua_run('dofile("tests/replay_forever_client_compatibility.lua")')
+        version = load_json(ROOT / "docs/internal/forever-api-builds.json")["live"]["build"]
+        build = int(version.rsplit(".", 1)[-1])
+        self.lua_run(f'assert(loadfile("tests/replay_forever_client_compatibility.lua"))({build})')
 
     def test_older_effect_build_requires_the_unchanged_review_scope(self):
         older = "1.60.1.71139"

@@ -1,4 +1,5 @@
 local H = dofile("tests/lua_ui_harness.lua")
+local liveBuild = tonumber((...)) or 71309
 local build, level, class, spec, race, faction, raceID = 71139, 60, "Rogue", "Combat", "Human", "Alliance", 1
 GetBuildInfo = function() return "1.60.1", tostring(build), nil, 16001 end
 UnitLevel = function() return level end
@@ -61,6 +62,43 @@ for _, version in ipairs({71139, 71309, 79999}) do
 end
 assert(contexts == 216 and fallback == 120 and purposes > 216)
 
+build = liveBuild
+for _, key in ipairs({"Paladin/Protection", "Paladin/Retribution"}) do
+    for _, mode in ipairs({"leveling", "pre_raid"}) do
+        character(key, {"Human", "Alliance"}, 1, mode == "leveling" and 59 or 60)
+        local context, reason = scoring:GetContext(class, spec, mode, level, {live = true})
+        assert(context and not reason,
+            ("%s lost direct personal scoring on pinned Forever build %d (%s)"):format(key, build, tostring(reason)))
+        local gear = assert(rating:GetContext(class, spec, mode == "leveling" and "LEVELING" or "PR",
+            level, ui:GetOwnedSnapshot()))
+        local active = assert(rating:WithCharacterBuild(gear, true))
+        assert(active.activeBuild and active.activeBuild.profile.operations == context.profile.operations,
+            key .. " personal gear comparison did not use its pinned live build")
+    end
+end
+
+if liveBuild == 71346 then
+    local removed = 129646
+    local node = (model.traits[removed] or model.traits[tostring(removed)]).node_id
+    for _, key in ipairs({"Hunter/Beast mastery", "Hunter/Marksmanship", "Hunter/Survival"}) do
+        character(key, {"Orc", "Horde"}, 2, 60)
+        local nativeNodeInfo, removedReads = C_Traits.GetNodeInfo, 0
+        C_Traits.GetNodeInfo = function(config, id)
+            if id == node then removedReads = removedReads + 1; return nil end
+            return nativeNodeInfo(config, id)
+        end
+        local context, reason = scoring:GetContext(class, spec, "pre_raid", level, {live = true})
+        assert(context and not reason, key .. " lost live advice after Lightning Reflexes was removed")
+        assert(not context.ranks[removed], key .. " retained a rank in the retired talent")
+        for _, rule in ipairs(context.profile.operations) do
+            assert(rule.entry ~= removed, key .. " retained the retired talent's agility scaling")
+        end
+        local signature = scoring:GetPlayerTalentSignature()
+        assert(signature:sub(1, #key + 4) == key .. "/60/" and removedReads == 0,
+            key .. " queried a retired talent or lost its retained talent signature")
+    end
+end
+
 local function operation(context, entry, kind)
     for _, row in ipairs(context.profile.operations) do
         if row.entry == entry and row.kind == kind then return row end
@@ -117,7 +155,9 @@ local function allows(mask, bit)
     return not mask or mask == 0 or math.floor(mask / 2 ^ bit) % 2 == 1
 end
 
-for _, version in ipairs({71139, 71309, 79999}) do
+local enchantBuilds = {71139, 71309, 79999}
+if liveBuild ~= 71139 and liveBuild ~= 71309 then table.insert(enchantBuilds, 3, liveBuild) end
+for _, version in ipairs(enchantBuilds) do
     build = version
     local count = 0
     for id, rule in pairs(model.temporary_weapon_rules) do
@@ -133,7 +173,9 @@ for _, version in ipairs({71139, 71309, 79999}) do
         activeID, seconds = tonumber(id), 180
         local active = rating:ReadTemporaryWeaponEnchants(equipped).MainHand
         assert(active and active.unreadable == (build == 79999), id)
-        assert((scoring:TemporaryWeaponEnchantRule(activeID) == rule) == (build ~= 79999), id)
+        local available = scoring:TemporaryWeaponEnchantRule(activeID) == rule
+        assert(available == (build ~= 79999),
+            ("Temporary weapon enchant %s eligibility changed on Forever build %d"):format(id, build))
         local _, uncertain, permanent = scoring:GetExactStats(15806, {dps = 40, weapon_speed = 2}, link)
         if build == 79999 then assert(uncertain and not permanent)
         else
@@ -149,3 +191,5 @@ for _, version in ipairs({71139, 71309, 79999}) do
 end
 print(("Forever client compatibility · %d active contexts · %d purpose checks · %d fallback contexts · 19 temporary rules and Crusader")
     :format(contexts, purposes, fallback))
+print(("Pinned Forever build %d · four Paladin live contexts · %d builds checked for temporary rules")
+    :format(liveBuild, #enchantBuilds))
