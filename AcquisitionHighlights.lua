@@ -124,7 +124,10 @@ end
 
 local function clearKind(kind, forget, sourceId)
     for row, entry in pairs(offers) do
-        if entry.kind == kind and (sourceId == nil or entry.sourceId == sourceId) then clearMark(row, forget) end
+        if entry.kind == kind and (sourceId == nil or entry.sourceId == sourceId) then
+            if kind == "quest" then addon:InvalidateOfferTooltip(entry) end
+            clearMark(row, forget)
+        end
     end
 end
 
@@ -155,11 +158,14 @@ local function watchFrame(frame, kind)
                 offerBindings[row] = nil
             end
         end
+        if kind == "quest" then
+            highlights:ClearQuestRequest()
+            return
+        end
         for row, entry in pairs(offers) do
             if entry.kind == kind and (entry.panel == frame or not shown(row)) then clearMark(row, true) end
         end
-        if kind == "quest" then highlights:ClearQuestRequest()
-        else highlights:ScheduleRefresh() end
+        highlights:ScheduleRefresh()
     end
     frame:HookScript("OnShow", function() runTimed("acquisition panel show", onShow) end)
     frame:HookScript("OnHide", function() runTimed("acquisition panel hide", onHide) end)
@@ -2333,7 +2339,7 @@ bindOffers = function(kind)
         local entry = offerBindings[row]
         if not entry or not sameOffer(item, entry) then
             if entry then
-                if kind == "vendor" then addon:InvalidateVendorTooltip(entry) end
+                if kind == "vendor" then addon:InvalidateOfferTooltip(entry) end
                 unsubscribe(entry)
             end
             clearMark(row, true)
@@ -2358,7 +2364,7 @@ bindOffers = function(kind)
     end
     for row, entry in pairs(offerBindings) do
         if entry.kind == kind and not present[row] then
-            if kind == "vendor" then addon:InvalidateVendorTooltip(entry) end
+            if kind == "vendor" then addon:InvalidateOfferTooltip(entry) end
             unsubscribe(entry)
             offerBindings[row] = nil
             clearMark(row, true)
@@ -3009,7 +3015,10 @@ local function keepQuestMarks(previous, snapshot)
                 end
             end
             if not sameReward(entry, snapshot.bindings[row]) or entry.group == "choice" and not fixedReady
-                or mark and mark.sellValue then clearMark(row, true) end
+                or mark and mark.sellValue then
+                addon:InvalidateOfferTooltip(entry)
+                clearMark(row, true)
+            end
             highlights.tooltipDirty = true
         end
     end

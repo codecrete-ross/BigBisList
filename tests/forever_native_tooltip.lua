@@ -45,7 +45,7 @@ return function(H, pinnedSource)
     env.AddTooltipDataAccessor(handler, "SetInventoryItem", "GetInventoryItem")
 
     local replay = {}
-    function replay:Configure(bagItem, itemName, equippedItem, tradeItem, inboxItem, lootItem, rollItem, merchantItem, buybackItem)
+    function replay:Configure(bagItem, itemName, equippedItem, tradeItem, inboxItem, lootItem, rollItem, merchantItem, buybackItem, questItem)
         local function payload(link, id, guid, name)
             instance = instance + 1
             return {type = Enum.TooltipDataType.Item, dataInstanceID = instance, guid = guid, hyperlink = link,
@@ -93,6 +93,7 @@ return function(H, pinnedSource)
         addItemGetter("SetLootRollItem", "GetLootRollItem", rollItem)
         addItemGetter("SetMerchantItem", "GetMerchantItem", merchantItem)
         addItemGetter("SetBuybackItem", "GetBuybackItem", buybackItem)
+        addItemGetter("SetQuestItem", "GetQuestItem", questItem)
         local link, id = C_Container.GetContainerItemLink, C_Container.GetContainerItemID
         C_Container.GetContainerItemLink = function(bag, slot)
             if self.partial and self.partial == bagItem(bag, slot) then return end

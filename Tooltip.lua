@@ -955,12 +955,12 @@ local function retireHover(tooltip, state, reason)
     end
 end
 
-function BigBiSList:InvalidateVendorTooltip(offer)
+function BigBiSList:InvalidateOfferTooltip(offer)
     local tooltip = GameTooltip
     if not tooltip then return end
     local state = tooltip.__bigBisListState or tooltip.__bigBisPreviousState
     if not state or state.offer ~= offer then return end
-    stopTooltipWork(state, "vendor offer changed")
+    stopTooltipWork(state, offer.kind .. " offer changed")
     if tooltip.__bigBisLastReady == state then tooltip.__bigBisLastReady = nil end
     tooltip.__bigBisListState, tooltip.__bigBisPreviousState = nil, nil
     self.Widgets:ClearTooltipSection(tooltip)

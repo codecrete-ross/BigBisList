@@ -50,6 +50,10 @@ NATIVE_MERCHANT_ROUTES = ROOT / "tests/replay_forever_native_merchant_routes.lua
 NATIVE_MERCHANT_STATES = tuple(panel + window for panel in ("C", "P0", "P1", "Q0", "Q1", "A0", "A1", "B0", "B1")
                                for window in "co")
 NATIVE_MERCHANT_ACTIONS = ("open", "close", "prev", "next", "offers", "buyback", "hover", "leave", "refresh", "list")
+NATIVE_QUEST_ROUTES = ROOT / "tests/replay_forever_native_quest_routes.lua"
+NATIVE_QUEST_STATES = ("C00c", "C00o") + tuple(f"{quest}{choice}{hover}{window}" for quest in "AB"
+                                              for choice in "012" for hover in "01" for window in "co")
+NATIVE_QUEST_ACTIONS = ("offerA", "offerB", "finish", "choose1", "choose2", "claim", "hover", "leave", "refresh", "list")
 NATIVE_TRADE_ROUTES = ROOT / "tests/replay_forever_native_trade_routes.lua"
 NATIVE_TRADE_STATES = ("C", "E0", "E1", "G0", "G1", "G2", "L0", "L1")
 NATIVE_TRADE_ACTIONS = ("open", "close", "cancel", "gear", "cloth", "remove", "hover", "leave", "update")
@@ -437,6 +441,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         "79fc95a0ac5f70d43245abc91285e8c8e15f2b2980c9c16f2f96525b624c1a80": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
         "537c6a833236941a45b7ba71b62267ca521d93da13b42bec7d7377f1e882c553": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
         "fafdf86745f50a51e49bc65a13d21bbafe39840bbcc60e4a8305a6be250bd61b": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
+        "4a0a1fe2ded0e177f39202c11bb89d55a8c9a90328adba40385a26bc7fe39065": (736, 11980, 551, 8852, 8863, 606, 9877, 9903),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -609,6 +614,24 @@ def native_trade_fixtures(inputs):
         "Blizzard_UIPanels_Game/Mainline/TradeFrame.xml",
         "Blizzard_SharedXMLGame/Tooltip/TooltipDataHandler.lua",
         "Blizzard_SharedXMLGame/Tooltip/TooltipUtil.lua",
+        "Blizzard_APIDocumentationGenerated/TooltipInfoDocumentation.lua",
+    )
+    return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
+
+
+def native_quest_fixtures(inputs):
+    members = (
+        "Blizzard_UIPanels_Game/Mainline/QuestFrame.lua",
+        "Blizzard_UIPanels_Game/Mainline/QuestFrame.xml",
+        "Blizzard_UIPanels_Game/Mainline/QuestInfo.lua",
+        "Blizzard_UIPanels_Game/Mainline/QuestInfo.xml",
+        "Blizzard_GameTooltip/Mainline/GameTooltip.lua",
+        "Blizzard_SharedXML/SharedConstants.lua",
+        "Blizzard_SharedXMLGame/Tooltip/TooltipDataHandler.lua",
+        "Blizzard_SharedXMLGame/Tooltip/TooltipUtil.lua",
+        "Blizzard_APIDocumentationGenerated/QuestConstantsDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/QuestLogDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/QuestOfferDocumentation.lua",
         "Blizzard_APIDocumentationGenerated/TooltipInfoDocumentation.lua",
     )
     return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
@@ -1237,6 +1260,12 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     if trade_fixtures:
         runs.append(("native-trade-routes", NATIVE_TRADE_ROUTES.name,
                      [exact_root, "G1", build_number, *menu_source_args(trade_fixtures, 2), "direct"]))
+    quest_fixtures = native_quest_fixtures(inputs)
+    if quest_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        for mode in ("direct", "recycle"):
+            runs.append((f"native-quest-{mode}", NATIVE_QUEST_ROUTES.name,
+                         [exact_root, pin, build_number, "A11o", mode]))
     merchant_fixtures = native_merchant_fixtures(inputs)
     if merchant_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -1387,6 +1416,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
             if name == "native-group-loot-queue":
                 key["model"] = digest(NATIVE_GROUP_LOOT_QUEUE)
+        elif name.startswith("native-quest-"):
+            key["client_callers"] = [digest(path) for path in quest_fixtures]
+            key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
         elif name.startswith("native-merchant-"):
             key["client_callers"] = [digest(path) for path in merchant_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
@@ -1909,12 +1941,34 @@ def player_controls(out, lua, runtime, inputs):
             record, output = run_once(out, name, [lua, NATIVE_TRADE_ROUTES, target.as_posix(), *arguments], key)
             detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    quest_fixtures = native_quest_fixtures(inputs)
+    if quest_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        stale_panel = mutation_copy(runtime, out, "keep-recycled-quest-tooltip", "AcquisitionHighlights.lua", [(
+            '            if kind == "quest" then addon:InvalidateOfferTooltip(entry) end\n', "",
+        )])
+        stale_reward = mutation_copy(runtime, out, "keep-updated-quest-tooltip", "AcquisitionHighlights.lua", [(
+            '                or mark and mark.sellValue then\n                addon:InvalidateOfferTooltip(entry)\n',
+            '                or mark and mark.sellValue then\n',
+        )])
+        arguments = [pin, build, "A11o", "recycle"]
+        for name, target, failure in (
+            ("native-quest-recycle", runtime, None),
+            ("keep-recycled-quest-tooltip", stale_panel, "The recycled native quest row retained the retired reward advice"),
+            ("keep-updated-quest-tooltip", stale_reward, "The updated native quest row retained the retired reward advice"),
+        ):
+            key = {**inputs, "driver": digest(NATIVE_QUEST_ROUTES), "tooltip_driver": digest(NATIVE_TOOLTIP_DRIVER),
+                   "fixtures": [digest(path) for path in quest_fixtures], "args": arguments, "fault": failure,
+                   "runtime": {path: digest(target / path) for path in ("AcquisitionHighlights.lua", "Tooltip.lua")}}
+            record, output = run_once(out, name, [lua, NATIVE_QUEST_ROUTES, target, *arguments], key)
+            detected = record["exit"] == 0 if failure is None else record["exit"] != 0 and failure in output.read_text()
+            results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     merchant_fixtures = native_merchant_fixtures(inputs)
     if merchant_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
         stale_merchant = mutation_copy(runtime, out, "keep-sold-out-advice", "AcquisitionHighlights.lua", [(
             '        if entry.kind == kind and not present[row] then\n'
-            '            if kind == "vendor" then addon:InvalidateVendorTooltip(entry) end\n',
+            '            if kind == "vendor" then addon:InvalidateOfferTooltip(entry) end\n',
             '        if entry.kind == kind and not present[row] then\n',
         )])
         missing_update = mutation_copy(runtime, out, "lose-merchant-update-hook", "AcquisitionHighlights.lua", [(
@@ -2030,6 +2084,7 @@ def player_controls(out, lua, runtime, inputs):
             "pinned_native_loot_controls": "recorded" if loot_fixtures else "skipped",
             "pinned_native_mail_controls": "recorded" if mail_fixtures else "skipped",
             "pinned_native_merchant_controls": "recorded" if merchant_fixtures else "skipped",
+            "pinned_native_quest_controls": "recorded" if quest_fixtures else "skipped",
             "pinned_adaptive_sort_controls": "recorded" if menu_fixtures else "skipped",
             "pinned_native_bank_controls": "recorded" if bank_fixtures else "skipped",
             "pinned_native_talent_controls": "recorded" if talent_fixtures else "contract",
@@ -2202,6 +2257,10 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     if trade_fixtures:
         runs.append(("native-trade-routes", NATIVE_TRADE_ROUTES.name,
                      ["G1", build, *menu_source_args(trade_fixtures, 2), "direct"]))
+    quest_fixtures = native_quest_fixtures(inputs)
+    if quest_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        runs.append(("native-quest-routes", NATIVE_QUEST_ROUTES.name, [pin, build, "A11o", "direct"]))
     merchant_fixtures = native_merchant_fixtures(inputs)
     if merchant_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -2283,6 +2342,9 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
             if name == "native-group-loot-queue":
                 key["model"] = digest(NATIVE_GROUP_LOOT_QUEUE)
+        if name == "native-quest-routes":
+            key["client_callers"] = [digest(path) for path in quest_fixtures]
+            key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
         if name == "native-merchant-routes":
             key["client_callers"] = [digest(path) for path in merchant_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
@@ -2551,6 +2613,16 @@ def transitions(out, lua, runtime, inputs):
             fixtures=(*trade_fixtures, NATIVE_TOOLTIP_DRIVER), publications_required=True)
         models["native-trade-routes"] = trade_model
         trade_status = "passed" if trade_model["complete"] else "failed"
+    quest_fixtures = native_quest_fixtures(inputs)
+    quest_status = "skipped"
+    if quest_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        quest_model = transition_ledger(
+            out / "native-quest-routes", lua, runtime, inputs, NATIVE_QUEST_ROUTES,
+            NATIVE_QUEST_STATES, NATIVE_QUEST_ACTIONS, lambda start: [pin, build, start],
+            fixtures=(*quest_fixtures, NATIVE_TOOLTIP_DRIVER), publications_required=True)
+        models["native-quest-routes"] = quest_model
+        quest_status = "passed" if quest_model["complete"] else "failed"
     merchant_fixtures = native_merchant_fixtures(inputs)
     merchant_status = "skipped"
     if merchant_fixtures:
@@ -2613,6 +2685,8 @@ def transitions(out, lua, runtime, inputs):
         open_obligations += ("Pinned native mail routes require the client source fixtures",)
     if not merchant_fixtures:
         open_obligations += ("Pinned native merchant routes require the client source fixture",)
+    if not quest_fixtures:
+        open_obligations += ("Pinned native quest reward routes require the client source fixture",)
     if not loot_fixtures:
         open_obligations += ("Pinned native loot routes require the client source fixtures",)
     if not group_loot_fixtures:
@@ -2624,6 +2698,7 @@ def transitions(out, lua, runtime, inputs):
             "pinned_native_loot_routes": loot_status,
             "pinned_native_group_loot_routes": group_loot_status,
             "pinned_native_mail_routes": mail_status, "pinned_native_merchant_routes": merchant_status,
+            "pinned_native_quest_routes": quest_status,
             "pinned_native_bank_routes": bank_status, "facet_menu_caller": "pinned" if facet_fixtures else "contract",
             "availability_item_callback": "pinned" if callback_fixtures else "contract",
             "ring_menu_callers": "pinned" if ring_fixtures else "contract",
