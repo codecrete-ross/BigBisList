@@ -27,7 +27,7 @@ PENDING_UI = (
     "Native bags and bank, live and cached Baganator, tooltips, badges, corner competitors and context menus",
     "Crossing saved focus and scroll with combat, cache history, interrupted requests and failed facts",
     "Recycled controls and alternate event orderings across the connected model and external hosts",
-    "Native Auction House event routes require the Camelot loader and its active client controls",
+    "Crossing Auction House tabs, searches, payouts and multiple visible or recycled listings with the addon workspace",
 )
 FACET_ROUTE_ACTIONS = ("drawer", "source", "zone", "outside", "crafted", "dungeon", "spire",
                        "clearSource", "clearZone", "removeCrafted", "removeDungeon", "removeZone",
@@ -89,6 +89,10 @@ LAUNCHER_POSITION_STATES = tuple(f"L{pane}{shown}{icon}{position}" for pane in "
 NATIVE_LOOT_ROUTES = ROOT / "tests/replay_forever_native_loot_routes.lua"
 NATIVE_LOOT_STATES = ("C", "G0", "G1", "L0", "L1", "E")
 NATIVE_LOOT_ACTIONS = ("open", "escape", "gear", "cloth", "hover", "leave", "take")
+NATIVE_AUCTION_ROUTES = ROOT / "tests/replay_forever_native_auction_routes.lua"
+NATIVE_AUCTION_STATES = ("C", "B", "P", "E", "A0", "A1", "S0", "S1", "U0", "U1")
+NATIVE_AUCTION_ACTIONS = ("open", "close", "browse", "back", "pending", "empty", "add", "owned", "unreadable",
+                          "hover", "leave", "duplicate")
 NATIVE_GROUP_LOOT_ROUTES = ROOT / "tests/replay_forever_native_group_loot_routes.lua"
 NATIVE_GROUP_LOOT_STATES = ("C", "G0", "G1", "F0", "F1", "D0", "D1", "L0", "L1")
 NATIVE_GROUP_LOOT_ACTIONS = ("gear", "linkless", "ineligible", "cloth", "hover", "leave", "need", "greed", "pass",
@@ -1107,6 +1111,31 @@ def native_group_loot_fixtures(inputs):
     return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
 
 
+def native_auction_fixtures(inputs):
+    auction = "Blizzard_AuctionHouseUI/"
+    members = (
+        auction + "Blizzard_AuctionHouseUI.toc",
+        auction + "Shared/Blizzard_AuctionHouseUI_Bootstrap.lua",
+        auction + "Shared/Blizzard_AuctionHouseFrame.lua",
+        auction + "Shared/Blizzard_AuctionHouseBrowseResultsFrame.lua",
+        auction + "Shared/Blizzard_AuctionHouseItemBuyFrame.lua",
+        auction + "Shared/Blizzard_AuctionHouseItemBuyFrame.xml",
+        auction + "Shared/Blizzard_AuctionHouseCommoditiesBuyFrame.lua",
+        auction + "Shared/Blizzard_AuctionHouseItemList.lua",
+        auction + "Shared/Blizzard_AuctionHouseUtil.lua",
+        auction + "Mainline/Blizzard_AuctionHouseItemList.xml",
+        auction + "Mainline/Blizzard_AuctionHouseUtil.lua",
+        "Blizzard_UIPanels_Game/Shared/PlayerInteractionFrameManager.lua",
+        "Blizzard_APIDocumentationGenerated/PlayerInteractionManagerConstantsDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/AuctionHouseDocumentation.lua",
+        "Blizzard_SharedXML/TableBuilder.lua",
+        "Blizzard_SharedXML/Shared/Scroll/ScrollUtil.lua",
+        "Blizzard_SharedXMLGame/Tooltip/TooltipDataHandler.lua",
+        "Blizzard_SharedXMLGame/Tooltip/TooltipUtil.lua",
+    )
+    return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
+
+
 def settings_scroll_fixture(inputs):
     return pinned_ui_fixture(inputs, "Blizzard_SharedXML/SecureScrollTemplates.lua")
 
@@ -1737,6 +1766,11 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                      [exact_root, "G1", build_number, *menu_source_args(group_loot_fixtures, 5), "direct"]))
         runs.append(("native-group-loot-queue", NATIVE_GROUP_LOOT_ROUTES.name,
                      [exact_root, "Q1", build_number, *menu_source_args(group_loot_fixtures, 5), "queue"]))
+    auction_fixtures = native_auction_fixtures(inputs)
+    if auction_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        runs.append(("native-auction-routes", NATIVE_AUCTION_ROUTES.name,
+                     [exact_root, pin, build_number, "A1", "direct"]))
     legacy_seed = os.getenv("BBL_FOREVER_LEGACY_SHORTLIST_SEED")
     if capture and legacy_seed:
         capture_env, hashes = captured_files(capture, {
@@ -1889,6 +1923,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
             if name == "native-group-loot-queue":
                 key["model"] = digest(NATIVE_GROUP_LOOT_QUEUE)
+        elif name == "native-auction-routes":
+            key["client_callers"] = [digest(path) for path in auction_fixtures]
+            key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
         elif name.startswith("native-quest-"):
             key["client_callers"] = [digest(path) for path in quest_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
@@ -2970,7 +3007,31 @@ def player_controls(out, lua, runtime, inputs):
             record, output = run_once(out, name, [lua, NATIVE_GROUP_LOOT_ROUTES, target, *arguments], key)
             detected = record["exit"] == 0 if not failure else record["exit"] != 0 and failure in output.read_text()
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    auction_fixtures = native_auction_fixtures(inputs)
+    if auction_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        show_owned = mutation_copy(runtime, out, "show-owned-auction-badge", "AcquisitionHighlights.lua", [(
+            'if id and id > 0 and read(data.containsOwnerItem, "boolean") == false then',
+            'if id and id > 0 then',
+        )])
+        omit_bids = mutation_copy(runtime, out, "omit-native-auction-bids", "AcquisitionHighlights.lua", [(
+            '"ITEM_SEARCH_RESULTS_ADDED", "BIDS_UPDATED",',
+            '"ITEM_SEARCH_RESULTS_ADDED",',
+        )])
+        arguments = [pin, build, "A1", "direct"]
+        for name, target, failure in (
+            ("native-auction-routes", runtime, None),
+            ("show-owned-auction-badge", show_owned, "An unavailable or self-owned auction kept a badge"),
+            ("omit-native-auction-bids", omit_bids, "The addon did not receive BIDS_UPDATED"),
+        ):
+            key = {**inputs, "driver": digest(NATIVE_AUCTION_ROUTES), "tooltip_driver": digest(NATIVE_TOOLTIP_DRIVER),
+                   "fixtures": [digest(path) for path in auction_fixtures], "args": arguments,
+                   "runtime": digest(target / "AcquisitionHighlights.lua"), "fault": failure}
+            record, output = run_once(out, name, [lua, NATIVE_AUCTION_ROUTES, target, *arguments], key)
+            detected = record["exit"] == 0 if not failure else record["exit"] != 0 and failure in output.read_text()
+            results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     return {"status": "passed" if all(case["detected_as_expected"] for case in results) else "failed", "cases": results,
+            "pinned_native_auction_controls": "recorded" if auction_fixtures else "skipped",
             "pinned_native_group_loot_controls": "recorded" if group_loot_fixtures else "skipped",
             "pinned_native_trade_controls": "recorded" if trade_fixtures else "skipped",
             "pinned_native_loot_controls": "recorded" if loot_fixtures else "skipped",
@@ -3296,6 +3357,10 @@ def ui_surface_inventory(out, lua, runtime, inputs):
                      ["G1", build, *menu_source_args(group_loot_fixtures, 5), "direct"]))
         runs.append(("native-group-loot-queue", NATIVE_GROUP_LOOT_ROUTES.name,
                      ["Q1", build, *menu_source_args(group_loot_fixtures, 5), "queue"]))
+    auction_fixtures = native_auction_fixtures(inputs)
+    if auction_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        runs.append(("native-auction-routes", NATIVE_AUCTION_ROUTES.name, [pin, build, "A1", "direct"]))
     for specialization in ("fire", "holy", "combat"):
         name = f"applied-weapons-{specialization}"
         runs.append((name, "replay_forever_applied_weapon_stats.lua", [specialization, "-", build]))
@@ -3370,6 +3435,9 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
             if name == "native-group-loot-queue":
                 key["model"] = digest(NATIVE_GROUP_LOOT_QUEUE)
+        if name == "native-auction-routes":
+            key["client_callers"] = [digest(path) for path in auction_fixtures]
+            key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
         if name == "native-quest-routes":
             key["client_callers"] = [digest(path) for path in quest_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
@@ -3751,6 +3819,17 @@ def transitions(out, lua, runtime, inputs):
         models["native-group-loot-routes"] = group_loot_model
         models["native-group-loot-queue"] = group_loot_queue
         group_loot_status = "passed" if group_loot_model["complete"] and group_loot_queue["complete"] else "failed"
+    auction_fixtures = native_auction_fixtures(inputs)
+    auction_status = "skipped"
+    if auction_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        auction = transition_ledger(
+            out / "native-auction-routes", lua, runtime, inputs, NATIVE_AUCTION_ROUTES,
+            NATIVE_AUCTION_STATES, NATIVE_AUCTION_ACTIONS, lambda start: [pin, build, start],
+            fixtures=(*auction_fixtures, NATIVE_TOOLTIP_DRIVER, TRANSITION_WALK),
+            publications_required=True, walk_pairs=True)
+        models["native-auction-routes"] = auction
+        auction_status = "passed" if auction["complete"] else "failed"
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
     open_obligations = PENDING_UI + (() if bank_fixtures else ("Pinned native bank routes require the client source fixture",))
@@ -3784,10 +3863,13 @@ def transitions(out, lua, runtime, inputs):
         open_obligations += ("Pinned native loot routes require the client source fixtures",)
     if not group_loot_fixtures:
         open_obligations += ("Pinned native group loot routes require the client source fixture",)
+    if not auction_fixtures:
+        open_obligations += ("Pinned native auction routes require the client source fixtures",)
     status = ("blocked" if open_obligations else "passed") if complete else "failed"
     return {"status": status, "models": models, "input_surfaces": inventory, "open_obligations": open_obligations,
             "native_talent_callers": "pinned" if talent_fixtures else "contract",
             "pinned_native_defense_routes": defense_status, "pinned_native_spellbook_routes": spellbook_status,
+            "pinned_native_auction_routes": auction_status,
             "pinned_native_trade_routes": trade_status,
             "pinned_native_loot_routes": loot_status,
             "pinned_native_group_loot_routes": group_loot_status,
