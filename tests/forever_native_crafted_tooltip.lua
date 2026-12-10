@@ -45,8 +45,9 @@ return function(H, client, read, form, source, fixture)
                 local text = H.tooltipText(GameTooltip)
                 local _, verdicts = text:gsub("Pre%-Raid upgrade", "")
                 assert(GameTooltip:IsVisible() and GameTooltip:GetOwner() == output and info.tooltipData.id == fixture.item
-                    and text:match("^[^\n]+") == fixture.title and verdicts == 1 and fixture.visibleBadge() == 135873,
-                    stage .. " omitted the native Lionheart Helm upgrade advice or badge")
+                    and text:match("^[^\n]+") == fixture.title, stage .. " lost the native recipe tooltip or item identity")
+                assert(fixture.visibleBadge() == 135873, stage .. " lost the Lionheart Helm crafting badge")
+                assert(verdicts == 1, stage .. " omitted the native Lionheart Helm upgrade advice")
             else
                 assert(not GameTooltip:IsVisible() and not fixture.visibleBadge(),
                     stage .. " displayed stale recipe result advice")
