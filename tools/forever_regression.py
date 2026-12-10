@@ -29,6 +29,8 @@ PENDING_UI = (
     "Recycled controls and alternate event orderings across the connected model and external hosts",
     "Crossing Auction House tabs, searches, payouts and multiple visible or recycled listings with the addon workspace",
 )
+FACET_ROUTE_DRIVER = ROOT / "tests/replay_forever_facet_routes.lua"
+FACET_ROUTE_STATES = tuple(f"{pane}{flags:03b}" for pane in "CDSZ" for flags in range(8))
 FACET_ROUTE_ACTIONS = ("drawer", "source", "zone", "outside", "crafted", "dungeon", "spire",
                        "clearSource", "clearZone", "removeCrafted", "removeDungeon", "removeZone",
                        "clearAll", "drawerClear")
@@ -2071,6 +2073,49 @@ def native_bank_tooltip_fixtures(inputs, bank_fixtures):
     return (*bank_fixtures, *callers, PINNED_TOOLTIP_REFRESH, NATIVE_TOOLTIP_DRIVER)
 
 
+def facet_publication_controls(out, lua, runtime, inputs, build, callers):
+    ignored_zone = mutation_copy(runtime, out, "ignored-acquisition-zone", "DataIndex.lua", [(
+        "            and optionMatchesAnySelectedZone(candidate, filters.zones, selectedPhaseIndex)\n", "",
+    )])
+    closed_menu = mutation_copy(runtime, out, "closed-multiselect-facet", "Widgets.lua", [(
+        "            info.keepShownOnClick = item.keepShownOnClick\n",
+        "            info.keepShownOnClick = false\n",
+    )])
+    delayed = mutation_copy(runtime, out, "late-facet-application", "UI.lua", [(
+        'function UI:ToggleFacetFilter(tableKey, value, scalarKey)\n',
+        'function UI:ToggleFacetFilter(tableKey, value, scalarKey)\n'
+        '    if tableKey == "sourceTypes" and value == "crafted" and not self.__bblTestDelayedFacet then\n'
+        '        local filters = self:GetFilters()\n'
+        '        if filters.sourceTypes.crafted and filters.sourceTypes.dungeon_drop\n'
+        '            and filters.zones["Blackrock Spire"] then\n'
+        '            self.__bblTestDelayedFacet = true\n'
+        '            C_Timer.After(1 / 40, function()\n'
+        '                self:ToggleFacetFilter(tableKey, value, scalarKey)\n'
+        '                self.__bblTestDelayedFacet = nil\n'
+        '            end)\n'
+        '            return\n'
+        '        end\n'
+        '    end\n',
+    )])
+    results = []
+    for name, target, fault in (
+        ("source-zone-filter-controls", runtime, None),
+        ("ignored-acquisition-zone", ignored_zone, "Source and zone filters published wrong By Slot rows or columns"),
+        ("closed-multiselect-facet", closed_menu, "A facet choice closed its open menu"),
+        ("late-facet-application", delayed, "S111/crafted first saw S111, expected S011"),
+    ):
+        key = {**inputs, "driver": digest(FACET_ROUTE_DRIVER), "fault": fault,
+               "dropdown_driver": digest(DROPDOWN_DRIVER), "walk": digest(TRANSITION_WALK),
+               "runtime": [digest(target / member) for member in ("DataIndex.lua", "UI.lua", "Widgets.lua")],
+               "items": digest(ROOT / "tests/fixtures/forever_ret_pre_raid_facets.lua"),
+               "client_callers": {path.name: digest(path) for path in callers}}
+        args = ["S111", build, *menu_source_args(callers, 4)]
+        record, output = run_once(out, name, [lua, FACET_ROUTE_DRIVER, target, *args], key)
+        detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    return results
+
+
 def native_bank_tooltip_controls(out, lua, runtime, inputs, fixtures, pin, build):
     retained = mutation_copy(runtime, out, "native-bank-keeps-retired-tooltip", "Tooltip.lua", [(
         '                    stopTooltipWork(state, matches and "tooltip advice disabled" or "hover binding changed")\n'
@@ -2450,6 +2495,15 @@ def facet_menu_fixture(inputs):
 def dropdown_mouse_fixtures(inputs):
     return (*facet_menu_fixture(inputs),
             *pinned_ui_fixture(inputs, "Blizzard_Game/Mainline/EventImplementation.lua"))
+
+
+def facet_route_fixtures(inputs):
+    callers = dropdown_mouse_fixtures(inputs)
+    if not callers:
+        return ()
+    return (*callers,
+            *pinned_ui_fixture(inputs, "Blizzard_SharedXML/Mainline/UIDropDownMenuTemplates.xml"),
+            *pinned_ui_fixture(inputs, "Blizzard_APIDocumentationGenerated/SystemDocumentation.lua"))
 
 
 def compare_sort_fixtures(inputs):
@@ -3076,7 +3130,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     verify_runner(out, binary, lua, inputs)
     exact_root = runtime.as_posix()
     build_number = inputs["client"]["build"].rsplit(".", 1)[-1]
-    facet_callers = facet_menu_fixture(inputs)
+    facet_callers = facet_route_fixtures(inputs)
     facet_source = str(facet_callers[0]) if facet_callers else "-"
     item_menu_callers = item_menu_fixtures(inputs)
     ammo_callers = ammo_compare_fixtures(inputs)
@@ -3104,7 +3158,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("carried-variant-recovery", CARRIED_VARIANT.name, [exact_root, build_number]),
         ("comparison-display-contracts", "replay_forever_comparison_display.lua", [exact_root]),
         ("saved-record-encoding", "replay_forever_saved_record_encoding.lua", [exact_root, build_number]),
-        ("facet-routes", "replay_forever_facet_routes.lua", [exact_root, "S111", build_number, facet_source]),
+        ("facet-routes", FACET_ROUTE_DRIVER.name, [exact_root, "S111", build_number, *menu_source_args(facet_callers, 4)]),
         ("acquisition-details", "replay_forever_acquisition_details.lua", [exact_root, "X11", build_number]),
         ("guide-seller-search", GUIDE_SELLER_SEARCH.name, [exact_root, build_number, search_source]),
         ("guide-seller-geometry", GUIDE_SELLER_SEARCH.name, [exact_root, build_number, search_source, "missing-geometry"]),
@@ -3443,6 +3497,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["dropdown_driver"] = digest(DROPDOWN_DRIVER)
             if name == "facet-routes":
                 key["items"] = digest(ROOT / "tests/fixtures/forever_ret_pre_raid_facets.lua")
+                key["walk"] = digest(TRANSITION_WALK)
             elif name == "ring-purpose-reference":
                 key["items"] = digest(ROOT / "tests/fixtures/forever_ret59_gear.lua")
         elif name in {"search-focus", "search-combat"}:
@@ -4538,7 +4593,6 @@ def player_controls(out, lua, runtime, inputs):
         '    if state.sort == key then state.sortDirection = state.sortDirection == "asc" and "desc" or "asc"',
     )])
     build = inputs["client"]["build"].rsplit(".", 1)[-1]
-    driver = ROOT / "tests" / "replay_forever_facet_routes.lua"
     menu_fixtures = facet_menu_fixture(inputs)
     facet_source = str(menu_fixtures[0]) if menu_fixtures else "-"
     if menu_fixtures:
@@ -4565,24 +4619,7 @@ def player_controls(out, lua, runtime, inputs):
                     record, output = run_once(out, name, [lua, ADAPTIVE_SORT, target, *args], key)
                     detected = record["exit"] == 0 if not fault else record["exit"] != 0 and fault in output.read_text()
                     results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
-    ignored_zone = mutation_copy(runtime, out, "ignored-acquisition-zone", "DataIndex.lua", [(
-        "            and optionMatchesAnySelectedZone(candidate, filters.zones, selectedPhaseIndex)\n", "",
-    )])
-    closed_menu = mutation_copy(runtime, out, "closed-multiselect-facet", "Widgets.lua", [(
-        "            info.keepShownOnClick = item.keepShownOnClick\n",
-        "            info.keepShownOnClick = false\n",
-    )])
-    for name, target, fault in (
-        ("source-zone-filter-controls", runtime, None),
-        ("ignored-acquisition-zone", ignored_zone, "Source and zone filters published wrong By Slot rows or columns"),
-        ("closed-multiselect-facet", closed_menu, "A facet choice closed its open menu"),
-    ):
-        key = {**inputs, "driver": digest(driver), "fault": fault, "dropdown_driver": digest(DROPDOWN_DRIVER),
-               "items": digest(ROOT / "tests/fixtures/forever_ret_pre_raid_facets.lua"),
-               "client_callers": {path.name: digest(path) for path in menu_fixtures}}
-        record, output = run_once(out, name, [lua, driver, target.as_posix(), "S111", build, facet_source], key)
-        detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
-        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    results.extend(facet_publication_controls(out, lua, runtime, inputs, build, facet_route_fixtures(inputs)))
     driver = ROOT / "tests" / "replay_forever_acquisition_details.lua"
     shared_disclosure = mutation_copy(runtime, out, "shared-acquisition-disclosure", "DetailsSources.lua", [(
         "    local expanded = self:IsDetailsSectionExpanded(sectionKey, defaultExpanded)\n",
@@ -5698,10 +5735,9 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     runs.append(("slot-picker", "replay_forever_available_now.lua", ["Protection", "slot-picker", "P111"]))
     runs.append(("native-slot-escape", "replay_forever_available_now.lua", ["Protection", "slot-picker-escape"]))
     runs.append(("guide-reference", GUIDE_REFERENCE.name, ["P"]))
-    facet_callers = facet_menu_fixture(inputs)
-    facet_source = str(facet_callers[0]) if facet_callers else "-"
-    runs.append(("facet-routes", "replay_forever_facet_routes.lua",
-                 ["S111", inputs["client"]["build"].rsplit(".", 1)[-1], facet_source]))
+    facet_callers = facet_route_fixtures(inputs)
+    runs.append(("facet-routes", FACET_ROUTE_DRIVER.name,
+                 ["S111", inputs["client"]["build"].rsplit(".", 1)[-1], *menu_source_args(facet_callers, 4)]))
     runs.append(("acquisition-details", "replay_forever_acquisition_details.lua",
                  ["X11", inputs["client"]["build"].rsplit(".", 1)[-1]]))
     runs.append(("phase-rankings", PHASE_RANKINGS.name,
@@ -5841,6 +5877,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             key["dropdown_driver"] = digest(DROPDOWN_DRIVER)
             if name == "facet-routes":
                 key["items"] = digest(ROOT / "tests/fixtures/forever_ret_pre_raid_facets.lua")
+                key["walk"] = digest(TRANSITION_WALK)
         if name == "native-bank-routes":
             key["client_callers"] = [digest(path) for path in bank_fixtures]
         if name == "native-level":
@@ -6119,6 +6156,42 @@ def native_bank_tooltip_settings_transitions(out, lua, runtime, inputs, pin, bui
     )
 
 
+def facet_route_destinations(state):
+    pane, crafted, dungeon, zone = state
+    flags = state[1:]
+    chip_pane = "C" if pane == "C" else "D"
+    destinations = {"drawer": ("D" if pane == "C" else "C") + flags}
+    if pane != "C":
+        destinations.update(source=("D" if pane == "S" else "S") + flags,
+                            zone=("D" if pane == "Z" else "Z") + flags, drawerClear="C000")
+    if pane in "SZ":
+        destinations["outside"] = "D" + flags
+    if pane == "S":
+        destinations.update(crafted=f"S{1 - int(crafted)}{dungeon}{zone}",
+                            dungeon=f"S{crafted}{1 - int(dungeon)}{zone}", clearSource=f"S00{zone}")
+    elif pane == "Z":
+        destinations.update(spire=f"Z{crafted}{dungeon}{1 - int(zone)}", clearZone=f"Z{crafted}{dungeon}0")
+    if crafted == "1":
+        destinations["removeCrafted"] = f"{chip_pane}0{dungeon}{zone}"
+    if dungeon == "1":
+        destinations["removeDungeon"] = f"{chip_pane}{crafted}0{zone}"
+    if zone == "1":
+        destinations["removeZone"] = f"{chip_pane}{crafted}{dungeon}0"
+    if flags != "000":
+        destinations["clearAll"] = "C000"
+    return {action: destinations.get(action) for action in FACET_ROUTE_ACTIONS}
+
+
+def facet_publication_transitions(out, lua, runtime, inputs, build, callers):
+    return transition_ledger(
+        out, lua, runtime, inputs, FACET_ROUTE_DRIVER, FACET_ROUTE_STATES, FACET_ROUTE_ACTIONS,
+        lambda state: [state, build, *menu_source_args(callers, 4)], publications_required=True,
+        fixtures=(*callers, DROPDOWN_DRIVER, TRANSITION_WALK, ROOT / "tests/fixtures/forever_ret_pre_raid_facets.lua"),
+        walk_pairs=True, direct_publications_required=True,
+        destinations={state: facet_route_destinations(state) for state in FACET_ROUTE_STATES},
+    )
+
+
 def search_destinations(state, actions):
     panel, committed, draft = state[:3]
     combat = state[3:]
@@ -6295,13 +6368,8 @@ def transitions(out, lua, runtime, inputs):
     guide_reference = transition_ledger(
         out / "guide-reference", lua, runtime, inputs, GUIDE_REFERENCE, tuple(GUIDE_REFERENCE_ACTIONS), GUIDE_REFERENCE_ACTIONS,
         lambda start: [start], fixtures=guide_reference_fixtures(inputs), publications_required=True, walk_pairs=True)
-    facet_fixtures = facet_menu_fixture(inputs)
-    facet_source = str(facet_fixtures[0]) if facet_fixtures else "-"
-    facet_routes = transition_ledger(
-        out / "facet-routes", lua, runtime, inputs, tests / "replay_forever_facet_routes.lua",
-        [f"{pane}{flags:03b}" for pane in "CDSZ" for flags in range(8)], FACET_ROUTE_ACTIONS,
-        lambda start: [start, build, facet_source],
-        fixtures=(*facet_fixtures, DROPDOWN_DRIVER, tests / "fixtures/forever_ret_pre_raid_facets.lua"), publications_required=True)
+    facet_fixtures = facet_route_fixtures(inputs)
+    facet_routes = facet_publication_transitions(out / "facet-routes", lua, runtime, inputs, build, facet_fixtures)
     acquisition_details = transition_ledger(
         out / "acquisition-details", lua, runtime, inputs, tests / "replay_forever_acquisition_details.lua",
         ACQUISITION_DETAIL_STATES, ACQUISITION_DETAIL_ACTIONS, lambda start: [start, build],

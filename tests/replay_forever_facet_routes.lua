@@ -1,9 +1,32 @@
 -- Exercise the By Slot filter drawer, native menus, and visible filter chips.
 local root, start, build, pinned = assert(arg[1]), assert(arg[2]), assert(arg[3]), arg[4]
+io.stdout:setvbuf("line")
 local H = dofile("tests/lua_ui_harness.lua")
 local facts = dofile("tests/fixtures/forever_ret_pre_raid_facets.lua")
 
-local list, options, mouseInput = dofile("tests/lua_dropdown_client.lua")(pinned)
+
+-- These native XML and event declarations bind the two Lua callers in this replay.
+if arg[6] and arg[6] ~= "-" then
+    local template, declaration = arg[6], assert(arg[7])
+    local file = assert(io.open(template))
+    local xml = file:read("*a")
+    file:close()
+    assert(xml:match("<OnClick>%s*UIDropDownMenuButton_OnClick%(self, button, down%);%s*</OnClick>"),
+        "The native facet button no longer uses the reviewed OnClick")
+    local mouseDown
+    local read = assert(loadfile(declaration))
+    setfenv(read, {APIDocumentation = {AddDocumentationTable = function(_, system)
+        for _, event in ipairs(system.Events) do
+            if event.LiteralName == "GLOBAL_MOUSE_DOWN" then mouseDown = event end
+        end
+    end}, ipairs = ipairs})
+    read()
+    local payload = assert(mouseDown).Payload
+    assert(mouseDown.SynchronousEvent and #payload == 1 and payload[1].Name == "button"
+        and payload[1].Type == "cstring" and payload[1].Nilable == false,
+        "The native facet dismiss event changed its declared button")
+end
+local list, options, mouseInput = dofile("tests/lua_dropdown_client.lua")(pinned, arg[5])
 hooksecurefunc = function() end
 GetBuildInfo = function() return "1.60.1", build, nil, 16001 end
 UnitClass = function() return "Paladin", "PALADIN" end
@@ -28,7 +51,7 @@ H.settle()
 
 local actions = {"drawer", "source", "zone", "outside", "crafted", "dungeon", "spire",
     "clearSource", "clearZone", "removeCrafted", "removeDungeon", "removeZone", "clearAll", "drawerClear"}
-local states, expectedItems = {}, {}
+local states, expectedItems, expectedRanks = {}, {}, {}
 local function member(ids)
     local answer = {}
     for _, id in ipairs(ids) do answer[id] = true end
@@ -43,7 +66,11 @@ for flag = 0, 7 do
         if ((not c and not d) or (c and craftedItems[item]) or (d and dungeonItems[item]))
             and (not z or zoneItems[item]) then rows[#rows + 1] = item end
     end
-    expectedItems[flags] = table.concat(rows, ",")
+    expectedItems[flags], expectedRanks[flags] = table.concat(rows, ","), {}
+    for rank, id in ipairs(rows) do
+        assert(not expectedRanks[flags][id], "The independent fixture repeats an item identity")
+        expectedRanks[flags][id] = rank
+    end
     for _, panel in ipairs({"C", "D", "S", "Z"}) do states[#states + 1] = panel .. flags end
 end
 
@@ -144,31 +171,45 @@ local function observe()
         and (visibleChips[chipLabels.removeZone] ~= nil) == (spire == true), "The visible facet chips do not match")
     assert(#H.errors == 0, table.concat(H.errors, "\n"))
     checkTable(flags)
+    local ranks, visible = expectedRanks[flags], {}
+    local top = ui.contentScroll:GetVerticalScroll()
+    local bottom = top + ui.contentScroll:GetHeight()
+    for _, frame in ipairs(ui.activeRenderFrames or {}) do
+        local entry = frame.__bigBisBoundRenderEntry
+        if frame:IsVisible() and frame.boundData and entry and entry.bottom > top and entry.top < bottom then
+            local id = frame.boundData.item_id
+            assert(ui:IsCurrentRenderFrame(frame) and ranks[id] and entry.data.item_id == id
+                and frame.nameText.fullText == GetItemInfo(id), ("A painted facet row used a retired item or name (%s %s %s %s %s)"):format(
+                    id, tostring(ui:IsCurrentRenderFrame(frame)), tostring(entry.data.item_id),
+                    tostring(frame.nameText.fullText), tostring(frame.boundData.name)))
+            visible[#visible + 1] = {top = entry.top, ordinal = ranks[id]}
+        end
+    end
+    table.sort(visible, function(left, right) return left.top < right.top end)
+    for index = 2, #visible do
+        assert(visible[index - 1].ordinal < visible[index].ordinal, "Painted facet rows reversed the selected order")
+    end
+    assert(#visible > 0 or expectedItems[flags] == "", "The facet table has no visible item frames")
     return panel .. flags
 end
 
-local source, action, goal, drawings, publications
-publications = 0
-local function record(phase, target)
-    local wanted, seen = checkTable(target:sub(2))
-    print(table.concat({"publication", source, action, phase, wanted, seen}, "\t"))
-    publications = publications + 1
-end
+local source, action, goal, reporter
+local publications = 0
 local render = ui.RenderListModel
 function ui:RenderListModel(model)
     local old = self.renderModelSerial
     render(self, model)
     if goal and self.renderModelSerial ~= old then
-        drawings = drawings + 1
-        record(drawings == 1 and "first" or "intervening", goal)
+        local wanted, seen = checkTable(goal:sub(2))
+        if reporter then print(table.concat({"facet-table", source, action, wanted, seen}, "\t")) end
     end
 end
 local function dismiss()
     mouseInput("LeftButton")
 end
-local function perform(state, control)
+local function perform(state, control, execution, record)
     assert(observe() == state)
-    source, action, goal, drawings = state, control, expected(state, control), 0
+    source, action, goal, reporter = state, control, expected(state, control), record
     local sourceMenu = list:IsVisible() and list.dropdown == ui.sourceDropdown
     local zoneMenu = list:IsVisible() and list.dropdown == ui.zoneDropdown
     local controls = {
@@ -193,13 +234,30 @@ local function perform(state, control)
             end
         end
     end
-    if goal then record("immediate", drawings > 0 and goal or state) end
-    H.settle()
     local destination = goal or state
-    assert(observe() == destination, state .. "/" .. control .. " did not reach " .. destination)
-    record("settled", destination)
+    local function sample(phase)
+        local actual = observe()
+        assert(actual == destination, state .. "/" .. control .. " " .. phase .. " saw " .. actual .. ", expected " .. destination)
+        if record then
+            local fields = {"publication", state, control, phase, destination, actual}
+            if execution then fields[#fields + 1] = execution end
+            print(table.concat(fields, "\t"))
+            publications = publications + 1
+        end
+    end
+    local tick, first = H.tick, true
+    function H.tick(...)
+        local active = tick(...)
+        sample(first and "first" or "intervening")
+        first = false
+        return active
+    end
+    H.now = H.now + 1 / 60
+    H.settle()
+    H.tick = tick
+    sample("settled")
     local result = goal
-    goal = nil
+    goal, reporter = nil, nil
     return destination, result
 end
 
@@ -227,15 +285,15 @@ local function follow(target)
     return table.concat(sequence, ",")
 end
 assert(expectedItems[start:sub(2)] and start:match("^[CDSZ][01][01][01]$"))
-for _, control in ipairs(actions) do
+for index, control in ipairs(actions) do
     follow(start)
+    print(table.concat({"direct-start", start, control, index}, "\t"))
     local destination
-    current, destination = perform(start, control)
+    current, destination = perform(start, control, nil, true)
     print(table.concat({"model", "direct", start, control, destination or "unavailable", current}, "\t"))
 end
-for _, target in ipairs(states) do
-    follow(start)
-    local sequence = follow(target)
-    print(table.concat({"model", "pair", start, sequence, target, current}, "\t"))
-end
+follow(start)
+dofile("tests/forever_transition_walk.lua")(start, states, routes, function(from, control, execution)
+    return perform(from, control, execution, true)
+end)
 print("Source and zone facet publications", start, publications, pinned and pinned ~= "-" and "pinned" or "contract")
