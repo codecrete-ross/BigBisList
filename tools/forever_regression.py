@@ -43,6 +43,8 @@ WISHLIST_STATES = tuple(f"{pane}{saved}{undo}"
                         for pane in ("list", "wishlist", "settings-list", "settings-wishlist")
                         for saved in "-+" for undo in "-u")
 WISHLIST_ACTIONS = ("list", "wishlist", "settings", "back", "star", "menu", "undo", "expire", "browse")
+SHARED_BROKER = ROOT / "tests/replay_forever_shared_broker.lua"
+MINIMAP_SETTINGS = ROOT / "tests/replay_forever_minimap_settings.lua"
 NATIVE_BANK_TOOLTIP = ROOT / "tests/replay_forever_native_bank_tooltip.lua"
 PINNED_TOOLTIP_REFRESH = ROOT / "tests/forever_pinned_tooltip_refresh.lua"
 NATIVE_BANK_WISHLIST = ROOT / "tests/replay_forever_native_bank_wishlist.lua"
@@ -792,6 +794,43 @@ def locked_forever_outcomes(runtime, order, covered, operand_reads=None):
         proofs[site] = excluded, reason
     return proofs
 
+
+
+def reviewed_broker_upgrade_boundary(runtime, order, coverage, edges):
+    """Keep the broker's post-registration version guard visible in the ledger."""
+    stub = "lib/LibStub/LibStub.lua"
+    broker = "lib/LibDataBroker-1.1/LibDataBroker-1.1.lua"
+    expected = {
+        stub: "186bac9553513504fac3a5c4550ff59f3aee9e8a497376134f3ca01de2ed18d0",
+        broker: "f3d4758f2060215492c9764b1d7dc2a336826d4cd253cd54ff9ff7c6d78f04e2",
+    }
+    report = {"members": {}, "branches": []}
+    if not expected.keys() <= set(order) or order.index(stub) >= order.index(broker):
+        return {}, report
+    report["members"] = {name: digest(runtime / name) for name in expected}
+    if report["members"] != expected:
+        return {}, report
+    paths = {
+        (stub, 2, 28): ("LE", 30, 33), (stub, 2, 32): ("RETURN", -1, -1),
+        (broker, 1, 21): ("TEST", 23, 25), (broker, 1, 24): ("RETURN", -1, -1),
+        (broker, 1, 100): ("LT", 102, 121),
+    }
+    if any(edges.get((member, prototype), {}).get(pc) != branch
+           for (member, prototype, pc), branch in paths.items()):
+        raise ValueError("The reviewed broker registration flow changed")
+    site = (broker, 1, 100, 68, "LT", -1)
+    early_return = (broker, 1, 23, 6, "BBLSTATEMENT", -1)
+    if not coverage.get(early_return) or not coverage.get(site):
+        return {}, report
+    if coverage[site] & 2:
+        raise ValueError("The reviewed broker minor-version outcome executed")
+    reason = ("LibStub NewLibrary returns no library when the saved minor is four or newer. "
+              "The broker returns before its last guard in that case. An absent or lower minor "
+              "therefore always enters the guarded branch on a successful registration. "
+              "A preloaded shared LibStub must preserve its public registration contract.")
+    report["branches"].append({"member": broker, "prototype": 1, "pc": 100, "line": 68,
+                               "excluded": 1, "proof": reason})
+    return {site: (1, reason)}, report
 
 
 def reviewed_workspace_dispatch(runtime, order, coverage, edges):
@@ -1968,6 +2007,54 @@ def native_bank_fixtures(inputs):
     return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
 
 
+def shared_broker_controls(out, lua, runtime, inputs):
+    stale = mutation_copy(runtime, out, "keep-queued-broker-callback", "lib/CallbackHandler-1.0/CallbackHandler-1.0.lua", [(
+        "\t\t\tregistry.insertQueue[eventname][self] = nil\n", "",
+    )])
+    duplicate = mutation_copy(runtime, out, "repeat-broker-attribute", "lib/LibDataBroker-1.1/LibDataBroker-1.1.lua", [(
+        "\t\tif attributestorage[self][key] == value then return end\n", "",
+    )])
+    reset = mutation_copy(runtime, out, "discard-shared-library-state", "lib/LibStub/LibStub.lua", [(
+        "LibStub = LibStub or {libs = {}, minors = {} }", "LibStub = {libs = {}, minors = {} }",
+    )])
+    cases = (
+        ("shared-broker-upgrade", runtime, None),
+        ("keep-queued-broker-callback", stale, "A callback removed while queued ran after registration"),
+        ("repeat-broker-attribute", duplicate, "An unchanged assignment emitted a second attribute notice"),
+        ("discard-shared-library-state", reset, "Upgrading a shared stub lost its registered library"),
+    )
+    key = {**inputs, "driver": digest(SHARED_BROKER), "harness": digest(ROOT / "tests/lua_ui_harness.lua")}
+    results = []
+    for name, target, fault in cases:
+        receipt, log = run_once(out, name, [lua, SHARED_BROKER, target], {**key, "fault": fault})
+        observed = receipt["exit"] == int(fault is not None) and (
+            fault or "Bundled in-flight callback registration and cancellation passed") in log.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": receipt["exit"], "detected_as_expected": observed})
+    return results
+
+
+def minimap_settings_controls(out, lua, runtime, inputs, build):
+    delayed = mutation_copy(runtime, out, "delay-minimap-settings-entry", "Minimap.lua", [(
+        "    if BigBiSList.UI then BigBiSList.UI:OpenSettings() end\n",
+        "    if BigBiSList.UI then C_Timer.After(1 / 40, function() BigBiSList.UI:OpenSettings() end) end\n",
+    )])
+    cases = (
+        ("minimap-cold-settings", runtime, "cold", None),
+        ("minimap-warm-settings", runtime, "warm", None),
+        ("minimap-cold-settings-delayed", delayed, "cold", "Settings missed the first eligible launcher frame"),
+        ("minimap-warm-settings-delayed", delayed, "warm", "A guide table painted before Settings from the actual launcher"),
+    )
+    key = {**inputs, "driver": digest(MINIMAP_SETTINGS), "harness": digest(ROOT / "tests/lua_ui_harness.lua")}
+    results = []
+    for name, target, mode, fault in cases:
+        receipt, log = run_once(out, name, [lua, MINIMAP_SETTINGS, target, mode, build],
+                                {**key, "mode": mode, "minimap": digest(target / "Minimap.lua"), "fault": fault})
+        observed = receipt["exit"] == int(fault is not None) and (
+            fault or "Launcher Settings first visible draw passed") in log.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": receipt["exit"], "detected_as_expected": observed})
+    return results
+
+
 def native_bank_tooltip_fixtures(inputs, bank_fixtures):
     if not bank_fixtures:
         return ()
@@ -3009,6 +3096,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("cold-settings-command", "replay_forever_activity_workspaces.lua", [exact_root, "cold-settings", build_number]),
         ("packaged-libraries", "replay_forever_packaged_libraries.lua", [exact_root]),
         ("minimap-broker-api", "replay_forever_minimap_broker.lua", [exact_root]),
+        ("shared-broker-upgrade", SHARED_BROKER.name, [exact_root]),
+        ("minimap-cold-settings", MINIMAP_SETTINGS.name, [exact_root, "cold", build_number]),
+        ("minimap-warm-settings", MINIMAP_SETTINGS.name, [exact_root, "warm", build_number]),
         ("callback-api", "replay_forever_callback_api.lua", [exact_root]),
         ("badge-probe-cancellation", "replay_forever_badge_probe_cancellation.lua", [exact_root]),
         ("launcher", "replay_forever_available_now.lua", [exact_root, "Retribution", "launcher", "GS00"]),
@@ -3482,6 +3572,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     dump(out / "indexed-gear-guards.json", index_review)
     constant_tests = compiler_boolean_outcomes(edges, all_sites, booleans)
     fixed_outcomes.update(constant_tests)
+    broker_outcomes, broker_upgrade = reviewed_broker_upgrade_boundary(runtime, order, all_sites, edges)
+    fixed_outcomes.update(broker_outcomes)
+    dump(out / "shared-broker-upgrade-boundary.json", broker_upgrade)
     workspace_outcomes, renderers, workspace_review = reviewed_workspace_dispatch(runtime, order, all_sites, edges)
     fixed_outcomes.update(workspace_outcomes)
     enhancement_outcomes, enhancement_helpers, legacy_enhancement = reviewed_legacy_enhancement_paths(
@@ -3594,6 +3687,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     return {"status": "failed" if failed else "blocked" if blocked else "passed",
             "totals": totals, "modules": summary, "cases": cases, "generated_callers_pending": dynamic,
             "bundled_dispatchers": generated, "workspace_dispatch": workspace_review, "single_phase_layout": phase_layout,
+            "shared_broker_upgrade_boundary": broker_upgrade,
             "guide_load_order": guide_load_order, "guide_compiler_method": compiler_review,
             "guide_bundle_startup": guide_bundle, "indexed_gear_guards": index_review,
             "legacy_planner_paths": legacy_planner, "legacy_enhancement_paths": legacy_enhancement,
@@ -4709,6 +4803,8 @@ def player_controls(out, lua, runtime, inputs):
                                   {**inputs, "driver": digest(driver), "fault": fault})
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    results.extend(shared_broker_controls(out, lua, runtime, inputs))
+    results.extend(minimap_settings_controls(out, lua, runtime, inputs, build))
     bank_fixtures = native_bank_fixtures(inputs)
     if bank_fixtures:
         driver = ROOT / "tests" / "replay_forever_native_bank_routes.lua"
