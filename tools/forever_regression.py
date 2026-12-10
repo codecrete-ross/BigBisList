@@ -81,6 +81,19 @@ NATIVE_ESCAPE_DRIVER = ROOT / "tests/forever_native_escape.lua"
 NATIVE_SLOT_ESCAPE = ROOT / "tests/replay_forever_slot_escape.lua"
 GUIDE_REFERENCE = ROOT / "tests/replay_forever_guide_reference.lua"
 GUIDE_ITEM_MENU = ROOT / "tests/replay_forever_guide_item_menu.lua"
+GUIDE_COMPARE_SETTINGS = ROOT / "tests/replay_forever_guide_compare_settings.lua"
+GUIDE_COMPARE_SETTINGS_ACTIONS = ("item-menu", "compare", "ownership-menu", "all", "owned", "outside", "settings", "return", "guide")
+GUIDE_COMPARE_SETTINGS_EDGES = {
+    "G": {"item-menu": "GM", "settings": "GS"},
+    "GM": {"item-menu": "GM", "compare": "A", "outside": "G", "settings": "GS"},
+    "GS": {"settings": "GS", "return": "G"},
+    "A": {"ownership-menu": "AM", "settings": "AS", "guide": "G"},
+    "AM": {"ownership-menu": "A", "all": "A", "owned": "O", "outside": "A", "settings": "AS", "guide": "G"},
+    "AS": {"settings": "AS", "return": "A"},
+    "O": {"ownership-menu": "OM", "settings": "OS", "guide": "G"},
+    "OM": {"ownership-menu": "O", "all": "A", "owned": "O", "outside": "O", "settings": "OS", "guide": "G"},
+    "OS": {"settings": "OS", "return": "O"},
+}
 GUIDE_SELLER_SEARCH = ROOT / "tests/replay_forever_guide_seller_search.lua"
 GUIDE_SELLER_ACTIONS = ("searchA", "searchB", "inspect", "settings", "back")
 GUIDE_SELLER_DESTINATIONS = {
@@ -2864,6 +2877,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("native-slot-escape", "replay_forever_available_now.lua", [exact_root, "Protection", "slot-picker-escape"]),
         ("guide-reference", GUIDE_REFERENCE.name, [exact_root, "P"]),
         ("guide-item-menu", GUIDE_ITEM_MENU.name, [exact_root, *menu_source_args(ammo_callers, 2), build_number]),
+        ("guide-compare-settings", GUIDE_COMPARE_SETTINGS.name,
+         [exact_root, *menu_source_args(dropdown_mouse_fixtures(inputs), 2), build_number, "OS"]),
         ("carried-variant-recovery", CARRIED_VARIANT.name, [exact_root, build_number]),
         ("comparison-display-contracts", "replay_forever_comparison_display.lua", [exact_root]),
         ("saved-record-encoding", "replay_forever_saved_record_encoding.lua", [exact_root, build_number]),
@@ -3179,6 +3194,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 key["walk"] = digest(TRANSITION_WALK)
         elif name == "guide-reference":
             key["fixtures"] = [digest(path) for path in guide_reference_fixtures(inputs)]
+        elif name == "guide-compare-settings":
+            key["fixtures"] = [digest(path) for path in guide_compare_settings_fixtures(dropdown_mouse_fixtures(inputs))]
         elif name in {"guide-item-menu", "carried-variant-recovery"}:
             fixture = ROOT / "tests/fixtures/forever_ret59_gear.lua"
             callers = (*ammo_callers, DROPDOWN_DRIVER) if name == "guide-item-menu" else carried_variant_fixtures(inputs)
@@ -4068,6 +4085,42 @@ def guide_seller_search_controls(out, lua, runtime, inputs, callers, build):
     return results
 
 
+def guide_compare_settings_fixtures(callers):
+    return (*callers, DROPDOWN_DRIVER, TRANSITION_WALK, ROOT / "tests/fixtures/forever_ret59_gear.lua",
+            ROOT / "tests/fixtures/forever_level56_gear.lua")
+
+
+def guide_compare_settings_controls(out, lua, runtime, inputs, build, callers):
+    changed_scope = mutation_copy(runtime, out, "lose-guide-owned-scope-on-settings-return", "UI.lua", [(
+        "    self.settingsSelection = nil\n    if BigBiSList.isForever and not self:IsSlotComparisonOpen() then",
+        "    self.settingsSelection = nil\n    if self.slotComparison and not self.slotComparison.compact then\n"
+        "        self.slotComparison.ownership = 'all'\n    end\n"
+        "    if BigBiSList.isForever and not self:IsSlotComparisonOpen() then",
+    )])
+    delayed_scope = mutation_copy(runtime, out, "delay-guide-owned-scope-draw", "ComparisonUI.lua", [(
+        "    state.ownership = scope\n    if state.compact then self:RefreshComparisonPool(true) else self:RebuildComparisonEntries() end",
+        "    state.ownership = scope\n    if not state.compact then\n"
+        "        C_Timer.After(1 / 60 + 0.001, function()\n"
+        "            self:RebuildComparisonEntries(); self:LayoutSlotComparison()\n"
+        "        end)\n        return true\n    end\n"
+        "    self:RefreshComparisonPool(true)",
+    )])
+    fixtures = [digest(path) for path in guide_compare_settings_fixtures(callers)]
+    results = []
+    for name, target, origin, fault in (
+        ("guide-compare-settings", runtime, "OS", None),
+        ("lose-guide-owned-scope-on-settings-return", changed_scope, "OS", "state wanted O and drew A"),
+        ("delay-guide-owned-scope-draw", delayed_scope, "AM", "caption showed the obsolete ownership scope"),
+    ):
+        args = [*menu_source_args(callers, 2), build, origin]
+        key = {**inputs, "driver": digest(GUIDE_COMPARE_SETTINGS), "fixtures": fixtures, "args": args, "fault": fault,
+               "ui": digest(target / "UI.lua"), "comparison": digest(target / "ComparisonUI.lua")}
+        record, output = run_once(out, name, [lua, GUIDE_COMPARE_SETTINGS, target, *args], key)
+        detected = record["exit"] == 0 if fault is None else record["exit"] not in (0, 124) and fault in output.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected, "pinned_client": bool(callers)})
+    return results
+
+
 def player_controls(out, lua, runtime, inputs):
     script = ROOT / "tests" / "replay_forever_available_now.lua"
     probes = [(spec.lower(), runtime, [spec], None) for spec in ("Retribution", "Protection")]
@@ -4183,6 +4236,7 @@ def player_controls(out, lua, runtime, inputs):
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": confirmed})
     head_driver = ROOT / "tests" / "replay_forever_endgame.lua"
     results.extend(guide_seller_search_controls(out, lua, runtime, inputs, head_callers, head_build))
+    results.extend(guide_compare_settings_controls(out, lua, runtime, inputs, head_build, dropdown_mouse_fixtures(inputs)))
     missing_head_compare = mutation_copy(runtime, out, "lost-empty-head-compare", "UI.lua", [(
         SELECTED_SLOT_HEADERS,
         '        if shortlist and trim(filters.search) == "" then',
@@ -4989,6 +5043,15 @@ def wishlist_storage_transitions(out, lua, runtime, inputs, build, fixtures):
                              publications_required=True, walk_pairs=True, settled_display=wishlist_storage_display)
 
 
+def guide_compare_settings_transitions(out, lua, runtime, inputs, build, callers):
+    destinations = {state: {action: edges.get(action) for action in GUIDE_COMPARE_SETTINGS_ACTIONS}
+                    for state, edges in GUIDE_COMPARE_SETTINGS_EDGES.items()}
+    return transition_ledger(out, lua, runtime, inputs, GUIDE_COMPARE_SETTINGS, tuple(destinations),
+                             GUIDE_COMPARE_SETTINGS_ACTIONS, lambda start: [*menu_source_args(callers, 2), build, start],
+                             fixtures=guide_compare_settings_fixtures(callers), publications_required=True, walk_pairs=True,
+                             direct_publications_required=True, destinations=destinations)
+
+
 def guide_seller_search_transitions(out, lua, runtime, inputs, build, callers):
     destinations = {state: dict(zip(GUIDE_SELLER_ACTIONS, choices, strict=True))
                     for state, choices in GUIDE_SELLER_DESTINATIONS.items()}
@@ -5778,6 +5841,8 @@ def transitions(out, lua, runtime, inputs):
     guide_search_callers = input_box_fixtures(inputs)
     guide_search = guide_seller_search_transitions(
         out / "guide-seller-search", lua, runtime, inputs, build, guide_search_callers) if guide_search_callers else None
+    guide_compare_callers = dropdown_mouse_fixtures(inputs)
+    guide_compare = guide_compare_settings_transitions(out / "guide-compare-settings", lua, runtime, inputs, build, guide_compare_callers)
     filters = transition_ledger(
         out / "by-slot", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         [f"{number:03b}" for number in range(8)], ("available", "drawer", "worse", "clearWorse", "clearAll"),
@@ -5960,6 +6025,7 @@ def transitions(out, lua, runtime, inputs):
               "item-menu": item_menu, "my-gear-slots": my_gear, "ammo-reference-menu": ammo}
     if guide_search is not None:
         models["guide-seller-search"] = guide_search
+    models["guide-compare-settings"] = guide_compare
     bank_fixtures = native_bank_fixtures(inputs)
     bank_status = "skipped"
     if bank_fixtures:
@@ -6147,6 +6213,7 @@ def transitions(out, lua, runtime, inputs):
             "ring_menu_callers": "pinned" if ring_fixtures else "contract",
             "guide_seller_search_callers": "pinned" if guide_search_callers else "skipped",
             "search_focus_callers": "pinned" if guide_search_callers else "contract",
+            "guide_compare_settings_callers": "pinned" if guide_compare_callers else "contract",
             "item_menu_callers": "pinned" if menu_fixtures else "contract"}
 
 
