@@ -2083,6 +2083,11 @@ def settings_scroll_fixture(inputs):
     return pinned_ui_fixture(inputs, "Blizzard_SharedXML/SecureScrollTemplates.lua")
 
 
+def viewport_scroll_fixtures(inputs):
+    return (*settings_scroll_fixture(inputs),
+            *pinned_ui_fixture(inputs, "Blizzard_SharedXML/SecureScrollTemplates.xml"))
+
+
 def slot_menu_fixture(inputs):
     members = (
         "Blizzard_FrameXML/Bindings_Camelot.xml",
@@ -4325,6 +4330,32 @@ def player_controls(out, lua, runtime, inputs):
                                   {**inputs, "driver": digest(driver), "fault": fault})
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    scroll_fixtures = viewport_scroll_fixtures(inputs)
+    if scroll_fixtures:
+        late_scroll = mutation_copy(runtime, out, "stale-first-viewport", "UI.lua", [(
+            "function UI:ShowPublishedWorkspace()\n",
+            """function UI:ShowPublishedWorkspace()
+    if self.contentScroll and self:GetViewKey() == "bisList" and not self.testLateViewport then
+        local offset = self.contentScroll:GetVerticalScroll()
+        if offset >= 500 then
+            self.testLateViewport = true
+            self.contentScroll:SetVerticalScroll(0)
+            C_Timer.After(.025, function() self.contentScroll:SetVerticalScroll(offset) end)
+        end
+    end
+""")])
+        pin = Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve()
+        viewport_fixtures = {path.name: digest(path) for path in (*scroll_fixtures, TRANSITION_WALK)}
+        for name, target, fault in (
+            ("pinned-viewport-navigation", runtime, None),
+            ("stale-first-viewport", late_scroll, "By Slot scroll returned to 0.0 instead of 512.0"),
+            ("lost-pinned-viewport", reset_saved_scroll, "Closing By Slot did not save the current viewport"),
+        ):
+            key = {**inputs, "driver": digest(driver), "fixtures": viewport_fixtures,
+                   "fault": fault, "ui": digest(target / "UI.lua")}
+            record, output = run_once(out, name, [lua, driver, target, "L1", pin, build], key)
+            detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text()
+            results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     driver = ROOT / "tests" / "replay_forever_activity_routes.lua"
     forgotten_activity = mutation_copy(runtime, out, "forget-dormant-activity", "UI.lua", [(
         '    if key == "groupBy" and self.ResetGuidePublication then self:ResetGuidePublication() end\n',
@@ -5442,10 +5473,14 @@ def transitions(out, lua, runtime, inputs):
          for endgame in "123" for leveling in "123" for settings in "WS"],
         ("endgame", "leveling", "by-slot", "gear-guide", "my-gear", "wishlist", "open-settings", "back-to-workspace"),
         lambda start: [start, build])
+    viewport_fixtures = viewport_scroll_fixtures(inputs)
+    viewport_args = [str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve()), build] if viewport_fixtures else []
     viewport = transition_ledger(
         out / "viewport-routes", lua, runtime, inputs, tests / "replay_forever_viewport_routes.lua",
         [f"{pane}{offset}" for pane in "LWSTlwst" for offset in "01"],
-        ("slash", "list", "wishlist", "settings", "back", "top", "down"), lambda start: [start])
+        ("slash", "list", "wishlist", "settings", "back", "top", "down"), lambda start: [start, *viewport_args],
+        fixtures=(*viewport_fixtures, TRANSITION_WALK) if viewport_fixtures else (),
+        publications_required=bool(viewport_fixtures), walk_pairs=bool(viewport_fixtures))
     activity = transition_ledger(
         out / "activity-routes", lua, runtime, inputs, tests / "replay_forever_activity_routes.lua",
         [f"{pane}{group}{selected}" for pane in "GWST" for group in "01" for selected in "nmb"],
@@ -5724,6 +5759,8 @@ def transitions(out, lua, runtime, inputs):
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
     open_obligations = PENDING_UI + (() if bank_fixtures else ("Pinned native bank routes require the client source fixture",))
+    if not viewport_fixtures:
+        open_obligations += ("Pinned viewport routes require the client ScrollFrame source fixtures",)
     if not wishlist_storage_inputs:
         open_obligations += ("Pinned Wishlist inventory routes require the client source fixtures",)
     if inventory["event_owners_with_unexplained_delivery"]:
