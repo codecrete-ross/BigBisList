@@ -1,6 +1,7 @@
 -- Connect settled endgame surfaces using the two-row preparation fixture.
 return function(H, addon, ui, publications, columnNames, requested)
     local helm = 18718
+    local menu, choices, mouse = dofile("tests/lua_dropdown_client.lua")(arg[5], arg[7])
     local tabs = {L = "By Slot", W = "Wishlist", G = "Equipped"}
     local actions = {
         L = {"available", "wishlist", "gear", "leveling", "settings", "inspect", "compare", "focus", "star", "back"},
@@ -32,34 +33,48 @@ return function(H, addon, ui, publications, columnNames, requested)
     end
     local function compareMenu()
         local row = assert(rowButton())
-        local add, selected = UIDropDownMenu_AddButton, nil
-        UIDropDownMenu_AddButton = function(info)
-            if info.text == "Compare slot" and not info.disabled then selected = info.func end
-            return add(info)
-        end
+        mouse("RightButton")
         row:GetScript("OnMouseUp")(row, "RightButton")
-        UIDropDownMenu_AddButton = add
-        assert(selected, "The fixture row did not offer Compare")()
+        local pick = assert(choices["Compare slot"], "The native row did not offer Compare")
+        assert(menu:IsVisible() and pick:IsVisible() and pick:IsEnabled())
+        mouse("LeftButton", true)
+        assert(menu:IsVisible())
+        pick:Click()
+        assert(not menu:IsVisible())
     end
-    local function observe()
+    local function observe(undo)
         assert(#H.errors == 0 and not ui.failedRefresh, table.concat(H.errors, "\n"))
         local tab = ui:GetSelection().tab
         local surface
         if tab == "Settings" then
-            assert(ui.settingsPanel:IsVisible() and ui.settingsBackButton:IsVisible() and not ui.tabBar:IsVisible())
+            assert(ui.settingsPanel:IsVisible() and ui.settingsBackButton:IsVisible() and not ui.tabBar:IsVisible()
+                and not ui.contentPanel:IsVisible(), "The Settings overlay exposed the retired workspace")
             surface = assert(({["By Slot"] = "S", Wishlist = "T"})[addon:GetCharacterDB().selection.tab])
+            local label = surface == "S" and "Back to BiS List" or "Back to Wishlist"
+            assert(ui.settingsBackButton.label:GetText() == label, "Settings lost the actual workspace return")
         elseif ui:IsSlotComparisonOpen() then
-            assert(tab == "By Slot" and ui.slotComparison.slot == "Head" and ui.comparisonBackButton:IsVisible())
+            local comparison = ui.slotComparison
+            assert(tab == "By Slot" and comparison.slot == "Head" and comparison.reference.slotKey == "Head"
+                and comparison.ownership == "recommended" and comparison.focusKey == tostring(helm)
+                and ui.comparisonFrame:IsVisible() and ui.comparisonBackButton:IsVisible()
+                and ui.comparisonBackButton.label:GetText() == "Back to BiS List" and not ui.contentPanel:IsVisible(),
+                "Native Head Compare omitted the selected recommendation or its return")
+            assert(not comparison.poolJob and #comparison.entries > 0, "The warmed Head Compare did not publish its rows")
             surface = "C"
         elseif tab == "Gear Guide" then
-            assert(ui:GetSelection().mode == "leveling" or addon:GetCharacterDB().selection.mode == "leveling")
+            assert((ui:GetSelection().mode == "leveling" or addon:GetCharacterDB().selection.mode == "leveling")
+                and ui.contentPanel:IsVisible() and ui.contentScroll:IsVisible() and ui.renderModel.viewKey == "gearGuide"
+                and ui.resultCountText:GetText() == "317 results" and not rowButton(),
+                "Gear Guide did not draw its independent leveling results")
             surface = "D"
         elseif tab == tabs.G then
-            assert(ui.gearFrame:IsVisible())
+            assert(ui.gearFrame:IsVisible() and ui.gearFrame.slots.Head:IsVisible() and not ui.contentScroll:IsVisible(),
+                "My Gear did not draw its own slots")
             surface = "G"
         elseif tab == tabs.W then surface = "W"
         elseif ui:IsInspectorVisible() then
-            assert(tab == tabs.L and ui.selectedItemId == helm and ui.detailsCloseButton:IsVisible())
+            assert(tab == tabs.L and ui.selectedItemId == helm and ui.detailsCloseButton:IsVisible() and ui.details:IsVisible(),
+                "The acquisition control did not draw the selected item Details")
             surface = "I"
         elseif ui.searchBox:HasFocus() then
             assert(tab == tabs.L and ui.searchBox:IsVisible() and ui.searchBox:GetText() == "")
@@ -70,13 +85,30 @@ return function(H, addon, ui, publications, columnNames, requested)
         end
         local saved = addon:GetCharacterDB().wishlist[tostring(helm)] ~= nil
         local available = ui:GetViewState("By Slot").availableNow == true
-        if surface == "W" then assert((rowButton() ~= nil) == saved, "Wishlist displayed the wrong saved membership") end
-        if surface == "L" or surface == "F" then
-            local row = assert(rowButton())
-            assert(row.actionButton.selected == saved, "The By Slot star disagreed with the Wishlist")
-            assert(ui.stickyHeaderMode == "phase" and (row.availableAction ~= nil) == available)
+        if surface == "W" then
+            local row = rowButton()
+            assert((row ~= nil) == saved and ui.resultCountText:GetText() == (saved and "1 result" or "0 results"),
+                "Wishlist displayed the wrong saved membership")
+            if saved then
+                assert(ui.renderModel.viewKey == "wishlist" and row.iconButton.icon:GetTexture() == 100000 + helm,
+                    "Wishlist displayed a retired item or wrong artwork")
+            else
+                assert(ui.emptyLabel:IsVisible() and ui.emptyLabel:GetText() == "No saved items yet. Select a star beside an item to save it here.",
+                    "The empty Wishlist omitted its available action")
+            end
         end
-        assert(not enabled(ui.undoButton), "The connected model requires the Undo interval to have settled")
+        if surface == "L" or surface == "F" or surface == "I" then
+            local row = assert(rowButton(), "The By Slot surface lost its visible helm")
+            local names = {}
+            for _, column in ipairs(ui.stickyColumnHeader.columnButtons) do
+                if column:IsVisible() then names[#names + 1] = column.label:GetText() end
+            end
+            assert(row.actionButton.selected == saved, "The By Slot star disagreed with the Wishlist")
+            assert(ui.stickyHeaderMode == "phase" and (row.availableAction ~= nil) == available
+                and table.concat(names, "|") == columnNames and ui.resultCountText:GetText() == (available and "1 result" or "2 results"),
+                "Leaving the connected surface changed the visible By Slot table")
+        end
+        assert(enabled(ui.undoButton) == (undo == true), "The connected displayed Undo disagreed with its timed interval")
         return assert(states[key(surface, available, saved)])
     end
     local destinations = {list = "L", endgame = "L", leveling = "D", wishlist = "W", gear = "G",
@@ -97,7 +129,7 @@ return function(H, addon, ui, publications, columnNames, requested)
         return states[key(surface, available, saved)]
     end
 
-    local expected, checked, wishlistPublications = nil, 0, 0
+    local expected, checked, wishlistPublications, painted = nil, 0, 0, 0
     local render = ui.RenderListModel
     function ui:RenderListModel(model)
         local prior = self.renderModelSerial
@@ -114,7 +146,7 @@ return function(H, addon, ui, publications, columnNames, requested)
             wishlistPublications = wishlistPublications + 1
         end
     end
-    local function play(source, action)
+    local function play(source, action, execution, record)
         assert(observe() == source)
         expected = predict(source, action)
         local firstPublication = #publications
@@ -143,20 +175,49 @@ return function(H, addon, ui, publications, columnNames, requested)
             assert(enabled(control) == (expected ~= nil), "Wrong availability for " .. source.id .. "/" .. action)
             if expected then control:Click() end
         end
-        if action == "star" and expected then
-            assert(enabled(ui.undoButton), "The star skipped its Undo interval")
-            H.settle()
-            H.now = H.now + 8.01
+        local activeUndo = action == "star" and expected ~= nil
+        local want = (expected or source).id
+        local function sample(phase)
+            local ok, actual = pcall(observe, activeUndo)
+            local context = source.id .. "/" .. action .. " " .. phase .. " draw "
+            assert(ok, context .. tostring(actual))
+            assert(actual.id == want, context .. "expected " .. want .. ", saw " .. actual.id)
+            if record then
+                local values = {"publication", source.id, action, phase, want, actual.id}
+                if execution then values[#values+1] = execution end
+                print(table.concat(values, "\t"))
+                if action == "star" and expected then
+                    print(table.concat({"connected-undo", source.id, phase, activeUndo and "shown" or "expired"}, "\t"))
+                end
+                painted = painted + 1
+            end
+            return actual
         end
+        local tick, first = H.tick, true
+        function H.tick(...)
+            local busy = tick(...)
+            sample(first and "first" or "intervening")
+            first = false
+            return busy
+        end
+        H.now = H.now + 1 / 60
         H.settle()
-        local actual = observe()
-        assert(actual == (expected or source), ("%s/%s expected %s, saw %s"):format(source.id, action,
-            (expected or source).id, actual.id))
+        if activeUndo then
+            assert(enabled(ui.undoButton), "The star skipped its Undo interval")
+            activeUndo = false
+            H.now = H.now + 8.01
+            H.settle()
+        end
+        H.tick = tick
+        local actual = sample("settled")
         for index = firstPublication + 1, #publications do
-            local record = publications[index]
-            assert(record.mode == "phase" and record.columns == columnNames
-                and record.list == (actual.available and "18718" or "18718,22334"),
+            local tableDraw = publications[index]
+            assert(tableDraw.mode == "phase" and tableDraw.columns == columnNames
+                and tableDraw.list == (actual.available and "18718" or "18718,22334"),
                 "A connected transition published the wrong By Slot table")
+            if record then
+                print(table.concat({"connected-table", source.id, action, actual.id, tableDraw.mode, tableDraw.list, tableDraw.columns}, "\t"))
+            end
             checked = checked + 1
         end
         local destination = expected
@@ -164,16 +225,16 @@ return function(H, addon, ui, publications, columnNames, requested)
         return actual, destination
     end
     local function paths(source)
-        local queue, result, nextIndex = {source}, {[source] = {}}, 1
+        local queue, result, nextIndex = {source}, {[source.id] = {}}, 1
         while nextIndex <= #queue do
             local from = queue[nextIndex]
             nextIndex = nextIndex + 1
             for _, action in ipairs(actions[from.surface]) do
                 local to = predict(from, action)
-                if to and not result[to] then
-                    local path = {unpack(result[from])}
+                if to and not result[to.id] then
+                    local path = {unpack(result[from.id])}
                     path[#path + 1] = action
-                    result[to], queue[#queue + 1] = path, to
+                    result[to.id], queue[#queue + 1] = path, to
                 end
             end
         end
@@ -181,25 +242,27 @@ return function(H, addon, ui, publications, columnNames, requested)
     end
     local current = observe()
     local function follow(destination)
-        local path = assert(paths(current)[destination], "No connected route to " .. destination.id)
+        local path = assert(paths(current)[destination.id], "No connected route to " .. destination.id)
         for _, action in ipairs(path) do current = play(current, action) end
         assert(current == destination)
         return table.concat(path, ",")
     end
     local start = assert(states[requested or "L00"])
-    for _, action in ipairs(actions[start.surface]) do
+    for index, action in ipairs(actions[start.surface]) do
         follow(start)
+        print(table.concat({"direct-start", start.id, action, index}, "\t"))
         local destination
-        current, destination = play(start, action)
+        current, destination = play(start, action, nil, true)
         print(table.concat({"model", "direct", start.id, action, destination and destination.id or "unavailable", current.id}, "\t"))
     end
     local order = {}
     for id in pairs(states) do order[#order + 1] = id end
     table.sort(order)
-    for _, id in ipairs(order) do
-        follow(start)
-        local sequence = follow(states[id])
-        print(table.concat({"model", "pair", start.id, sequence, id, current.id}, "\t"))
-    end
-    print("Connected publications", checked, wishlistPublications)
+    follow(start)
+    dofile("tests/forever_transition_walk.lua")(start.id, order, function(source) return paths(states[source]) end,
+        function(source, action, execution)
+            local actual, destination = play(states[source], action, execution, true)
+            return actual.id, destination and destination.id
+        end)
+    print("Connected publications", checked, wishlistPublications, painted)
 end

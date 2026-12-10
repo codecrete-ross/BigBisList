@@ -29,6 +29,13 @@ PENDING_UI = (
     "Recycled controls and alternate event orderings across the connected model and external hosts",
     "Crossing Auction House tabs, searches, payouts and multiple visible or recycled listings with the addon workspace",
 )
+CONNECTED_DRIVER = ROOT / "tests/replay_forever_connected.lua"
+CONNECTED_ACTIONS = {
+    "L": ("available", "wishlist", "gear", "leveling", "settings", "inspect", "compare", "focus", "star", "back"),
+    "W": ("list", "gear", "settings", "star", "back"),
+    "G": ("list", "wishlist", "back"), "D": ("endgame",),
+    "I": ("back",), "C": ("back",), "F": ("back",), "S": ("back", "list"), "T": ("back", "list"),
+}
 HIDDEN_FILTERS = ROOT / "tests/replay_forever_hidden_filters.lua"
 HIDDEN_FILTER_STATES = tuple(f"{pane}{flags:03b}" for pane in "LH" for flags in range(8))
 HIDDEN_FILTER_ACTIONS = ("settings", "back", "available", "clear", "hide", "restore", "undo", "expire", "matchingFact", "otherFact")
@@ -2229,6 +2236,31 @@ def native_hide_first_draw_controls(out, lua, runtime, inputs, build, callers):
     return results
 
 
+def connected_publication_controls(out, lua, runtime, inputs):
+    delayed = mutation_copy(runtime, out, "late-connected-wishlist", "UI.lua", [(
+        '    self:ScheduleRefresh(nil, "tab")\nend\n\nfunction UI:SetFilter',
+        '    if tabName == "Wishlist" then\n'
+        '        C_Timer.After(1 / 40, function() self:ScheduleRefresh(nil, "tab") end)\n'
+        '    else self:ScheduleRefresh(nil, "tab") end\nend\n\nfunction UI:SetFilter',
+    )])
+    driver = ROOT / "tests/replay_forever_available_now.lua"
+    args = connected_arguments(inputs, "L01")
+    fixtures = connected_fixtures(inputs)
+    key = {**inputs, "driver": digest(driver), "model": digest(CONNECTED_DRIVER),
+           "fixtures": [digest(path) for path in fixtures], "harness": digest(ROOT / "tests/lua_ui_harness.lua")}
+    results = []
+    for name, target, fault in (
+        ("connected-first-draw", runtime, None),
+        ("late-connected-wishlist", delayed, "L01/wishlist first draw"),
+    ):
+        receipt, log = run_once(out, name, [lua, driver, target, *args],
+                                {**key, "args": args, "ui": digest(target / "UI.lua"), "fault": fault})
+        expected = fault or "Connected publications"
+        detected = receipt["exit"] == int(fault is not None) and expected in log.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": receipt["exit"], "detected_as_expected": detected})
+    return results
+
+
 def adaptive_hidden_input_controls(out, lua, runtime, inputs, build, callers):
     deferred = mutation_copy(runtime, out, "ignored-hidden-item-input", "UI.lua", [(
         "    if changesBrowseDisplay and self:IsPreparedBisList() then\n        self:RefreshListChoice(reason)\n",
@@ -2548,6 +2580,16 @@ def native_chat_fixtures(inputs, source=None):
                "Shared/ChatFrameUtil.lua", "Shared/SlashCommandsRegistry.lua")
     return tuple(path for member in members
                  for path in pinned_ui_fixture(inputs, f"Blizzard_ChatFrameBase/{member}", source))
+
+
+def connected_arguments(inputs, state):
+    menu, mouse = menu_source_args(dropdown_mouse_fixtures(inputs), 2)
+    search, _ = menu_source_args(input_box_fixtures(inputs), 2)
+    return ["Protection", "connected", state, menu, search, mouse]
+
+
+def connected_fixtures(inputs):
+    return (*item_menu_fixtures(inputs), *input_box_fixtures(inputs), DROPDOWN_DRIVER, TRANSITION_WALK)
 
 
 def launcher_arguments(state):
@@ -3368,7 +3410,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
          [exact_root, "Retribution", "availability-lifecycle", "P100", "direct", build_number]),
         ("availability-overlays", "replay_forever_available_now.lua", [exact_root, *availability_overlay_args(inputs, "CR")]),
         ("wishlist-actions", "replay_forever_available_now.lua", [exact_root, *wishlist_args(inputs, "list--")]),
-        ("connected-navigation", "replay_forever_available_now.lua", [exact_root, "Protection", "connected", "L00"]),
+        ("connected-navigation", "replay_forever_available_now.lua", [exact_root, *connected_arguments(inputs, "L00")]),
         ("search-focus", "replay_forever_available_now.lua",
          [exact_root, "Retribution", "search-focus", "S01", build_number, search_source]),
         ("search-combat", "replay_forever_available_now.lua",
@@ -3656,7 +3698,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["model"] = digest(WISHLIST)
             key["fixtures"] = [digest(path) for path in wishlist_fixtures(inputs)]
         elif name == "connected-navigation":
-            key["model"] = digest(ROOT / "tests/replay_forever_connected.lua")
+            key["model"] = digest(CONNECTED_DRIVER)
+            key["fixtures"] = [digest(path) for path in connected_fixtures(inputs)]
         elif name == "settings-routes":
             key["model"] = digest(ROOT / "tests/replay_forever_settings_routes.lua")
             key["client_callers"] = [digest(path) for path in viewport_scroll_fixtures(inputs)]
@@ -4852,6 +4895,7 @@ def player_controls(out, lua, runtime, inputs):
     results.extend(facet_publication_controls(out, lua, runtime, inputs, build, facet_route_fixtures(inputs)))
     results.extend(native_hide_first_draw_controls(out, lua, runtime, inputs, build, item_menu_fixtures(inputs)))
     results.extend(adaptive_hidden_input_controls(out, lua, runtime, inputs, build, dropdown_mouse_fixtures(inputs)))
+    results.extend(connected_publication_controls(out, lua, runtime, inputs))
     driver = ROOT / "tests" / "replay_forever_acquisition_details.lua"
     shared_disclosure = mutation_copy(runtime, out, "shared-acquisition-disclosure", "DetailsSources.lua", [(
         "    local expanded = self:IsDetailsSectionExpanded(sectionKey, defaultExpanded)\n",
@@ -5941,7 +5985,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     item_menu_callers = item_menu_fixtures(inputs)
     ammo_callers = ammo_compare_fixtures(inputs)
     runs = [
-        ("connected", "replay_forever_available_now.lua", ["Protection", "connected", "L00"]),
+        ("connected", "replay_forever_available_now.lua", connected_arguments(inputs, "L00")),
         ("wishlist", "replay_forever_available_now.lua", wishlist_args(inputs, "wishlist-u")),
         ("workspace", "replay_forever_workspace_states.lua", ["E11W", inputs["client"]["build"].rsplit(".", 1)[-1]]),
         ("no-input", "replay_forever_available_now.lua", ["Retribution", "no-input"]),
@@ -6163,13 +6207,16 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         if name == "search-focus":
             key["client_callers"] = [digest(path) for path in search_callers]
             key["walk"] = digest(TRANSITION_WALK)
-        if name in {"connected", "slot-events", "search-focus", "settings-routes", "slot-picker", "hidden-filters"}:
+        if name in {"slot-events", "search-focus", "settings-routes", "slot-picker", "hidden-filters"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         if name == "hidden-filters":
             key["client_callers"] = [digest(path) for path in dropdown_mouse_fixtures(inputs)]
             key["dropdown_driver"] = digest(DROPDOWN_DRIVER)
             key["walk"] = digest(TRANSITION_WALK)
+        if name == "connected":
+            key["model"] = digest(CONNECTED_DRIVER)
+            key["fixtures"] = [digest(path) for path in connected_fixtures(inputs)]
         if name in {"launcher", "launcher-position"}:
             key["model"] = digest(LAUNCHER)
             key["fixtures"] = [digest(path) for path in launcher_fixtures(inputs)]
@@ -6489,6 +6536,36 @@ def facet_publication_transitions(out, lua, runtime, inputs, build, callers):
     )
 
 
+def connected_destinations(state):
+    panel, filtered, saved = state
+    flags = state[1:]
+    result = {}
+    if panel == "L":
+        result = {action: target + flags for action, target in dict(wishlist="W", gear="G", leveling="D", settings="S",
+                                                                    inspect="I", compare="C", focus="F").items()}
+        result.update(available=f"L{1 - int(filtered)}{saved}", star=f"L{filtered}{1 - int(saved)}")
+    elif panel == "W":
+        result.update(list="L" + flags, gear="G" + flags, settings="T" + flags)
+        if saved == "1":
+            result["star"] = "W" + filtered + "0"
+    elif panel == "G":
+        result.update(list="L" + flags, wishlist="W" + flags)
+    elif panel == "D":
+        result["endgame"] = "L" + flags
+    else:
+        result["back"] = ("W" if panel == "T" else "L") + flags
+    return {action: result.get(action) for action in CONNECTED_ACTIONS[panel]}
+
+
+def connected_transitions(out, lua, runtime, inputs):
+    states = {f"{panel}{filtered}{saved}": actions for panel, actions in CONNECTED_ACTIONS.items()
+              for filtered in range(2) for saved in range(2)}
+    return transition_ledger(out, lua, runtime, inputs, ROOT / "tests/replay_forever_available_now.lua", tuple(states),
+                             states, lambda state: connected_arguments(inputs, state), model=CONNECTED_DRIVER,
+                             fixtures=connected_fixtures(inputs), publications_required=True, walk_pairs=True,
+                             direct_publications_required=True, destinations={state: connected_destinations(state) for state in states})
+
+
 def launcher_destinations(state, actions):
     tab, pane, opened, icon = state[:4]
     position = state[4:]
@@ -6620,18 +6697,7 @@ def transitions(out, lua, runtime, inputs):
         WISHLIST_STATES, WISHLIST_ACTIONS, lambda start: wishlist_args(inputs, start),
         model=WISHLIST, fixtures=wishlist_fixtures(inputs), publications_required=True, walk_pairs=True)
     hidden_filters = hidden_filter_transitions(out / "hidden-filters", lua, runtime, inputs)
-    connected_actions = {
-        "L": ("available", "wishlist", "gear", "leveling", "settings", "inspect", "compare", "focus", "star", "back"),
-        "W": ("list", "gear", "settings", "star", "back"),
-        "G": ("list", "wishlist", "back"), "D": ("endgame",),
-        "I": ("back",), "C": ("back",), "F": ("back",), "S": ("back", "list"), "T": ("back", "list"),
-    }
-    connected_states = {f"{surface}{available}{saved}": actions for surface, actions in connected_actions.items()
-                        for available in range(2) for saved in range(2)}
-    connected = transition_ledger(
-        out / "connected", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
-        list(connected_states), connected_states, lambda start: ["Protection", "connected", start],
-        model=tests / "replay_forever_connected.lua")
+    connected = connected_transitions(out / "connected", lua, runtime, inputs)
     compare = transition_ledger(
         out / "compare", lua, runtime, inputs, tests / "replay_forever_compare_routes.lua",
         [f"{origin}{scope}" for origin in "LG" for scope in ("", "R", "O", "A", "RD", "AD")],

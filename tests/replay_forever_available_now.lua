@@ -7,7 +7,7 @@ local H = dofile(suite .. "lua_ui_harness.lua")
 local spec = arg[2] or "Retribution"
 local case = arg[3]
 if case == "launcher" then H.equipped[1] = 12640 end
-local searchModel = case == "search-focus" or case == "search-combat"
+local searchModel = case == "search-focus" or case == "search-combat" or case == "connected"
 if searchModel then
     local pinned = arg[6] and arg[6] ~= "-"
     local createFrame = CreateFrame
