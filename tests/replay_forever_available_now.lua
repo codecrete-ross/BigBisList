@@ -23,7 +23,11 @@ if case == "slot-picker" or case == "slot-picker-escape" then
     escape = dofile(suite .. "forever_native_escape.lua")(H,
         assert(os.getenv("BBL_FOREVER_UI_SOURCE"), "Pinned Forever source is required for the slot picker binding"))
 end
-GetBuildInfo = function() return "1.60.1", escape and escape.build or "71309", nil, 16001 end
+local wishlistMenu, wishlistOptions, wishlistMouse
+if case == "wishlist" then
+    wishlistMenu, wishlistOptions, wishlistMouse = dofile(suite .. "lua_dropdown_client.lua")(arg[6], arg[7])
+end
+GetBuildInfo = function() return "1.60.1", escape and escape.build or case == "wishlist" and arg[5] or "71309", nil, 16001 end
 UnitClass = function() return "Paladin", "PALADIN" end
 UnitClassBase = function() return "PALADIN" end
 UnitRace = function() return "Human", "Human", 1 end
@@ -456,7 +460,7 @@ if case == "hidden-filters" then
     return dofile(suite .. "replay_forever_hidden_filters.lua")(H, addon, ui, events, tableBefore.columns, arg[4])
 end
 if case == "wishlist" then
-    return dofile(suite .. "replay_forever_wishlist.lua")(H, addon, ui, arg[4])
+    return dofile(suite .. "replay_forever_wishlist.lua")(H, addon, ui, assert(arg[4]), wishlistMenu, wishlistOptions, wishlistMouse, arg[8])
 end
 if case == "slot-events" then
     return dofile(suite .. "replay_forever_slot_events.lua")(H, addon, ui, events, tableBefore.columns)

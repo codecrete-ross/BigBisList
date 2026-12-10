@@ -6548,9 +6548,11 @@ local function bindWishlistAction(ui, row, data)
 end
 
 function UI:RefreshVisibleWishlistItem(itemId)
+    local retained = self.settingsSelection ~= nil
+    if retained and self.settingsReturnTab == "Wishlist" then self.contentPanel:Hide() end
     for _, frame in ipairs(self.activeRenderFrames or {}) do
         local data, button = frame.boundData, frame.actionButton
-        if data and data.item_id == itemId and button and button:IsVisible() and self:IsCurrentRenderFrame(frame) then
+        if data and data.item_id == itemId and button and button:IsShown() and self:IsCurrentRenderFrame(frame, retained) then
             local saved = self:IsWishlisted(data)
             if frame.boundWishlistSaved ~= saved then paintWishlistAction(frame, saved) end
         end
@@ -6994,12 +6996,13 @@ function UI:TrackRenderFrame(kind, frame)
     table.insert(self.activeRenderFrames, frame)
 end
 
-function UI:IsCurrentRenderFrame(frame)
+function UI:IsCurrentRenderFrame(frame, retainedThroughSettings)
     local model = self.renderModel
     return model and self.renderActiveMembership and self.renderActiveMembership[frame]
         and frame.__bigBisBoundRenderModel == model
         and frame.__bigBisBoundRenderSerial == self.renderModelSerial
-        and (not model.contextKey or model.packed and self:GetViewKey() == "gearGuide" or model.contextKey == self:GetNavigationContextKey())
+        and (retainedThroughSettings and self.settingsSelection or not model.contextKey
+            or model.packed and self:GetViewKey() == "gearGuide" or model.contextKey == self:GetNavigationContextKey())
 end
 
 function UI:ReleaseRenderFrames()
@@ -10035,9 +10038,9 @@ function UI:RenderWishlistTab()
     local selection = self:GetSelection()
     local wishlist = BigBiSList:GetCharacterDB().wishlist or {}
     local filters = self.currentFilterPayload or self:BuildFilterPayload()
-    local empty = not next(wishlist)
-    if empty and not BigBiSList.isForever then
-        self:RenderEmpty("No saved items yet. Select a star beside an item to save it here."); return
+    if not next(wishlist) then
+        self:RenderEmpty("No saved items yet. Select a star beside an item to save it here.")
+        return
     end
     local target = self.currentWorkspaceTarget
     local model
@@ -10051,11 +10054,14 @@ function UI:RenderWishlistTab()
     end
     if not model then return end
     if model.rowCount == 0 then
-        self:RenderEmpty(empty and "No saved items yet. Select a star beside an item to save it here."
-            or "No saved items match the current filters.")
+        self:RenderEmpty("No saved items match the current filters.")
         return
     end
-    if not self.renderModel or (self.renderModel.sourceModel or self.renderModel) ~= model then self:RenderListModel(model) end
+    if not self.renderModel or (self.renderModel.sourceModel or self.renderModel) ~= model then
+        self:RenderListModel(model)
+    else
+        self:ShowPublishedWorkspace()
+    end
 end
 
 function UI:BeginSettingsRender()

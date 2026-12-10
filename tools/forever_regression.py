@@ -33,6 +33,11 @@ FACET_ROUTE_ACTIONS = ("drawer", "source", "zone", "outside", "crafted", "dungeo
                        "clearSource", "clearZone", "removeCrafted", "removeDungeon", "removeZone",
                        "clearAll", "drawerClear")
 ACQUISITION_DETAIL_ACTIONS = ("lionheart", "stalwart", "routes", "compare", "close", "back")
+WISHLIST = ROOT / "tests/replay_forever_wishlist.lua"
+WISHLIST_STATES = tuple(f"{pane}{saved}{undo}"
+                        for pane in ("list", "wishlist", "settings-list", "settings-wishlist")
+                        for saved in "-+" for undo in "-u")
+WISHLIST_ACTIONS = ("list", "wishlist", "settings", "back", "star", "menu", "undo", "expire", "browse")
 AMMO_COMPARE = ROOT / "tests/replay_forever_ammo_compare.lua"
 AMMO_COMPARE_STATES = ("list", "details", "unselected", "razor", "doomshot")
 AMMO_COMPARE_ACTIONS = ("details", "close", "compare", "back", "dropdownRazor", "dropdownDoomshot", "menuRazor", "menuDoomshot")
@@ -620,6 +625,8 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf": (737, 11996, 552, 8868, 8879, 607, 9893, 9919),
         # Rechecked after the native picker and ownership-input changes.
         "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f": (741, 12042, 552, 8868, 8879, 611, 9939, 9965),
+        # The Wishlist repair leaves the dispatch and renderer bytecode in place.
+        "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0": (741, 12048, 552, 8871, 8882, 611, 9942, 9968),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -687,7 +694,8 @@ def reviewed_legacy_enhancement_paths(runtime, order, coverage, edges, workspace
                 "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b",
                 "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc",
                 "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf",
-                "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f"}
+                "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f",
+                "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0"}
     member = "DataIndex.lua"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -782,6 +790,7 @@ def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
         "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc",
         "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf",
         "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f",
+        "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0",
     }
     member, first, last, prototype = "DataIndex.lua", 5043, 5075, 273
     name = "GetGuideTargetActivities"
@@ -825,6 +834,7 @@ def reviewed_legacy_planner_paths(runtime, coverage, edges, fingerprint):
         "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc",
         "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf",
         "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f",
+        "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0",
     }
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -879,6 +889,7 @@ def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fin
         "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc": (10964, 697),
         "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf": (10964, 697),
         "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f": (11010, 701),
+        "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0": (11016, 701),
     }
     caller = callers.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": caller is not None, "branches": [], "references": []}
@@ -936,6 +947,7 @@ def reviewed_compact_data_index(runtime, order, coverage, edges, fingerprint):
     reviewed = {
         "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b",
         "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f",
+        "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0",
     }
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed, "branches": []}
     if not result["reviewed_lua_matches"]:
@@ -985,6 +997,33 @@ def reviewed_compact_data_index(runtime, order, coverage, edges, fingerprint):
             raise ValueError(f"A reviewed excluded compact index outcome executed at {index}:{line}")
         proofs[site] = excluded, reason
         result["branches"].append({"prototype": prototype, "pc": pc, "line": line, "excluded": excluded, "proof": reason})
+    # buildUse is local. Its only six-argument call is in the excluded
+    # unpacked-catalog path. The remaining sites supply the index and a record.
+    references = [(line, text.strip()) for line, text in enumerate(source, 1) if re.search(r"\bbuildUse\b", text)]
+    if [line for line, _ in references] != [2889, 4913, 5291, 5311, 6425, 6454, 7305, 7329, 7856]:
+        raise ValueError("The reviewed use-record call sites changed")
+    if any(not re.search(r"buildUse\(index, (?:useRef|ref)\)", text) for _, text in references[2:]):
+        raise ValueError("A reachable use-record call gained a legacy argument")
+    legacy_call = index, prototype, 982
+    index_edges = {(index, prototype): edges[index, prototype]}
+    if (edges[index, prototype].get(982) != ("CALL", 983, -1)
+            or legacy_call not in unreachable_instructions(index_edges, proofs)):
+        raise ValueError("The legacy use-record caller is no longer excluded by the compact index")
+    result["use_record_references"] = [{"line": line, "source": text} for line, text in references]
+    use_prototype = 159
+    reason = "Every reachable use-record caller omits itemEntry and slotEntry. The compact index excludes the legacy caller."
+    for pc, line, opcode, successors, excluded in (
+        (7, 2894, "TEST", (9, 36), 1),
+        (89, 2916, "TEST", (91, 94), 0),
+        (102, 2917, "TESTSET", (104, 105), 0),
+    ):
+        site = index, use_prototype, pc, line, opcode, -1
+        if site not in coverage or edges[index, use_prototype].get(pc) != (opcode, *successors):
+            raise ValueError(f"The reviewed use-record decision changed at {index}:{line}")
+        if coverage[site] & (1 << excluded):
+            raise ValueError(f"A reviewed excluded use-record outcome executed at {index}:{line}")
+        proofs[site] = excluded, reason
+        result["branches"].append({"prototype": use_prototype, "pc": pc, "line": line, "excluded": excluded, "proof": reason})
     return proofs, result
 
 
@@ -1338,6 +1377,15 @@ def facet_menu_fixture(inputs):
 def dropdown_mouse_fixtures(inputs):
     return (*facet_menu_fixture(inputs),
             *pinned_ui_fixture(inputs, "Blizzard_Game/Mainline/EventImplementation.lua"))
+
+
+def wishlist_args(inputs, start):
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    return ["Protection", "wishlist", start, build, *menu_source_args(dropdown_mouse_fixtures(inputs), 2)]
+
+
+def wishlist_fixtures(inputs):
+    return (*dropdown_mouse_fixtures(inputs), DROPDOWN_DRIVER, TRANSITION_WALK)
 
 
 def ammo_compare_fixtures(inputs):
@@ -1697,6 +1745,25 @@ UNIT_CODE_CONTRACTS = {
         "waiting_on_an_equipped_or_banked_item_retries_that_item",
         "my_gear_binds_both_level_51_outfits_with_finished_advice",
     )),
+    "scoring-and-publication-effects": ("test_forever_gear_effects.GearEffectTests", (
+        "four_mechanics_against_independent_values_in_both_scorers",
+        "revised_rule_invalidates_its_comparison_without_rescoring_other_candidates",
+    )),
+    "guide-publication-work": ("test_forever_guide_performance.ForeverGuidePerformanceTests", (
+        "guide_replacement_reserves_time_for_publication",
+        "stoneslayer_proc_contributes_to_the_packed_rank_and_owned_upgrade",
+    )),
+    "deferred-guide-comparisons": ("test_forever_preparation.ForeverPreparationTests", (
+        "personal_guide_finishes_comparisons_after_closing",
+        "personal_solo_at_sixty_preserves_guide_and_tank_limits",
+    )),
+    "scored-guide-decisions": ("test_forever_scoring.ForeverScoringTests", (
+        "guide_lead_requires_obtainable_gear_and_resolved_contenders",
+        "live_swap_counts_passive_tooltip_stats_and_exact_modifiers",
+        "overall_leveling_reference_keeps_tank_gear_tradeoffs",
+        "python_and_lua_share_loadout_fixtures",
+        "stat_rank_tiers_use_the_best_legal_score_and_inclusive_cutoffs",
+    )),
     "guide-candidate-sources": ("test_forever_guide_performance.ForeverGuidePerformanceTests", (
         "core_route_preparation_finishes_before_showing_click_targets",
         "supported_client_uses_verified_gothic_roll_and_banked_upgrade",
@@ -1878,7 +1945,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("late-head", "replay_forever_available_now.lua", [exact_root, "Retribution", "late-head"]),
         ("availability-lifecycle", "replay_forever_available_now.lua",
          [exact_root, "Retribution", "availability-lifecycle", "P100", "direct"]),
-        ("wishlist-actions", "replay_forever_available_now.lua", [exact_root, "Protection", "wishlist", "list--"]),
+        ("wishlist-actions", "replay_forever_available_now.lua", [exact_root, *wishlist_args(inputs, "list--")]),
         ("connected-navigation", "replay_forever_available_now.lua", [exact_root, "Protection", "connected", "L00"]),
         ("search-focus", "replay_forever_available_now.lua", [exact_root, "Retribution", "search-focus", "S01"]),
         ("search-combat", "replay_forever_available_now.lua", [exact_root, "Retribution", "search-combat", "S011"]),
@@ -2133,7 +2200,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         key = {**inputs, "runner": digest(binary), "script": digest(test), "args": extra,
                "harness": digest(ROOT / "tests/lua_ui_harness.lua")}
         if name == "wishlist-actions":
-            key["model"] = digest(ROOT / "tests/replay_forever_wishlist.lua")
+            key["model"] = digest(WISHLIST)
+            key["fixtures"] = [digest(path) for path in wishlist_fixtures(inputs)]
         elif name == "connected-navigation":
             key["model"] = digest(ROOT / "tests/replay_forever_connected.lua")
         elif name == "settings-routes":
@@ -2788,6 +2856,46 @@ def guide_reference_controls(out, lua, runtime, inputs):
     return controls
 
 
+def wishlist_controls(out, lua, runtime, inputs):
+    script = ROOT / "tests/replay_forever_available_now.lua"
+    wishlist = wishlist_args(inputs, "list--")
+    stale_star = mutation_copy(runtime, out, "stale-wishlist-star", "UI.lua", [(
+        "    if wishlistItemId then self:RefreshVisibleWishlistItem(wishlistItemId) end\n", "",
+    )])
+    missing_browse = mutation_copy(runtime, out, "lost-wishlist-browse", "UI.lua", [(
+        'if tab == "Wishlist" then actions[#actions+1] = { "Browse items",',
+        'if tab == "Wishlist" then actions[#actions+1] = { "Discarded action",',
+    )])
+    stale_settings_star = mutation_copy(runtime, out, "stale-settings-wishlist-star", "UI.lua", [(
+        "button:IsShown() and self:IsCurrentRenderFrame(frame, retained)",
+        "button:IsVisible() and self:IsCurrentRenderFrame(frame)",
+    )])
+    stale_settings_membership = mutation_copy(runtime, out, "stale-settings-wishlist-membership", "UI.lua", [(
+        '    if retained and self.settingsReturnTab == "Wishlist" then self.contentPanel:Hide() end\n', "",
+    )])
+    probes = (
+        ("wishlist-actions", runtime, wishlist, None),
+        ("stale-wishlist-star", stale_star, wishlist, "The visible Wishlist star stayed stale after the action"),
+        ("lost-wishlist-browse", missing_browse, wishlist, "The empty Wishlist lost its message or Browse items control"),
+        ("settings-wishlist-star", runtime, [*wishlist, "settings-star"], None),
+        ("settings-wishlist-known-empty", runtime, [*wishlist, "settings-empty"], None),
+        ("settings-wishlist-membership", runtime, [*wishlist, "settings-membership"], None),
+        ("stale-settings-wishlist-star", stale_settings_star, [*wishlist, "settings-star"],
+         "The visible Wishlist star disagreed with the saved item"),
+        ("stale-settings-wishlist-membership", stale_settings_membership, [*wishlist, "settings-membership"],
+         "The populated table was missing from wishlist"),
+    )
+    key = {**inputs, "driver": digest(script), "model": digest(WISHLIST),
+           "fixtures": [digest(path) for path in wishlist_fixtures(inputs)]}
+    results = []
+    for name, target, arguments, fault in probes:
+        record, output = run_once(out, name, [lua, script, target, *arguments],
+                                  {**key, "args": arguments, "fault": fault, "runtime_ui": digest(target / "UI.lua")})
+        detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    return results
+
+
 def player_controls(out, lua, runtime, inputs):
     script = ROOT / "tests" / "replay_forever_available_now.lua"
     probes = [(spec.lower(), runtime, [spec], None) for spec in ("Retribution", "Protection")]
@@ -2812,12 +2920,6 @@ def player_controls(out, lua, runtime, inputs):
     probes.extend((("hidden-filters-control", runtime, hidden_filters, None),
                    ("hidden-filters-fault", ignored_display, hidden_filters,
                     "Hidden Items and Available now published different By Slot rows or columns")))
-    wishlist = ["Protection", "wishlist", "list--"]
-    stale_star = mutation_copy(runtime, out, "stale-wishlist-star", "UI.lua", [(
-        "    if wishlistItemId then self:RefreshVisibleWishlistItem(wishlistItemId) end\n", "",
-    )])
-    probes.extend((("wishlist-actions", runtime, wishlist, None),
-                   ("stale-wishlist-star", stale_star, wishlist, "The visible Wishlist star stayed stale after the action")))
     search = ["Retribution", "search-focus", "L00"]
     stale_search = mutation_copy(runtime, out, "stale-search-timer", "UI.lua", [(
         "        if serial == self.searchSerial and view == self:GetViewKey() and filters == self:GetFilters() then",
@@ -2862,10 +2964,11 @@ def player_controls(out, lua, runtime, inputs):
     results = launcher_reload_controls(out, lua, runtime, inputs)
     results.extend(native_slot_escape_controls(out, lua, runtime, inputs))
     results.extend(guide_reference_controls(out, lua, runtime, inputs))
+    results.extend(wishlist_controls(out, lua, runtime, inputs))
     item_fixtures = item_callback_fixtures(inputs)
     for name, target, arguments, expected in probes:
         key = {**inputs, "args": arguments, "fault": expected, "driver": digest(script)}
-        if len(arguments) > 1 and arguments[1] in {"wishlist", "slot-events", "search-focus", "launcher", "hidden-filters"}:
+        if len(arguments) > 1 and arguments[1] in {"slot-events", "search-focus", "launcher", "hidden-filters"}:
             model = arguments[1].replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         if name == "yielding-controls":
@@ -3716,6 +3819,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     ammo_callers = ammo_compare_fixtures(inputs)
     runs = [
         ("connected", "replay_forever_available_now.lua", ["Protection", "connected", "L00"]),
+        ("wishlist", "replay_forever_available_now.lua", wishlist_args(inputs, "wishlist-u")),
         ("workspace", "replay_forever_workspace_states.lua", ["E11W", inputs["client"]["build"].rsplit(".", 1)[-1]]),
         ("no-input", "replay_forever_available_now.lua", ["Retribution", "no-input"]),
         ("slot-events", "replay_forever_available_now.lua", ["Retribution", "slot-events"]),
@@ -3915,6 +4019,9 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         if name == "launcher-position":
             key["model"] = digest(LAUNCHER)
+        if name == "wishlist":
+            key["model"] = digest(WISHLIST)
+            key["fixtures"] = [digest(path) for path in wishlist_fixtures(inputs)]
         if name == "ammo-reference-menu":
             key["client_callers"] = [digest(path) for path in (*ammo_callers, DROPDOWN_DRIVER)]
         if name in {"my-gear-physical-slots", "my-gear-rank-calculation"}:
@@ -4071,9 +4178,8 @@ def transitions(out, lua, runtime, inputs):
         lambda start: [start, build], publications_required=True)
     wishlist = transition_ledger(
         out / "wishlist", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
-        [f"{view}{saved}{undo}" for view in ("list", "wishlist") for saved in "-+" for undo in "-u"],
-        ("list", "wishlist", "star", "menu", "undo", "expire"), lambda start: ["Protection", "wishlist", start],
-        model=tests / "replay_forever_wishlist.lua")
+        WISHLIST_STATES, WISHLIST_ACTIONS, lambda start: wishlist_args(inputs, start),
+        model=WISHLIST, fixtures=wishlist_fixtures(inputs), publications_required=True, walk_pairs=True)
     hidden_filters = transition_ledger(
         out / "hidden-filters", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         [f"{pane}{flags:03b}" for pane in "LH" for flags in range(8)],

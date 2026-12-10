@@ -1,22 +1,27 @@
--- Continue the existing two-row acquisition replay after Clear All. The model
--- fixes the character, the phase and one target item, and has no other stars.
-return function(H, addon, ui, requested)
+-- Follow one exact saved recommendation through the list, empty or populated
+-- Wishlist, and the Settings return for each tab. The fixture fixes the class,
+-- phase, table order, target item and all other collection entries.
+return function(H, addon, ui, start, menu, options, mouseInput, scenario)
+    io.stdout:setvbuf("line")
     local helm = 18718
     local tabs = {list = "By Slot", wishlist = "Wishlist"}
-    local states, byId = {}, {}
-    local function stateFor(view, saved, undo)
-        return byId[view .. (saved and "+" or "-") .. (undo and "u" or "-")]
+    local returns = {["settings-list"] = "list", ["settings-wishlist"] = "wishlist"}
+    local actions = {"list", "wishlist", "settings", "back", "star", "menu", "undo", "expire", "browse"}
+    local states = {}
+    local function key(view, saved, undo)
+        return view .. (saved and "+" or "-") .. (undo and "u" or "-")
     end
-    for _, view in ipairs({"list", "wishlist"}) do
+    for _, view in ipairs({"list", "wishlist", "settings-list", "settings-wishlist"}) do
         for _, saved in ipairs({false, true}) do
             for _, undo in ipairs({false, true}) do
-                local id = view .. (saved and "+" or "-") .. (undo and "u" or "-")
-                local state = {id = id, view = view, saved = saved, undo = undo}
-                byId[id], states[#states + 1] = state, state
+                states[#states + 1] = key(view, saved, undo)
             end
         end
     end
 
+    local function available(button)
+        return button and button:IsVisible() and button:IsEnabled() or false
+    end
     local function helmRow()
         for _, row in ipairs(ui.activeRenderFrames or {}) do
             if row:IsVisible() and ui:IsCurrentRenderFrame(row) and row.boundData and row.boundData.item_id == helm then
@@ -24,145 +29,220 @@ return function(H, addon, ui, requested)
             end
         end
     end
-    local function available(button)
-        return button and button:IsVisible() and button:IsEnabled() or false
-    end
-    local function click(button)
-        assert(available(button))
-        button:Click()
-    end
-    local function observe()
-        assert(#H.errors == 0 and not ui.failedRefresh, table.concat(H.errors, "\n"))
-        local selected = ui:GetSelection().tab
-        local view = selected == tabs.list and "list" or selected == tabs.wishlist and "wishlist"
-        assert(view, tostring(selected))
-        local wishlist = addon:GetCharacterDB().wishlist
-        local saved = wishlist[tostring(helm)] ~= nil
-        local row = helmRow()
-        assert((row ~= nil) == (view == "list" or saved), "The visible membership disagreed with the saved Wishlist")
-        if row then
-            assert(available(row.actionButton) and row.actionButton.selected == saved,
-                ("The visible star disagreed with the saved Wishlist in %s, item %d, saved=%s shown=%s selected=%s"):format(
-                    view, helm, tostring(saved), tostring(available(row.actionButton)), tostring(row.actionButton.selected)))
+    local function browseButton()
+        for _, button in ipairs(ui.emptyActions or {}) do
+            if available(button) and button.label:GetText() == "Browse items" then return button end
         end
-        local count = 0
-        for key in pairs(wishlist) do assert(key == tostring(helm)); count = count + 1 end
-        assert(count == (saved and 1 or 0))
-        return stateFor(view, saved, available(ui.undoButton))
     end
-    local function chooseRowAction(saved)
-        local row = assert(helmRow())
+    local function describe()
+        assert(#H.errors == 0 and not ui.failedRefresh, table.concat(H.errors, "\n"))
+        local character = addon:GetCharacterDB()
+        local selected = character.selection.tab
+        local view = assert(selected == tabs.list and "list" or selected == tabs.wishlist and "wishlist", tostring(selected))
+        local wishlist = character.wishlist
+        for entry in pairs(wishlist) do
+            assert(entry == tostring(helm), "The saved Wishlist contains a different item")
+        end
+        return ui.settingsSelection and "settings-" .. view or view, wishlist[tostring(helm)] ~= nil, available(ui.undoButton)
+    end
+    local emptyText = "No saved items yet. Select a star beside an item to save it here."
+    local function checkRows(model, view)
+        local seen = {}
+        ui:VisitListEntries(model, 0, math.huge, function(entry)
+            if entry.kind == "row" then seen[#seen + 1] = entry.data.item_id end
+        end)
+        local expectedKey, expectedRows = "wishlist", "18718"
+        if view == "list" then expectedKey, expectedRows = "bisList", "18718,22334" end
+        assert(model.viewKey == expectedKey and table.concat(seen, ",") == expectedRows,
+            "An intervening Wishlist route published the wrong table items")
+    end
+
+    local targetView, targetSaved, priorDisplay
+    local render = ui.RenderListModel
+    function ui:RenderListModel(model)
+        local serial = self.renderModelSerial
+        render(self, model)
+        if targetView == "wishlist" and self.renderModelSerial ~= serial then
+            assert(targetSaved, "The Wishlist published a row after its removal")
+            checkRows(self.renderModel, targetView)
+        end
+    end
+
+    local function checkContent(view, saved, pendingAllowed)
+        if returns[view] then
+            if not (ui.settingsPanel and ui.settingsPanel:IsVisible()) then
+                assert(pendingAllowed, "Settings never drew its panel")
+                return true
+            end
+            local label = view == "settings-list" and "Back to BiS List" or "Back to Wishlist"
+            assert(available(ui.settingsBackButton) and ui.settingsBackButton.label:GetText() == label
+                and not ui.tabBar:IsVisible(), "Settings lost its Wishlist return target")
+            return false
+        end
+        assert(not (ui.settingsPanel and ui.settingsPanel:IsVisible()), "Settings stayed visible after returning")
+        if not ui.contentPanel:IsVisible() then
+            assert(pendingAllowed, "The workspace never drew its content")
+            return true
+        end
+        local row = helmRow()
+        local message = ui.emptyLabel:IsVisible() and ui.emptyLabel:GetText()
+        if pendingAllowed and view == "wishlist" then
+            if message == "Loading" and not row then return true end
+            -- While a collection write is acknowledged, the previous snapshot
+            -- may stay mounted. A new render must carry the new membership.
+            if priorDisplay and priorDisplay.membershipChanged and ui.renderModelSerial == priorDisplay.serial
+                    and ui.renderModel == priorDisplay.model and (row ~= nil) ~= saved then
+                assert(ui.statusText:GetText():find("Grand Crusader's Helm", 1, true),
+                    "Changing Wishlist membership left the old display without acknowledging the item")
+                assert(not row or row.actionButton.selected == saved, "The retained row showed an obsolete star")
+                return true
+            end
+        end
+        if view == "wishlist" and not saved then
+            assert(not row and not ui.renderModel and not ui.stickyHeaderMode and message == emptyText and browseButton(),
+                ("The empty Wishlist lost its message or Browse items control: row=%s model=%s header=%s message=%s status=%s pending=%s")
+                    :format(tostring(row ~= nil), tostring(ui.renderModel and ui.renderModel.viewKey), tostring(ui.stickyHeaderMode),
+                        tostring(message), tostring(ui.statusText:GetText()), tostring(pendingAllowed)))
+        else
+            checkRows(assert(ui.renderModel, ("The populated table was missing from %s: notice=%s status=%s browse=%s request=%s pending=%s")
+                :format(view, tostring(message), tostring(ui.statusText:GetText()), tostring(browseButton() ~= nil),
+                    tostring(ui.statusRequest and ui.statusRequest.state), tostring(pendingAllowed))), view)
+            assert(row and available(row.actionButton) and row.actionButton.selected == saved,
+                ("The visible Wishlist star disagreed with the saved item: view=%s saved=%s row=%s star=%s status=%s pending=%s")
+                    :format(view, tostring(saved), tostring(row ~= nil), tostring(row and row.actionButton.selected),
+                        tostring(ui.statusText:GetText()), tostring(pendingAllowed)))
+            if view == "list" then assert(ui.stickyHeaderMode == "phase", "The By Slot table lost its phase columns") end
+        end
+        return false
+    end
+
+    local function observe(pendingAllowed)
+        local view, saved, undo = describe()
+        local pending = checkContent(view, saved, pendingAllowed)
+        return key(view, saved, undo) .. (pending and "-pending" or "")
+    end
+    local function chooseRowAction(row, saved)
         local label = saved and "Remove from Wishlist" or "Add to Wishlist"
         local reverse = saved and "Add to Wishlist" or "Remove from Wishlist"
-        local add, choose = UIDropDownMenu_AddButton, nil
-        UIDropDownMenu_AddButton = function(info)
-            assert(info.text ~= reverse, "The pooled row offered the stale Wishlist action")
-            if info.text == label then choose = info.func end
-            return add(info)
-        end
+        mouseInput("RightButton")
         assert(row:GetScript("OnMouseUp"))(row, "RightButton")
-        UIDropDownMenu_AddButton = add
-        assert(choose, "Missing actual menu action " .. label)()
-    end
-    local actions = {"list", "wishlist", "star", "menu", "undo", "expire"}
-    local function destination(state, action)
-        local view, saved, undo = state.view, state.saved, state.undo
-        if tabs[action] then return stateFor(action, saved, undo) end
-        if action == "star" or action == "menu" then
-            if view == "list" or saved then return stateFor(view, not saved, true) end
-        elseif action == "undo" and undo then
-            return stateFor(view, not saved, false)
-        elseif action == "expire" and undo then
-            return stateFor(view, saved, false)
-        end
+        assert(menu:IsVisible() and menu.dropdown == ui.itemActionMenu, "The row did not open its native action menu")
+        assert(available(options[label]) and not available(options[reverse]), "The pooled row offered the stale Wishlist action")
+        mouseInput("LeftButton", true)
+        options[label]:Click()
+        assert(not menu:IsVisible(), "The native Wishlist action did not close the row menu")
     end
 
-    local publications, target = 0, nil
-    local originalRender = ui.RenderListModel
-    function ui:RenderListModel(model)
-        local prior = self.renderModelSerial
-        originalRender(self, model)
-        if target and self:GetSelection().tab == tabs.wishlist and self.renderModelSerial ~= prior and self.renderModel then
-            local found = 0
-            self:VisitListEntries(self.renderModel, 0, math.huge, function(entry)
-                if entry.kind == "row" then
-                    assert(entry.data.item_id == helm, "The Wishlist published an unrelated item")
-                    found = found + 1
-                end
-            end)
-            assert(found == (target.saved and 1 or 0), "An intervening Wishlist publication used old membership")
-            publications = publications + 1
+    local function destination(source, action)
+        local view, saved, undo = source:match("^(.+)([+-])([u-])$")
+        saved, undo = saved == "+", undo == "u"
+        if action == "undo" and undo then return key(view, not saved, false) end
+        if action == "expire" and undo then return key(view, saved, false) end
+        if action == "settings" then return key(returns[view] and view or "settings-" .. view, saved, undo) end
+        if returns[view] then
+            if action == "back" then return key(returns[view], saved, undo) end
+            return
         end
+        if tabs[action] then return key(action, saved, undo) end
+        if action == "browse" and view == "wishlist" and not saved then return key("list", saved, undo) end
+        if (action == "star" or action == "menu") and (view == "list" or saved) then return key(view, not saved, true) end
     end
 
-    local function replay(from, action)
-        assert(observe() == from)
-        target = destination(from, action)
-        local control = tabs[action] and ui.tabButtons[tabs[action]] or action == "undo" and ui.undoButton
+    local function play(source, action, execution)
+        assert(observe() == source)
+        local expected = destination(source, action)
+        local target = expected or source
+        targetView, targetSaved = target:match("^(.+)([+-])[u-]$")
+        targetSaved = targetSaved == "+"
+        if source:match("^wishlist[+-][u-]$") and targetView == "wishlist" then
+            priorDisplay = {model = ui.renderModel, serial = ui.renderModelSerial,
+                membershipChanged = source:sub(-2, -2) ~= target:sub(-2, -2)}
+        end
         local row = helmRow()
-        if action == "star" then control = row and row.actionButton end
+        local control = tabs[action] and ui.tabButtons[tabs[action]] or ({
+            back = ui.settingsBackButton, settings = ui.settingsButton, star = row and row.actionButton,
+            undo = ui.undoButton, browse = browseButton(),
+        })[action]
         if action == "menu" then
-            assert((row and type(row:GetScript("OnMouseUp")) == "function" or false) == (target ~= nil))
-            if target then chooseRowAction(from.saved) end
+            assert((row and type(row:GetScript("OnMouseUp")) == "function" or false) == (expected ~= nil))
+            if expected then chooseRowAction(row, source:sub(-2, -2) == "+") end
         elseif action == "expire" then
-            assert(available(ui.undoButton) == (target ~= nil))
-            if target then H.now = H.now + 8.01 end
+            assert(available(ui.undoButton) == (expected ~= nil))
+            if expected then H.now = H.now + 8.01 end
         else
-            assert(available(control) == (target ~= nil))
-            if target then click(control) end
+            assert(available(control) == (expected ~= nil), "Wrong action availability at " .. source .. "/" .. action)
+            if expected then control:Click() end
         end
-        if target and row and target.saved ~= from.saved and row:IsVisible() then
-            assert(row.actionButton.selected == target.saved, "The visible Wishlist star stayed stale after the action")
+        if row and row:IsVisible() and source:sub(-2, -2) ~= target:sub(-2, -2) then
+            assert(row.actionButton.selected == (target:sub(-2, -2) == "+"),
+                "The visible Wishlist star stayed stale after the action")
         end
-        if target then H.settle() end
-        local actual = observe()
-        assert(actual == (target or from), ("%s %s reached %s instead of %s"):format(
-            from.id, action, actual.id, (target or from).id))
-        local expected = target
-        target = nil
+        local function sample(phase, allowPending)
+            local actual = observe(allowPending)
+            local pending = allowPending and target .. "-pending"
+            assert(actual == target or actual == pending,
+                ("%s/%s %s expected %s, saw %s"):format(source, action, phase, target, actual))
+            local fields = {"publication", source, action, phase, pending and "one of " .. pending .. "|" .. target or target, actual}
+            fields[7] = execution
+            print(table.concat(fields, "\t"))
+            return actual
+        end
+        H.now = H.now + 1 / 60
+        H.tick()
+        local returningKnownEmpty = scenario == "settings-empty" and action == "back"
+        sample("first", not returningKnownEmpty)
+        local tick = H.tick
+        function H.tick(...)
+            local active = tick(...)
+            sample("intervening", true)
+            return active
+        end
+        H.now = H.now + 1 / 60
+        H.settle()
+        H.tick = tick
+        local actual = sample("settled")
+        targetView, targetSaved, priorDisplay = nil, nil, nil
         return actual, expected
     end
 
-    local paths = {}
-    for _, from in ipairs(states) do
-        local routes, queue = {[from] = {}}, {from}
-        local index = 1
-        while index <= #queue do
-            local current = queue[index]
-            index = index + 1
+    local function paths(source)
+        local result, queue, at = {[source] = {}}, {source}, 1
+        while at <= #queue do
+            local current = queue[at]
+            at = at + 1
             for _, action in ipairs(actions) do
-                local to = destination(current, action)
-                if to and not routes[to] then
-                    routes[to] = {unpack(routes[current])}
-                    table.insert(routes[to], action)
-                    queue[#queue + 1] = to
+                local nextState = destination(current, action)
+                if nextState and not result[nextState] then
+                    local path = {unpack(result[current])}
+                    path[#path + 1] = action
+                    result[nextState], queue[#queue + 1] = path, nextState
                 end
             end
         end
         assert(#queue == #states)
-        paths[from] = routes
+        return result
     end
     local current = observe()
+    if scenario then
+        local script = assert(({
+            ["settings-star"] = {target = "list--", "star", "settings", "undo", "back"},
+            ["settings-empty"] = {target = "wishlist--", "star", "wishlist", "settings", "undo", "back"},
+            ["settings-membership"] = {target = "wishlist+-", "star", "wishlist", "star", "settings", "undo", "back"},
+        })[scenario])
+        for _, action in ipairs(script) do current = play(current, action) end
+        assert(current == script.target)
+        return
+    end
     local function go(to)
-        local sequence = paths[current][to]
-        for _, action in ipairs(sequence) do current = replay(current, action) end
+        for _, action in ipairs(assert(paths(current)[to], "Unknown Wishlist state")) do current = play(current, action) end
         assert(current == to)
-        return table.concat(sequence, ",")
     end
-    local requestedState = requested and assert(byId[requested], "Unknown Wishlist start state")
-    local starts = requestedState and {requestedState} or states
-    for _, from in ipairs(starts) do
-        for _, action in ipairs(actions) do
-            go(from)
-            local expected
-            current, expected = replay(from, action)
-            print(table.concat({"model", "direct", from.id, action, expected and expected.id or "unavailable", current.id}, "\t"))
-        end
-        for _, to in ipairs(states) do
-            go(from)
-            local sequence = go(to)
-            print(table.concat({"model", "pair", from.id, sequence, to.id, current.id}, "\t"))
-        end
+    for _, action in ipairs(actions) do
+        go(start)
+        local expected
+        current, expected = play(start, action)
+        print(table.concat({"model", "direct", start, action, expected or "unavailable", current}, "\t"))
     end
-    print(("Wishlist publications checked: %d"):format(publications))
+    go(start)
+    dofile("tests/forever_transition_walk.lua")(start, states, paths, play)
 end
