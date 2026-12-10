@@ -1661,6 +1661,18 @@ local function sharesUniqueLimit(item, equipped)
     return item.unique_group and equipped.unique_group and string.lower(item.unique_group) == string.lower(equipped.unique_group)
 end
 
+function rating:GuideRankedItemFits(context, item, slot)
+    return item and not item.excluded and (not item.level or item.level <= context.level)
+        and fitsEquipment(context, item, slot)
+end
+
+function rating:GuideRankedPairFits(first, second)
+    if not first or not second or not sharesUniqueLimit(first, second) then return true end
+    local a = first.max_equipped or ((first.unique_group_id or first.unique_group) and 1) or math.huge
+    local b = second.max_equipped or ((second.unique_group_id or second.unique_group) and 1) or math.huge
+    return math.min(a, b) >= 2
+end
+
 local function swapCapacity(item, physical, slot, gear)
     local count, limit = 0, item.max_equipped or ((item.unique_group or item.unique_group_id) and 1)
     for key, other in pairs(gear) do

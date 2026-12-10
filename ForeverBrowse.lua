@@ -9,14 +9,237 @@ function UI:HasIndexedGear()
     return bundle and bundle.data == BigBiSListData.stat_rank or core and core.data == BigBiSListData.stat_rank and core.items == core.data.items
 end
 
+local statReads = {
+    melee = function() return GetCombatRatingBonus(CR_HIT_MELEE), GetHitModifier() end,
+    ranged = function() return GetCombatRatingBonus(CR_HIT_RANGED), GetRangedHitModifier() end,
+    spell = function() return GetCombatRatingBonus(CR_HIT_SPELL), GetSpellHitModifier() end,
+    defense = function() return rating:ReadPlayerDefense() end,
+    expertise = function() return GetExpertisePercent() end,
+}
+
+local weaponSkillLines = {Sword = 43, Axe = 44, Mace = 54, Staff = 136, Dagger = 173, ["Fist Weapon"] = 162, Polearm = 229}
+local twoHandSkillLines = {Sword = 55, Axe = 172, Mace = 160, Staff = 136, Polearm = 229}
+local specGuideEvents = {"SKILL_LINES_CHANGED", "COMBAT_RATING_UPDATE", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED"}
+
+local function watchGuideStats(guide, watching)
+    if (guide.watching == true) == watching then return end
+    for _, event in ipairs(specGuideEvents) do
+        if watching then guide:RegisterEvent(event) else guide:UnregisterEvent(event) end
+    end
+    guide.watching = watching or nil
+end
+
+local function readableStat(value)
+    return addon.IsReadableValue(value) and type(value) == "number" and value == value
+        and value > -math.huge and value < math.huge
+end
+
+local function mainHandSkill(owned)
+    local worn = owned and owned.equippedSlots.MainHand
+    local item = worn and rating:GetPublishedFacts(tostring(worn.item_id))
+    local skills = item and item.slot == "Two Hand" and twoHandSkillLines or weaponSkillLines
+    local skillId = item and skills[item.weapon_subtype]
+    local read = C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID
+    if not skillId or not read then return end
+    local ok, info = pcall(read, skillId)
+    if ok and addon.IsReadableValue(info) and type(info) == "table" and readableStat(info.rank)
+        and readableStat(info.modifier) then return tostring(info.rank + info.modifier) .. " main-hand skill" end
+end
+
+local function currentGuideStat(kind, owned)
+    if kind == "skill" then return mainHandSkill(owned) end
+    local read = statReads[kind]
+    if not read then return end
+    local ok, first, second = pcall(read)
+    if not ok or not readableStat(first) then return end
+    if kind == "expertise" then
+        return string.format("Main hand %.1f%%", first)
+    end
+    if not readableStat(second) then return end
+    if kind == "defense" then return tostring(first + second) .. " Defense" end
+    return string.format("%.1f%% on the character panel", first + second)
+end
+
+local function levelingBand(level)
+    if level >= 40 then return 40, 59 end
+    if level >= 20 then return 20, 39 end
+    if level >= 10 then return 10, 19 end
+    return 1, 9
+end
+
+local function specGuideLinks(selection, leveling, level, situation)
+    local links, notes, seen = {}, {}, {}
+    local function add(id, name, link, identity)
+        if not id or not name or #links == 3 then return end
+        link = link or ("item:" .. id)
+        local key = identity or link
+        if seen[key] then return end
+        seen[key] = true
+        links[#links + 1] = {name = name, link = link}
+        return true
+    end
+    if leveling then
+        local guide = UI.renderModel and UI.renderModel.guideContext
+        if not guide or guide.class ~= selection.class or guide.spec ~= selection.spec or guide.level ~= level then
+            guide = UI:GetLevelingGuideContext(selection, level,
+                {race = addon:GetPlayerRaceName(), faction = addon:GetPlayerFactionName()})
+        end
+        local slots = guide and rating:GetPackedGuide(guide)
+        for _, slot in ipairs({"Two Hand", "Main Hand", "Ranged", "Chest", "Head"}) do
+            local data = slots and slots[slot]
+            local page = data and rating:GetGuideTargetPage(data, level, "picks")
+            local item = page and page.count > 0 and guide.catalog.items[data.indices.keys[page.at(1)]]
+            if item then add(item.id, item.name, item.variant_link) end
+        end
+    else
+        local gear = addon:GetPublishedGear(selection.class, selection.spec, "PR") or {}
+        local faction = addon:GetPlayerFactionName()
+        local function include(pick)
+            return not pick.faction or pick.faction == "Both" or pick.faction == faction
+        end
+        local function addConditionalPicks(buildFirst)
+            for _, slot in ipairs(addon.slotOrder) do
+                for _, pick in ipairs(gear[slot] or {}) do
+                    if #links == 3 then return end
+                    if include(pick) and pick.condition then
+                        local matches, build = not situation, false
+                        for _, key in ipairs(pick.situations or {}) do
+                            matches = matches or key == situation
+                            build = build or key == "build"
+                        end
+                        if matches and build == buildFirst and add(pick.item, pick.name, pick.link, pick.identity) then
+                            local reason = pick.advice and pick.advice[1] and pick.advice[1].reason or pick.condition
+                            notes[#notes + 1] = pick.name .. " · " .. reason
+                        end
+                    end
+                end
+            end
+        end
+        addConditionalPicks(true)
+        addConditionalPicks(false)
+        for _, slot in ipairs({"Two Hand", "Main Hand", "Chest", "Head", "Trinket"}) do
+            for _, pick in ipairs(gear[slot] or {}) do
+                if pick.kind == "ranked" and include(pick) then
+                    add(pick.item, pick.name, pick.link, pick.identity)
+                    break
+                end
+            end
+        end
+    end
+    return links, notes
+end
+
+function UI:ToggleStatGuide()
+    local guide = self.statPriority
+    local closing = guide.expanded
+    if not closing then
+        guide.returnContext = self:GetNavigationContextKey()
+        guide.returnScroll = self.contentScroll and self.contentScroll:GetVerticalScroll()
+    end
+    guide.expanded = not closing
+    self:LayoutContextControls()
+    self:ApplyBodyLayout()
+    if closing and guide.returnScroll and guide.returnContext == self:GetNavigationContextKey() then
+        self.contentScroll:SetVerticalScroll(math.min(guide.returnScroll, self.contentScroll:GetVerticalScrollRange()))
+        self:UpdateVirtualList(true, true)
+    end
+    if closing then guide.returnContext, guide.returnScroll = nil, nil end
+end
+
 function UI:CreateStatPriorityLine(parent)
     local widgets = addon.Widgets
     local guide = CreateFrame("Frame", nil, parent)
     guide.line = widgets:CreateWrappedLabel(guide, "", "GameFontHighlightSmall")
     guide.line:SetPoint("LEFT", guide)
     guide.line:Show()
+    guide.button = widgets:CreateTextButton(guide, "Spec guide", 90, 24, function() self:ToggleStatGuide() end)
+    guide.button:SetPoint("TOPRIGHT", guide, "TOPRIGHT")
+    widgets:BindTooltip(guide.button, function(_, tooltip)
+        local source = guide.source
+        if source then
+            tooltip:AddLine("Wowhead · " .. source.author, 1, .82, .28, true)
+            tooltip:AddLine(source.url, .75, .8, .86, true)
+        end
+    end)
+    guide:SetScript("OnEvent", function()
+        if guide.expanded and guide:IsVisible() then self:ScheduleLayoutRefresh("spec guide stats") end
+    end)
+    guide:SetScript("OnHide", function() watchGuideStats(guide, false) end)
     guide:Hide()
     self.statPriority = guide
+end
+
+function UI:LayoutExpandedStatGuide(guide, lineHeight, width, profile, selection, leveling, level, purpose, selected, situation)
+    local widgets = addon.Widgets
+    local player = addon:GetTooltipPlayerContext()
+    local active = player and player.class == selection.class
+    local details = guide.details
+    if not details then
+        details = widgets:CreatePanel(nil, guide)
+        details.body = widgets:CreateWrappedLabel(details, "", "GameFontHighlightSmall")
+        details.body:SetPoint("TOPLEFT", details, "TOPLEFT", 8, -6)
+        details.links = {}
+        guide.details = details
+    end
+    local key = table.concat({selection.class, selection.spec, leveling and level or 60,
+        situation or "", addon:GetPlayerRaceName() or "", addon:GetPlayerFactionName() or ""}, "/")
+    if details.key ~= key then
+        details.targets, details.notes = specGuideLinks(selection, leveling, level, situation)
+        details.key = key
+    end
+    local source = guide.source
+    local lines = {("Wowhead · %s · %s"):format(source.author, source.revision)}
+    if leveling then
+        local first, last = levelingBand(level)
+        local checkpoints = profile.checkpoints[first .. "-" .. last]
+        if checkpoints and #checkpoints > 0 then
+            lines[#lines + 1] = "Leveling checkpoints · " .. table.concat(checkpoints, ", ")
+        end
+        if profile.leveling_milestones[tostring(first)] then
+            lines[#lines + 1] = profile.leveling.default
+        end
+        lines[#lines + 1] = "Class leveling context from Method · " .. profile.leveling_context
+    else
+        for _, cap in ipairs(profile.caps) do
+            if not cap[3] or cap[3] == purpose or selected[cap[3]] then
+                local stat = active and currentGuideStat(cap[1], self.currentOwned)
+                lines[#lines + 1] = cap[2] .. (stat and (" · Current " .. stat) or active and " · Current unavailable" or "")
+            end
+        end
+        lines[#lines + 1] = profile.pre_raid_context
+        for _, note in ipairs(details.notes) do lines[#lines + 1] = note end
+    end
+    watchGuideStats(guide, not leveling and not not active and guide:IsVisible())
+    details:ClearAllPoints()
+    details:SetPoint("TOPLEFT", guide, "TOPLEFT", 0, -lineHeight)
+    details:SetPoint("TOPRIGHT", guide, "TOPRIGHT", 0, -lineHeight)
+    local text = table.concat(lines, "\n")
+    if details.body:GetText() ~= text then details.body:SetText(text) end
+    local textWidth = math.max(1, width - 12)
+    if details.body:GetWidth() ~= textWidth then details.body:SetWidth(textWidth) end
+    local bodyHeight = widgets:MeasureTextHeight(details.body, 14)
+    local linkWidth = math.floor(textWidth / math.max(1, #details.targets))
+    for i, target in ipairs(details.targets) do
+        local button = details.links[i]
+        if not button then
+            button = widgets:CreateTextButton(details, "", 100, 24, function(owner)
+                local item = owner.target
+                if item and SetItemRef then SetItemRef(item.link:match("|H([^|]+)|h") or item.link, item.name, "LeftButton") end
+            end)
+            details.links[i] = button
+        end
+        button.target = target
+        button:ClearAllPoints()
+        button:SetPoint("TOPLEFT", details, "TOPLEFT", 6 + (i - 1) * linkWidth, -bodyHeight - 10)
+        button:SetWidth(linkWidth - 4)
+        widgets:SetCellText(button.label, target.name, 1, 14, linkWidth - 12)
+        button:Show()
+    end
+    for i = #details.targets + 1, #details.links do details.links[i]:Hide(); details.links[i].target = nil end
+    local detailHeight = bodyHeight + (#details.targets > 0 and 38 or 12)
+    details:SetHeight(detailHeight)
+    details:Show()
+    return detailHeight
 end
 
 function UI:LayoutStatPriorityLine(height)
@@ -33,28 +256,50 @@ function UI:LayoutStatPriorityLine(height)
     end
     local rules = leveling and profile.leveling or profile.pre_raid
     local purposes = self:GetBrowsePurposes(selection)
+    local purpose, label = self:GetBisPurpose(selection)
+    local level = leveling and addon:GetSelectedLevelingLevel() or 60
+    local first = levelingBand(level)
+    local levelingRule = leveling and profile.leveling_milestones[tostring(first)]
+    local situation = preRaid and self:GetFilters().situation
+    if situation == "all" then situation = nil end
+    local situationLabel
+    if situation then
+        local _, labels = self:GetSituationChoices(selection)
+        situationLabel = labels[situation]
+    end
+    guide.source = leveling and profile.leveling_source or profile.pre_raid_source
     local lines = {}
     for _, item in ipairs(self:GetPurposeMenuItems(selection)) do
         if purposes[item.value] then
-            lines[#lines + 1] = selection.spec .. " · " .. item.text .. " · " .. (rules[item.value] or rules.default)
+            lines[#lines + 1] = selection.spec .. " · " .. item.text .. " · " .. (rules[item.value] or levelingRule or rules.default)
         end
     end
     if #lines == 0 then
-        local purpose, label = self:GetBisPurpose(selection)
         if leveling then purpose, label = "default", "Leveling" end
-        lines[1] = selection.spec .. " · " .. label .. " · " .. (rules[purpose] or rules.default)
+        lines[1] = selection.spec .. " · " .. (situationLabel or label) .. " · " .. (rules[purpose] or levelingRule or rules.default)
     end
     local text = table.concat(lines, "\n")
     local width = math.max(1, self.contextBar:GetWidth() - 12)
     if guide.line:GetText() ~= text then guide.line:SetText(text) end
-    if guide.line:GetWidth() ~= width then guide.line:SetWidth(width) end
-    local lineHeight = math.max(20, addon.Widgets:MeasureTextHeight(guide.line, 14) + 4)
+    local lineWidth = math.max(1, width - 94)
+    if guide.line:GetWidth() ~= lineWidth then guide.line:SetWidth(lineWidth) end
+    local lineHeight = math.max(26, addon.Widgets:MeasureTextHeight(guide.line, 14) + 4)
     guide:ClearAllPoints()
     guide:SetPoint("TOPLEFT", self.contextBar, "TOPLEFT", 4, -height)
     guide:SetPoint("TOPRIGHT", self.contextBar, "TOPRIGHT", -4, -height)
-    guide:SetHeight(lineHeight)
+    guide.line:ClearAllPoints()
+    guide.line:SetPoint("TOPLEFT", guide, "TOPLEFT", 0, -4)
+    guide.button:SetSelected(guide.expanded == true)
     guide:Show()
-    return height + lineHeight
+    local details = 0
+    if guide.expanded then
+        details = self:LayoutExpandedStatGuide(guide, lineHeight, width, profile, selection, leveling, level, purpose, purposes, situation)
+    else
+        if guide.details then guide.details:Hide() end
+        watchGuideStats(guide, false)
+    end
+    guide:SetHeight(lineHeight + details)
+    return height + lineHeight + details
 end
 
 local function any(values)
@@ -87,6 +332,85 @@ end
 
 local function gearIdentity(row)
     return row.stat_identity or row.variant_id or tostring(row.item_id)
+end
+
+function UI:OffersTopThree()
+    return self:IsPreparedBisList() and (self:IsLevelingMode() or self:GetEffectivePhaseKey() == "PR")
+        and (self:GetViewState().groupBy or "slot") == "slot"
+end
+
+function UI:TopThreeActive(filters)
+    return self:OffersTopThree() and self:GetViewState().topThree == true and (filters.search or "") == ""
+end
+
+function UI:ToggleTopThreeTies(slot)
+    local target = self.currentWorkspaceTarget
+    if not target or not self:TopThreeActive(self.currentFilterPayload or {}) then return end
+    target.expandedTopThree = target.expandedTopThree or {}
+    target.expandedTopThree[slot] = not target.expandedTopThree[slot] or nil
+    self:RefreshListChoice("tied guide picks", "presentation")
+end
+
+local function wornHeading(slot, owned)
+    if not owned then return slot end
+    local names = {}
+    for _, position in ipairs(addon:GetEquipmentSlotDefinitions(true)) do
+        for _, supported in ipairs(position.slots) do
+            if supported == slot then
+                local entry = owned.equippedSlots[position.key]
+                if entry then
+                    local key = entry.item_link and rating:NormalizeLink(entry.item_id, entry.item_link)
+                    local item = rating:GetPublishedFacts(key or tostring(entry.item_id)) or addon:GetItemData(entry.item_id)
+                    names[#names + 1] = item and item.name or ("Item " .. entry.item_id)
+                else
+                    local unreadable = owned.unreadableEquipmentSlots
+                    names[#names + 1] = unreadable and unreadable[position.key] and "Unknown" or "Empty"
+                end
+                break
+            end
+        end
+    end
+    return #names == 0 and slot or slot .. " · Worn " .. table.concat(names, " / ")
+end
+
+local function markAlternative(row)
+    local alternative = {}
+    for key, value in pairs(row) do alternative[key] = value end
+    alternative.addonAlternative = true
+    return alternative
+end
+
+local function topThreePicks(rows, weight, expanded, checkpoint)
+    local choices, seen, result = {}, {}, {}
+    for _, row in ipairs(rows) do
+        checkpoint()
+        local group, position = weight(row)
+        if group and position then choices[#choices + 1] = {row = row, group = group, rank = position} end
+    end
+    choices = rating:SortInWork(choices, function(a, b)
+        if a.group ~= b.group then return a.group < b.group end
+        if a.rank ~= b.rank then return a.rank < b.rank end
+        return gearIdentity(a.row) < gearIdentity(b.row)
+    end, checkpoint)
+    local cutoff, count, ties
+    for _, choice in ipairs(choices) do
+        checkpoint()
+        local identity = gearIdentity(choice.row)
+        if not seen[identity] then
+            seen[identity] = true
+            if count == 3 then
+                if choice.group ~= cutoff.group or choice.rank ~= cutoff.rank then break end
+                ties = (ties or 0) + 1
+                if expanded then
+                    result[#result + 1] = choice.group == 2 and markAlternative(choice.row) or choice.row
+                end
+            else
+                result[#result + 1] = choice.group == 2 and markAlternative(choice.row) or choice.row
+                count, cutoff = (count or 0) + 1, choice
+            end
+        end
+    end
+    return result, ties
 end
 
 local function rowWithRoute(row, route)
@@ -246,6 +570,75 @@ local function projectRows(rows, filters, phase, available, checkpoint, referenc
     return results
 end
 
+local function topThreeEndgame(rows, target, context, filters, checkpoint)
+    local bySlot, chosen, headings = {}, {}, {}
+    for _, row in ipairs(rows) do
+        checkpoint()
+        bySlot[row.slot] = bySlot[row.slot] or {}
+        bySlot[row.slot][#bySlot[row.slot] + 1] = row
+    end
+    local purpose = rating:ForPurpose(context.packagedFrom or context, target.filters.purpose)
+    local guide = rating:PackagedGuideContext(purpose or context)
+    local slots = rating:GetPackedGuide(guide)
+    local scoped = {}
+    for key, value in pairs(filters) do scoped[key] = value end
+    scoped._guideTarget, scoped.class, scoped.race, scoped.faction = true, guide.class, guide.race, guide.faction
+    scoped.level, scoped._guideMarket = 60, addon:GetGuideMarket(guide.faction)
+    for _, slot in ipairs(addon.slotOrder) do
+        checkpoint()
+        local options = bySlot[slot] or {}
+        local expanded = target.expandedTopThree and target.expandedTopThree[slot]
+        local function weight(row)
+            if row.published_pick then return 1, row.published_pick.order end
+            if row.stat_rank and not row.future_phase then return 2, row.stat_rank.rank or row.packagedPickOrder end
+        end
+        local picks, tied = topThreePicks(options, weight, expanded, checkpoint)
+        local data = #picks < 3 and slotSelected(filters, slot) and slots and slots[slot]
+        if data then
+            local seen = {}
+            for _, row in ipairs(options) do
+                local group, rank = weight(row)
+                if group and rank then seen[gearIdentity(row)] = true end
+            end
+            for _, selection in ipairs({"picks", "all"}) do
+                local page = rating:GetGuideTargetPage(data, 60, selection == "picks" and "picks" or nil)
+                local cutoff, added, needed = nil, 0, 3 - #picks
+                for index = 1, page and page.count or 0 do
+                    checkpoint()
+                    local ordinal = page.at(index)
+                    local key = data.indices.keys[ordinal]
+                    if not seen[key] then
+                        seen[key] = true
+                        local entry = rating:GetPackedGuideEntry(guide, slot, key)
+                        if cutoff and (not entry or not entry.rank or entry.rank > cutoff) then break end
+                        if entry and (entry.rank or selection == "picks") then
+                            local row = addon:GetPackedGuideRow(guide, slot, ordinal, scoped, true, 60)
+                            local access = row and row.acquisition_display
+                            if access and access.status == "ready" and access.source_match then
+                                row.packagedPickOrder = 100000 + index
+                                local eligible = projectRows({row}, filters, target.phase, nil, checkpoint)[1]
+                                if eligible then
+                                    options[#options + 1] = eligible
+                                    added = added + 1
+                                    if added >= needed then
+                                        cutoff = cutoff or entry.rank
+                                        if not cutoff then break end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                picks, tied = topThreePicks(options, weight, expanded, checkpoint)
+                if #picks >= 3 then break end
+            end
+        end
+        headings[slot] = {title = wornHeading(slot, target.owned), tied = tied, expanded = expanded}
+        for _, row in ipairs(picks) do chosen[#chosen + 1] = row end
+    end
+    return chosen, headings
+end
+
 local function focusedRoute(filters)
     return filters.search and filters.search ~= "" or any(filters.zones) or any(filters.vendors)
         or filters.zone and filters.zone ~= "all" or filters.vendor and filters.vendor ~= "all"
@@ -334,11 +727,13 @@ function UI:RequestPackedReach(context, filters, query)
     local function build(checkpoint)
         request.savedInputs = rating:BeginSavedInputCollection()
         local keys, rows = {}, {}
-        for _, entry in ipairs(owned.gearCopies or {}) do
-            checkpoint()
-            if entry.state == "bag" then
-                local key = rating:NormalizeLink(entry.item_id, entry.item_link) or tostring(entry.item_id)
-                keys[key] = true
+        if not (query and query.readOnly) then
+            for _, entry in ipairs(owned.gearCopies or {}) do
+                checkpoint()
+                if entry.state == "bag" then
+                    local key = rating:NormalizeLink(entry.item_id, entry.item_link) or tostring(entry.item_id)
+                    keys[key] = true
+                end
             end
         end
         local function addQuest(questId)
@@ -368,9 +763,25 @@ function UI:RequestPackedReach(context, filters, query)
                 end
             end
         end
+        if query and query.readOnly then
+            local groups, seen = {{}, {}, {}}, {}
+            for _, row in ipairs(rows) do
+                checkpoint()
+                local identity = gearIdentity(row)
+                if not seen[identity] then
+                    local quest, choiceReward = self:GetActiveGuideQuest(row, target)
+                    if quest then
+                        seen[identity] = true
+                        local group = groups[quest.turnIn and 2 or 3]
+                        group[#group + 1] = {row = row, quest = quest, choiceReward = choiceReward}
+                    end
+                end
+            end
+            return groups
+        end
         return self:GetWithinReach(rows, target, purpose) or {}
     end
-    request.owner = "Gear within reach"
+    request.owner = query and query.readOnly and "Active guide quests" or "Gear within reach"
     local job = rating:StartPreparation(request, context.key, build, current, function(result)
         request.result, request.done = result, true
         -- A new request has a new inventory, quest or scoring context. An
@@ -1511,6 +1922,296 @@ function UI:IsForeverBisCandidate(row, faction)
     return not side or side == "Both" or not faction or faction == "all" or side == faction
 end
 
+function UI:IsDungeonView()
+    local selection = self:GetSelection()
+    return addon.isForever and selection.tab == "By Slot" and selection.phase == "PR" and not self:IsLevelingMode()
+        and self:GetViewState().groupBy == "dungeons"
+end
+
+function UI:GetDungeonFocus()
+    local selection, focus = self:GetSelection(), self.dungeonFocus
+    if focus and focus.class == selection.class and focus.spec == selection.spec then return focus.name end
+end
+
+function UI:SetDungeonFocus(name)
+    self:BeginNavigationChange("activity-overview")
+    local selection = self:GetSelection()
+    self.dungeonFocus = name and {class = selection.class, spec = selection.spec, name = name} or nil
+    self:RefreshListChoice("dungeon navigation", "presentation")
+end
+
+local function sameFaction(claim, faction)
+    return not claim.faction or claim.faction == "Both" or faction == claim.faction
+end
+
+local function exactOwnedItem(copy)
+    local key = copy.item_link and rating:NormalizeLink(copy.item_id, copy.item_link)
+    local base = rating:GetPublishedFacts(tostring(copy.item_id))
+    if not key and base and not base.has_random_stats then key = tostring(copy.item_id) end
+    local item = key and rating:GetPublishedFacts(key) or base
+    if item and item.has_random_stats then return nil, item end
+    if not item then
+        local metadata = addon:GetItemData(copy.item_id)
+        if metadata and metadata.inventory_slot then item = {id = copy.item_id, slot = metadata.inventory_slot} end
+        key = nil
+    end
+    return key, item
+end
+
+local function setPiecesFit(claim, slot, ownedItems)
+    if not claim.condition then return true end
+    for _, advice in ipairs(claim.advice or {}) do
+        if advice.set_pieces and advice.set_counts then
+            local members, places, count = {}, {[slot] = true}, 1
+            for _, id in ipairs(advice.set_pieces) do members[id] = true end
+            if not members[claim.item] then return end
+            for _, copy in ipairs(ownedItems) do
+                local item = copy.item
+                if copy.key and item and members[item.id] and not places[item.slot] then
+                    places[item.slot], count = true, count + 1
+                end
+            end
+            for _, pieces in ipairs(advice.set_counts) do if count >= pieces then return true end end
+        end
+    end
+end
+
+local function dungeonOwnership(owned)
+    local items, equipped, seen = {}, {}, {}
+    local function append(copy, position)
+        if copy.guid and seen[copy.guid] then return end
+        if copy.guid then seen[copy.guid] = true end
+        local key, item = exactOwnedItem(copy)
+        local value = {key = key, item = item, position = position}
+        items[#items + 1] = value
+        if position then equipped[position] = value end
+    end
+    for position, copy in pairs(owned and owned.equippedSlots or {}) do append(copy, position) end
+    for _, copy in ipairs(owned and owned.gearCopies or {}) do
+        if copy.state == "bag" or copy.state == "bank" then append(copy) end
+    end
+    return items, equipped
+end
+
+local function dungeonRanks(context, items)
+    local results = {}
+    for slot, claims in pairs(addon:GetPublishedGear(context.class, context.spec, "PR") or {}) do
+        local byIdentity, byClaim, index = {}, {}, 0
+        results[slot] = {byIdentity = byIdentity, byClaim = byClaim}
+        for _, claim in ipairs(claims) do
+            if (claim.kind == "ranked" or claim.kind == "alternative") and sameFaction(claim, context.faction) then
+                index = index + 1
+                if setPiecesFit(claim, slot, items) then
+                    byClaim[claim.id] = index
+                    byIdentity[claim.identity] = byIdentity[claim.identity] or index
+                end
+            end
+        end
+    end
+    return results
+end
+
+local function dungeonSlotInventory(context, slot, owned, items, ranks)
+    local positions = {}
+    for _, definition in ipairs(addon:GetEquipmentSlotDefinitions(true)) do
+        for _, supported in ipairs(definition.slots) do
+            if supported == slot then positions[definition.key] = true; break end
+        end
+    end
+    local unknown, ranked = {}, {}
+    for _, copy in ipairs(items) do
+        if copy.position and positions[copy.position] or rating:GuideRankedItemFits(context, copy.item, slot) then
+            local rank = copy.key and ranks[copy.key]
+            local entry = {rank = rank or 0, item = copy.item}
+            local list = rank and ranked or unknown
+            list[#list + 1] = entry
+        end
+    end
+    for position in pairs(owned.unreadableEquipmentSlots or {}) do
+        if positions[position] then unknown[#unknown + 1] = {rank = 0} end
+    end
+    table.sort(ranked, function(a, b) return a.rank < b.rank end)
+    return {positions = positions, ranked = ranked, unknown = unknown, pair = slot == "Ring" or slot == "Trinket"}
+end
+
+local function pairedRank(first, items)
+    for _, second in ipairs(items) do
+        if first ~= second and rating:GuideRankedPairFits(first.item, second.item) then return second.rank end
+    end
+    return math.huge
+end
+
+local function fillsBothPositions(items, ceiling)
+    for first, a in ipairs(items) do
+        if a.rank > ceiling then break end
+        for second = first + 1, #items do
+            local b = items[second]
+            if b.rank > ceiling then break end
+            if rating:GuideRankedPairFits(a.item, b.item) then return true end
+        end
+    end
+end
+
+local function improvesPublishedRank(inventory, candidate, includeUnknown)
+    local items = {}
+    if includeUnknown then for _, entry in ipairs(inventory.unknown) do items[#items + 1] = entry end end
+    for _, entry in ipairs(inventory.ranked) do items[#items + 1] = entry end
+    local first = items[1]
+    local current = first and first.rank or math.huge
+    if not inventory.pair then return candidate.rank < current end
+    if fillsBothPositions(items, candidate.rank) then return false end
+    local other = first and pairedRank(first, items) or math.huge
+    local partner = pairedRank(candidate, items)
+    local left, right = math.min(candidate.rank, partner), math.max(candidate.rank, partner)
+    return left <= current and right <= other and (left < current or right < other)
+end
+
+local function dungeonUpgrade(context, row, owned, items, equipped, ranks, inventories)
+    local claim = row.published_pick
+    local slot = claim.slot
+    local item = rating:GetPublishedFacts(claim.identity)
+    local rank = ranks[slot] and ranks[slot].byClaim[claim.id]
+    if not rank or not item or item.has_random_stats or not owned or owned.equippedOnly or owned.bagsIncomplete then
+        return "unconfirmed"
+    end
+    if slot == "Off Hand" and owned.equippedTwoHand then return "unconfirmed" end
+    if slot == "Two Hand" and (equipped.OffHand or (owned.unreadableEquipmentSlots or {}).OffHand) then
+        return "unconfirmed"
+    end
+    local inventory = inventories[slot]
+    if not inventory then
+        inventory = dungeonSlotInventory(context, slot, owned, items, ranks[slot].byIdentity)
+        inventories[slot] = inventory
+    end
+    for position, copy in pairs(equipped) do
+        if not inventory.positions[position] and not rating:GuideRankedPairFits(item, copy.item) then
+            return "unconfirmed"
+        end
+    end
+    local candidate = {rank = rank, item = item}
+    if not improvesPublishedRank(inventory, candidate, false) then return "satisfied" end
+    if inventory.pair then
+        for _, entry in ipairs(inventory.unknown) do
+            if not entry.item then return "unconfirmed" end
+        end
+    end
+    if improvesPublishedRank(inventory, candidate, true) then return "better", rank end
+    return "unconfirmed"
+end
+
+local function dungeonTargets(rows, context, target, filters, checkpoint)
+    local groups, ordered, inventories = {}, {}, {}
+    local player = addon:GetTooltipPlayerContext()
+    local owned = player and player.class == context.class and target.owned
+    local items, equipped = dungeonOwnership(owned)
+    local ranks = dungeonRanks(context, items)
+    local function append(name, row, option, status, rank)
+        local group = groups[name]
+        if not group then
+            group = {name = name, count = 0, best = math.huge, slots = {}, unconfirmed = 0, items = {}, routes = {}}
+            groups[name], ordered[#ordered + 1] = group, group
+        end
+        local identity = row.slot .. "/" .. gearIdentity(row)
+        local entry = group.items[identity]
+        if not entry then
+            entry = {row = row, routes = {}, seen = {}, rank = rank or math.huge, status = status}
+            group.items[identity] = entry
+            group.routes[#group.routes + 1] = entry
+            if status == "unconfirmed" then group.unconfirmed = group.unconfirmed + 1 end
+        end
+        local routeKey = option.source_identity or option.source.source_url or option.source.entity_name
+        if not entry.seen[routeKey] then
+            entry.seen[routeKey] = true
+            entry.routes[#entry.routes + 1] = option
+        end
+        if status == "better" then
+            local distinctSlot = row.slot == "Two Hand" and "Main Hand" or row.slot
+            if not group.slots[distinctSlot] then
+                group.slots[distinctSlot], group.count = true, group.count + 1
+            end
+            group.best = math.min(group.best, rank)
+        end
+    end
+    for _, row in ipairs(rows) do
+        checkpoint()
+        local claim = row.published_pick
+        if claim and claim.kind ~= "planner" and sameFaction(claim, context.faction) and rating:HydrateSavedRow(row, checkpoint) then
+            local status, rank
+            for _, option in ipairs(addon:GetRowAccessOptions(row) or {}) do
+                checkpoint()
+                local zones = addon:GetDungeonRouteZones(option)
+                if zones and addon:IsPreRaidAccessOption(option, context.phaseIndex)
+                    and addon:AccessOptionMatchesCharacter(option, filters)
+                    and addon:GetAccessOptionFilterMatch(option, filters, "PR", claim, context.class)
+                    and (not owned or option.source_type ~= "quest" or questAvailable(option)) then
+                    if not status then status, rank = dungeonUpgrade(context, row, owned, items, equipped, ranks, inventories) end
+                    if status ~= "satisfied" then
+                        for _, name in ipairs(zones) do append(name, row, option, status, rank) end
+                    end
+                end
+            end
+        end
+    end
+    ordered = rating:SortInWork(ordered, function(a, b)
+        if a.count ~= b.count then return a.count > b.count end
+        if a.best ~= b.best then return a.best < b.best end
+        return a.name < b.name
+    end, checkpoint)
+    for _, group in ipairs(ordered) do
+        checkpoint()
+        group.routes = rating:SortInWork(group.routes, function(a, b)
+            if a.rank ~= b.rank then return a.rank < b.rank end
+            return a.row.name < b.row.name
+        end, checkpoint)
+    end
+    return ordered, groups
+end
+
+function UI:BuildDungeonModel(rows, context, target, filters, checkpoint)
+    local ordered, byName = dungeonTargets(rows, context, target, filters, checkpoint)
+    local model = self:NewListRenderModel()
+    local focus = self:GetDungeonFocus()
+    if focus then
+        self:AddListRenderEntry(model, {kind = "action", title = "Back to dungeons", height = 28,
+            activate = function() self:SetDungeonFocus(nil) end})
+        local group = byName[focus]
+        self:AddListRenderEntry(model, {kind = "note", text = focus, height = 26})
+        for _, result in ipairs(group and group.routes or {}) do
+            checkpoint()
+            local routes, labels = result.routes, {}
+            for _, option in ipairs(routes) do labels[#labels + 1] = option.source.entity_name end
+            local row = {}
+            for key, value in pairs(result.row) do row[key] = value end
+            row.access_options, row.matched_access_option = routes, routes[1]
+            row.acquisition_display = addon:GetRowAcquisitionDisplay(row, filters, "PR", false, row.published_pick)
+            self:AddListRow(model, row, "phase")
+            local label = (result.status == "unconfirmed" and "Unconfirmed · " or "") .. table.concat(labels, " / ")
+            self:AddListRenderEntry(model, {kind = "note", text = label, height = 22})
+        end
+        if not group then
+            self:AddListRenderEntry(model, {kind = "note", text = "No remaining targets match your filters.", height = 26})
+        end
+    else
+        for _, group in ipairs(ordered) do
+            checkpoint()
+            local leaders = {}
+            for index = 1, math.min(2, #group.routes) do
+                local result = group.routes[index]
+                leaders[#leaders + 1] = result.row.name .. " · " .. result.routes[1].source.entity_name
+            end
+            local name = group.name
+            local title = name .. " · " .. group.count .. (group.count == 1 and " slot" or " slots")
+            if group.unconfirmed > 0 then title = title .. " · " .. group.unconfirmed .. " unconfirmed" end
+            self:AddListRenderEntry(model, {kind = "action", title = title, detail = table.concat(leaders, "\n"),
+                height = 54, activityName = name, dungeon = group,
+                activate = function() self:SetDungeonFocus(name) end})
+        end
+        if #ordered == 0 then model.emptyMessage = "No better published dungeon targets match your filters." end
+    end
+    model.columnMode = focus and "phase" or nil
+    return model
+end
+
 local function endgameDisplayData(ui, request)
     local first = request.firstPartial
     if first and not ui.guideDisplay and not request.error and first.facts == request.factsRevision then
@@ -1665,7 +2366,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                     actions = savedActionPage.readPreparedField and savedActionPage:readPreparedField("actions", checkpoint)
                         or savedActionPage.actions
                 end
-                result.actions, result.workspaceKey = actions or {}, target.key
+                result.actions, result.workspaceKey, result.packagedRowsOnly = actions or {}, target.key, not actions
                 if not next(request.dirtySlots) then
                     self:QueueStatLoads(waiting)
                     local inputs = rating:BeginSavedInputCollection()
@@ -1697,7 +2398,8 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                     if key and not next(waiting) then
                         local revision = request.factsRevision
                         rating:QueuePreparedPage(owned, key, {rows = result.rows, actions = result.actions,
-                            gains = result.gains, workspaceKey = target.key, shortlistRows = true}, inputs,
+                            gains = result.gains, workspaceKey = target.key, shortlistRows = true,
+                            packagedRowsOnly = result.packagedRowsOnly}, inputs,
                             function() return target.current() and target.request == request and request.factsRevision == revision end,
                             function(record)
                                 local page = {key = key, record = record, data = result}
@@ -1713,7 +2415,6 @@ function UI:RenderPreparedEndgame(target, context, prepare)
         function request.start()
             if request.job then return end
             request.repairing = next(request.dirtySlots) ~= nil
-            if visible() then self.workspaceSettled = nil end
             local job = rating:StartPreparation(request, context.key .. "/bis-list", build, current, function(result)
                 -- Finish the first pending display even if preparation ran ahead of painting.
                 if visible() and request.partial and not (self.guideDisplay or request.validatedRestore) then
@@ -1778,14 +2479,16 @@ function UI:RenderPreparedEndgame(target, context, prepare)
     local displayRevision = self.browseDisplayRevision or 0
     local state = self:GetViewState(target.tab)
     local status
-    local availableNow = state.availableNow == true
+    local dungeons = self:IsDungeonView()
+    if dungeons and not complete then return true end
+    local availableNow = not dungeons and state.availableNow == true
     if availableNow then
         if request.error then
             status = "Availability could not be checked."
         elseif not complete or request.repairing then
             status = "Checking available upgrades…"
-        elseif not request.personal then
-            status = "Availability is unavailable for this character."
+        elseif data.packagedRowsOnly then
+            status = "Saved upgrade advice is unavailable."
         else
             for id in pairs(request.waitingFor or {}) do
                 local load = self.statLoadStates and self.statLoadStates[id]
@@ -1796,7 +2499,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
             end
         end
     end
-    local availability = availableNow and not status
+    local availability = availableNow and (not status or data.packagedRowsOnly)
     local previous = request.displayProjection
     local revision = request.factsRevision
     local staged = self.guideStage and self.guideStage.model
@@ -1850,14 +2553,24 @@ function UI:RenderPreparedEndgame(target, context, prepare)
             local baseRows = data.readPreparedField and data:readPreparedField("rows", checkpoint) or data.rows
             rows = projectRows(baseRows, filters, target.phase, available, checkpoint, references)
         end
+        if dungeons then
+            local model = self:BuildDungeonModel(rows, context, target, filters, checkpoint)
+            model.workspaceKey, model.packed, model.endgame, model.complete, model.preparedOwned =
+                target.key, true, true, complete, target.owned
+            model.endgameRequest, model.endgameDisplay = request, display
+            model.cachedOnly, model.unified = true, true
+            return model
+        end
         if catalog then includeCatalogResults(rows, projectRows(catalog, filters, target.phase, available, checkpoint)) end
         local opportunities
         if state.sort == "best_upgrade" then
             local gains = data.readPreparedField and data:readPreparedField("gains", checkpoint) or data.gains
             opportunities = {gains = gains}
         end
+        local headings
+        if self:TopThreeActive(filters) then rows, headings = topThreeEndgame(rows, target, context, filters, checkpoint) end
         local presentation = {selection = target.selection, filters = filters, state = state, density = self:GetDensityMetrics(),
-            opportunities = opportunities, displayOnly = true,
+            opportunities = opportunities, displayOnly = true, slotHeadings = headings,
             owned = target.owned, level = target.level, phase = target.phase, availableActions = available}
         local model = self:BuildGroupedModel(rows, "phase", state.groupBy or "slot", "BiS List", nil, presentation, checkpoint, data.visited)
         model.columnMode, model.resultText = "phase", status
@@ -2369,7 +3082,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
         if not valid() then return false end
         query.activities, query.waitingFor, query.comparisonDetail = activities, waiting, detail
         local reachInputs
-        if not query.readOnly and not query.search and not query.reference and player.level == context.level then
+        if not query.search and not query.reference and player.level == context.level then
             self:RequestPackedReach(context, filters, target and query or nil)
             local reach = target and query.reachRequest or self.packedReach
             local work, priority = rating.work, rating.work.priority
@@ -2767,6 +3480,7 @@ local function sameDisplayedEntry(first, second)
         return first.sectionKey == second.sectionKey and first.title == second.title
             and first.collapsed == second.collapsed and first.count == second.count
             and first.compareSlot == second.compareSlot and first.openComparison == second.openComparison
+            and first.tieCount == second.tieCount and first.tiesExpanded == second.tiesExpanded
     end
     if first.kind == "note" then return first.text == second.text and first.tooltip == second.tooltip end
     return first.activate == second.activate and first.detail == second.detail and first.title == second.title
@@ -3281,6 +3995,107 @@ local function projectReach(source, filters)
     return hasActions and groups or nil
 end
 
+function UI:RenderLevelingTopThree(query, target, context, filters, title)
+    local previous, revision = query.topThreeDisplay, self.browseDisplayRevision or 0
+    if previous and previous.revision == revision and previous.facts == query.factRevision
+        and (previous.job or previous.model and (self.renderModel == previous.model
+            or self.renderModel and self.renderModel.sourceModel == previous.model
+            or self.pendingGuideModel == previous.model or self.guideStage and self.guideStage.model == previous.model)) then return end
+    if previous and previous.job then previous.job:Cancel("guide pick display changed") end
+    local display = {revision = revision, facts = query.factRevision}
+    query.topThreeDisplay = display
+    local function current()
+        return self:IsWindowRequested() and self:IsWorkspaceTargetActive(target) and target.request == query
+            and query.topThreeDisplay == display and query.factRevision == display.facts
+            and (self.browseDisplayRevision or 0) == revision and self:TopThreeActive(self.currentFilterPayload or {})
+    end
+    local job = rating:QueueWork(0, function(checkpoint)
+        local model = self:NewListRenderModel()
+        model.packed, model.unified, model.columnMode = true, true, "leveling"
+        model.guideContext, model.guideFilters, model.guideComplete = context, filters, true
+        model.targetQuery, model.guideFactRevision, model.cachedOnly = query, query.factRevision, true
+        self:AddListRenderEntry(model, {kind = "note", text = title, height = 22})
+        local slots = rating:GetPackedGuide(context)
+        local state = self:GetViewState(target.tab)
+        for _, slot in ipairs(addon.slotOrder) do
+            checkpoint()
+            local data = slotSelected(filters, slot) and slots[slot]
+            if data then
+                local scoped = {}
+                for key, value in pairs(filters) do scoped[key] = value end
+                scoped._guideTarget, scoped.class, scoped.faction, scoped.race = true, context.class, context.faction, context.race
+                scoped._leveling, scoped.level, scoped._guideMarket = true, context.level, addon:GetGuideMarket(context.faction)
+                local player = addon:GetTooltipPlayerContext()
+                if player and player.class == context.class then scoped._questAvailable = questAvailable end
+                local page = rating:GetGuideTargetPage(data, context.level, "picks")
+                local posted, examined, rows = {}, {}, {}
+                local function add(ordinal)
+                    if examined[ordinal] then return end
+                    examined[ordinal] = true
+                    local row = addon:GetPackedGuideRow(context, slot, ordinal, scoped, true, context.level)
+                    local access = row and row.acquisition_display
+                    if not row or not row.stat_rank.rank or row.guide_route_level ~= context.level or not access
+                        or access.status ~= "ready" or not access.source_match then return end
+                    local bucket = query.validatedRestore and query.slots[slot]
+                    local prior = bucket and bucket.positions and bucket.rows[bucket.positions[row.stat_identity]]
+                    local market = not prior and bucket and bucket.market
+                    if market and market.positions then prior = market.rows[market.positions[row.stat_identity]] end
+                    row.targetVerdict = prior and prior.targetVerdict or {kind = "reference", reference = true}
+                    row.preparedLoss = prior and prior.preparedLoss
+                    local eligible = projectRows({row}, scoped, target.phase, nil, checkpoint)[1]
+                    if eligible then
+                        rows[#rows + 1] = eligible
+                        return eligible.stat_rank.rank
+                    end
+                end
+                for i = 1, page and page.count or 0 do
+                    checkpoint()
+                    local ordinal = page.at(i)
+                    posted[data.indices.keys[ordinal]] = true
+                    add(ordinal)
+                end
+                if #rows <= 3 then
+                    local all = rating:GetGuideTargetPage(data, context.level)
+                    local cutoff
+                    for i = 1, all and all.count or 0 do
+                        checkpoint()
+                        local ordinal = all.at(i)
+                        if cutoff and not examined[ordinal] then
+                            local placement = rating:GetPackedGuideEntry(context, slot, data.indices.keys[ordinal])
+                            if placement and placement.rank and placement.rank > cutoff then break end
+                        end
+                        local rank = add(ordinal)
+                        if #rows >= 3 then
+                            if #rows == 3 and not rank then break end
+                            cutoff = cutoff or rank
+                        end
+                    end
+                end
+                local expanded = target.expandedTopThree and target.expandedTopThree[slot]
+                local picks, tied = topThreePicks(rows, function(row)
+                    return posted[gearIdentity(row)] and 1 or 2, row.stat_rank.rank
+                end, expanded, checkpoint)
+                local section = self:AddListSection(model, wornHeading(slot, target.owned), "leveling", nil, slot)
+                section.compareSlot, section.compareMode = slot, "leveling"
+                section.tieSlot, section.tieCount, section.tiesExpanded = slot, tied, expanded
+                picks = targetSort(self, picks, state, checkpoint, target)
+                for _, row in ipairs(picks) do self:AddListRow(model, row, "leveling") end
+                self:AddListGap(model, 6)
+            end
+        end
+        if model.rowCount == 0 then model.emptyMessage = "No guide picks match your filters." end
+        return model
+    end, current, function(model)
+        display.model = model
+        self:RenderListModel(model)
+    end, nil, function(job)
+        display.job = nil
+        if job.state == "failed" and current() then self:ReportGearWorkFailure(job.error) end
+    end)
+    display.job = job
+    rating:TagWork(job, "Top 3 leveling display", "guide picks or filters", target.key)
+end
+
 function UI:RenderPackedGuide(context, filters, title, prepare, target)
     local activity = target and target.activity or not target and self:IsLevelingActivityView() == true
     local unified = target and target.unified
@@ -3304,9 +4119,13 @@ function UI:RenderPackedGuide(context, filters, title, prepare, target)
         local search = target.search
         savedSearch = search and search.exactLookup and search.validatedRestore and exact and #exact > 0
     end
+    if unified and self:TopThreeActive(filters) then
+        if query.done or not rating:HasSavedViews() then self:RenderLevelingTopThree(query, target, context, filters, title) end
+        return
+    end
     if query.previewThread and not savedSearch then return end
     local reach = query.reach
-    if not query.readOnly and not self.drawingBrowseDisplay and query.done and query.cacheChecked and not query.validatedRestore and not query.search and not reach then
+    if not self.drawingBrowseDisplay and query.done and query.cacheChecked and not query.validatedRestore and not query.search and not reach then
         reach = self:RequestPackedReach(context, target and target.filters or filters, target and query or nil)
     end
     if not savedSearch and not query.done and not query.previewSlots and not query.first
@@ -3348,7 +4167,10 @@ function UI:RenderPackedGuide(context, filters, title, prepare, target)
         else reach = nil end
     end
     if query.exact then title = title .. " · Exact item lookup" end
-    if not query.exact then title = title .. ((query.previewSlots or query.reference) and " · Guide picks for " or " · Targets for ") .. context.spec end
+    if not query.exact then
+        local guideOnly = query.previewSlots or query.reference or query.readOnly and not query.validatedRestore
+        title = title .. (guideOnly and " · Guide picks for " or " · Targets for ") .. context.spec
+    end
     if activity and not query.exact then
         local activities = query.done and query.activities or query.preview
         if unified and activities and #activities.ordered > 0 then
@@ -3363,7 +4185,8 @@ function UI:RenderPackedGuide(context, filters, title, prepare, target)
             model.guideFactRevision, model.guideComplete = factRevision, complete
             self:AddListRenderEntry(model, {kind = "note", text = title, height = 22, tooltip = guideExplanation})
             if reach then self:AddWithinReach(model, nil, "activities", reach) end
-            local message = not query.done and "Comparing gear…" or query.reference and "No matching activities"
+            local message = not query.done and (query.readOnly and "Preparing guide picks…" or "Comparing gear…")
+                or (query.reference or query.readOnly and not query.validatedRestore) and "No matching activities"
                 or query.comparisonDetail
                 or ("No known upgrades from activities at Level " .. context.level)
             self:AddListRenderEntry(model, {kind = "note", height = 28, text = message})
@@ -3411,6 +4234,7 @@ function UI:GetPackedFilterAvailability(selection, phase, filters)
         if not guide or guide.class ~= selection.class or guide.spec ~= selection.spec or guide.level ~= filters.level then
             guide = rating:GetGuideContext(selection.class, selection.spec, phase, filters.level, filters.race, filters.faction)
         end
+        if target and target.unified then guide = rating:PackagedGuideContext(guide) end
         local slots = guide and rating:GetPackedGuide(guide)
         if not slots then return addon:GetFilterAvailabilitySnapshot(selection.class, selection.spec, phase, selection.tab, filters) end
         local player, scoped = addon:GetTooltipPlayerContext(), {}
@@ -3430,7 +4254,7 @@ function UI:GetPackedFilterAvailability(selection, phase, filters)
                 elseif slotSelected(base, slot) and slots[slot] then
                     visitTargets(guide, slots[slot], base, search, player, self.currentOwned, checkpoint, function(row, level)
                         if visible(row.targetVerdict) then collect(row, level) end
-                    end)
+                    end, nil, target and target.unified)
                 end
             end
         end

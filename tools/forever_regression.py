@@ -1629,6 +1629,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("slot-events", "replay_forever_available_now.lua", [exact_root, "Retribution", "slot-events"]),
         ("slot-picker", "replay_forever_available_now.lua", [exact_root, "Protection", "slot-picker", "P111"]),
         ("facet-routes", "replay_forever_facet_routes.lua", [exact_root, "S111", build_number, facet_source]),
+        ("plan28-pre-raid", "replay_forever_spec_priorities.lua", [exact_root, "endgame", facet_source, build_number]),
+        ("plan28-leveling", "replay_forever_spec_priorities.lua", [exact_root, "leveling", facet_source, build_number]),
         ("acquisition-details", "replay_forever_acquisition_details.lua", [exact_root, "X11", build_number]),
         ("phase-rankings", PHASE_RANKINGS.name, [exact_root, "P14x", build_number, "direct"]),
         ("item-menu", "replay_forever_item_menu.lua", [exact_root, "Z", build_number, *menu_source_args(item_menu_callers, 3)]),
@@ -1908,7 +1910,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         elif name == "launcher-position":
             key["model"] = digest(LAUNCHER)
-        elif name.startswith("adaptive-sort-"):
+        elif name.startswith("adaptive-sort-") or name.startswith("plan28-"):
             key["client_callers"] = [digest(path) for path in facet_callers]
             key["dropdown_driver"] = digest(DROPDOWN_DRIVER)
         elif name == "native-bank-routes":
@@ -2461,6 +2463,66 @@ def ring_walk_publication_controls(out, lua, runtime, inputs, fixtures, build):
     return results
 
 
+def plan28_controls(out, lua, runtime, inputs):
+    driver = ROOT / "tests" / "replay_forever_spec_priorities.lua"
+    callers = facet_menu_fixture(inputs)
+    pinned = str(callers[0]) if callers else "-"
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    cases = [
+        ("plan28-pre-raid", runtime, "endgame", None, None),
+        ("plan28-leveling", runtime, "leveling", None, None),
+        ("plan28-pre-raid-roster", runtime, "endgame", "roster", None),
+        ("plan28-leveling-roster", runtime, "leveling", "roster", None),
+        ("plan28-pre-raid-idle", runtime, "endgame", "idle", None),
+        ("plan28-leveling-idle", runtime, "leveling", "idle", None),
+    ]
+    for name, before, after, failure in (
+        ("plan28-score-on-cache-miss",
+         '                            bucket.items[row.item_id] = true\n'
+         '                            if row.published_pick then',
+         '                            bucket.items[row.item_id] = true\n'
+         '                            rating:GetGuideTargetVerdict(row, context, addon:GetTooltipPlayerContext(), owned)\n'
+         '                            if row.published_pick then',
+         "comparison requests"),
+        ("plan28-duplicate-dungeon-slot",
+         "            if not group.slots[distinctSlot] then\n",
+         "            if distinctSlot then\n",
+         "Dungeon counted a slot more than once"),
+        ("plan28-lost-set-condition",
+         "        for _, row in ipairs(picks) do chosen[#chosen + 1] = row end\n",
+         "        for _, row in ipairs(picks) do\n"
+         '            if row.name == "Soulforge Spaulders" then row.published_pick.condition = nil end\n'
+         "            chosen[#chosen + 1] = row\n"
+         "        end\n",
+         "Top 3 lost Soulforge's authored set condition"),
+    ):
+        mutated = mutation_copy(runtime, out, name, "ForeverBrowse.lua", [(before, after)])
+        cases.append((name, mutated, "endgame", None, failure))
+    results = []
+    for name, target, mode, shape, failure in cases:
+        arguments = [mode, pinned, build, *([shape] if shape else [])]
+        key = {**inputs, "driver": digest(driver), "dropdown_driver": digest(DROPDOWN_DRIVER), "arguments": arguments,
+               "client_callers": [digest(path) for path in callers], "fault": failure,
+               "browse": digest(target / "ForeverBrowse.lua")}
+        record, output = run_once(out, name, [lua, driver, target.as_posix(), *arguments], key)
+        detected = record["exit"] == 0 if failure is None else record["exit"] != 0 and failure in output.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    saved = out / "plan28-leveling-preferences.lua"
+    arguments = ["leveling", pinned, build]
+    key = {**inputs, "driver": digest(driver), "dropdown_driver": digest(DROPDOWN_DRIVER),
+           "client_callers": [digest(path) for path in callers], "arguments": arguments}
+    record, _ = run_once(out, "plan28-save-top-three",
+                         [lua, driver, runtime, *arguments, "save-top-three", saved], key, files=(saved,))
+    results.append({"case": "plan28-save-top-three", "exit": record["exit"], "detected_as_expected": record["exit"] == 0})
+    if record["exit"] == 0:
+        reload, _ = run_once(out, "plan28-reload-top-three",
+                             [lua, driver, runtime, *arguments, "reload-top-three", saved],
+                             {**key, "saved": digest(saved)})
+        results.append({"case": "plan28-reload-top-three", "exit": reload["exit"],
+                        "detected_as_expected": reload["exit"] == 0})
+    return results
+
+
 def player_controls(out, lua, runtime, inputs):
     script = ROOT / "tests" / "replay_forever_available_now.lua"
     probes = [(spec.lower(), runtime, [spec], None) for spec in ("Retribution", "Protection")]
@@ -2468,9 +2530,9 @@ def player_controls(out, lua, runtime, inputs):
                   for case in ("pending-single", "pending-all", "unavailable", "no-input", "acquisition", "hidden-items", "slot-events",
                                "presentation", "yielding-presentation", "yielding-controls", "late-head"))
     shared_scope = mutation_copy(runtime, out, "planner-overwrites-shortlist-scope", "ForeverBrowse.lua", [(
-        "                if not actions then actions, actionWaiting, savedActions = prepareActions(checkpoint) end\n",
-        "                if not actions then actions, actionWaiting, savedActions = prepareActions(checkpoint) end\n"
-        "                scoped.shortlist = nil\n",
+        '                progress.title = "Preparing guide picks"\n',
+        '                progress.title = "Preparing guide picks"\n'
+        '                if next(request.changedFacts) then scoped.shortlist = nil end\n',
     )])
     probes.append(("planner-overwrites-shortlist-scope", shared_scope, ["Retribution", "late-head"],
                    "A late Head item event replaced the curated shortlist"))
@@ -3060,6 +3122,7 @@ def player_controls(out, lua, runtime, inputs):
             record, output = run_once(out, name, [lua, NATIVE_AUCTION_ROUTES, target, *arguments], key)
             detected = record["exit"] == 0 if not failure else record["exit"] != 0 and failure in output.read_text()
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    results.extend(plan28_controls(out, lua, runtime, inputs))
     return {"status": "passed" if all(case["detected_as_expected"] for case in results) else "failed", "cases": results,
             "pinned_native_auction_controls": "recorded" if auction_fixtures else "skipped",
             "pinned_native_group_loot_controls": "recorded" if group_loot_fixtures else "skipped",
@@ -3326,6 +3389,9 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     facet_source = str(facet_callers[0]) if facet_callers else "-"
     runs.append(("facet-routes", "replay_forever_facet_routes.lua",
                  ["S111", inputs["client"]["build"].rsplit(".", 1)[-1], facet_source]))
+    for mode in ("endgame", "leveling"):
+        runs.append((f"plan28-{mode}", "replay_forever_spec_priorities.lua",
+                     [mode, facet_source, inputs["client"]["build"].rsplit(".", 1)[-1]]))
     runs.append(("acquisition-details", "replay_forever_acquisition_details.lua",
                  ["X11", inputs["client"]["build"].rsplit(".", 1)[-1]]))
     runs.append(("phase-rankings", PHASE_RANKINGS.name,
@@ -3437,8 +3503,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             key["client_callers"] = [digest(path) for path in settings_scroll_fixture(inputs)]
         if name == "slot-picker":
             key["client_callers"] = [digest(path) for path in slot_menu_fixture(inputs)]
-        if name in {"facet-routes", "item-menu", "ring-purpose-reference"}:
-            callers = facet_callers if name == "facet-routes" else item_menu_callers
+        if name in {"facet-routes", "item-menu", "ring-purpose-reference"} or name.startswith("plan28-"):
+            callers = facet_callers if name == "facet-routes" or name.startswith("plan28-") else item_menu_callers
             key["client_callers"] = [digest(path) for path in callers]
             key["dropdown_driver"] = digest(DROPDOWN_DRIVER)
             if name == "facet-routes":

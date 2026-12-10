@@ -69,7 +69,7 @@ local unranked = gear(7048, "Head", "Crimson Silk Hood", "missing", "Ordinary He
 ready.slotRank, pending.slotRank = 1, 1
 local readyToEquip = false
 local plannerEntered
-local getPhaseRows, getPlannerRows = addon.GetPhaseRows, addon.GetPlannerRows
+local getPhaseRows = addon.GetPhaseRows
 local rating = addon.ForeverGearRating
 function addon:GetPhaseRows(class, chosen, phase, filters)
     if not (rating.work and rating.work.owner == "BiS List rows") then
@@ -80,22 +80,29 @@ function addon:GetPhaseRows(class, chosen, phase, filters)
     if lateHead and slot == "Head" and not filters.shortlist then row = unranked end
     return row and {{slot = slot, items = {row}}} or {}
 end
-function addon:GetPlannerRows(class, chosen, phase, filters)
-    if not (rating.work and rating.work.owner == "BiS List rows") then
-        return getPlannerRows(self, class, chosen, phase, filters)
+local getSavedPage = rating.GetSavedPreparedPage
+function rating:GetSavedPreparedPage(owned, key, checkpoint, options, kind)
+    if kind ~= "bis-list-rows" then return getSavedPage(self, owned, key, checkpoint, options, kind) end
+    -- The older page contains valid action evidence. Its two shortlist rows
+    -- need repair before the slower action field becomes visible again.
+    local legacy = {rows = {{slot = "Head", item_id = helm}, {slot = ringSlot, item_id = band}}}
+    function legacy:readPreparedField(field)
+        if field == "rows" then return self.rows end
+        if field ~= "actions" then return {} end
+        plannerEntered = true
+        if lifecycle then
+            while not serviceResult do coroutine.yield() end
+            if serviceResult == "fail" then error("Fixture availability lookup failed") end
+        else
+            while not readyToEquip do coroutine.yield() end
+        end
+        if case == "unavailable" then error(expectedFailure) end
+        local action = gear(helm, "Head", ready.name, "missing", "Ready Helm Route")
+        action.hasCurrent = true
+        action.planner_swap = {equipNow = true, equipSwap = {delta = 2}}
+        return ui:GetNextUpgradeActions({action})
     end
-    plannerEntered = true
-    if lifecycle then
-        while not serviceResult do coroutine.yield() end
-        if serviceResult == "fail" then error("Fixture availability lookup failed") end
-    else
-        while not readyToEquip do coroutine.yield() end
-    end
-    if case == "unavailable" then error(expectedFailure) end
-    local action = gear(helm, "Head", ready.name, "missing", "Ready Helm Route")
-    action.hasCurrent = true
-    action.planner_swap = {equipNow = true, equipSwap = {delta = 2}}
-    return {action}
+    return legacy, nil, {}
 end
 
 H.fireEvent("ADDON_LOADED", "BigBiSList")

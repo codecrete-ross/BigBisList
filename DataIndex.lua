@@ -4602,6 +4602,18 @@ function BigBiSList:IsPreRaidAccessOption(option, selectedPhaseIndex)
     return FILTER_FACETS.optionIsPreRaid(option, selectedPhaseIndex)
 end
 
+-- A quest giver's location is not enough to establish a dungeon objective.
+-- Reviewed dungeon quest routes carry the instance dependencies explicitly.
+function BigBiSList:GetDungeonRouteZones(option)
+    if not self:IsGuideTargetRoute(option) then return end
+    local source = option.source
+    if not source or source.content_type ~= "dungeon" or not source.entity_name then return end
+    if source.type == "drop" and source.zone then return {source.zone} end
+    if source.type == "quest" and source.quest_id and #(source.activity_zones or {}) > 0 then
+        return source.activity_zones
+    end
+end
+
 function BigBiSList:GetSourceTypeLabels()
     return SOURCE_TYPE_LABELS
 end

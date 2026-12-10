@@ -63,17 +63,16 @@ local function itemRow(id)
     end)
     return found
 end
-assert(heading("Equip from bags").count == 1 and not heading("Equip from bags").collapsed)
-assert(heading("Ready to turn in").collapsed and heading("Ready to turn in").count >= 1)
+assert(not heading("Equip from bags"), "An uncached guide should not produce personal equip advice")
+assert(heading("Ready to turn in").count >= 1)
 questReady = false
 local events = addon.uiEventFrame
 events:GetScript("OnEvent")(events, "QUEST_LOG_UPDATE"); H.settle()
 if ui.updateGuideButton:IsVisible() then ui.updateGuideButton:Click(); H.settle() end
-assert(not heading("Ready to turn in") and heading("Reward quest in progress").collapsed)
+assert(not heading("Ready to turn in") and heading("Reward quest in progress"))
 ui:ToggleSlot("Shoulder"); H.settle()
 assert(heading("Shoulder").count == ui.renderModel.rowCount and ui.renderModel.rowCount > 0)
-assert(entry(function(item) return item.kind == "item-action" and item.title == "Big Bad Pauldrons" end))
-assert(not itemRow(9476), "Shoulders already in the bag should appear as an equip action")
+assert(not heading("Equip from bags"), "Filtering should not start personal equip advice")
 local lastOrder, lastLevel = 0
 ui:VisitListEntries(ui.renderModel, 0, math.huge, function(row)
     if row.kind == "row" then
@@ -1044,6 +1043,12 @@ UnitClassBase = function() return "PALADIN" end
 BigBiSList:RefreshTooltipPlayerContext()
 BigBiSList:SetContentMode("endgame")
 BigBiSList:SetSelection("Paladin", "Protection", "PR", "Upgrades")
+local rating = BigBiSList.ForeverGearRating
+function rating:GetSavedPreparedPage(_, _, _, _, kind)
+    if kind == "bis-list-rows" then
+        return {rows = tableRows, actions = ui:GetNextUpgradeActions(rows), shortlistRows = true}, {}, {}
+    end
+end
 ui:Open(); H.settle(); ui:SetTab("Upgrades"); H.settle()
 local function availableRows()
     local active = {}

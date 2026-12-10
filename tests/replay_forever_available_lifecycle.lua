@@ -51,8 +51,7 @@ return function(H, addon, ui, events, dependency, start, directOnly)
     local pending = "Checking available upgrades…"
     local failed = "Availability could not be checked."
     local columns = "Item|Guide rank|Where to go|Owned|"
-    local pendingSections = "Head|Neck|Shoulder|Back|Chest|Wrist|Hands|Waist|Legs|Feet|Ring"
-    local completeSections = pendingSections .. "|Trinket|Two Hand|Libram"
+    local sections = "Head|Neck|Shoulder|Back|Chest|Wrist|Hands|Waist|Legs|Feet|Ring|Trinket|Two Hand|Libram"
     local actions = {"available", "drawer", "worse", "clearWorse", "clearAll", "match", "fail", "timeout", "other", "late", "equip"}
     local states = {}
     for phase in ("PRF"):gmatch(".") do
@@ -110,7 +109,7 @@ return function(H, addon, ui, events, dependency, start, directOnly)
     end
     local function verify(event)
         assert(event.mode == "phase" and event.columns == columns, "Availability lifecycle replaced the gear-table columns")
-        assert(event.group == (event.complete and completeSections or pendingSections),
+        assert(event.group == sections,
             "Availability lifecycle changed slot grouping: " .. event.group)
         assert(event.painted[18718], "The visible Head row was not painted")
         for id, item in pairs(event.painted) do

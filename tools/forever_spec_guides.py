@@ -36,6 +36,46 @@ LEVELING_RULES = {
 }
 
 
+# Caps are the targets named in each published stat review or the reviewed
+# tanking reference. The display distinguishes gear requirements from the
+# general totals exposed by the client's character panel.
+CAPS = {
+    "Druid/Balance": [("spell", "17% spell hit against raid bosses")],
+    "Druid/Feral dps": [("melee", "8% melee hit"), ("expertise", "6.5% Expertise against dodges")],
+    "Druid/Feral tank": [("defense", "440 Defense against boss crits", "survival")],
+    "Hunter/Beast mastery": [("ranged", "8% ranged hit")],
+    "Hunter/Marksmanship": [("ranged", "8% ranged hit")],
+    "Mage/Arcane": [("spell", "17% spell hit against raid bosses")],
+    "Mage/Fire": [("spell", "17% spell hit against raid bosses")],
+    "Mage/Frost": [("spell", "11–12% spell hit from gear with 5–6% from talents")],
+    "Paladin/Protection": [("defense", "440 Defense against level 63 boss crits", "survival")],
+    "Paladin/Retribution": [("melee", "8% melee hit"), ("spell", "17% spell hit"),
+                          ("expertise", "6.5% Expertise against dodges or 14% against front parries")],
+    "Priest/Shadow": [("spell", "17% spell hit against raid bosses")],
+    "Shaman/Elemental": [("spell", "17% spell hit against raid bosses")],
+    "Shaman/Enhancement": [("melee", "8% melee ability hit"), ("expertise", "6.5% Expertise against dodges")],
+    "Warlock/Affliction": [("spell", "12% spell hit from gear with full Suppression")],
+    "Warlock/Destruction": [("spell", "12% spell hit from gear with full Suppression")],
+    "Warrior/Arms": [("melee", "8% melee hit"), ("expertise", "6.5% Expertise against dodges")],
+    "Warrior/Fury": [("melee", "9% melee hit in the published Fury setup"), ("skill", "305 weapon skill")],
+    "Warrior/Protection": [("defense", "440 Defense against level 63 boss crits", "survival"),
+                           ("melee", "8% melee hit", "threat"),
+                           ("expertise", "6.5% Expertise against dodges", "threat")],
+}
+
+ROGUE_CAPS = [("melee", "8% melee ability hit"), ("expertise", "6.5% Expertise against dodges"),
+              ("skill", "308 weapon skill"), ("spell", "17% poison hit")]
+
+LEVELING_MILESTONES = {
+    "Druid/Feral dps": {1: "Keep your weapon current before Bear. Form gear becomes applicable with Bear at 10 and Cat at 20.",
+                       10: "Use weapon DPS for Bear damage and retain mana to shift. Cat becomes available at 20."},
+    "Druid/Feral tank": {1: "Keep your weapon current. Bear form becomes available at 10."},
+    "Hunter/Beast mastery": {1: "Keep your ranged weapon current before the pet quest at Level 10."},
+    "Warrior/Fury": {1: "Keep weapon damage current until dual wield at 20.",
+                     10: "Keep weapon damage current until dual wield at 20."},
+}
+
+
 def compile_spec_guides() -> dict:
     review = dataset_json("forever", "stat_advice_review")
     purposes = dataset_json("forever", "purpose_review")["profiles"]
@@ -46,7 +86,7 @@ def compile_spec_guides() -> dict:
         leveling, endgame = profile["leveling_priority"]["wowhead"], profile["priority"]["wowhead"]
         purpose = purposes[name]
         role = purpose["role"]
-        rule = LEVELING_RULES[name]
+        rule = leveling.get("priority") or LEVELING_RULES[name]
         pre_raid = {"default": endgame["priority"]}
         level_rules = {"default": rule}
         if role == "tank":
@@ -78,8 +118,13 @@ def compile_spec_guides() -> dict:
         guides[name] = {
             "leveling": level_rules,
             "pre_raid": pre_raid,
+            "caps": [list(cap) for cap in (ROGUE_CAPS if name.startswith("Rogue/") else CAPS.get(name, []))],
+            "leveling_milestones": {str(level): text for level, text in LEVELING_MILESTONES.get(name, {}).items()},
             "checkpoints": profile["leveling_checkpoints"],
-            "leveling_source": {"url": leveling["url"], "author": leveling["author"]},
-            "pre_raid_source": {"url": endgame["url"], "author": endgame["author"]},
+            "leveling_context": review["class_leveling_guides"][name.split("/")[0].lower()]["priority"],
+            "leveling_context_source": review["class_leveling_guides"][name.split("/")[0].lower()]["url"],
+            "pre_raid_context": purpose["qualification"],
+            "leveling_source": {key: leveling[key] for key in ("url", "author", "revision")},
+            "pre_raid_source": {key: endgame[key] for key in ("url", "author", "revision")},
         }
     return guides

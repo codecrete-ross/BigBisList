@@ -3429,6 +3429,11 @@ function UI:IsPreparedBisList(tab)
         and self.HasIndexedGear and self:HasIndexedGear()
 end
 
+function UI:IsPassiveGearList(mode)
+    return (mode == "leveling" or mode == "phase") and not self.slotComparison and self:IsPreparedBisList()
+        and (self:IsLevelingMode() or self:GetEffectivePhaseKey() == "PR")
+end
+
 function UI:HasAvailableNowFilter(tab)
     tab = tab or self:GetSelection().tab
     return tab == "By Slot" and not self:IsLevelingMode() and self:GetEffectivePhaseKey() == "PR"
@@ -4193,6 +4198,7 @@ function UI:GetListGrouping(tab, state, referenceOnly)
         if referenceOnly and (state.groupBy == nil or state.groupBy == "priority") then return "slot" end
         return state.groupBy or "priority"
     end
+    if state.groupBy == "dungeons" and not (self.IsDungeonView and self:IsDungeonView()) then return "slot" end
     return state.groupBy or (tab == "Wishlist" and "none" or "slot")
 end
 
@@ -4206,7 +4212,11 @@ function UI:GetGroupingDropdownItems()
         values = referenceOnly and { "slot", "activity", "none" } or { "priority", "slot", "activity", "none" }
     end
     if tab == "By Slot" and BigBiSList.isForever then values = { "slot", "priority", "activity", "none" } end
-    local items = filterDropdownItems(values, { priority = "By priority", activity = "By activity", slot = "By slot", none = "Ungrouped" },
+    if tab == "By Slot" and BigBiSList.isForever and self:GetEffectivePhaseKey() == "PR" then
+        values[#values + 1] = "dungeons"
+    end
+    local items = filterDropdownItems(values, { priority = "By priority", activity = "By activity", slot = "By slot",
+        dungeons = "Dungeons", none = "Ungrouped" },
         self:GetListGrouping(tab, state, referenceOnly))
     if self:IsLevelingActivityView() and not self.levelingActivity then return items end
     items[#items+1] = { text = "Expand all sections", value = "expand", notCheckable = true }
@@ -4232,7 +4242,13 @@ function UI:SelectGrouping(value)
         for _, entry in ipairs(self.renderModel and self.renderModel.entries or {}) do
             if entry.sectionKey == key then self.contentScroll:SetVerticalScroll(entry.top); break end
         end
-    else self:SetViewStateValue(nil, "groupBy", value) end
+    else
+        if value == "dungeons" or self.IsDungeonView and self:IsDungeonView() then
+            self:BeginNavigationChange("activity-overview")
+            self.dungeonFocus = nil
+        end
+        self:SetViewStateValue(nil, "groupBy", value)
+    end
 end
 
 function UI:GetEnhancementTypeDropdownItems()
@@ -4289,6 +4305,9 @@ function UI:GetNavigationContextKey()
     if self:IsLevelingActivityView() then
         key[#key + 1] = "activity"
         key[#key + 1] = self.levelingActivity or ""
+    elseif self.IsDungeonView and self:IsDungeonView() then
+        key[#key + 1] = "dungeons"
+        key[#key + 1] = self:GetDungeonFocus() or ""
     end
     return table.concat(key, "\031")
 end
@@ -6185,7 +6204,8 @@ function UI:GetLevelingGearView(data, mode, nativeRequirement, referenceOnly, in
         or self.currentFilterPayload or self:GetItemContextFilters()
     local slot = placement and placement.slot or data.slot or item.slot
     if slot == "One Hand" then slot = "Main Hand" end
-    local summary = leveling and not workspace and (not data.guide_record or includeSummary)
+    local summary = leveling and not workspace and (not referenceOnly or includeSummary)
+        and (not data.guide_record or includeSummary)
         and self:RequestLevelingGuideSummary(context.class, context.spec, level, filters)
     local record = data.guide_record or service:GetLevelingRecord(summary, slot, item.key)
     if workspace and leveling and not record and service.GetPackedLevelingRecord then
@@ -6201,6 +6221,7 @@ function UI:GetLevelingGearView(data, mode, nativeRequirement, referenceOnly, in
     elseif leveling and not data.targetVerdict and (placement.setup_rank or placement.level ~= level or placement.spec ~= context.spec) then
         local guide = service:GetGuideContext(context.class, context.spec, LEVELING_PHASE_KEY, level,
             filters.race or BigBiSList:GetPlayerRaceName(), filters.faction or BigBiSList:GetPlayerFactionName())
+        if referenceOnly then guide = service:PackagedGuideContext(guide) end
         local reference = guide and service:GetGuideEntry(guide, placement.slot, item.key)
         placement = service:LevelingPlacementAt(record, level, reference) or placement
     end
@@ -6426,8 +6447,7 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, backg
     local native = nativeRequirement and item and BigBiSList:TooltipHasLevelRequirement(tooltip, item.level)
     local reference = mode == "phase" and data and data.referenceTooltip
     if reference and not reference.current() then reference = nil end
-    local readOnly = self:IsPreparedBisList() and not self.slotComparison
-        and (self:IsLevelingMode() or self:GetEffectivePhaseKey() == "PR")
+    local readOnly = self:IsPassiveGearList(mode)
     local view = reference and (reference.view or {}) or self:GetLevelingGearView(data, mode, native, readOnly)
     if not view and not guideRow then return end
     local widgets, rating = BigBiSList.Widgets, BigBiSList.ForeverGearRating
@@ -6437,6 +6457,12 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, backg
     local nativeTooltip = tooltip
     local ok, owner = pcall(tooltip.GetOwner, tooltip)
     if not ok or not BigBiSList.IsReadableValue(owner) then return end
+    if not reference and readOnly and mode == "phase" and data and widgets:TooltipOwnerData(owner) == data then
+        reference = self:PrepareRowTooltip(data, mode, function()
+            return widgets:TooltipOwnerData(owner) == data
+        end, nil, self.currentWorkspaceTarget)
+        if reference then view = reference.view or view or {} end
+    end
     local token = {owner = owner, expanded = not not expanded, binding = owner and owner.bindToken,
         generation = owner and owner.__bigBisTooltipGeneration}
     token.itemKey = widgets:TooltipItemKey(data)
@@ -6492,6 +6518,8 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, backg
     elseif reference and not reference.view then
         if reference.job then reference.job.priority = 0 end
         reference.notify = function() if current() then widgets:RefreshTooltipSection(nativeTooltip, true) end end
+    elseif readOnly then
+        widgets:AddPurposeRows(tooltip, view.swap, view, expanded)
     elseif mode == "comparison" and view.swap and view.swap.status == "equipped" then
         tooltip:AddLine("Selected comparison", 0.83, 0.85, 0.88, false)
     else
@@ -6502,7 +6530,7 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, backg
         else widgets:AddPurposeRows(tooltip, view.swap, view, expanded, advisory) end
     end
     if expanded then
-        if rating:SwapExplanationPending(view.swap) then
+        if not readOnly and rating:SwapExplanationPending(view.swap) then
             rating:QueueSwapExplanation(view.swap, 0, current, function()
                 widgets:RefreshTooltipSection(nativeTooltip)
             end)
@@ -6694,8 +6722,9 @@ function UI:FillDataRow(row, preparedOnly, measurements)
     local data, mode, layout = row.boundData, row.boundMode, row.columnLayout
     local rowHeight, nameWidth = row:GetHeight(), row.nameText.cellWidth
     local deferPersonal = not data.targetVerdict and data.guide_record ~= nil and self.renderModel and self.renderModel.packed
-    local referenceOnly = deferPersonal
-    if preparedOnly then
+    local readOnly = self:IsPassiveGearList(mode)
+    local referenceOnly = deferPersonal or readOnly
+    if preparedOnly and not readOnly then
         local prepared = data.preparedGearView
         referenceOnly = not (prepared and prepared.mode == mode or data.targetVerdict or data.planner_swap or data.bagEquipSwap)
     end
@@ -6709,7 +6738,7 @@ function UI:FillDataRow(row, preparedOnly, measurements)
     if not preparedOnly and self.workspacePlan and mode == "phase" then
         local generation = row.bindToken
         self:PrepareRowTooltip(data, mode, function() return row.bindToken == generation and row.boundData == data end, nil, self.currentWorkspaceTarget)
-    elseif not preparedOnly and self.workspacePlan and gearView and gearView.swap then
+    elseif not readOnly and not preparedOnly and self.workspacePlan and gearView and gearView.swap then
         local generation = row.bindToken
         self:QueueGearAdvisory(data, mode, gearView.swap, true, function()
             return row.bindToken == generation and row.boundData == data
@@ -6735,6 +6764,7 @@ function UI:FillDataRow(row, preparedOnly, measurements)
     elseif gearView and gearView.today then
         slot = self:GearRowText(gearView, data, nameWidth)
     end
+    if data.addonAlternative then slot = slot ~= "" and ("Addon alternative · " .. slot) or "Addon alternative" end
     if data.wishlist_any then slot = slot ~= "" and (slot .. " · Any version") or "Any version" end
     -- The secondary slot line has a reserved budget; item names never overlap it.
     row.nameText.guideBounds = data.guidePreview
@@ -6858,7 +6888,7 @@ function UI:FillDataRow(row, preparedOnly, measurements)
     end
     bindCell("owned")
     self:UpdateRowOwnership(row, data, nil, smallText)
-    if not preparedOnly and mode ~= "phase" and deferPersonal then
+    if not readOnly and not preparedOnly and mode ~= "phase" and deferPersonal then
         local token, model = row.bindToken, self.renderModel
         local rating = BigBiSList.ForeverGearRating
         local function current()
@@ -6900,7 +6930,7 @@ function UI:CreateVirtualSectionHeader(parent, yOffset, text, header, entry)
         end
         header:SetScript("OnClick", function(button)
             if button.openComparison and UI:IsCurrentRenderFrame(button) then
-                UI:OpenSlotComparison({slot = button.compareSlot}, "phase")
+                UI:OpenSlotComparison({slot = button.compareSlot}, button.__bigBisBoundRenderEntry.compareMode or "phase")
             else toggleGroup(button) end
         end)
         header.toggle = CreateFrame("Button", nil, header)
@@ -6910,7 +6940,7 @@ function UI:CreateVirtualSectionHeader(parent, yOffset, text, header, entry)
         header.compareButton = widgets:CreateTextButton(header, "Compare slot", 98, 28, function(button)
             local owner = button:GetParent()
             if UI:IsCurrentRenderFrame(owner) and owner.compareSlot and UI.OpenSlotComparison then
-                UI:OpenSlotComparison({ slot = owner.compareSlot }, "phase")
+                UI:OpenSlotComparison({ slot = owner.compareSlot }, owner.__bigBisBoundRenderEntry.compareMode or "phase")
             end
         end)
         header.compareButton:SetPoint("RIGHT", header, "RIGHT", -4, 0)
@@ -6927,7 +6957,24 @@ function UI:CreateVirtualSectionHeader(parent, yOffset, text, header, entry)
     header.compareButton:SetShown(header.compareSlot ~= nil and self.OpenSlotComparison ~= nil)
     header.label:ClearAllPoints()
     header.label:SetPoint("LEFT", header, "LEFT", 28, 0)
-    header.label:SetPoint("RIGHT", header, "RIGHT", header.compareSlot and -110 or -8, 0)
+    local controlsWidth = header.compareSlot and 110 or 8
+    local ties = entry and entry.tieCount
+    if ties and not header.tieButton then
+        header.tieButton = widgets:CreateTextButton(header, "", 92, 26, function(button)
+            local owner = button:GetParent()
+            if UI:IsCurrentRenderFrame(owner) then UI:ToggleTopThreeTies(owner.__bigBisBoundRenderEntry.tieSlot) end
+        end)
+    end
+    if header.tieButton then
+        header.tieButton:SetShown(ties ~= nil)
+        if ties then
+            header.tieButton:ClearAllPoints()
+            header.tieButton:SetPoint("RIGHT", header, "RIGHT", -controlsWidth, 0)
+            header.tieButton.label:SetText(entry.tiesExpanded and ("Hide " .. ties .. " tied") or ("+" .. ties .. " tied"))
+            controlsWidth = controlsWidth + 96
+        end
+    end
+    header.label:SetPoint("RIGHT", header, "RIGHT", -controlsWidth, 0)
     header.__bigBisListRenderKind = "section"
     header.label:SetText(text .. "  (" .. tostring(entry and entry.count or 0) .. ")")
     widgets:SetIcon(header.chevron, entry and entry.collapsed and "chevronRight" or "chevronDown")
@@ -7447,7 +7494,9 @@ function UI:BuildGroupedModel(rows, mode, groupBy, defaultTitle, notes, target, 
         for _, title in ipairs(order) do
             if checkpoint then checkpoint() end
             local displayed = groupBy == "priority" and BigBiSList.isForever and FOREVER_PLANNER_SECTION_TITLES[title] or title
-            self:AddListSection(model, displayed, mode, nil, title)
+            local heading = groupBy == "slot" and target and target.slotHeadings and target.slotHeadings[title]
+            local section = self:AddListSection(model, heading and heading.title or displayed, mode, nil, title)
+            if heading then section.tieSlot, section.tieCount, section.tiesExpanded = title, heading.tied, heading.expanded end
             if groupBy == "slot" and mode ~= "leveling" then
                 groups[title] = groups[title] or {}
                 model.activeSection.compareSlot = groups[title][1] and groups[title][1].slot or title
@@ -8040,6 +8089,22 @@ local function hasVerifiedLevelingRoute(row)
         and not option.is_inferred_trade_option and display.status == "ready" and display.source_match ~= nil
 end
 
+function UI:GetActiveGuideQuest(row, target)
+    if not hasVerifiedLevelingRoute(row) then return end
+    local route, access = self:GetSelectedAcquisitionRoute(row, target)
+    local source = route == row.acquisition_display.option and route.source
+    local questId = source and (source.quest_id or source.entity_type == "quest" and source.entity_id)
+    if not questId or (access.status ~= "ready" and access.status ~= "ready_alternate" and access.status ~= "check_prereq") then return end
+    local quest, progress = self:GetAcquisitionQuestProgress(source)
+    if #progress == 0 then
+        local state, turnIn = self:GetAcquisitionQuestState(questId)
+        quest = {step = {quest_id = questId, name = source.entity_name}, state = state, turnIn = turnIn}
+    end
+    if quest and quest.step.quest_id == questId and quest.state == "In progress" then
+        return quest, source.reward_type == "choice"
+    end
+end
+
 function UI:GetWithinReach(rows, target, purpose)
     local selection, addon = target and target.selection or self:GetSelection(), BigBiSList
     local rating = addon.ForeverGearRating
@@ -8109,30 +8174,21 @@ function UI:GetWithinReach(rows, target, purpose)
             end
             if actionable then
                 seen[facts.key] = true
-            elseif hasVerifiedLevelingRoute(row) then
-                local display = row.acquisition_display
-                local route, access = self:GetSelectedAcquisitionRoute(row, target)
-                local source = route == display.option and route.source
-                local questId = source and (source.quest_id or (source.entity_type == "quest" and source.entity_id))
-                if questId and (access.status == "ready" or access.status == "ready_alternate" or access.status == "check_prereq") then
-                    local nextQuest, progress = self:GetAcquisitionQuestProgress(source)
-                    if #progress == 0 then
-                        local state, turnIn = self:GetAcquisitionQuestState(questId)
-                        nextQuest = { step = { quest_id = questId, name = source.entity_name }, state = state, turnIn = turnIn }
-                    end
-                    if nextQuest and nextQuest.step.quest_id == questId and nextQuest.state == "In progress" then
-                        local swap = rating:GetOwnedOpportunity(context, facts, row.item_link, true)
-                        if rating:ReliableGain(swap) then
-                            local group = groups[nextQuest.turnIn == true and 2 or 3]
-                            local action = {row = row, quest = nextQuest, swap = swap, choiceReward = source.reward_type == "choice"}
-                            if action.choiceReward then
-                                local choices = questChoices[questId] or {}
-                                questChoices[questId] = choices
-                                choices[#choices + 1] = {result = swap, action = action}
-                                group[#group + 1] = action
-                            else group[#group + 1] = action end
-                            seen[facts.key] = true
+            else
+                local nextQuest, choiceReward = self:GetActiveGuideQuest(row, target)
+                if nextQuest then
+                    local swap = rating:GetOwnedOpportunity(context, facts, row.item_link, true)
+                    if rating:ReliableGain(swap) then
+                        local group = groups[nextQuest.turnIn == true and 2 or 3]
+                        local action = {row = row, quest = nextQuest, swap = swap, choiceReward = choiceReward}
+                        if choiceReward then
+                            local questId = nextQuest.step.quest_id
+                            local choices = questChoices[questId] or {}
+                            questChoices[questId] = choices
+                            choices[#choices + 1] = {result = swap, action = action}
                         end
+                        group[#group + 1] = action
+                        seen[facts.key] = true
                     end
                 end
             end
@@ -8175,18 +8231,22 @@ function UI:AddWithinReach(model, rows, scope, prepared)
             section.count = #items
             added = true
             table.sort(items, function(a, b)
-                if a.swap.delta ~= b.swap.delta then return a.swap.delta > b.swap.delta end
+                local left, right = a.swap and a.swap.delta, b.swap and b.swap.delta
+                if left ~= right then return (left or -math.huge) > (right or -math.huge) end
                 if a.row.name ~= b.row.name then return a.row.name < b.row.name end
                 return (a.row.copyIdentity or a.row.stat_identity) < (b.row.copyIdentity or b.row.stat_identity)
             end)
             for _, item in ipairs(items) do
                 local row, swap, quest = item.row, item.swap, item.quest
-                local detail = quest and self:GetQuestStepText(quest) or row.equipReason or swap.definition.label
+                local detail = quest and self:GetQuestStepText(quest) or row.equipReason
+                    or swap and swap.definition and swap.definition.label or row.slot
                 if item.choiceReward then
                     detail = (detail or row.slot) .. " · Choice reward"
                         .. (item.bestPurposes and (" for " .. table.concat(item.bestPurposes, " and "):lower()) or "")
                 end
-                if quest then detail = (detail or row.slot) .. " · " .. BigBiSList.ForeverGearRating:EstimateSwapPoints(swap.delta) end
+                if quest and swap then
+                    detail = (detail or row.slot) .. " · " .. BigBiSList.ForeverGearRating:EstimateSwapPoints(swap.delta)
+                end
                 self:AddListRenderEntry(model, { kind = "item-action", item = row, title = row.name, sectionKey = section.sectionKey, height = row.equipReason and 46 or 36, detail = detail,
                     activate = function()
                         self:ShowInspectorFor(row.item_id, row, self:IsLevelingMode() and "leveling" or "phase")
@@ -8572,15 +8632,7 @@ function UI:GetLevelingBrowseGroups(selection, level, filters, summary)
     return {}, true
 end
 
-function UI:RenderLevelingTab(prepare)
-    local selection = prepare and prepare.selection or self:GetSelection()
-    local filters = prepare and prepare.filters or self.currentFilterPayload or self:BuildFilterPayload()
-    local target = prepare or self.currentWorkspaceTarget
-    if target then filters = target.filters end
-    local level = target and target.level or BigBiSList:GetSelectedLevelingLevel()
-    local player = BigBiSList:GetTooltipPlayerContext()
-    local liveLevel = player and player.level or BigBiSList:GetDetectedPlayerLevel()
-    local title = "Gear for Level " .. level .. (liveLevel and level ~= liveLevel and (" · You’re Level " .. liveLevel) or "")
+function UI:GetLevelingGuideContext(selection, level, filters)
     local rating = BigBiSList.ForeverGearRating
     local guide = rating and rating.GetPackedGuide and rating:GetGuideContext(selection.class, selection.spec,
         LEVELING_PHASE_KEY, level, filters.race, filters.faction)
@@ -8595,6 +8647,20 @@ function UI:RenderLevelingTab(prepare)
         if fallback then guide = rating:GetGuideContext(selection.class, selection.spec, LEVELING_PHASE_KEY, level,
             fallback.name, fallback.faction) end
     end
+    return guide
+end
+
+function UI:RenderLevelingTab(prepare)
+    local selection = prepare and prepare.selection or self:GetSelection()
+    local filters = prepare and prepare.filters or self.currentFilterPayload or self:BuildFilterPayload()
+    local target = prepare or self.currentWorkspaceTarget
+    if target then filters = target.filters end
+    local level = target and target.level or BigBiSList:GetSelectedLevelingLevel()
+    local player = BigBiSList:GetTooltipPlayerContext()
+    local liveLevel = player and player.level or BigBiSList:GetDetectedPlayerLevel()
+    local title = "Gear for Level " .. level .. (liveLevel and level ~= liveLevel and (" · You’re Level " .. liveLevel) or "")
+    local rating = BigBiSList.ForeverGearRating
+    local guide = self:GetLevelingGuideContext(selection, level, filters)
     if guide and rating:GetPackedGuide(guide) and self.RenderPackedGuide then
         if target and target.unified then guide = rating:PackagedGuideContext(guide) end
         self:RenderPackedGuide(guide, filters, title, prepare, target)
@@ -8662,7 +8728,7 @@ function UI:RenderPhaseTab()
         end
     end
     if #rows == 0 then self:RenderEmpty("No recommendations match this phase and filters."); return end
-    self:RenderGroupedRows(rows, "phase", self:GetViewState().groupBy or "slot", "BiS List")
+    self:RenderGroupedRows(rows, "phase", self:GetListGrouping("By Slot", self:GetViewState()), "BiS List")
 end
 
 function UI:GetNextUpgradeActions(rows, target)
@@ -8746,9 +8812,9 @@ function UI:PrepareRowTooltip(data, mode, current, background, target)
         if swap then self:QueueGearAdvisory(data, mode, swap, true, current, nil, {swap = swap}, background) end
         return
     end
-    local readOnly = self:IsPreparedBisList() and self:GetEffectivePhaseKey() == "PR"
+    local readOnly = self:IsPassiveGearList(mode)
     local rating = BigBiSList.ForeverGearRating
-    if readOnly and not rating:HasSavedViews() then return end
+    if readOnly and not rating:HasSavedAdvice() then return end
     local player = BigBiSList:GetTooltipPlayerContext()
     local owned = target and target.owned or self.currentOwned
     local selection = target and target.selection or self:GetSelection()
@@ -10149,6 +10215,25 @@ function UI:CreateVirtualListAction(parent, yOffset, entry, button, cachedOnly)
             entry.item.quality, entry.item, self:IsLevelingMode() and "leveling" or "phase", cachedOnly)
     elseif entry.itemQuality then button.label:SetTextColor(itemQualityColor({quality = entry.itemQuality}))
     else button.label:SetTextColor(1, 0.87, 0.48) end
+    if entry.dungeon then
+        button.label:ClearAllPoints()
+        button.label:SetPoint("TOPLEFT", button, "TOPLEFT", 10, -5)
+        button.detail:ClearAllPoints()
+        button.detail:SetPoint("TOPLEFT", button, "TOPLEFT", 10, -22)
+        button.detail:SetJustifyH("LEFT")
+        button.dungeonLayout = true
+        widgets:SetCellText(button.label, entry.title, 1, 14, width - 35)
+        widgets:SetCellText(button.detail, entry.detail, 2, 14, width - 35)
+        button:Show()
+        return button
+    elseif button.dungeonLayout then
+        button.label:ClearAllPoints()
+        button.label:SetPoint("LEFT", button, "LEFT", 10, 0)
+        button.detail:ClearAllPoints()
+        button.detail:SetPoint("RIGHT", button, "RIGHT", -25, 0)
+        button.detail:SetJustifyH("RIGHT")
+        button.dungeonLayout = nil
+    end
     local detailWidth = entry.detail and math.min(width * 0.48, math.ceil(button.detail:GetStringWidth()) + 4) or 0
     widgets:SetCellText(button.detail, entry.detail, entry.item and entry.item.equipReason and 2 or 1, 14, detailWidth)
     widgets:SetCellText(button.label, entry.title, 1, 14, width - (entry.item and 70 or 45) - detailWidth)
@@ -11201,8 +11286,9 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     local versions = self.domainVersions or {}
     local calculationKey = "calculation:" .. tostring(detailData and detailData.stat_identity or itemId)
     local calculationOpen = self:IsDetailsSectionExpanded(calculationKey, false)
-    local gearView, summary, record, rated = self:GetLevelingGearView(detailData, detailMode, nil, false,
-        detailMode ~= "gear" or calculationOpen)
+    local readOnly = self:IsPassiveGearList(detailMode)
+    local gearView, summary, record, rated = self:GetLevelingGearView(detailData, detailMode, nil, readOnly,
+        not readOnly and (detailMode ~= "gear" or calculationOpen))
     local stronger = gearView and calculationOpen and BigBiSList.ForeverGearRating:GetLevelingSuccessor(summary, rated)
     local swap = gearView and gearView.swap
     local gearSlot = detailMode == "gear" and detailData and detailData.usesGearRating
@@ -11221,7 +11307,8 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         self.detailsRenderSignature = nil
         self:RefreshDetails(itemId, detailData, detailMode)
     end
-    local advisory = whySwap and self:QueueGearAdvisory(detailData, detailMode, whySwap, true, matchesSelection, refreshEvidence)
+    local advisory = not readOnly and whySwap
+        and self:QueueGearAdvisory(detailData, detailMode, whySwap, true, matchesSelection, refreshEvidence)
     local signature = table.concat({
         tostring(itemId or "none"),
         tostring(detailMode or ""),
@@ -11239,7 +11326,7 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         self.pendingDetailsRequest = nil
         return
     end
-    if swap and rating:SwapExplanationPending(swap, calculationOpen) then
+    if not readOnly and swap and rating:SwapExplanationPending(swap, calculationOpen) then
         local request = self.detailsExplanationRequest
         if not request or (request.job and request.job.state == "cancelled") or request.swap ~= swap
             or request.data ~= detailData or request.calculation ~= calculationOpen
@@ -11305,7 +11392,7 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     self.selectedEntityType = entityType
     local index = BigBiSList:GetDataIndex()
     local item = detailItemId and index.itemsById[detailItemId] or nil
-    local plannerContext = not gearView and not self.slotComparison and detailItemId and not (detailData and detailData.stat_rank)
+    local plannerContext = not readOnly and not gearView and not self.slotComparison and detailItemId and not (detailData and detailData.stat_rank)
         and (detailData and detailData.priority and detailData or self:FindPlannerContext(detailItemId, detailData)) or nil
 
     local titleQualityItem = item or (detailData and detailData.quality and { quality = detailData.quality }) or nil
@@ -11947,8 +12034,8 @@ function UI:RefreshLayout(reason)
         return
     end
     self:CountPerformance("layoutPasses", 1, reason or "layout")
-    self:ApplyBodyLayout()
     self:LayoutContextControls()
+    self:ApplyBodyLayout()
     if self.settingsSelection then return end
     if self.IsSlotComparisonOpen and self:IsSlotComparisonOpen() then
         self:RenderSlotComparison()
@@ -12445,6 +12532,11 @@ function UI:CreateListToolbar(parent)
                 if self:IsPreparedBisList() then self:SetBrowsePurpose(value) else self:SetBisPurpose(value) end
             end)
         self.bisPurposeDropdown:Hide()
+        self.topThreeButton = widgets:CreateTextButton(toolbar, "Top 3 per slot", 104, 28, function()
+            local active = self:GetViewState().topThree == true
+            self:SetViewStateValue(nil, "topThree", not active)
+        end)
+        self.topThreeButton:Hide()
     end
     self.upgradeModeDropdown = widgets:CreateDropdown("BigBiSListUpgradeModeDropdown", toolbar, 132,
         function() return upgradeModeLabel(self:GetFilters("Upgrades").upgradeMode) end,
@@ -12456,7 +12548,8 @@ function UI:CreateListToolbar(parent)
         function()
             local tab = self:GetSelection().tab
             local value = self:GetListGrouping(tab, self:GetViewState(), self.renderModel and self.renderModel.referenceOnly)
-            return ({ slot = "By slot", source = "By activity", activity = "By activity", priority = "By priority", none = "Ungrouped" })[value]
+            return ({ slot = "By slot", source = "By activity", activity = "By activity", priority = "By priority",
+                dungeons = "Dungeons", none = "Ungrouped" })[value]
         end,
         function() return self:GetGroupingDropdownItems() end,
         function(value) self:SelectGrouping(value) end)
@@ -12492,12 +12585,13 @@ function UI:LayoutPrimaryControls()
     for _, button in ipairs(self.enhancementSwitchButtons or {}) do button:Hide() end
     local browse = self:IsPreparedBisList(tab)
     local search = self:GetFilters().search
-    local availabilityFilter = self:HasAvailableNowFilter(tab)
-    local switchUpgradesView = not availabilityFilter and (tab == "Upgrades" or browse and (not search or search == ""))
+    local dungeons = self.IsDungeonView and self:IsDungeonView()
+    local availabilityFilter = not dungeons and self:HasAvailableNowFilter(tab)
+    local switchUpgradesView = not dungeons and not availabilityFilter and (tab == "Upgrades" or browse and (not search or search == ""))
         and self.hasNextUpgradeActions
     local showingActions = switchUpgradesView and (browse and self:GetViewState().availableNow == true
         or not browse and self.upgradesView ~= "list")
-    local sortVisible = not showingActions
+    local sortVisible = not showingActions and not dungeons
     local groupVisible = not showingActions and (tab == "Upgrades" or tab == "By Slot" or tab == "Wishlist" or tab == "Gear Guide")
     local primary = tab == "Upgrades" and self.upgradeModeDropdown or (tab == "Wishlist" and self.wishlistRelevanceDropdown)
     if self.bisPurposeDropdown then
@@ -12546,6 +12640,14 @@ function UI:LayoutPrimaryControls()
         primary:SetParent(self.listToolbar)
         primary:Show(); primary:Refresh()
         optional[#optional + 1] = primary
+    end
+    if self.topThreeButton then
+        local showTopThree = not showingActions and self:OffersTopThree()
+        self.topThreeButton:SetShown(showTopThree)
+        if showTopThree then
+            self.topThreeButton:SetSelected(self:GetViewState().topThree == true)
+            optional[#optional + 1] = self.topThreeButton
+        end
     end
     if self.earlierCheckbox and ((tab == "Upgrades" and not showingActions) or tab == "By Slot") then
         self.earlierCheckbox:SetChecked(self:GetFilters().includeEarlier == true)

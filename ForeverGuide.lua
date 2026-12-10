@@ -2604,6 +2604,12 @@ function rating:HasSavedViews()
     return type(saved) == "table" and saved.version == CACHE_VERSION and type(saved.views) == "table" and next(saved.views) ~= nil
 end
 
+function rating:HasSavedAdvice()
+    local saved = addon:GetCharacterDB().guideComparisons
+    return type(saved) == "table" and saved.version == CACHE_VERSION
+        and type(saved.comparisons) == "table" and next(saved.comparisons) ~= nil
+end
+
 function rating:GetSavedPreparedPage(owned, key, checkpoint, options, page)
     local cache = key and savedCache("views")
     local entry = cache and cache.views[key]
