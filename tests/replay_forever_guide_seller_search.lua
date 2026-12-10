@@ -156,6 +156,125 @@ local function draw(stage, check)
     print("seller-search", stage, draws)
 end
 
+if arg[4] == "walk" then
+    local start = assert(arg[5])
+    local candidates = { A = shoulders, B = sword }
+    local states = {"AE", "AD", "BE", "BD", "SAE", "SAD", "SBE", "SBD"}
+    local actions = {"searchA", "searchB", "inspect", "settings", "back"}
+    local function expected(state, action)
+        local settings = state:sub(1, 1) == "S"
+        local query, details = state:match("([AB])([ED])$")
+        if action == "settings" then return "S" .. query .. details end
+        if settings then return action == "back" and query .. details or nil end
+        if action == "inspect" then return query .. "D" end
+        local target = action:match("^search([AB])$")
+        if not target then return end
+        return target == query and state or target .. "E"
+    end
+
+    local function ready(frame)
+        return frame and frame:IsVisible() and frame:IsEnabled() or false
+    end
+    local function observe()
+        local settings = ui.settingsPanel and ui.settingsPanel:IsVisible()
+        local query
+        if settings then
+            local saved = ui:GetFilters("Gear Guide").search
+            query = saved == shoulders.name and "A" or saved == sword.name and "B"
+        else
+            local rows = rowIDs()
+            query = rows == shoulders.rows and "A" or rows == sword.rows and "B"
+        end
+        local candidate = assert(candidates[query], "The Guide graph lost its exact search results")
+        local details = ui.selectedItemId and "D" or "E"
+        if settings then
+            local label = details == "D" and "Back to Details" or "Back to BiS List"
+            assert(ready(ui.settingsBackButton) and ui.settingsBackButton.label:GetText() == label
+                and not ui.details:IsVisible() and not ui.detailsCompareButton:IsVisible() and rowIDs() == "",
+                "Guide Settings showed the wrong return or exposed the hidden vendor panel")
+            return "S" .. query .. details
+        end
+        checkTable(candidate)
+        if details == "D" then checkDetails(candidate, false)
+        else checkEmptyDetails() end
+        return query .. details
+    end
+
+    local function perform(source, action, execution)
+        assert(observe() == source)
+        local goal = expected(source, action)
+        local visible = ui.contentRegion:IsVisible()
+        local query = source:match("([AB])[ED]$")
+        local controls = {
+            searchA = ui.searchBox, searchB = ui.searchBox, inspect = visible and row(candidates[query]),
+            settings = ui.settingsButton, back = ui.settingsBackButton,
+        }
+        local button = controls[action]
+        assert(ready(button) == (goal ~= nil), source .. "/" .. action .. " control availability")
+        if goal then
+            if action == "inspect" then inspect(candidates[query])
+            elseif action == "searchA" then setSearch(shoulders.name)
+            elseif action == "searchB" then setSearch(sword.name)
+            else button:Click() end
+        end
+        local last, seenDestination = nil, false
+        draw(source .. "/" .. action, function(phase)
+            local actual = observe()
+            local target = goal or source
+            local mayWait = action:match("^search") and target ~= source and not seenDestination and phase ~= "settled"
+            assert(actual == target or mayWait and actual == source,
+                source .. "/" .. action .. " " .. phase .. " should show " .. target .. ", drew " .. actual)
+            seenDestination = seenDestination or actual == target
+            if execution or phase ~= "intervening" then
+                local display = mayWait and "one of " .. source .. "|" .. target or target
+                local fields = {"publication", source, action, phase, display, actual}
+                fields[7] = execution
+                print(table.concat(fields, "\t"))
+            end
+            last = actual
+        end)
+        return last, goal
+    end
+
+    local function paths(origin)
+        local queue, known, cursor = {origin}, {[origin] = {}}, 1
+        while queue[cursor] do
+            local state = queue[cursor]
+            cursor = cursor + 1
+            for _, action in ipairs(actions) do
+                local nextState = expected(state, action)
+                if nextState and not known[nextState] then
+                    local trail = {unpack(known[state])}
+                    trail[#trail + 1] = action
+                    known[nextState] = trail
+                    queue[#queue + 1] = nextState
+                end
+            end
+        end
+        return known
+    end
+
+    setSearch(shoulders.name)
+    H.settle()
+    inspect(shoulders)
+    H.settle()
+    local current = observe()
+    assert(current == "AD")
+    local function follow(target)
+        for _, step in ipairs(assert(paths(current)[target])) do current = perform(current, step) end
+        assert(current == target)
+    end
+    for _, action in ipairs(actions) do
+        follow(start)
+        local goal
+        current, goal = perform(start, action)
+        print(table.concat({"model", "direct", start, action, goal or "unavailable", current}, "\t"))
+    end
+    follow(start)
+    dofile("tests/forever_transition_walk.lua")(start, states, paths, perform)
+    return
+end
+
 setSearch(shoulders.name)
 H.settle()
 checkTable(shoulders)

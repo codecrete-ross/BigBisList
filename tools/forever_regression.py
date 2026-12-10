@@ -82,6 +82,17 @@ NATIVE_SLOT_ESCAPE = ROOT / "tests/replay_forever_slot_escape.lua"
 GUIDE_REFERENCE = ROOT / "tests/replay_forever_guide_reference.lua"
 GUIDE_ITEM_MENU = ROOT / "tests/replay_forever_guide_item_menu.lua"
 GUIDE_SELLER_SEARCH = ROOT / "tests/replay_forever_guide_seller_search.lua"
+GUIDE_SELLER_ACTIONS = ("searchA", "searchB", "inspect", "settings", "back")
+GUIDE_SELLER_DESTINATIONS = {
+    "AE": ("AE", "BE", "AD", "SAE", None),
+    "AD": ("AD", "BE", "AD", "SAD", None),
+    "BE": ("AE", "BE", "BD", "SBE", None),
+    "BD": ("AE", "BD", "BD", "SBD", None),
+    "SAE": (None, None, None, "SAE", "AE"),
+    "SAD": (None, None, None, "SAD", "AD"),
+    "SBE": (None, None, None, "SBE", "BE"),
+    "SBD": (None, None, None, "SBD", "BD"),
+}
 CARRIED_VARIANT = ROOT / "tests/replay_forever_owned_variant_recovery.lua"
 GUIDE_REFERENCE_ACTIONS = {
     "G": ("find", "settings"),
@@ -162,6 +173,7 @@ NATIVE_GROUP_LOOT_QUEUE = ROOT / "tests/replay_forever_group_loot_queue.lua"
 NATIVE_GROUP_LOOT_QUEUE_STATES = ("E", "P0", "P1", "Q0", "Q1", "W0", "W1", "R0", "R1", "T")
 NATIVE_GROUP_LOOT_QUEUE_ACTIONS = ("fill", "queue", "cancelWaiting", "cancelFront", "clear", "hover", "leave", "unrelated")
 NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT = "54f86ff5bfd687956cfc3585770224eed2a6a509cef28d8684d79167d952e718"
+GUIDE_DETAILS_PACKAGE_FINGERPRINT = "0b140e069bdd86bf4fdb07ad35baf3511067524e9a7a4eda5465f46a149348f7"
 NATIVE_TOOLTIP_DRIVER = ROOT / "tests/forever_native_tooltip.lua"
 DROPDOWN_DRIVER = ROOT / "tests" / "lua_dropdown_client.lua"
 
@@ -491,10 +503,21 @@ def reviewed_unused_locals(runtime, order, edges, closures):
     return proofs, {"reviewed": reviewed}
 
 
+def guide_details_source_line(fingerprint, member, line):
+    # This reviewed archive adds three lines after each of two UI.lua
+    # statements. Its remaining prototype graphs are identical.
+    if fingerprint != GUIDE_DETAILS_PACKAGE_FINGERPRINT or member != "UI.lua":
+        return line
+    if line > 11249:
+        return line + 6
+    return line + 3 if line > 7604 else line
+
+
 def reviewed_detached_local_helpers(runtime, coverage, edges, closures, unreachable, local_review, fingerprint):
     """Account for private helpers whose only callers are already excluded."""
     report = {"ordered_lua_sha256": fingerprint, "functions": [], "pending": []}
-    if fingerprint != NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT or local_review.get("reflection_witness"):
+    if (fingerprint not in {NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT, GUIDE_DETAILS_PACKAGE_FINGERPRINT}
+            or local_review.get("reflection_witness")):
         return {}, report
 
     reviewed = (
@@ -512,6 +535,10 @@ def reviewed_detached_local_helpers(runtime, coverage, edges, closures, unreacha
                   and site[:2] in {(entry[0], entry[3]) for entry in reviewed}}
     proofs = {}
     for member, name, line, ordinal, references, tail_start in reviewed:
+        line = guide_details_source_line(fingerprint, member, line)
+        references = tuple(guide_details_source_line(fingerprint, member, position) for position in references)
+        if tail_start is not None:
+            tail_start = guide_details_source_line(fingerprint, member, tail_start)
         identity = {"member": member, "name": name, "line": line, "caller_prototype": ordinal,
                     "caller_lines": list(references)}
         term = re.compile(rf"\b{re.escape(name)}\b")
@@ -765,6 +792,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44": (741, 12056, 552, 8879, 8890, 611, 9950, 9976),
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0": (741, 12056, 552, 8879, 8890, 611, 9950, 9976),
         NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT: (741, 12056, 552, 8879, 8890, 611, 9950, 9976),
+        GUIDE_DETAILS_PACKAGE_FINGERPRINT: (741, 12062, 552, 8882, 8893, 611, 9953, 9979),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -838,7 +866,8 @@ def reviewed_legacy_enhancement_paths(runtime, order, coverage, edges, workspace
                 "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b",
                 "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
                 "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
-                NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT}
+                NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
+                GUIDE_DETAILS_PACKAGE_FINGERPRINT}
     member = "DataIndex.lua"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -939,6 +968,7 @@ def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
         NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
+        GUIDE_DETAILS_PACKAGE_FINGERPRINT,
     }
     member, first, last, prototype = "DataIndex.lua", 5043, 5075, 273
     name = "GetGuideTargetActivities"
@@ -973,7 +1003,8 @@ def reviewed_unused_runtime_methods(runtime, order, coverage, edges, closures, f
     """Keep detached shared methods and their callbacks in the package inventory."""
     reviewed = {"9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
                 "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
-                NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT}
+                NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
+                GUIDE_DETAILS_PACKAGE_FINGERPRINT}
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "methods": [], "counterexamples": []}
     if fingerprint not in reviewed:
@@ -1027,6 +1058,7 @@ def reviewed_unused_runtime_methods(runtime, order, coverage, edges, closures, f
         source = sources[member]
         source_lines = source.splitlines()
         for name, line in group.items():
+            line = guide_details_source_line(fingerprint, member, line)
             locations = references[name.encode()]
             definition_only = (len(locations) == 1 and locations[0][0] == member
                                and source.count(b"\n", 0, locations[0][1]) + 1 == line
@@ -1060,7 +1092,8 @@ def reviewed_detached_widget_advice(runtime, order, coverage, edges, closures, f
     """Prove formatters reached only from the detached SwapAdvice method."""
     reviewed = {"9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
                 "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
-                NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT}
+                NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
+                GUIDE_DETAILS_PACKAGE_FINGERPRINT}
     report = {"ordered_lua_sha256": fingerprint, "functions": []}
     if fingerprint not in reviewed:
         return {}, report
@@ -1134,6 +1167,7 @@ def reviewed_legacy_planner_paths(runtime, coverage, edges, fingerprint):
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
         NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
+        GUIDE_DETAILS_PACKAGE_FINGERPRINT,
     }
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -1186,7 +1220,8 @@ def reviewed_prepared_planner_dispatch(runtime, order, coverage, edges, workspac
     fingerprint = workspace["ordered_lua_sha256"]
     reviewed = {"9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
                 "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
-                NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT}
+                NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
+                GUIDE_DETAILS_PACKAGE_FINGERPRINT}
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "counterexamples": []}
     if fingerprint not in reviewed or not any(entry["renderer"] == "RenderPlannerTab"
@@ -1209,13 +1244,16 @@ def reviewed_prepared_planner_dispatch(runtime, order, coverage, edges, workspac
         (ui, 13452): 'self:RenderEndgamePage(tab == "Upgrades" and "planner" or "phase", selection, filters, target)',
         (browse, 2012): 'model = self:BuildPlannerModel(rows, actions, target)',
     }
-    if any(sources[member][line - 1].strip() != value for (member, line), value in expected.items()):
+    if any(sources[member][guide_details_source_line(fingerprint, member, line) - 1].strip() != value
+           for (member, line), value in expected.items()):
         raise ValueError("The reviewed Forever planner caller source changed")
     references = {
         "PrepareWorkspaceTarget": [(ui, 13417), (ui, 13443)],
         "RenderEndgamePage": [(ui, 8659), (ui, 8882), (ui, 13452), (browse, 1890)],
         "BuildPlannerModel": [(ui, 8890), (ui, 8900), (browse, 2012)],
     }
+    references = {name: [(member, guide_details_source_line(fingerprint, member, line))
+                         for member, line in calls] for name, calls in references.items()}
     pattern = re.compile(r"\b(" + "|".join(references) + r")\b")
     observed = {name: set() for name in references}
     for member in order:
@@ -1227,7 +1265,7 @@ def reviewed_prepared_planner_dispatch(runtime, order, coverage, edges, workspac
         raise ValueError("The reviewed Forever planner references changed")
     result["references"] = references
 
-    argument = (ui, 904, 33, 13452, "EQ", -1)
+    argument = (ui, 904, 33, guide_details_source_line(fingerprint, ui, 13452), "EQ", -1)
     if argument not in coverage or edges[ui, 904].get(33) != ("EQ", 35, 38):
         raise ValueError("The reviewed workspace Planner argument no longer has the same bytecode")
     if not coverage[argument]:
@@ -1249,6 +1287,7 @@ def reviewed_prepared_planner_dispatch(runtime, order, coverage, edges, workspac
               "passes phase. The only other reachable caller, RenderPhaseTab, also passes phase.")
     outcomes = {}
     for member, ordinal, pc, line, excluded, first, second in decisions:
+        line = guide_details_source_line(fingerprint, member, line)
         site = member, ordinal, pc, line, "EQ", -1
         if site not in coverage or edges[member, ordinal].get(pc) != ("EQ", first, second):
             raise ValueError(f"The reviewed Planner outcome changed at {member}:{line}")
@@ -1261,7 +1300,8 @@ def reviewed_prepared_planner_dispatch(runtime, order, coverage, edges, workspac
 
     function = ui, 556
     body = {site: hits for site, hits in coverage.items() if site[:2] == function}
-    if not body or any(not 8901 <= site[3] <= 8919 for site in body):
+    first, last = (guide_details_source_line(fingerprint, ui, line) for line in (8901, 8919))
+    if not body or any(not first <= site[3] <= last for site in body):
         raise ValueError("The reviewed Planner list builder does not match its prototype")
     for site, hits in body.items():
         if hits:
@@ -1284,6 +1324,7 @@ def reviewed_endgame_prepared_target(runtime, order, coverage, edges, workspace,
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
         NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
+        GUIDE_DETAILS_PACKAGE_FINGERPRINT,
     } or not indexed["branches"] or not any(entry["renderer"] == "RenderPlannerTab"
                                             for entry in workspace["renderer_prototypes"]):
         return {}, report
@@ -1319,6 +1360,7 @@ def reviewed_endgame_prepared_target(runtime, order, coverage, edges, workspace,
         (rating, 271): "if addon.UI and (addon.UI.refreshInProgress or addon.UI.guidePainting) then return end",
     }
     for (name, line), text in expected.items():
+        line = guide_details_source_line(fingerprint, name, line)
         if source[name][line - 1].strip() != text:
             raise ValueError(f"The reviewed endgame target invariant changed at {name}:{line}")
     references = {
@@ -1327,6 +1369,8 @@ def reviewed_endgame_prepared_target(runtime, order, coverage, edges, workspace,
         "PrepareWorkspaceTarget": {(ui, 13417), (ui, 13443)},
         "GetWorkspaceTarget": {(ui, 3526), (ui, 3530), (ui, 13411)},
     }
+    references = {name: {(member, guide_details_source_line(fingerprint, member, line))
+                         for member, line in calls} for name, calls in references.items()}
     pattern = re.compile(r"\b(" + "|".join(references) + r")\b")
     observed = {name: set() for name in references}
     for name in order:
@@ -1340,7 +1384,8 @@ def reviewed_endgame_prepared_target(runtime, order, coverage, edges, workspace,
 
     writes = [(line, value.strip()) for line, value in enumerate(source[ui], 1)
               if re.search(r"\b(?:self|self\.UI)\.currentWorkspaceTarget\s*=(?!=)", value)]
-    if [line for line, _ in writes] != [3136, 3147, 3526, 3657, 14121]:
+    expected_writes = [guide_details_source_line(fingerprint, ui, line) for line in (3136, 3147, 3526, 3657, 14121)]
+    if [line for line, _ in writes] != expected_writes:
         raise ValueError("The reviewed workspace target has new assignments")
     report["target_writers"] = writes
 
@@ -1375,6 +1420,7 @@ def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fin
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44": (11024, 701, 11),
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0": (11024, 701, 11),
         NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT: (11024, 701, 11),
+        GUIDE_DETAILS_PACKAGE_FINGERPRINT: (11027, 701, 11),
     }
     caller = callers.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": caller is not None, "branches": [], "references": []}
@@ -1448,6 +1494,7 @@ def reviewed_compact_data_index(runtime, order, coverage, edges, fingerprint):
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
         NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
+        GUIDE_DETAILS_PACKAGE_FINGERPRINT,
     }
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed, "branches": []}
     if not result["reviewed_lua_matches"]:
@@ -1558,6 +1605,7 @@ def reviewed_single_phase_layout(runtime, order, coverage, edges, fingerprint):
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44": (8, 11),
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0": (8, 11),
         NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT: (8, 11),
+        GUIDE_DETAILS_PACKAGE_FINGERPRINT: (8, 11),
     }
     reviewed = offsets.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": reviewed is not None, "branches": []}
@@ -1617,7 +1665,7 @@ def reviewed_single_phase_layout(runtime, order, coverage, edges, fingerprint):
     proofs = {}
     line_offsets = dict(zip(("UI.lua", "ComparisonUI.lua"), reviewed))
     for member, prototype, pc, line, opcode, successors, excluded, reason in sites:
-        line += line_offsets[member]
+        line = guide_details_source_line(fingerprint, member, line + line_offsets[member])
         site = member, prototype, pc, line, opcode, -1
         if site not in coverage or edges[member, prototype].get(pc) != (opcode, *successors):
             raise ValueError(f"The reviewed single-phase decision changed at {member}:{line}")
@@ -1703,7 +1751,8 @@ def reviewed_guide_bundle_startup(runtime, order, coverage, edges, workspace, gu
     fingerprint = workspace["ordered_lua_sha256"]
     reference = {"9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
                  "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
-                 NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT}
+                 NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
+                 GUIDE_DETAILS_PACKAGE_FINGERPRINT}
     report = {"ordered_lua_sha256": fingerprint, "branches": []}
     if fingerprint not in reference or "writer" not in guide_load:
         return {}, report
@@ -1750,7 +1799,8 @@ def reviewed_indexed_gear_guards(runtime, order, coverage, edges):
     report = {"ordered_lua_sha256": fingerprint, "branches": []}
     reference = {"9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
                  "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
-                 NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT}
+                 NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
+                 GUIDE_DETAILS_PACKAGE_FINGERPRINT}
     if fingerprint not in reference:
         return {}, report
     # The reviewed constructors publish one scoring table, and the Guide
@@ -1817,6 +1867,7 @@ def reviewed_indexed_gear_guards(runtime, order, coverage, edges):
               "before player callbacks. The Guide index references the same packaged scoring table.")
     proofs = {}
     for member, proto, pc, line, opcode, excluded, nexts in tests:
+        line = guide_details_source_line(fingerprint, member, line)
         site = member, proto, pc, line, opcode, -1
         if site not in coverage or edges[member, proto].get(pc) != (opcode, *nexts):
             raise ValueError(f"The reviewed Guide availability guard changed at {member}:{line}/{pc}")
@@ -4911,6 +4962,15 @@ def wishlist_storage_transitions(out, lua, runtime, inputs, build, fixtures):
                              publications_required=True, walk_pairs=True, settled_display=wishlist_storage_display)
 
 
+def guide_seller_search_transitions(out, lua, runtime, inputs, build, callers):
+    destinations = {state: dict(zip(GUIDE_SELLER_ACTIONS, choices, strict=True))
+                    for state, choices in GUIDE_SELLER_DESTINATIONS.items()}
+    return transition_ledger(out, lua, runtime, inputs, GUIDE_SELLER_SEARCH, tuple(destinations), GUIDE_SELLER_ACTIONS,
+                             lambda start: [build, str(callers[0]), "walk", start],
+                             fixtures=(*callers, TRANSITION_WALK), publications_required=True, walk_pairs=True,
+                             destinations=destinations)
+
+
 def auction_workspace_transitions(out, lua, runtime, inputs, pin, build, callers):
     states = tuple(native + pane for native in NATIVE_AUCTION_STATES for pane in "WLSH")
     actions = ("panel", "settings", "return", *NATIVE_AUCTION_ACTIONS)
@@ -4921,9 +4981,14 @@ def auction_workspace_transitions(out, lua, runtime, inputs, pin, build, callers
 
 
 def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, model=None, fixtures=(),
-                      publications_required=False, replay=None, walk_pairs=False, settled_display=None):
+                      publications_required=False, replay=None, walk_pairs=False, settled_display=None, destinations=None):
     out.mkdir(exist_ok=True)
     by_source = actions if isinstance(actions, dict) else dict.fromkeys(states, actions)
+    if destinations is not None and (destinations.keys() != by_source.keys() or any(
+            outcomes.keys() != set(by_source[state]) or any(goal is not None and goal not in by_source
+                                                          for goal in outcomes.values())
+            for state, outcomes in destinations.items())):
+        raise ValueError("The independent destination table does not match the model")
     all_direct = {(source, action) for source in states for action in by_source[source]}
     all_pairs = {(source, destination) for source in states for destination in states}
     direct, pairs, published, runs = {}, {}, [], {}
@@ -4978,6 +5043,8 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
         key = {**inputs, "driver": digest(script), "state": start, "states": states,
                "actions": list(by_source[start]), "args": driver_args,
                "harness": digest(ROOT / "tests/lua_ui_harness.lua")}
+        if destinations is not None:
+            key["destinations"] = destinations
         if model is not None:
             key["model"] = digest(model)
         if fixtures:
@@ -5039,6 +5106,8 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
                         if (not active_step or origin != start or source != active_step["source"]
                                 or action != active_step["action"] or expected not in by_source or expected != seen):
                             raise ValueError("Walk step does not match its recorded action")
+                        if destinations is not None and destinations[source][action] != expected:
+                            raise ValueError("Walk action disagrees with the independent destination table")
                         if not active_step["first"]:
                             raise ValueError("Walk step lacks a matching first publication")
                         if active_step["settled"] is None:
@@ -5057,6 +5126,8 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
                     if kind == "direct":
                         ledger, edge = source_direct, (source, sequence)
                         legal = edge in all_direct and (expected in by_source or expected == "unavailable")
+                        if legal and destinations is not None and (destinations[source][sequence] or "unavailable") != expected:
+                            raise ValueError("Direct action disagrees with the independent destination table")
                     else:
                         ledger, edge = source_pairs, (source, expected)
                         legal = kind == "pair" and edge in all_pairs
@@ -5540,6 +5611,9 @@ def defense_workspace_close_control(out, lua, runtime, evidence, pin, build, env
 def transitions(out, lua, runtime, inputs):
     tests = ROOT / "tests"
     build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    guide_search_callers = input_box_fixtures(inputs)
+    guide_search = guide_seller_search_transitions(
+        out / "guide-seller-search", lua, runtime, inputs, build, guide_search_callers) if guide_search_callers else None
     filters = transition_ledger(
         out / "by-slot", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         [f"{number:03b}" for number in range(8)], ("available", "drawer", "worse", "clearWorse", "clearAll"),
@@ -5725,6 +5799,8 @@ def transitions(out, lua, runtime, inputs):
               "settings-routes": settings, "slot-picker": slot_picker, "guide-reference": guide_reference, "search-combat": search_combat,
               "facet-routes": facet_routes, "acquisition-details": acquisition_details, "phase-rankings": phase_rankings,
               "item-menu": item_menu, "my-gear-slots": my_gear, "ammo-reference-menu": ammo}
+    if guide_search is not None:
+        models["guide-seller-search"] = guide_search
     bank_fixtures = native_bank_fixtures(inputs)
     bank_status = "skipped"
     if bank_fixtures:
@@ -5869,6 +5945,8 @@ def transitions(out, lua, runtime, inputs):
         open_obligations += ("Native or Baganator callback delivery evidence is outstanding",)
     if not facet_fixtures:
         open_obligations += ("Pinned source and zone menu routes require the client source fixture",)
+    if not guide_search_callers:
+        open_obligations += ("Pinned Guide seller search routes require the client source fixtures",)
     if not menu_fixtures:
         open_obligations += ("Pinned context-menu routes require the client source fixtures",)
     if not ring_fixtures:
@@ -5908,6 +5986,7 @@ def transitions(out, lua, runtime, inputs):
             "pinned_native_bank_routes": bank_status, "facet_menu_caller": "pinned" if facet_fixtures else "contract",
             "availability_item_callback": "pinned" if callback_fixtures else "contract",
             "ring_menu_callers": "pinned" if ring_fixtures else "contract",
+            "guide_seller_search_callers": "pinned" if guide_search_callers else "skipped",
             "item_menu_callers": "pinned" if menu_fixtures else "contract"}
 
 

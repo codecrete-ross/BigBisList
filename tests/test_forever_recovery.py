@@ -629,6 +629,41 @@ print(count)
                     self.assertEqual(progress["pairs"], [["A", "A"], ["A", "B"]])
                     self.assertIn(reason, progress["invalid_source_logs"]["A"]["reason"])
 
+    def test_transition_ledger_checks_an_independently_specified_destination(self):
+        outcomes = {"A": {"switch": "B", "stay": "A"}, "B": {"switch": "A", "stay": "B"}}
+        for fault in (None, "direct", "walk"):
+            with TemporaryDirectory() as scratch, self.subTest(fault=fault):
+                out = Path(scratch)
+
+                def replay(directory, receipt, source, _arguments, _inputs):
+                    other = outcomes[source]["switch"]
+                    stay = other if source == "A" and fault == "direct" else source
+                    action = "stay" if source == "A" and fault == "walk" else "switch"
+                    lines = [
+                        f"model\tdirect\t{source}\tswitch\t{other}\t{other}",
+                        f"model\tdirect\t{source}\tstay\t{stay}\t{stay}",
+                        f"model\tpair\t{source}\t\t{source}\t{source}",
+                        f"walk-start\t{source}\t{source}\t{action}\t1",
+                        f"publication\t{source}\t{action}\tfirst\t{other}\t{other}\t1",
+                        f"publication\t{source}\t{action}\tsettled\t{other}\t{other}\t1",
+                        f"walk\t{source}\t{source}\t{action}\t{other}\t{other}",
+                        f"model\tpair\t{source}\t{action}\t{other}\t{other}",
+                    ]
+                    log = directory / f"{receipt}.log"
+                    log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                    return {"exit": 0}, log
+
+                report = transition_ledger(out, self.lua, out, {}, Path(__file__), tuple(outcomes),
+                                           ("switch", "stay"), lambda _: [], replay=replay,
+                                           publications_required=True, walk_pairs=True, destinations=outcomes)
+                self.assertEqual(report["complete"], fault is None)
+                self.assertEqual(report["ordered_pairs_checked"], 4 if fault is None else 2)
+                if fault is not None:
+                    progress = json.loads((out / "outstanding.json").read_text())
+                    self.assertIn(f"{fault.capitalize()} action disagrees with the independent destination table",
+                                  progress["invalid_source_logs"]["A"]["reason"])
+                    self.assertEqual(progress["publication_sources"], ["A"])
+
     def test_invalid_source_log_preserves_other_replays_and_outstanding_cases(self):
         with TemporaryDirectory() as scratch:
             out = Path(scratch)
