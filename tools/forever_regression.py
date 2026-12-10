@@ -61,6 +61,12 @@ ITEM_MENU_ACTIONS = ("list", "wishlist", "lionheart", "stalwart", "outside", "bu
 RING_MENU_ACTIONS = ("list", "gear", "compare", "referenceMenu", "purposeMenu", "ownershipMenu", "outside",
                      "first", "second", "survival", "threat", "recommended", "owned", "all", "back")
 AVAILABILITY_LIFECYCLE = ROOT / "tests/replay_forever_available_lifecycle.lua"
+AVAILABILITY_OVERLAYS = ROOT / "tests/replay_forever_availability_overlays.lua"
+AVAILABILITY_OVERLAY_ACTIONS = {
+    pane + phase: ("compare", "settings", "back", "match", "fail", "timeout", "other", "duplicate")
+    + (("equip",) if pane == "L" else ())
+    for pane in "LCST" for phase in "PRF"
+}
 NATIVE_ESCAPE_DRIVER = ROOT / "tests/forever_native_escape.lua"
 NATIVE_SLOT_ESCAPE = ROOT / "tests/replay_forever_slot_escape.lua"
 GUIDE_REFERENCE = ROOT / "tests/replay_forever_guide_reference.lua"
@@ -669,6 +675,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f": (741, 12042, 552, 8868, 8879, 611, 9939, 9965),
         # The Wishlist repair leaves the dispatch and renderer bytecode in place.
         "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0": (741, 12048, 552, 8871, 8882, 611, 9942, 9968),
+        "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe": (741, 12056, 552, 8879, 8890, 611, 9950, 9976),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -737,7 +744,8 @@ def reviewed_legacy_enhancement_paths(runtime, order, coverage, edges, workspace
                 "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc",
                 "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf",
                 "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f",
-                "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0"}
+                "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0",
+                "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe"}
     member = "DataIndex.lua"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -833,6 +841,7 @@ def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
         "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf",
         "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f",
         "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0",
+        "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe",
     }
     member, first, last, prototype = "DataIndex.lua", 5043, 5075, 273
     name = "GetGuideTargetActivities"
@@ -877,6 +886,7 @@ def reviewed_legacy_planner_paths(runtime, coverage, edges, fingerprint):
         "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf",
         "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f",
         "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0",
+        "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe",
     }
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -932,6 +942,7 @@ def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fin
         "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf": (10964, 697),
         "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f": (11010, 701),
         "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0": (11016, 701),
+        "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe": (11024, 701),
     }
     caller = callers.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": caller is not None, "branches": [], "references": []}
@@ -990,6 +1001,7 @@ def reviewed_compact_data_index(runtime, order, coverage, edges, fingerprint):
         "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b",
         "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f",
         "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0",
+        "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe",
     }
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed, "branches": []}
     if not result["reviewed_lua_matches"]:
@@ -1071,9 +1083,13 @@ def reviewed_compact_data_index(runtime, order, coverage, edges, fingerprint):
 
 def reviewed_single_phase_layout(runtime, order, coverage, edges, fingerprint):
     """Keep unexecuted tier labels and pagination in the package inventory."""
-    reviewed = "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0"
-    result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint == reviewed, "branches": []}
-    if fingerprint != reviewed:
+    ui_line_offsets = {
+        "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0": 0,
+        "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe": 8,
+    }
+    ui_offset = ui_line_offsets.get(fingerprint)
+    result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": ui_offset is not None, "branches": []}
+    if ui_offset is None:
         return {}, result
 
     data, index = "DataForever.lua", "DataIndex.lua"
@@ -1128,6 +1144,8 @@ def reviewed_single_phase_layout(runtime, order, coverage, edges, fingerprint):
     )
     proofs = {}
     for member, prototype, pc, line, opcode, successors, excluded, reason in sites:
+        if member == "UI.lua":
+            line += ui_offset
         site = member, prototype, pc, line, opcode, -1
         if site not in coverage or edges[member, prototype].get(pc) != (opcode, *successors):
             raise ValueError(f"The reviewed single-phase decision changed at {member}:{line}")
@@ -1521,6 +1539,16 @@ def item_callback_fixtures(inputs):
         "Blizzard_APIDocumentationGenerated/ItemDocumentation.lua",
     )
     return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
+
+
+def availability_overlay_args(inputs, start, mode="direct"):
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    return ["Retribution", "availability-overlays", start, mode, build,
+            *menu_source_args(dropdown_mouse_fixtures(inputs), 2)]
+
+
+def availability_overlay_fixtures(inputs):
+    return (AVAILABILITY_LIFECYCLE, DROPDOWN_DRIVER, *item_callback_fixtures(inputs), *dropdown_mouse_fixtures(inputs))
 
 
 CALLBACK_HANDLER = "lib/CallbackHandler-1.0/CallbackHandler-1.0.lua"
@@ -2058,6 +2086,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("late-head", "replay_forever_available_now.lua", [exact_root, "Retribution", "late-head"]),
         ("availability-lifecycle", "replay_forever_available_now.lua",
          [exact_root, "Retribution", "availability-lifecycle", "P100", "direct", build_number]),
+        ("availability-overlays", "replay_forever_available_now.lua", [exact_root, *availability_overlay_args(inputs, "CR")]),
         ("wishlist-actions", "replay_forever_available_now.lua", [exact_root, *wishlist_args(inputs, "list--")]),
         ("connected-navigation", "replay_forever_available_now.lua", [exact_root, "Protection", "connected", "L00"]),
         ("search-focus", "replay_forever_available_now.lua", [exact_root, "Retribution", "search-focus", "S01"]),
@@ -2389,6 +2418,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["client_callers"] = [digest(path) for path in item_callback_fixtures(inputs)]
             if name == "availability-lifecycle":
                 key["model"] = digest(AVAILABILITY_LIFECYCLE)
+        elif name == "availability-overlays":
+            key["fixtures"] = {path.name: digest(path) for path in (*availability_overlay_fixtures(inputs), AVAILABILITY_OVERLAYS)}
         elif name == "yielding-controls":
             key["replay"] = digest(ROOT / "tests/replay_forever_refresh_controls.lua")
         elif name == "stat-advice":
@@ -3084,6 +3115,14 @@ def player_controls(out, lua, runtime, inputs):
     probes.extend((("availability-lifecycle", runtime, lifecycle_arguments, None),
                    ("lost-availability-terminal-status", lost_terminal_status, lifecycle_arguments,
                     "Availability lifecycle did not publish its expected state: F100")))
+    lost_overlay_completion = mutation_copy(runtime, out, "lost-availability-after-compare", "UI.lua", [(
+        "            self.slotComparison.originNeedsRefresh = true\n", "",
+    )])
+    for state in ("CR", "CF"):
+        arguments = availability_overlay_args(inputs, state)
+        probes.extend(((f"availability-compare-return-{state}", runtime, arguments, None),
+                       (f"lost-availability-after-compare-{state}", lost_overlay_completion, arguments,
+                        f"{state}/back showed stale availability on the first draw")))
     results = launcher_reload_controls(out, lua, runtime, inputs)
     results.extend(native_slot_escape_controls(out, lua, runtime, inputs))
     results.extend(guide_reference_controls(out, lua, runtime, inputs))
@@ -3100,6 +3139,8 @@ def player_controls(out, lua, runtime, inputs):
             key["client_callers"] = {path.name: digest(path) for path in item_fixtures}
         if arguments == lifecycle_arguments:
             key["model"] = digest(AVAILABILITY_LIFECYCLE)
+        if len(arguments) > 1 and arguments[1] == "availability-overlays":
+            key["fixtures"] = {path.name: digest(path) for path in (*availability_overlay_fixtures(inputs), AVAILABILITY_OVERLAYS)}
         record, output = run_once(out, name, [lua, script, target.as_posix(), *arguments], key)
         confirmed = record["exit"] == 0 if expected is None else record["exit"] != 0 and expected in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": confirmed})
@@ -3901,6 +3942,15 @@ def availability_settled_display(destination):
     return f"{destination}:18718,22334/{status}"
 
 
+def availability_overlay_settled_display(destination):
+    pane, phase = destination
+    if pane == "L":
+        observed = availability_settled_display(f"{phase}100").split(":", 1)[1]
+    else:
+        observed = {"C": "Head/18718", "S": "Back to BiS List", "T": "Back to comparison"}[pane]
+    return f"{destination}:{observed}"
+
+
 def corner_settings_settled_display(destination):
     winner = "first" if destination[2] == "1" else "big_bis_list" if destination[1] == "1" else "last"
     return f"{destination}:{winner}"
@@ -3974,6 +4024,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         ("late-head", "replay_forever_available_now.lua", ["Retribution", "late-head"]),
         ("availability-lifecycle", "replay_forever_available_now.lua",
          ["Retribution", "availability-lifecycle", "P100", "direct", inputs["client"]["build"].rsplit(".", 1)[-1]]),
+        ("availability-overlays", "replay_forever_available_now.lua", availability_overlay_args(inputs, "CR")),
         ("hidden-filters", "replay_forever_available_now.lua", ["Retribution", "hidden-filters", "H111"]),
         ("combat-transitions", "replay_forever_available_now.lua", ["Retribution", "combat-transitions", "0001"]),
         ("compare-routes", "replay_forever_compare_routes.lua",
@@ -4167,6 +4218,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             key["client_callers"] = [digest(path) for path in item_callback_fixtures(inputs)]
         if name == "availability-lifecycle":
             key["model"] = digest(AVAILABILITY_LIFECYCLE)
+        if name == "availability-overlays":
+            key["fixtures"] = {path.name: digest(path) for path in (*availability_overlay_fixtures(inputs), AVAILABILITY_OVERLAYS)}
         if name in {"connected", "slot-events", "launcher", "search-focus", "settings-routes", "slot-picker", "hidden-filters"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
@@ -4302,6 +4355,12 @@ def transitions(out, lua, runtime, inputs):
         lambda start: ["Retribution", "availability-lifecycle", start, "walk", build],
         model=AVAILABILITY_LIFECYCLE, fixtures=(*callback_fixtures, TRANSITION_WALK),
         publications_required=True, walk_pairs=True, settled_display=availability_settled_display)
+    overlays = transition_ledger(
+        out / "availability-overlays", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
+        tuple(AVAILABILITY_OVERLAY_ACTIONS), AVAILABILITY_OVERLAY_ACTIONS,
+        lambda start: availability_overlay_args(inputs, start, "walk"), model=AVAILABILITY_OVERLAYS,
+        fixtures=(*availability_overlay_fixtures(inputs), TRANSITION_WALK),
+        publications_required=True, walk_pairs=True, settled_display=availability_overlay_settled_display)
     filter_strip = transition_ledger(
         out / "filter-strip", lua, runtime, inputs, tests / "replay_forever_filter_strip.lua",
         [f"{width}{query}{available}" for width in "NW" for query in "01" for available in "01"],
@@ -4446,7 +4505,8 @@ def transitions(out, lua, runtime, inputs):
         NATIVE_TALENT_STATES, NATIVE_TALENT_ACTIONS + (NATIVE_TALENT_CONFIGURATION if talent_fixtures else ()),
         lambda start: native_talent_args(talent_fixtures, start, build),
         fixtures=(*talent_fixtures, NATIVE_TALENT_DRIVER), publications_required=True)
-    models = {"by-slot": filters, "availability-lifecycle": lifecycle, "filter-strip": filter_strip,
+    models = {"by-slot": filters, "availability-lifecycle": lifecycle, "availability-overlays": overlays,
+              "filter-strip": filter_strip,
               "native-talent-routes": talent_routes,
               "combat": combat, "workspace": workspace,
               "viewport-routes": viewport, "activity-routes": activity, "activity-workspaces": activity_workspaces,

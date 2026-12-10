@@ -1,6 +1,6 @@
 -- The dependency boundary delays the planner's result. Player controls,
 -- equipment events and every list publication still use the archived runtime.
-return function(H, addon, ui, events, dependency, start, directOnly)
+return function(H, addon, ui, events, dependency, start, directOnly, overlay)
     io.stdout:setvbuf("line")
     local function subscribe()
         local client = os.getenv("BBL_FOREVER_UI_SOURCE")
@@ -120,6 +120,21 @@ return function(H, addon, ui, events, dependency, start, directOnly)
         end
         return event.list .. "/" .. event.status
     end
+    local function changeEquipment()
+        arm()
+        dependency.equip()
+        H.fireEvent("PLAYER_EQUIPMENT_CHANGED", 11, true)
+    end
+
+    if overlay then
+        local function reply(id, success)
+            local before = replied
+            H.fireEvent("ITEM_DATA_LOAD_RESULT", id, success)
+            return replied - before
+        end
+        return overlay.replay(H, addon, ui, events, dependency.display, verify, reply, changeEquipment,
+            overlay.menu, overlay.options, overlay.mouse, start, directOnly)
+    end
     local function waitFor(predicate, timeout, checkFrame)
         local errors = #H.errors
         for frame = 1, timeout and 630 or 120 do
@@ -170,9 +185,7 @@ return function(H, addon, ui, events, dependency, start, directOnly)
             if target then button:Click() end
         elseif target then
             if action == "equip" then
-                arm()
-                dependency.equip()
-                H.fireEvent("PLAYER_EQUIPMENT_CHANGED", 11, true)
+                changeEquipment()
             elseif action == "match" or action == "fail" then
                 H.fireEvent("ITEM_DATA_LOAD_RESULT", 18718, action == "match")
                 assert(replied == 1, "The matching native item callback did not arrive once")

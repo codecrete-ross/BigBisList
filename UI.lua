@@ -3613,7 +3613,15 @@ function UI:WorkspaceRequestFinished(target, reason)
             end
         end
     end
-    if self:IsWorkspaceTargetActive(target) then self:ScheduleRefresh(nil, reason) end
+    if self:IsWorkspaceTargetActive(target) then
+        self:ScheduleRefresh(nil, reason)
+    elseif self.slotComparison then
+        local origin = self.slotComparison.origin.model
+        -- Compare holds the original table. Refresh its presentation on return.
+        if origin and origin.workspaceKey == target.key and target.current() then
+            self.slotComparison.originNeedsRefresh = true
+        end
+    end
     self:ScheduleWorkspacePreparation()
 end
 

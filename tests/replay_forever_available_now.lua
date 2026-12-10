@@ -6,7 +6,8 @@ local suite = (os.getenv("BBL_REPLAY_SUITE") or "tests") .. "/"
 local H = dofile(suite .. "lua_ui_harness.lua")
 local spec = arg[2] or "Retribution"
 local case = arg[3]
-local lifecycle = case == "availability-lifecycle"
+local overlays = case == "availability-overlays"
+local lifecycle = case == "availability-lifecycle" or overlays
 local equippedVariant, serviceResult = 1, nil
 if lifecycle then
     GetInventoryItemID = function(_, slot) if slot == 11 then return 20505 end end
@@ -26,6 +27,10 @@ end
 local wishlistMenu, wishlistOptions, wishlistMouse
 if case == "wishlist" then
     wishlistMenu, wishlistOptions, wishlistMouse = dofile(suite .. "lua_dropdown_client.lua")(arg[6], arg[7])
+end
+local overlayMenu, overlayOptions, overlayMouse
+if overlays then
+    overlayMenu, overlayOptions, overlayMouse = dofile(suite .. "lua_dropdown_client.lua")(arg[7], arg[8])
 end
 local replayBuild = escape and escape.build or case == "wishlist" and arg[5] or lifecycle and arg[6] or "71309"
 GetBuildInfo = function() return "1.60.1", replayBuild, nil, 16001 end
@@ -188,7 +193,10 @@ if lifecycle then
             serviceResult = nil
             equippedVariant = equippedVariant + 1
         end,
-    }, assert(arg[4]), arg[5] == "direct")
+    }, assert(arg[4]), arg[5] == "direct", overlays and {
+        menu = overlayMenu, options = overlayOptions, mouse = overlayMouse,
+        replay = dofile(suite .. "replay_forever_availability_overlays.lua"),
+    })
 end
 
 if lateHead then
