@@ -54,6 +54,8 @@ ITEM_MENU_ACTIONS = ("list", "wishlist", "lionheart", "stalwart", "outside", "bu
 RING_MENU_ACTIONS = ("list", "gear", "compare", "referenceMenu", "purposeMenu", "ownershipMenu", "outside",
                      "first", "second", "survival", "threat", "recommended", "owned", "all", "back")
 AVAILABILITY_LIFECYCLE = ROOT / "tests/replay_forever_available_lifecycle.lua"
+NATIVE_ESCAPE_DRIVER = ROOT / "tests/forever_native_escape.lua"
+NATIVE_SLOT_ESCAPE = ROOT / "tests/replay_forever_slot_escape.lua"
 ADAPTIVE_SORT = ROOT / "tests/replay_forever_adaptive_sort.lua"
 TRANSITION_WALK = ROOT / "tests/forever_transition_walk.lua"
 AVAILABILITY_ACTIONS = ("available", "drawer", "worse", "clearWorse", "clearAll", "match", "fail",
@@ -1235,7 +1237,18 @@ def settings_scroll_fixture(inputs):
 
 
 def slot_menu_fixture(inputs):
-    return pinned_ui_fixture(inputs, "Blizzard_GameMenuEsc/Blizzard_GameMenuEsc.lua")
+    members = (
+        "Blizzard_FrameXML/Bindings_Camelot.xml",
+        "Blizzard_GameMenuEsc/Blizzard_GameMenuEsc.lua",
+        "Blizzard_Game/Shared/Game.lua",
+        "Blizzard_GameMenu/Shared/GameMenuFrame.lua",
+        "Blizzard_UIParentPanelManager/Shared/UIParentPanelManager.lua",
+        "Blizzard_Menu/Menu.lua",
+        "Blizzard_Menu/MenuTemplates.lua",
+        "Blizzard_Menu/MenuUtil.lua",
+        "Blizzard_SharedXMLBase/AnchorUtil.lua",
+    )
+    return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
 
 
 def facet_menu_fixture(inputs):
@@ -1753,6 +1766,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("hidden-filters", "replay_forever_available_now.lua", [exact_root, "Retribution", "hidden-filters", "H111"]),
         ("slot-events", "replay_forever_available_now.lua", [exact_root, "Retribution", "slot-events"]),
         ("slot-picker", "replay_forever_available_now.lua", [exact_root, "Protection", "slot-picker", "P111"]),
+        ("native-slot-escape", "replay_forever_available_now.lua", [exact_root, "Protection", "slot-picker-escape"]),
         ("facet-routes", "replay_forever_facet_routes.lua", [exact_root, "S111", build_number, facet_source]),
         ("acquisition-details", "replay_forever_acquisition_details.lua", [exact_root, "X11", build_number]),
         ("phase-rankings", PHASE_RANKINGS.name, [exact_root, "P14x", build_number, "direct"]),
@@ -2031,8 +2045,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         elif name == "settings-routes":
             key["model"] = digest(ROOT / "tests/replay_forever_settings_routes.lua")
             key["client_callers"] = [digest(path) for path in settings_scroll_fixture(inputs)]
-        elif name == "slot-picker":
-            key["model"] = digest(ROOT / "tests/replay_forever_slot_picker.lua")
+        elif name in {"slot-picker", "native-slot-escape"}:
+            key["model"] = digest(NATIVE_SLOT_ESCAPE if name == "native-slot-escape" else ROOT / "tests/replay_forever_slot_picker.lua")
+            key["native_driver"] = digest(NATIVE_ESCAPE_DRIVER)
             key["client_callers"] = [digest(path) for path in slot_menu_fixture(inputs)]
         elif name in {"facet-routes", "item-menu", "ring-purpose-reference"}:
             callers = facet_callers if name == "facet-routes" else item_menu_callers
@@ -2618,6 +2633,42 @@ def ring_walk_publication_controls(out, lua, runtime, inputs, fixtures, build):
     return results
 
 
+def native_slot_escape_controls(out, lua, runtime, inputs):
+    callers = slot_menu_fixture(inputs)
+    if not callers:
+        return [{"case": name, "exit": None, "detected_as_expected": False, "blocked": "Pinned native Escape sources are missing"}
+                for name in ("native-slot-escape", "register-shared-slot-escape", "lose-native-slot-escape")]
+    placement = '    overlay:Hide()\n    self.slotPickerOverlay = overlay\n'
+    registered = mutation_copy(runtime, out, "register-shared-slot-escape", "UI.lua", [(
+        placement,
+        '    if BigBiSList.isForever then\n'
+        '        RegisterGameMenuEscHandler(GameMenuEscPriority.Menu, function()\n'
+        '            if not overlay:IsVisible() then return end\n'
+        '            self:SetSlotPickerOpen(false)\n'
+        '            return true\n'
+        '        end)\n'
+        '    end\n' + placement,
+    )])
+    lost = mutation_copy(runtime, out, "lose-native-slot-escape", "UI.lua", [(
+        "    if overlay.menuStyle and not overlay.menu and not self:OpenSlotPickerMenu(overlay) then\n",
+        "    if false then\n",
+    )])
+    driver = ROOT / "tests/replay_forever_available_now.lua"
+    key = {**inputs, "driver": digest(driver), "model": digest(NATIVE_SLOT_ESCAPE),
+           "native_driver": digest(NATIVE_ESCAPE_DRIVER), "client_callers": [digest(path) for path in callers]}
+    cases = []
+    for name, target, fault in (
+        ("native-slot-escape", runtime, None),
+        ("register-shared-slot-escape", registered, "Opening the slot picker changed Blizzard's shared Escape dispatcher"),
+        ("lose-native-slot-escape", lost, "The first Escape did not dismiss only the picker while a cast was active"),
+    ):
+        record, output = run_once(out, name, [lua, driver, target.as_posix(), "Protection", "slot-picker-escape"],
+                                  {**key, "runtime": digest(target / "UI.lua"), "fault": fault})
+        detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        cases.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    return cases
+
+
 def player_controls(out, lua, runtime, inputs):
     script = ROOT / "tests" / "replay_forever_available_now.lua"
     probes = [(spec.lower(), runtime, [spec], None) for spec in ("Retribution", "Protection")]
@@ -2690,6 +2741,7 @@ def player_controls(out, lua, runtime, inputs):
                    ("lost-availability-terminal-status", lost_terminal_status, lifecycle_arguments,
                     "Availability lifecycle did not publish its expected state: F100")))
     results = launcher_reload_controls(out, lua, runtime, inputs)
+    results.extend(native_slot_escape_controls(out, lua, runtime, inputs))
     item_fixtures = item_callback_fixtures(inputs)
     for name, target, arguments, expected in probes:
         key = {**inputs, "args": arguments, "fault": expected, "driver": digest(script)}
@@ -3564,6 +3616,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     runs.append(("search-focus", "replay_forever_available_now.lua", ["Retribution", "search-focus", "L10"]))
     runs.append(("settings-routes", "replay_forever_available_now.lua", ["Retribution", "settings-routes", "ST01"]))
     runs.append(("slot-picker", "replay_forever_available_now.lua", ["Protection", "slot-picker", "P111"]))
+    runs.append(("native-slot-escape", "replay_forever_available_now.lua", ["Protection", "slot-picker-escape"]))
     facet_callers = facet_menu_fixture(inputs)
     facet_source = str(facet_callers[0]) if facet_callers else "-"
     runs.append(("facet-routes", "replay_forever_facet_routes.lua",
@@ -3681,8 +3734,11 @@ def ui_surface_inventory(out, lua, runtime, inputs):
                "harness": digest(ROOT / "tests/lua_ui_harness.lua"), "arguments": arguments}
         if name == "settings-routes":
             key["client_callers"] = [digest(path) for path in settings_scroll_fixture(inputs)]
-        if name == "slot-picker":
+        if name in {"slot-picker", "native-slot-escape"}:
+            key["native_driver"] = digest(NATIVE_ESCAPE_DRIVER)
             key["client_callers"] = [digest(path) for path in slot_menu_fixture(inputs)]
+        if name == "native-slot-escape":
+            key["model"] = digest(NATIVE_SLOT_ESCAPE)
         if name in {"facet-routes", "item-menu", "ring-purpose-reference"}:
             callers = facet_callers if name == "facet-routes" else item_menu_callers
             key["client_callers"] = [digest(path) for path in callers]
@@ -3965,7 +4021,7 @@ def transitions(out, lua, runtime, inputs):
         [f"{page}{head}{ring}{available}" for page in "LPG" for head in "01" for ring in "01" for available in "01"],
         ("picker", "head", "ring", "all", "available", "gear", "list", "inside", "outside", "escape"),
         lambda start: ["Protection", "slot-picker", start], model=tests / "replay_forever_slot_picker.lua",
-        fixtures=slot_menu_fixture(inputs))
+        fixtures=(*slot_menu_fixture(inputs), NATIVE_ESCAPE_DRIVER))
     facet_fixtures = facet_menu_fixture(inputs)
     facet_source = str(facet_fixtures[0]) if facet_fixtures else "-"
     facet_routes = transition_ledger(

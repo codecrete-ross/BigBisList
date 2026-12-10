@@ -9004,9 +9004,21 @@ function UI:CreateSlotPicker()
     end
     overlay.popup = popup
     if BigBiSList.isForever then
-        overlay:SetScript("OnShow", function(frame) frame:RegisterEvent("GLOBAL_MOUSE_DOWN") end)
+        if Menu and Menu.GetManager and MenuUtil and MenuUtil.CreateRootMenuDescription
+            and MenuStyleMixin and CreateFromMixins and CreateAnchor then
+            -- WoW's menu manager can dismiss the picker without adding a handler
+            -- to the shared Escape dispatcher, which also stops protected casts.
+            overlay.menuStyle = CreateFromMixins(MenuStyleMixin)
+            overlay.menuStyle.Generate = function() end
+            self.slotPickerButton.HandlesGlobalMouseEvent = function(_, button, event)
+                return event == "GLOBAL_MOUSE_DOWN" and (button == "LeftButton" or button == "RightButton")
+            end
+        end
+        overlay:SetScript("OnShow", function(frame)
+            if not frame.menuStyle then frame:RegisterEvent("GLOBAL_MOUSE_DOWN") end
+        end)
         overlay:SetScript("OnHide", function(frame)
-            frame:UnregisterEvent("GLOBAL_MOUSE_DOWN")
+            if not frame.menuStyle then frame:UnregisterEvent("GLOBAL_MOUSE_DOWN") end
             self.slotPickerButton:SetSelected(false)
         end)
         overlay:SetScript("OnEvent", function(_, _, button)
@@ -9015,16 +9027,33 @@ function UI:CreateSlotPicker()
                 and not (opener.IsMouseOver and opener:IsMouseOver())
                 and not (popup.IsMouseOver and popup:IsMouseOver()) then self:SetSlotPickerOpen(false) end
         end)
-        if RegisterGameMenuEscHandler and GameMenuEscPriority then
-            RegisterGameMenuEscHandler(GameMenuEscPriority.Menu, function()
-                if not overlay:IsVisible() then return end
-                self:SetSlotPickerOpen(false)
-                return true
-            end)
-        end
     end
     overlay:Hide()
     self.slotPickerOverlay = overlay
+end
+
+function UI:OpenSlotPickerMenu(overlay)
+    local popup = overlay.popup
+    if not popup.layoutWidth then return false end
+    local description = MenuUtil.CreateRootMenuDescription(overlay.menuStyle)
+    description:CreateFrame():AddInitializer(function(frame)
+        popup:SetParent(frame)
+        popup:ClearAllPoints()
+        popup:SetAllPoints(frame)
+        popup:SetFrameLevel(frame:GetFrameLevel() + 1)
+        return popup.layoutWidth, popup.layoutHeight
+    end)
+    local menu = Menu.GetManager():OpenMenu(self.slotPickerButton, description, CreateAnchor(popup:GetPoint()))
+    if not menu then return false end
+    overlay.menu = menu
+    menu:SetClosedCallback(function()
+        overlay.menu = nil
+        overlay:Hide()
+        popup:ClearAllPoints()
+        popup:SetParent(overlay)
+        popup:SetFrameLevel(overlay:GetFrameLevel() + 1)
+    end)
+    return true
 end
 
 function UI:LayoutSlotPicker()
@@ -9037,9 +9066,17 @@ function UI:LayoutSlotPicker()
     local popupHeight = math.min(276, height)
     local left = clamp((button:GetLeft() or 0) - (overlay:GetLeft() or 0), 0, width - popupWidth)
     local top = clamp((overlay:GetTop() or 0) - (button:GetBottom() or 0) + 4, 0, height - popupHeight)
-    popup:ClearAllPoints()
-    popup:SetPoint("TOPLEFT", overlay, "TOPLEFT", left, -top)
-    popup:SetSize(popupWidth, popupHeight)
+    local sizeChanged = popup.layoutWidth ~= popupWidth or popup.layoutHeight ~= popupHeight
+    popup.layoutWidth, popup.layoutHeight = popupWidth, popupHeight
+    if overlay.menu then
+        overlay.menu:ClearAllPoints()
+        overlay.menu:SetPoint("TOPLEFT", overlay, "TOPLEFT", left, -top)
+        if sizeChanged then overlay.menu:ReinitializeAll() end
+    else
+        popup:ClearAllPoints()
+        popup:SetPoint("TOPLEFT", overlay, "TOPLEFT", left, -top)
+        popup:SetSize(popupWidth, popupHeight)
+    end
     local slotHeight = math.min(28, math.floor((popupHeight - 52 - 6 * 4) / 7))
     local sideWidth = math.min(126, math.floor((popupWidth - 24) / 2))
     local weaponWidth = math.floor((popupWidth - 28) / 3)
@@ -9059,7 +9096,11 @@ end
 
 function UI:SetSlotPickerOpen(open)
     if not open then
-        if self.slotPickerOverlay then self.slotPickerOverlay:Hide() end
+        local overlay = self.slotPickerOverlay
+        if overlay then
+            if overlay.menu then overlay.menu:Close() end
+            overlay:Hide()
+        end
         if self.slotPickerButton then self.slotPickerButton:SetSelected(false) end
         return
     end
@@ -9067,10 +9108,15 @@ function UI:SetSlotPickerOpen(open)
     if self.filterDrawerOpen then self:SetFilterDrawerOpen(false) end
     BigBiSList.Widgets:CloseDropdownMenus()
     if not self.slotPickerOverlay then self:CreateSlotPicker() end
-    self.slotPickerOverlay:Show()
+    local overlay = self.slotPickerOverlay
+    overlay:Show()
+    self:LayoutSlotPicker()
+    if overlay.menuStyle and not overlay.menu and not self:OpenSlotPickerMenu(overlay) then
+        overlay:Hide()
+        return
+    end
     self.slotPickerButton:SetSelected(true)
     self:RefreshSlotPickerSelection()
-    self:LayoutSlotPicker()
 end
 
 local function populateSlotContext(self, frame)

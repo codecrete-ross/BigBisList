@@ -1,5 +1,5 @@
 -- Cross the visible slot menu and its saved choices with My Gear and availability.
-return function(H, ui, publications, columns, start)
+return function(H, ui, publications, columns, start, escape)
     local tabs = {list = "By Slot", gear = "Equipped"}
     local actions = {"picker", "head", "ring", "all", "available", "gear", "list", "inside", "outside", "escape"}
     local states = {}
@@ -32,9 +32,9 @@ return function(H, ui, publications, columns, start)
     local function observe()
         local overlay = ui.slotPickerOverlay
         local shown = not not (overlay and overlay:IsVisible())
-        local registered = not not (overlay and overlay.events and overlay.events.GLOBAL_MOUSE_DOWN)
-        assert(shown == registered and (ui.slotPickerButton.selected == true) == shown,
-            "The slot picker display and outside-click subscription diverged")
+        local menuOpen = Menu.GetManager():IsAnyMenuOpen()
+        assert(shown == menuOpen and (ui.slotPickerButton.selected == true) == shown,
+            "The slot picker display and native menu ownership diverged")
         local filters = ui:GetFilters(tabs.list)
         for slot in pairs(filters.slots or {}) do assert(slot == "Head" or slot == "Rings", slot) end
         local head, ring = not not filters.slots.Head, not not filters.slots.Rings
@@ -58,14 +58,6 @@ return function(H, ui, publications, columns, start)
         return page .. (head and "1" or "0") .. (ring and "1" or "0") .. (available and "1" or "0")
     end
 
-    local menuShown = 0
-    GameMenuFrame_Show = function() menuShown = menuShown + 1 end
-    local function mouseDown(zone)
-        local popup = ui.slotPickerOverlay and ui.slotPickerOverlay.popup
-        if popup then popup.IsMouseOver = function() return zone == "inside" end end
-        ui.slotPickerButton.IsMouseOver = function() return zone == "opener" end
-        H.fireEvent("GLOBAL_MOUSE_DOWN", "LeftButton")
-    end
     local selectors = {head = "Head", ring = "Finger0"}
     local function play(from, action)
         assert(observe() == from)
@@ -73,11 +65,13 @@ return function(H, ui, publications, columns, start)
         local target = predict(from, action)
         local popup = ui.slotPickerOverlay and ui.slotPickerOverlay.popup
         if action == "outside" or action == "inside" then
-            mouseDown(action)
+            escape.mouse(action, ui)
         elseif action == "escape" then
-            local previous = menuShown
-            ToggleGameMenu()
-            assert(menuShown == previous + (target and 0 or 1), "Escape was captured by the wrong menu owner")
+            escape.casting = true
+            local previous = escape.attempts
+            escape.press()
+            assert(escape.attempts == previous + (target and 0 or 1) and escape.casting == (target ~= nil)
+                and not GameMenuFrame:IsShown(), "Escape was captured by the wrong menu owner")
         else
             local control = ({picker = ui.slotPickerButton, available = ui.upgradesViewButton,
                 gear = ui.tabButtons[tabs.gear], list = ui.tabButtons[tabs.list],
@@ -85,9 +79,12 @@ return function(H, ui, publications, columns, start)
             if selectors[action] then control = popup and popup.slots[selectors[action]] end
             assert(enabled(control) == (target ~= nil), from .. "/" .. action .. " availability")
             if target then
-                mouseDown(action == "picker" and "opener" or (selectors[action] or action == "all") and "inside" or "outside")
+                escape.mouse(action == "picker" and "opener" or (selectors[action] or action == "all") and "inside" or "outside", ui)
                 control:Click()
             end
+        end
+        if action == "picker" or action == "inside" or action == "outside" or action == "escape" then
+            assert(observe() == (target or from), from .. "/" .. action .. " missed its first picker publication")
         end
         H.settle()
         local actual = observe()
