@@ -78,6 +78,13 @@ SlashCmdList.BIGBISLIST("")
 H.settle()
 noComparisons("cold open")
 assert(first and first:find("Protection", 1, true), "First visible gear draw lacked the selected spec guidance")
+if testCase == "ordered-routes" then
+    return dofile("tests/replay_forever_plan28_routes.lua")({
+        harness = H, ui = ui, mode = mode, menu = menu, options = options,
+        noComparisons = noComparisons, priorityLine = line,
+    }, assert(arg[6]), arg[7] == "direct")
+end
+
 local function writeFixture(fixture)
     local function serialize(value)
         if type(value) == "string" then return ("%q"):format(value) end
