@@ -618,6 +618,71 @@ print(count)
             self.assertEqual(publication["expected"], "one of A|preparing")
             self.assertEqual(publication["observed"], "preparing")
 
+    def test_transition_resume_replays_only_invalidated_successful_origins(self):
+        with TemporaryDirectory() as scratch:
+            out = Path(scratch)
+            driver = out / "fixture.lua"
+            driver.write_text(r'''
+local path, source = arg[1], arg[2]
+local output = assert(io.open(path .. "/launches.txt", "a"))
+output:write(source, string.char(10))
+output:close()
+local target = source == "A" and "B" or "A"
+print("model", "direct", source, "switch", target, target)
+print("publication", source, "switch", "first", target, target)
+print("model", "pair", source, "", source, source)
+print("model", "pair", source, "switch", target, target)
+local repaired = io.open(path .. "/repaired.txt", "r")
+if repaired then repaired:close() end
+if source == "A" and not repaired then
+    print("publication", source, "switch", "settled", target, source)
+end
+''', encoding="utf-8")
+
+            def check():
+                return transition_ledger(out, self.lua, out, {}, driver, ("B", "A"), ("switch",),
+                                         lambda start: [start], publications_required=True)
+
+            first = check()
+            self.assertEqual(first["invalid_source_logs"], 1)
+            self.assertEqual(first["direct_checked"], 1)
+            (out / "repaired.txt").touch()
+
+            def interrupt(directory, name, command, key, **kwargs):
+                if key["state"] == "A":
+                    raise InterruptedError("Before deciding the replacement origin")
+                return run_once(directory, name, command, key, **kwargs)
+
+            with patch("tools.forever_regression.run_once", side_effect=interrupt):
+                with self.assertRaises(InterruptedError):
+                    check()
+            progress = json.loads((out / "outstanding.json").read_text(encoding="utf-8"))
+            self.assertEqual(progress["pending_invalidated_origins"], ["A"])
+            self.assertEqual(progress["checkpoint_reuses"], ["B"])
+            self.assertEqual(len(list((out / "invalidated").rglob("from-41.log"))), 1)
+            report = check()
+            self.assertTrue(report["complete"])
+            self.assertEqual(report["checkpoint_reuses"], 1)
+            self.assertEqual((out / "launches.txt").read_text(encoding="utf-8").splitlines(), ["B", "A", "A"])
+
+    def test_failed_transition_origin_does_not_credit_its_successful_prefix(self):
+        with TemporaryDirectory() as scratch:
+            out = Path(scratch)
+
+            def replay(directory, receipt, source, _arguments, _inputs):
+                target = "B" if source == "A" else "A"
+                log = directory / f"{receipt}.log"
+                log.write_text(f"model\tdirect\t{source}\tswitch\t{target}\t{target}\n"
+                               f"model\tpair\t{source}\t\t{source}\t{source}\n"
+                               f"model\tpair\t{source}\tswitch\t{target}\t{target}\n", encoding="utf-8")
+                return {"exit": int(source == "A")}, log
+
+            report = transition_ledger(out, self.lua, out, {}, Path(__file__), ("A", "B"), ("switch",),
+                                       lambda _: [], replay=replay)
+            self.assertFalse(report["complete"])
+            self.assertEqual(report["direct_checked"], 1)
+            self.assertEqual(report["ordered_pairs_checked"], 2)
+
     def test_native_load_completion_event_does_not_request_itself_again(self):
         for synchronous in (False, True):
             for event_first in (False, True):

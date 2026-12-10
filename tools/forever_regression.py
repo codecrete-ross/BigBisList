@@ -4610,21 +4610,48 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
     invalid_paths, invalid_replays = {}, {}
     # Keep case-only state names distinct on case-insensitive file systems.
     checkpoint_names = {state: f"from-{state.encode().hex()}" for state in states}
+    progress_path = out / "outstanding.json"
+    invalidated = set()
+    if progress_path.is_file():
+        try:
+            previous = json.loads(progress_path.read_text(encoding="utf-8"))
+            source_replays = previous["source_replays"]
+            invalidated = set(previous.get("pending_invalidated_origins", ()))
+            invalidated.update(state for state in previous.get("invalid_source_logs", ()) if source_replays.get(state) == 0)
+            invalidated.update(state for state in previous.get("publication_sources", ()) if source_replays.get(state) == 0)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            invalidated = set()
+    invalidated.intersection_update(states)
+
     def checkpoint(aggregate=False):
         if aggregate:
             dump(out / "transitions.json", published)
             dump(out / "publications.json", observations)
-        dump(out / "outstanding.json", {"source_replays": {source: runs.get(source, "pending") for source in states},
-                                       "source_receipts": {source: f"{name}.json" for source, name in checkpoint_names.items()},
-                                       "checkpoint_reuses": [source for source in states if source in reused_sources],
-                                       "aggregate_ready": aggregate,
-                                       "direct": sorted(all_direct - direct.keys()),
-                                       "pairs": sorted((all_pairs - pairs.keys()) | invalid_paths.keys()),
-                                       "invalid_path_steps": list(invalid_paths.values()),
-                                       "invalid_source_logs": invalid_replays,
-                                       "publication_sources": sorted(set(states) - publication_sources) if publications_required else []})
+        dump(progress_path, {
+            "source_replays": {source: runs.get(source, "pending") for source in states},
+            "source_receipts": {source: f"{name}.json" for source, name in checkpoint_names.items()},
+            "checkpoint_reuses": [source for source in states if source in reused_sources],
+            "pending_invalidated_origins": sorted(invalidated),
+            "aggregate_ready": aggregate,
+            "direct": sorted(all_direct - direct.keys()),
+            "pairs": sorted((all_pairs - pairs.keys()) | invalid_paths.keys()),
+            "invalid_path_steps": list(invalid_paths.values()),
+            "invalid_source_logs": invalid_replays,
+            "publication_sources": sorted(set(states) - publication_sources) if publications_required else [],
+        })
     checkpoint()
     for start in states:
+        name = checkpoint_names[start]
+        if start in invalidated:
+            receipt = out / f"{name}.json"
+            if receipt.is_file():
+                log = out / f"{name}.log"
+                log_key = digest(log)[:16] if log.is_file() else "missing-log"
+                archive = out / "invalidated" / name / f"{digest(receipt)[:16]}-{log_key}"
+                archive.mkdir(parents=True, exist_ok=True)
+                if log.is_file():
+                    shutil.copyfile(log, archive / log.name)
+                receipt.replace(archive / receipt.name)
         driver_args = args(start)
         key = {**inputs, "driver": digest(script), "state": start, "states": states,
                "actions": list(by_source[start]), "args": driver_args,
@@ -4634,12 +4661,14 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
         if fixtures:
             key["fixtures"] = {path.name: digest(path) for path in fixtures}
         if replay is None:
-            record, output = run_once(out, checkpoint_names[start], [lua, script, runtime.as_posix(), *driver_args], key)
+            record, output = run_once(out, name, [lua, script, runtime.as_posix(), *driver_args], key)
         else:
-            record, output = replay(out, checkpoint_names[start], start, driver_args, key)
+            record, output = replay(out, name, start, driver_args, key)
         runs[start] = record["exit"]
-        if record.get("checkpoint_reused"):
-            reused_sources.add(start)
+        if record["exit"] != 0:
+            invalidated.discard(start)
+            checkpoint()
+            continue
         # Each source log is its resumable publication record. Only rebuild
         # the collection-wide files once, after checking the legal edges.
         source_direct, source_pairs = {}, {}
@@ -4732,6 +4761,10 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
                     if source_observations:
                         publication_sources.add(start)
                         observations.extend(source_observations)
+        invalidated.discard(start)
+        if (record.get("checkpoint_reused") and start not in invalid_replays
+                and (not publications_required or start in publication_sources)):
+            reused_sources.add(start)
         checkpoint()
     for case in published:
         if case["kind"] != "pair":
