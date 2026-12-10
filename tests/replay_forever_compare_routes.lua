@@ -2,6 +2,7 @@
 local archive, start, build = assert(arg[1]), assert(arg[2]), assert(arg[3])
 local trackSort = arg[4] == "sort"
 local walkSort = trackSort and arg[5] == "walk"
+local expanded = walkSort and (arg[8] == "expanded" or arg[8] == "expanded-direct")
 local H = dofile("tests/lua_ui_harness.lua")
 local menu, outsideInput, menuButton
 if walkSort then
@@ -19,6 +20,18 @@ UnitFactionGroup = function() return "Alliance" end
 UnitLevel = function() return 60 end
 GetInventoryItemID = function(_, slot) return worn[slot] and worn[slot].id end
 GetInventoryItemLink = function(_, slot) return worn[slot] and worn[slot].link end
+if expanded then
+    local carriedLink = "item:" .. authoredHead
+    local function carried(bag, slot) return bag == 0 and slot == 1 end
+    C_Container = {
+        GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end,
+        GetContainerItemID = function(bag, slot) if carried(bag, slot) then return authoredHead end end,
+        GetContainerItemLink = function(bag, slot) if carried(bag, slot) then return carriedLink end end,
+        GetContainerItemInfo = function(bag, slot)
+            if carried(bag, slot) then return {itemID = authoredHead, hyperlink = carriedLink, stackCount = 1} end
+        end,
+    }
+end
 
 local ui = H.loadForeverPackage(archive)
 local addon = BigBiSList
@@ -39,15 +52,27 @@ local scopeLabels = {R = "Recommended", O = "Owned gear", A = "All candidates"}
 local actions = {"list", "gear", "compare", "recommended", "owned", "all", "details", "back"}
 local states = {"L", "G", "LR", "GR", "LO", "GO", "LA", "GA", "LRD", "GRD", "LAD", "GAD"}
 local sortKeys = {guideOrder = "stat_rank", itemName = "item", change = "comparison"}
+local headerKeys = {}
 local sortCodes = {comparison = {asc = "1", desc = "2"}, stat_rank = {asc = "3", desc = "4"},
     item = {asc = "5", desc = "6"}}
 local sortLabels = {"Sort: Change", "Sort: Change", "Sort: Guide order", "Sort: Guide order", "Sort: Item", "Sort: Item"}
 if trackSort then
     actions = {"list", "gear", "compare", "recommended", "owned", "all", "guideOrder", "itemName", "change", "back"}
+    if expanded then
+        sortKeys.sourceName, sortKeys.ownedState = "source", "owned"
+        sortCodes.source, sortCodes.owned = {asc = "7", desc = "8"}, {asc = "9", desc = "0"}
+        sortLabels[7], sortLabels[8], sortLabels[9], sortLabels[10] = "Sort: Source", "Sort: Source", "Sort: Owned", "Sort: Owned"
+        headerKeys = {guideHeading = "stat_rank", itemHeading = "item", changeHeading = "comparison",
+                      sourceHeading = "source", ownedHeading = "owned"}
+        for _, action in ipairs({"sourceName", "ownedState", "guideHeading", "itemHeading",
+                                "changeHeading", "sourceHeading", "ownedHeading"}) do
+            actions[#actions + 1] = action
+        end
+    end
     states = {"L", "G"}
     for _, page in ipairs({"L", "G"}) do
         for _, scope in ipairs({"R", "O", "A"}) do
-            for _, order in ipairs({"1", "2", "3", "4", "5", "6"}) do states[#states + 1] = page .. scope .. order end
+            for order = 1, #sortLabels do states[#states + 1] = page .. scope .. (order % 10) end
         end
     end
 end
@@ -61,9 +86,8 @@ local function destination(source, action)
         if scope == "" then return end
         if action == "back" then return page end
         if scopes[action] then return page .. scopes[action] .. details end
-        if action == "change" then return page .. scope .. (details == "1" and "2" or "1") end
-        if action == "guideOrder" then return page .. scope .. (details == "3" and "4" or "3") end
-        if action == "itemName" then return page .. scope .. (details == "5" and "6" or "5") end
+        local sort = sortCodes[sortKeys[action] or headerKeys[action]]
+        if sort then return page .. scope .. (details == sort.asc and sort.desc or sort.asc) end
         return
     end
     if action == "back" and details == "D" then return page .. scope end
@@ -123,8 +147,12 @@ local function checkEntries(state)
         end
     end
     if state.ownership == "owned" then
-        assert(rows == 0 and state.entries[1].title == "No comparable gear on hand.",
-            "The empty owned scope showed an unowned item or a pending outcome")
+        if expanded then
+            assert(authored and rows == 1, "The ownership scope did not contain exactly the carried helm")
+        else
+            assert(rows == 0 and state.entries[1].title == "No comparable gear on hand.",
+                "The empty owned scope showed an unowned item or a pending outcome")
+        end
     else
         assert(authored, "The authored Head pick was missing from its compare scope")
     end
@@ -163,8 +191,7 @@ local function observe()
     if trackSort then
         local order = assert(sortCodes[state.sort] and sortCodes[state.sort][state.sortDirection],
             "Compare exposed an unmodeled sort " .. tostring(state.sort))
-        order = tonumber(order)
-        assert(available(ui.comparisonSort) and ui.comparisonSort.dropdownText == sortLabels[order],
+        assert(available(ui.comparisonSort) and ui.comparisonSort.dropdownText == sortLabels[order == "0" and 10 or tonumber(order)],
             "Compare's sort label disagreed with the displayed order")
         return page .. scope .. order
     end
@@ -172,6 +199,32 @@ local function observe()
 end
 
 local sortHeadings = {comparison = {1, "Change"}, stat_rank = {3, "Guide rank"}, item = {5, "Item"}}
+if expanded then sortHeadings.source, sortHeadings.owned = {7, "Source"}, {9, "Owned"} end
+local ownershipOrder = {equipped = 1, bag = 2, bags = 2, bank = 3}
+local ownershipText = {equipped = "Equipped", bag = "Bags", bank = "Bank"}
+local function sourceLabel(data)
+    local display = data.acquisition_display or {}
+    return display.location_label or display.source_summary or display.source_label
+end
+
+local function visibleSortValue(data, order)
+    if order < 9 then return string.lower(sourceLabel(data) or "") end
+    return ownershipOrder[data.owned_state] or 4
+end
+
+-- Input rows describe the available copies before the presentation sort.
+-- Check the first visible row against the whole set, including offscreen items.
+local function leadingSortValue(state, order)
+    local first, ascending = nil, order % 2 == 1
+    for _, row in ipairs(state.rows) do
+        if not row.is_reference and (state.ownership ~= "owned" or row.item_id == authoredHead) then
+            local value = visibleSortValue(row, order)
+            if first == nil or ascending and value < first or not ascending and value > first then first = value end
+        end
+    end
+    return first
+end
+
 local function paint()
     assert(#H.errors == 0, table.concat(H.errors, "\n"))
     local state = ui.slotComparison
@@ -203,20 +256,23 @@ local function paint()
     end
     assert(order and ui.comparisonSort:IsVisible() and ui.comparisonSort.dropdownText == sortLabels[order],
         "Head Compare sort dropdown disagreed with the visible arrow")
-    local code = page .. scope .. order
+    local code = page .. scope .. (order % 10)
     local rows, previous, allKnown, hadUnorderedGuide = {}, nil, true, false
     local pending, empty = state.poolJob ~= nil, 0
+    local expectEmpty = pending or scope == "O" and not expanded
+    local leading = not expectEmpty and order >= 7 and leadingSortValue(state, order)
     for _, row in ipairs(ui.comparisonActiveRows or {}) do
         if row:IsVisible() then
             assert(row.comparisonGeneration == state.generation, "Head Compare displayed a stale row binding")
             if row.comparisonKind == "empty" then
                 local message = pending and "Comparing gear for this slot…" or "No comparable gear on hand."
-                assert((pending or scope == "O") and row.sectionText:IsVisible()
+                assert(expectEmpty and row.sectionText:IsVisible()
                     and row.sectionText:GetText() == message, "Head Compare painted the wrong empty or pending result")
                 empty = empty + 1
             else
                 local data = row.comparisonData
-                assert(not pending and scope ~= "O" and row.comparisonKind == "row" and data.slot == "Head"
+                assert(not expectEmpty and row.comparisonKind == "row" and data.slot == "Head"
+                    and (scope ~= "O" or data.item_id == authoredHead and data.owned_state == "bag")
                     and not data.is_reference and row.iconButton:IsVisible() and row.nameText:IsVisible()
                     and row.nameText:GetText() ~= "", "Head Compare painted an item from another scope")
                 local value
@@ -230,7 +286,22 @@ local function paint()
                         assert(not hadUnorderedGuide, "Guide order put a non-authored item ahead of an authored item")
                         value = data.published_pick.order
                     else hadUnorderedGuide, previous = true, nil end
-                else value = string.lower(assert(data.name)) end
+                elseif order < 7 then
+                    value = string.lower(assert(data.name))
+                else
+                    value = visibleSortValue(data, order)
+                    if order < 9 then
+                        assert(row.sourceText:IsVisible() and row.sourceText.fullText == (sourceLabel(data) or "Source not recorded"),
+                            "The Source sort painted the wrong acquisition column")
+                    else
+                        assert(row.ownedText:IsVisible() and row.ownedText.fullText == (ownershipText[data.owned_state] or "Not owned"),
+                            "The Owned sort painted the wrong ownership column")
+                    end
+                    if #rows == 0 then
+                        local label = order < 9 and "Source" or "Owned"
+                        assert(leading == value, "The first visible Head row did not follow " .. label .. " order")
+                    end
+                end
                 if value ~= nil then
                     assert(previous == nil or order % 2 == 1 and previous <= value or order % 2 == 0 and previous >= value,
                         "Head Compare visibly painted items in the wrong order")
@@ -240,7 +311,7 @@ local function paint()
             end
         end
     end
-    assert((pending or scope == "O") and empty == 1 and #rows == 0 or not pending and scope ~= "O" and #rows > 0 and empty == 0,
+    assert(expectEmpty and empty == 1 and #rows == 0 or not expectEmpty and #rows > 0 and empty == 0,
         "Head Compare omitted its visible result")
     return pending and (code .. ":pending") or code, pending and "pending" or table.concat(rows, ",")
 end
@@ -271,7 +342,8 @@ local function watchPaint(source, action, expected, step, record)
     local tick, rendered, previous = H.tick, false, nil
     local compare = #expected == 3
     local function sample(phase, settled)
-        local actual, rows = paint()
+        local ok, actual, rows = pcall(paint)
+        assert(ok, source .. "/" .. action .. " " .. phase .. ": " .. tostring(actual))
         local accepted = not settled and compare and (expected .. ":pending") or nil
         assert(actual == expected or accepted and actual == accepted,
             source .. "/" .. action .. " " .. phase .. " painted " .. actual .. " instead of " .. expected)
@@ -323,6 +395,10 @@ local function play(source, action, step, record)
     elseif sortKeys[action] then
         assert(available(ui.comparisonSort) == (target ~= nil))
         if target then chooseOption(ui.comparisonSort, sortKeys[action], source) end
+    elseif headerKeys[action] then
+        local heading = ui.comparisonHeader and ui.comparisonHeader.buttons[headerKeys[action]]
+        assert(available(heading) == (target ~= nil), "Incorrect Head Compare heading availability for " .. action)
+        if target then heading:Click("LeftButton") end
     elseif action == "details" then
         local row = candidate()
         assert(available(row) == (target ~= nil), "Wrong inspector availability from " .. source)
@@ -372,7 +448,9 @@ for _, action in ipairs(actions) do
     current, target = play(start, action, nil, true)
     print(table.concat({"model", "direct", start, action, target or "unavailable", current}, "\t"))
 end
-if walkSort then
+if expanded and arg[8] == "expanded-direct" then
+    print("Head Compare additional direct controls", start)
+elseif walkSort then
     follow(start)
     dofile("tests/forever_transition_walk.lua")(start, states, paths, play)
 else

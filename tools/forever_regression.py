@@ -34,6 +34,10 @@ FACET_ROUTE_ACTIONS = ("drawer", "source", "zone", "outside", "crafted", "dungeo
                        "clearAll", "drawerClear")
 ACQUISITION_DETAIL_STATES = tuple(f"{pane}{flags:02b}" for pane in "abABXYpqPQUV" for flags in range(4))
 ACQUISITION_DETAIL_ACTIONS = ("lionheart", "stalwart", "routes", "compare", "close", "settings", "back")
+HEAD_COMPARE_SORT_ACTIONS = ("list", "gear", "compare", "recommended", "owned", "all", "guideOrder", "itemName",
+                             "change", "back")
+HEAD_COMPARE_OWNED_SORT_ACTIONS = (*HEAD_COMPARE_SORT_ACTIONS, "sourceName", "ownedState", "guideHeading",
+                                  "itemHeading", "changeHeading", "sourceHeading", "ownedHeading")
 WISHLIST = ROOT / "tests/replay_forever_wishlist.lua"
 WISHLIST_STATES = tuple(f"{pane}{saved}{undo}"
                         for pane in ("list", "wishlist", "settings-list", "settings-wishlist")
@@ -2278,6 +2282,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("compare-routes", "replay_forever_compare_routes.lua", [exact_root, "LRD", build_number]),
         ("compare-sort", "replay_forever_compare_routes.lua",
          [exact_root, "GA4", build_number, "sort", "walk", *menu_source_args(dropdown_mouse_fixtures(inputs), 2)]),
+        ("compare-sort-expanded", "replay_forever_compare_routes.lua",
+         [exact_root, "GA6", build_number, "sort", "walk", *menu_source_args(dropdown_mouse_fixtures(inputs), 2),
+          "expanded-direct"]),
         ("ring-purpose-reference", "replay_forever_compare_purposes.lua",
          [exact_root, "LSARV", build_number, *menu_source_args(item_menu_callers, 2), "direct"]),
         ("viewport-routes", "replay_forever_viewport_routes.lua", [exact_root, "S1"]),
@@ -2552,7 +2559,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["fixtures"] = [digest(path) for path in guide_reference_fixtures(inputs)]
         elif name == "acquisition-details":
             key["walk"] = digest(TRANSITION_WALK)
-        elif name == "compare-sort":
+        elif name in {"compare-sort", "compare-sort-expanded"}:
             key["fixtures"] = [digest(path) for path in compare_sort_fixtures(inputs)]
         elif name in {"facet-routes", "item-menu", "ring-purpose-reference"}:
             callers = facet_callers if name == "facet-routes" else item_menu_callers
@@ -3648,6 +3655,30 @@ def player_controls(out, lua, runtime, inputs):
                                 ("late-compare-sort", delayed_sort, stale_sort)):
         record, output = run_once(out, name, [lua, driver, target.as_posix(), *sort_args],
                                   {**inputs, "driver": digest(driver), "args": sort_args, "fixtures": sort_inputs,
+                                   "comparison": digest(target / "ComparisonUI.lua"), "fault": fault})
+        detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+
+    source_order = mutation_copy(runtime, out, "wrong-compare-source-order", "ComparisonUI.lua", [(
+        '                av,bv = string.lower(ad.location_label or ad.source_summary or ad.source_label or ""), '
+        'string.lower(bd.location_label or bd.source_summary or bd.source_label or "")',
+        '                av,bv = string.lower(itemName(a)), string.lower(itemName(b))',
+    )])
+    ignored_owned_heading = mutation_copy(runtime, out, "ignore-compare-owned-heading", "ComparisonUI.lua", [(
+        '            button:SetScript("OnClick", function(selfButton) UI:SetComparisonSort(selfButton.sortKey) end)',
+        '            button:SetScript("OnClick", function(selfButton)\n'
+        '                if selfButton.sortKey ~= "owned" then UI:SetComparisonSort(selfButton.sortKey) end\n'
+        '            end)',
+    )])
+    carried_sort_args = ["GA6", build, "sort", "walk", *menu_source_args(dropdown_mouse_fixtures(inputs), 2),
+                         "expanded-direct"]
+    for name, target, fault in (
+        ("compare-sort-expanded", runtime, None),
+        ("wrong-compare-source-order", source_order, "The first visible Head row did not follow Source order"),
+        ("ignore-compare-owned-heading", ignored_owned_heading, "GA6/ownedHeading first painted GA6 instead of GA9"),
+    ):
+        record, output = run_once(out, name, [lua, driver, target.as_posix(), *carried_sort_args],
+                                  {**inputs, "driver": digest(driver), "args": carried_sort_args, "fixtures": sort_inputs,
                                    "comparison": digest(target / "ComparisonUI.lua"), "fault": fault})
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
@@ -4754,8 +4785,14 @@ def transitions(out, lua, runtime, inputs):
     compare_sort = transition_ledger(
         out / "compare-sort", lua, runtime, inputs, tests / "replay_forever_compare_routes.lua",
         ["L", "G"] + [f"{origin}{scope}{order}" for origin in "LG" for scope in "ROA" for order in "123456"],
-        ("list", "gear", "compare", "recommended", "owned", "all", "guideOrder", "itemName", "change", "back"),
+        HEAD_COMPARE_SORT_ACTIONS,
         lambda start: [start, build, "sort", "walk", *menu_source_args(dropdown_mouse_fixtures(inputs), 2)],
+        fixtures=compare_sort_fixtures(inputs), publications_required=True, walk_pairs=True)
+    compare_sort_expanded = transition_ledger(
+        out / "compare-sort-expanded", lua, runtime, inputs, tests / "replay_forever_compare_routes.lua",
+        ["L", "G"] + [f"{origin}{scope}{order}" for origin in "LG" for scope in "ROA" for order in "1234567890"],
+        HEAD_COMPARE_OWNED_SORT_ACTIONS,
+        lambda start: [start, build, "sort", "walk", *menu_source_args(dropdown_mouse_fixtures(inputs), 2), "expanded"],
         fixtures=compare_sort_fixtures(inputs), publications_required=True, walk_pairs=True)
     ring_fixtures = dropdown_mouse_fixtures(inputs)
     ring_states = [f"{origin}{purpose}" for origin in "LG" for purpose in "ST"]
@@ -4843,7 +4880,8 @@ def transitions(out, lua, runtime, inputs):
               "combat": combat, "workspace": workspace,
               "viewport-routes": viewport, "activity-routes": activity, "activity-workspaces": activity_workspaces,
               "wishlist": wishlist, "hidden-filters": hidden_filters,
-              "connected": connected, "compare": compare, "compare-sort": compare_sort, "ring-purpose-reference": ring_purposes,
+              "connected": connected, "compare": compare, "compare-sort": compare_sort,
+              "compare-sort-expanded": compare_sort_expanded, "ring-purpose-reference": ring_purposes,
               "launcher": launcher,
               "launcher-position": launcher_position,
               "search-focus": search_focus,
