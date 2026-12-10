@@ -15,7 +15,8 @@ local defense, openedLink = 125
 issecretvalue = function(value) return value == unreadable end
 UnitDefenseSkill = function() return 300, defense end
 SetItemRef = function(link) openedLink = link end
-if testCase == "reload-top-three" or testCase == "reload-row-advice" or testCase == "reload-available" then
+if testCase == "reload-top-three" or testCase == "reload-row-advice" or testCase == "reload-available"
+    or testCase == "reload-dungeons" then
     BigBiSListCharDB = {forever = dofile(assert(arg[6]))}
 end
 local ui = H.loadForeverPackage(root)
@@ -66,7 +67,9 @@ local first
 local publish = ui.PublishGuidePage
 function ui:PublishGuidePage(page)
     publish(self, page)
-    if not first and self.renderModel and (self.renderModel.rowCount or 0) > 0 and self.statPriority then
+    local model = self.renderModel
+    local dungeonRestore = testCase == "reload-dungeons" and self:IsDungeonView() and model and model.complete
+    if not first and model and ((model.rowCount or 0) > 0 or dungeonRestore) and self.statPriority then
         noComparisons("first draw")
         first = line()
     end
@@ -240,7 +243,8 @@ elseif testCase == "reload-top-three" then
         if entry.kind == "section" and entry.title:find("Worn", 1, true) then retained = true end
     end)
     assert(retained, "Restored Top 3 did not draw its worn headings")
-    ui.endgameModeButton:Click()
+    local otherMode = mode == "leveling" and ui.endgameModeButton or ui.levelingModeButton
+    otherMode:Click()
     H.settle()
     assert(not ui:GetViewState().topThree, "The other mode inherited the Top 3 preference")
     noComparisons("Top 3 preference reload")
@@ -268,6 +272,24 @@ local function pickOption(control, value)
     if not menu:IsVisible() or menu.dropdown ~= control then control.clickCover:Click() end
     assert(options[value], "Missing menu choice " .. value):Click()
     H.settle()
+end
+
+if testCase == "save-dungeons" or testCase == "reload-dungeons" then
+    if testCase == "save-dungeons" then pickOption(ui.groupDropdown, "dungeons") end
+    assert(ui:IsDungeonView() and not ui:GetDungeonFocus() and ui.renderModel.complete, "Dungeons summary did not restore")
+    local seen
+    ui:VisitListEntries(ui.renderModel, 0, math.huge, function(entry)
+        if entry.dungeon and entry.dungeon.count > 0 then seen = true; return false end
+    end)
+    assert(seen, "Restored Dungeons lost its ranked upgrade rows")
+    assert(#H.errors == 0, table.concat(H.errors, "\n"))
+    noComparisons("Dungeons preference " .. testCase)
+    if testCase == "save-dungeons" then
+        local char = addon:GetCharacterDB()
+        writeFixture({defaultsVersion = char.defaultsVersion, viewState = char.viewState, guideComparisons = char.guideComparisons})
+    end
+    print("Plan 28 Dungeons", testCase, "zero passive comparisons")
+    return
 end
 
 local function setLevel(level)

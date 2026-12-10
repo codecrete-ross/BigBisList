@@ -700,6 +700,7 @@ end
 
 function UI:RequestPackedReach(context, filters, query)
     local target = query and query.workspaceTarget
+    local readOnly = query and query.readOnly or not query and self:IsPassiveGearList("leveling")
     local player, owned = addon:GetTooltipPlayerContext(), target and target.owned or self.currentOwned
     if not player or player.class ~= context.class or player.level ~= context.level or not owned or owned.equippedOnly then return end
     local current = query and query.reachRequest or not query and self.packedReach
@@ -727,7 +728,7 @@ function UI:RequestPackedReach(context, filters, query)
     local function build(checkpoint)
         request.savedInputs = rating:BeginSavedInputCollection()
         local keys, rows = {}, {}
-        if not (query and query.readOnly) then
+        if not readOnly then
             for _, entry in ipairs(owned.gearCopies or {}) do
                 checkpoint()
                 if entry.state == "bag" then
@@ -763,7 +764,7 @@ function UI:RequestPackedReach(context, filters, query)
                 end
             end
         end
-        if query and query.readOnly then
+        if readOnly then
             local groups, seen = {{}, {}, {}}, {}
             for _, row in ipairs(rows) do
                 checkpoint()
@@ -781,7 +782,7 @@ function UI:RequestPackedReach(context, filters, query)
         end
         return self:GetWithinReach(rows, target, purpose) or {}
     end
-    request.owner = query and query.readOnly and "Active guide quests" or "Gear within reach"
+    request.owner = readOnly and "Active guide quests" or "Gear within reach"
     local job = rating:StartPreparation(request, context.key, build, current, function(result)
         request.result, request.done = result, true
         -- A new request has a new inventory, quest or scoring context. An
@@ -805,7 +806,8 @@ function UI:BuildPackedGuideModel(context, filters, title, query, reach)
     local spans, marketSpans, empty = {}, {}, {}
     local slots = query.previewSlots or (query.done and query.slots or query.completedSlots) or {}
     model.guideSlots = slots
-    self:AddListRenderEntry(model, {kind = "note", text = title, height = 22, tooltip = guideExplanation})
+    local explanation = query.readOnly and "Guide ranks use the published setup and packaged rankings." or guideExplanation
+    self:AddListRenderEntry(model, {kind = "note", text = title, height = 22, tooltip = explanation})
     if query.lookupReason then self:AddListRenderEntry(model, {kind = "note", text = query.lookupReason, height = 24}) end
     if reach then self:AddWithinReach(model, nil, "guide", reach) end
     local grouped = (self:GetViewState().groupBy or "slot") == "slot"
@@ -972,6 +974,8 @@ function UI:MarkGuideFactsChanged(itemId, exactKey, quest)
     local keys = type(exactKey) == "table" and exactKey or {}
     if itemId and type(exactKey) ~= "table" then keys[exactKey or tostring(itemId)] = true end
     local ownedChange = itemId and usesOwnedFact(query, itemId, exactKey and keys)
+    local personalRows = not query.readOnly or query.savedPersonal
+    local refreshOwnedDisplay = ownedChange and not personalRows
     if ownedChange then query.inventoryReady = nil end
     local changedQuests = quest and self.changedGuideQuests or {}
     for id in pairs(changedQuests) do
@@ -983,13 +987,13 @@ function UI:MarkGuideFactsChanged(itemId, exactKey, quest)
         local pending = itemId and (bucket and bucket.pending and bucket.pending[itemId]
             or inFlight and inFlight.pending and inFlight.pending[itemId])
         local inputs = query.scoringSlot == slot and query.scoringInputs or query.slotInputs[slot]
-        if ownedChange or lookupChange or pending or quest and not bundle
+        if ownedChange and personalRows or lookupChange or pending or quest and not bundle
             or itemId and usesNativeInput(inputs, itemId, exactKey and keys) then changed[slot] = true end
         for id in pairs(changedQuests) do
             if inputs and inputs.quests[id] then changed[slot] = true end
         end
         for key in pairs(keys) do
-            if indices.lookup[key] then changed[slot] = true end
+            if indices.lookup[key] and (quest or not refreshOwnedDisplay) then changed[slot] = true end
         end
     end
     for slot in pairs(weaponSlots) do
@@ -1014,11 +1018,14 @@ function UI:MarkGuideFactsChanged(itemId, exactKey, quest)
         end
     end
     local reach = query.reachRequest or self.packedReach
-    if quest or ownedChange or itemId and (query.validatedRestore
+    if quest or ownedChange and personalRows or itemId and (query.validatedRestore and personalRows
         or reach and usesNativeInput(reach.savedInputs, itemId, exactKey and keys)) then
         if self.packedReach == reach then self.packedReach = nil end
         query.reachRequest, query.reach = nil, nil
         if quest then query.validatedRestore = nil end
+    end
+    if ownedChange and query.savedPersonal then
+        query.savedPersonal, query.restoredInputs = nil, nil
     end
     if marked then
         local restored = query.restoredInputs
@@ -1060,8 +1067,10 @@ function UI:MarkGuideFactsChanged(itemId, exactKey, quest)
     end
     query.questRevision, query.catalogRevision = self.questRevision, query.context.catalog.observedVersion
     if quest and target then target.accessEvaluations = nil end
-    if (marked or quest or refreshSearch) and (not target or self:IsWorkspaceTargetActive(target)) then
+    local displayOnly = refreshOwnedDisplay and self.hasRenderedContent
+    if (marked or quest or refreshSearch or displayOnly) and (not target or self:IsWorkspaceTargetActive(target)) then
         local reason = quest and "quest targets" or "item stats ready"
+        if displayOnly then self:MarkBrowseDisplayChanged() end
         self:Invalidate({"availability", "details"}, reason)
         self:ScheduleRefresh(nil, reason)
     end
@@ -2881,8 +2890,12 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
     end
     query.owner = target and target.unified and "BiS List leveling rows" or "Gear Guide rows"
     query.matches = matches
-    local function usesObservation(key, item)
-        if query.lookupId == item.id or usesOwnedFact(query, item.id, {[key] = true}) then return true end
+    local function usesObservation(key, item, savedInputs)
+        if query.lookupId == item.id then return true end
+        if query.readOnly and (savedInputs and savedInputs.packagedRowsOnly or not savedInputs and not query.savedPersonal) then
+            return false
+        end
+        if usesOwnedFact(query, item.id, {[key] = true}) then return true end
         for _, indices in pairs(scope) do
             if indices.lookup[key] then return true end
         end
@@ -2935,6 +2948,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
             or next(query.dirtySlots) or revision ~= query.factRevision or not current() or not self:CanPublishOwned(owned) then return end
         query.restoredInputs, query.lookupDone = inputs, true
         query.slots, query.completedSlots, query.validatedRestore = saved.slots, saved.slots, true
+        query.savedPersonal = query.readOnly and not saved.packagedRowsOnly or nil
         query.lookupReason, query.comparisonDetail, query.exact = saved.lookupReason, saved.comparisonDetail, saved.exact
         query.activities, query.completedCount, query.reach = activities, saved.completedCount, saved.reach
         query.catalogRevision = context.catalog.observedVersion
@@ -3128,9 +3142,11 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
                     end
                     savedSlots[slot] = saved
                 end
+                inputs.packagedRowsOnly = query.readOnly and not query.savedPersonal or nil
                 rating:QueuePreparedPage(owned, identity,
                     {slots = savedSlots, completedCount = query.completedCount, lookupReason = query.lookupReason,
-                        comparisonDetail = detail, exact = query.exact, reach = query.reach, activities = query.activities},
+                        comparisonDetail = detail, exact = query.exact, reach = query.reach, activities = query.activities,
+                        packagedRowsOnly = inputs.packagedRowsOnly},
                     inputs, target and preparedCurrent or valid)
             end
         end
@@ -4170,7 +4186,7 @@ function UI:RenderPackedGuide(context, filters, title, prepare, target)
     end
     if query.exact then title = title .. " · Exact item lookup" end
     if not query.exact then
-        local guideOnly = query.previewSlots or query.reference or query.readOnly and not query.validatedRestore
+        local guideOnly = query.previewSlots or query.reference or query.readOnly and not query.savedPersonal
         title = title .. (guideOnly and " · Guide picks for " or " · Targets for ") .. context.spec
     end
     if activity and not query.exact then

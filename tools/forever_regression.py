@@ -2510,19 +2510,25 @@ def plan28_controls(out, lua, runtime, inputs):
         record, output = run_once(out, name, [lua, driver, target.as_posix(), *arguments], key)
         detected = record["exit"] == 0 if failure is None else record["exit"] != 0 and failure in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
-    for mode, scenario in (("leveling", "top-three"), ("endgame", "row-advice"), ("endgame", "available")):
-        saved = out / f"plan28-{scenario}.lua"
+    for mode, scenario, label in (
+        ("leveling", "top-three", "leveling-top-three"),
+        ("endgame", "top-three", "pre-raid-top-three"),
+        ("endgame", "dungeons", "dungeons"),
+        ("endgame", "row-advice", "row-advice"),
+        ("endgame", "available", "available"),
+    ):
+        saved = out / f"plan28-{label}.lua"
         arguments = [mode, pinned, build]
         key = {**inputs, "driver": digest(driver), "dropdown_driver": digest(DROPDOWN_DRIVER),
                "client_callers": [digest(path) for path in callers], "arguments": arguments}
-        save_case, reload_case = f"save-{scenario}", f"reload-{scenario}"
-        record, _ = run_once(out, f"plan28-{save_case}",
-                             [lua, driver, runtime, *arguments, save_case, saved], key, files=(saved,))
-        results.append({"case": f"plan28-{save_case}", "exit": record["exit"], "detected_as_expected": record["exit"] == 0})
+        save_case, reload_case = f"plan28-save-{label}", f"plan28-reload-{label}"
+        record, _ = run_once(out, save_case,
+                             [lua, driver, runtime, *arguments, f"save-{scenario}", saved], key, files=(saved,))
+        results.append({"case": save_case, "exit": record["exit"], "detected_as_expected": record["exit"] == 0})
         if record["exit"] == 0:
-            reload, _ = run_once(out, f"plan28-{reload_case}",
-                                 [lua, driver, runtime, *arguments, reload_case, saved], {**key, "saved": digest(saved)})
-            results.append({"case": f"plan28-{reload_case}", "exit": reload["exit"], "detected_as_expected": reload["exit"] == 0})
+            reload, _ = run_once(out, reload_case, [lua, driver, runtime, *arguments, f"reload-{scenario}", saved],
+                                 {**key, "saved": digest(saved)})
+            results.append({"case": reload_case, "exit": reload["exit"], "detected_as_expected": reload["exit"] == 0})
     return results
 
 
