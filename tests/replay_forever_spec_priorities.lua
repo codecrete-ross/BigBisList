@@ -2,6 +2,13 @@
 local root, mode, pinned, build, testCase = arg[1] or ".", arg[2] or "endgame", arg[3], arg[4] or "71346", arg[5]
 local H = dofile("tests/lua_ui_harness.lua")
 local menu, options = dofile("tests/lua_dropdown_client.lua")(pinned)
+local displayFixture
+if testCase == "ordered-routes" or testCase == "ordered-modes" then
+    displayFixture = dofile("tests/fixtures/forever_plan28_display.lua")
+    for id, name in pairs(displayFixture.names) do
+        if tonumber(id) then H.itemNames[tonumber(id)] = name end
+    end
+end
 GetBuildInfo = function() return "1.60.1", build, nil, 16001 end
 UnitClass = function() return "Paladin", "PALADIN" end
 UnitClassBase = function() return "PALADIN" end
@@ -78,10 +85,10 @@ SlashCmdList.BIGBISLIST("")
 H.settle()
 noComparisons("cold open")
 assert(first and first:find("Protection", 1, true), "First visible gear draw lacked the selected spec guidance")
-if testCase == "ordered-routes" then
+if displayFixture then
     return dofile("tests/replay_forever_plan28_routes.lua")({
         harness = H, ui = ui, mode = mode, menu = menu, options = options,
-        noComparisons = noComparisons, priorityLine = line,
+        noComparisons = noComparisons, priorityLine = line, fixture = displayFixture, crossMode = testCase == "ordered-modes",
     }, assert(arg[6]), arg[7] == "direct")
 end
 

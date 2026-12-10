@@ -48,9 +48,15 @@ ADAPTIVE_SORT = ROOT / "tests/replay_forever_adaptive_sort.lua"
 TRANSITION_WALK = ROOT / "tests/forever_transition_walk.lua"
 PLAN28_BROWSE = ROOT / "tests/replay_forever_spec_priorities.lua"
 PLAN28_ROUTES = ROOT / "tests/replay_forever_plan28_routes.lua"
+PLAN28_DISPLAY = ROOT / "tests/fixtures/forever_plan28_display.lua"
 PLAN28_ROUTE_ACTIONS = ("top-three", "spec-guide", "slot-filter", "clear-filter")
 PLAN28_DUNGEON_ACTIONS = ("by-slot", "dungeons", "dungeon-details", "back")
-PLAN28_ROUTE_CASES = (("pre-raid", "endgame", "SDR", "R111"), ("leveling", "leveling", "S", "S111"))
+PLAN28_MODE_ACTIONS = ("endgame", "leveling", "top-three")
+PLAN28_ROUTE_CASES = (
+    ("pre-raid", "endgame", "ordered-routes", "R111"),
+    ("leveling", "leveling", "ordered-routes", "S111"),
+    ("mode-switch", "endgame", "ordered-modes", "E10"),
+)
 AVAILABILITY_ACTIONS = ("available", "drawer", "worse", "clearWorse", "clearAll", "match", "fail",
                         "timeout", "other", "late", "equip")
 BAGANATOR_BANK_EVENTS = ROOT / "tests/replay_forever_bank_host_events.lua"
@@ -1694,9 +1700,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     for specialization in ("fire", "holy", "combat"):
         runs.append((f"applied-weapons-{specialization}", "replay_forever_applied_weapon_stats.lua",
                      [specialization, "-", build_number]))
-    for name, mode, _, start in PLAN28_ROUTE_CASES:
+    for name, mode, scenario, start in PLAN28_ROUTE_CASES:
         runs.append((f"plan28-{name}-routes", PLAN28_BROWSE.name,
-                     [exact_root, mode, facet_source, build_number, "ordered-routes", start, "direct"]))
+                     [exact_root, mode, facet_source, build_number, scenario, start, "direct"]))
     for level in ("58", "60"):
         runs.append((f"endgame-{level}", "replay_forever_endgame.lua", [level]))
     runs.append(("quivers", "replay_forever_quivers.lua", ["", build_number]))
@@ -1925,6 +1931,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["dropdown_driver"] = digest(DROPDOWN_DRIVER)
             if name.startswith("plan28-") and name.endswith("-routes"):
                 key["model"] = digest(PLAN28_ROUTES)
+                key["display_fixture"] = digest(PLAN28_DISPLAY)
         elif name == "native-bank-routes":
             key["client_callers"] = [digest(path) for path in bank_fixtures]
         elif name == "native-level":
@@ -2480,43 +2487,56 @@ def plan28_controls(out, lua, runtime, inputs):
     callers = facet_menu_fixture(inputs)
     pinned = str(callers[0]) if callers else "-"
     build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    filtered_ring_walk = ("ordered-routes", "S101")
+    pick_loop = "        for _, row in ipairs(picks) do chosen[#chosen + 1] = row end\n"
     cases = [
-        ("plan28-pre-raid", runtime, "endgame", None, None),
-        ("plan28-leveling", runtime, "leveling", None, None),
-        ("plan28-pre-raid-roster", runtime, "endgame", "roster", None),
-        ("plan28-leveling-roster", runtime, "leveling", "roster", None),
-        ("plan28-pre-raid-idle", runtime, "endgame", "idle", None),
-        ("plan28-leveling-idle", runtime, "leveling", "idle", None),
-        ("plan28-cold-available", runtime, "endgame", "cold-available", None),
+        ("plan28-pre-raid", runtime, "endgame", (), None),
+        ("plan28-leveling", runtime, "leveling", (), None),
+        ("plan28-pre-raid-roster", runtime, "endgame", ("roster",), None),
+        ("plan28-leveling-roster", runtime, "leveling", ("roster",), None),
+        ("plan28-pre-raid-idle", runtime, "endgame", ("idle",), None),
+        ("plan28-leveling-idle", runtime, "leveling", ("idle",), None),
+        ("plan28-cold-available", runtime, "endgame", ("cold-available",), None),
+        ("plan28-filtered-rings-control", runtime, "endgame", filtered_ring_walk, None),
     ]
-    for name, before, after, failure in (
+    for name, before, after, scenario, failure in (
         ("plan28-score-on-cache-miss",
          '                            bucket.items[row.item_id] = true\n'
          '                            if row.published_pick then',
          '                            bucket.items[row.item_id] = true\n'
          '                            rating:GetGuideTargetVerdict(row, context, addon:GetTooltipPlayerContext(), owned)\n'
          '                            if row.published_pick then',
-         "comparison requests"),
+         (), "comparison requests"),
         ("plan28-duplicate-dungeon-slot",
          "            if not group.slots[distinctSlot] then\n",
          "            if distinctSlot then\n",
-         "Dungeon counted a slot more than once"),
+         (), "Dungeon counted a slot more than once"),
         ("plan28-lost-set-condition",
-         "        for _, row in ipairs(picks) do chosen[#chosen + 1] = row end\n",
+         pick_loop,
          "        for _, row in ipairs(picks) do\n"
          '            if row.name == "Soulforge Spaulders" then row.published_pick.condition = nil end\n'
          "            chosen[#chosen + 1] = row\n"
          "        end\n",
-         "Top 3 lost Soulforge's authored set condition"),
+         (), "Top 3 lost Soulforge's authored set condition"),
+        ("plan28-remove-first-ring",
+         pick_loop,
+         "        for index, row in ipairs(picks) do\n"
+         '            if slot ~= "Ring" or index ~= 1 or not (filters.slots and filters.slots.Rings) then\n'
+         "                chosen[#chosen + 1] = row\n"
+         "            end\n"
+         "        end\n",
+         filtered_ring_walk, "expected Ring/19325 at position 1, got Ring/272409"),
     ):
         mutated = mutation_copy(runtime, out, name, "ForeverBrowse.lua", [(before, after)])
-        cases.append((name, mutated, "endgame", None, failure))
+        cases.append((name, mutated, "endgame", scenario, failure))
     results = []
-    for name, target, mode, shape, failure in cases:
-        arguments = [mode, pinned, build, *([shape] if shape else [])]
+    for name, target, mode, scenario, failure in cases:
+        arguments = [mode, pinned, build, *scenario]
         key = {**inputs, "driver": digest(driver), "dropdown_driver": digest(DROPDOWN_DRIVER), "arguments": arguments,
                "client_callers": [digest(path) for path in callers], "fault": failure,
                "browse": digest(target / "ForeverBrowse.lua")}
+        if scenario == filtered_ring_walk:
+            key.update(model=digest(PLAN28_ROUTES), display_fixture=digest(PLAN28_DISPLAY), walk=digest(TRANSITION_WALK))
         record, output = run_once(out, name, [lua, driver, target.as_posix(), *arguments], key)
         detected = record["exit"] == 0 if failure is None else record["exit"] != 0 and failure in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
@@ -3340,14 +3360,19 @@ def plan28_transition_models(out, lua, runtime, inputs, callers):
     pinned = str(callers[0]) if callers else "-"
     build = inputs["client"]["build"].rsplit(".", 1)[-1]
     models = {}
-    for name, mode, panes, _ in PLAN28_ROUTE_CASES:
+    for name, mode, scenario, _ in PLAN28_ROUTE_CASES:
         case = f"plan28-{name}-routes"
-        states = [f"{pane}{flags:03b}" for pane in panes for flags in range(8)]
-        actions = PLAN28_ROUTE_ACTIONS + (PLAN28_DUNGEON_ACTIONS if mode == "endgame" else ())
+        if scenario == "ordered-modes":
+            states = [f"{pane}{flags:02b}" for pane in "EL" for flags in range(4)]
+            actions = PLAN28_MODE_ACTIONS
+        else:
+            panes = "SDR" if mode == "endgame" else "S"
+            states = [f"{pane}{flags:03b}" for pane in panes for flags in range(8)]
+            actions = PLAN28_ROUTE_ACTIONS + (PLAN28_DUNGEON_ACTIONS if mode == "endgame" else ())
         models[case] = transition_ledger(
             out / case, lua, runtime, inputs, PLAN28_BROWSE, states, actions,
-            lambda start: [mode, pinned, build, "ordered-routes", start], model=PLAN28_ROUTES,
-            fixtures=(*callers, DROPDOWN_DRIVER, TRANSITION_WALK), publications_required=True, walk_pairs=True)
+            lambda start: [mode, pinned, build, scenario, start], model=PLAN28_ROUTES,
+            fixtures=(*callers, DROPDOWN_DRIVER, PLAN28_DISPLAY, TRANSITION_WALK), publications_required=True, walk_pairs=True)
     return models
 
 
@@ -3428,9 +3453,9 @@ def ui_surface_inventory(out, lua, runtime, inputs):
                      [mode, facet_source, inputs["client"]["build"].rsplit(".", 1)[-1]]))
     runs.append(("plan28-cold-available", PLAN28_BROWSE.name,
                  ["endgame", facet_source, inputs["client"]["build"].rsplit(".", 1)[-1], "cold-available"]))
-    for name, mode, _, start in PLAN28_ROUTE_CASES:
+    for name, mode, scenario, start in PLAN28_ROUTE_CASES:
         runs.append((f"plan28-{name}-routes", PLAN28_BROWSE.name,
-                     [mode, facet_source, inputs["client"]["build"].rsplit(".", 1)[-1], "ordered-routes", start, "direct"]))
+                     [mode, facet_source, inputs["client"]["build"].rsplit(".", 1)[-1], scenario, start, "direct"]))
     runs.append(("acquisition-details", "replay_forever_acquisition_details.lua",
                  ["X11", inputs["client"]["build"].rsplit(".", 1)[-1]]))
     runs.append(("phase-rankings", PHASE_RANKINGS.name,
@@ -3550,6 +3575,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
                 key["items"] = digest(ROOT / "tests/fixtures/forever_ret_pre_raid_facets.lua")
             elif name.startswith("plan28-") and name.endswith("-routes"):
                 key["model"] = digest(PLAN28_ROUTES)
+                key["display_fixture"] = digest(PLAN28_DISPLAY)
         if name == "native-bank-routes":
             key["client_callers"] = [digest(path) for path in bank_fixtures]
         if name == "native-level":
