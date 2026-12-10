@@ -1550,12 +1550,16 @@ local function applyPendingTooltipEvidence()
     end
 end
 
+local function hasUnreadableEquipment(owned)
+    return owned.unreadableEquipmentSlots and next(owned.unreadableEquipmentSlots) ~= nil
+end
+
 local function prepareInputs(firstSavedDraw)
     local step = rating:GetWorkCheckpoint()
     local owned, inputs, current
     repeat
         owned = ui:GetOwnedSnapshot()
-        if firstSavedDraw and next(owned.unreadableEquipmentSlots or {}) then return end
+        if firstSavedDraw and hasUnreadableEquipment(owned) then return end
         inputs = rating:BuildBadgeInputs(owned, addon:GetTooltipPlayerContext())
         current = inputsCurrent(inputs)
         if current then
@@ -1837,6 +1841,9 @@ requestDecision = function(entry, binding, publish)
     binding.decision, binding.badgeRow, record.bindings[binding] = record, entry.row, publish
     if record.mark ~= nil then return record end
     local inputs = badgeInputs
+    -- The equipped loadout is a shared input for these personal verdicts.
+    -- Its ownership publication rebinds the row once the item is readable.
+    if entry.owned and hasUnreadableEquipment(inputs.owned) then return record end
     if record.queued == inputs or record.pending then return record end
     record.queued = inputs
     if entry.row then observeDecision(entry.row, record) end
@@ -2636,7 +2643,8 @@ local function trackAdviceSlot(inputs, candidate)
 end
 
 function highlights:WarmOwnedAdvice(owned, retained)
-    if not BigBiSListData.guide_index or not ui.workspacePlan or not owned or ui.ownershipUpdating then return end
+    if not BigBiSListData.guide_index or not ui.workspacePlan or not owned or ui.ownershipUpdating
+        or hasUnreadableEquipment(owned) then return end
     local player = addon:GetTooltipPlayerContext()
     if not player or not player.spec then return end
     local settings = warmSettings()
@@ -3390,7 +3398,8 @@ local function refresh()
                         entry.assessments, entry.assessmentKey = cached.assessments, cached.assessmentKey
                         if cached.mark then mark = exactMark(cached.mark, entry) end
                         ready = cached.ready
-                    elseif not adviceCurrent(highlights.warm) or highlights.warm.settled or highlights.warm.waiting then
+                    elseif not hasUnreadableEquipment(owned)
+                        and (not adviceCurrent(highlights.warm) or highlights.warm.settled or highlights.warm.waiting) then
                         batch = batch or newBatch(player, owned)
                         mark, ready = rankStorage(batch, entry, checkpoint, nil, direct)
                     end

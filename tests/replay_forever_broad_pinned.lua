@@ -231,11 +231,12 @@ return function(H, addon, fixture, mode, host)
                 end
             end
         end
-        local startupRoute = os.getenv("BBL_BROAD_NATIVE_STARTUP_ROUTE") == "1"
+        local startupRoute = os.getenv("BBL_BROAD_NATIVE_STARTUP_ROUTE")
+        local recoveryFrame = startupRoute == "held" and 60 or startupRoute == "1" and 8
         local firstOpen, openingReads, hiddenReads, closed = true, 0, 0, false
         local originalGUID = ui.GetStorageItemGUID
         local equippedID, equippedLink, withheldSlot = GetInventoryItemID, GetInventoryItemLink, 12
-        if startupRoute then
+        if recoveryFrame then
             assert(host == "native" and mode == "reload")
             assert(equippedLink("player", withheldSlot), "The startup control needs a worn dependency")
             GetInventoryItemID = function(unit, slot)
@@ -256,16 +257,17 @@ return function(H, addon, fixture, mode, host)
         open()
         print("broad-opening-frame", build, host, mode, timer.frameTime, timer.frameTime - before)
         firstOpen = false
-        local reopen = startupRoute and closeFirstBag()
+        local reopen = recoveryFrame and closeFirstBag()
         closed = not not reopen
         observe()
         if reopen then assert(present == 0, "The unreadable startup painted a verified badge") end
         local firstDrawScores, firstDrawComparisons = scores, comparisons
-        local settled
+        local settled, restrictedComparisons, restrictedScores, prematureBadge
         for frame = 1, fps * seconds do
             H.now = H.now + 1 / fps
             H.tick()
-            if reopen and frame == 8 then
+            if reopen and frame == recoveryFrame then
+                restrictedComparisons, restrictedScores = comparisons, scores
                 closed = false
                 GetInventoryItemID, GetInventoryItemLink = equippedID, equippedLink
                 H.fireEvent("PLAYER_EQUIPMENT_CHANGED", withheldSlot, true)
@@ -273,7 +275,7 @@ return function(H, addon, fixture, mode, host)
                 reopen = nil
             end
             observe()
-            if reopen then assert(present == 0, "A badge appeared before the worn identity was readable") end
+            if reopen and present > 0 then prematureBadge = prematureBadge or frame end
             if not rating.workScheduled and #H.timers == 0 and highlights.warm and highlights.warm.settled and present == expectedCount then
                 settled = frame
                 break
@@ -290,11 +292,15 @@ return function(H, addon, fixture, mode, host)
             save:write("return ", serialize({character = char, account = BigBiSListDB}), "\n")
             assert(save:close())
         end
-        if startupRoute then
+        if recoveryFrame then
             ui.GetStorageItemGUID = originalGUID
             print("pinned-native-startup", build, openingReads, hiddenReads)
+            print("pinned-native-recovery", build, recoveryFrame, restrictedComparisons, restrictedScores, prematureBadge or 0)
             assert(openingReads == 0, "Native startup bound the entire inventory before its shared inputs")
             assert(hiddenReads == 0, "The pending startup attempted to bind a closed bag")
+            assert(restrictedComparisons == 0, "The unreadable worn slot started a storage comparison")
+            assert(restrictedScores == 0, "The unreadable worn slot started scoring")
+            assert(not prematureBadge, "A badge appeared before the worn identity was readable")
             assert(scores == 0 and losses == 0, "Native startup rescored or lost saved advice on recovery")
         elseif os.getenv("BBL_BROAD_NATIVE_OPEN_ROUTE") == "1" then
             assert(mode == "reload" and verifyNativeRefresh)

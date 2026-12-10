@@ -4769,13 +4769,23 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
         '    if false and kind == "bags" and not checkpoint and not badgeInputs and not storageContext and BigBiSList.isForever then',
     )])
 
+    premature_worn_compare = mutation_copy(runtime, out, "broad-native-before-worn-identity", "AcquisitionHighlights.lua", [(
+        "    if entry.owned and hasUnreadableEquipment(inputs.owned) then return record end\n", "",
+    )])
+    premature_workspace = mutation_copy(runtime, out, "broad-native-warmup-before-worn-identity", "UI.lua", [(
+        "        if not self:IsWindowRequested() and next(owned.unreadableEquipmentSlots or {}) then return end\n", "",
+    )])
+
     def scenarios(client, host):
         regular = [("seed", runtime, None), ("reload", runtime, None)]
         if host == "native":
-            regular.extend((("native-open-route", runtime, None), ("native-startup-route", runtime, None)))
+            regular.extend((("native-open-route", runtime, None), ("native-startup-route", runtime, None),
+                            ("native-startup-held", runtime, None)))
             if client == current:
                 regular.extend((("native-open-route", repeated_bag_open, "An unchanged OpenBag reread the visible inventory"),
-                                ("native-startup-route", unprepared_bag, "Native startup bound the entire inventory before its shared inputs")))
+                                ("native-startup-route", unprepared_bag, "Native startup bound the entire inventory before its shared inputs"),
+                                ("native-startup-held", premature_worn_compare, "The unreadable worn slot started a storage comparison"),
+                                ("native-startup-held-warmup", premature_workspace, "The unreadable worn slot started scoring")))
         if client == current:
             regular.extend((("reload", repeat, "The pinned host repeated scoring through settlement"),
                             ("seed", flicker, "The recorded cold control dropped a current owned badge"),
@@ -4815,7 +4825,8 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
                 cached = "-" if mode == "seed" else save
                 target = save if writes_seed else "-"
                 native_open = mode == "native-open-route"
-                native_startup = mode == "native-startup-route"
+                native_startup = {"native-startup-route": "1", "native-startup-held": "held",
+                                  "native-startup-held-warmup": "held"}.get(mode)
                 entry = "reload" if native_open or native_startup or mode == "late-first-draw" else mode
                 metrics = [lua, driver, "60", "Gear Guide", cached, target, "-", "180", build,
                            "-", "default", entry, package, "-", "bags", "-", "fixed", "-", host]
@@ -4823,7 +4834,7 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
                     "seed": digest(save) if mode != "seed" else None},
                     extra_env={**env, "BBL_FOREVER_UI_SOURCE": str(source),
                                "BBL_BROAD_NATIVE_OPEN_ROUTE": "1" if native_open else None,
-                               "BBL_BROAD_NATIVE_STARTUP_ROUTE": "1" if native_startup else None},
+                               "BBL_BROAD_NATIVE_STARTUP_ROUTE": native_startup},
                     files=(save,) if writes_seed else ())
                 text = output.read_text(encoding="utf-8")
                 observed = re.search(r"^broad-pinned (.+)$", text, re.MULTILINE)
@@ -4842,9 +4853,13 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
                         measured.update(unchanged_link_reads=int(reads[2]), changed_link_reads=int(reads[3]))
                 if native_startup:
                     reads = re.search(r"^pinned-native-startup\t(\d+)\t(\d+)\t(\d+)$", text, re.MULTILINE)
-                    valid = valid and reads and reads[1] == build
+                    recovery = re.search(r"^pinned-native-recovery\t(\d+)\t(\d+)\t(\d+)\t(\d+)\t(\d+)$", text, re.MULTILINE)
+                    expected_frame = 60 if native_startup == "held" else 8
+                    valid = valid and reads and reads[1] == build and recovery and recovery[1] == build and int(recovery[2]) == expected_frame
                     if valid:
-                        measured.update(opening_guid_reads=int(reads[2]), closed_panel_guid_reads=int(reads[3]))
+                        measured.update(opening_guid_reads=int(reads[2]), closed_panel_guid_reads=int(reads[3]),
+                                        recovery_frame=int(recovery[2]), restricted_comparisons=int(recovery[3]),
+                                        restricted_scores=int(recovery[4]), premature_badge_frame=int(recovery[5]))
                 passed = (record["exit"] != 0 and reason in text) if reason else record["exit"] == 0
                 checkpoint({**info, "exit": record["exit"], "detected_as_expected": bool(valid and passed),
                             "observed": measured})

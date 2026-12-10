@@ -13385,6 +13385,8 @@ function UI:ScheduleWorkspacePreparation()
     self.workspacePreparation = service:QueueWork(2, function(checkpoint)
         self.currentAccess = self.currentAccess or self:BuildAccessState()
         local owned = self:GetOwnedSnapshot()
+        -- Hidden personal views can restart on the equipment ownership publication.
+        if not self:IsWindowRequested() and next(owned.unreadableEquipmentSlots or {}) then return end
         if not self:CanPublishOwned(owned) then return end
         if self.questLogSignature == nil and self.QuestStateChanged then self:QuestStateChanged() end
         -- Resolve exact owned facts before a saved page starts validating the same snapshot.

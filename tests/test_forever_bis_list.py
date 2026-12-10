@@ -236,11 +236,9 @@ choose("__clear")
 assert(not entries.Head.checked() and not entries.Wrist.checked() and refreshes >= 4)
 menu.clickCover:Click()
 assert(not list:IsShown())
-local dismissPicker
 GameMenuEscPriority = {Menu = 2}
-RegisterGameMenuEscHandler = function(priority, handler)
-    assert(priority == GameMenuEscPriority.Menu)
-    dismissPicker = handler
+RegisterGameMenuEscHandler = function()
+    error("The slot picker wrote to the shared Escape dispatcher")
 end
 ui.slotPickerButton:Click()
 local overlay = assert(ui.slotPickerOverlay)
@@ -252,8 +250,9 @@ overlay.popup.IsMouseOver = function() return false end
 H.fireEvent("GLOBAL_MOUSE_DOWN", "LeftButton")
 assert(not overlay:IsShown() and not ui.slotPickerButton.selected)
 ui.slotPickerButton:Click()
-assert(dismissPicker() and not overlay:IsShown() and ui.frame:IsShown())
+ui.slotPickerButton:Click()
+assert(not overlay:IsShown() and ui.frame:IsShown())
 ui.slotPickerButton:Click()
 ui:SetTab("Wishlist"); H.settle()
-assert(not overlay:IsShown() and not dismissPicker())
+assert(not overlay:IsShown())
 ''')
