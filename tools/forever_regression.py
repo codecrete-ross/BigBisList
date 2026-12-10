@@ -328,7 +328,7 @@ def instruction_graph(path: Path, inventory):
                 booleans[(*function, address)] = int(operand[1])
             elif operand:
                 flag, expected = operand
-                if flag not in {"isForever", "supportsLeveling"} or expected not in {"0", "1"}:
+                if flag not in {"isForever", "supportsLeveling", "ForeverGearRating"} or expected not in {"0", "1"}:
                     raise ValueError("Invalid flag operand in the instruction graph")
                 reads[(*function, address)] = flag, int(expected)
         else:
@@ -629,11 +629,20 @@ def locked_forever_outcomes(runtime, order, covered, operand_reads=None):
               for entries in decisions.values() if len(entries) == 1 and entries[0][1] in (1, 2)}
     if not operand_reads:
         return proofs
-    config_position = order.index("Config.lua")
-    after_config = set(order[config_position + 1:])
-    flags = {"isForever": config.splitlines().index(expected[1]) + 1}
+    locations = {member: index for index, member in enumerate(order)}
+    flags = {"isForever": ("Config.lua", config.splitlines().index(expected[1]) + 1)}
     if supports_leveling:
-        flags["supportsLeveling"] = config.splitlines().index(support_assignment) + 1
+        flags["supportsLeveling"] = "Config.lua", config.splitlines().index(support_assignment) + 1
+    rating = lines.get("ForeverGearRating.lua", [])
+    rating_assignment = "addon.ForeverGearRating = rating"
+    rating_store = re.compile(r"""(?:\.ForeverGearRating|\[\s*["']ForeverGearRating["']\s*\])\s*=(?!=)""")
+    rating_writes = [(member, line.strip()) for member, source in lines.items()
+                     for line in source if rating_store.search(line)]
+    rating_reflection = re.compile(r"""rawset\([^,]+,\s*["']ForeverGearRating["']""")
+    if (rating[:3] == ["local addon = BigBiSList", "local rating = {}", rating_assignment]
+            and rating_writes == [("ForeverGearRating.lua", rating_assignment)]
+            and not any(rating_reflection.search(source) for source in sources.values())):
+        flags["ForeverGearRating"] = "ForeverGearRating.lua", 3
     for site, hits in covered.items():
         operand = operand_reads.get(site[:3])
         if not operand or site[0] not in proven_members:
@@ -641,7 +650,11 @@ def locked_forever_outcomes(runtime, order, covered, operand_reads=None):
         flag, taken, producer = operand
         if producer == "GETUPVAL" and site[0] not in alias_members:
             continue
-        if flag not in flags or not (site[0] in after_config or site[0] == "Config.lua" and site[3] > flags[flag]):
+        owner = flags.get(flag)
+        if not owner or (flag == "ForeverGearRating" and site[0] != "UI.lua"):
+            continue
+        owner_member, owner_line = owner
+        if (locations[site[0]], site[3]) <= (locations[owner_member], owner_line):
             continue
         excluded = 1 - taken
         if hits & (1 << excluded):
@@ -649,8 +662,9 @@ def locked_forever_outcomes(runtime, order, covered, operand_reads=None):
         if site in proofs and proofs[site][0] != excluded:
             raise ValueError(f"Flag operand and observed direct test disagree at {site[0]}:{site[3]}")
         table = "the original addon upvalue" if producer == "GETUPVAL" else "a global BigBiSList read"
-        reason = (f"Forever TOC metadata and Config fix {flag} to true. Instruction predecessors prove "
-                  f"that only {table} and the literal {flag} field feed this Lua test.")
+        assignment = ("The packaged scoring member installs the ForeverGearRating table before UI.lua."
+                      if flag == "ForeverGearRating" else f"Forever TOC metadata and Config fix {flag} to true.")
+        reason = f"{assignment} Instruction predecessors prove that only {table} and the literal {flag} field feed this Lua test."
         proofs[site] = excluded, reason
     return proofs
 
@@ -1366,6 +1380,50 @@ def review_guide_load_order(runtime, order, coverage, edges):
             result["branches"].append({"line": 2, "pc": pc, "kind": opcode, "excluded": 1, "proof": reason})
     result["writer"] = {"line": writer_sites[0][3], "pc": write, "generation": assigned[1].decode("ascii")}
     return proofs, result
+
+
+def reviewed_guide_bundle_startup(runtime, order, coverage, edges, workspace, guide_load):
+    """Keep the full-TOC Guide bundle initialization guards independently attributable."""
+    fingerprint = workspace["ordered_lua_sha256"]
+    reference = "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44"
+    report = {"ordered_lua_sha256": fingerprint, "branches": []}
+    if fingerprint != reference or "writer" not in guide_load:
+        return {}, report
+
+    data, writer, reader = "DataForever.lua", "GuideDataForever.lua", "ForeverGuide.lua"
+    if not order.index(data) < order.index(writer) < order.index(reader):
+        raise ValueError("The reviewed Guide startup data order changed")
+    with (runtime / writer).open("rb") as source:
+        source.readline(256)
+        header = source.readline(512)
+    bundle = re.match(rb'BigBiSListData\.guide_index = \{version=4, signature="([0-9a-f]{64})"', header)
+    signatures = re.findall(rb'\["guide_signature"\]\s*=\s*"([0-9a-f]{64})"', (runtime / data).read_bytes())
+    lines = (runtime / reader).read_text(encoding="utf-8").splitlines()
+    expected = (
+        "local bundle, source = BigBiSListData.guide_index, BigBiSListData.runtime_indexes",
+        "local INDEX_VERSION = 4",
+        "if bundle and not (bundle.version == INDEX_VERSION and source and source.guide_signature and bundle.signature == source.guide_signature) then",
+        "    BigBiSListData.guide_index = nil",
+    )
+    if not bundle or signatures != [bundle[1]] or tuple(lines[5:9]) != expected:
+        raise ValueError("The reviewed Guide bundle version or source signature changed")
+    reason = ("The reviewed full TOC creates the Guide bundle and source index with matching version and "
+              "signature before control enters ForeverGuide.lua. The package owns these inputs at startup.")
+    checks = ((17, "TEST", 19, 34, 1), (20, "EQ", 22, 31, 1), (22, "TEST", 24, 31, 1),
+              (25, "TEST", 27, 31, 1), (29, "EQ", 31, 34, 0))
+    proofs = {}
+    for pc, opcode, first, second, excluded in checks:
+        site = (reader, 1, pc, 8, opcode, -1)
+        if site not in coverage or edges[reader, 1].get(pc) != (opcode, first, second):
+            raise ValueError("The reviewed Guide startup decisions changed their instructions")
+        mask = coverage[site]
+        if mask & (1 << excluded):
+            raise ValueError(f"A complete package contradicted the Guide startup proof at instruction {pc}")
+        if mask & (1 << (1 - excluded)):
+            proofs[site] = excluded, reason
+            report["branches"].append({"pc": pc, "excluded": excluded, "proof": reason})
+    report["bundle"] = {"version": 4, "signature": bundle[1].decode("ascii")}
+    return proofs, report
 
 
 def pinned_ui_fixture(inputs, member, source=None):
@@ -2181,6 +2239,16 @@ UNIT_CODE_CONTRACTS = {
 }
 
 
+def unit_coverage_context(static, site):
+    member, prototype = site[:2]
+    if member == "UI.lua" and "ForeverGearRating.lua" not in static:
+        return "UI fixture omits the packaged scoring service"
+    if member == "ForeverGuide.lua" and prototype == 1 and not {
+            "GuideDataForever.lua", "GuideRanksForever.lua"} <= static:
+        return "Guide initialization fixture omits a packaged Guide member"
+    return None
+
+
 def code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_sites, remaining, cases):
     tests = ROOT / "tests"
     suite = files_digest(tests, (path for path in tests.rglob("*") if path.suffix in {".lua", ".py", ".json"}))
@@ -2220,8 +2288,18 @@ def code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_site
                     site for site in inventory if site[0] in static
                 }:
                     raise ValueError(f"{path.name} inventory differs from the archived runtime")
+                withheld = {}
                 for site, hits in covered.items():
+                    if problem := unit_coverage_context(static, site):
+                        if hits:
+                            withheld[problem] = withheld.get(problem, 0) + hits.bit_count()
+                        continue
                     all_sites[site] = all_sites.get(site, 0) | hits
+                if withheld:
+                    case.setdefault("fixture_only_observations", []).append({
+                        "method": entry["method"], "ledger": path.name, "ledger_sha256": entry["sha256"],
+                        "observations": withheld,
+                    })
                 case["processes"] += 1
             case["ledger_complete"] = observed == set(methods)
         except (OSError, ValueError, KeyError) as exception:
@@ -2725,6 +2803,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     guide_outcomes, guide_load_order = review_guide_load_order(runtime, order, all_sites, edges)
     fixed_outcomes.update(guide_outcomes)
     dump(out / "guide-load-order.json", guide_load_order)
+    bundle_outcomes, guide_bundle = reviewed_guide_bundle_startup(
+        runtime, order, all_sites, edges, workspace_review, guide_load_order)
+    fixed_outcomes.update(bundle_outcomes)
+    dump(out / "guide-bundle-startup.json", guide_bundle)
     unreachable = unreachable_instructions(edges, fixed_outcomes)
     comparison_outcomes, comparison_review = reviewed_comparison_arguments(
         runtime, order, all_sites, edges, unreachable, workspace_review["ordered_lua_sha256"])
@@ -2796,6 +2878,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             "totals": totals, "modules": summary, "cases": cases, "generated_callers_pending": dynamic,
             "bundled_dispatchers": generated, "workspace_dispatch": workspace_review, "single_phase_layout": phase_layout,
             "guide_load_order": guide_load_order, "guide_compiler_method": compiler_review,
+            "guide_bundle_startup": guide_bundle,
             "legacy_planner_paths": legacy_planner, "legacy_enhancement_paths": legacy_enhancement,
             "compact_data_index": compact_index,
             "comparison_arguments": comparison_review, "unused_local_functions": local_review,

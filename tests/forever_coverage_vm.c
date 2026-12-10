@@ -205,7 +205,8 @@ static const char *addon_flag_operand(Proto *proto, int pc)
                 || strcmp(getstr(proto->upvalues[object_index]), "addon")) return NULL;
     } else return NULL;
     name = svalue(proto->k + field_index);
-    return (!strcmp(name, "isForever") || !strcmp(name, "supportsLeveling")) ? name : NULL;
+    return (!strcmp(name, "isForever") || !strcmp(name, "supportsLeveling")
+            || !strcmp(name, "ForeverGearRating")) ? name : NULL;
 }
 
 /* The tested register must be supplied by a literal-producing instruction.
