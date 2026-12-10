@@ -1160,6 +1160,91 @@ def reviewed_prepared_planner_dispatch(runtime, order, coverage, edges, workspac
     return outcomes, unreachable, result
 
 
+def reviewed_endgame_prepared_target(runtime, order, coverage, edges, workspace, indexed):
+    """Prove which endgame renderer accepts a reachable prepared workspace."""
+    fingerprint = workspace["ordered_lua_sha256"]
+    report = {"ordered_lua_sha256": fingerprint, "branches": [], "references": {}}
+    if fingerprint not in {
+        "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
+        "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
+    } or not indexed["branches"] or not any(entry["renderer"] == "RenderPlannerTab"
+                                            for entry in workspace["renderer_prototypes"]):
+        return {}, report
+    ui, browse, rating = "UI.lua", "ForeverBrowse.lua", "ForeverGearRating.lua"
+    source = {name: (runtime / name).read_text(encoding="utf-8").splitlines() for name in (ui, browse, rating)}
+    expected = {
+        (ui, 3136): "self.currentFilterPayload, self.currentWorkspaceTarget = nil, nil",
+        (ui, 3147): "self.currentFilterPayload, self.currentWorkspaceTarget = nil, nil",
+        (ui, 3428): 'return BigBiSList.isForever and (tab == "By Slot" or tab == "Gear Guide")',
+        (ui, 3429): "and self.HasIndexedGear and self:HasIndexedGear()",
+        (ui, 3457): "if not active or not self:IsWorkspaceTargetActive(active) then return end",
+        (ui, 3465): "if revision ~= self.browseDisplayRevision or active ~= self.currentWorkspaceTarget",
+        (ui, 3466): "or not self:IsWorkspaceTargetActive(active) then return end",
+        (ui, 3470): 'if active.mode == "leveling" then self:RenderLevelingTab() else self:RenderPhaseTab() end',
+        (ui, 3526): "self.currentWorkspaceTarget = self.HasIndexedGear and self:HasIndexedGear() and self:GetWorkspaceTarget(tab, mode)",
+        (ui, 3531): 'if tab ~= "Gear Guide" and tab ~= "Equipped" and tab ~= "Wishlist" and tab ~= "By Slot" then return end',
+        (ui, 3549): "local unified = self:IsPreparedBisList(tab)",
+        (ui, 3558): "filters = filters, access = access, state = presentation, density = density, unified = unified}",
+        (ui, 3581): "and normalizeTabName(self:GetSelection().tab) == target.tab and self:IsLevelingMode() == (target.mode == \"leveling\")",
+        (ui, 4479): 'self:Invalidate("presentation", "settings-return")',
+        (ui, 4664): 'self:Invalidate("query", "tab")',
+        (ui, 8657): "local filters = self.currentFilterPayload or self:BuildFilterPayload()",
+        (ui, 12030): "self.refreshInProgress = true",
+        (ui, 12039): "self:BuildFilterPayload()",
+        (ui, 12066): 'elseif tabName == "By Slot" then',
+        (ui, 12067): "self:RenderPhaseTab()",
+        (ui, 13411): "local target = self:GetWorkspaceTarget(location[1], location[2])",
+        (ui, 13417): "self:PrepareWorkspaceTarget(target)",
+        (ui, 13451): "else",
+        (ui, 13452): 'self:RenderEndgamePage(tab == "Upgrades" and "planner" or "phase", selection, filters, target)',
+        (browse, 1891): "local target = prepare or self.currentWorkspaceTarget",
+        (browse, 1897): "if target and target.unified then return self:RenderPreparedEndgame(target, context, prepare) end",
+        (rating, 271): "if addon.UI and (addon.UI.refreshInProgress or addon.UI.guidePainting) then return end",
+    }
+    for (name, line), text in expected.items():
+        if source[name][line - 1].strip() != text:
+            raise ValueError(f"The reviewed endgame target invariant changed at {name}:{line}")
+    references = {
+        "RenderEndgamePage": {(ui, 8659), (ui, 8882), (ui, 13452), (browse, 1890)},
+        "RenderPhaseTab": {(ui, 3470), (ui, 8655), (ui, 12067)},
+        "PrepareWorkspaceTarget": {(ui, 13417), (ui, 13443)},
+        "GetWorkspaceTarget": {(ui, 3526), (ui, 3530), (ui, 13411)},
+    }
+    pattern = re.compile(r"\b(" + "|".join(references) + r")\b")
+    observed = {name: set() for name in references}
+    for name in order:
+        with (runtime / name).open(encoding="utf-8") as text:
+            for line, statement in enumerate(text, 1):
+                for identifier in pattern.findall(statement):
+                    observed[identifier].add((name, line))
+    if observed != references:
+        raise ValueError("The reviewed endgame target has new callers or writers")
+    report["references"] = {name: sorted(sites) for name, sites in observed.items()}
+
+    writes = [(line, value.strip()) for line, value in enumerate(source[ui], 1)
+              if re.search(r"\b(?:self|self\.UI)\.currentWorkspaceTarget\s*=(?!=)", value)]
+    if [line for line, _ in writes] != [3136, 3147, 3526, 3657, 14121]:
+        raise ValueError("The reviewed workspace target has new assignments")
+    report["target_writers"] = writes
+
+    reason = ("The indexed Forever table keeps its By Slot target paired with the controls payload. "
+              "Visible refresh and scheduled redraw select the current prepared tab. "
+              "Remembered phase preparation only accepts the By Slot target there. "
+              "The target constructor marks these tabs unified before they enter the endgame renderer.")
+    outcomes = {}
+    for pc, successor in ((56, 58), (59, 61)):
+        key = browse, 104, pc, 1897, "TEST", -1
+        if key not in coverage or edges[browse, 104].get(pc) != ("TEST", successor, 68):
+            raise ValueError(f"The reviewed endgame target decision changed at {browse}:1897/{pc}")
+        if coverage[key] & 2:
+            raise ValueError(f"The reviewed endgame target fallback executed at {browse}:1897/{pc}")
+        if coverage[key] & 1:
+            outcomes[key] = 1, reason
+            report["branches"].append({"member": browse, "prototype": 104, "pc": pc,
+                                       "line": 1897, "excluded": 1, "proof": reason})
+    return outcomes, report
+
+
 def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fingerprint):
     """Prove argument and service guards without excluding the comparison caller."""
     callers = {
@@ -3066,6 +3151,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         runtime, order, all_sites, edges, workspace_review)
     fixed_outcomes.update(prepared_planner_outcomes)
     dump(out / "prepared-planner-paths.json", prepared_planner)
+    prepared_target_outcomes, endgame_target = reviewed_endgame_prepared_target(
+        runtime, order, all_sites, edges, workspace_review, index_review)
+    fixed_outcomes.update(prepared_target_outcomes)
+    dump(out / "endgame-prepared-target.json", endgame_target)
     compact_outcomes, compact_index = reviewed_compact_data_index(runtime, order, all_sites, edges,
         workspace_review["ordered_lua_sha256"])
     fixed_outcomes.update(compact_outcomes)
@@ -3156,6 +3245,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             "guide_bundle_startup": guide_bundle, "indexed_gear_guards": index_review,
             "legacy_planner_paths": legacy_planner, "legacy_enhancement_paths": legacy_enhancement,
             "prepared_planner_paths": prepared_planner,
+            "endgame_prepared_target": endgame_target,
             "compact_data_index": compact_index,
             "comparison_arguments": comparison_review, "unused_local_functions": local_review,
             "unused_runtime_methods": method_review,
