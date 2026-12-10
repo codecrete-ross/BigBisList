@@ -1,5 +1,5 @@
 -- Follow a stock Head row menu using the client-managed popup and buttons.
-local root, start, build, dropdown, events, itemRef = unpack(arg)
+local root, start, build, dropdown, events, itemRef, mode = unpack(arg)
 assert(root and start and build)
 local H = dofile("tests/lua_ui_harness.lua")
 local menu, options, mouseInput = dofile("tests/lua_dropdown_client.lua")(dropdown, events)
@@ -67,7 +67,17 @@ local function rightClick(frame)
 end
 local function saveOrHide(label)
     rightClick(assert(row(lionheart)))
+    local request = ui.renderModel.endgameRequest
     choose(label)
+    if label == "Hide item" and mode == "hide-first" then
+        H.now = H.now + 1 / 60
+        H.tick()
+        assert(not row(lionheart) and row(stalwart) and ui.stickyHeaderMode == "phase",
+            "The first Hide item draw kept the retired row")
+        assert(request and ui.renderModel.endgameRequest == request and not ui.failedRefresh and #H.errors == 0,
+            "Hide item restarted the prepared list")
+        print("Native Hide item first visible frame passed")
+    end
     H.settle()
 end
 local function assertCollections(wished, hidden)

@@ -29,6 +29,9 @@ PENDING_UI = (
     "Recycled controls and alternate event orderings across the connected model and external hosts",
     "Crossing Auction House tabs, searches, payouts and multiple visible or recycled listings with the addon workspace",
 )
+HIDDEN_FILTERS = ROOT / "tests/replay_forever_hidden_filters.lua"
+HIDDEN_FILTER_STATES = tuple(f"{pane}{flags:03b}" for pane in "LH" for flags in range(8))
+HIDDEN_FILTER_ACTIONS = ("settings", "back", "available", "clear", "hide", "restore", "undo", "expire", "matchingFact", "otherFact")
 SETTINGS_ROUTES = ROOT / "tests/replay_forever_settings_routes.lua"
 NATIVE_SCROLL_DRIVER = ROOT / "tests/forever_native_scroll.lua"
 SETTINGS_SECTIONS = {"appearance": "A", "tooltips": "T", "hidden": "H", "highlights": "G"}
@@ -211,6 +214,8 @@ NATIVE_GROUP_LOOT_QUEUE_STATES = ("E", "P0", "P1", "Q0", "Q1", "W0", "W1", "R0",
 NATIVE_GROUP_LOOT_QUEUE_ACTIONS = ("fill", "queue", "cancelWaiting", "cancelFront", "clear", "hover", "leave", "unrelated")
 NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT = "54f86ff5bfd687956cfc3585770224eed2a6a509cef28d8684d79167d952e718"
 GUIDE_DETAILS_PACKAGE_FINGERPRINT = "0b140e069bdd86bf4fdb07ad35baf3511067524e9a7a4eda5465f46a149348f7"
+HIDDEN_COLLECTION_PACKAGE_FINGERPRINT = "90529bad2a767f67b58719d9b2b0e0d6450848c25162fb6b27e38104013ed6b9"
+DETAILS_LAYOUT_FINGERPRINTS = {GUIDE_DETAILS_PACKAGE_FINGERPRINT, HIDDEN_COLLECTION_PACKAGE_FINGERPRINT}
 NATIVE_TOOLTIP_DRIVER = ROOT / "tests/forever_native_tooltip.lua"
 DROPDOWN_DRIVER = ROOT / "tests" / "lua_dropdown_client.lua"
 
@@ -555,19 +560,19 @@ def reviewed_unused_locals(runtime, order, edges, closures):
 
 
 def guide_details_source_line(fingerprint, member, line):
-    # This reviewed archive adds three lines after each of two UI.lua
-    # statements. Its remaining prototype graphs are identical.
-    if fingerprint != GUIDE_DETAILS_PACKAGE_FINGERPRINT or member != "UI.lua":
+    if member != "UI.lua" or fingerprint not in DETAILS_LAYOUT_FINGERPRINTS:
         return line
-    if line > 11249:
-        return line + 6
-    return line + 3 if line > 7604 else line
+    # Both archives retain the same Guide Details insertion points. The
+    # hidden collection change inserts eight lines before the later proofs.
+    details_offset = 6 if line > 11249 else 3 if line > 7604 else 0
+    hidden_offset = 8 if fingerprint == HIDDEN_COLLECTION_PACKAGE_FINGERPRINT and line > 4825 else 0
+    return line + details_offset + hidden_offset
 
 
 def reviewed_detached_local_helpers(runtime, coverage, edges, closures, unreachable, local_review, fingerprint):
     """Account for private helpers whose only callers are already excluded."""
     report = {"ordered_lua_sha256": fingerprint, "functions": [], "pending": []}
-    if (fingerprint not in {NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT, GUIDE_DETAILS_PACKAGE_FINGERPRINT}
+    if (fingerprint not in {NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT, *DETAILS_LAYOUT_FINGERPRINTS}
             or local_review.get("reflection_witness")):
         return {}, report
 
@@ -881,6 +886,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0": (741, 12056, 552, 8879, 8890, 611, 9950, 9976),
         NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT: (741, 12056, 552, 8879, 8890, 611, 9950, 9976),
         GUIDE_DETAILS_PACKAGE_FINGERPRINT: (741, 12062, 552, 8882, 8893, 611, 9953, 9979),
+        HIDDEN_COLLECTION_PACKAGE_FINGERPRINT: (741, 12070, 552, 8890, 8901, 611, 9961, 9987),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -955,7 +961,7 @@ def reviewed_legacy_enhancement_paths(runtime, order, coverage, edges, workspace
                 "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
                 "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
                 NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
-                GUIDE_DETAILS_PACKAGE_FINGERPRINT}
+                *DETAILS_LAYOUT_FINGERPRINTS}
     member = "DataIndex.lua"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -1056,7 +1062,7 @@ def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
         NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
-        GUIDE_DETAILS_PACKAGE_FINGERPRINT,
+        *DETAILS_LAYOUT_FINGERPRINTS,
     }
     member, first, last, prototype = "DataIndex.lua", 5043, 5075, 273
     name = "GetGuideTargetActivities"
@@ -1092,7 +1098,7 @@ def reviewed_unused_runtime_methods(runtime, order, coverage, edges, closures, f
     reviewed = {"9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
                 "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
                 NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
-                GUIDE_DETAILS_PACKAGE_FINGERPRINT}
+                *DETAILS_LAYOUT_FINGERPRINTS}
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "methods": [], "counterexamples": []}
     if fingerprint not in reviewed:
@@ -1181,7 +1187,7 @@ def reviewed_detached_widget_advice(runtime, order, coverage, edges, closures, f
     reviewed = {"9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
                 "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
                 NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
-                GUIDE_DETAILS_PACKAGE_FINGERPRINT}
+                *DETAILS_LAYOUT_FINGERPRINTS}
     report = {"ordered_lua_sha256": fingerprint, "functions": []}
     if fingerprint not in reviewed:
         return {}, report
@@ -1255,7 +1261,7 @@ def reviewed_legacy_planner_paths(runtime, coverage, edges, fingerprint):
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
         NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
-        GUIDE_DETAILS_PACKAGE_FINGERPRINT,
+        *DETAILS_LAYOUT_FINGERPRINTS,
     }
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -1309,7 +1315,7 @@ def reviewed_prepared_planner_dispatch(runtime, order, coverage, edges, workspac
     reviewed = {"9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
                 "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
                 NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
-                GUIDE_DETAILS_PACKAGE_FINGERPRINT}
+                *DETAILS_LAYOUT_FINGERPRINTS}
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "counterexamples": []}
     if fingerprint not in reviewed or not any(entry["renderer"] == "RenderPlannerTab"
@@ -1412,7 +1418,7 @@ def reviewed_endgame_prepared_target(runtime, order, coverage, edges, workspace,
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
         NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
-        GUIDE_DETAILS_PACKAGE_FINGERPRINT,
+        *DETAILS_LAYOUT_FINGERPRINTS,
     } or not indexed["branches"] or not any(entry["renderer"] == "RenderPlannerTab"
                                             for entry in workspace["renderer_prototypes"]):
         return {}, report
@@ -1509,6 +1515,7 @@ def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fin
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0": (11024, 701, 11),
         NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT: (11024, 701, 11),
         GUIDE_DETAILS_PACKAGE_FINGERPRINT: (11027, 701, 11),
+        HIDDEN_COLLECTION_PACKAGE_FINGERPRINT: (11035, 701, 11),
     }
     caller = callers.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": caller is not None, "branches": [], "references": []}
@@ -1582,7 +1589,7 @@ def reviewed_compact_data_index(runtime, order, coverage, edges, fingerprint):
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
         NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
-        GUIDE_DETAILS_PACKAGE_FINGERPRINT,
+        *DETAILS_LAYOUT_FINGERPRINTS,
     }
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed, "branches": []}
     if not result["reviewed_lua_matches"]:
@@ -1694,6 +1701,7 @@ def reviewed_single_phase_layout(runtime, order, coverage, edges, fingerprint):
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0": (8, 11),
         NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT: (8, 11),
         GUIDE_DETAILS_PACKAGE_FINGERPRINT: (8, 11),
+        HIDDEN_COLLECTION_PACKAGE_FINGERPRINT: (8, 11),
     }
     reviewed = offsets.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": reviewed is not None, "branches": []}
@@ -1840,7 +1848,7 @@ def reviewed_guide_bundle_startup(runtime, order, coverage, edges, workspace, gu
     reference = {"9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
                  "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
                  NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
-                 GUIDE_DETAILS_PACKAGE_FINGERPRINT}
+                 *DETAILS_LAYOUT_FINGERPRINTS}
     report = {"ordered_lua_sha256": fingerprint, "branches": []}
     if fingerprint not in reference or "writer" not in guide_load:
         return {}, report
@@ -1888,7 +1896,7 @@ def reviewed_indexed_gear_guards(runtime, order, coverage, edges):
     reference = {"9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
                  "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
                  NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
-                 GUIDE_DETAILS_PACKAGE_FINGERPRINT}
+                 *DETAILS_LAYOUT_FINGERPRINTS}
     if fingerprint not in reference:
         return {}, report
     # The reviewed constructors publish one scoring table, and the Guide
@@ -2119,6 +2127,33 @@ def facet_publication_controls(out, lua, runtime, inputs, build, callers):
         record, output = run_once(out, name, [lua, FACET_ROUTE_DRIVER, target, *args], key)
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    return results
+
+
+def native_hide_first_draw_controls(out, lua, runtime, inputs, build, callers):
+    queued = mutation_copy(runtime, out, "late-hidden-item-redraw", "UI.lua", [(
+        '    if changesBrowseDisplay and self:IsPreparedBisList() then\n'
+        '        self:RefreshListChoice(reason)\n'
+        '        return\n'
+        '    end\n', "",
+    )])
+    driver = ROOT / "tests/replay_forever_item_menu.lua"
+    results = []
+    for name, target, fault in (("native-hide-first-draw", runtime, None),
+                                ("late-hidden-item-redraw", queued, "The first Hide item draw kept the retired row")):
+        key = {**inputs, "driver": digest(driver), "fixture": digest(DROPDOWN_DRIVER),
+               "client_callers": [digest(path) for path in callers], "ui": digest(target / "UI.lua"), "fault": fault}
+        arguments = ["L", build, *menu_source_args(callers, 3), "hide-first"]
+        receipt, log = run_once(out, name, [lua, driver, target, *arguments], key)
+        expected = fault or "Native Hide item first visible frame passed"
+        observed = receipt["exit"] == int(fault is not None) and expected in log.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": receipt["exit"], "detected_as_expected": observed})
+    key = {**inputs, "driver": digest(GUIDE_ITEM_MENU), "fixture": digest(DROPDOWN_DRIVER),
+           "client_callers": [digest(path) for path in callers[:2]], "ui": digest(runtime / "UI.lua")}
+    args = [*menu_source_args(callers, 2), build, "hide-first"]
+    receipt, log = run_once(out, "native-guide-hide-and-undo", [lua, GUIDE_ITEM_MENU, runtime, *args], key)
+    passed = receipt["exit"] == 0 and "Gear Guide Hide and Undo first visible draws passed" in log.read_text(encoding="utf-8")
+    results.append({"case": "native-guide-hide-and-undo", "exit": receipt["exit"], "detected_as_expected": passed})
     return results
 
 
@@ -3194,7 +3229,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("no-input", "replay_forever_available_now.lua", [exact_root, "Retribution", "no-input"]),
         ("acquisition", "replay_forever_available_now.lua", [exact_root, "Retribution", "acquisition"]),
         ("hidden-items", "replay_forever_available_now.lua", [exact_root, "Retribution", "hidden-items"]),
-        ("hidden-filters", "replay_forever_available_now.lua", [exact_root, "Retribution", "hidden-filters", "H111"]),
+        ("hidden-filters", "replay_forever_available_now.lua", [exact_root, *hidden_filter_arguments(inputs, "H111")]),
         ("slot-events", "replay_forever_available_now.lua", [exact_root, "Retribution", "slot-events"]),
         ("slot-picker", "replay_forever_available_now.lua", [exact_root, "Protection", "slot-picker", "P111"]),
         ("native-slot-escape", "replay_forever_available_now.lua", [exact_root, "Protection", "slot-picker-escape"]),
@@ -3555,6 +3590,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         elif name in {"slot-events", "launcher", "hidden-filters"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
+            if model == "hidden_filters":
+                key["client_callers"] = [digest(path) for path in dropdown_mouse_fixtures(inputs)]
+                key["dropdown_driver"] = digest(DROPDOWN_DRIVER)
+                key["walk"] = digest(TRANSITION_WALK)
         elif name == "launcher-position":
             key["model"] = digest(LAUNCHER)
         elif name.startswith("adaptive-sort-"):
@@ -4478,16 +4517,29 @@ def player_controls(out, lua, runtime, inputs):
     probes.append(("planner-overwrites-shortlist-scope", shared_scope, ["Retribution", "late-head"],
                    "A late Head item event replaced the curated shortlist"))
     ignored_display = mutation_copy(runtime, out, "stale-hidden-item-display", "UI.lua", [(
-        '    local changesBrowseDisplay = BigBiSList.isForever and collectionName == "ignoredItems"\n'
-        '    if changesBrowseDisplay then self:MarkBrowseDisplayChanged() end\n',
-        '    local changesBrowseDisplay = BigBiSList.isForever and collectionName == "ignoredItems"\n',
+        '    if changesBrowseDisplay then self:MarkBrowseDisplayChanged() end\n', '',
     )])
     probes.append(("hidden-items-fault", ignored_display, ["Retribution", "hidden-items"],
                    "Restoring an item in Settings left the gear table filtered"))
-    hidden_filters = ["Retribution", "hidden-filters", "L000"]
+    hidden_filters = hidden_filter_arguments(inputs, "L000")
+    suppressed_restore = mutation_copy(runtime, out, "stale-hidden-settings-panel", "UI.lua", [(
+        '    if changesBrowseDisplay then self:MarkBrowseDisplayChanged() end\n'
+        '    self:Invalidate("query", reason)\n',
+        '    if changesBrowseDisplay and self.settingsSelection then return end\n'
+        '    if changesBrowseDisplay then self:MarkBrowseDisplayChanged() end\n'
+        '    self:Invalidate("query", reason)\n',
+    )])
     probes.extend((("hidden-filters-control", runtime, hidden_filters, None),
-                   ("hidden-filters-fault", ignored_display, hidden_filters,
-                    "Hidden Items and Available now published different By Slot rows or columns")))
+                   ("hidden-filters-fault", suppressed_restore, hidden_filter_arguments(inputs, "H011"),
+                    "Hidden Items kept the previous Restore control")))
+    late_undo = mutation_copy(runtime, out, "late-hidden-item-undo", "UI.lua", [(
+        '    if action.changesBrowseDisplay and self:IsPreparedBisList() then\n'
+        '        self:RefreshListChoice("undo")\n'
+        '        return true\n'
+        '    end\n', "",
+    )])
+    probes.append(("hidden-filters-late-undo", late_undo, hidden_filter_arguments(inputs, "L011"),
+                   "Hidden Items and Available now published different By Slot rows or columns"))
     head_callers = input_box_fixtures(inputs)
     head_client_code = str(head_callers[0]) if head_callers else "-"
     head_build = inputs["client"]["build"].rsplit(".", 1)[-1]
@@ -4566,6 +4618,10 @@ def player_controls(out, lua, runtime, inputs):
         elif len(arguments) > 1 and arguments[1] in {"slot-events", "launcher", "hidden-filters"}:
             model = arguments[1].replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
+            if model == "hidden_filters":
+                key["client_callers"] = [digest(path) for path in dropdown_mouse_fixtures(inputs)]
+                key["dropdown_driver"] = digest(DROPDOWN_DRIVER)
+                key["walk"] = digest(TRANSITION_WALK)
         if name == "yielding-controls":
             key["replay"] = digest(ROOT / "tests/replay_forever_refresh_controls.lua")
         if len(arguments) > 1 and arguments[1] in {"late-head", "availability-lifecycle"}:
@@ -4668,6 +4724,7 @@ def player_controls(out, lua, runtime, inputs):
                     detected = record["exit"] == 0 if not fault else record["exit"] != 0 and fault in output.read_text()
                     results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     results.extend(facet_publication_controls(out, lua, runtime, inputs, build, facet_route_fixtures(inputs)))
+    results.extend(native_hide_first_draw_controls(out, lua, runtime, inputs, build, item_menu_fixtures(inputs)))
     driver = ROOT / "tests" / "replay_forever_acquisition_details.lua"
     shared_disclosure = mutation_copy(runtime, out, "shared-acquisition-disclosure", "DetailsSources.lua", [(
         "    local expanded = self:IsDetailsSectionExpanded(sectionKey, defaultExpanded)\n",
@@ -5765,7 +5822,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         ("availability-lifecycle", "replay_forever_available_now.lua",
          ["Retribution", "availability-lifecycle", "P100", "direct", inputs["client"]["build"].rsplit(".", 1)[-1]]),
         ("availability-overlays", "replay_forever_available_now.lua", availability_overlay_args(inputs, "CR")),
-        ("hidden-filters", "replay_forever_available_now.lua", ["Retribution", "hidden-filters", "H111"]),
+        ("hidden-filters", "replay_forever_available_now.lua", hidden_filter_arguments(inputs, "H111")),
         ("combat-transitions", "replay_forever_available_now.lua", ["Retribution", "combat-transitions", "0001"]),
         ("compare-routes", "replay_forever_compare_routes.lua",
          ["LRD", inputs["client"]["build"].rsplit(".", 1)[-1]]),
@@ -5981,6 +6038,10 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         if name in {"connected", "slot-events", "launcher", "search-focus", "settings-routes", "slot-picker", "hidden-filters"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
+        if name == "hidden-filters":
+            key["client_callers"] = [digest(path) for path in dropdown_mouse_fixtures(inputs)]
+            key["dropdown_driver"] = digest(DROPDOWN_DRIVER)
+            key["walk"] = digest(TRANSITION_WALK)
         if name == "launcher-position":
             key["model"] = digest(LAUNCHER)
         if name == "wishlist":
@@ -6206,6 +6267,39 @@ def native_bank_tooltip_settings_transitions(out, lua, runtime, inputs, pin, bui
     )
 
 
+def hidden_filter_arguments(inputs, state):
+    return ["Retribution", "hidden-filters", state, *menu_source_args(dropdown_mouse_fixtures(inputs), 2)]
+
+
+def hidden_filter_destinations(state):
+    pane, filtered, hidden, undo = state
+    flags = state[1:]
+    available = {"settings": "H" + flags, "matchingFact": state, "otherFact": state}
+    if pane == "L":
+        available["available"] = f"L{1 - int(filtered)}{hidden}{undo}"
+        if filtered == "1":
+            available["clear"] = "L0" + flags[1:]
+        elif hidden == "0":
+            available["hide"] = "L011"
+    else:
+        available["back"] = "L" + flags
+        if hidden == "1":
+            available["restore"] = f"H{filtered}01"
+    if undo == "1":
+        available.update(undo=f"{pane}{filtered}{1 - int(hidden)}0", expire=state[:3] + "0")
+    return {action: available.get(action) for action in HIDDEN_FILTER_ACTIONS}
+
+
+def hidden_filter_transitions(out, lua, runtime, inputs):
+    return transition_ledger(
+        out, lua, runtime, inputs, ROOT / "tests/replay_forever_available_now.lua",
+        HIDDEN_FILTER_STATES, HIDDEN_FILTER_ACTIONS, lambda state: hidden_filter_arguments(inputs, state),
+        model=HIDDEN_FILTERS, fixtures=(*dropdown_mouse_fixtures(inputs), DROPDOWN_DRIVER, TRANSITION_WALK),
+        publications_required=True, walk_pairs=True, direct_publications_required=True,
+        destinations={state: hidden_filter_destinations(state) for state in HIDDEN_FILTER_STATES},
+    )
+
+
 def settings_route_destinations(state):
     pane, section, enabled, scroll = state
     available = {"settings": "S" + state[1:]}
@@ -6367,12 +6461,7 @@ def transitions(out, lua, runtime, inputs):
         out / "wishlist", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         WISHLIST_STATES, WISHLIST_ACTIONS, lambda start: wishlist_args(inputs, start),
         model=WISHLIST, fixtures=wishlist_fixtures(inputs), publications_required=True, walk_pairs=True)
-    hidden_filters = transition_ledger(
-        out / "hidden-filters", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
-        [f"{pane}{flags:03b}" for pane in "LH" for flags in range(8)],
-        ("settings", "back", "available", "clear", "hide", "restore", "undo", "expire", "matchingFact", "otherFact"),
-        lambda start: ["Retribution", "hidden-filters", start], model=tests / "replay_forever_hidden_filters.lua",
-        publications_required=True)
+    hidden_filters = hidden_filter_transitions(out / "hidden-filters", lua, runtime, inputs)
     connected_actions = {
         "L": ("available", "wishlist", "gear", "leveling", "settings", "inspect", "compare", "focus", "star", "back"),
         "W": ("list", "gear", "settings", "star", "back"),

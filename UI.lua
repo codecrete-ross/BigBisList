@@ -4791,7 +4791,6 @@ function UI:SetItemCollectionState(collectionName, itemId, value, message, reaso
     local name = displayName or (item and item.name) or ("Item " .. key)
     char[collectionName][key] = value
     local changesBrowseDisplay = BigBiSList.isForever and collectionName == "ignoredItems"
-    if changesBrowseDisplay then self:MarkBrowseDisplayChanged() end
     local wishlistItemId = BigBiSList.isForever and collectionName == "wishlist" and itemId or nil
     if wishlistItemId then self:RefreshVisibleWishlistItem(wishlistItemId) end
     self:SetStatusMessage(message .. name, {
@@ -4800,6 +4799,11 @@ function UI:SetItemCollectionState(collectionName, itemId, value, message, reaso
         changesBrowseDisplay = changesBrowseDisplay,
         wishlistItemId = wishlistItemId,
     })
+    if changesBrowseDisplay and self:IsPreparedBisList() then
+        self:RefreshListChoice(reason)
+        return
+    end
+    if changesBrowseDisplay then self:MarkBrowseDisplayChanged() end
     self:Invalidate("query", reason)
     self:ScheduleRefresh(nil, reason)
 end
@@ -4814,9 +4818,13 @@ function UI:UndoLastAction()
     end
     self.undoAction = nil
     action.callback()
-    if action.changesBrowseDisplay then self:MarkBrowseDisplayChanged() end
     if action.wishlistItemId then self:RefreshVisibleWishlistItem(action.wishlistItemId) end
     self:SetStatusMessage("Undone: " .. (action.message or "last action"))
+    if action.changesBrowseDisplay and self:IsPreparedBisList() then
+        self:RefreshListChoice("undo")
+        return true
+    end
+    if action.changesBrowseDisplay then self:MarkBrowseDisplayChanged() end
     self:Invalidate("query", "undo")
     self:ScheduleRefresh(nil, "undo")
     return true

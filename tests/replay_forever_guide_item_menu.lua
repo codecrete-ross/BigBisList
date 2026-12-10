@@ -55,6 +55,31 @@ assert(id == 22091, "The level-59 Head fixture lost its known row")
 local scroll = ui.contentScroll:GetVerticalScroll()
 print("guide", expected, scroll, id)
 row:GetScript("OnMouseUp")(row, "RightButton")
+if arg[5] == "hide-first" then
+    local query = assert(ui.currentWorkspaceTarget.request)
+    local hide = assert(choices["Hide item"])
+    assert(menu:IsVisible() and hide:IsVisible() and hide:IsEnabled(), "The Guide menu omitted Hide item")
+    hide:Click("LeftButton")
+    local function visible()
+        for _, frame in ipairs(ui.activeRenderFrames) do
+            if frame:IsVisible() and ui:IsCurrentRenderFrame(frame) and frame.boundData and frame.boundData.item_id == id then
+                return true
+            end
+        end
+        return false
+    end
+    nextFrame()
+    assert(addon:GetCharacterDB().ignoredItems[tostring(id)] and not visible() and ui.undoButton:IsVisible()
+        and ui.currentWorkspaceTarget.request == query, "The Guide first Hide item draw lost its prepared page")
+    H.settle()
+    ui.undoButton:Click()
+    nextFrame()
+    assert(not addon:GetCharacterDB().ignoredItems[tostring(id)] and visible()
+        and ui.currentWorkspaceTarget.request == query and ui.contentScroll:GetVerticalScroll() == scroll,
+        "The Guide first Undo draw lost its restored row, request or scroll")
+    print("Gear Guide Hide and Undo first visible draws passed", id)
+    return
+end
 local compare = choices["Compare slot"]
 assert(menu:IsVisible() and compare and compare:IsVisible() and compare:IsEnabled(),
     "The pinned leveling row menu omitted Compare slot")

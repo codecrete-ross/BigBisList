@@ -1,6 +1,7 @@
 -- Hidden items, filter chips and Undo share the same saved By Slot view.
 return function(H, addon, ui, events, columns, start)
     local helm, band = 18718, 22334
+    local menu, choices, mouse = dofile("tests/lua_dropdown_client.lua")(arg[5], arg[6])
     local actions = {"settings", "back", "available", "clear", "hide", "restore", "undo", "expire", "matchingFact", "otherFact"}
     local states = {}
     for pane in ("LH"):gmatch(".") do
@@ -43,21 +44,33 @@ return function(H, addon, ui, events, columns, start)
         end
     end
     local function hideRow(row)
-        local add, hide = UIDropDownMenu_AddButton
-        UIDropDownMenu_AddButton = function(info)
-            if info.text == "Hide item" and not info.disabled then hide = info.func end
-            return add(info)
-        end
+        mouse("RightButton")
         row:GetScript("OnMouseUp")(row, "RightButton")
-        UIDropDownMenu_AddButton = add
-        assert(hide, "The visible Band row omitted the Hide item action")()
+        assert(menu:IsVisible() and menu.dropdown == ui.itemActionMenu, "The Band row did not open the native item menu")
+        mouse("LeftButton", true)
+        assert(menu:IsVisible(), "The native menu closed before the Hide item control received its click")
+        local control = assert(choices["Hide item"], "The visible Band row omitted the Hide item action")
+        click(control)
+        assert(not menu:IsVisible(), "The native Hide item action left its menu open")
     end
     local function checkTable(state)
-        local row = assert(visibleRow(helm))
+        local row = assert(visibleRow(helm), "The first Hidden Items return lost its available row")
+        local headers = {}
+        for _, button in ipairs(ui.stickyColumnHeader.columnButtons) do
+            if button:IsVisible() then headers[#headers + 1] = button.label:GetText() end
+        end
+        assert(table.concat(headers, "|") == columns, "Hidden Items and Available now published different By Slot columns")
         assert(ui.stickyHeaderMode == "phase" and ui.renderModel.columnMode == "phase"
             and (row.availableAction ~= nil) == (state:sub(2, 2) == "1")
             and (visibleRow(band) ~= nil) == (membership(state) == "18718,22334"),
             "Hidden Items and Available now published different By Slot rows or columns")
+        local function art(frame, id)
+            local color = frame and frame.nameText.textColor
+            assert(color and color[1] == 0xa3 / 255 and color[2] == 0x35 / 255 and color[3] == 0xee / 255
+                and frame.iconButton.icon:GetTexture() == 100000 + id, "A first or settled Hidden Items row lost artwork")
+        end
+        art(row, helm)
+        if membership(state) == "18718,22334" then art(visibleRow(band), band) end
     end
     local function observe()
         assert(#H.errors == 0 and not ui.failedRefresh, table.concat(H.errors, "\n"))
@@ -70,7 +83,14 @@ return function(H, addon, ui, events, columns, start)
         local hidden = collection[tostring(band)] == true
         local actual = pane .. (state.availableNow and "1" or "0") .. (hidden and "1" or "0")
             .. (available(ui.undoButton) and "1" or "0")
-        if pane == "H" then assert(ui.settingsSection == "hidden" and available(restoreButton()) == hidden)
+        if pane == "H" then
+            assert(ui.settingsSection == "hidden" and ui.settingsBackButton.label:GetText() == "Back to BiS List"
+                and not ui.contentPanel:IsVisible(), "Settings lost the Hidden Items return")
+            assert(available(restoreButton()) == hidden, "Hidden Items kept the previous Restore control")
+            if not hidden then
+                local note = assert(ui.settingsWidgetPools["hidden-empty"][1])
+                assert(note:IsVisible() and note.label:GetText() == "No hidden items.")
+            end
         else checkTable(actual) end
         return actual
     end
@@ -82,7 +102,8 @@ return function(H, addon, ui, events, columns, start)
     click(ui.settingsBackButton)
     H.settle()
     assert(observe() == "L000")
-    local function play(source, action)
+    local observations = 0
+    local function play(source, action, execution, record)
         assert(observe() == source)
         local target = expected(source, action)
         local button = action == "settings" and ui.settingsButton or action == "back" and ui.settingsBackButton
@@ -98,9 +119,34 @@ return function(H, addon, ui, events, columns, start)
             elseif action == "hide" then hideRow(assert(visibleRow(band)))
             elseif action == "expire" then H.now = H.now + 8.01
             else H.fireEvent("ITEM_DATA_LOAD_RESULT", action == "matchingFact" and band or 2901, true) end
-            H.settle()
         end
         local want = target or source
+        local left, frameCount = H.tick, 0
+        local function sample(phase)
+            local ok, actual = pcall(observe)
+            if not ok then
+                error(table.concat({source, action, phase, frameCount, tostring(actual),
+                    ui.resultCountText:GetText(), tostring(visibleRow(helm) ~= nil), tostring(visibleRow(band) ~= nil),
+                    tostring(ui.renderModel.complete), tostring(ui:GetViewState("By Slot").availableNow)}, " | "))
+            end
+            assert(actual == want, source .. "/" .. action .. " " .. phase .. " reached " .. actual .. " instead of " .. want)
+            if record then
+                local fields = {"publication", source, action, phase, want, actual}
+                if execution then fields[#fields + 1] = execution end
+                print(table.concat(fields, "\t"))
+                observations = observations + 1
+            end
+            return actual
+        end
+        function H.tick(...)
+            local busy = left(...)
+            frameCount = frameCount + 1
+            sample(frameCount == 1 and "first" or "intervening")
+            return busy
+        end
+        H.now = H.now + 1 / 60
+        H.settle()
+        H.tick = left
         local settled, prior, seen = membership(want), membership(source), false
         for index = first, #events do
             local event = events[index]
@@ -111,16 +157,13 @@ return function(H, addon, ui, events, columns, start)
             for id, appearance in pairs(event.painted) do
                 assert(appearance.texture == 100000 + id and appearance.color, "A connected filter publication lost available item art")
             end
-            print(table.concat({"publication", source, action, "intervening", accepted, event.list}, "\t"))
+            if record then print(table.concat({"hidden-table", source, action, accepted, event.list, event.status}, "\t")) end
         end
-        local actual = observe()
-        assert(actual == want, source .. "/" .. action .. " reached " .. actual .. " instead of " .. want)
-        print(table.concat({"publication", source, action, "settled", want, actual}, "\t"))
-        return actual, target
+        return sample("settled"), target
     end
-    local function path(from, to)
+    local function paths(from)
         local queue, routes, index = {from}, {[from] = {}}, 1
-        while queue[index] and not routes[to] do
+        while queue[index] do
             local current = queue[index]
             index = index + 1
             for _, action in ipairs(actions) do
@@ -132,24 +175,25 @@ return function(H, addon, ui, events, columns, start)
                 end
             end
         end
-        return assert(routes[to])
+        return routes
     end
     local current = observe()
     local function visit(target)
-        local steps = path(current, target)
+        local steps = assert(paths(current)[target])
         for _, action in ipairs(steps) do current = play(current, action) end
         assert(observe() == target)
         return table.concat(steps, ",")
     end
-    for _, action in ipairs(actions) do
+    for index, action in ipairs(actions) do
         visit(start)
+        print(table.concat({"direct-start", start, action, index}, "\t"))
         local target
-        current, target = play(start, action)
+        current, target = play(start, action, nil, true)
         print(table.concat({"model", "direct", start, action, target or "unavailable", current}, "\t"))
     end
-    for _, target in ipairs(states) do
-        visit(start)
-        local steps = visit(target)
-        print(table.concat({"model", "pair", start, steps, target, current}, "\t"))
-    end
+    visit(start)
+    dofile("tests/forever_transition_walk.lua")(start, states, paths, function(source, action, execution)
+        return play(source, action, execution, true)
+    end)
+    print("Hidden Items publications checked", observations, arg[5] and arg[5] ~= "-" and "pinned item menu" or "item menu contract")
 end
