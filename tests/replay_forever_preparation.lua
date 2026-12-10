@@ -165,6 +165,11 @@ addon.DetectPlayerSpec=function() return playerSpec end
 if verified then H.usePaladinReferenceTalents(playerSpec, fixture.talentRanks) end
 local saveReadStarted=os.clock()
 local saved=savedPath and dofile(savedPath)
+local savedGearShape
+if arg[13] == 'saved-gear-shape' then
+ assert(view == 'Equipped' and expectsHit)
+ savedGearShape = dofile('tests/replay_forever_saved_gear_shape.lua')(saved, arg[14])
+end
 if savedPath then print(('saved_input_read_ms=%.3f lua_memory_kib=%.0f'):format((os.clock()-saveReadStarted)*1000,collectgarbage('count'))) end
 local original = saved and saved.character
 if mode=='gear' then equipment[1]=nil end
@@ -722,6 +727,7 @@ for frame=1,fps*replaySeconds do
   end
   if request.ready and not allGear then allGear=frame end
   if view=='Equipped' and ui.gearFrame and ui.gearFrame:IsVisible() then
+   if savedGearShape then savedGearShape.observe(ui, request, equipment[1].id, frame) end
    local completeLabels=request.ready
    for _,row in ipairs(request.rows or {}) do
     if row.item_id then
@@ -1084,3 +1090,5 @@ if not captureControls then assert(not cachedViewportFailure, cachedViewportFail
 if privateCharacter and os.getenv('BBL_REQUIRE_EXACT_REUSE') then
  assert(repeatedScores == 0, 'Scoring repeated on the same verified comparison inputs')
 end
+
+if savedGearShape then savedGearShape.finish(ui, equipment[1].id) end

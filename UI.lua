@@ -9200,7 +9200,7 @@ local function layoutGearSlotText(button)
     local service, placement = BigBiSList.ForeverGearRating, data.stat_rank
     local rankColor = RANK_COLORS[data.display_rank_kind]
     local badge = button.guideBadge
-    if data.usesGearRating then
+    if BigBiSList.isForever then
         local name = button.itemName
         name:SetPoint("LEFT", button.iconButton, "RIGHT", 6, nameY)
         name.guideBounds = true
@@ -9715,8 +9715,8 @@ function UI:RequestGearAdvice(selection, phase, level, owned, priority, target)
         local key = self:PreparedViewKey("gear", selected, phase, level, nil, owned, nil, target)
         local saved, savedInputs = service:GetSavedPreparedPage(owned, key, checkpoint, nil, "gear")
         if saved and type(saved.rows) == "table" and saved.scoreResolved and self:CanPublishOwned(owned) then
-            request.savedInputs = savedInputs
-            request.validatedRestore = true
+            for _, row in ipairs(saved.rows) do row.usesGearRating = true end
+            request.savedInputs, request.validatedRestore = savedInputs, true
             return saved
         end
         local inputs = service:GetSavedInputs()

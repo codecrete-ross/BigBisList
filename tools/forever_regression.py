@@ -34,6 +34,7 @@ FACET_ROUTE_ACTIONS = ("drawer", "source", "zone", "outside", "crafted", "dungeo
                        "clearAll", "drawerClear")
 ACQUISITION_DETAIL_ACTIONS = ("lionheart", "stalwart", "routes", "compare", "close", "back")
 MY_GEAR_SLOTS = ROOT / "tests/replay_forever_my_gear_slots.lua"
+SAVED_GEAR_SHAPE = ROOT / "tests/replay_forever_saved_gear_shape.lua"
 MY_GEAR_KEYS = ("Head", "Neck", "Shoulder", "Back", "Chest", "Wrist", "Hands", "Waist", "Legs", "Feet",
                "Finger0", "Finger1", "Trinket0", "Trinket1", "MainHand", "OffHand", "Ranged")
 MY_GEAR_STATES = tuple(pane + slot for slot in MY_GEAR_KEYS for pane in "GS")
@@ -218,6 +219,15 @@ def run_once(out: Path, name: str, command, key, *, extra_env=None, files=(), ti
               "files": {p.name: digest(p) for p in files if p.is_file()}}
     dump(receipt, record)
     return record, output
+
+
+def my_gear_restore_args(runtime, build, seed, shape=None):
+    source, target = (str(seed), "-") if shape else ("-", str(seed))
+    mode = "reload" if shape else "seed"
+    args = ["60", "Equipped", source, target, "-", "180", build, "-", "default", mode, runtime]
+    if shape:
+        args.extend(("-", "saved-gear-shape", shape))
+    return args
 
 
 def sites(path: Path):
@@ -591,6 +601,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         # First saved storage validation changes only acquisition inputs. It
         # adds no caller of the legacy workspace or compiler paths.
         "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b": (737, 11996, 552, 8868, 8879, 607, 9893, 9919),
+        "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc": (737, 11996, 552, 8868, 8879, 607, 9893, 9919),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -655,7 +666,8 @@ def reviewed_legacy_enhancement_paths(runtime, order, coverage, edges, workspace
                 "a93cfc5c4875daca6423206e84e5dff544a3cd240097dd49d3721f8314296d58",
                 "1a553f83ca5070be2e6b23e96c39a95626e4eb213b5c173f8c23804dceac09a9",
                 "a7f9d0fa4d3b05a8cb1b539f5c9b6f566b1575d760d8db213081b75b9e6c93ec",
-                "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b"}
+                "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b",
+                "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc"}
     member = "DataIndex.lua"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -747,6 +759,7 @@ def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
         "1a553f83ca5070be2e6b23e96c39a95626e4eb213b5c173f8c23804dceac09a9",
         "a7f9d0fa4d3b05a8cb1b539f5c9b6f566b1575d760d8db213081b75b9e6c93ec",
         "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b",
+        "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc",
     }
     member, first, last, prototype = "DataIndex.lua", 5043, 5075, 273
     name = "GetGuideTargetActivities"
@@ -787,6 +800,7 @@ def reviewed_legacy_planner_paths(runtime, coverage, edges, fingerprint):
         "1a553f83ca5070be2e6b23e96c39a95626e4eb213b5c173f8c23804dceac09a9",
         "a7f9d0fa4d3b05a8cb1b539f5c9b6f566b1575d760d8db213081b75b9e6c93ec",
         "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b",
+        "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc",
     }
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -836,7 +850,10 @@ def reviewed_legacy_planner_paths(runtime, coverage, edges, fingerprint):
 
 def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fingerprint):
     """Prove argument and service guards without excluding the comparison caller."""
-    reviewed = fingerprint == "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b"
+    reviewed = fingerprint in (
+        "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b",
+        "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc",
+    )
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": reviewed, "branches": [], "references": []}
     if not reviewed:
         return {}, result
@@ -847,6 +864,7 @@ def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fin
                   if name in line]
     if [(file, line) for file, line, _ in references] != [
         (member, 5590), (member, 6265), (member, 6286), (member, 6467), ("UI.lua", 10964),
+        ("ComparisonUI.lua", 549), ("ComparisonUI.lua", 555),
     ]:
         raise ValueError("The reviewed comparison call sites changed")
     result["references"] = [{"member": file, "line": line, "source": code} for file, line, code in references]
@@ -856,7 +874,7 @@ def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fin
         return {}, result
 
     # The exact TOC always assigns the table before any caller can run. The
-    # reviewed package never replaces it, and the three DataIndex calls bind self to the addon.
+    # reviewed package never replaces it. The remaining callers bind self to the addon.
     service, index = "ForeverGearRating.lua", order.index(member)
     if order.index(service) > index or (runtime / service).read_text(encoding="utf-8").splitlines()[:3] != [
             "local addon = BigBiSList", "local rating = {}", "addon.ForeverGearRating = rating"]:
@@ -1724,6 +1742,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     for name, view in (("cold-list", "By Slot"), ("cold-guide", "Gear Guide"), ("cold-my-gear", "Equipped")):
         runs.append((name, "replay_forever_preparation.lua",
                      ["60", view, "-", "-", "-", "180", build_number, "-", "default", "seed", exact_root]))
+    gear_seed = out / "my-gear-restore-seed.lua"
+    gear_seed_ready = False
+    runs.extend((name, "replay_forever_preparation.lua", my_gear_restore_args(exact_root, build_number, gear_seed, shape))
+                for name, shape in (("my-gear-restore-seed", None), ("my-gear-restored-shape", "missing-presentation")))
     for mode in ("partial", "vendor-change"):
         runs.append((f"bags-{mode}", "replay_forever_preparation.lua",
                      ["60", "Gear Guide", "-", "-", "-", "300", build_number, "-", "default", mode,
@@ -1935,6 +1957,12 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     remaining.extend(f"unit-{group}" for group in UNIT_CODE_CONTRACTS)
     dump(out / "progress.json", {"pending": remaining, "recorded": cases})
     for name, script, extra in runs:
+        if name == "my-gear-restored-shape" and not gear_seed_ready:
+            cases.append({"name": name, "exit": None, "ledger_complete": False, "status": "blocked",
+                          "problem": "The packaged My Gear restore seed failed"})
+            remaining.remove(name)
+            dump(out / "progress.json", {"pending": remaining, "recorded": cases})
+            continue
         if name in equipment_modes and not equipment_ready:
             cases.append({"name": name, "exit": None, "ledger_complete": False, "status": "blocked",
                           "problem": "The corresponding packaged equipment seed failed"})
@@ -2025,6 +2053,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 key["seed"] = digest(equipment_seed)
         elif name in {"my-gear-physical-slots", "my-gear-slots-settings", "my-gear-rank-calculation"}:
             key["fixtures"] = [digest(path) for path in MY_GEAR_FIXTURES]
+        elif name == "my-gear-restored-shape":
+            key["replay"] = digest(SAVED_GEAR_SHAPE)
+            key["seed"] = digest(gear_seed)
         elif name.startswith("endgame-") or name == "compare-routes":
             key["fixtures"] = [digest(ROOT / "tests" / "fixtures" / path) for path in (
                 "forever_ret59_gear.lua", "forever_level56_gear.lua")]
@@ -2038,6 +2069,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             artifacts = (probe, flow)
         elif name == "bags-seed":
             artifacts = (probe, equipment_seed)
+        elif name == "my-gear-restore-seed":
+            artifacts = (probe, gear_seed)
         elif name == "item-winner-branches":
             artifacts = (probe, winner_observations)
         else:
@@ -2045,6 +2078,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         record, output = run_once(out, name, [binary, test, *extra], key, extra_env=replay_env, files=artifacts)
         if name == "bags-seed":
             equipment_ready = record["exit"] == 0 and equipment_seed.is_file()
+        if name == "my-gear-restore-seed":
+            gear_seed_ready = record["exit"] == 0 and gear_seed.is_file()
         if name == "callback-api" and record["exit"] == 0:
             callback_boundary = "callback-api-arities\t1\t55\tfirst rejected\t56" in output.read_text(encoding="utf-8")
         case = {"name": name, "exit": record["exit"], "ledger_complete": False}
@@ -2767,6 +2802,36 @@ def player_controls(out, lua, runtime, inputs):
                "fixtures": [digest(path) for path in MY_GEAR_FIXTURES]}
         record, output = run_once(out, name, [lua, MY_GEAR_SLOTS, target.as_posix(), *args], key)
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    normalization = "            for _, row in ipairs(saved.rows) do row.usesGearRating = true end\n"
+    old_layout = mutation_copy(runtime, out, "legacy-my-gear-restore", "UI.lua", [
+        (normalization, ""),
+        ("    if BigBiSList.isForever then\n        local name = button.itemName\n",
+         "    if data.usesGearRating then\n        local name = button.itemName\n"),
+    ])
+    old_summary = mutation_copy(runtime, out, "legacy-my-gear-summary", "UI.lua", [(normalization, "")])
+    gear_seed = out / "my-gear-restore-seed.lua"
+    preparation = ROOT / "tests/replay_forever_preparation.lua"
+    identity = {**inputs, "driver": digest(preparation), "shape": digest(SAVED_GEAR_SHAPE)}
+    record, _ = run_once(out, "my-gear-restore-seed",
+                         [lua, preparation, *my_gear_restore_args(runtime.as_posix(), build, gear_seed)],
+                         identity, files=(gear_seed,))
+    gear_seed_ready = record["exit"] == 0 and gear_seed.is_file()
+    results.append({"case": "my-gear-restore-seed", "exit": record["exit"], "detected_as_expected": gear_seed_ready})
+    for name, target, shape, fault in (
+        ("my-gear-intact-restore", runtime, "intact", None),
+        ("my-gear-missing-presentation", runtime, "missing-presentation", None),
+        ("legacy-my-gear-restore", old_layout, "missing-presentation", "An exact saved Head row entered the legacy equipment layout"),
+        ("legacy-my-gear-summary", old_summary, "missing-presentation", "An exact saved Head row lost its personal gear summary"),
+    ):
+        if not gear_seed_ready:
+            results.append({"case": name, "exit": None, "detected_as_expected": False, "blocked": "My Gear restore seed failed"})
+            continue
+        args = my_gear_restore_args(target.as_posix(), build, gear_seed, shape)
+        record, output = run_once(out, name, [lua, preparation, *args],
+                                  {**identity, "args": args, "seed": digest(gear_seed), "fault": fault})
+        observed = output.read_text(encoding="utf-8")
+        detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in observed
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     missing_live_marker = mutation_copy(runtime, out, "missing-live-phase-marker", "UI.lua", [(
         '            mark:SetSize(cellWidth - 2, 2); mark:SetColorTexture(0.3, 0.75, 1, 0.9); mark:Show()',
