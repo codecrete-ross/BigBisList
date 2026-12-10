@@ -44,6 +44,9 @@ return function(H, ui, addon, rating)
     addon:SetContentMode("endgame")
     addon:SetSelection("Paladin", "Retribution", "PR", "By Slot")
     addon:RefreshTooltipPlayerContext()
+    -- Keep the failure control inside the actual initial Shoulder viewport,
+    -- including the room reserved for the stat priority line.
+    addon:GetAccountDB().profile.window.height = 760
     ui:GetFilters().slots = {Head = true}
     if SlashCmdList and SlashCmdList.BIGBISLIST then SlashCmdList.BIGBISLIST("") else ui:Open() end
     H.settle()

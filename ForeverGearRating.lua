@@ -1603,6 +1603,20 @@ function rating:GetGuideContext(className, spec, phase, level, race, faction)
     return context
 end
 
+-- The browse views use the shipped ranking and share no live score caches.
+function rating:PackagedGuideContext(context)
+    if not context or context.packagedOnly then return context end
+    local packaged = context.packagedContext
+    if not packaged or packaged.packagedFrom ~= context then
+        packaged = copy(context)
+        packaged.packagedOnly, packaged.packagedFrom = true, context
+        packaged.shortlist, packaged.phaseGuideIndex, packaged.guideChoices = nil, nil, nil
+        packaged.packedGuide, packaged.coreGuide = nil, nil
+        context.packagedContext = packaged
+    end
+    return packaged
+end
+
 local function fitsEquipment(context, item, slot, anyRace)
     if item.slot ~= slot and not (item.slot == "One Hand" and (slot == "Main Hand" or slot == "Off Hand")) then return false end
     if not permitted(item.classes, context.class) or (not anyRace and (not permitted(item.races, context.race)
@@ -1660,6 +1674,18 @@ local function sharesUniqueLimit(item, equipped)
     if item.id == equipped.id then return true end
     if item.unique_group_id and equipped.unique_group_id then return item.unique_group_id == equipped.unique_group_id end
     return item.unique_group and equipped.unique_group and string.lower(item.unique_group) == string.lower(equipped.unique_group)
+end
+
+function rating:GuideRankedItemFits(context, item, slot)
+    return item and not item.excluded and (not item.level or item.level <= context.level)
+        and fitsEquipment(context, item, slot)
+end
+
+function rating:GuideRankedPairFits(first, second)
+    if not first or not second or not sharesUniqueLimit(first, second) then return true end
+    local a = first.max_equipped or ((first.unique_group_id or first.unique_group) and 1) or math.huge
+    local b = second.max_equipped or ((second.unique_group_id or second.unique_group) and 1) or math.huge
+    return math.min(a, b) >= 2
 end
 
 local function swapCapacity(item, physical, slot, gear)
@@ -3333,7 +3359,7 @@ function rating:GetGuideEntry(context, slot, key)
     if self.GetPackedGuideEntry then
         entry, indexed = self:GetPackedGuideEntry(context, slot, key)
     end
-    if indexed then return entry, nil, true end
+    if indexed or context.packagedOnly then return entry, nil, true end
     local pool = self:GetGuidePlacement(context, slot)
     return pool.byVariant[key], pool
 end

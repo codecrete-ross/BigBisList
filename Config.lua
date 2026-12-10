@@ -1391,7 +1391,9 @@ function BigBiSList:EnsureDatabase()
     if self.isForever then
         local bis, upgrades = characterDB.viewState.bisList, characterDB.viewState.upgrades
         if bis.groupBy == "source" then bis.groupBy = "activity" end
-        if bis.groupBy ~= "activity" and bis.groupBy ~= "none" and bis.groupBy ~= "priority" then bis.groupBy = "slot" end
+        if bis.groupBy ~= "activity" and bis.groupBy ~= "dungeons" and bis.groupBy ~= "none" and bis.groupBy ~= "priority" then
+            bis.groupBy = "slot"
+        end
         if upgrades.groupBy == "source" then upgrades.groupBy = "activity" end
         if upgrades.groupBy ~= "activity" and upgrades.groupBy ~= "none"
             and upgrades.groupBy ~= "slot" and upgrades.groupBy ~= "priority" then upgrades.groupBy = nil end

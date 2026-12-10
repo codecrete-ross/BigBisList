@@ -220,13 +220,13 @@ assert(not rating.workScheduled)
 
     def test_guide_publishes_each_completed_group_without_waiting_for_the_catalog(self):
         self.lua_run(r'''
-local compared, lastSlot = rating.GetGuideTargetVerdict, nil
-function rating:GetGuideTargetVerdict(row, ...)
-    if row.slot ~= lastSlot and self:GetWorkCheckpoint() then
-        lastSlot = row.slot
+local packedRow, lastSlot = addon.GetPackedGuideRow, nil
+function addon:GetPackedGuideRow(context, slot, ...)
+    if slot ~= lastSlot and rating.work and rating.work.owner == 'BiS List leveling rows' then
+        lastSlot = slot
         for i=1,8 do coroutine.yield() end
     end
-    return compared(self, row, ...)
+    return packedRow(self, context, slot, ...)
 end
 local publish, counts = ui.PublishGuidePage, {}
 function ui:PublishGuidePage(page)
@@ -358,17 +358,22 @@ if total == 14 then
     assert(count == total, count)
     ui:GetFilters().slots = picked
 end
-local compare, native = rating.GetGuideTargetVerdict, rating.ReadNative
+local packedRow, native = addon.GetPackedGuideRow, rating.ReadNative
 local counts, changedItem, changedRow, observed, lastSlot = {}
-function rating:GetGuideTargetVerdict(row, ...)
-    if row.slot ~= lastSlot and self:GetWorkCheckpoint() then
-        lastSlot = row.slot
+function addon:GetPackedGuideRow(context, slot, ...)
+    if not (rating.work and rating.work.owner == 'BiS List leveling rows') then
+        return packedRow(self, context, slot, ...)
+    end
+    if slot ~= lastSlot then
+        lastSlot = slot
         for _ = 1, 6 do coroutine.yield() end
     end
-    counts[row.slot] = (counts[row.slot] or 0) + 1
-    local verdict = compare(self, row, ...)
-    if row.item_id == changedItem and observed then changedRow = row end
-    return verdict
+    local row = packedRow(self, context, slot, ...)
+    if row then
+        counts[slot] = (counts[slot] or 0) + 1
+        if row.item_id == changedItem and observed then changedRow = row end
+    end
+    return row
 end
 function rating:ReadNative(id, ...)
     if id == 999909 then
@@ -389,7 +394,7 @@ for _ = 1, 2400 do
         unaffected, unaffectedCount = query.completedSlots.Head, counts.Head
         local feet = assert(query.completedSlots.Feet)
         affected = feet
-        local row = feet.rows[1] or assert(feet.market and feet.market.rows[1], 'Expected a scored boot candidate')
+        local row = feet.rows[1] or assert(feet.market and feet.market.rows[1], 'Expected a packaged boot candidate')
         changedItem = row.item_id
         assert(not query.owned[changedItem], 'Expected a candidate-only update')
         feet.pending = {[changedItem]=true}
@@ -469,13 +474,13 @@ assert(not rating.workScheduled and #rating.workQueue == 0, 'Closed Guide kept s
 
     def test_guide_footer_reports_completed_work_and_time(self):
         self.lua_run(r'''
-local compared, lastSlot = rating.GetGuideTargetVerdict, nil
-function rating:GetGuideTargetVerdict(row, ...)
-    if row.slot ~= lastSlot and self:GetWorkCheckpoint() then
-        lastSlot = row.slot
+local packedRow, lastSlot = addon.GetPackedGuideRow, nil
+function addon:GetPackedGuideRow(context, slot, ...)
+    if slot ~= lastSlot and rating.work and rating.work.owner == 'BiS List leveling rows' then
+        lastSlot = slot
         for _ = 1, 24 do coroutine.yield() end
     end
-    return compared(self, row, ...)
+    return packedRow(self, context, slot, ...)
 end
 ui:Open()
 local progress, elapsed, estimate = 0, 0, false
@@ -499,32 +504,37 @@ assert(not ui.statusBar:GetScript('OnUpdate'), 'The settled footer still ticks')
 
     def test_late_guide_quest_event_discards_inflight_slot_results(self):
         saved = self.lua_run(QUEST_GUIDE + r'''
-local compare, paused, obsolete = rating.GetGuideTargetVerdict
-local bootsScored, headScored = 0, 0
-function rating:GetGuideTargetVerdict(row, ...)
-    local verdict = compare(self, row, ...)
-    if row.slot=='Head' then headScored = headScored + 1 end
-    if row.item_id==bootsId then
-        bootsScored = bootsScored + 1
-        if not paused then
-            paused, obsolete = true, row
-            while not completed do coroutine.yield() end
+local packedRow, paused, obsolete = addon.GetPackedGuideRow
+local bootsBuilt, headBuilt = 0, 0
+function addon:GetPackedGuideRow(context, slot, ...)
+    local row = packedRow(self, context, slot, ...)
+    if row and rating.work and rating.work.owner == 'BiS List leveling rows' then
+        local access = row.acquisition_display
+        if access and access.status == 'ready' and access.source_match then
+            if slot=='Head' then headBuilt = headBuilt + 1 end
+            if row.item_id==bootsId then
+                bootsBuilt = bootsBuilt + 1
+                if not paused then
+                    paused, obsolete = true, row
+                    while not completed do coroutine.yield() end
+                end
+            end
         end
     end
-    return verdict
+    return row
 end
 ui:Open()
 for _=1,600 do if paused then break end; H.now=H.now+1/60; H.tick() end
 local query = assert(ui.activePackedGuide)
 assert(paused and query.scoringSlot=='Feet' and query.completedSlots.Head and not query.done)
-local head, headCount = query.completedSlots.Head, headScored
+local head, headCount = query.completedSlots.Head, headBuilt
 completed = true
 H.fireEvent('QUEST_LOG_UPDATE')
 assert(query.dirtySlots.Feet and not query.dirtySlots.Head)
 H.settle()
 assert(ui.activePackedGuide==query and query.done and query.completedCount==query.updateProgress.total and not next(query.dirtySlots))
-assert(query.completedSlots.Head==head and headScored==headCount, 'Quest update reran Head comparisons')
-assert(bootsScored==1 and not query.slots.Feet.positions[tostring(bootsId)], 'Obsolete quest advice reached the final slot')
+assert(query.completedSlots.Head==head and headBuilt==headCount, 'Quest update rebuilt unrelated Head picks')
+assert(bootsBuilt==1 and not query.slots.Feet.positions[tostring(bootsId)], 'Obsolete quest pick reached the final slot')
 assert(obsolete.guideFreshness.stale and not ui.statusBar:GetScript('OnUpdate'))
 assert(next(addon:GetCharacterDB().guideComparisons.views), 'The repaired Guide did not save')
 ''' + SERIALIZE)
@@ -623,16 +633,31 @@ end
 '''
         saved = self.lua_run(native + r'''
 assert(rating:GetExactBaseFacts(bootsId, exactLink))
+local queue = rating.QueuePreparedPage
+function rating:QueuePreparedPage(owned, key, value, inputs, ...)
+    if value.slots and value.completedCount then
+        -- Seed a legacy page whose saved advice used the exact boot facts.
+        local item = assert(self.catalog.observed[tostring(bootsId)])
+        local previous = assert(self.work).savedInputs
+        self.work.savedInputs = inputs
+        self:TrackSavedNative({}, item.statLink, item.nativeFacts)
+        self.work.savedInputs = previous
+        value.packagedRowsOnly, inputs.packagedRowsOnly = nil, nil
+    end
+    return queue(self, owned, key, value, inputs, ...)
+end
 ui:Open(); H.settle()
 assert(next(addon:GetCharacterDB().guideComparisons.views))
 ''' + SERIALIZE)
         repaired = self.lua_run(native + "\naddon:GetCharacterDB().guideComparisons = " + saved + r'''
 nativeState = 'loading'
-local compare, headScans, feetScans = rating.GetGuideTargetVerdict, 0, 0
-function rating:GetGuideTargetVerdict(row, ...)
-    if row.slot=='Head' then headScans=headScans+1 end
-    if row.slot=='Feet' then feetScans=feetScans+1 end
-    return compare(self, row, ...)
+local packedRow, headScans, feetScans = addon.GetPackedGuideRow, 0, 0
+function addon:GetPackedGuideRow(context, slot, ...)
+    if rating.work and rating.work.owner == 'BiS List leveling rows' then
+        if slot=='Head' then headScans=headScans+1 end
+        if slot=='Feet' then feetScans=feetScans+1 end
+    end
+    return packedRow(self, context, slot, ...)
 end
 ui:Open(); H.settle()
 local query = ui.renderModel.targetQuery
@@ -658,7 +683,8 @@ H.settle()
 assert(ui.activePackedGuide==query and query.done and query.updateProgress.startedAt==started)
 assert(query.slots.Head==head and headScans==0, 'Native disagreement recalculated Head')
 assert(query.slots.Feet~=feet and feetScans>0 and not query.slots.Feet.guideFreshness.stale)
-assert(rating.catalog.observed[tostring(bootsId)].stats.strength==30 and not rating.workScheduled)
+local verified = rating.native[bootsId] and rating.native[bootsId][exactLink]
+assert(verified and verified.stats.strength==30 and not rating.workScheduled)
 assert(hovered:GetTop()==top and GameTooltip:GetOwner()==hovered.iconButton)
 ''' + SERIALIZE)
         self.lua_run(native + "\naddon:GetCharacterDB().guideComparisons = " + repaired + r'''
@@ -668,14 +694,14 @@ rating.GetGuideTargetPage, rating.GetGuideTargetVerdict, addon.ForeverScoring.Sc
 ui:Open(); H.settle()
 assert(ui.renderModel.targetQuery.validatedRestore and not callback and not rating.workScheduled)
 ''')
-        self.lua_run(native + "\naddon:GetCharacterDB().guideComparisons = " + repaired + r'''
+        self.lua_run(native + "\naddon:GetCharacterDB().guideComparisons = " + saved + r'''
 nativeState='loading'
 ui:Open(); H.settle()
 local query=assert(ui.renderModel.targetQuery)
 assert(query.validatedRestore and callback)
 local head,feet=query.slots.Head,query.slots.Feet
 local revision=addon.ForeverScoring.revision
-nativeState='changed'
+nativeState='fresh'
 callback()
 H.fireEvent('ITEM_DATA_LOAD_RESULT',bootsId,true)
 H.settle()
@@ -752,12 +778,12 @@ assert(not rating.workScheduled and not ui.ownershipCheck and not ui.statusBar:G
     def test_filtered_footer_shows_item_progress_and_releases_stale_status(self):
         self.lua_run(r'''
 ui:GetFilters().slots = {Feet=true}
-local compare, hold = rating.GetGuideTargetVerdict, true
-function rating:GetGuideTargetVerdict(row, ...)
-    if row.slot == 'Feet' and self:GetWorkCheckpoint() then
+local packedRow, hold = addon.GetPackedGuideRow, true
+function addon:GetPackedGuideRow(context, slot, ...)
+    if slot == 'Feet' and rating.work and rating.work.owner == 'BiS List leveling rows' then
         while hold do coroutine.yield() end
     end
-    return compare(self, row, ...)
+    return packedRow(self, context, slot, ...)
 end
 ui:Open()
 local text
@@ -787,18 +813,18 @@ ui:GetViewState().groupBy = 'activity'
 ui:Open(); H.settle()
 local page, query = ui.renderModel, ui.activePackedGuide
 assert(query.done and query.activities and #query.activities.ordered>0)
-local score, hold, scoring = rating.GetGuideTargetVerdict, true, false
-function rating:GetGuideTargetVerdict(row, ...)
-    if row.slot=='Feet' and self:GetWorkCheckpoint() then
-        scoring = true
+local packedRow, hold, preparing = addon.GetPackedGuideRow, true, false
+function addon:GetPackedGuideRow(context, slot, ...)
+    if slot=='Feet' and rating.work and rating.work.owner == 'BiS List leveling rows' then
+        preparing = true
         while hold do coroutine.yield() end
     end
-    return score(self, row, ...)
+    return packedRow(self, context, slot, ...)
 end
 completed = true
 H.fireEvent('QUEST_LOG_UPDATE')
 for _=1,15 do H.now=H.now+1/60; H.tick() end
-assert(scoring and query.dirtySlots.Feet and ui.renderModel==page, 'The recheck replaced the usable activity page')
+assert(preparing and query.dirtySlots.Feet and ui.renderModel==page, 'The recheck replaced the usable activity page')
 hold = false
 H.settle()
 assert(query.done and ui.renderModel.targetQuery==query and not next(query.dirtySlots))
@@ -1707,14 +1733,21 @@ addon:InitUIEvents();ui:Open();H.settle()
 for _,tab in ipairs({'Planner','By Slot','Wishlist'}) do
  ui:SetTab(tab);H.settle()
  assert(ui:GetSelection().tab==(tab=='Planner' and 'By Slot' or tab),tab..' was not selected')
- if tab=='Planner' then assert(ui:GetViewState().availableNow and ui:GetWorkspaceLabel()=='BiS List') end
- assert(ui.renderModel and ui.renderModel.rowCount>0,tab..' has no populated model')
- assert(#ui.activeRenderFrames>0,tab..' has no rendered rows')
+ local function checkModel()
+  local model = assert(ui.renderModel,tab..' has no model')
+  if tab=='Planner' then
+   assert(ui:GetViewState().availableNow and ui:GetWorkspaceLabel()=='BiS List')
+   assert(model.rowCount==0 and model.resultText=='Saved upgrade advice is unavailable.',
+    'A cold Available now view showed advice')
+  else assert(model.rowCount>0,tab..' has no populated model') end
+  assert(#ui.activeRenderFrames>0,tab..' has no rendered rows')
+ end
+ checkModel()
  ui:Close();worn=worn==7719 and 9479 or 7719
  H.fireEvent('PLAYER_EQUIPMENT_CHANGED',1);H.settle()
  ui:Open();H.settle()
  assert(ui.currentOwned.equippedSlots.Head.item_id==worn,tab)
- assert(ui.renderModel and ui.renderModel.rowCount>0,tab..' failed after hidden update')
+ checkModel()
  assert(not rating.workScheduled and not ui.ownershipCheck,tab..' did not settle')
 end
 ''')
@@ -1912,7 +1945,7 @@ ui:SetFilter("slots", {Legs=true}); H.settle()
 assert(checkSlots(ui.renderModel, leaders, "Legs").Legs)
 ui:SetTab("Upgrades"); H.settle()
 assert(ui:GetSelection().tab == "By Slot" and ui:GetViewState().availableNow and ui.renderModel.complete)
-if level == 58 then checkSlots(ui.renderModel, leaders, "Legs") end
+assert(ui.renderModel.rowCount == 0 and ui.renderModel.resultText == "Saved upgrade advice is unavailable.")
 assert(next(addon:GetCharacterDB().guideComparisons.views), "The completed views were not saved")
 addon:GetCharacterDB().viewState.bisList.groupBy = "invalid save"
 ''' + SERIALIZE.replace("addon:GetCharacterDB().guideComparisons", "BigBiSListCharDB"))
