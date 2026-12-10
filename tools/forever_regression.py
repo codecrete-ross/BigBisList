@@ -225,8 +225,11 @@ NATIVE_GROUP_LOOT_QUEUE_STATES = ("E", "P0", "P1", "Q0", "Q1", "W0", "W1", "R0",
 NATIVE_GROUP_LOOT_QUEUE_ACTIONS = ("fill", "queue", "cancelWaiting", "cancelFront", "clear", "hover", "leave", "unrelated")
 NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT = "54f86ff5bfd687956cfc3585770224eed2a6a509cef28d8684d79167d952e718"
 GUIDE_DETAILS_PACKAGE_FINGERPRINT = "0b140e069bdd86bf4fdb07ad35baf3511067524e9a7a4eda5465f46a149348f7"
-HIDDEN_COLLECTION_PACKAGE_FINGERPRINT = "90529bad2a767f67b58719d9b2b0e0d6450848c25162fb6b27e38104013ed6b9"
-DETAILS_LAYOUT_FINGERPRINTS = {GUIDE_DETAILS_PACKAGE_FINGERPRINT, HIDDEN_COLLECTION_PACKAGE_FINGERPRINT}
+HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS = {
+    "90529bad2a767f67b58719d9b2b0e0d6450848c25162fb6b27e38104013ed6b9",
+    "308666b15e36edd3b7f62c6dbf660f3c0ec4762553e8a1e8b63797eeac82ef84",
+}
+DETAILS_LAYOUT_FINGERPRINTS = {GUIDE_DETAILS_PACKAGE_FINGERPRINT, *HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS}
 NATIVE_TOOLTIP_DRIVER = ROOT / "tests/forever_native_tooltip.lua"
 DROPDOWN_DRIVER = ROOT / "tests" / "lua_dropdown_client.lua"
 
@@ -576,7 +579,7 @@ def guide_details_source_line(fingerprint, member, line):
     # Both archives retain the same Guide Details insertion points. The
     # hidden collection change inserts eight lines before the later proofs.
     details_offset = 6 if line > 11249 else 3 if line > 7604 else 0
-    hidden_offset = 8 if fingerprint == HIDDEN_COLLECTION_PACKAGE_FINGERPRINT and line > 4825 else 0
+    hidden_offset = 8 if fingerprint in HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS and line > 4825 else 0
     return line + details_offset + hidden_offset
 
 
@@ -935,7 +938,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0": (741, 12056, 552, 8879, 8890, 611, 9950, 9976),
         NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT: (741, 12056, 552, 8879, 8890, 611, 9950, 9976),
         GUIDE_DETAILS_PACKAGE_FINGERPRINT: (741, 12062, 552, 8882, 8893, 611, 9953, 9979),
-        HIDDEN_COLLECTION_PACKAGE_FINGERPRINT: (741, 12070, 552, 8890, 8901, 611, 9961, 9987),
+        **dict.fromkeys(HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS, (741, 12070, 552, 8890, 8901, 611, 9961, 9987)),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -1564,7 +1567,7 @@ def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fin
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0": (11024, 701, 11),
         NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT: (11024, 701, 11),
         GUIDE_DETAILS_PACKAGE_FINGERPRINT: (11027, 701, 11),
-        HIDDEN_COLLECTION_PACKAGE_FINGERPRINT: (11035, 701, 11),
+        **dict.fromkeys(HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS, (11035, 701, 11)),
     }
     caller = callers.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": caller is not None, "branches": [], "references": []}
@@ -1750,7 +1753,7 @@ def reviewed_single_phase_layout(runtime, order, coverage, edges, fingerprint):
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0": (8, 11),
         NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT: (8, 11),
         GUIDE_DETAILS_PACKAGE_FINGERPRINT: (8, 11),
-        HIDDEN_COLLECTION_PACKAGE_FINGERPRINT: (8, 11),
+        **dict.fromkeys(HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS, (8, 11)),
     }
     reviewed = offsets.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": reviewed is not None, "branches": []}
@@ -3162,6 +3165,7 @@ UNIT_CODE_CONTRACTS = {
         "inventory_keeps_exact_links_and_reads_applied_enchant_and_last_socket",
         "saved_tooltip_lines_preserve_method_arguments_and_style",
         "equivalent_guide_generation_keeps_saved_results",
+        "equivalent_scheduler_guide_rebuild_keeps_saved_results",
         "saved_table_can_restore_before_the_advice_index_finishes",
         "saved_badge_read_does_not_need_the_full_advice_index",
         "first_saved_advice_draw_reads_one_current_record",

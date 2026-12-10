@@ -1304,6 +1304,29 @@ rating.savedResults, rating.savedGeneration = nil, nil
 assert(not rating:GetSavedPreparedPage(owned, "inherited-view"), "Unreviewed Guide generation restored stale data")
 ''')
 
+    def test_equivalent_scheduler_guide_rebuild_keeps_saved_results(self):
+        self.lua_run(r'''
+GetBuildInfo = function() return "1.60.1", "71346" end
+local bundle = assert(BigBiSListData.guide_index)
+local old = "b636171e96cc2d28aed69803a74a13281dd4ec0e4c290d31e1664c7adda33cd3"
+local rebuilt = "5391d248e8a5737d897da70953eebc3bf0a6b875e886a04c1e54dcde44e85b3a"
+local owned = ui:GetOwnedSnapshot()
+local inputs = {progression=ui:GetProgressionCacheKey(), quests={}, recipes={}, standings={}, native={}, observed={}}
+local function current() return true end
+bundle.generation = old
+assert(rating:SavePreparedPage(owned, "scheduler-producer-rebuild", {rows={{item_id=12640, name="Lionheart Helm"}}}, inputs, current))
+rating:SaveAdvice(owned, "item-advice", "band", {notice="saved comparison"}, inputs, current)
+local retained = addon:GetCharacterDB().guideComparisons
+assert(rating:ReadAdvice(owned, "item-advice", "band", current).notice == "saved comparison")
+
+bundle.generation = rebuilt
+rating.savedResults, rating.savedGeneration = nil, nil
+local page = rating:GetSavedPreparedPage(owned, "scheduler-producer-rebuild")
+assert(page and page.rows[1].item_id == 12640, "The equivalent scheduler Guide rebuild discarded the saved page")
+assert(rating:ReadAdvice(owned, "item-advice", "band", current).notice == "saved comparison")
+assert(addon:GetCharacterDB().guideComparisons == retained, "The equivalent scheduler Guide rebuild replaced valid saved advice")
+''')
+
     def test_build_scoped_guide_generation_preserves_historical_advice(self):
         self.lua_run(r'''
 local source = BigBiSListData.runtime_indexes
