@@ -189,6 +189,7 @@ BAGANATOR_SKIN_ROUTES = ROOT / "tests/replay_forever_baganator_skin.lua"
 BAGANATOR_SKIN_STATES = tuple(skin + bags + combat for skin in "AB" for bags in "01" for combat in "01")
 BAGANATOR_SKIN_ACTIONS = ("skinA", "skinB", "bags", "combat", "peace")
 NATIVE_LEVEL = ROOT / "tests/replay_forever_native_level.lua"
+NATIVE_DRUID_RELIC = ROOT / "tests/forever_native_druid_relic.lua"
 NATIVE_ITEM_EVENTS = ROOT / "tests/forever_native_item_events.lua"
 NATIVE_DEFENSE = ROOT / "tests/replay_forever_native_defense.lua"
 NATIVE_DEFENSE_BUDGET = ROOT / "tests/forever_defense_budget.lua"
@@ -2670,6 +2671,13 @@ def native_level_fixtures(inputs):
     return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
 
 
+def native_druid_relic_fixtures(inputs, level_fixtures):
+    chat_sources = native_chat_fixtures(inputs)
+    if not level_fixtures or not chat_sources:
+        return ()
+    return (*level_fixtures, *chat_sources, NATIVE_BAG_BUTTONS, NATIVE_TOOLTIP_DRIVER, NATIVE_CHAT, NATIVE_DRUID_RELIC)
+
+
 def native_item_event_fixtures(inputs, level_fixtures):
     members = ("Blizzard_APIDocumentationGenerated/ItemDocumentation.lua",
                "Blizzard_APIDocumentationGenerated/KeyBindingsDocumentation.lua")
@@ -3788,6 +3796,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     if level_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
         runs.append(("native-level", NATIVE_LEVEL.name, [exact_root, pin, build_number]))
+    druid_relic_fixtures = native_druid_relic_fixtures(inputs, level_fixtures)
+    if druid_relic_fixtures:
+        runs.append(("native-druid-relic", NATIVE_LEVEL.name, [exact_root, pin, build_number, "druid-relic"]))
     item_event_fixtures = native_item_event_fixtures(inputs, level_fixtures)
     if item_event_fixtures:
         runs.append(("native-stationary-item-events", NATIVE_LEVEL.name, [exact_root, pin, build_number, "item-events"]))
@@ -4050,6 +4061,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 key["model"] = digest(NATIVE_BANK_WISHLIST)
         elif name == "native-level":
             key["client_callers"] = [digest(path) for path in (*level_fixtures, NATIVE_BAG_BUTTONS, NATIVE_TOOLTIP_DRIVER)]
+        elif name == "native-druid-relic":
+            key["client_callers"] = [digest(path) for path in druid_relic_fixtures]
         elif name == "native-stationary-item-events":
             key["client_callers"] = [digest(path) for path in item_event_fixtures]
         elif name in {"native-defense", "native-defense-scope", "native-defense-irrelevant", "native-defense-workspace"}:
@@ -5629,6 +5642,24 @@ def player_controls(out, lua, runtime, inputs):
     item_event_fixtures = native_item_event_fixtures(inputs, level_fixtures)
     if item_event_fixtures:
         results.extend(native_item_event_controls(out, lua, runtime, inputs, item_event_fixtures, pin, build))
+    druid_relic_fixtures = native_druid_relic_fixtures(inputs, level_fixtures)
+    if druid_relic_fixtures:
+        missing_leveling_smoke = mutation_copy(runtime, out, "skip-druid-leveling-smoke", "Core.lua", [(
+            '        timeSmokeStep("leveling rows", function()\n'
+            '            return self:GetLevelingRows(selection.class, selection.spec, filters.level, filters)\n'
+            '        end)\n', '',
+        )])
+        for name, target, fault in (
+            ("native-druid-relic", runtime, None),
+            ("skip-druid-leveling-smoke", missing_leveling_smoke, "The public smoke command skipped the leveling work"),
+        ):
+            key = {**inputs, "driver": digest(NATIVE_LEVEL), "fixtures": [digest(path) for path in druid_relic_fixtures],
+                   "core": digest(target / "Core.lua"), "fault": fault}
+            record, output = run_once(out, name, [lua, NATIVE_LEVEL, target, pin, build, "druid-relic"], key)
+            log = output.read_text(encoding="utf-8")
+            verified = (record["exit"] == 0 and "native-druid-relic-smoke\tpass" in log if fault is None
+                        else record["exit"] not in (0, 124) and fault in log)
+            results.append({"case": name, "exit": record["exit"], "detected_as_expected": verified})
     defense_fixtures = native_defense_fixtures(inputs)
     if defense_fixtures:
         results.extend(native_defense_controls(out, lua, runtime, inputs, defense_fixtures, build))

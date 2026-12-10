@@ -2,11 +2,16 @@
 local root, pin, build = assert(arg[1]), assert(arg[2]), assert(arg[3])
 local H = dofile("tests/lua_ui_harness.lua")
 local itemEvents = arg[4] == "item-events"
-local level = itemEvents and 60 or 59
+local druidRelic = arg[4] == "druid-relic"
+local persona = druidRelic and {name = "Druid", token = "DRUID", id = 11, race = "Night Elf", raceToken = "NightElf", raceId = 4,
+    item = 263411, itemName = "Idol of Shifting Tides", level = 15}
+    or {name = "Paladin", token = "PALADIN", id = 2, race = "Human", raceToken = "Human", raceId = 1,
+    item = 280061, itemName = "Spike Crested Bracers", level = itemEvents and 60 or 59}
+local level = persona.level
 GetBuildInfo = function() return "1.60.1", build, nil, 16001 end
-UnitClass = function() return "Paladin", "PALADIN", 2 end
-UnitClassBase = function() return "PALADIN" end
-UnitRace = function() return "Human", "Human", 1 end
+UnitClass = function() return persona.name, persona.token, persona.id end
+UnitClassBase = function() return persona.token end
+UnitRace = function() return persona.race, persona.raceToken, persona.raceId end
 UnitFactionGroup = function() return "Alliance" end
 UnitLevel = function() return level end
 GetNumSpecGroups = function() return 1 end
@@ -38,7 +43,7 @@ UpdateMicroButtons = function() nativeLevels[#nativeLevels + 1] = UnitLevel("pla
 MicroMenuContainerMixin.OnLoad(menu)
 menu:SetScript("OnEvent", MicroMenuContainerMixin.OnEvent)
 
-local item = {itemID = 280061, itemLink = "item:280061"}
+local item = {itemID = persona.item, itemLink = "item:" .. persona.item}
 C_Container = {
     GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end,
     GetContainerItemLink = function(bag, slot) if bag == 0 and slot == 1 then return item.itemLink end end,
@@ -56,16 +61,20 @@ Enum = {}
 local buttons = dofile("tests/forever_bag_buttons.lua")(nil, pin)
 local native = dofile("tests/forever_native_tooltip.lua")(H, pin)
 native:Configure(function(bag, slot) if bag == 0 and slot == 1 then return item end end,
-    function() return "Spike Crested Bracers" end)
+    function() return persona.itemName end)
 H.loadForeverPackage(root)
 local addon = BigBiSList
-H.usePaladinReferenceTalents("Retribution")
+if not druidRelic then H.usePaladinReferenceTalents("Retribution") end
 H.fireEvent("ADDON_LOADED", "BigBiSList")
+if druidRelic then
+    addon:SetContentMode("leveling")
+    addon:SetSelection("Druid", "Feral tank", "PR", "Gear Guide")
+end
 H.fireEvent("PLAYER_LOGIN")
 H.fireEvent("PLAYER_ENTERING_WORLD", true, false)
 if not itemEvents then
     local original = assert(addon:GetTooltipPlayerContext())
-    assert(original.level == 59 and original.phase == "LEVELING")
+    assert(original.level == persona.level and original.phase == "LEVELING")
 end
 local bag = CreateFrame("Frame", nil, UIParent)
 bag.GetID = function() return 0 end
@@ -74,6 +83,10 @@ owner:SetID(1)
 owner:Show()
 if itemEvents then
     return dofile("tests/forever_native_item_events.lua")(H, pin, build, native, buttons, owner, item)
+end
+if druidRelic then
+    return dofile("tests/forever_native_druid_relic.lua")(H, pin, native, buttons, owner, item, nativeLevels,
+        function(value) level = value end)
 end
 buttons:Enter(owner, buttons.native)
 local function checkHover(expected, phase)
