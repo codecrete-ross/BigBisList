@@ -193,8 +193,8 @@ if lifecycle then
             serviceResult = nil
             equippedVariant = equippedVariant + 1
         end,
-    }, assert(arg[4]), arg[5] == "direct", overlays and {
-        menu = overlayMenu, options = overlayOptions, mouse = overlayMouse,
+    }, assert(arg[4]), arg[5] == "direct" or arg[5] == "delayed-back", overlays and {
+        menu = overlayMenu, options = overlayOptions, mouse = overlayMouse, holdReturn = arg[5] == "delayed-back",
         replay = dofile(suite .. "replay_forever_availability_overlays.lua"),
     })
 end

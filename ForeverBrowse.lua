@@ -1792,16 +1792,17 @@ function UI:RenderPreparedEndgame(target, context, prepare)
     local shown = self.renderModel and (self.renderModel.sourceModel or self.renderModel)
     if previous and previous.data == data and previous.revision == displayRevision and previous.catalog == catalog
         and previous.available == availability and previous.status == status and previous.facts == revision
+        and previous.error == request.error
         and (previous.job or sameStage or sameHeld or shown and shown.endgameDisplay == previous and not self.pendingNavigation) then return true end
     if previous and previous.job then previous.job:Cancel("display inputs changed") end
     local display = {data = data, revision = displayRevision, catalog = catalog, search = search, available = availability,
-        status = status, facts = revision}
+        status = status, facts = revision, error = request.error}
     request.displayProjection = display
     local function inputsMatch()
         return self.currentWorkspaceTarget == target and self:IsWorkspaceTargetActive(target)
             and target.request == request and request.displayProjection == display
             and endgameDisplayData(self, request) == data and (self.browseDisplayRevision or 0) == displayRevision
-            and request.factsRevision == revision
+            and request.factsRevision == revision and request.error == display.error
     end
     local function current() return self:IsWindowRequested() and inputsMatch() end
     local cachedOnly = self.drawingBrowseDisplay == true or request.validatedRestore == true
@@ -2857,7 +2858,7 @@ local function currentGuidePage(ui, model)
             and (request.model == model or request.result == model or request.preview == model)
             and (not projection or request.displayProjection == projection
                 and projection.data == endgameDisplayData(ui, request) and projection.facts == request.factsRevision
-                and projection.revision == (ui.browseDisplayRevision or 0))
+                and projection.error == request.error and projection.revision == (ui.browseDisplayRevision or 0))
     end
     if not query then return true end
     if ui.activePackedGuide == query and query.owned then

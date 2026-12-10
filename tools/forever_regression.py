@@ -676,6 +676,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         # The Wishlist repair leaves the dispatch and renderer bytecode in place.
         "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0": (741, 12048, 552, 8871, 8882, 611, 9942, 9968),
         "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe": (741, 12056, 552, 8879, 8890, 611, 9950, 9976),
+        "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b": (741, 12056, 552, 8879, 8890, 611, 9950, 9976),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -745,7 +746,8 @@ def reviewed_legacy_enhancement_paths(runtime, order, coverage, edges, workspace
                 "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf",
                 "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f",
                 "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0",
-                "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe"}
+                "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe",
+                "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b"}
     member = "DataIndex.lua"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -842,6 +844,7 @@ def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
         "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f",
         "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0",
         "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe",
+        "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b",
     }
     member, first, last, prototype = "DataIndex.lua", 5043, 5075, 273
     name = "GetGuideTargetActivities"
@@ -887,6 +890,7 @@ def reviewed_legacy_planner_paths(runtime, coverage, edges, fingerprint):
         "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f",
         "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0",
         "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe",
+        "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b",
     }
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -943,6 +947,7 @@ def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fin
         "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f": (11010, 701),
         "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0": (11016, 701),
         "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe": (11024, 701),
+        "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b": (11024, 701),
     }
     caller = callers.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": caller is not None, "branches": [], "references": []}
@@ -1002,6 +1007,7 @@ def reviewed_compact_data_index(runtime, order, coverage, edges, fingerprint):
         "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f",
         "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0",
         "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe",
+        "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b",
     }
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed, "branches": []}
     if not result["reviewed_lua_matches"]:
@@ -1083,13 +1089,14 @@ def reviewed_compact_data_index(runtime, order, coverage, edges, fingerprint):
 
 def reviewed_single_phase_layout(runtime, order, coverage, edges, fingerprint):
     """Keep unexecuted tier labels and pagination in the package inventory."""
-    ui_line_offsets = {
-        "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0": 0,
-        "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe": 8,
+    offsets = {
+        "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0": (0, 0),
+        "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe": (8, 0),
+        "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b": (8, 11),
     }
-    ui_offset = ui_line_offsets.get(fingerprint)
-    result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": ui_offset is not None, "branches": []}
-    if ui_offset is None:
+    reviewed = offsets.get(fingerprint)
+    result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": reviewed is not None, "branches": []}
+    if reviewed is None:
         return {}, result
 
     data, index = "DataForever.lua", "DataIndex.lua"
@@ -1143,9 +1150,9 @@ def reviewed_single_phase_layout(runtime, order, coverage, edges, fingerprint):
         ("ComparisonUI.lua", 74, 724, 1152, "LT", (726, 732), 0, pager),
     )
     proofs = {}
+    line_offsets = dict(zip(("UI.lua", "ComparisonUI.lua"), reviewed))
     for member, prototype, pc, line, opcode, successors, excluded, reason in sites:
-        if member == "UI.lua":
-            line += ui_offset
+        line += line_offsets[member]
         site = member, prototype, pc, line, opcode, -1
         if site not in coverage or edges[member, prototype].get(pc) != (opcode, *successors):
             raise ValueError(f"The reviewed single-phase decision changed at {member}:{line}")
@@ -3118,11 +3125,17 @@ def player_controls(out, lua, runtime, inputs):
     lost_overlay_completion = mutation_copy(runtime, out, "lost-availability-after-compare", "UI.lua", [(
         "            self.slotComparison.originNeedsRefresh = true\n", "",
     )])
+    unguarded_return = mutation_copy(runtime, out, "first-stale-availability-frame", "ComparisonUI.lua", [(
+        "        self.contentListLayer:Hide()\n", "",
+    )])
     for state in ("CR", "CF"):
         arguments = availability_overlay_args(inputs, state)
+        delayed = availability_overlay_args(inputs, state, "delayed-back")
+        stale = f"{state}/back showed stale availability on the first draw"
         probes.extend(((f"availability-compare-return-{state}", runtime, arguments, None),
-                       (f"lost-availability-after-compare-{state}", lost_overlay_completion, arguments,
-                        f"{state}/back showed stale availability on the first draw")))
+                       (f"lost-availability-after-compare-{state}", lost_overlay_completion, arguments, stale),
+                       (f"availability-compare-delayed-return-{state}", runtime, delayed, None),
+                       (f"first-stale-availability-frame-{state}", unguarded_return, delayed, stale)))
     results = launcher_reload_controls(out, lua, runtime, inputs)
     results.extend(native_slot_escape_controls(out, lua, runtime, inputs))
     results.extend(guide_reference_controls(out, lua, runtime, inputs))

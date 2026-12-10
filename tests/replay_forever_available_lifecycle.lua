@@ -133,7 +133,7 @@ return function(H, addon, ui, events, dependency, start, directOnly, overlay)
             return replied - before
         end
         return overlay.replay(H, addon, ui, events, dependency.display, verify, reply, changeEquipment,
-            overlay.menu, overlay.options, overlay.mouse, start, directOnly)
+            overlay.menu, overlay.options, overlay.mouse, start, directOnly, overlay.holdReturn)
     end
     local function waitFor(predicate, timeout, checkFrame)
         local errors = #H.errors

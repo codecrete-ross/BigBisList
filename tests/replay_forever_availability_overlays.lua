@@ -1,10 +1,11 @@
 -- Keep the selected By Slot view and filter fixed while its item request
 -- finishes under Compare, Settings, or Settings over Compare.
-return function(H, addon, ui, publications, display, verify, reply, changeEquipment, menu, options, mouse, start, directOnly)
+return function(H, addon, ui, publications, display, verify, reply, changeEquipment, menu, options, mouse, start, directOnly, holdReturn)
     local states, attempts = {}, {}
     local settings = {L = "S", C = "T", S = "S", T = "T"}
     local back = {C = "L", S = "L", T = "C"}
     local labels = {S = "Back to BiS List", T = "Back to comparison"}
+    local finishing, columns = "Finishing display", "Item|Guide rank|Where to go|Owned|"
     local status = {P = "18718,22334/Checking available upgrades…", R = "18718/1 result",
         F = "18718,22334/Availability could not be checked."}
     for pane in ("LCST"):gmatch(".") do
@@ -55,7 +56,14 @@ return function(H, addon, ui, publications, display, verify, reply, changeEquipm
         assert(not ui.details:IsVisible(), "The availability transition opened the item inspector")
         if pane == "L" then
             assert(listed and not settingsShown and not comparisonShown, "By Slot was absent on its visible frame")
-            local visible = verify(display())
+            local visible = display()
+            if not ui.contentListLayer:IsVisible() then
+                assert(not next(visible.painted) and ui.contentHeaderHost:IsVisible() and visible.columns == columns
+                    and ui.resultCountText:IsVisible() and visible.status == finishing,
+                    "The deferred return lost its normal header or finishing notice")
+                return finishing
+            end
+            visible = verify(visible)
             assert((assert(headRow()).availableAction ~= nil) == (visible == status.R),
                 "The availability action did not follow the painted Head row")
             return visible
@@ -81,6 +89,7 @@ return function(H, addon, ui, publications, display, verify, reply, changeEquipm
         return pane == "L" and status[result] or pane == "C" and "Head/18718" or labels[pane]
     end
 
+    local delayedReturn
     local function play(source, action, execution)
         local origin, oldPhase = source:sub(1, 1), source:sub(2, 2)
         assert(phase() == oldPhase and observe(origin) == want(origin, oldPhase), "The prior action was not settled")
@@ -91,6 +100,9 @@ return function(H, addon, ui, publications, display, verify, reply, changeEquipm
         local complete = want(pane, result)
         local checkFirstReturn = action == "back" and pane == "L" and target
         local priorDisplay = origin == pane and want(origin, oldPhase)
+        local wasStale = checkFirstReturn and origin == "C" and result ~= "P"
+            and verify(publications[last]) ~= complete
+        local waitOneDraw = holdReturn and wasStale and not delayedReturn
         local reachedDisplay, final
         local function emit(kind, expected, actual)
             local fields = {"publication", source, action, kind, expected, actual}
@@ -109,7 +121,10 @@ return function(H, addon, ui, publications, display, verify, reply, changeEquipm
             or action == "back" and (origin == "C" and ui.comparisonBackButton or ui.settingsBackButton)
         if action == "settings" or action == "back" then
             assert(ready(control) == (target ~= nil), source .. "/" .. action .. " control availability")
-            if target then control:Click() end
+            if target then
+                mouse("LeftButton")
+                control:Click()
+            end
         elseif action == "compare" then
             local row = headRow()
             assert((row ~= nil) == (target ~= nil), source .. "/compare row availability")
@@ -133,6 +148,19 @@ return function(H, addon, ui, publications, display, verify, reply, changeEquipm
             assert(reply(18718, true) <= 1, "A duplicate item result reached multiple listeners")
         end
 
+        if checkFirstReturn then
+            local callback = display()
+            local physical = {}
+            for item in pairs(callback.painted) do physical[#physical + 1] = item end
+            table.sort(physical)
+            print(table.concat({"callback", source, action, table.concat(physical, ","), callback.columns, callback.status}, "\t"))
+        end
+        if waitOneDraw then
+            local queued = assert(ui.refreshJob, "Compare Back did not queue the resolved availability projection")
+            queued.notBeforeFrame = H.now + 1 / 60
+            delayedReturn = true
+        end
+
         local quiet = action == "other" or action == "duplicate"
         for frame = 1, action == "timeout" and target and 630 or 120 do
             H.now = H.now + 1 / 60
@@ -150,12 +178,25 @@ return function(H, addon, ui, publications, display, verify, reply, changeEquipm
                 emit("intervening", inspectList(value, frame == 1 and "first" or "intervening"), value)
             end
             local seen = observe(pane)
-            local expected = pane == "L" and inspectList(seen, frame == 1 and "first" or "intervening") or complete
-            if pane == "C" and seen == "Head/18718/pending" then
-                expected = "Head/18718/pending"
+            local expected = complete
+            if pane == "L" then
+                if wasStale and not reachedDisplay and seen == finishing then
+                    expected = finishing
+                else
+                    expected = inspectList(seen, frame == 1 and "first" or "intervening")
+                end
+            elseif pane == "C" and seen == "Head/18718/pending" then
+                expected = seen
             end
             assert(seen == expected, "The overlay displayed a different surface or return action")
             if frame == 1 then emit("first", expected, seen) end
+            if waitOneDraw then
+                if frame == 1 then assert(seen == finishing, "The delayed return skipped its protected first frame") end
+                if frame == 2 then
+                    assert(seen == complete, "The resolved availability was missing on the first eligible table draw")
+                    print(table.concat({"eligible-table-draw", source, action, frame, seen}, "\t"))
+                end
+            end
             local active = request()
             local projection = active and active.displayProjection
             if seen == complete and phase() == result and (not quiet or frame >= 3)
@@ -200,6 +241,7 @@ return function(H, addon, ui, publications, display, verify, reply, changeEquipm
         current, target = play(start, action)
         print(table.concat({"model", "direct", start, action, target or "unavailable", current}, "\t"))
     end
+    assert(not holdReturn or delayedReturn, "The delayed return control never held a frame")
     if directOnly then return end
     visit(start)
     dofile("tests/forever_transition_walk.lua")(start, states, paths, play)

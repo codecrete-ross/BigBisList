@@ -243,10 +243,21 @@ function UI:CloseSlotComparison()
     self.detailsRenderSignature, self.bodyLayoutSignature = nil, nil
     self.detailsBackButton.label:SetText("Back to list")
     self.detailsBackButton:SetWidth(110)
+    local model = origin.model
+    local request, display = model and model.endgameRequest, model and model.endgameDisplay
+    local staleAvailability = state.originNeedsRefresh and self.renderModel == model and request and display
+        and self:GetViewState("By Slot").availableNow
+        and (display.data ~= (request.data or request.partial) or display.error ~= request.error
+            or display.facts ~= request.factsRevision)
+    if staleAvailability then
+        -- Keep the gear header and controls while the retained rows are replaced.
+        self.contentListLayer:Hide()
+        self.resultCountText:SetText("Finishing display")
+    end
     self:ApplyBodyLayout()
     local navigation = origin.navigation
-    self:ApplyNavigationState(self.renderModel, self.renderModel == origin.model and {scroll = navigation.scroll} or navigation)
-    self:UpdateVirtualList(true)
+    self:ApplyNavigationState(self.renderModel, self.renderModel == model and {scroll = navigation.scroll} or navigation)
+    if not staleAvailability then self:UpdateVirtualList(true) end
     if origin.inspectorVisible and self.selectedItemId then
         self:RefreshDetails(self.selectedItemId, self.selectedItemData, self.selectedItemMode)
         self.detailsScroll:SetVerticalScroll(math.min(navigation.detailsScroll, self.detailsScroll:GetVerticalScrollRange()))
