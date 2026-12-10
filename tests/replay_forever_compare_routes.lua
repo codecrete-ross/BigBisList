@@ -1,7 +1,13 @@
 -- Head Compare connects the By Slot and My Gear controls on a fixed worn outfit.
 local archive, start, build = assert(arg[1]), assert(arg[2]), assert(arg[3])
 local trackSort = arg[4] == "sort"
+local walkSort = trackSort and arg[5] == "walk"
 local H = dofile("tests/lua_ui_harness.lua")
+local menu, outsideInput, menuButton
+if walkSort then
+    local _
+    menu, _, outsideInput, menuButton = dofile("tests/lua_dropdown_client.lua")(arg[6], arg[7])
+end
 local worn = dofile("tests/fixtures/forever_ret59_gear.lua").equipment
 local authoredHead, visibleHead = 12640, 226976
 
@@ -71,7 +77,7 @@ local function available(frame) return frame and frame:IsVisible() and frame:IsE
 
 local function headControl()
     for _, frame in ipairs(ui.activeRenderFrames or {}) do
-        if frame.compareSlot == "Head" and frame:IsVisible() then return frame end
+        if frame.compareSlot == "Head" and frame:IsVisible() then return walkSort and frame.compareButton or frame end
     end
 end
 
@@ -165,7 +171,92 @@ local function observe()
     return page .. scope
 end
 
-local function chooseOption(dropdown, value)
+local sortHeadings = {comparison = {1, "Change"}, stat_rank = {3, "Guide rank"}, item = {5, "Item"}}
+local function paint()
+    assert(#H.errors == 0, table.concat(H.errors, "\n"))
+    local state = ui.slotComparison
+    if not state then return observe(), "workspace" end
+    local page = assert(({["By Slot"] = "L", Equipped = "G"})[ui:GetSelection().tab])
+    assert(available(ui.comparisonBackButton) and ui.comparisonFrame:IsVisible()
+        and ui.comparisonTitle:IsVisible() and ui.comparisonTitle:GetText() == "Compare Head"
+        and ui.comparisonBackButton.label:GetText() == "Back to " .. originLabels[page],
+        "Head Compare lost its visible title or original workspace")
+    assert(state.reference.item_id == worn[1].id and state.purposeLabel == "Damage"
+        and ui.comparisonReference:IsVisible() and ui.comparisonPurpose.dropdownText == "Damage",
+        "Head Compare lost the worn reference or Damage purpose")
+    local scope
+    for code, label in pairs(scopeLabels) do
+        if ui.comparisonOwnership.dropdownText == label then scope = code end
+    end
+    assert(scope and ui.comparisonOwnership:IsVisible(), "Head Compare lost its ownership control")
+
+    local order
+    for key, button in pairs(ui.comparisonHeader.buttons) do
+        if button:IsVisible() and button.sortIcon:IsVisible() then
+            local heading = assert(sortHeadings[key], "Unmodeled Head Compare sort")
+            assert(not order and button.text:IsVisible() and button.text:GetText() == heading[2],
+                "Head Compare painted inconsistent sort headings")
+            local coordinate = button.sortIcon.texCoord and button.sortIcon.texCoord[1]
+            assert(coordinate == 4/8 or coordinate == 5/8, "Head Compare painted the wrong sort arrow")
+            order = heading[1] + (coordinate == 5/8 and 1 or 0)
+        end
+    end
+    assert(order and ui.comparisonSort:IsVisible() and ui.comparisonSort.dropdownText == sortLabels[order],
+        "Head Compare sort dropdown disagreed with the visible arrow")
+    local code = page .. scope .. order
+    local rows, previous, allKnown, hadUnorderedGuide = {}, nil, true, false
+    local pending, empty = state.poolJob ~= nil, 0
+    for _, row in ipairs(ui.comparisonActiveRows or {}) do
+        if row:IsVisible() then
+            assert(row.comparisonGeneration == state.generation, "Head Compare displayed a stale row binding")
+            if row.comparisonKind == "empty" then
+                local message = pending and "Comparing gear for this slot…" or "No comparable gear on hand."
+                assert((pending or scope == "O") and row.sectionText:IsVisible()
+                    and row.sectionText:GetText() == message, "Head Compare painted the wrong empty or pending result")
+                empty = empty + 1
+            else
+                local data = row.comparisonData
+                assert(not pending and scope ~= "O" and row.comparisonKind == "row" and data.slot == "Head"
+                    and not data.is_reference and row.iconButton:IsVisible() and row.nameText:IsVisible()
+                    and row.nameText:GetText() ~= "", "Head Compare painted an item from another scope")
+                local value
+                if order < 3 then
+                    local swap = data.stat_swap
+                    value = swap and swap.basis == state.swapBasis and not swap.conditional and swap.delta
+                    if value ~= nil and value ~= false then value = -value else value = nil end
+                    if value == nil then allKnown = false else assert(allKnown, "Change showed an unranked item before a scored item") end
+                elseif order < 5 then
+                    if data.published_pick then
+                        assert(not hadUnorderedGuide, "Guide order put a non-authored item ahead of an authored item")
+                        value = data.published_pick.order
+                    else hadUnorderedGuide, previous = true, nil end
+                else value = string.lower(assert(data.name)) end
+                if value ~= nil then
+                    assert(previous == nil or order % 2 == 1 and previous <= value or order % 2 == 0 and previous >= value,
+                        "Head Compare visibly painted items in the wrong order")
+                    previous = value
+                end
+                rows[#rows + 1] = data.item_id
+            end
+        end
+    end
+    assert((pending or scope == "O") and empty == 1 and #rows == 0 or not pending and scope ~= "O" and #rows > 0 and empty == 0,
+        "Head Compare omitted its visible result")
+    return pending and (code .. ":pending") or code, pending and "pending" or table.concat(rows, ",")
+end
+
+local function chooseOption(dropdown, value, source)
+    if walkSort then
+        outsideInput("LeftButton", false)
+        dropdown.clickCover:Click("LeftButton")
+        local button = assert(menuButton(dropdown, function(option) return option == value end),
+            "Missing enabled native Head Compare menu option " .. value)
+        assert(menu:IsVisible() and paint() == source, "Opening the native menu changed the comparison before selection")
+        outsideInput("LeftButton", true)
+        button:Click("LeftButton")
+        assert(not menu:IsVisible(), "The selected Head Compare option did not dismiss its native menu")
+        return
+    end
     local add, choice = UIDropDownMenu_AddButton, nil
     UIDropDownMenu_AddButton = function(info)
         if info.value == value and not info.disabled then choice = info.func end
@@ -176,7 +267,36 @@ local function chooseOption(dropdown, value)
     assert(choice, "Missing comparison menu option " .. value)()
 end
 
-local function play(source, action)
+local function watchPaint(source, action, expected, step, record)
+    local tick, rendered, previous = H.tick, false, nil
+    local compare = #expected == 3
+    local function sample(phase, settled)
+        local actual, rows = paint()
+        local accepted = not settled and compare and (expected .. ":pending") or nil
+        assert(actual == expected or accepted and actual == accepted,
+            source .. "/" .. action .. " " .. phase .. " painted " .. actual .. " instead of " .. expected)
+        local signature = actual .. "@" .. rows
+        if record and (phase ~= "intervening" or previous ~= signature) then
+            local wanted = accepted and ("one of " .. expected .. "|" .. accepted) or expected
+            print(table.concat({"publication", source, action, phase, wanted, actual, step}, "\t"))
+            print(table.concat({"head-compare-paint", source, action, phase, actual, rows, step}, "\t"))
+        end
+        previous = signature
+    end
+    H.now = H.now + 1/60
+    H.tick = function()
+        local activity = tick()
+        sample(rendered and "intervening" or "first")
+        rendered = true
+        return activity
+    end
+    H.settle()
+    H.tick = tick
+    assert(rendered, "Head Compare did not observe a visible frame")
+    sample("settled", true)
+end
+
+local function play(source, action, step, record)
     assert(observe() == source)
     local target = destination(source, action)
     local page, scope, details = source:match("^(.)(.?)(.?)$")
@@ -191,6 +311,7 @@ local function play(source, action)
             control:Click()
             if page == "G" then
                 H.settle()
+                if walkSort then assert(paint() == "G", "My Gear left before its Compare button was clicked") end
                 local compare = ui.gearFrame.summary.statCompare
                 assert(available(compare))
                 compare:Click()
@@ -198,10 +319,10 @@ local function play(source, action)
         end
     elseif scopes[action] then
         assert(available(ui.comparisonOwnership) == (target ~= nil))
-        if target then chooseOption(ui.comparisonOwnership, action) end
+        if target then chooseOption(ui.comparisonOwnership, action, source) end
     elseif sortKeys[action] then
         assert(available(ui.comparisonSort) == (target ~= nil))
-        if target then chooseOption(ui.comparisonSort, sortKeys[action]) end
+        if target then chooseOption(ui.comparisonSort, sortKeys[action], source) end
     elseif action == "details" then
         local row = candidate()
         assert(available(row) == (target ~= nil), "Wrong inspector availability from " .. source)
@@ -211,13 +332,16 @@ local function play(source, action)
         assert(available(back) == (target ~= nil))
         if target then back:Click() end
     end
-    H.settle()
+    if walkSort then watchPaint(source, action, target or source, step, step ~= nil or record)
+    else H.settle() end
     local actual = observe()
     assert(actual == (target or source), source .. "/" .. action .. " reached " .. actual .. " instead of " .. (target or source))
     return actual, target
 end
 
+local routesBySource = {}
 local function paths(source)
+    if routesBySource[source] then return routesBySource[source] end
     local queue, routes, step = {source}, {[source] = {}}, 1
     while queue[step] do
         local from = queue[step]
@@ -231,6 +355,7 @@ local function paths(source)
             end
         end
     end
+    routesBySource[source] = routes
     return routes
 end
 
@@ -244,12 +369,17 @@ end
 for _, action in ipairs(actions) do
     follow(start)
     local target
-    current, target = play(start, action)
+    current, target = play(start, action, nil, true)
     print(table.concat({"model", "direct", start, action, target or "unavailable", current}, "\t"))
 end
-for _, goal in ipairs(states) do
+if walkSort then
     follow(start)
-    local sequence = follow(goal)
-    print(table.concat({"model", "pair", start, sequence, goal, current}, "\t"))
+    dofile("tests/forever_transition_walk.lua")(start, states, paths, play)
+else
+    for _, goal in ipairs(states) do
+        follow(start)
+        local sequence = follow(goal)
+        print(table.concat({"model", "pair", start, sequence, goal, current}, "\t"))
+    end
 end
 print("Head Compare checked publications", publications)

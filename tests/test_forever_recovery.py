@@ -444,15 +444,16 @@ print(count)
             matching = {"commit": "abc", "archive": "def", "client": "71309", "fixture": "one",
                         "model": {"states": ("A", "B"), "actions": ("open", "close")}}
 
-            def replay(inputs, expected):
+            def replay(inputs, expected, reused=False):
                 record, output = run_once(out, "replay", args, inputs, files=(witness,))
                 self.assertEqual(record["exit"], 0)
+                self.assertEqual(record.get("checkpoint_reused", False), reused)
                 self.assertEqual(witness.read_text(), str(expected))
                 self.assertEqual(output.read_text().strip(), str(expected))
                 self.assertEqual(counter.read_text(), str(expected))
 
             replay(matching, 1)
-            replay(matching, 1)
+            replay(matching, 1, reused=True)
             receipt.write_text('{"inputs":')
             replay(matching, 2)
             receipt.write_bytes(bytes([0xFF]))

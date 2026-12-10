@@ -240,7 +240,7 @@ def run_once(out: Path, name: str, command, key, *, extra_env=None, files=(), ti
                     and isinstance(record.get("files"), dict) and output.is_file()
                     and record.get("output") == digest(output)
                     and all(path.is_file() and digest(path) == record["files"].get(path.name) for path in files)):
-                return record, output
+                return {**record, "checkpoint_reused": True}, output
     for file in files:
         file.unlink(missing_ok=True)
     environment = {name: value for name, value in {**os.environ, **(extra_env or {})}.items() if value is not None}
@@ -1599,6 +1599,11 @@ def dropdown_mouse_fixtures(inputs):
             *pinned_ui_fixture(inputs, "Blizzard_Game/Mainline/EventImplementation.lua"))
 
 
+def compare_sort_fixtures(inputs):
+    return (*dropdown_mouse_fixtures(inputs), DROPDOWN_DRIVER, TRANSITION_WALK,
+            ROOT / "tests/fixtures/forever_ret59_gear.lua", ROOT / "tests/fixtures/forever_level56_gear.lua")
+
+
 def wishlist_args(inputs, start):
     build = inputs["client"]["build"].rsplit(".", 1)[-1]
     return ["Protection", "wishlist", start, build, *menu_source_args(dropdown_mouse_fixtures(inputs), 2)]
@@ -2183,7 +2188,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("search-combat", "replay_forever_available_now.lua", [exact_root, "Retribution", "search-combat", "S011"]),
         ("settings-routes", "replay_forever_available_now.lua", [exact_root, "Retribution", "settings-routes", "SG01"]),
         ("compare-routes", "replay_forever_compare_routes.lua", [exact_root, "LRD", build_number]),
-        ("compare-sort", "replay_forever_compare_routes.lua", [exact_root, "GA4", build_number, "sort"]),
+        ("compare-sort", "replay_forever_compare_routes.lua",
+         [exact_root, "GA4", build_number, "sort", "walk", *menu_source_args(dropdown_mouse_fixtures(inputs), 2)]),
         ("ring-purpose-reference", "replay_forever_compare_purposes.lua",
          [exact_root, "LSARV", build_number, *menu_source_args(item_menu_callers, 2), "direct"]),
         ("viewport-routes", "replay_forever_viewport_routes.lua", [exact_root, "S1"]),
@@ -2458,6 +2464,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["fixtures"] = [digest(path) for path in guide_reference_fixtures(inputs)]
         elif name == "acquisition-details":
             key["walk"] = digest(TRANSITION_WALK)
+        elif name == "compare-sort":
+            key["fixtures"] = [digest(path) for path in compare_sort_fixtures(inputs)]
         elif name in {"facet-routes", "item-menu", "ring-purpose-reference"}:
             callers = facet_callers if name == "facet-routes" else item_menu_callers
             key["client_callers"] = [digest(path) for path in callers]
@@ -3306,6 +3314,20 @@ def player_controls(out, lua, runtime, inputs):
         'if state.sort == key then state.sortDirection = state.sortDirection == "asc" and "desc" or "asc"',
         'if state.sort == key then state.sortDirection = "asc"',
     )])
+    delayed_sort = mutation_copy(runtime, out, "late-compare-sort", "ComparisonUI.lua", [(
+        '    if state.sort == key then state.sortDirection = state.sortDirection == "asc" and "desc" or "asc"',
+        '    if key == "item" and state.sort == key and state.sortDirection == "asc" and not self.replaySortDeferred then\n'
+        '        C_Timer.After(0, function()\n'
+        '            C_Timer.After(0, function()\n'
+        '                self.replaySortDeferred = true\n'
+        '                self:SetComparisonSort(key)\n'
+        '                self.replaySortDeferred = nil\n'
+        '            end)\n'
+        '        end)\n'
+        '        return true\n'
+        '    end\n'
+        '    if state.sort == key then state.sortDirection = state.sortDirection == "asc" and "desc" or "asc"',
+    )])
     build = inputs["client"]["build"].rsplit(".", 1)[-1]
     driver = ROOT / "tests" / "replay_forever_facet_routes.lua"
     menu_fixtures = facet_menu_fixture(inputs)
@@ -3524,10 +3546,15 @@ def player_controls(out, lua, runtime, inputs):
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     driver = ROOT / "tests" / "replay_forever_compare_routes.lua"
+    sort_args = ["LR5", build, "sort", "walk", *menu_source_args(dropdown_mouse_fixtures(inputs), 2)]
+    sort_inputs = [digest(path) for path in compare_sort_fixtures(inputs)]
+    stale_sort = "LR5/itemName first painted LR5 instead of LR6"
     for name, target, fault in (("compare-sort-control", runtime, None),
-                                ("stuck-compare-sort", fixed_direction, "LR5/itemName reached LR5 instead of LR6")):
-        record, output = run_once(out, name, [lua, driver, target.as_posix(), "LR5", build, "sort"],
-                                  {**inputs, "driver": digest(driver), "fault": fault})
+                                ("stuck-compare-sort", fixed_direction, stale_sort),
+                                ("late-compare-sort", delayed_sort, stale_sort)):
+        record, output = run_once(out, name, [lua, driver, target.as_posix(), *sort_args],
+                                  {**inputs, "driver": digest(driver), "args": sort_args, "fixtures": sort_inputs,
+                                   "comparison": digest(target / "ComparisonUI.lua"), "fault": fault})
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     driver = ROOT / "tests" / "replay_forever_viewport_routes.lua"
@@ -3975,7 +4002,7 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
     all_direct = {(source, action) for source in states for action in by_source[source]}
     all_pairs = {(source, destination) for source in states for destination in states}
     direct, pairs, published, runs = {}, {}, [], {}
-    observations, publication_sources = [], set()
+    observations, publication_sources, reused_sources = [], set(), set()
     walked_steps = 0
     invalid_paths, invalid_replays = {}, {}
     # Keep case-only state names distinct on case-insensitive file systems.
@@ -3986,6 +4013,7 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
             dump(out / "publications.json", observations)
         dump(out / "outstanding.json", {"source_replays": {source: runs.get(source, "pending") for source in states},
                                        "source_receipts": {source: f"{name}.json" for source, name in checkpoint_names.items()},
+                                       "checkpoint_reuses": [source for source in states if source in reused_sources],
                                        "aggregate_ready": aggregate,
                                        "direct": sorted(all_direct - direct.keys()),
                                        "pairs": sorted((all_pairs - pairs.keys()) | invalid_paths.keys()),
@@ -4007,6 +4035,8 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
         else:
             record, output = replay(out, checkpoint_names[start], start, driver_args, key)
         runs[start] = record["exit"]
+        if record.get("checkpoint_reused"):
+            reused_sources.add(start)
         # Each source log is its resumable publication record. Only rebuild
         # the collection-wide files once, after checking the legal edges.
         source_direct, source_pairs = {}, {}
@@ -4122,6 +4152,7 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
             and not invalid_paths and not invalid_replays and publication_sources_complete,
             "invalid_source_logs": len(invalid_replays), "publication_sources_complete": publication_sources_complete,
             "states": len(states), "direct_checked": len(direct), "direct_total": len(all_direct),
+            "checkpoint_reuses": len(reused_sources),
             "ordered_pairs_recorded": len(pairs), "ordered_pairs_checked": len(pairs) - len(invalid_paths),
             "ordered_pairs_total": len(all_pairs), "invalid_ordered_pairs": len(invalid_paths),
             "publications_checked": len(observations), "continuous_walk_steps": walked_steps}
@@ -4630,8 +4661,8 @@ def transitions(out, lua, runtime, inputs):
         out / "compare-sort", lua, runtime, inputs, tests / "replay_forever_compare_routes.lua",
         ["L", "G"] + [f"{origin}{scope}{order}" for origin in "LG" for scope in "ROA" for order in "123456"],
         ("list", "gear", "compare", "recommended", "owned", "all", "guideOrder", "itemName", "change", "back"),
-        lambda start: [start, build, "sort"],
-        fixtures=tuple(tests / "fixtures" / path for path in ("forever_ret59_gear.lua", "forever_level56_gear.lua")))
+        lambda start: [start, build, "sort", "walk", *menu_source_args(dropdown_mouse_fixtures(inputs), 2)],
+        fixtures=compare_sort_fixtures(inputs), publications_required=True, walk_pairs=True)
     ring_fixtures = dropdown_mouse_fixtures(inputs)
     ring_states = [f"{origin}{purpose}" for origin in "LG" for purpose in "ST"]
     ring_states.extend(f"{origin}{purpose}{reference}{scope}{menu}" for origin in "LG" for purpose in "ST"
