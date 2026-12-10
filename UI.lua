@@ -7602,6 +7602,9 @@ function UI:RebindSelectedRowFromModel(model)
         end
     end
     self:ClearSelectedRow()
+    if BigBiSList.isForever and self:IsInspectorVisible() then
+        self:RefreshDetails()
+    end
 end
 
 function UI:RenderListModel(model)
@@ -11247,6 +11250,9 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     -- Native frame geometry can settle after Show(), before its size event arrives.
     -- Keep the request pending rather than measuring and caching a zero-size body.
     if not detailsWidth or detailsWidth <= 0 or not detailsHeight or detailsHeight <= 0 then
+        if BigBiSList.isForever and not itemId and self.detailsWidgetUse and self.detailsWidgetUse.identity then
+            self:BeginDetailsRender()
+        end
         return
     end
     content:SetWidth(detailsWidth)

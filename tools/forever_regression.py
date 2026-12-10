@@ -81,6 +81,7 @@ NATIVE_ESCAPE_DRIVER = ROOT / "tests/forever_native_escape.lua"
 NATIVE_SLOT_ESCAPE = ROOT / "tests/replay_forever_slot_escape.lua"
 GUIDE_REFERENCE = ROOT / "tests/replay_forever_guide_reference.lua"
 GUIDE_ITEM_MENU = ROOT / "tests/replay_forever_guide_item_menu.lua"
+GUIDE_SELLER_SEARCH = ROOT / "tests/replay_forever_guide_seller_search.lua"
 CARRIED_VARIANT = ROOT / "tests/replay_forever_owned_variant_recovery.lua"
 GUIDE_REFERENCE_ACTIONS = {
     "G": ("find", "settings"),
@@ -1856,6 +1857,11 @@ def pinned_ui_fixture(inputs, member, source=None):
     return (fixture,)
 
 
+def input_box_fixtures(inputs):
+    stem = "Blizzard_SharedXML/Shared/InputBox/InputBoxTemplates"
+    return (*pinned_ui_fixture(inputs, f"{stem}.lua"), *pinned_ui_fixture(inputs, f"{stem}.xml"))
+
+
 def native_bank_fixtures(inputs):
     members = (
         "Blizzard_UIPanels_Game/Shared/PlayerInteractionFrameManager.lua",
@@ -2774,6 +2780,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     facet_source = str(facet_callers[0]) if facet_callers else "-"
     item_menu_callers = item_menu_fixtures(inputs)
     ammo_callers = ammo_compare_fixtures(inputs)
+    search_callers = input_box_fixtures(inputs)
+    search_source = str(search_callers[0]) if search_callers else "-"
     runs = [
         ("inventory", "forever_coverage_inventory.lua", [exact_root]),
         ("retribution", "replay_forever_available_now.lua", [exact_root, "Retribution"]),
@@ -2796,6 +2804,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("saved-record-encoding", "replay_forever_saved_record_encoding.lua", [exact_root, build_number]),
         ("facet-routes", "replay_forever_facet_routes.lua", [exact_root, "S111", build_number, facet_source]),
         ("acquisition-details", "replay_forever_acquisition_details.lua", [exact_root, "X11", build_number]),
+        ("guide-seller-search", GUIDE_SELLER_SEARCH.name, [exact_root, build_number, search_source]),
+        ("guide-seller-geometry", GUIDE_SELLER_SEARCH.name, [exact_root, build_number, search_source, "missing-geometry"]),
         ("phase-rankings", PHASE_RANKINGS.name, [exact_root, "P14x", build_number, "direct"]),
         ("ammo-reference-menu", AMMO_COMPARE.name, [exact_root, "list", build_number, *menu_source_args(ammo_callers, 2), "control"]),
         ("my-gear-physical-slots", MY_GEAR_SLOTS.name, [exact_root, build_number]),
@@ -3108,6 +3118,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["fixtures"] = [digest(path) for path in (*callers, fixture)]
         elif name == "acquisition-details":
             key["walk"] = digest(TRANSITION_WALK)
+        elif name in {"guide-seller-search", "guide-seller-geometry"}:
+            key["client_callers"] = [digest(path) for path in search_callers]
         elif name in {"compare-sort", "compare-sort-expanded"}:
             key["fixtures"] = [digest(path) for path in compare_sort_fixtures(inputs)]
         elif name in {"facet-routes", "item-menu", "ring-purpose-reference"}:
@@ -3950,6 +3962,41 @@ def wishlist_controls(out, lua, runtime, inputs):
     return results
 
 
+def guide_seller_search_controls(out, lua, runtime, inputs, callers, build):
+    search_source = str(callers[0]) if callers else "-"
+    stale = mutation_copy(runtime, out, "leave-retired-guide-details", "UI.lua", [(
+        "    self:ClearSelectedRow()\n    if BigBiSList.isForever and self:IsInspectorVisible() then\n"
+        "        self:RefreshDetails()\n    end\nend\n\nfunction UI:RenderListModel(model)",
+        "    self:ClearSelectedRow()\nend\n\nfunction UI:RenderListModel(model)",
+    )])
+    late = mutation_copy(runtime, out, "leave-retired-guide-details-without-geometry", "UI.lua", [(
+        "        if BigBiSList.isForever and not itemId and self.detailsWidgetUse and self.detailsWidgetUse.identity then\n"
+        "            self:BeginDetailsRender()\n        end\n",
+        "",
+    )])
+    failure = "A retired Guide selection left its item, sellers or Compare visible"
+    results = []
+    for name, target, geometry, fault in (
+        ("guide-seller-search", runtime, "normal", None),
+        ("guide-seller-geometry", runtime, "missing-geometry", None),
+        ("leave-retired-guide-details", stale, "normal", failure),
+        ("leave-retired-guide-details-without-geometry", late, "missing-geometry", failure),
+    ):
+        args = [build, search_source, geometry]
+        key = {**inputs, "driver": digest(GUIDE_SELLER_SEARCH), "args": args, "fault": fault,
+               "client_callers": [digest(path) for path in callers], "ui": digest(target / "UI.lua")}
+        record, output = run_once(out, name, [lua, GUIDE_SELLER_SEARCH, target, *args], key)
+        seen = output.read_text(encoding="utf-8")
+        if fault is None:
+            matched = {line.rsplit("\t", 1)[-1] for line in seen.splitlines()
+                       if line.startswith("seller-search-first-matching\t")}
+            passed = record["exit"] == 0 and matched == {"2529", "empty"}
+        else:
+            passed = record["exit"] != 0 and fault in seen
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": passed})
+    return results
+
+
 def player_controls(out, lua, runtime, inputs):
     script = ROOT / "tests" / "replay_forever_available_now.lua"
     probes = [(spec.lower(), runtime, [spec], None) for spec in ("Retribution", "Protection")]
@@ -4054,11 +4101,10 @@ def player_controls(out, lua, runtime, inputs):
         confirmed = record["exit"] == 0 if expected is None else record["exit"] != 0 and expected in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": confirmed})
     head_driver = ROOT / "tests" / "replay_forever_endgame.lua"
-    input_path = "Blizzard_SharedXML/Shared/InputBox/InputBoxTemplates"
-    head_callers = (*pinned_ui_fixture(inputs, f"{input_path}.lua"),
-                    *pinned_ui_fixture(inputs, f"{input_path}.xml"))
+    head_callers = input_box_fixtures(inputs)
     head_client_code = head_callers[0] if head_callers else "-"
     head_build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    results.extend(guide_seller_search_controls(out, lua, runtime, inputs, head_callers, head_build))
     missing_head_compare = mutation_copy(runtime, out, "lost-empty-head-compare", "UI.lua", [(
         SELECTED_SLOT_HEADERS,
         '        if shortlist and trim(filters.search) == "" then',
@@ -4836,6 +4882,7 @@ def player_controls(out, lua, runtime, inputs):
             "pinned_adaptive_sort_controls": "recorded" if menu_fixtures else "skipped",
             "pinned_native_bank_controls": "recorded" if bank_fixtures else "skipped",
             "pinned_native_talent_controls": "recorded" if talent_fixtures else "contract",
+            "pinned_guide_seller_search": "recorded" if head_callers else "contract",
             "pinned_head_item_callback": "recorded" if item_fixtures else "skipped"}
 
 
