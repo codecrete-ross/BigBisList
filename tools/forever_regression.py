@@ -1761,6 +1761,64 @@ def reviewed_compact_data_index(runtime, order, coverage, edges, fingerprint):
     return proofs, result
 
 
+def reviewed_compact_use_rank_variants(out, lua, runtime, inputs, coverage, edges, closures, compact, planner):
+    """The exact compact use catalog has no input to the private rank-variant formatter."""
+    fingerprint = compact["ordered_lua_sha256"]
+    reviewed = {
+        "308666b15e36edd3b7f62c6dbf660f3c0ec4762553e8a1e8b63797eeac82ef84",
+        "de7f196820777387f23e1736a2fe09e7cd47b7bcfcc67bf309bb4b5a4dfe7d4d",
+    }
+    proof = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed, "sites": 0}
+    if not proof["reviewed_lua_matches"]:
+        return {}, proof
+    member, catalog, helper = "DataIndex.lua", "DataForever.lua", ("DataIndex.lua", 112)
+    if (not compact.get("use_record_references") or not planner["reviewed_lua_matches"]
+            or not any(row["name"] == "applyPlannerUpgradeMetadata" for row in planner["helper_prototypes"])):
+        proof["pending"] = "Rank formatter reachability needs the compact index and legacy Planner witnesses."
+        return {}, proof
+
+    index = (runtime / member).read_text(encoding="utf-8").splitlines()
+    references = {
+        "bisVariantLabel": (2146, 2221, 2244),
+        "rankShortLabel": (2217, 6241, 8828),
+        "displayRankInfo": (2235, 2954, 6820),
+        "tooltipRankShortLabel": (8822, 8837, 8848, 8913),
+        "tooltipUseDedupeKey": (8840, 8995, 9054),
+    }
+    for name, expected in references.items():
+        observed = tuple(number for number, line in enumerate(index, 1) if re.search(rf"\b{name}\b", line))
+        if observed != expected:
+            raise ValueError(f"The reviewed rank formatter call sites changed for {name}")
+    if (closures.get(helper, ())[1:] != (2146, "bisVariantLabel")
+            or any(tuple(edges[member, caller][pc][0] for pc in range(call - 2, call + 1)) != ("GETUPVAL", "MOVE", "CALL")
+                   for caller, call in ((114, 13), (115, 32)))):
+        raise ValueError("The compiled rank formatter call changed")
+    helper_coverage = {site: hits for site, hits in coverage.items() if site[:2] == helper}
+    if any(helper_coverage.values()):
+        raise ValueError("The exact package executed the private rank-variant formatter")
+
+    driver = ROOT / "tests/forever_coverage_use_catalog.lua"
+    key = {**inputs, "driver": digest(driver), "catalog": digest(runtime / catalog), "lua": digest(lua)}
+    command = [lua, driver, runtime / catalog]
+    census, log = run_once(out, "compact-use-rank-census", command, key)
+    fault, fault_log = run_once(out, "compact-use-rank-census-alternate", [*command, "alternate-rank"], {**key, "alternate": True})
+    if (census["exit"] or log.read_text(encoding="utf-8").split() != ["ranked", "Alt", "1232", "4928", "1"]
+            or fault["exit"] in (0, 124) or "Unreviewed compact use rank" not in fault_log.read_text(encoding="utf-8")):
+        raise ValueError("The exact compact use catalog or its alternate-rank control did not match the reviewed input")
+    reason = (
+        "The compact catalog and generated references supply ranked/Alt only. The other My Gear rank inputs either "
+        "come from leveling builders with option or carry a preformatted history label. Tooltip lookups use the same "
+        "compact or leveling rows. The only other rankShortLabel caller is excluded by the Forever Planner guard."
+    )
+    statements = sum(site[4] == "BBLSTATEMENT" for site in helper_coverage)
+    proof.update({"sites": len(helper_coverage), "proof": reason, "statements": statements,
+                  "branch_outcomes": 2 * (len(helper_coverage) - statements),
+                  "definition": {"module": member, "line": 2146, "prototype": 112}, "references": references,
+                  "compact_records": 1232, "generated_references": 4928, "catalog_sha256": key["catalog"],
+                  "census_sha256": digest(log), "alternate_rank_exit": fault["exit"], "alternate_rank_sha256": digest(fault_log)})
+    return {(*helper, pc): reason for pc in edges[helper]}, proof
+
+
 def reviewed_single_phase_layout(runtime, order, coverage, edges, fingerprint):
     """Keep unexecuted tier labels and pagination in the package inventory."""
     offsets = {
@@ -4148,6 +4206,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     detached_locals, detached_local_review = reviewed_detached_local_helpers(
         runtime, all_sites, edges, closures, unreachable, local_review, workspace_review["ordered_lua_sha256"])
     unreachable.update(detached_locals)
+    rank_variant_body, rank_variant_review = reviewed_compact_use_rank_variants(
+        out, lua, runtime, inputs, all_sites, edges, closures, compact_index, legacy_planner)
+    unreachable.update(rank_variant_body)
+    dump(out / "compact-use-rank-variants.json", rank_variant_review)
     dump(out / "detached-local-helpers.json", detached_local_review)
     dump(out / "unused-local-functions.json", local_review)
     dump(out / "guide-compiler-method.json", compiler_review)
@@ -4209,6 +4271,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             "prepared_planner_paths": prepared_planner,
             "endgame_prepared_target": endgame_target,
             "compact_data_index": compact_index,
+            "compact_use_rank_variants": rank_variant_review,
             "comparison_arguments": comparison_review, "unused_local_functions": local_review,
             "detached_widget_advice": widget_review, "detached_local_helpers": detached_local_review,
             "unused_runtime_methods": method_review,
