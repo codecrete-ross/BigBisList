@@ -58,3 +58,24 @@ assert(true)
 if false then
     error("A literal false test took its excluded outcome")
 end
+
+local exactTable = {}
+if not exactTable then error("A newly created table tested false") end -- table-allocation control
+local cleared = "previous value"
+cleared = nil
+if cleared then error("A cleared register tested true") end
+local numericZero = 0
+if not numericZero then error("Zero tested false") end
+local emptyString = ""
+if not emptyString then error("The empty string tested false") end
+local function exactClosure() return exactTable end
+if not exactClosure then error("A newly created closure tested false") end -- closure-allocation control
+assert(exactClosure() == exactTable)
+
+local function chooseLiteral(useTable)
+    local value = false
+    if useTable then value = {} end
+    if value then return true end -- literal bypass control
+    return false
+end
+assert(chooseLiteral(true) and not chooseLiteral(false))

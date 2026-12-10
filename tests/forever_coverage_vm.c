@@ -208,18 +208,36 @@ static const char *addon_flag_operand(Proto *proto, int pc)
     return (!strcmp(name, "isForever") || !strcmp(name, "supportsLeveling")) ? name : NULL;
 }
 
-static int excluded_boolean_test(Proto *proto, int pc, int prior)
+/* The tested register must be supplied by a literal-producing instruction.
+   The caller still has to prove that every edge to the test passes through it. */
+static int excluded_literal_test(Proto *proto, int pc, int prior)
 {
     Instruction test = proto->code[pc], load;
-    OpCode opcode = GET_OPCODE(test);
+    OpCode opcode = GET_OPCODE(test), producer;
     int target, is_false;
-    if (prior < 0 || prior != pc - 1 || (opcode != OP_TEST && opcode != OP_TESTSET)) return -1;
+    if (prior < 0 || (opcode != OP_TEST && opcode != OP_TESTSET)) return -1;
     load = proto->code[prior];
-    if (GET_OPCODE(load) != OP_LOADBOOL || GETARG_C(load) != 0) return -1;
+    producer = GET_OPCODE(load);
     target = opcode == OP_TEST ? GETARG_A(test) : GETARG_B(test);
-    if (GETARG_A(load) != target) return -1;
+    if (producer == OP_LOADNIL) {
+        if (target < GETARG_A(load) || target > GETARG_B(load)) return -1;
+        is_false = 1;
+    } else {
+        if (GETARG_A(load) != target) return -1;
+        switch (producer) {
+            case OP_LOADBOOL:
+                is_false = GETARG_B(load) == 0;
+                break;
+            case OP_LOADK:
+                if (GETARG_Bx(load) >= proto->sizek) return -1;
+                is_false = l_isfalse(proto->k + GETARG_Bx(load));
+                break;
+            /* Allocations can reach Lua finalizers before the next test. */
+            default:
+                return -1;
+        }
+    }
     /* The VM takes the jump if l_isfalse(value) differs from TEST's C. */
-    is_false = GETARG_B(load) == 0;
     return is_false != GETARG_C(test) ? 0 : 1;
 }
 
@@ -245,7 +263,7 @@ static const char *created_local(Proto *proto, int next, int target)
    directions of dynamic tests and allow a C tailcall to fall through. */
 static void write_flow(Proto *proto, const char *module, int ordinal)
 {
-    int pc, prior = -1;
+    int pc, prior_value = -1;
     for (pc = 0; pc < proto->sizecode; pc++) {
         Instruction instruction = proto->code[pc];
         OpCode opcode = GET_OPCODE(instruction);
@@ -281,11 +299,13 @@ static void write_flow(Proto *proto, const char *module, int ordinal)
         }
         {
             const char *flag = addon_flag_operand(proto, pc);
-            int excluded = excluded_boolean_test(proto, pc, prior);
+            int excluded = excluded_literal_test(proto, pc, prior_value);
             fprintf(flow, "%s\t%d\t%d\t%s\t%d\t%d", module, ordinal, pc,
                     luaP_opnames[opcode], first, second);
             if (flag) fprintf(flow, "\t%s\t%d", flag, GETARG_C(instruction));
-            if (excluded >= 0) fprintf(flow, "\tboolean\t%d", excluded);
+            if (excluded >= 0)
+                fprintf(flow, "\tliteral\t%d\t%s\t%d", prior_value,
+                        luaP_opnames[GET_OPCODE(proto->code[prior_value])], excluded);
             if (opcode == OP_CLOSURE) {
                 Proto *nested = proto->p[GETARG_Bx(instruction)];
                 Function *created = nested->bbl_coverage;
@@ -295,7 +315,7 @@ static void write_flow(Proto *proto, const char *module, int ordinal)
             }
             fputc('\n', flow);
         }
-        prior = pc;
+        if (opcode != OP_BBLSTATEMENT && opcode != OP_BBLCONSTANT) prior_value = pc;
         pc += words - 1;
     }
 }

@@ -299,6 +299,12 @@ def instruction_graph(path: Path, inventory):
                 if child <= function[1] or definition < 1 or created in closures:
                     raise ValueError("Invalid or repeated closure creation in the instruction graph")
                 closures[created] = ((*function, address), definition, local_name)
+            elif operand and operand[0] == "literal":
+                if (opcode not in {"TEST", "TESTSET"} or len(operand) != 4
+                        or operand[2] not in {"LOADBOOL", "LOADNIL", "LOADK"}
+                        or operand[3] not in {"0", "1"} or not 0 <= int(operand[1]) < address):
+                    raise ValueError("Invalid literal operand in the instruction graph")
+                booleans[(*function, address)] = int(operand[1]), operand[2], int(operand[3])
             elif operand and operand[0] == "boolean":
                 if opcode not in {"TEST", "TESTSET"} or len(operand) != 2 or operand[1] not in {"0", "1"}:
                     raise ValueError("Invalid Boolean operand in the instruction graph")
@@ -338,21 +344,40 @@ def verified_flag_reads(edges, reads):
 
 
 def compiler_boolean_outcomes(edges, covered, booleans):
-    proofs = {}
+    """Prove truth tests from a literal register write with no bypass."""
+    proofs, incoming = {}, {}
     for site, hits in covered.items():
         address = site[:3]
         if address not in booleans:
             continue
-        pc = address[2]
-        graph = edges[address[:2]]
-        if graph.get(pc - 1) != ("LOADBOOL", pc, -1):
-            raise ValueError("A recorded Boolean operand has no matching LOADBOOL")
-        predecessors = {prior for prior, (_, first, second) in graph.items() if pc in (first, second)}
-        if predecessors == {pc - 1}:
-            excluded = booleans[address]
+        function, pc = address[:2], address[2]
+        graph = edges[function]
+        witness = booleans[address]
+        # The earlier runner emitted only immediately preceding LOADBOOL.
+        producer, opcode, excluded = (pc - 1, "LOADBOOL", witness) if isinstance(witness, int) else witness
+        if graph.get(producer, (None,))[0] != opcode:
+            raise ValueError("A recorded truth test has no matching literal producer")
+        if function not in incoming:
+            parents = {}
+            for prior, (_, first, second) in graph.items():
+                for destination in (first, second):
+                    if destination != -1:
+                        parents.setdefault(destination, set()).add(prior)
+            incoming[function] = parents
+
+        current = producer
+        while current < pc:
+            _, following, alternate = graph[current]
+            if not current < following <= pc or alternate != -1 or incoming[function].get(following) != {current}:
+                break
+            current = following
+            if current != pc and graph[current][0] not in {"BBLSTATEMENT", "BBLCONSTANT"}:
+                break
+        if current == pc:
             if hits & (1 << excluded):
-                raise ValueError("An excluded compiler Boolean outcome executed")
-            proofs[site] = excluded, f"Only the previous LOADBOOL at pc {pc - 1} can feed this exact tested register."
+                raise ValueError("An excluded compiler truth outcome executed")
+            proofs[site] = excluded, (f"Only {opcode} at pc {producer} feeds the tested register. "
+                                      "Intervening coverage markers leave that register unchanged.")
     return proofs
 
 
@@ -476,6 +501,21 @@ def verify_runner(out, binary, lua, inputs):
     branch_graph[max(branch_graph) + 1] = ("JMP", address[2], -1)
     if compiler_boolean_outcomes({fn: branch_graph}, {observed_boolean: coverage[observed_boolean]}, booleans):
         raise ValueError("A jump around the compiler Boolean operand was incorrectly certified")
+    literal_producers = {booleans[site[:3]][1] for site, (excluded, _) in constant_tests.items()
+                         if isinstance(booleans[site[:3]], tuple) and coverage[site] == 1 << (1 - excluded)}
+    if not {"LOADNIL", "LOADK"} <= literal_producers:
+        raise ValueError("The VM did not validate each literal producer through an executed test")
+    bypass_line = next(number for number, text in enumerate(fixture.read_text().splitlines(), 1)
+                       if "literal bypass control" in text)
+    if not any(site[3] == bypass_line and site[4] == "TEST" and hits == 3 and site not in constant_tests
+               for site, hits in coverage.items()):
+        raise ValueError("The graph discarded a reachable alternative to a literal value")
+    fixture_source = fixture.read_text().splitlines()
+    for marker in ("table-allocation control", "closure-allocation control"):
+        line = next(number for number, text in enumerate(fixture_source, 1) if marker in text)
+        if not any(site[3] == line and site[4] == "TEST" and hits and site not in constant_tests
+                   for site, hits in coverage.items()):
+            raise ValueError("Allocation was incorrectly treated as a literal register write")
     unreachable = unreachable_instructions(edges, constant_tests)
     locals_without_reference, review = reviewed_unused_locals(directory, [fixture.name], edges, closures)
     unreachable.update(locals_without_reference)
