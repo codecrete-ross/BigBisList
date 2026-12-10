@@ -99,7 +99,7 @@ jobs:
         id: forever-timing
         if: ${{ (inputs.flavor || 'forever') == 'forever' }}
         shell: pwsh
-        run: python -m tools.forever_hosted_timing
+        run: python -X utf8 -m tools.forever_hosted_timing
 
       - name: Verify pinned Forever client sources
         id: forever-client-sources
