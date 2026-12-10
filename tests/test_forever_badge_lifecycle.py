@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from tests import test_forever_acquisition_highlights as acquisition
+from tools.forever_regression import TimingThresholdMiss
 
 
 BAGANATOR = r'''
@@ -229,39 +230,48 @@ mark.situation = "build"
 assert(not retains(mark), "A situation-only cue inherited the current owned shortcut")
 """)
 
+    def replay_recorded_bags(self, fps, mode, source, target="-", *, build="71139", cadence="fixed"):
+        env = {**os.environ, "BBL_BAG_SEED_REPORT_ONLY": "1"} if mode == "seed" else None
+        run = subprocess.run(
+            [self.lua, "tests/replay_forever_preparation.lua", str(fps), "Gear Guide", source, target,
+             "-", "300", build, "-", "default", mode, "-", "-", "bags", "-", cadence],
+            cwd=acquisition.ADDON_DIR, capture_output=True, encoding="utf-8", timeout=150, env=env,
+        )
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        if mode == "seed":
+            lines = run.stdout.splitlines()
+            target_result = [line for line in lines if line.startswith("bag_seed_target_met=")]
+            times = [line for line in lines if line.startswith("bag_seed_draw_frames=")]
+            self.assertIn(target_result, (["bag_seed_target_met=true"], ["bag_seed_target_met=false"]), run.stdout)
+            self.assertEqual(len(times), 1, run.stdout)
+            self.assertTrue(Path(target).is_file() and Path(target).stat().st_size, run.stdout)
+            if target_result[0].endswith("false"):
+                return f"Forever {build} cold bag badge draws exceeded their frame deadline. {times[0]}"
+
     def test_recorded_inventory_draw_deadlines(self):
         with TemporaryDirectory() as directory:
             cache = str(Path(directory) / "character.lua")
-
-            def replay(fps, mode, source, target, cadence="fixed"):
-                run = subprocess.run(
-                    [self.lua, "tests/replay_forever_preparation.lua", str(fps), "Gear Guide", source, target,
-                     "-", "300", "71139", "-", "default", mode, "-", "-", "bags", "-", cadence],
-                    cwd=acquisition.ADDON_DIR, capture_output=True, encoding="utf-8", timeout=150,
-                )
-                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-
-            replay(60, "seed", "-", cache)
+            late = self.replay_recorded_bags(60, "seed", "-", cache)
             for fps, mode in ((60, "login"), (60, "reload"), (20, "relog"), (144, "variable"),
                               (60, "chest-control"), (20, "chest-change"), (60, "chest-change"), (60, "chest-after"),
                               (60, "chest-overlap"), (60, "vendor-change"),
                               (60, "mixed"), (60, "partial"), (60, "damaged-badges"), (144, "chest-change"),
                               (144, "mixed"), (144, "vendor-change")):
                 with self.subTest(fps=fps, mode=mode):
-                    replay(fps, mode, cache, "-", "variable" if fps == 144 else "fixed")
+                    self.replay_recorded_bags(fps, mode, cache, cadence="variable" if fps == 144 else "fixed")
+            if late:
+                raise TimingThresholdMiss(late)
 
     def test_live_build_first_draw_of_recorded_inventory(self):
         pin = acquisition.ADDON_DIR / "docs/internal/forever-api-builds.json"
         build = json.loads(pin.read_text(encoding="utf-8"))["live"]["build"].rsplit(".", 1)[1]
         with TemporaryDirectory() as directory:
             saved = str(Path(directory) / f"character-{build}.lua")
-            for source, target, mode in (("-", saved, "seed"), (saved, "-", "reload")):
-                run = subprocess.run(
-                    [self.lua, "tests/replay_forever_preparation.lua", "60", "Gear Guide", source, target,
-                     "-", "300", build, "-", "default", mode, "-", "-", "bags", "-", "fixed"],
-                    cwd=acquisition.ADDON_DIR, capture_output=True, encoding="utf-8", timeout=150,
-                )
-                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            late = self.replay_recorded_bags(60, "seed", "-", saved, build=build)
+            with self.subTest(build=build, mode="reload"):
+                self.replay_recorded_bags(60, "reload", saved, build=build)
+            if late:
+                raise TimingThresholdMiss(late)
 
     def test_installed_category_layout_assigns_and_arbitrates_grouped_slots(self):
         root = Path(os.environ.get("BBL_HOST_ADDONS", "G:/Battle.net Games/World of Warcraft/_forever_/Interface/AddOns"))

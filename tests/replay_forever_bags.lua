@@ -217,6 +217,7 @@ return function(H, addon, fixture, mode)
         end
         local countExpected = 0
         for _ in pairs(expected) do countExpected = countExpected + 1 end
+        local seedTargetMet, seedLastFrame, seedDeadline
         local function observe(frame)
             for kind, buttons in pairs({native = native, managed = managed}) do
                 for index, button in ipairs(buttons) do
@@ -247,8 +248,9 @@ return function(H, addon, fixture, mode)
                         -- The cold control starts with the addon window closed.
                         -- Allow the reduced per-frame share while continuing to
                         -- bound the wait and report the actual frame count.
-                        local deadline = rating:GetFrameBudget() <= 0.5 and 240 or 180
-                        assert(measured.lastFrame <= deadline, "uncached inventory comparisons stalled")
+                        seedDeadline = rating:GetFrameBudget() <= 0.5 and 240 or 180
+                        seedLastFrame = measured.lastFrame
+                        seedTargetMet = seedLastFrame <= seedDeadline
                     end
                 end
             end
@@ -587,9 +589,20 @@ return function(H, addon, fixture, mode)
                 checkExposureDeadline("visible equipment comparisons", resultFrame, 24, 4)
             end
         end
+        if mode == "seed" and enforceDeadline then
+            assert(seedTargetMet ~= nil, "Uncached inventory badge draws did not finish")
+        end
         if savePath then
             local file = assert(io.open(savePath, "w"))
-            file:write("return ", serialize({character=char})); file:close()
+            assert(file:write("return ", serialize({character=char})))
+            assert(file:close())
+        end
+        if seedTargetMet ~= nil then
+            print(string.format("bag_seed_draw_frames=%d bag_seed_frame_limit=%d", seedLastFrame, seedDeadline))
+            print("bag_seed_target_met=" .. tostring(seedTargetMet))
+            if os.getenv("BBL_BAG_SEED_REPORT_ONLY") ~= "1" then
+                assert(seedTargetMet, "Uncached inventory badge draws exceeded their frame deadline")
+            end
         end
     end
 end
