@@ -33,6 +33,9 @@ FACET_ROUTE_ACTIONS = ("drawer", "source", "zone", "outside", "crafted", "dungeo
                        "clearSource", "clearZone", "removeCrafted", "removeDungeon", "removeZone",
                        "clearAll", "drawerClear")
 ACQUISITION_DETAIL_ACTIONS = ("lionheart", "stalwart", "routes", "compare", "close", "back")
+AMMO_COMPARE = ROOT / "tests/replay_forever_ammo_compare.lua"
+AMMO_COMPARE_STATES = ("list", "details", "unselected", "razor", "doomshot")
+AMMO_COMPARE_ACTIONS = ("details", "close", "compare", "back", "dropdownRazor", "dropdownDoomshot", "menuRazor", "menuDoomshot")
 MY_GEAR_SLOTS = ROOT / "tests/replay_forever_my_gear_slots.lua"
 SAVED_GEAR_SHAPE = ROOT / "tests/replay_forever_saved_gear_shape.lua"
 MY_GEAR_KEYS = ("Head", "Neck", "Shoulder", "Back", "Chest", "Wrist", "Hands", "Waist", "Legs", "Feet",
@@ -602,6 +605,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         # adds no caller of the legacy workspace or compiler paths.
         "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b": (737, 11996, 552, 8868, 8879, 607, 9893, 9919),
         "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc": (737, 11996, 552, 8868, 8879, 607, 9893, 9919),
+        "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf": (737, 11996, 552, 8868, 8879, 607, 9893, 9919),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -667,7 +671,8 @@ def reviewed_legacy_enhancement_paths(runtime, order, coverage, edges, workspace
                 "1a553f83ca5070be2e6b23e96c39a95626e4eb213b5c173f8c23804dceac09a9",
                 "a7f9d0fa4d3b05a8cb1b539f5c9b6f566b1575d760d8db213081b75b9e6c93ec",
                 "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b",
-                "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc"}
+                "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc",
+                "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf"}
     member = "DataIndex.lua"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -760,6 +765,7 @@ def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
         "a7f9d0fa4d3b05a8cb1b539f5c9b6f566b1575d760d8db213081b75b9e6c93ec",
         "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b",
         "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc",
+        "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf",
     }
     member, first, last, prototype = "DataIndex.lua", 5043, 5075, 273
     name = "GetGuideTargetActivities"
@@ -801,6 +807,7 @@ def reviewed_legacy_planner_paths(runtime, coverage, edges, fingerprint):
         "a7f9d0fa4d3b05a8cb1b539f5c9b6f566b1575d760d8db213081b75b9e6c93ec",
         "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b",
         "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc",
+        "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf",
     }
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -853,6 +860,7 @@ def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fin
     reviewed = fingerprint in (
         "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b",
         "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc",
+        "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf",
     )
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": reviewed, "branches": [], "references": []}
     if not reviewed:
@@ -1239,6 +1247,11 @@ def dropdown_mouse_fixtures(inputs):
             *pinned_ui_fixture(inputs, "Blizzard_Game/Mainline/EventImplementation.lua"))
 
 
+def ammo_compare_fixtures(inputs):
+    callers = dropdown_mouse_fixtures(inputs)
+    return callers if len(callers) == 2 else ()
+
+
 def item_menu_fixtures(inputs):
     return (*dropdown_mouse_fixtures(inputs),
             *pinned_ui_fixture(inputs, "Blizzard_UIPanels_Game/Mainline/ItemRef.lua"))
@@ -1424,6 +1437,42 @@ UNIT_CODE_CONTRACTS = {
         "completion_callbacks_share_the_reserved_worker_dispatcher",
         "row_rebind_detaches_subscribers_and_timeout_cancels_native_callback",
         "queued_guide_refresh_cannot_reset_a_later_hover_of_the_same_row",
+    )),
+    "effect-boundaries": ("test_forever_gear_effects.GearEffectTests", (
+        "native_item_details_keep_spell_bound_effects_separate",
+        "consecration_rate_range_can_change_an_emblem_verdict",
+        "maelstrom_break_even_uses_the_owned_trinket_pair",
+        "target_and_set_reversals_reach_owned_comparison",
+        "teebu_retains_published_pick_and_uses_the_legal_owned_weapon_pair",
+    )),
+    "guide-advice-details": ("test_forever_guide_performance.ForeverGuidePerformanceTests", (
+        "cyclopean_band_and_exact_name_lookup_for_the_equipped_id",
+        "defender_gloves_explain_the_same_swap_in_rows_hover_and_details",
+        "retribution_weapon_hover_uses_compact_purpose_rows_and_expanded_evidence",
+        "first_page_survives_client_patches_and_index_loss",
+        "saved_comparisons_survive_reload_and_change_with_the_bank",
+        "swap_explanations_identify_encounters_caps_sets_and_uncertain_effects",
+    )),
+    "preparation-and-recovery": ("test_forever_preparation.ForeverPreparationTests", (
+        "all_views_finish_after_rapid_navigation_and_hidden_updates",
+        "filtered_footer_shows_item_progress_and_releases_stale_status",
+        "wishlist_row_binding_uses_prepared_personal_advice",
+        "deferred_exact_item_mismatch_repairs_a_restored_slot",
+        "equipment_events_replace_the_guide_for_the_latest_confirmed_setup",
+        "first_window_construction_failure_can_be_reopened",
+        "late_guide_quest_event_discards_inflight_slot_results",
+        "reopening_my_gear_recovers_failed_advice",
+        "reopening_other_views_recovers_failed_preparation",
+        "waiting_preparation_keeps_content_and_failure_keeps_last_valid_result",
+    )),
+    "scored-gear-availability": ("test_forever_scoring.ForeverScoringTests", (
+        "full_guide_scores_worn_and_unowned_exact_paladin_items",
+        "populated_guide_is_stable_and_live_comparisons_remain_available",
+        "rank_reversal_eligibility_preview_and_equipment_pair",
+    )),
+    "qualified-stat-explanations": ("test_forever_stat_arithmetic.ForeverStatArithmeticTests", (
+        "derived_explanations_and_leveling_attack_tradeoffs",
+        "ursa_and_magnis_will_use_their_applicable_crit_channels",
     )),
     "saved-storage": ("test_forever_preparation.ForeverPreparationTests", (
         "saved_page_checks_quest_recipe_and_progression_dependencies",
@@ -1689,6 +1738,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     facet_callers = facet_menu_fixture(inputs)
     facet_source = str(facet_callers[0]) if facet_callers else "-"
     item_menu_callers = item_menu_fixtures(inputs)
+    ammo_callers = ammo_compare_fixtures(inputs)
     runs = [
         ("inventory", "forever_coverage_inventory.lua", [exact_root]),
         ("retribution", "replay_forever_available_now.lua", [exact_root, "Retribution"]),
@@ -1706,6 +1756,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("facet-routes", "replay_forever_facet_routes.lua", [exact_root, "S111", build_number, facet_source]),
         ("acquisition-details", "replay_forever_acquisition_details.lua", [exact_root, "X11", build_number]),
         ("phase-rankings", PHASE_RANKINGS.name, [exact_root, "P14x", build_number, "direct"]),
+        ("ammo-reference-menu", AMMO_COMPARE.name, [exact_root, "list", build_number, *menu_source_args(ammo_callers, 2), "control"]),
         ("my-gear-physical-slots", MY_GEAR_SLOTS.name, [exact_root, build_number]),
         ("my-gear-rank-calculation", MY_GEAR_SLOTS.name, [exact_root, build_number, "calculation"]),
         ("my-gear-slots-settings", MY_GEAR_SLOTS.name, [exact_root, build_number, "SFinger1", "direct"]),
@@ -2053,6 +2104,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 key["seed"] = digest(equipment_seed)
         elif name in {"my-gear-physical-slots", "my-gear-slots-settings", "my-gear-rank-calculation"}:
             key["fixtures"] = [digest(path) for path in MY_GEAR_FIXTURES]
+        elif name == "ammo-reference-menu":
+            key["client_callers"] = [digest(path) for path in (*ammo_callers, DROPDOWN_DRIVER)]
         elif name == "my-gear-restored-shape":
             key["replay"] = digest(SAVED_GEAR_SHAPE)
             key["seed"] = digest(gear_seed)
@@ -2833,6 +2886,21 @@ def player_controls(out, lua, runtime, inputs):
         observed = output.read_text(encoding="utf-8")
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in observed
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    ammo_callers = ammo_compare_fixtures(inputs)
+    stale_ammo_reference = mutation_copy(runtime, out, "stale-ammo-reference", "UI.lua", [(
+        "            local target = BigBiSList.isForever and (data.reference_context or (comparison.statRank and data)) or itemId\n",
+        "            local target = BigBiSList.isForever and (data.reference_context or data) or itemId\n",
+    )])
+    for name, target, fault in (
+        ("ammo-reference-menu", runtime, None),
+        ("stale-ammo-reference", stale_ammo_reference, "Ammo Compare ignored the selected reference on the first eligible display"),
+    ):
+        args = ["list", build, *menu_source_args(ammo_callers, 2), "control"]
+        key = {**inputs, "driver": digest(AMMO_COMPARE), "args": args, "fault": fault,
+               "client_callers": [digest(path) for path in (*ammo_callers, DROPDOWN_DRIVER)]}
+        record, output = run_once(out, name, [lua, AMMO_COMPARE, target.as_posix(), *args], key)
+        detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     missing_live_marker = mutation_copy(runtime, out, "missing-live-phase-marker", "UI.lua", [(
         '            mark:SetSize(cellWidth - 2, 2); mark:SetColorTexture(0.3, 0.75, 1, 0.9); mark:Show()',
         '            mark:SetSize(cellWidth - 2, 2); mark:SetColorTexture(0.3, 0.75, 1, 0.9); mark:Hide()',
@@ -3473,6 +3541,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     script_calls, host_registrations, host_delivery = set(), set(), set()
     failures = []
     item_menu_callers = item_menu_fixtures(inputs)
+    ammo_callers = ammo_compare_fixtures(inputs)
     runs = [
         ("connected", "replay_forever_available_now.lua", ["Protection", "connected", "L00"]),
         ("workspace", "replay_forever_workspace_states.lua", ["E11W", inputs["client"]["build"].rsplit(".", 1)[-1]]),
@@ -3504,6 +3573,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     runs.append(("phase-rankings", PHASE_RANKINGS.name,
                  ["P14x", inputs["client"]["build"].rsplit(".", 1)[-1], "direct"]))
     runs.append(("my-gear-physical-slots", MY_GEAR_SLOTS.name, [inputs["client"]["build"].rsplit(".", 1)[-1]]))
+    runs.append(("ammo-reference-menu", AMMO_COMPARE.name,
+                 ["list", inputs["client"]["build"].rsplit(".", 1)[-1], *menu_source_args(ammo_callers, 2), "control"]))
     runs.append(("my-gear-rank-calculation", MY_GEAR_SLOTS.name, [inputs["client"]["build"].rsplit(".", 1)[-1], "calculation"]))
     runs.append(("item-menu", "replay_forever_item_menu.lua",
                  ["Z", inputs["client"]["build"].rsplit(".", 1)[-1], *menu_source_args(item_menu_callers, 3)]))
@@ -3663,6 +3734,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         if name == "launcher-position":
             key["model"] = digest(LAUNCHER)
+        if name == "ammo-reference-menu":
+            key["client_callers"] = [digest(path) for path in (*ammo_callers, DROPDOWN_DRIVER)]
         if name in {"my-gear-physical-slots", "my-gear-rank-calculation"}:
             key["fixtures"] = [digest(path) for path in MY_GEAR_FIXTURES]
         setup = replay_inputs.get(name)
@@ -3912,6 +3985,11 @@ def transitions(out, lua, runtime, inputs):
         lambda start: [build, start], publications_required=True, walk_pairs=True,
         fixtures=(*MY_GEAR_FIXTURES, TRANSITION_WALK,))
     menu_fixtures = item_menu_fixtures(inputs)
+    ammo_callers = ammo_compare_fixtures(inputs)
+    ammo = transition_ledger(
+        out / "ammo-reference-menu", lua, runtime, inputs, AMMO_COMPARE, AMMO_COMPARE_STATES, AMMO_COMPARE_ACTIONS,
+        lambda start: [start, build, *menu_source_args(ammo_callers, 2)], publications_required=True, walk_pairs=True,
+        fixtures=(*ammo_callers, DROPDOWN_DRIVER, TRANSITION_WALK))
     item_menu = transition_ledger(
         out / "item-menu", lua, runtime, inputs, tests / "replay_forever_item_menu.lua",
         list(ITEM_MENU_STATES), ITEM_MENU_ACTIONS, lambda start: [start, build, *menu_source_args(menu_fixtures, 3)],
@@ -3933,7 +4011,7 @@ def transitions(out, lua, runtime, inputs):
               "search-focus": search_focus,
               "settings-routes": settings, "slot-picker": slot_picker, "search-combat": search_combat,
               "facet-routes": facet_routes, "acquisition-details": acquisition_details, "phase-rankings": phase_rankings,
-              "item-menu": item_menu, "my-gear-slots": my_gear}
+              "item-menu": item_menu, "my-gear-slots": my_gear, "ammo-reference-menu": ammo}
     bank_fixtures = native_bank_fixtures(inputs)
     bank_status = "skipped"
     if bank_fixtures:

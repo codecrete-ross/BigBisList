@@ -6083,7 +6083,7 @@ function UI:ShowItemActionMenu(data, mode, owner, returnTo)
     if itemId then
         local comparison = self.slotComparison
         if comparison and (comparison.compact and data.baselineEligible or not comparison.statRank or data.reference_context) then
-            local target = BigBiSList.isForever and (data.reference_context or data) or itemId
+            local target = BigBiSList.isForever and (data.reference_context or (comparison.statRank and data)) or itemId
             add(BigBiSList.isForever and "Compare to this" or "Use as reference", function() self:SetComparisonReference(target) end)
         end
         if not self.slotComparison and self.OpenSlotComparison and data.slot and mode ~= "enhance"
