@@ -32,7 +32,8 @@ PENDING_UI = (
 FACET_ROUTE_ACTIONS = ("drawer", "source", "zone", "outside", "crafted", "dungeon", "spire",
                        "clearSource", "clearZone", "removeCrafted", "removeDungeon", "removeZone",
                        "clearAll", "drawerClear")
-ACQUISITION_DETAIL_ACTIONS = ("lionheart", "stalwart", "routes", "compare", "close", "back")
+ACQUISITION_DETAIL_STATES = tuple(f"{pane}{flags:02b}" for pane in "abABXYpqPQUV" for flags in range(4))
+ACQUISITION_DETAIL_ACTIONS = ("lionheart", "stalwart", "routes", "compare", "close", "settings", "back")
 WISHLIST = ROOT / "tests/replay_forever_wishlist.lua"
 WISHLIST_STATES = tuple(f"{pane}{saved}{undo}"
                         for pane in ("list", "wishlist", "settings-list", "settings-wishlist")
@@ -1751,6 +1752,7 @@ UNIT_CODE_CONTRACTS = {
     )),
     "guide-publication-work": ("test_forever_guide_performance.ForeverGuidePerformanceTests", (
         "guide_replacement_reserves_time_for_publication",
+        "packed_entry_matches_the_original_scorer_and_responds_to_new_stats",
         "stoneslayer_proc_contributes_to_the_packed_rank_and_owned_upgrade",
     )),
     "deferred-guide-comparisons": ("test_forever_preparation.ForeverPreparationTests", (
@@ -2215,6 +2217,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 key["walk"] = digest(TRANSITION_WALK)
         elif name == "guide-reference":
             key["fixtures"] = [digest(path) for path in guide_reference_fixtures(inputs)]
+        elif name == "acquisition-details":
+            key["walk"] = digest(TRANSITION_WALK)
         elif name in {"facet-routes", "item-menu", "ring-purpose-reference"}:
             callers = facet_callers if name == "facet-routes" else item_menu_callers
             key["client_callers"] = [digest(path) for path in callers]
@@ -3084,12 +3088,21 @@ def player_controls(out, lua, runtime, inputs):
         "    local expanded = self:IsDetailsSectionExpanded(sectionKey, defaultExpanded)\n"
         '        or self:IsDetailsSectionExpanded("item:12640:other-routes", defaultExpanded)\n',
     )])
-    for name, target, fault in (
-        ("acquisition-details-control", runtime, None),
-        ("shared-acquisition-disclosure", shared_disclosure, "Other routes leaked across item details or were lost on return"),
+    reset_disclosure = mutation_copy(runtime, out, "drop-acquisition-disclosure-in-settings", "UI.lua", [(
+        "function UI:ReturnFromSettings()\n",
+        "function UI:ReturnFromSettings()\n    self.expandedSellerSections = nil\n",
+    )])
+    for name, target, fault, arguments in (
+        ("acquisition-details-control", runtime, None, ["X11", build]),
+        ("shared-acquisition-disclosure", shared_disclosure, "Other routes leaked across item details or were lost on return",
+         ["X11", build]),
+        ("settings-acquisition-disclosure", runtime, None, ["A00", build, "settings-disclosure"]),
+        ("drop-acquisition-disclosure-in-settings", reset_disclosure, "Other routes leaked across item details or were lost on return",
+         ["A00", build, "settings-disclosure"]),
     ):
-        record, output = run_once(out, name, [lua, driver, target.as_posix(), "X11", build],
-                                  {**inputs, "driver": digest(driver), "fault": fault})
+        record, output = run_once(out, name, [lua, driver, target.as_posix(), *arguments],
+                                  {**inputs, "driver": digest(driver), "fault": fault, "args": arguments,
+                                   "walk": digest(TRANSITION_WALK)})
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     crossed_slots = mutation_copy(runtime, out, "crossed-my-gear-ring-slot", "UI.lua", [(
@@ -4022,6 +4035,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         if name == "wishlist":
             key["model"] = digest(WISHLIST)
             key["fixtures"] = [digest(path) for path in wishlist_fixtures(inputs)]
+        if name == "acquisition-details":
+            key["walk"] = digest(TRANSITION_WALK)
         if name == "ammo-reference-menu":
             key["client_callers"] = [digest(path) for path in (*ammo_callers, DROPDOWN_DRIVER)]
         if name in {"my-gear-physical-slots", "my-gear-rank-calculation"}:
@@ -4265,8 +4280,8 @@ def transitions(out, lua, runtime, inputs):
         fixtures=(*facet_fixtures, DROPDOWN_DRIVER, tests / "fixtures/forever_ret_pre_raid_facets.lua"), publications_required=True)
     acquisition_details = transition_ledger(
         out / "acquisition-details", lua, runtime, inputs, tests / "replay_forever_acquisition_details.lua",
-        [f"{pane}{flags:02b}" for pane in "abABXY" for flags in range(4)], ACQUISITION_DETAIL_ACTIONS,
-        lambda start: [start, build], publications_required=True)
+        ACQUISITION_DETAIL_STATES, ACQUISITION_DETAIL_ACTIONS, lambda start: [start, build],
+        publications_required=True, walk_pairs=True, fixtures=(TRANSITION_WALK,))
     phase_rankings = transition_ledger(
         out / "phase-rankings", lua, runtime, inputs, PHASE_RANKINGS, PHASE_RANKING_STATES, PHASE_RANKING_ACTIONS,
         lambda start: [start, build], publications_required=True, walk_pairs=True, fixtures=(TRANSITION_WALK,))

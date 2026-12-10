@@ -1,5 +1,6 @@
--- Open two stock Head recommendations and follow their own route disclosures
--- through By Slot, the inspector, and the real Head Compare return control.
+-- Open two stock Head recommendations and follow their separate route disclosures
+-- through By Slot, Details, Compare, and the Settings return from each surface.
+io.stdout:setvbuf("line")
 local root, start, build = assert(arg[1]), assert(arg[2]), assert(arg[3])
 local H = dofile("tests/lua_ui_harness.lua")
 GetBuildInfo = function() return "1.60.1", build, nil, 16001 end
@@ -27,14 +28,23 @@ local facts = {
     B = {item = 250599, section = "Other routes (2)",
         routes = {"Have it crafted · Blacksmithing 300\nStalwart Helm", "Trade or Auction House"}},
 }
-local states, actions = {}, {"lionheart", "stalwart", "routes", "compare", "close", "back"}
-for _, mode in ipairs({"a", "b", "A", "B", "X", "Y"}) do
+local settingsOf = {a = "p", b = "q", A = "P", B = "Q", X = "U", Y = "V"}
+local settingsReturn = {}
+for page, overlay in pairs(settingsOf) do settingsReturn[overlay] = page end
+local settingsLabel = {a = "BiS List", b = "BiS List", A = "Details", B = "Details", X = "comparison", Y = "comparison"}
+local states, actions = {}, {"lionheart", "stalwart", "routes", "compare", "close", "settings", "back"}
+for _, mode in ipairs({"a", "b", "A", "B", "X", "Y", "p", "q", "P", "Q", "U", "V"}) do
     for _, a in ipairs({"0", "1"}) do
         for _, b in ipairs({"0", "1"}) do states[#states + 1] = mode .. a .. b end
     end
 end
 local function expected(state, action)
     local mode, a, b = state:match("(.)(.)(.)")
+    if action == "settings" then return (settingsOf[mode] or mode) .. a .. b end
+    if settingsReturn[mode] then
+        if action == "back" then return settingsReturn[mode] .. a .. b end
+        return
+    end
     if mode == "X" or mode == "Y" then
         if action == "back" then return (mode == "X" and "A" or "B") .. a .. b end
         return
@@ -108,42 +118,52 @@ local function checkList(mode)
     assert(row(facts.A.item) and row(facts.B.item))
     if mode == "a" or mode == "b" then assert(not ui.details:IsVisible() and not ui:IsInspectorVisible()) end
 end
-local function observe()
+local function observe(allowPending)
     local memory = addon:GetCharacterDB().selection
-    local filters = ui:GetFilters()
+    local filters = ui:GetFilters("By Slot")
     assert(memory.tab == "By Slot" and memory.spec == "Retribution" and memory.phase == "PR"
-        and filters.slots.Head and not ui:GetViewState().availableNow)
+        and filters.slots.Head and not ui:GetViewState("By Slot").availableNow)
+    assert(#H.errors == 0, table.concat(H.errors, "\n"))
     local saved = ui.expandedSellerSections or {}
     local a = saved["item:12640:other-routes"] and "1" or "0"
     local b = saved["item:250599:other-routes"] and "1" or "0"
     local selected = ui.selectedItemId == facts.A.item and "A" or ui.selectedItemId == facts.B.item and "B"
     assert(selected, "The inspector lost its selected item")
-    local mode
-    if ui.slotComparison then
-        mode = selected == "A" and "X" or "Y"
-        checkCompare(mode, true)
-    elseif ui:IsInspectorVisible() then
-        mode = selected
-        checkList(mode)
-        checkDetails(mode, a, b)
-    else
-        mode = selected:lower()
-        checkList(mode)
+    local mode = ui.slotComparison and (selected == "A" and "X" or "Y")
+        or addon:IsInspectorVisible() and selected or selected:lower()
+    if ui.settingsSelection then
+        local state = settingsOf[mode] .. a .. b
+        if not (ui.settingsPanel and ui.settingsPanel:IsVisible()) then
+            assert(allowPending, "Settings never drew its acquisition return")
+            return state .. "-pending"
+        end
+        assert(ready(ui.settingsBackButton) and ui.settingsBackButton.label:GetText() == "Back to " .. settingsLabel[mode]
+            and not ui.tabBar:IsVisible() and not ui.details:IsVisible()
+            and not (ui.comparisonFrame and ui.comparisonFrame:IsVisible()),
+            "Settings obscured the wrong acquisition surface")
+        return state
     end
-    assert(#H.errors == 0, table.concat(H.errors, "\n"))
-    return mode .. a .. b
+    assert(not (ui.settingsPanel and ui.settingsPanel:IsVisible()), "Settings stayed visible over the acquisition surface")
+    local state = mode .. a .. b
+    if ui.slotComparison then
+        if not (ui.comparisonFrame and ui.comparisonFrame:IsVisible()) then
+            assert(allowPending, "Compare never drew after returning")
+            return state .. "-pending"
+        end
+        checkCompare(mode, not allowPending)
+        if ui.slotComparison.poolJob then return state .. "-pending" end
+    else
+        if not ui.contentRegion:IsVisible() then
+            assert(allowPending, "By Slot did not return from its acquisition surface")
+            return state .. "-pending"
+        end
+        checkList(mode)
+        if mode == "A" or mode == "B" then checkDetails(mode, a, b) end
+    end
+    return state
 end
 
-local source, action, target, drawings, publications
-publications = 0
-local function record(phase, expectedPaint, observedPaint)
-    publications = publications + 1
-    print(table.concat({"publication", source, action, phase, expectedPaint, observedPaint}, "\t"))
-end
-local function publication(check, ...)
-    drawings = drawings + 1
-    record(drawings == 1 and "first" or "intervening", check(...))
-end
+local target
 local refreshDetails = ui.RefreshDetails
 function ui:RefreshDetails(...)
     local previous = self.detailsRenderSignature
@@ -151,7 +171,8 @@ function ui:RefreshDetails(...)
     if target and self.detailsRenderSignature and self.detailsRenderSignature ~= previous and self.details:IsVisible() then
         local mode, a, b = target:match("(.)(.)(.)")
         assert(mode == "A" or mode == "B", "An old details request appeared over a different surface")
-        publication(checkDetails, mode, a, b)
+        local _, paint = checkDetails(mode, a, b)
+        print("acquisition-display", target, paint)
     end
 end
 local renderCompare = ui.RenderSlotComparison
@@ -160,7 +181,8 @@ function ui:RenderSlotComparison(...)
     if target and self.slotComparison and self.comparisonFrame and self.comparisonFrame:IsVisible() then
         local mode = target:sub(1, 1)
         assert(mode == "X" or mode == "Y", "An old comparison appeared after returning to details")
-        publication(checkCompare, mode)
+        local _, paint = checkCompare(mode)
+        print("acquisition-display", target, paint)
     end
 end
 local function clickRow(button)
@@ -170,28 +192,46 @@ clickRow(assert(row(facts.A.item)))
 H.settle()
 assert(observe() == "A00", "First inspector draw inherited closed route state")
 
-local function perform(state, control)
+local function perform(state, control, execution)
     assert(observe() == state)
-    source, action, target, drawings = state, control, expected(state, control), 0
+    local goal = expected(state, control)
+    target = goal or state
     local block = disclosure()
     local controls = {lionheart = row(facts.A.item), stalwart = row(facts.B.item), routes = block and block.header,
-        compare = ui.detailsCompareButton, close = ui.detailsCloseButton, back = ui.comparisonBackButton}
+        compare = ui.detailsCompareButton, close = ui.detailsCloseButton, settings = ui.settingsButton,
+        back = ui.settingsSelection and ui.settingsBackButton or ui.comparisonBackButton}
     local button = controls[control]
-    assert(ready(button) == (target ~= nil), state .. "/" .. control .. " control availability")
-    if target then
+    assert(ready(button) == (goal ~= nil), state .. "/" .. control .. " control availability")
+    if goal then
         if control == "lionheart" or control == "stalwart" then clickRow(button)
         else button:Click() end
     end
+    local function sample(phase, allowPending)
+        local actual = observe(allowPending)
+        local pending = allowPending and target .. "-pending"
+        assert(actual == target or actual == pending,
+            ("%s/%s %s expected %s, saw %s"):format(state, control, phase, target, actual))
+        local fields = {"publication", state, control, phase, pending and ("one of " .. pending .. "|" .. target) or target, actual}
+        fields[7] = execution
+        print(table.concat(fields, "\t"))
+        return actual
+    end
+    H.now = H.now + 1 / 60
+    H.tick()
+    local cachedReturn = control == "back" and settingsReturn[state:sub(1, 1)]
+    sample("first", not cachedReturn)
+    local tick = H.tick
+    function H.tick(...)
+        local active = tick(...)
+        sample("intervening", true)
+        return active
+    end
+    H.now = H.now + 1 / 60
     H.settle()
-    local destination = target or state
-    assert(observe() == destination, state .. "/" .. control .. " did not reach " .. destination)
-    local mode, a, b = destination:match("(.)(.)(.)")
-    if mode == "A" or mode == "B" then record("settled", checkDetails(mode, a, b))
-    elseif mode == "X" or mode == "Y" then record("settled", checkCompare(mode))
-    else record("settled", "bisList|phase", ui.renderModel.viewKey .. "|" .. ui.stickyHeaderMode) end
-    local goal = target
+    H.tick = tick
+    local actual = sample("settled")
     target = nil
-    return destination, goal
+    return actual, goal
 end
 local function routes(from)
     local queue, paths, index = {from}, {[from] = {}}, 1
@@ -210,11 +250,14 @@ local function routes(from)
     return paths
 end
 local current = observe()
+if arg[4] == "settings-disclosure" then
+    for _, control in ipairs({"routes", "settings", "back"}) do current = perform(current, control) end
+    assert(current == "A10")
+    return
+end
 local function follow(destination)
-    local path = assert(routes(current)[destination])
-    for _, control in ipairs(path) do current = perform(current, control) end
+    for _, control in ipairs(assert(routes(current)[destination])) do current = perform(current, control) end
     assert(current == destination)
-    return table.concat(path, ",")
 end
 for _, control in ipairs(actions) do
     follow(start)
@@ -222,9 +265,5 @@ for _, control in ipairs(actions) do
     current, goal = perform(start, control)
     print(table.concat({"model", "direct", start, control, goal or "unavailable", current}, "\t"))
 end
-for _, destination in ipairs(states) do
-    follow(start)
-    local sequence = follow(destination)
-    print(table.concat({"model", "pair", start, sequence, destination, current}, "\t"))
-end
-print("Acquisition details publications", start, publications)
+follow(start)
+dofile("tests/forever_transition_walk.lua")(start, states, routes, perform)
