@@ -6,6 +6,7 @@ local suite = (os.getenv("BBL_REPLAY_SUITE") or "tests") .. "/"
 local H = dofile(suite .. "lua_ui_harness.lua")
 local spec = arg[2] or "Retribution"
 local case = arg[3]
+if case == "launcher" then H.equipped[1] = 12640 end
 local searchModel = case == "search-focus" or case == "search-combat"
 if searchModel then
     local pinned = arg[6] and arg[6] ~= "-"
@@ -162,6 +163,7 @@ GetItemInfo = function(query)
     local id = tonumber(query) or tonumber(tostring(query):match("item:(%d+)"))
     if not id then return end
     local name, link, quality, itemLevel, required, kind, subtype, count, slot, _, price = before(query)
+    if case == "launcher" and id == 12640 then name = "Lionheart Helm" end
     return name, link, (id == band or id == helm) and 4 or quality, itemLevel, required, kind, subtype, count, slot,
         100000 + id, price
 end

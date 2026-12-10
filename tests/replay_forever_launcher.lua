@@ -1,17 +1,21 @@
--- Registered launcher clicks connect the closed window, two workspaces and Appearance.
+-- The bundled minimap button and pinned chat Enter connect the closed window,
+-- By Slot, My Gear and Settings > Appearance.
 return function(H, addon, ui, publications, columns, start)
     local launcher = assert(addon.minimapButton)
+    local pin = arg[5]
+    local chat = pin and pin ~= "-" and dofile("tests/forever_native_chat.lua")(pin)
     local nav = {list = "L", gear = "G"}
     local tabs = {L = "By Slot", G = "Equipped"}
     local commands = {["settings-command"] = "settings", ["config-command"] = "config"}
     local trackPosition = #start == 5
     local positions = trackPosition and {"E", "W"} or {""}
     local dragTo = {dragEast = "E", dragWest = "W"}
-    local actions = trackPosition
-        and {"settings-command", "slash", "left", "right", "settings", "back", "icon", "dragEast", "dragWest", "hover"}
-        or {"settings-command", "config-command", "slash", "left", "right", "list", "gear", "settings", "back", "icon"}
+    local actions = {"settings-command", "config-command", "slash", "left", "right", "list", "gear", "settings", "back", "icon"}
+    if trackPosition then
+        for _, action in ipairs({"dragEast", "dragWest", "hover"}) do actions[#actions + 1] = action end
+    end
     local states = {}
-    for _, tab in ipairs(trackPosition and {"L"} or {"L", "G"}) do
+    for _, tab in ipairs({"L", "G"}) do
         for _, pane in ipairs({"W", "S"}) do
             for _, shown in ipairs({"0", "1"}) do
                 for _, icon in ipairs({"0", "1"}) do
@@ -42,8 +46,11 @@ return function(H, addon, ui, publications, columns, start)
         return tab .. pane .. shown .. icon .. position
     end
 
+    local function visible(control)
+        return control and control:IsVisible() or false
+    end
     local function available(control)
-        return control and control:IsVisible() and control:IsEnabled() or false
+        return visible(control) and control:IsEnabled() or false
     end
     local function checkbox()
         for _, row in ipairs(ui.settingsWidgetPools and ui.settingsWidgetPools.toggle or {}) do
@@ -53,23 +60,44 @@ return function(H, addon, ui, publications, columns, start)
     local function emit(event)
         assert(launcher:GetScript(event), "Missing launcher " .. event)(launcher)
     end
-
-    local function drag(position, afterMove)
+    local function beginDrag(position)
         local previousCursor = GetCursorPosition
         local x, y = Minimap:GetCenter()
         local scale = Minimap:GetEffectiveScale()
         GetCursorPosition = function() return (x + (position == "E" and 20 or -20)) * scale, y * scale end
         emit("OnDragStart")
-        emit("OnUpdate")
-        if afterMove then afterMove() end
-        emit("OnDragStop")
-        GetCursorPosition = previousCursor
-        assert(not launcher:GetScript("OnUpdate") and not launcher.isMouseDown, "The stopped launcher kept consuming drag frames")
+        return function()
+            emit("OnDragStop")
+            GetCursorPosition = previousCursor
+            assert(not launcher:GetScript("OnUpdate") and not launcher.isMouseDown, "The stopped launcher kept consuming drag frames")
+        end
     end
 
     if trackPosition then
         launcher.LockHighlight, launcher.UnlockHighlight = function() end, function() end
-        drag("E")
+        local stop = beginDrag("E")
+        emit("OnUpdate")
+        stop()
+    end
+
+    local function checkGuide()
+        local ids, labels = {}, {}
+        for _, frame in ipairs(ui.activeRenderFrames or {}) do
+            if frame:IsVisible() and frame.boundData and ui:IsCurrentRenderFrame(frame) then
+                local data = frame.boundData
+                ids[#ids + 1] = tostring(data.item_id)
+                local color = frame.nameText.textColor
+                assert(data.item_id == 18718 and frame.iconButton.icon:GetTexture() == 118718
+                    and color and color[1] == 0xa3 / 255 and color[2] == 0x35 / 255 and color[3] == 0xee / 255,
+                    "The launcher returned to a different By Slot item or artwork")
+            end
+        end
+        for _, column in ipairs(ui.stickyColumnHeader.columnButtons) do
+            if column:IsVisible() then labels[#labels + 1] = column.label:GetText() end
+        end
+        assert(table.concat(ids, ",") == "18718" and table.concat(labels, "|") == columns
+            and ui.stickyHeaderMode == "phase" and ui.resultCountText:GetText() == "1 result",
+            "The launcher did not draw the retained By Slot rows, header and result count")
     end
 
     local function observe()
@@ -83,13 +111,31 @@ return function(H, addon, ui, publications, columns, start)
         assert(shown == (addon:GetAccountDB().profile.minimap.hide ~= true))
         if open and settings then
             local toggle = assert(checkbox(), "Appearance checkbox is missing")
-            assert(ui.settingsPanel:IsVisible() and ui.settingsBackButton:IsVisible() and not ui.tabBar:IsVisible())
+            local returnLabel = tab == "L" and "Back to BiS List" or "Back to My Gear"
+            assert(visible(ui.settingsPanel) and visible(ui.settingsBackButton) and not visible(ui.tabBar)
+                and not visible(ui.contentPanel) and ui.settingsBackButton.label:GetText() == returnLabel,
+                "Settings drew the workspace or lost its return control")
             assert(toggle:GetChecked() == shown, "The checkbox and minimap button disagree")
         elseif open then
-            assert(ui.tabBar:IsVisible() and ui:GetSelection().tab == tabName)
-            if tab == "G" then assert(ui.gearFrame:IsVisible()) end
-            if tab == "L" then assert(ui.stickyHeaderMode == "phase" and ui:GetViewState(tabs.L).availableNow) end
+            assert(visible(ui.tabBar) and visible(ui.contentPanel) and not visible(ui.settingsPanel)
+                and ui:GetSelection().tab == tabName, "The launcher did not draw its remembered workspace")
+            if tab == "G" then
+                local gear = ui.gearFrame
+                local head = gear and gear.slots.Head
+                assert(visible(gear) and not visible(ui.contentScroll) and visible(head) and head.gearData
+                    and head.gearData.item_id == 12640 and head.itemName:GetText() == "Lionheart Helm"
+                    and head.iconButton.icon:GetTexture() == 112640,
+                    "The launcher did not draw the equipped Lionheart Helm in My Gear")
+            else
+                assert(visible(ui.contentScroll) and not visible(ui.gearFrame), "The launcher mixed My Gear with By Slot")
+                checkGuide()
+            end
+        else
+            assert(not visible(ui.contentPanel) and not visible(ui.settingsPanel), "Closing the launcher left a workspace visible")
         end
+        local filters, view = ui:GetFilters(tabs.L), ui:GetViewState(tabs.L)
+        assert(view.availableNow and view.groupBy == "slot" and view.sort == "stat_rank" and view.sortDirection == "asc"
+            and filters.ownedState == "missing" and filters.hideWorseThanOwned, "A launcher route changed the saved guide controls")
         local position = ""
         if trackPosition then
             local saved = addon:GetAccountDB().profile.minimap.minimapPos
@@ -101,63 +147,80 @@ return function(H, addon, ui, publications, columns, start)
         return tab .. (settings and "S" or "W") .. (open and "1" or "0") .. (shown and "1" or "0") .. position
     end
 
-    local function publication(source, action, phase, expectedValue, actualValue, description)
-        assert(expectedValue == actualValue, description)
-        print(table.concat({"publication", source, action, phase, expectedValue, actualValue}, "\t"))
+    local function checkTooltip(inside)
+        local tooltip = LibDBIconTooltip
+        if not inside then
+            assert(not visible(tooltip), "The launcher tooltip remained after the pointer left")
+            return
+        end
+        assert(visible(tooltip) and tooltip:GetOwner() == launcher, "The first hover lost the launcher tooltip")
+        local text = H.tooltipText(tooltip)
+        for _, instruction in ipairs({"Left-click: open or close", "Right-click: settings", "Drag: move button"}) do
+            assert(text:find(instruction, 1, true), "The visible launcher hover omitted an available control: " .. instruction)
+        end
     end
 
-    local function perform(source, action)
+    local function play(source, action, execution, record)
         assert(observe() == source)
         local target = expected(source, action)
-        local before = #publications
+        local before, stopDrag, hovered, frames = #publications, nil, false, 0
         if action == "slash" or commands[action] then
-            if commands[action] then
-                assert(SlashCmdList.BIGBISLIST and SLASH_BIGBISLIST1 == "/bigbis" and SLASH_BIGBISLIST2 == "/bbl")
+            assert(SlashCmdList.BIGBISLIST and SLASH_BIGBISLIST1 == "/bigbis" and SLASH_BIGBISLIST2 == "/bbl")
+            local command = commands[action]
+            if chat then
+                chat(command and ("/bbl " .. command) or "/bigbis")
+            else
+                SlashCmdList.BIGBISLIST(command or "")
             end
-            SlashCmdList.BIGBISLIST(commands[action] or "")
         elseif dragTo[action] or action == "hover" then
             assert(available(launcher) == (target ~= nil), source .. "/" .. action .. " launcher hit target")
-            if target and dragTo[action] then
-                drag(dragTo[action], function()
-                    publication(source, action, "immediate", target, observe(), "The first drag frame did not move the launcher")
-                end)
-            elseif target then
-                emit("OnEnter")
-                local tooltip = assert(LibDBIconTooltip)
-                local text = H.tooltipText(tooltip)
-                local guide = {"Left-click: open or close", "Right-click: settings", "Drag: move button"}
-                local visibleControls = {}
-                if tooltip:IsVisible() and tooltip:GetOwner() == launcher then
-                    for _, instruction in ipairs(guide) do
-                        if text:find(instruction, 1, true) then visibleControls[#visibleControls + 1] = instruction end
-                    end
-                end
-                publication(source, action, "first", table.concat(guide, "|"), table.concat(visibleControls, "|"),
-                    "The visible launcher hover omitted its available controls")
-                emit("OnLeave")
-                publication(source, action, "intervening", "hidden", tooltip:IsVisible() and "visible" or "hidden",
-                    "The launcher tooltip remained after the pointer left")
-            end
+            if target and dragTo[action] then stopDrag = beginDrag(dragTo[action])
+            elseif target then emit("OnEnter"); hovered = true end
         else
             local control = ({left = launcher, right = launcher, list = ui.tabButtons[tabs.L], gear = ui.tabButtons[tabs.G],
                 settings = ui.settingsButton, back = ui.settingsBackButton, icon = checkbox()})[action]
             assert(available(control) == (target ~= nil), source .. "/" .. action .. " control availability")
             if target then control:Click(action == "right" and "RightButton" or "LeftButton") end
         end
-        H.settle()
-        local actual = observe()
-        assert(actual == (target or source), ("%s/%s expected %s, saw %s"):format(source, action, target or source, actual))
-        if trackPosition then
-            print(table.concat({"publication", source, action, "settled", target or source, actual}, "\t"))
+
+        local want = target or source
+        local function sample(phase)
+            local ok, actual = pcall(observe)
+            local prefix = source .. "/" .. action .. " " .. phase .. " draw "
+            assert(ok, prefix .. tostring(actual))
+            assert(actual == want, prefix .. "expected " .. want .. ", saw " .. actual)
+            if action == "hover" then checkTooltip(hovered and phase == "first") end
+            if record then
+                local fields = {"publication", source, action, phase, want, actual}
+                if execution then fields[#fields + 1] = execution end
+                print(table.concat(fields, "\t"))
+                if action == "hover" and target then
+                    print(table.concat({"launcher-tooltip", source, phase, hovered and "shown" or "hidden"}, "\t"))
+                end
+            end
+            return actual
         end
+        local tick = H.tick
+        function H.tick(...)
+            local busy = tick(...)
+            frames = frames + 1
+            sample(frames == 1 and "first" or "intervening")
+            if stopDrag then stopDrag(); stopDrag = nil; return true end
+            if hovered then emit("OnLeave"); hovered = false; return true end
+            return busy
+        end
+        H.now = H.now + 1 / 60
+        H.settle()
+        H.tick = tick
         for index = before + 1, #publications do
             local page = publications[index]
             assert(page.list == "18718" and page.columns == columns and page.mode == "phase",
                 "The launcher route published a different By Slot table")
-            print(table.concat({"publication", source, action, index == before + 1 and "first" or "intervening",
-                "phase|18718|" .. columns, page.mode .. "|" .. page.list .. "|" .. page.columns}, "\t"))
+            if record then
+                print(table.concat({"launcher-table", source, action, page.mode, page.list, page.columns}, "\t"))
+            end
         end
-        return actual, target
+        return sample("settled"), target
     end
 
     local function paths(source)
@@ -178,21 +241,22 @@ return function(H, addon, ui, publications, columns, start)
     end
 
     local current = observe()
-    local function route(destination)
-        local sequence = assert(paths(current)[destination], "No launcher route from " .. current .. " to " .. destination)
-        for _, action in ipairs(sequence) do current = perform(current, action) end
-        assert(current == destination)
-        return table.concat(sequence, ",")
+    local function visit(destination)
+        for _, action in ipairs(assert(paths(current)[destination], "No launcher route to " .. destination)) do
+            current = play(current, action)
+        end
+        assert(observe() == destination)
     end
-    for _, action in ipairs(actions) do
-        route(start)
+    for index, action in ipairs(actions) do
+        visit(start)
+        print(table.concat({"direct-start", start, action, index}, "\t"))
         local target
-        current, target = perform(start, action)
+        current, target = play(start, action, nil, true)
         print(table.concat({"model", "direct", start, action, target or "unavailable", current}, "\t"))
     end
-    for _, destination in ipairs(states) do
-        route(start)
-        local sequence = route(destination)
-        print(table.concat({"model", "pair", start, sequence, destination, current}, "\t"))
-    end
+    visit(start)
+    dofile("tests/forever_transition_walk.lua")(start, states, paths, function(source, action, execution)
+        return play(source, action, execution, true)
+    end)
+    print("Launcher first and settled draws checked", chat and "pinned chat Enter" or "slash registration contract")
 end

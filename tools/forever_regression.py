@@ -194,10 +194,12 @@ NATIVE_MAIL_ROUTES = ROOT / "tests/replay_forever_native_mail_routes.lua"
 NATIVE_MAIL_STATES = ("C", "I", "G0", "G1", "G2", "L0", "L1")
 NATIVE_MAIL_ACTIONS = ("open", "close", "gear", "cloth", "hover", "leave", "update")
 LAUNCHER = ROOT / "tests/replay_forever_launcher.lua"
-LAUNCHER_POSITION_ACTIONS = ("settings-command", "slash", "left", "right", "settings", "back", "icon",
-                             "dragEast", "dragWest", "hover")
-LAUNCHER_POSITION_STATES = tuple(f"L{pane}{shown}{icon}{position}" for pane in "WS" for shown in "01"
-                                 for icon in "01" for position in "EW")
+LAUNCHER_ACTIONS = ("settings-command", "config-command", "slash", "left", "right", "list", "gear",
+                    "settings", "back", "icon")
+LAUNCHER_STATES = tuple(f"{tab}{pane}{opened}{icon}" for tab in "LG" for pane in "WS"
+                        for opened in "01" for icon in "01")
+LAUNCHER_POSITION_ACTIONS = (*LAUNCHER_ACTIONS, "dragEast", "dragWest", "hover")
+LAUNCHER_POSITION_STATES = tuple(state + position for state in LAUNCHER_STATES for position in "EW")
 NATIVE_LOOT_ROUTES = ROOT / "tests/replay_forever_native_loot_routes.lua"
 NATIVE_LOOT_STATES = ("C", "G0", "G1", "L0", "L1", "E")
 NATIVE_LOOT_ACTIONS = ("open", "escape", "gear", "cloth", "hover", "leave", "take")
@@ -2489,6 +2491,14 @@ def native_chat_fixtures(inputs, source=None):
                  for path in pinned_ui_fixture(inputs, f"Blizzard_ChatFrameBase/{member}", source))
 
 
+def launcher_arguments(state):
+    return ["Retribution", "launcher", state, os.getenv("BBL_FOREVER_UI_SOURCE") or "-"]
+
+
+def launcher_fixtures(inputs):
+    return (*native_chat_fixtures(inputs), NATIVE_CHAT, TRANSITION_WALK)
+
+
 def native_merchant_fixtures(inputs):
     members = (
         "Blizzard_UIPanels_Game/Shared/PlayerInteractionFrameManager.lua",
@@ -3324,8 +3334,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("minimap-warm-settings", MINIMAP_SETTINGS.name, [exact_root, "warm", build_number]),
         ("callback-api", "replay_forever_callback_api.lua", [exact_root]),
         ("badge-probe-cancellation", "replay_forever_badge_probe_cancellation.lua", [exact_root]),
-        ("launcher", "replay_forever_available_now.lua", [exact_root, "Retribution", "launcher", "GS00"]),
-        ("launcher-position", "replay_forever_available_now.lua", [exact_root, "Retribution", "launcher", "LS10W"]),
+        ("launcher", "replay_forever_available_now.lua", [exact_root, *launcher_arguments("GS00")]),
+        ("launcher-position", "replay_forever_available_now.lua", [exact_root, *launcher_arguments("LS10W")]),
     ]
     for name, view in (("cold-list", "By Slot"), ("cold-guide", "Gear Guide"), ("cold-my-gear", "Equipped")):
         runs.append((name, "replay_forever_preparation.lua",
@@ -3625,15 +3635,16 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["model"] = digest(ROOT / "tests/replay_forever_search_focus.lua")
             key["client_callers"] = [digest(path) for path in search_callers]
             key["walk"] = digest(TRANSITION_WALK)
-        elif name in {"slot-events", "launcher", "hidden-filters"}:
+        elif name in {"slot-events", "hidden-filters"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
             if model == "hidden_filters":
                 key["client_callers"] = [digest(path) for path in dropdown_mouse_fixtures(inputs)]
                 key["dropdown_driver"] = digest(DROPDOWN_DRIVER)
                 key["walk"] = digest(TRANSITION_WALK)
-        elif name == "launcher-position":
+        elif name in {"launcher", "launcher-position"}:
             key["model"] = digest(LAUNCHER)
+            key["fixtures"] = [digest(path) for path in launcher_fixtures(inputs)]
         elif name.startswith("adaptive-sort-"):
             key["client_callers"] = [digest(path) for path in facet_callers]
             key["dropdown_driver"] = digest(DROPDOWN_DRIVER)
@@ -4596,18 +4607,29 @@ def player_controls(out, lua, runtime, inputs):
         '            BigBiSList:SetSelection(nil, nil, nil, "Settings")\n        end\n',
         '        BigBiSList:SetSelection(nil, nil, nil, "Settings")\n',
     )])
-    launcher = ["Retribution", "launcher", "LW11"]
+    late_launcher_settings = mutation_copy(runtime, out, "late-launcher-settings-frame", "Minimap.lua", [(
+        "    if BigBiSList.UI then BigBiSList.UI:OpenSettings() end\n",
+        "    if BigBiSList.UI then C_Timer.After(1 / 40, function() BigBiSList.UI:OpenSettings() end) end\n",
+    )])
+    launcher = launcher_arguments("LW11")
     probes.extend((("launcher-settings-command", runtime, launcher, None),
                    ("legacy-settings-command", legacy_settings_command, launcher,
-                    "LW11/settings-command expected LS11, saw LW11")))
+                    "LW11/settings-command first draw expected LS11, saw LW11"),
+                   ("late-launcher-settings-frame", late_launcher_settings, launcher,
+                    "LW11/right first draw expected LS11, saw LW11")))
     displaced_launcher = mutation_copy(runtime, out, "stranded-launcher-position", "lib/LibDBIcon-1.0/LibDBIcon-1.0.lua", [(
         "\t\t\tself.db.minimapPos = pos\n",
         "\t\t\tif pos ~= 180 then self.db.minimapPos = pos end\n",
     )])
-    launcher_position = ["Retribution", "launcher", "LW11W"]
+    lost_launcher_tooltip = mutation_copy(runtime, out, "missing-launcher-settings-tooltip", "Minimap.lua", [(
+        '            tooltip:AddLine("Right-click: settings", 0.86, 0.86, 0.86)\n', "",
+    )])
+    launcher_position = launcher_arguments("LW11W")
     probes.extend((("launcher-position", runtime, launcher_position, None),
                    ("stranded-launcher-position", displaced_launcher, launcher_position,
-                    "The saved launcher position did not follow the visible anchor")))
+                    "The saved launcher position did not follow the visible anchor"),
+                   ("missing-launcher-settings-tooltip", lost_launcher_tooltip, launcher_position,
+                    "The visible launcher hover omitted an available control: Right-click: settings")))
     for name, before, after, expected in [
         ("headerless", '        model.columnMode, model.resultText = "phase", status',
          '        model.columnMode, model.resultText = not availability and "phase" or nil, status',
@@ -4653,7 +4675,10 @@ def player_controls(out, lua, runtime, inputs):
             key["model"] = digest(ROOT / "tests/replay_forever_search_focus.lua")
             key["client_callers"] = {path.name: digest(path) for path in head_callers}
             key["walk"] = digest(TRANSITION_WALK)
-        elif len(arguments) > 1 and arguments[1] in {"slot-events", "launcher", "hidden-filters"}:
+        elif len(arguments) > 1 and arguments[1] == "launcher":
+            key["model"] = digest(LAUNCHER)
+            key["fixtures"] = [digest(path) for path in launcher_fixtures(inputs)]
+        elif len(arguments) > 1 and arguments[1] in {"slot-events", "hidden-filters"}:
             model = arguments[1].replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
             if model == "hidden_filters":
@@ -5868,8 +5893,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         ("ring-purpose-reference", "replay_forever_compare_purposes.lua",
          ["LSARV", inputs["client"]["build"].rsplit(".", 1)[-1], *menu_source_args(item_menu_callers, 2), "direct"]),
     ]
-    runs.append(("launcher", "replay_forever_available_now.lua", ["Retribution", "launcher", "GS00"]))
-    runs.append(("launcher-position", "replay_forever_available_now.lua", ["Retribution", "launcher", "LW11W"]))
+    runs.append(("launcher", "replay_forever_available_now.lua", launcher_arguments("GS00")))
+    runs.append(("launcher-position", "replay_forever_available_now.lua", launcher_arguments("LW11W")))
     runs.append(("activity-workspaces", "replay_forever_activity_workspaces.lua",
                  ["E1m", inputs["client"]["build"].rsplit(".", 1)[-1]]))
     search_callers = input_box_fixtures(inputs)
@@ -6074,15 +6099,16 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         if name == "search-focus":
             key["client_callers"] = [digest(path) for path in search_callers]
             key["walk"] = digest(TRANSITION_WALK)
-        if name in {"connected", "slot-events", "launcher", "search-focus", "settings-routes", "slot-picker", "hidden-filters"}:
+        if name in {"connected", "slot-events", "search-focus", "settings-routes", "slot-picker", "hidden-filters"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         if name == "hidden-filters":
             key["client_callers"] = [digest(path) for path in dropdown_mouse_fixtures(inputs)]
             key["dropdown_driver"] = digest(DROPDOWN_DRIVER)
             key["walk"] = digest(TRANSITION_WALK)
-        if name == "launcher-position":
+        if name in {"launcher", "launcher-position"}:
             key["model"] = digest(LAUNCHER)
+            key["fixtures"] = [digest(path) for path in launcher_fixtures(inputs)]
         if name == "wishlist":
             key["model"] = digest(WISHLIST)
             key["fixtures"] = [digest(path) for path in wishlist_fixtures(inputs)]
@@ -6399,6 +6425,35 @@ def facet_publication_transitions(out, lua, runtime, inputs, build, callers):
     )
 
 
+def launcher_destinations(state, actions):
+    tab, pane, opened, icon = state[:4]
+    position = state[4:]
+    toggle_window = f"{tab}{pane}{1 - int(opened)}{icon}{position}"
+    settings = f"{tab}S1{icon}{position}"
+    available = {"slash": toggle_window, "settings-command": settings, "config-command": settings}
+    if icon == "1":
+        available.update(left=toggle_window, right=settings)
+        if position:
+            available.update(dragEast=state[:4] + "E", dragWest=state[:4] + "W", hover=state)
+    if opened == "1":
+        available["settings"] = settings
+        if pane == "S":
+            available.update(back=f"{tab}W1{icon}{position}", icon=state[:3] + str(1 - int(icon)) + position)
+        else:
+            available.update(list="L" + state[1:], gear="G" + state[1:])
+    return {action: available.get(action) for action in actions}
+
+
+def launcher_transitions(out, lua, runtime, inputs, *, position):
+    states = LAUNCHER_POSITION_STATES if position else LAUNCHER_STATES
+    actions = LAUNCHER_POSITION_ACTIONS if position else LAUNCHER_ACTIONS
+    destinations = {state: launcher_destinations(state, actions) for state in states}
+    return transition_ledger(out, lua, runtime, inputs, ROOT / "tests/replay_forever_available_now.lua", states, actions,
+                             launcher_arguments, model=LAUNCHER, fixtures=launcher_fixtures(inputs),
+                             publications_required=True, walk_pairs=True, destinations=destinations,
+                             direct_publications_required=True)
+
+
 def search_destinations(state, actions):
     panel, committed, draft = state[:3]
     combat = state[3:]
@@ -6540,16 +6595,8 @@ def transitions(out, lua, runtime, inputs):
         ring_states, RING_MENU_ACTIONS, lambda start: [start, build, *menu_source_args(ring_fixtures, 2)],
         publications_required=True, walk_pairs=True,
         fixtures=(*ring_fixtures, DROPDOWN_DRIVER, tests / "fixtures/forever_ret59_gear.lua", TRANSITION_WALK))
-    launcher = transition_ledger(
-        out / "launcher", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
-        [f"{tab}{pane}{shown}{icon}" for tab in "LG" for pane in "WS" for shown in "01" for icon in "01"],
-        ("settings-command", "config-command", "slash", "left", "right", "list", "gear", "settings", "back", "icon"),
-        lambda start: ["Retribution", "launcher", start], model=tests / "replay_forever_launcher.lua",
-        publications_required=True)
-    launcher_position = transition_ledger(
-        out / "launcher-position", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
-        LAUNCHER_POSITION_STATES, LAUNCHER_POSITION_ACTIONS,
-        lambda start: ["Retribution", "launcher", start], model=LAUNCHER, publications_required=True)
+    launcher = launcher_transitions(out / "launcher", lua, runtime, inputs, position=False)
+    launcher_position = launcher_transitions(out / "launcher-position", lua, runtime, inputs, position=True)
     search_focus = search_transition_ledger(out / "search-focus", lua, runtime, inputs, build,
                                             guide_search_callers, combat=False)
     search_combat = search_transition_ledger(out / "search-combat", lua, runtime, inputs, build,
