@@ -68,129 +68,6 @@ jobs:
         shell: pwsh
         run: python -m pip install .
 
-      - name: Exercise the Forever timing regressions
-        id: forever-timing
-        if: ${{ (inputs.flavor || 'forever') == 'forever' }}
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          $replay = "tests/replay_forever_preparation.lua"
-          $list = Join-Path $env:RUNNER_TEMP "bbl-replay-list.lua"
-          $PSNativeCommandUseErrorActionPreference = $false
-          $archive = @(python -c "
-          from pathlib import Path
-          from tools.forever_regression import dump, git, verified_package
-          commit = git('rev-parse', 'HEAD').decode().strip()
-          evidence = Path('build/forever-regression').resolve() / commit
-          evidence.mkdir(parents=True, exist_ok=True)
-          runtime, package = verified_package(evidence, commit, None)
-          dump(evidence / 'archive-members.json', package)
-          print(commit)
-          print(package['archive_sha256'])
-          print(runtime)
-          ")
-          if ($LASTEXITCODE -ne 0 -or $archive.Count -ne 3) { throw "Could not verify the Forever timing archive." }
-          $runtime = $archive[2]
-          $cases = [System.Collections.Generic.List[object]]::new()
-          function Invoke-ForeverTimingReplay($Name, [object[]]$ReplayArguments, [switch]$Viewport, [string]$BagSeedPath, [switch]$BagTiming) {
-              $output = & lua $replay @ReplayArguments
-              $code = $LASTEXITCODE
-              $output | Write-Host
-              $marker = if ($Viewport) { "cached_viewport_target_met" } elseif ($BagSeedPath) { "bag_seed_target_met" } elseif ($BagTiming) { "bag_replay_target_met" }
-              $target = @($output | Where-Object { $_ -match "^$marker=(true|false)$" })
-              $seedValid = -not $BagSeedPath -or ([IO.File]::Exists($BagSeedPath) -and
-                  [IO.FileInfo]::new($BagSeedPath).Length -gt 0)
-              $complete = $code -eq 0 -and $seedValid -and (-not $marker -or $target.Count -eq 1)
-              $bagMisses = @($output | Where-Object { $_ -match '^bag_timing_miss\t' })
-              if ($BagTiming -and $target.Count -eq 1 -and (($target[0] -eq "$marker=false") -ne ($bagMisses.Count -gt 0))) {
-                  $complete = $false
-              }
-              $case = @{ name = $Name; exit = $code; complete = $complete; viewport_target_met = $null;
-                  cold_draw_target_met = $null; bag_target_met = $null; bag_timing_assertions = $bagMisses }
-              if ($BagTiming -and $bagMisses.Count) { $case.bag_target_met = $false }
-              if ($marker -and $complete) {
-                  $thresholdMet = $target[0] -eq "$marker=true"
-                  if ($Viewport) { $case.viewport_target_met = $thresholdMet }
-                  elseif ($BagSeedPath) { $case.cold_draw_target_met = $thresholdMet }
-                  else { $case.bag_target_met = $thresholdMet }
-              }
-              $cases.Add($case)
-              return $complete
-          }
-          $env:BBL_REMEMBER_SCROLL = "1"
-          $env:BBL_SAVED_VIEWPORT_REPORT_ONLY = "1"
-          if (Invoke-ForeverTimingReplay "By Slot seed" @(60, "By Slot", "-", $list, "-", 180, 71139, "-", "default", "seed", $runtime)) {
-              [void](Invoke-ForeverTimingReplay "By Slot reload" @(60, "By Slot", $list, "-", "-", 180, 71139, "-", "default", "reload", $runtime) -Viewport)
-          }
-          $env:BBL_TRACE_RESTORED_ADVICE = "1"
-          $pinnedVersion = (Get-Content -Raw docs/internal/forever-api-builds.json | ConvertFrom-Json).live.build
-          $testedBuilds = @(@("71139", ($pinnedVersion -split "\.")[-1]) | Select-Object -Unique)
-          foreach ($build in $testedBuilds) {
-              Write-Host "Guide timing for Forever $build"
-              foreach ($variant in "large", "search", "activity") {
-                  if (Invoke-ForeverTimingReplay "$build $variant seed" @(60, "Gear Guide", "-", $list, "-", 300, $build, "-", $variant, "seed", $runtime)) {
-                      [void](Invoke-ForeverTimingReplay "$build $variant relog" @(60, "Gear Guide", $list, "-", "-", 300, $build, "-", $variant, "relog", $runtime) -Viewport)
-                  }
-              }
-          }
-          Remove-Item Env:BBL_TRACE_RESTORED_ADVICE
-          Remove-Item Env:BBL_SAVED_VIEWPORT_REPORT_ONLY
-          Remove-Item Env:BBL_REMEMBER_SCROLL
-          $env:BBL_BAG_SEED_REPORT_ONLY = "1"
-          $env:BBL_BAG_REPLAY_REPORT_ONLY = "1"
-          foreach ($build in $testedBuilds) {
-              Write-Host "Broad inventory first draw for Forever $build"
-              $bags = Join-Path $env:RUNNER_TEMP "bbl-replay-bags-$build.lua"
-              if (-not (Invoke-ForeverTimingReplay "$build bag seed" @(60, "Gear Guide", "-", $bags, "-", 300, $build, "-", "default", "seed", $runtime, "-", "bags") -BagSeedPath $bags)) { continue }
-              [void](Invoke-ForeverTimingReplay "$build bag reload" @(60, "Gear Guide", $bags, "-", "-", 300, $build, "-", "default", "reload", $runtime, "-", "bags"))
-              if ($build -ne "71139") { continue }
-              [void](Invoke-ForeverTimingReplay "$build vendor-change 60" @(60, "Gear Guide", $bags, "-", "-", 300, $build, "-", "default", "vendor-change", $runtime, "-", "bags") -BagTiming)
-              [void](Invoke-ForeverTimingReplay "$build vendor-change 144" @(144, "Gear Guide", $bags, "-", "-", 300, $build, "-", "default", "vendor-change", $runtime, "-", "bags", "-", "variable") -BagTiming)
-              [void](Invoke-ForeverTimingReplay "$build mixed 144" @(144, "Gear Guide", $bags, "-", "-", 300, $build, "-", "default", "mixed", $runtime, "-", "bags", "-", "variable") -BagTiming)
-              foreach ($rate in 20, 60, 144) {
-                  $cadence = if ($rate -eq 144) { "variable" } else { "fixed" }
-                  [void](Invoke-ForeverTimingReplay "$build chest-change $rate" @($rate, "Gear Guide", $bags, "-", "-", 300, $build, "-", "default", "chest-change", $runtime, "-", "bags", "-", $cadence) -BagTiming)
-              }
-              foreach ($variant in "chest-after", "chest-overlap") {
-                  [void](Invoke-ForeverTimingReplay "$build $variant" @(60, "Gear Guide", $bags, "-", "-", 300, $build, "-", "default", $variant, $runtime, "-", "bags") -BagTiming)
-              }
-          }
-          $expected = 10 + 8 * $testedBuilds.Count
-          $incomplete = @($cases | Where-Object { -not $_.complete }).Count
-          $misses = @($cases | Where-Object { $_.viewport_target_met -eq $false -or $_.cold_draw_target_met -eq $false -or $_.bag_target_met -eq $false }).Count
-          $receipt = @{ commit = $archive[0]; package = $archive[1]; expected = $expected; attempted = $cases.Count; incomplete = $incomplete; numerical = $misses; cases = @($cases.ToArray()) }
-          $timingDir = New-Item -ItemType Directory -Force "build/forever-regression/$($archive[0])/timing"
-          $json = $receipt | ConvertTo-Json -Compress -Depth 6
-          Set-Content (Join-Path $timingDir.FullName "report.json") $json
-          Write-Host ("Forever hosted timing disposition " + $json)
-          if ($cases.Count -ne $expected -or $incomplete -or $misses) { exit 1 }
-
-      - name: Verify pinned Forever client sources
-        id: forever-client-sources
-        if: ${{ (inputs.flavor || 'forever') == 'forever' }}
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          python -m tools.forever_api hydrate
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $reference = (Resolve-Path "vendor/reference/forever-ui-source").Path
-          "BBL_FOREVER_UI_SOURCE=$reference" >> $env:GITHUB_ENV
-
-      - name: Resolve and validate release version
-        id: version
-        shell: pwsh
-        run: |
-          $config = Get-Content -Raw Config.lua
-          $match = [regex]::Match($config, '(?m)^\s*version\s*=\s*"(?<version>\d+\.\d+\.\d+)"\s*$')
-          if (-not $match.Success) {
-            throw "Could not resolve the fallback version from Config.lua."
-          }
-          $version = $match.Groups['version'].Value
-          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne $version) {
-            throw "Tag $($env:GITHUB_REF_NAME) does not match Config.lua version $version."
-          }
-          "value=$version" >> $env:GITHUB_OUTPUT
-
       - name: Restore the previous Forever regression checkpoint
         if: ${{ (inputs.flavor || 'forever') == 'forever' && github.run_attempt != '1' }}
         timeout-minutes: 10
@@ -218,7 +95,41 @@ jobs:
           }
           exit 0
 
+      - name: Exercise the Forever timing regressions
+        id: forever-timing
+        if: ${{ (inputs.flavor || 'forever') == 'forever' }}
+        shell: pwsh
+        run: python -m tools.forever_hosted_timing
+
+      - name: Verify pinned Forever client sources
+        id: forever-client-sources
+        if: ${{ !cancelled() && (success() || steps.forever-timing.outcome == 'failure') && (inputs.flavor || 'forever') == 'forever' }}
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          python -m tools.forever_api hydrate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $reference = (Resolve-Path "vendor/reference/forever-ui-source").Path
+          "BBL_FOREVER_UI_SOURCE=$reference" >> $env:GITHUB_ENV
+
+      - name: Resolve and validate release version
+        id: version
+        if: ${{ !cancelled() && (success() || steps.forever-timing.outcome == 'failure') }}
+        shell: pwsh
+        run: |
+          $config = Get-Content -Raw Config.lua
+          $match = [regex]::Match($config, '(?m)^\s*version\s*=\s*"(?<version>\d+\.\d+\.\d+)"\s*$')
+          if (-not $match.Success) {
+            throw "Could not resolve the fallback version from Config.lua."
+          }
+          $version = $match.Groups['version'].Value
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne $version) {
+            throw "Tag $($env:GITHUB_REF_NAME) does not match Config.lua version $version."
+          }
+          "value=$version" >> $env:GITHUB_OUTPUT
+
       - name: Run full release check
+        if: ${{ !cancelled() && steps.version.outcome == 'success' }}
         timeout-minutes: ${{ (inputs.flavor || 'forever') == 'forever' && 240 || 90 }}
         shell: pwsh
         env:
@@ -245,6 +156,9 @@ jobs:
           path: |
             build/forever-regression/*/*/report.json
             build/forever-regression/*/archive-members.json
+            build/forever-regression/*/timing/checkpoints/*.json
+            build/forever-regression/*/timing/checkpoints/*.log
+            build/forever-regression/*/timing/checkpoints/*.lua
             build/forever-regression/*/code/*.tsv
             build/forever-regression/*/code/*.json
             build/forever-regression/*/code/*.log
@@ -267,11 +181,6 @@ jobs:
             build/forever-regression/*/controls/native-defense-solo-result.lua
             build/forever-regression/*/guide-reproducibility/*/*.json
             build/forever-regression/*/guide-reproducibility/*/*.lua
-
-      - name: Report Forever timing failures
-        if: ${{ !cancelled() && steps.forever-timing.outcome == 'failure' }}
-        shell: pwsh
-        run: throw "Forever timing regressions failed. The FullData step reports the independent release checks."
 
       - name: Report missing pinned Forever client sources
         if: ${{ !cancelled() && steps.forever-client-sources.outcome == 'failure' }}
