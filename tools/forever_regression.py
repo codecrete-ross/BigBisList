@@ -990,19 +990,29 @@ def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fin
         raise ValueError("The reviewed comparison service initialization changed")
     argument = "Every remaining packaged comparison call omits candidateRow, so the argument and its derived link are nil."
     rating = "The Forever TOC initializes the rating table before DataIndex. All remaining callers bind self to the addon."
-    guards = (
-        (42, 5600, "TEST", (44, 151), 1, rating),
+    argument_guards = (
         (55, 5601, "TESTSET", (57, 58), 0, argument),
         (59, 5602, "TEST", (61, 67), 0, argument),
         (73, 5604, "TEST", (75, 82), 0, argument),
+    )
+    service_guards = (
+        (42, 5600, "TEST", (44, 151), 1, rating),
         (161, 5622, "TEST", (163, 173), 0, rating),
         (176, 5623, "TEST", (178, 239), 0, "The false scoring fallback guard leaves state false."),
     )
+    # Scoring oracles can directly provide an exact candidate row. Keep those
+    # observed branches and withhold the dependent graph exclusions as a group.
+    argument_hits = []
     proof = {}
-    for pc, line, opcode, successors, outcome, reason in guards:
+    for pc, line, opcode, successors, outcome, reason in argument_guards + service_guards:
         site = (member, prototype, pc, line, opcode, -1)
         if site not in coverage or edges[member, prototype].get(pc) != (opcode, *successors):
             raise ValueError(f"The reviewed comparison decision changed at {member}:{line}")
+        if reason == argument and coverage[site] & (1 << outcome):
+            argument_hits.append({"prototype": prototype, "pc": pc, "line": line, "hit_mask": coverage[site]})
+    result["argument_proof_counterexamples"] = argument_hits
+    for pc, line, opcode, _, outcome, reason in service_guards + (() if argument_hits else argument_guards):
+        site = (member, prototype, pc, line, opcode, -1)
         if coverage[site] & (1 << outcome):
             raise ValueError(f"A reviewed excluded comparison outcome executed at {member}:{line}")
         proof[site] = outcome, reason
