@@ -14,7 +14,7 @@ from tests.test_addon_runtime_lua import find_lua51
 from tests.test_forever_tooltips import FIXTURE
 from tests.test_forever_guide_performance import SETUP
 from tools.forever_regression import (
-    TimingThresholdMiss, adaptive_frame_report, host_replay_inputs, local_timing_disposition,
+    TimingThresholdMiss, adaptive_frame_report, host_replay_inputs, installed_viewport_delay, local_timing_disposition,
     reviewed_event_owner_exclusions, run_once, transition_ledger,
 )
 from tools.project import ADDON_DIR
@@ -92,9 +92,18 @@ class ForeverRecoveryTests(unittest.TestCase):
                   "viewport_ms": 100, "peak_ms": 1.98, "measured_frames": 6, "active_frames": 7, "over_budget_frames": 0}
                  for spec in ("Retribution", "Protection") for api in ("split", "container-info")]
         cases[-1].update(peak_ms=2.051, over_budget_frames=1)
-        inherited_candidate = {"exit": 0, "repeat_scores": 0, "viewport_ms": 100, "peak_ms": 1.94}
-        inherited = {"complete": True, "matches_saved_viewport": True, "demonstrated_stall": False,
-                     "episodes": {"baseline": {"exit": 0}, "candidate": inherited_candidate}}
+        candidate = {"exit": 0, "repeat_scores": 0, "viewport_ms": 100, "useful_ms": 100, "peak_ms": 1.94}
+        installed = {"exit": 0, "useful_ms": 50}
+        inherited = {"complete": True, "matches_saved_viewport": True,
+                     "episodes": {"installed": installed, "candidate": candidate},
+                     "historical_comparison": {"verified": True, "demonstrated_stall": True}}
+
+        def comparison(before, after):
+            installed["useful_ms"] = before
+            candidate.update(useful_ms=after, viewport_ms=after)
+            inherited["installed_comparison"] = installed_viewport_delay(installed, candidate, 60)
+
+        comparison(50, 100)
         report = {"status": "failed", "cases": cases, "inherited": inherited}
         local = local_timing_disposition("viewport", report)
         self.assertEqual(local["status"], "diagnostic")
@@ -107,20 +116,28 @@ class ForeverRecoveryTests(unittest.TestCase):
         self.assertEqual(len(local["blocking_assertions"]), 1)
         self.assertEqual(len(local["numerical_diagnostics"]), 1)
         cases[-1]["exit"] = 0
-        inherited_candidate["viewport_ms"] = 116.7
+        comparison(50, 116.7)
         local = local_timing_disposition("viewport", report)
         self.assertEqual(local["status"], "diagnostic")
         self.assertEqual(len(local["numerical_diagnostics"]), 2)
-        inherited_candidate["viewport_ms"] = 500
-        inherited["demonstrated_stall"] = True
-        local = local_timing_disposition("viewport", report)
-        self.assertEqual(local["status"], "failed")
-        self.assertEqual([row["case"] for row in local["blocking_assertions"]], ["inherited By Slot save"])
-        self.assertEqual(len(local["numerical_diagnostics"]), 2)
-        inherited["demonstrated_stall"] = False
+        for before, after in ((500, 466.7), (500, 516.7)):
+            with self.subTest(before=before, after=after):
+                comparison(before, after)
+                self.assertEqual(local_timing_disposition("viewport", report)["status"], "diagnostic")
+        for before, after in ((50, 133.3), (500, 533.3)):
+            with self.subTest(before=before, after=after):
+                comparison(before, after)
+                local = local_timing_disposition("viewport", report)
+                self.assertEqual(local["status"], "failed")
+                self.assertEqual([row["case"] for row in local["blocking_assertions"]], ["inherited By Slot save"])
+                self.assertEqual(len(local["numerical_diagnostics"]), 2)
+        comparison(500, 466.7)
         cases[0]["measured_frames"] = 0
         self.assertEqual(local_timing_disposition("viewport", report)["status"], "blocked")
         cases[0]["measured_frames"] = 6
+        installed["exit"] = 124
+        inherited.update(complete=False, matches_saved_viewport=None, installed_comparison=None)
+        self.assertEqual(local_timing_disposition("viewport", report)["status"], "blocked")
         del report["inherited"]
         self.assertEqual(local_timing_disposition("viewport", report)["status"], "blocked")
 

@@ -422,14 +422,16 @@ if os.getenv('BBL_TRACE_RESTORED_ADVICE') then
 end
 local captureControls = captureWorkflow and not viewportTimingOnly
     and dofile("tests/replay_forever_saved_filters.lua")(H, addon, playerSpec, fps, repairShortlist)
+local nativeChat = os.getenv('BBL_REPLAY_NATIVE_CHAT') == '1' and dofile('tests/forever_native_chat.lua')()
 local firstGear,allGear,visibleGearFirst,visibleGearAll
 local shell,firstViewport,firstGroup,validatedCachedViewport,complete
 local frames,addonTimes,activeTimes,activeFrames={},{},{},{}
 local openStart, openFrame
 if not workspace then
  openStart=os.clock()
- if captureWorkflow then SlashCmdList.BIGBISLIST("") else ui:Open() end
+ if nativeChat then nativeChat('/bigbis') elseif captureWorkflow then SlashCmdList.BIGBISLIST("") else ui:Open() end
  print('open_ms='..((os.clock()-openStart)*1000))
+ if nativeChat then print('entry_control=native-chat-enter') end
  local openStats = ui:GetPerformanceStats()
  print('open_frame_addon_ms=' .. (openStats.timingFrame == H.now and openStats.frameTime or 0))
 end
