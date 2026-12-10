@@ -382,6 +382,55 @@ assert(rating.comparisonFrame.score == 0 and rating.comparisonFrame.save == 0,
     "Dispatcher teardown counted as a fresh comparison")
 ''')
 
+    def test_fresh_native_hover_extends_without_losing_passive_badge_turns(self):
+        self.run_lua(r'''
+H.settle()
+local clock, passiveSlices, firstSlice = 0, 0, {}
+debugprofilestop = function() return clock end
+GetCursorPosition = function() return 50, 80 end
+IsMouseButtonDown = function() return false end
+InCombatLockdown = function() return false end
+ui.IsWindowRequested = function() return false end
+addon.AcquisitionHighlights.HasVisibleBindings = function() return true end
+rating.frameCadence, rating.comparisonSteadyFrames = nil, nil
+
+local hover = rating:QueueWork(-5, function(step)
+    while true do
+        firstSlice[H.now] = firstSlice[H.now] or (rating.work.extendedComparison and "extended" or "ordinary hover")
+        clock = clock + .04
+        step()
+    end
+end, function() return true end)
+hover.badgePhase, hover.stepReserveMs, hover.comparisonPhase = "hover", .10, "score"
+
+local badges = rating:QueueWork(-4, function(step)
+    while true do
+        assert(not rating.work.extendedComparison, "Passive badge work borrowed the comparison allowance")
+        if firstSlice[H.now] == nil then firstSlice[H.now] = "passive badges" end
+        passiveSlices = passiveSlices + 1
+        clock = clock + .04
+        step()
+    end
+end, function() return true end)
+badges.badgePhase, badges.stepReserveMs = "inputs", .08
+
+local function advance()
+    H.now = H.now + 1 / 60
+    H.tick()
+end
+for _ = 1, 3 do advance() end
+rating.badgePriorityTurns = 0
+advance()
+assert(firstSlice[H.now] == "extended" and rating.comparisonFrame.score > .5,
+    "Lower priority passive badge work prevented the stationary tooltip from using a healthy comparison frame")
+local before = passiveSlices
+for _ = 1, 6 do advance() end
+assert(passiveSlices > before, "Adaptive tooltip scoring denied the passive badge its dispatch turn")
+hover:Cancel()
+badges:Cancel()
+H.settle()
+''')
+
     def test_reentrant_host_callbacks_keep_their_ordinary_frame_cost(self):
         self.run_lua(r'''
 H.settle()

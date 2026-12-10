@@ -496,7 +496,7 @@ function rating:DispatchWork(elapsed)
         if not (ordinary or badge or boost or overdue or restore or extra and extra > 0) then break end
         local first, best, hiddenFirst, hiddenOrder, preferred, preferredOrder
         local badgeFirst, badgeOrder, oldestBadge, oldestAt, oldestOrder
-        local comparisonFirst, comparisonOrder, visibleOrdinary, viewportFirst, viewportOrder
+        local comparisonFirst, comparisonOrder, visibleOrdinaryOrder, viewportFirst, viewportOrder
         for index = #queue, 1, -1 do
             if not workCurrent(queue[index]) then table.remove(queue, index) end
         end
@@ -517,7 +517,9 @@ function rating:DispatchWork(elapsed)
                     comparisonFirst, comparisonOrder = index, order
                 end
                 if badgeLimit and (not reserve or badgeLimit - spent > reserve) then
-                    if not job.comparisonPhase then visibleOrdinary = true end
+                    if not job.comparisonPhase and (not visibleOrdinaryOrder or order < visibleOrdinaryOrder) then
+                        visibleOrdinaryOrder = order
+                    end
                     local last = job.lastRun or job.queuedAt or frame
                     if not badgeOrder or order < badgeOrder then badgeFirst, badgeOrder = index, order end
                     if not oldestAt or last < oldestAt or last == oldestAt and order < oldestOrder then
@@ -525,7 +527,9 @@ function rating:DispatchWork(elapsed)
                     end
                 elseif not hidden and (ordinary or restore and visibleRestore(job))
                     and (not reserve or frameBudget - spent > reserve) then
-                    if not job.comparisonPhase then visibleOrdinary = true end
+                    if not job.comparisonPhase and (not visibleOrdinaryOrder or order < visibleOrdinaryOrder) then
+                        visibleOrdinaryOrder = order
+                    end
                     if not best or order < best then first, best = index, order end
                 elseif ordinary and spare and backgroundSpent < 0.5
                     and (not reserve or math.min(spareBudget, 0.5 - backgroundSpent) > reserve) then
@@ -538,18 +542,29 @@ function rating:DispatchWork(elapsed)
         end
         hiddenFirst, hiddenOrder = preferred or hiddenFirst, preferredOrder or hiddenOrder
         first = first or hiddenFirst
+        local firstOrder = best or hiddenOrder
         local turns = self.badgePriorityTurns or 0
         local takeOldest = badgeFirst and (not (badge or boost) or turns >= 3)
         if takeOldest then badgeFirst = oldestBadge end
         -- An explicit saved viewport is visible work. Passive bag badges can
         -- share the remaining allowance after its first publication.
         if viewportFirst then
-            first, badgeFirst, takeOldest = viewportFirst, nil, nil
-        else first = badgeFirst or first end
-        local extendedComparison = comparisonFirst and (not first or queue[first].comparisonPhase and not visibleOrdinary)
-        if extendedComparison then
-            first = comparisonFirst
-            if first ~= badgeFirst then badgeFirst, takeOldest = nil, nil end
+            first, firstOrder, badgeFirst, takeOldest = viewportFirst, viewportOrder, nil, nil
+        elseif badgeFirst then
+            first, firstOrder = badgeFirst, takeOldest and oldestOrder or badgeOrder
+        end
+        -- Extend an already selected fresh comparison when any other visible
+        -- work has lower priority. The ordinary selection also owns the badge
+        -- fairness turn. Use spare time for other fresh work if nothing fits
+        -- the ordinary allowance.
+        local extendedComparison
+        if first then
+            local selected = queue[first]
+            local reserve = selected.nextReserveMs or selected.stepReserveMs or 0
+            extendedComparison = selected.comparisonPhase and extra and extra > reserve
+                and (not visibleOrdinaryOrder or firstOrder < visibleOrdinaryOrder)
+        elseif comparisonFirst then
+            first, extendedComparison = comparisonFirst, true
         end
         if not first then break end
         local job = table.remove(queue, first)

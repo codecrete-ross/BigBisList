@@ -160,6 +160,7 @@ NATIVE_GROUP_LOOT_ACTIONS = ("gear", "linkless", "ineligible", "cloth", "hover",
 NATIVE_GROUP_LOOT_QUEUE = ROOT / "tests/replay_forever_group_loot_queue.lua"
 NATIVE_GROUP_LOOT_QUEUE_STATES = ("E", "P0", "P1", "Q0", "Q1", "W0", "W1", "R0", "R1", "T")
 NATIVE_GROUP_LOOT_QUEUE_ACTIONS = ("fill", "queue", "cancelWaiting", "cancelFront", "clear", "hover", "leave", "unrelated")
+NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT = "54f86ff5bfd687956cfc3585770224eed2a6a509cef28d8684d79167d952e718"
 NATIVE_TOOLTIP_DRIVER = ROOT / "tests/forever_native_tooltip.lua"
 DROPDOWN_DRIVER = ROOT / "tests" / "lua_dropdown_client.lua"
 
@@ -713,6 +714,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b": (741, 12056, 552, 8879, 8890, 611, 9950, 9976),
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44": (741, 12056, 552, 8879, 8890, 611, 9950, 9976),
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0": (741, 12056, 552, 8879, 8890, 611, 9950, 9976),
+        NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT: (741, 12056, 552, 8879, 8890, 611, 9950, 9976),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -785,7 +787,8 @@ def reviewed_legacy_enhancement_paths(runtime, order, coverage, edges, workspace
                 "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe",
                 "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b",
                 "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
-                "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0"}
+                "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
+                NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT}
     member = "DataIndex.lua"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -885,6 +888,7 @@ def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
         "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b",
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
+        NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
     }
     member, first, last, prototype = "DataIndex.lua", 5043, 5075, 273
     name = "GetGuideTargetActivities"
@@ -918,8 +922,9 @@ def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
 def reviewed_unused_runtime_methods(runtime, order, coverage, edges, closures, fingerprint):
     """Keep detached shared methods and their callbacks in the package inventory."""
     reviewed = {"9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
-                "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0"}
-    result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint == reviewed,
+                "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
+                NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT}
+    result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "methods": [], "counterexamples": []}
     if fingerprint not in reviewed:
         return {}, result
@@ -1004,7 +1009,8 @@ def reviewed_unused_runtime_methods(runtime, order, coverage, edges, closures, f
 def reviewed_detached_widget_advice(runtime, order, coverage, edges, closures, fingerprint):
     """Prove formatters reached only from the detached SwapAdvice method."""
     reviewed = {"9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
-                "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0"}
+                "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
+                NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT}
     report = {"ordered_lua_sha256": fingerprint, "functions": []}
     if fingerprint not in reviewed:
         return {}, report
@@ -1077,6 +1083,7 @@ def reviewed_legacy_planner_paths(runtime, coverage, edges, fingerprint):
         "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b",
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
+        NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
     }
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -1128,7 +1135,8 @@ def reviewed_prepared_planner_dispatch(runtime, order, coverage, edges, workspac
     """Retain the retired Planner mode inside shared preparation in the inventory."""
     fingerprint = workspace["ordered_lua_sha256"]
     reviewed = {"9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
-                "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0"}
+                "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
+                NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT}
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "counterexamples": []}
     if fingerprint not in reviewed or not any(entry["renderer"] == "RenderPlannerTab"
@@ -1225,6 +1233,7 @@ def reviewed_endgame_prepared_target(runtime, order, coverage, edges, workspace,
     if fingerprint not in {
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
+        NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
     } or not indexed["branches"] or not any(entry["renderer"] == "RenderPlannerTab"
                                             for entry in workspace["renderer_prototypes"]):
         return {}, report
@@ -1315,6 +1324,7 @@ def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fin
         "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b": (11024, 701, 11),
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44": (11024, 701, 11),
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0": (11024, 701, 11),
+        NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT: (11024, 701, 11),
     }
     caller = callers.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": caller is not None, "branches": [], "references": []}
@@ -1387,6 +1397,7 @@ def reviewed_compact_data_index(runtime, order, coverage, edges, fingerprint):
         "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b",
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
+        NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT,
     }
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed, "branches": []}
     if not result["reviewed_lua_matches"]:
@@ -1496,6 +1507,7 @@ def reviewed_single_phase_layout(runtime, order, coverage, edges, fingerprint):
         "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b": (8, 11),
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44": (8, 11),
         "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0": (8, 11),
+        NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT: (8, 11),
     }
     reviewed = offsets.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": reviewed is not None, "branches": []}
@@ -1640,7 +1652,8 @@ def reviewed_guide_bundle_startup(runtime, order, coverage, edges, workspace, gu
     """Keep the full-TOC Guide bundle initialization guards independently attributable."""
     fingerprint = workspace["ordered_lua_sha256"]
     reference = {"9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
-                 "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0"}
+                 "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
+                 NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT}
     report = {"ordered_lua_sha256": fingerprint, "branches": []}
     if fingerprint not in reference or "writer" not in guide_load:
         return {}, report
@@ -1686,7 +1699,8 @@ def reviewed_indexed_gear_guards(runtime, order, coverage, edges):
                                            separators=(",", ":")).encode()).hexdigest()
     report = {"ordered_lua_sha256": fingerprint, "branches": []}
     reference = {"9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
-                 "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0"}
+                 "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
+                 NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT}
     if fingerprint not in reference:
         return {}, report
     # The reviewed constructors publish one scoring table, and the Guide
@@ -2231,6 +2245,7 @@ UNIT_CODE_CONTRACTS = {
     "dispatcher-recovery": ("test_forever_recovery.ForeverRecoveryTests", (
         "exhausted_budget_does_not_spin_zero_delay_timers",
         "fresh_comparison_budget_yields_to_the_viewport_and_player_input",
+        "fresh_native_hover_extends_without_losing_passive_badge_turns",
         "reentrant_host_callbacks_keep_their_ordinary_frame_cost",
         "refreshes_cannot_reschedule_forever_in_the_same_frame",
         "native_completion_cannot_rearm_exhausted_stats_and_later_facts_recover",
