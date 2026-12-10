@@ -3876,15 +3876,22 @@ def player_controls(out, lua, runtime, inputs):
             "                if key == \"crafting\" then C_Timer.After(.1, function() highlights:SettingsChanged(key) end)\n"
             "                else highlights:SettingsChanged(key) end\n",
         )])
-        arguments.extend(("CS1", "direct"))
+        missing_child_show = mutation_copy(runtime, out, "ignore-crafting-show-callback", "AcquisitionHighlights.lua", [(
+            "    local function onShow()\n        if observer then observer:Open(frame, kind); observer:Schedule() end",
+            "    local function onShow()\n        if kind == \"crafting\" then return end\n"
+            "        if observer then observer:Open(frame, kind); observer:Schedule() end",
+        )])
         settings_routes = [digest(path) for path in
                            (*professions_fixtures, *native_chat_fixtures(inputs), NATIVE_CHAT, NATIVE_PROFESSION_SETTINGS)]
-        for name, target, failure in (
-            ("native-profession-settings", runtime, None),
-            ("delay-crafting-settings", delayed_setting, "CS1/toggle first showed a crafting badge inconsistent"),
+        for name, target, origin, failure in (
+            ("native-profession-settings", runtime, "CS1", None),
+            ("delay-crafting-settings", delayed_setting, "CS1", "CS1/toggle first showed a crafting badge inconsistent"),
+            ("ignore-crafting-show-callback", missing_child_show, "BS1", "BS1/craft first showed a crafting badge inconsistent"),
         ):
+            arguments = [pin, build, origin, "direct"]
             key = {**inputs, "driver": digest(NATIVE_PROFESSIONS), "args": arguments, "fault": failure,
-                   "fixtures": settings_routes, "runtime": digest(target / "UI.lua")}
+                   "fixtures": settings_routes,
+                   "runtime": [digest(target / path) for path in ("UI.lua", "AcquisitionHighlights.lua")]}
             record, output = run_once(out, name, [lua, NATIVE_PROFESSIONS, target, *arguments], key)
             detected = record["exit"] == 0 if failure is None else record["exit"] != 0 and failure in output.read_text()
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})

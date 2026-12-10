@@ -61,10 +61,12 @@ local xml = read("Blizzard_Professions/Camelot/Blizzard_ProfessionsFrame.xml")
 assert(xml:find('parentKey="CraftingPage"', 1, true) and xml:find('parentKey="ProfessionsOverviewTab"', 1, true)
     and xml:find('mixin="ProfessionsBookRightTabMixin"', 1, true) and xml:find('parentKey="Professions1Tab"', 1, true))
 assert(read("Blizzard_Professions/Blizzard_ProfessionsCrafting.xml"):find('parentKey="SchematicForm"', 1, true))
-assert(read("Blizzard_ProfessionsTemplates/Blizzard_ProfessionsRecipeSchematicForm.xml"):find('parentKey="OutputIcon"', 1, true))
+local formPath = "Blizzard_ProfessionsTemplates/Blizzard_ProfessionsRecipeSchematicForm"
+local formTemplate = read(formPath .. ".xml")
+assert(formTemplate:find('parentKey="OutputIcon"', 1, true))
 ProfessionsRecipeSchematicFormMixin = {}
-loadFunction(read("Blizzard_ProfessionsTemplates/Blizzard_ProfessionsRecipeSchematicForm.lua"),
-    "function ProfessionsRecipeSchematicFormMixin:UpdateOutputItem(")
+local formSource = read(formPath .. ".lua")
+loadFunction(formSource, "function ProfessionsRecipeSchematicFormMixin:UpdateOutputItem(")
 Professions = {}
 local art = read("Blizzard_ProfessionsTemplates/Blizzard_Professions.lua")
 loadFunction(art, "function Professions.SetupOutputIcon(")
@@ -173,6 +175,40 @@ C_Item = {
 }
 GetItemInfo, GetItemInfoInstant = C_Item.GetItemInfo, C_Item.GetItemInfoInstant
 
+local origin = arg[4]
+if origin then
+    assert(formTemplate:find('<OnShow method="OnShow"/>', 1, true)
+        and formTemplate:find('<OnHide method="OnHide"/>', 1, true))
+    loadFunction(formSource, "function ProfessionsRecipeSchematicFormMixin:OnShow(")
+    loadFunction(formSource, "function ProfessionsRecipeSchematicFormMixin:OnHide(")
+    ProfessionsRecipeFormEvents = assert(loadstring("return " ..
+        assert(formSource:match("local ProfessionsRecipeFormEvents%s*=%s*(%b{})"))))()
+    FrameUtil = FrameUtil or {}
+    FrameUtil.RegisterFrameForEvents = function(widget, events)
+        for _, event in ipairs(events) do widget:RegisterEvent(event) end
+    end
+    FrameUtil.UnregisterFrameForEvents = function(widget, events)
+        for _, event in ipairs(events) do widget:UnregisterEvent(event) end
+    end
+    FrameUtil.RegisterUpdateFunction, FrameUtil.UnregisterUpdateFunction = noop, noop
+    GenerateClosure = function(callback, widget) return function() callback(widget) end end
+    ItemButtonUtil = {TriggerEvent = noop, Event = {ItemContextChanged = "ItemContextChanged"}}
+    form.Init, form.UpdateDetailsStats, form.Update, form.QualityDialog = noop, noop, noop, {Close = noop}
+    local function visibleOnParent(script)
+        return function()
+            if frame:IsVisible() and form:IsShown() then form:GetScript(script)(form) end
+        end
+    end
+    -- The harness dispatches direct Show/Hide only. The native template
+    -- receives both callbacks when its shown child's parent changes visibility.
+    form:SetScript("OnShow", ProfessionsRecipeSchematicFormMixin.OnShow)
+    form:SetScript("OnHide", ProfessionsRecipeSchematicFormMixin.OnHide)
+    page:HookScript("OnShow", visibleOnParent("OnShow"))
+    page:HookScript("OnHide", visibleOnParent("OnHide"))
+    local showForm = visibleOnParent("OnShow")
+    frame:HookScript("OnShow", function() if page:IsShown() then showForm() end end)
+end
+
 H.loadForeverPackage(runtime)
 H.usePaladinReferenceTalents("Retribution")
 H.fireEvent("ADDON_LOADED", "BigBiSList")
@@ -229,7 +265,6 @@ local function settled(action, panel, badge)
     sample(action, "settled", panel, badge)
 end
 
-local origin = arg[4]
 if origin then
     form:UpdateOutputItem()
     skillOpen = true
