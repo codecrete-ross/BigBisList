@@ -118,6 +118,18 @@ NATIVE_SLOT_ESCAPE = ROOT / "tests/replay_forever_slot_escape.lua"
 GUIDE_REFERENCE = ROOT / "tests/replay_forever_guide_reference.lua"
 GUIDE_ITEM_MENU = ROOT / "tests/replay_forever_guide_item_menu.lua"
 WISHLIST_COMPARE_SETTINGS = ROOT / "tests/replay_forever_wishlist_compare_settings.lua"
+WISHLIST_SORT = ROOT / "tests/replay_forever_wishlist_sort.lua"
+WISHLIST_SORT_ORDERS = {
+    "priority": {"asc": "22253,18718,12640,22334", "desc": "22334,12640,18718,22253"},
+    "item": {"asc": "22334,18718,12640,22253", "desc": "22253,12640,18718,22334"},
+    "slot": {"asc": "18718,12640,22334,22253", "desc": "22253,22334,18718,12640"},
+    "source": {"asc": "12640,22334,22253,18718", "desc": "18718,22334,22253,12640"},
+    "location": {"asc": "18718,12640,22253,22334", "desc": "22334,22253,12640,18718"},
+    "owned": {"asc": "18718,12640,22253,22334", "desc": "22334,18718,12640,22253"},
+    "best_upgrade": {"asc": "22253,18718,12640,22334", "desc": "22253,18718,12640,22334"},
+}
+WISHLIST_SORT_HEADINGS = {"itemHeading": "item", "sourceHeading": "source", "ownedHeading": "owned"}
+WISHLIST_SORT_ACTIONS = ("menu", "dismiss", "settings", "back", "direction", *WISHLIST_SORT_HEADINGS, *WISHLIST_SORT_ORDERS)
 WISHLIST_COMPARE_SETTINGS_ACTIONS = ("details", "close", "menu", "dismiss", "compareDetails", "compareMenu", "settings", "back")
 WISHLIST_COMPARE_SETTINGS_EDGES = {
     "W": {"details": "D", "menu": "WM", "settings": "WS"},
@@ -3849,6 +3861,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
         runs.append(("wishlist-storage-return", WISHLIST_STORAGE.name,
                      [exact_root, pin, "storage-return", build_number]))
+    wishlist_sort_args, wishlist_sort_fixtures = wishlist_sort_inputs(inputs)
+    if wishlist_sort_args:
+        runs.append(("wishlist-sort-publications", WISHLIST_SORT.name,
+                     [exact_root, *wishlist_sort_args, "W/priority/asc"]))
     auction_fixtures = native_auction_fixtures(inputs)
     if auction_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -4060,6 +4076,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["fixtures"] = [digest(path) for path in wishlist_compare_fixtures]
         elif name == "wishlist-storage-return":
             key["fixtures"] = {path.name: digest(path) for path in wishlist_storage_inputs}
+        elif name == "wishlist-sort-publications":
+            key["fixtures"] = {path.name: digest(path) for path in wishlist_sort_fixtures}
         elif name in {"native-auction-routes", "native-auction-workspaces"}:
             key["client_callers"] = [digest(path) for path in auction_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
@@ -4959,6 +4977,54 @@ def wishlist_compare_settings_controls(out, lua, runtime, inputs):
     return results
 
 
+def wishlist_sort_inputs(inputs):
+    dropdown, chat = dropdown_mouse_fixtures(inputs), native_chat_fixtures(inputs)
+    if len(dropdown) != 2 or len(chat) != 4:
+        return (), ()
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+    fixtures = (*dropdown, *chat, DROPDOWN_DRIVER, NATIVE_CHAT, TRANSITION_WALK,
+                ROOT / "tests/fixtures/forever_ret59_gear.lua", ROOT / "tests/fixtures/forever_level56_gear.lua")
+    return (pin, build), fixtures
+
+
+def wishlist_sort_controls(out, lua, runtime, inputs):
+    arguments, fixtures = wishlist_sort_inputs(inputs)
+    if not arguments:
+        return []
+    reverse = mutation_copy(runtime, out, "reverse-wishlist-item-sort", "UI.lua", [(
+        "        local bValue = self:GetDisplaySortValue(b, sortKey, mode, target)\n"
+        "        if aValue ~= bValue then\n            if direction == \"desc\" then\n                return aValue > bValue",
+        "        local bValue = self:GetDisplaySortValue(b, sortKey, mode, target)\n"
+        "        if aValue ~= bValue then\n            if direction == \"desc\" then\n"
+        "                if mode == \"wishlist\" and sortKey == \"item\" then return aValue < bValue end\n"
+        "                return aValue > bValue",
+    )])
+    stale = mutation_copy(runtime, out, "leave-wishlist-order-pending", "UI.lua", [(
+        "    if sortKey == \"__direction\" then\n"
+        "        state.sortDirection = state.sortDirection == \"asc\" and \"desc\" or \"asc\"\n"
+        "        self:RefreshListChoice(\"sort\", \"presentation\"); return\n    end",
+        "    if sortKey == \"__direction\" then\n"
+        "        state.sortDirection = state.sortDirection == \"asc\" and \"desc\" or \"asc\"\n"
+        "        C_Timer.After(0.05, function() self:RefreshListChoice(\"sort\", \"presentation\") end); return\n    end",
+    )])
+    results = []
+    for name, target, origin, fault in (
+        ("wishlist-sort-publications", runtime, "W/priority/asc", None),
+        ("reverse-wishlist-item-sort", reverse, "M/item/asc", "Wishlist sorted rows disagree with the chosen order: W/item/desc"),
+        ("leave-wishlist-order-pending", stale, "M/priority/asc", "Wishlist sorted rows disagree with the chosen order: W/priority/desc"),
+    ):
+        driver_args = (*arguments, origin)
+        key = {**inputs, "driver": digest(WISHLIST_SORT), "fixtures": [digest(path) for path in fixtures],
+               "args": driver_args, "runtime_ui": digest(target / "UI.lua"), "fault": fault}
+        record, log = run_once(out, name, [lua, WISHLIST_SORT, target, *driver_args], key)
+        output = log.read_text(encoding="utf-8")
+        ok = (record["exit"] == 0 and f"model\tpair\t{origin}\t" in output if fault is None
+              else record["exit"] not in (0, 124) and fault in output)
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": ok})
+    return results
+
+
 def guide_compare_settings_fixtures(callers):
     return (*callers, DROPDOWN_DRIVER, TRANSITION_WALK, ROOT / "tests/fixtures/forever_ret59_gear.lua",
             ROOT / "tests/fixtures/forever_level56_gear.lua")
@@ -5143,6 +5209,7 @@ def player_controls(out, lua, runtime, inputs):
     results.extend(guide_seller_search_controls(out, lua, runtime, inputs, head_callers, head_build))
     results.extend(guide_compare_settings_controls(out, lua, runtime, inputs, head_build, dropdown_mouse_fixtures(inputs)))
     results.extend(wishlist_compare_settings_controls(out, lua, runtime, inputs))
+    results.extend(wishlist_sort_controls(out, lua, runtime, inputs))
     missing_head_compare = mutation_copy(runtime, out, "lost-empty-head-compare", "UI.lua", [(
         SELECTED_SLOT_HEADERS,
         '        if shortlist and trim(filters.search) == "" then',
@@ -5954,6 +6021,40 @@ def wishlist_compare_settings_transitions(out, lua, runtime, inputs, arguments, 
                              WISHLIST_COMPARE_SETTINGS_ACTIONS, lambda start: [*arguments, start], fixtures=fixtures,
                              publications_required=True, walk_pairs=True, direct_publications_required=True,
                              destinations=destinations)
+
+
+def wishlist_sort_destinations():
+    """The native chooser, headings and Settings overlay operate on one saved sort."""
+    destinations = {}
+    defaults = dict.fromkeys(WISHLIST_SORT_ORDERS, "asc") | {"owned": "desc", "best_upgrade": "desc"}
+    for sort in WISHLIST_SORT_ORDERS:
+        for direction in ("asc", "desc"):
+            opposite = "desc" if direction == "asc" else "asc"
+            current, menu, settings = (f"{pane}/{sort}/{direction}" for pane in "WMS")
+            headings = {action: f"W/{key}/{opposite if sort == key else defaults[key]}"
+                        for action, key in WISHLIST_SORT_HEADINGS.items()}
+            choices = {key: f"W/{key}/{direction if sort == key else defaults[key]}" for key in WISHLIST_SORT_ORDERS}
+            blank = dict.fromkeys(WISHLIST_SORT_ACTIONS)
+            destinations[current] = blank | headings | {"menu": menu, "settings": settings}
+            destinations[menu] = blank | headings | choices | {"menu": current, "settings": settings,
+                                                               "dismiss": current, "direction": f"W/{sort}/{opposite}"}
+            destinations[settings] = blank | {"back": current, "settings": settings}
+    return destinations
+
+
+def wishlist_sorted_display(destination):
+    pane, sort, direction = destination.split("/")
+    if pane == "S":
+        return f"Settings/Back to Wishlist/{sort}/{direction}"
+    return f"{destination}:{WISHLIST_SORT_ORDERS[sort][direction]}"
+
+
+def wishlist_sort_transitions(out, lua, runtime, inputs, arguments, fixtures):
+    destinations = wishlist_sort_destinations()
+    return transition_ledger(out, lua, runtime, inputs, WISHLIST_SORT, tuple(destinations), WISHLIST_SORT_ACTIONS,
+                             lambda start: [*arguments, start], fixtures=fixtures, publications_required=True,
+                             walk_pairs=True, direct_publications_required=True, destinations=destinations,
+                             settled_display=wishlist_sorted_display)
 
 
 def guide_compare_settings_transitions(out, lua, runtime, inputs, build, callers):
@@ -7286,11 +7387,17 @@ def transitions(out, lua, runtime, inputs):
     if wishlist_compare_args:
         models["wishlist-compare-settings"] = wishlist_compare_settings_transitions(
             out / "wishlist-compare-settings", lua, runtime, inputs, wishlist_compare_args, wishlist_compare_fixtures)
+    wishlist_sort_args, wishlist_sort_fixtures = wishlist_sort_inputs(inputs)
+    if wishlist_sort_args:
+        models["wishlist-sort-publications"] = wishlist_sort_transitions(
+            out / "wishlist-sort-publications", lua, runtime, inputs, wishlist_sort_args, wishlist_sort_fixtures)
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
     open_obligations = PENDING_UI + (() if bank_fixtures else ("Pinned native bank routes require the client source fixture",))
     if not viewport_fixtures:
         open_obligations += ("Pinned list and Settings viewport routes require the client ScrollFrame source fixtures",)
+    if not wishlist_sort_args:
+        open_obligations += ("Wishlist sort routes require pinned dropdown and chat callers",)
     if not wishlist_storage_inputs:
         open_obligations += ("Pinned Wishlist inventory routes require the client source fixtures",)
     if not wishlist_compare_args:
