@@ -608,6 +608,8 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b": (737, 11996, 552, 8868, 8879, 607, 9893, 9919),
         "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc": (737, 11996, 552, 8868, 8879, 607, 9893, 9919),
         "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf": (737, 11996, 552, 8868, 8879, 607, 9893, 9919),
+        # Rechecked after the native picker and ownership-input changes.
+        "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f": (741, 12042, 552, 8868, 8879, 611, 9939, 9965),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -674,7 +676,8 @@ def reviewed_legacy_enhancement_paths(runtime, order, coverage, edges, workspace
                 "a7f9d0fa4d3b05a8cb1b539f5c9b6f566b1575d760d8db213081b75b9e6c93ec",
                 "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b",
                 "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc",
-                "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf"}
+                "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf",
+                "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f"}
     member = "DataIndex.lua"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -768,6 +771,7 @@ def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
         "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b",
         "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc",
         "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf",
+        "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f",
     }
     member, first, last, prototype = "DataIndex.lua", 5043, 5075, 273
     name = "GetGuideTargetActivities"
@@ -810,6 +814,7 @@ def reviewed_legacy_planner_paths(runtime, coverage, edges, fingerprint):
         "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b",
         "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc",
         "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf",
+        "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f",
     }
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -859,26 +864,29 @@ def reviewed_legacy_planner_paths(runtime, coverage, edges, fingerprint):
 
 def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fingerprint):
     """Prove argument and service guards without excluding the comparison caller."""
-    reviewed = fingerprint in (
-        "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b",
-        "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc",
-        "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf",
-    )
-    result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": reviewed, "branches": [], "references": []}
-    if not reviewed:
+    callers = {
+        "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b": (10964, 697),
+        "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc": (10964, 697),
+        "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf": (10964, 697),
+        "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f": (11010, 701),
+    }
+    caller = callers.get(fingerprint)
+    result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": caller is not None, "branches": [], "references": []}
+    if caller is None:
         return {}, result
 
     name, member, prototype = "CompareRecommendationItems", "DataIndex.lua", 302
+    ui_line, ui_prototype = caller
     references = [(file, index, line.strip()) for file in order
                   for index, line in enumerate((runtime / file).read_text(encoding="utf-8").splitlines(), 1)
                   if name in line]
     if [(file, line) for file, line, _ in references] != [
-        (member, 5590), (member, 6265), (member, 6286), (member, 6467), ("UI.lua", 10964),
+        (member, 5590), (member, 6265), (member, 6286), (member, 6467), ("UI.lua", ui_line),
         ("ComparisonUI.lua", 549), ("ComparisonUI.lua", 555),
     ]:
         raise ValueError("The reviewed comparison call sites changed")
     result["references"] = [{"member": file, "line": line, "source": code} for file, line, code in references]
-    ui_call = ("UI.lua", 697, 191)
+    ui_call = ("UI.lua", ui_prototype, 191)
     if ui_call not in excluded:
         result["pending"] = "The only eight-argument comparison call requires its Forever graph exclusion."
         return {}, result
@@ -911,6 +919,63 @@ def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fin
     result["excluded_ui_call"] = {"member": ui_call[0], "prototype": ui_call[1], "pc": ui_call[2],
                                   "proof": excluded[ui_call]}
     return proof, result
+
+
+def reviewed_compact_data_index(runtime, order, coverage, edges, fingerprint):
+    """Derive the index's legacy path exclusion from the exact generated payload."""
+    reviewed = {
+        "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b",
+        "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f",
+    }
+    result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed, "branches": []}
+    if not result["reviewed_lua_matches"]:
+        return {}, result
+    data, index = "DataForever.lua", "DataIndex.lua"
+    if order.index(data) >= order.index(index):
+        raise ValueError("The reviewed compact payload must load before the index")
+    generated = (runtime / data).read_text(encoding="utf-8").splitlines()
+    writes = ((2, "BigBiSListData = {"), (168253, '    ["format"] = 2,'),
+              (176979, '    ["source_types"] = {'), (676222, '    ["zones"] = {'))
+    if any(generated[line - 1] != source for line, source in writes):
+        raise ValueError("The reviewed top-level compact data fields changed")
+
+    # The reviewed TOC has a single top-level data table assignment. Package
+    # consumers read this table and write only other fields or values below it.
+    # A changed archive requires renewed review of aliases and dynamic writes.
+    result["generated_fields"] = [{"member": data, "line": line, "source": source.strip()} for line, source in writes]
+    source = (runtime / index).read_text(encoding="utf-8").splitlines()
+    expected = {4669: "local data = BigBiSListData or {}", 4670: "local compact = data.format == 2",
+                4671: "local sharedBase = indexIsCurrent and compact and self.progressionBase or nil",
+                4702: "sourceTypes = compact and (data.source_types or {}) or {},",
+                4703: "zones = compact and (data.zones or {}) or {},",
+                4732: "if compact then", 4965: "if compact and not sharedBase then"}
+    if any(source[line - 1].strip() != text for line, text in expected.items()):
+        raise ValueError("The reviewed compact index conditions changed")
+    prototype = 257
+    compact = "The reviewed Forever payload fixes format to 2 and this index function never reassigns compact."
+    present = "The reviewed TOC initializes BigBiSListData before any index consumer and the data root has no later writer."
+    fields = "The reviewed Forever payload always supplies this top-level table."
+    guards = (
+        (68, 4669, "TEST", (70, 71), 0, present),
+        (73, 4670, "EQ", (75, 76), 0, compact),
+        (80, 4671, "TEST", (82, 85), 1, compact),
+        (145, 4702, "TEST", (147, 153), 1, compact),
+        (148, 4702, "TEST", (150, 154), 0, fields),
+        (155, 4703, "TEST", (157, 163), 1, compact),
+        (158, 4703, "TEST", (160, 164), 0, fields),
+        (239, 4732, "TEST", (241, 722), 1, compact),
+        (1164, 4965, "TEST", (1166, 1183), 1, compact),
+    )
+    proofs = {}
+    for pc, line, opcode, successors, excluded, reason in guards:
+        site = index, prototype, pc, line, opcode, -1
+        if site not in coverage or edges[index, prototype].get(pc) != (opcode, *successors):
+            raise ValueError(f"The reviewed compact index decision changed at {index}:{line}")
+        if coverage[site] & (1 << excluded):
+            raise ValueError(f"A reviewed excluded compact index outcome executed at {index}:{line}")
+        proofs[site] = excluded, reason
+        result["branches"].append({"prototype": prototype, "pc": pc, "line": line, "excluded": excluded, "proof": reason})
+    return proofs, result
 
 
 def review_guide_load_order(runtime, order, coverage, edges):
@@ -1337,6 +1402,19 @@ def review_generated_dispatchers(runtime, sites, boundary_verified):
 
 
 UNIT_CODE_CONTRACTS = {
+    "measured-guide-publications": ("test_forever_guide_performance.ForeverGuidePerformanceTests", (
+        "cold_native_tooltip_and_exact_search_share_the_same_helm_rank",
+        "cold_window_never_asks_for_full_pools_or_hidden_facets",
+        "rounded_zero_pick_stays_out_of_dungeon_and_partial_search",
+    )),
+    "measured-preparation-publications": ("test_forever_preparation.ForeverPreparationTests", (
+        "changed_snapshot_retains_rows_but_suppresses_old_advice",
+        "code_revision_expires_confirmed_positive_and_negative_badges",
+        "late_facts_recheck_completed_guide_slots_in_place",
+        "saved_guide_replaces_obsolete_results_during_validation_and_first_paint",
+        "slot_first_endgame_keeps_reviewed_leaders_in_cold_and_restored_pages",
+        "unchanged_inventory_events_cannot_starve_publication",
+    )),
     "dispatcher-recovery": ("test_forever_recovery.ForeverRecoveryTests", (
         "exhausted_budget_does_not_spin_zero_delay_timers",
         "fresh_comparison_budget_yields_to_the_viewport_and_player_input",
@@ -2049,6 +2127,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["model"] = digest(NATIVE_SLOT_ESCAPE if name == "native-slot-escape" else ROOT / "tests/replay_forever_slot_picker.lua")
             key["native_driver"] = digest(NATIVE_ESCAPE_DRIVER)
             key["client_callers"] = [digest(path) for path in slot_menu_fixture(inputs)]
+            if name == "slot-picker":
+                key["walk"] = digest(TRANSITION_WALK)
         elif name in {"facet-routes", "item-menu", "ring-purpose-reference"}:
             callers = facet_callers if name == "facet-routes" else item_menu_callers
             key["client_callers"] = [digest(path) for path in callers]
@@ -2192,6 +2272,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         runtime, all_sites, edges, workspace_review["ordered_lua_sha256"])
     fixed_outcomes.update(planner_outcomes)
     dump(out / "legacy-planner-paths.json", legacy_planner)
+    compact_outcomes, compact_index = reviewed_compact_data_index(runtime, order, all_sites, edges,
+        workspace_review["ordered_lua_sha256"])
+    fixed_outcomes.update(compact_outcomes)
+    dump(out / "compact-data-index.json", compact_index)
     guide_outcomes, guide_load_order = review_guide_load_order(runtime, order, all_sites, edges)
     fixed_outcomes.update(guide_outcomes)
     dump(out / "guide-load-order.json", guide_load_order)
@@ -2262,6 +2346,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             "bundled_dispatchers": generated, "workspace_dispatch": workspace_review,
             "guide_load_order": guide_load_order, "guide_compiler_method": compiler_review,
             "legacy_planner_paths": legacy_planner, "legacy_enhancement_paths": legacy_enhancement,
+            "compact_data_index": compact_index,
             "comparison_arguments": comparison_review, "unused_local_functions": local_review,
             "compiler_boolean_tests": len(constant_tests)}
 
@@ -3739,6 +3824,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             key["client_callers"] = [digest(path) for path in slot_menu_fixture(inputs)]
         if name == "native-slot-escape":
             key["model"] = digest(NATIVE_SLOT_ESCAPE)
+        if name == "slot-picker":
+            key["walk"] = digest(TRANSITION_WALK)
         if name in {"facet-routes", "item-menu", "ring-purpose-reference"}:
             callers = facet_callers if name == "facet-routes" else item_menu_callers
             key["client_callers"] = [digest(path) for path in callers]
@@ -4021,7 +4108,7 @@ def transitions(out, lua, runtime, inputs):
         [f"{page}{head}{ring}{available}" for page in "LPG" for head in "01" for ring in "01" for available in "01"],
         ("picker", "head", "ring", "all", "available", "gear", "list", "inside", "outside", "escape"),
         lambda start: ["Protection", "slot-picker", start], model=tests / "replay_forever_slot_picker.lua",
-        fixtures=(*slot_menu_fixture(inputs), NATIVE_ESCAPE_DRIVER))
+        fixtures=(*slot_menu_fixture(inputs), NATIVE_ESCAPE_DRIVER, TRANSITION_WALK), publications_required=True, walk_pairs=True)
     facet_fixtures = facet_menu_fixture(inputs)
     facet_source = str(facet_fixtures[0]) if facet_fixtures else "-"
     facet_routes = transition_ledger(

@@ -59,7 +59,7 @@ return function(H, ui, publications, columns, start, escape)
     end
 
     local selectors = {head = "Head", ring = "Finger0"}
-    local function play(from, action)
+    local function play(from, action, execution)
         assert(observe() == from)
         local first = #publications
         local target = predict(from, action)
@@ -86,9 +86,30 @@ return function(H, ui, publications, columns, start, escape)
         if action == "picker" or action == "inside" or action == "outside" or action == "escape" then
             assert(observe() == (target or from), from .. "/" .. action .. " missed its first picker publication")
         end
+        local expectedState = target or from
+        local function checkFrame()
+            local actual = observe()
+            assert(actual == expectedState, from .. "/" .. action .. " published " .. actual .. " instead of " .. expectedState)
+            return actual
+        end
+        local function publication(stage)
+            local fields = {"publication", from, action, stage, expectedState, checkFrame()}
+            fields[7] = execution
+            print(table.concat(fields, "\t"))
+        end
+        H.now = H.now + 1 / 60
+        H.tick()
+        publication("first")
+        local tick = H.tick
+        function H.tick(...)
+            local active = tick(...)
+            checkFrame()
+            return active
+        end
         H.settle()
-        local actual = observe()
-        assert(actual == (target or from), from .. "/" .. action .. " published " .. actual .. " instead of " .. (target or from))
+        H.tick = tick
+        publication("settled")
+        local actual = checkFrame()
         local page, head, ring, available = actual:match("(.)(.)(.)(.)")
         local items = {}
         if head == "1" or ring == "0" then items[#items + 1] = "18718" end
@@ -127,7 +148,6 @@ return function(H, ui, publications, columns, start, escape)
         local route = assert(paths(current)[target], "Unreachable slot-picker state " .. target)
         for _, move in ipairs(route) do current = play(current, move) end
         assert(current == target)
-        return table.concat(route, ",")
     end
     for _, action in ipairs(actions) do
         visit(start)
@@ -135,9 +155,7 @@ return function(H, ui, publications, columns, start, escape)
         current, destination = play(start, action)
         print(table.concat({"model", "direct", start, action, destination or "unavailable", current}, "\t"))
     end
-    for _, target in ipairs(states) do
-        visit(start)
-        local route = visit(target)
-        print(table.concat({"model", "pair", start, route, target, current}, "\t"))
-    end
+    visit(start)
+    local suites = (os.getenv("BBL_REPLAY_SUITE") or "tests") .. "/"
+    dofile(suites .. "forever_transition_walk.lua")(start, states, paths, play)
 end
