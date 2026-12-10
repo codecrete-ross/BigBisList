@@ -7472,6 +7472,7 @@ function LEVELING_HELPERS.shortlistRows(addon, class, spec, phase, filters, prev
     local base = LEVELING_HELPERS.statGuideContext(addon, class, spec, phase, 60, filters)
     local context = rating and rating:ForPurpose(base, filters.purpose)
     if not context then return {} end
+    if filters.packagedOnly then context = rating:PackagedGuideContext(context) end
     local index = addon:GetDataIndex(phase)
     local published = addon:GetPublishedGear(class, spec, phase)
     local generation = context.catalog.observedVersion or 0

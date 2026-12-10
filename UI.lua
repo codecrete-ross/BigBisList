@@ -3461,6 +3461,7 @@ function UI:ScheduleBrowseDisplay(reason)
             self.filterToggleButton:SetSelected(count > 0)
         end
         if self.sortDropdown then self.sortDropdown:Refresh() end
+        self:LayoutContextControls()
         self:ApplyBodyLayout()
         if revision ~= self.browseDisplayRevision or active ~= self.currentWorkspaceTarget
             or not self:IsWorkspaceTargetActive(active) then return end
@@ -6194,6 +6195,7 @@ function UI:GetLevelingGearView(data, mode, nativeRequirement, referenceOnly, in
     if not placement then
         local guide = service:GetGuideContext(context.class, context.spec, leveling and LEVELING_PHASE_KEY or "PR", level,
             filters.race or BigBiSList:GetPlayerRaceName(), filters.faction or BigBiSList:GetPlayerFactionName())
+        if referenceOnly then guide = service:PackagedGuideContext(guide) end
         local reference = guide and service:GetGuideEntry(guide, slot, item.key)
         placement = service:LevelingPlacementAt(record, level, reference)
     elseif leveling and not data.targetVerdict and (placement.setup_rank or placement.level ~= level or placement.spec ~= context.spec) then
@@ -6424,7 +6426,9 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, backg
     local native = nativeRequirement and item and BigBiSList:TooltipHasLevelRequirement(tooltip, item.level)
     local reference = mode == "phase" and data and data.referenceTooltip
     if reference and not reference.current() then reference = nil end
-    local view = reference and (reference.view or {}) or self:GetLevelingGearView(data, mode, native)
+    local readOnly = self:IsPreparedBisList() and not self.slotComparison
+        and (self:IsLevelingMode() or self:GetEffectivePhaseKey() == "PR")
+    local view = reference and (reference.view or {}) or self:GetLevelingGearView(data, mode, native, readOnly)
     if not view and not guideRow then return end
     local widgets, rating = BigBiSList.Widgets, BigBiSList.ForeverGearRating
     local settings = BigBiSList:GetAccountDB().profile.tooltips
@@ -8592,6 +8596,7 @@ function UI:RenderLevelingTab(prepare)
             fallback.name, fallback.faction) end
     end
     if guide and rating:GetPackedGuide(guide) and self.RenderPackedGuide then
+        if target and target.unified then guide = rating:PackagedGuideContext(guide) end
         self:RenderPackedGuide(guide, filters, title, prepare, target)
         return
     end
@@ -8741,8 +8746,9 @@ function UI:PrepareRowTooltip(data, mode, current, background, target)
         if swap then self:QueueGearAdvisory(data, mode, swap, true, current, nil, {swap = swap}, background) end
         return
     end
-    -- By Slot rows carry a reference rank. Only prepare personal advice for the visible viewport.
+    local readOnly = self:IsPreparedBisList() and self:GetEffectivePhaseKey() == "PR"
     local rating = BigBiSList.ForeverGearRating
+    if readOnly and not rating:HasSavedViews() then return end
     local player = BigBiSList:GetTooltipPlayerContext()
     local owned = target and target.owned or self.currentOwned
     local selection = target and target.selection or self:GetSelection()
@@ -8771,6 +8777,7 @@ function UI:PrepareRowTooltip(data, mode, current, background, target)
                 or tostring(data.item_id), rating:SavedItemEffectKey(data.item_id, data.item_link))
         local saved = rating:ReadAdvice(owned, scope, key, state.current, step)
         if saved and saved.normal and saved.expanded then state.display = saved; return end
+        if readOnly then return end
         local inputs = rating:BeginSavedInputCollection()
         local pending = {}
         state.view = self:GetLevelingGearView(data, mode, nil, nil, nil, target, pending)
@@ -8803,7 +8810,8 @@ function UI:PrepareRowTooltip(data, mode, current, background, target)
     end, state.current, function()
         if state.notify then state.notify() end
     end, false, function() state.job = nil end)
-    rating:TagWork(state.job, "reference row advice", background and "initial page preparation" or "hover", data.slot)
+    rating:TagWork(state.job, readOnly and "saved list advice" or "reference row advice",
+        background and "initial page preparation" or "hover", data.slot)
     if background then state.job.adviceBackground = true end
     return state
 end
@@ -12198,6 +12206,7 @@ function UI:CreateContextBar(frame)
     self.useCharacterButton = widgets:CreateTextButton(bar, "Current Spec", 108, 28, function() self:UseMyCharacter() end)
     widgets:BindTooltip(self.useCharacterButton, "Return to your character's current class, specialization, and level.")
     self.contextBar = bar
+    if self.CreateStatPriorityLine then self:CreateStatPriorityLine(bar) end
 end
 
 function UI:CreatePhaseBar(frame)
@@ -12318,7 +12327,9 @@ function UI:LayoutContextControls()
         self.phaseBar:SetPoint("TOPLEFT", self.levelingModeButton, "TOPRIGHT", 10, 0)
     end
     local height = wrapped and CONTEXT_BAR_HEIGHT * 2 + 2 or CONTEXT_BAR_HEIGHT
-    bar:SetHeight(self:GetSelection().tab == "Settings" and 1 or height + (leveling and 0 or 12) + headingHeight)
+    height = height + (leveling and 0 or 12) + headingHeight
+    if self.LayoutStatPriorityLine then height = self:LayoutStatPriorityLine(height) end
+    bar:SetHeight(self:GetSelection().tab == "Settings" and 1 or height)
 end
 
 function UI:CreateTabBar(frame)

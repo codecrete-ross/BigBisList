@@ -440,8 +440,12 @@ local function resolve(data, context, ordinal, level, verified)
     local entry = { item = item, slot = data.slot, level = level, phase = context.phase, spec = context.spec,
         effectContext = item.effect_rules and context, source_unknown = not verified or nil }
     if position == 0 then
-        local fallback = rating:GetUnfilteredReferenceEntry(context, item, data.slot)
-        entry.status, entry.conditional = fallback.status, fallback.conditional
+        if context.packagedOnly then
+            entry.status = "unavailable"
+        else
+            local fallback = rating:GetUnfilteredReferenceEntry(context, item, data.slot)
+            entry.status, entry.conditional = fallback.status, fallback.conditional
+        end
         return entry
     end
     local function endpoint(group) return packedRead(archive, levelState.groups, (group - 1) * 9 + 1, 3) end
@@ -646,6 +650,14 @@ function rating:GetPackedGuideEntry(context, slot, key, level)
     if not slots then return nil, false end
     local data = slots[slot]
     if not data then return nil, true end
+    if context.packagedOnly then
+        if data.core then
+            local item = context.catalog.items[key]
+            if not item or not data.ranges[key] then return nil, true end
+            return {item = item, slot = slot, phase = context.phase, level = level or context.level, spec = context.spec}, true
+        end
+        return baseEntry(data, context, data.indices.lookup[key], level or context.level), true
+    end
     if data.core then
         local item = context.catalog.observed[key] or context.catalog.items[key]
         if not item then return nil, true end
@@ -661,7 +673,10 @@ end
 
 function rating:GetBrowsePlacements(context, slot, owned, checkpoint)
     local slots = self:GetPackedGuide(context)
-    if not slots then return end
+    if not slots then
+        if context.packagedOnly then return {} end
+        return
+    end
     local data, rows, seen = slots[slot], {}, {}
     if not data then return rows end
     checkpoint = checkpoint or self:GetWorkCheckpoint()

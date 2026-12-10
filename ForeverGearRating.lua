@@ -1588,6 +1588,20 @@ function rating:GetGuideContext(className, spec, phase, level, race, faction)
     return context
 end
 
+-- The browse views use the shipped ranking and share no live score caches.
+function rating:PackagedGuideContext(context)
+    if not context or context.packagedOnly then return context end
+    local packaged = context.packagedContext
+    if not packaged or packaged.packagedFrom ~= context then
+        packaged = copy(context)
+        packaged.packagedOnly, packaged.packagedFrom = true, context
+        packaged.shortlist, packaged.phaseGuideIndex, packaged.guideChoices = nil, nil, nil
+        packaged.packedGuide, packaged.coreGuide = nil, nil
+        context.packagedContext = packaged
+    end
+    return packaged
+end
+
 local function fitsEquipment(context, item, slot, anyRace)
     if item.slot ~= slot and not (item.slot == "One Hand" and (slot == "Main Hand" or slot == "Off Hand")) then return false end
     if not permitted(item.classes, context.class) or (not anyRace and (not permitted(item.races, context.race)
@@ -3318,7 +3332,7 @@ function rating:GetGuideEntry(context, slot, key)
     if self.GetPackedGuideEntry then
         entry, indexed = self:GetPackedGuideEntry(context, slot, key)
     end
-    if indexed then return entry, nil, true end
+    if indexed or context.packagedOnly then return entry, nil, true end
     local pool = self:GetGuidePlacement(context, slot)
     return pool.byVariant[key], pool
 end

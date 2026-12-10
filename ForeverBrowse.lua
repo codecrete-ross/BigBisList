@@ -9,6 +9,54 @@ function UI:HasIndexedGear()
     return bundle and bundle.data == BigBiSListData.stat_rank or core and core.data == BigBiSListData.stat_rank and core.items == core.data.items
 end
 
+function UI:CreateStatPriorityLine(parent)
+    local widgets = addon.Widgets
+    local guide = CreateFrame("Frame", nil, parent)
+    guide.line = widgets:CreateWrappedLabel(guide, "", "GameFontHighlightSmall")
+    guide.line:SetPoint("LEFT", guide)
+    guide.line:Show()
+    guide:Hide()
+    self.statPriority = guide
+end
+
+function UI:LayoutStatPriorityLine(height)
+    local guide = self.statPriority
+    if not guide then return height end
+    local selection = self:GetSelection()
+    local leveling = selection.tab == "Gear Guide" and self:IsLevelingMode()
+    local preRaid = selection.tab == "By Slot" and not self:IsLevelingMode() and selection.phase == "PR"
+    local profiles = BigBiSListData.forever_spec_guides
+    local profile = (leveling or preRaid) and profiles and profiles[selection.class .. "/" .. selection.spec]
+    if not profile or self.slotComparison then
+        guide:Hide()
+        return height
+    end
+    local rules = leveling and profile.leveling or profile.pre_raid
+    local purposes = self:GetBrowsePurposes(selection)
+    local lines = {}
+    for _, item in ipairs(self:GetPurposeMenuItems(selection)) do
+        if purposes[item.value] then
+            lines[#lines + 1] = selection.spec .. " · " .. item.text .. " · " .. (rules[item.value] or rules.default)
+        end
+    end
+    if #lines == 0 then
+        local purpose, label = self:GetBisPurpose(selection)
+        if leveling then purpose, label = "default", "Leveling" end
+        lines[1] = selection.spec .. " · " .. label .. " · " .. (rules[purpose] or rules.default)
+    end
+    local text = table.concat(lines, "\n")
+    local width = math.max(1, self.contextBar:GetWidth() - 12)
+    if guide.line:GetText() ~= text then guide.line:SetText(text) end
+    if guide.line:GetWidth() ~= width then guide.line:SetWidth(width) end
+    local lineHeight = math.max(20, addon.Widgets:MeasureTextHeight(guide.line, 14) + 4)
+    guide:ClearAllPoints()
+    guide:SetPoint("TOPLEFT", self.contextBar, "TOPLEFT", 4, -height)
+    guide:SetPoint("TOPRIGHT", self.contextBar, "TOPRIGHT", -4, -height)
+    guide:SetHeight(lineHeight)
+    guide:Show()
+    return height + lineHeight
+end
+
 local function any(values)
     for _, active in pairs(values or {}) do if active then return true end end
 end
@@ -422,7 +470,8 @@ function UI:BuildPackedGuideModel(context, filters, title, query, reach)
             local copy = {}
             for k, v in pairs(self.selectedItemData) do copy[k] = v end
             copy.guideFreshness = stamp
-            copy.targetVerdict = rating:GetGuideTargetVerdict(copy, context, addon:GetTooltipPlayerContext(), self.currentOwned, copy.exactLookup)
+            copy.targetVerdict = query and query.readOnly and {kind = "reference", reference = true}
+                or rating:GetGuideTargetVerdict(copy, context, addon:GetTooltipPlayerContext(), self.currentOwned, copy.exactLookup)
             found = copy
         end
         return found
@@ -685,7 +734,7 @@ local function visible(verdict, search)
         or (search or verdict.purposeImprovement) and verdict.kind == "situational"
 end
 
-local function visitTargets(context, data, filters, search, player, owned, checkpoint, visit, progress)
+local function visitTargets(context, data, filters, search, player, owned, checkpoint, visit, progress, readOnly)
     local seen = {}
     -- The shipped page already applies slot, class, race, faction, level and phase.
     -- The live access check still handles finished quests and alternative routes.
@@ -705,7 +754,8 @@ local function visitTargets(context, data, filters, search, player, owned, check
                 if access and access.status == "ready" and access.source_match then
                     seen[ordinal] = true
                     checkpoint()
-                    row.targetVerdict = rating:GetGuideTargetVerdict(row, context, player, owned)
+                    row.targetVerdict = readOnly and {kind = "reference", reference = true}
+                        or rating:GetGuideTargetVerdict(row, context, player, owned)
                     visit(row, level)
                 end
             end
@@ -1004,7 +1054,7 @@ function UI:FindBestGearGuideTarget(context, slots, player, owned, checkpoint, p
     return best
 end
 
-local function exactLookup(context, slot, ordinal, key, search, filters, player, owned, wornLink)
+local function exactLookup(context, slot, ordinal, key, search, filters, player, owned, wornLink, readOnly)
     local id = tonumber(search:match("item:(%d+)"))
     local native = id and rating:GetTooltipItem(id, search)
     local item = native and native.facts or context.catalog.items[key]
@@ -1026,7 +1076,8 @@ local function exactLookup(context, slot, ordinal, key, search, filters, player,
     end
     if wornLink or id then row.item_link = wornLink or search end
     row.exactLookup = true
-    row.targetVerdict = rating:GetGuideTargetVerdict(row, context, player, owned)
+    row.targetVerdict = readOnly and {kind = "reference", reference = true}
+        or rating:GetGuideTargetVerdict(row, context, player, owned)
     lookup._guideTarget, lookup._guideMarket = true, filters._guideMarket
     lookup.level = row.guide_route_level or context.level
     local display = addon:GetRowAcquisitionDisplay(row, lookup, "LEVELING", true, true)
@@ -1325,7 +1376,7 @@ function UI:GetBrowseSearchRows(target, context, search)
             local function add(slot, ordinal, key, query, worn)
                 if not key or seen[key] then return end
                 seen[key] = true
-                local row = exactLookup(context, slot, ordinal, key, query, scope, player, target.owned, worn)
+                local row = exactLookup(context, slot, ordinal, key, query, scope, player, target.owned, worn, true)
                 if row then
                     exact[#exact + 1] = row
                     request.items[row.item_id] = true
@@ -1367,7 +1418,7 @@ function UI:GetBrowseSearchRows(target, context, search)
                                 request.items[row.item_id] = true
                             end
                             for id in pairs(row.targetVerdict.pending or {}) do request.waitingFor[id] = true end
-                        end)
+                        end, nil, true)
                     end
                 end
             end
@@ -1486,26 +1537,6 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                 coroutine.yield()
             end
         end
-        local function prepareActions(checkpoint)
-            if not request.personal then return {}, {} end
-            progress.title = "Finishing display"
-            local actionFilters = {}
-            for field, value in pairs(filters) do actionFilters[field] = value end
-            actionFilters.slots, actionFilters.shortlist = nil, nil
-            actionFilters.includeEarlier, actionFilters.upgradeMode = true, "candidates"
-            local candidates = addon:GetPlannerRows(selection.class, selection.spec, selection.phase, actionFilters)
-            local actions = self:GetNextUpgradeActions(candidates, target)
-            local saved = {}
-            local omitted = {item = true, acquisition_display = true, matched_access_option = true, access_options = true}
-            for index, action in ipairs(actions) do
-                checkpoint()
-                local value = {data = {}}
-                for field, data in pairs(action) do if field ~= "data" then value[field] = data end end
-                for field, data in pairs(action.data) do if not omitted[field] then value.data[field] = data end end
-                saved[index] = value
-            end
-            return actions, candidates.statsPending or {}, saved
-        end
         local function prepareSlot(slot, scoped, checkpoint)
             local bucket = {rows = {}, gains = {}, waiting = {}, items = {}, inputs = rating:BeginSavedInputCollection()}
             request.scoringSlot, request.scoringBucket = slot, bucket
@@ -1520,14 +1551,6 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                         checkpoint()
                         if self:IsForeverBisCandidate(row, scoped.faction or context.faction) then
                             bucket.items[row.item_id] = true
-                            if request.player and request.player.class == context.class and row.stat_rank and row.stat_rank.item
-                                and row.stat_rank.item.stats then
-                                local verdict = rating:GetGuideTargetVerdict(row, context, request.player, owned)
-                                row.preparedLoss = rating:PreparedOwnedLoss(row, verdict)
-                                row.gearEffectCondition, row.gearEffectDetail = addon.Widgets:GearEffectCondition(verdict.swap)
-                                bucket.gains[row.stat_identity] = verdict.gain
-                                for id in pairs(verdict.pending or {}) do bucket.waiting[id] = true end
-                            end
                             if row.published_pick then
                                 for _, variant in ipairs(authoredVariants(row, context, scoped)) do
                                     authored[variant.published_pick] = variant
@@ -1574,8 +1597,6 @@ function UI:RenderPreparedEndgame(target, context, prepare)
         end
         local function build(checkpoint)
             local savedActionPage
-            request.player = addon:GetTooltipPlayerContext()
-            request.personal = request.player and request.player.class == context.class and request.player.level == context.level
             if not request.cacheChecked and rating:HasSavedViews() then
                 -- Startup can discover ordinary inventory facts in a parallel badge job.
                 -- Finish that snapshot before checking the prepared row's saved witnesses.
@@ -1622,10 +1643,10 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                     rememberRestored(restored, excluded)
                 end
             end
-            local scoped = {}
+            local scoped = {packagedOnly = true}
             for field, value in pairs(filters) do scoped[field] = value end
             repeat
-                progress.title = "Comparing gear"
+                progress.title = "Preparing guide picks"
                 for _, slot in ipairs(addon.slotOrder) do
                     checkpoint()
                     if request.dirtySlots[slot] or not request.buckets[slot] then
@@ -1639,23 +1660,17 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                 end
                 local result, items, waiting = endgameRows(request.buckets, checkpoint)
                 request.items, request.waitingFor = items, waiting
-                local actionInputs = rating:BeginSavedInputCollection()
-                actionInputs.comparisonItems = {}
-                local actions, actionWaiting, savedActions
+                local actions
                 if savedActionPage and not next(request.changedFacts) then
-                    -- The persisted planner passed validation. Only the
-                    -- rows rebuilt with its filters need to be replaced.
                     actions = savedActionPage.readPreparedField and savedActionPage:readPreparedField("actions", checkpoint)
                         or savedActionPage.actions
                 end
-                if not actions then actions, actionWaiting, savedActions = prepareActions(checkpoint) end
-                for id in pairs(actionWaiting or {}) do waiting[id] = true end
-                result.actions, result.workspaceKey = actions, target.key
+                result.actions, result.workspaceKey = actions or {}, target.key
                 if not next(request.dirtySlots) then
                     self:QueueStatLoads(waiting)
                     local inputs = rating:BeginSavedInputCollection()
                     local inherited = request.restoredInputs
-                    local considered = actionInputs.comparisonItems
+                    local considered = {}
                     for id in pairs(items) do considered[id] = true end
                     for id in pairs(inherited and inherited.comparisonItems or {}) do considered[id] = true end
                     inputs.comparisonItems = considered
@@ -1672,7 +1687,6 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                         rating:MergeSavedInputs(inputs, previous, checkpoint)
                     end
                     for _, bucket in pairs(request.buckets) do rating:MergeSavedInputs(inputs, bucket.inputs, checkpoint) end
-                    rating:MergeSavedInputs(inputs, actionInputs, checkpoint)
                     for _, observed in pairs(rating.catalog and rating.catalog.observed or {}) do
                         checkpoint()
                         if (owned[observed.id] or considered[observed.id]) and observed.statLink and observed.nativeFacts then
@@ -1682,7 +1696,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                     request.savedInputs = inputs
                     if key and not next(waiting) then
                         local revision = request.factsRevision
-                        rating:QueuePreparedPage(owned, key, {rows = result.rows, actions = savedActions or actions,
+                        rating:QueuePreparedPage(owned, key, {rows = result.rows, actions = result.actions,
                             gains = result.gains, workspaceKey = target.key, shortlistRows = true}, inputs,
                             function() return target.current() and target.request == request and request.factsRevision == revision end,
                             function(record)
@@ -1893,7 +1907,9 @@ function UI:RenderEndgamePage(mode, selection, filters, prepare)
     local context = rating:GetGuideContext(selection.class, selection.spec, selection.phase, 60,
         filters.race or addon:GetPlayerRaceName(), filters.faction or addon:GetPlayerFactionName())
     if not context then return false end
-    if target and target.unified then return self:RenderPreparedEndgame(target, context, prepare) end
+    if target and target.unified then
+        return self:RenderPreparedEndgame(target, rating:PackagedGuideContext(context), prepare)
+    end
     local request
     if target then
         request = target.request
@@ -2072,7 +2088,7 @@ function UI:ResolveGuidePreview(row)
             end
             full.acquisition_display, full.matched_access_option = display, display.option
         end
-        full.targetVerdict = rating:GetGuideTargetVerdict(full, context, player, self.currentOwned)
+        full.targetVerdict = row.targetVerdict or {kind = "reference", reference = true}
         return full
     end
     return row
@@ -2104,6 +2120,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
     scoped.level, scoped._leveling = context.level, context.leveling
     scoped._guideMarket = addon:GetGuideMarket(context.faction)
     query.reference = not player or player.class ~= context.class
+    query.readOnly = target and target.unified
     query.keepBackground = target ~= nil and not query.reference
     if not query.reference then scoped._questAvailable = questAvailable end
     local search = (filters.search or ""):match("^%s*(.-)%s*$")
@@ -2247,7 +2264,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
             local ordinal, identity, link = rating:FindGuideItem(context, indices, search, owned, slot)
             local found = identity and (native and native.facts or context.catalog.items[identity])
             if ordinal or found and (found.slot == slot or found.slot == "One Hand" and slot == "Main Hand") then
-                local row = exactLookup(context, slot, ordinal, identity, search, scoped, player, owned, link)
+                local row = exactLookup(context, slot, ordinal, identity, search, scoped, player, owned, link, query.readOnly)
                 if row then
                     local bucket = newBucket()
                     bucket.guideFreshness = {}
@@ -2297,19 +2314,21 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
                     elseif waiting then dest.comparisonDetail = dest.comparisonDetail or verdict.detail end
                 end
             end
-        end, progress)
-        selectTargets(bucket, focusedRoute(scoped), context, checkpoint, query.search)
+        end, progress, query.readOnly)
+        if not query.readOnly then selectTargets(bucket, focusedRoute(scoped), context, checkpoint, query.search) end
         bucket.rows = targetSort(self, bucket.rows, state, checkpoint, target)
         for index, row in ipairs(bucket.rows) do bucket.positions[row.stat_identity] = index end
         if bucket.market then
             local market = bucket.market
-            selectTargets(market, focusedRoute(scoped), context, checkpoint, query.search)
+            if not query.readOnly then selectTargets(market, focusedRoute(scoped), context, checkpoint, query.search) end
             market.rows = targetSort(self, market.rows, state, checkpoint, target)
             for index, row in ipairs(market.rows) do market.positions[row.stat_identity] = index end
         end
         self:QueueStatLoads(bucket.pending)
-        for _, dest in ipairs(bucket.activities and bucket.activities.ordered or {}) do selectTargets(dest, true, context, checkpoint) end
-        if (not activity or target and target.unified) and not query.reference and not query.search and not bucket.rows[1] then
+        if not query.readOnly then
+            for _, dest in ipairs(bucket.activities and bucket.activities.ordered or {}) do selectTargets(dest, true, context, checkpoint) end
+        end
+        if not query.readOnly and (not activity or target and target.unified) and not query.reference and not query.search and not bucket.rows[1] then
             local level = math.max(context.level, player.level)
             local personal = rating:GetContext(context.class, context.spec, level == 60 and "PR" or "LEVELING", level, owned)
             bucket.best = rating:GetGuideOwnedNames(personal, slot, level == player.level)
@@ -2318,7 +2337,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
         return bucket, inputs
     end
     local function scoreAndAccept(slot, progress, checkpoint)
-        prepareInventory()
+        if not query.readOnly then prepareInventory() end
         local bucket, inputs = score(slot, progress, checkpoint)
         if bucket.guideFreshness and bucket.guideFreshness.stale then return false end
         local completed = {}
@@ -2350,7 +2369,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
         if not valid() then return false end
         query.activities, query.waitingFor, query.comparisonDetail = activities, waiting, detail
         local reachInputs
-        if not query.search and not query.reference and player.level == context.level then
+        if not query.readOnly and not query.search and not query.reference and player.level == context.level then
             self:RequestPackedReach(context, filters, target and query or nil)
             local reach = target and query.reachRequest or self.packedReach
             local work, priority = rating.work, rating.work.priority
@@ -2607,7 +2626,8 @@ local function holdGuidePage(ui, model)
                 local stamp = bucket and bucket.guideFreshness or fresh.guideFreshness
                 if not (stamp and stamp.stale) then
                     fresh.guideFreshness = stamp
-                    fresh.targetVerdict = rating:GetGuideTargetVerdict(fresh, model.guideContext, addon:GetTooltipPlayerContext(), ui.currentOwned)
+                    fresh.targetVerdict = query and query.readOnly and {kind = "reference", reference = true}
+                        or rating:GetGuideTargetVerdict(fresh, model.guideContext, addon:GetTooltipPlayerContext(), ui.currentOwned)
                 end
             end
             overrides[old] = fresh
@@ -3286,7 +3306,7 @@ function UI:RenderPackedGuide(context, filters, title, prepare, target)
     end
     if query.previewThread and not savedSearch then return end
     local reach = query.reach
-    if not self.drawingBrowseDisplay and query.done and query.cacheChecked and not query.validatedRestore and not query.search and not reach then
+    if not query.readOnly and not self.drawingBrowseDisplay and query.done and query.cacheChecked and not query.validatedRestore and not query.search and not reach then
         reach = self:RequestPackedReach(context, target and target.filters or filters, target and query or nil)
     end
     if not savedSearch and not query.done and not query.previewSlots and not query.first
