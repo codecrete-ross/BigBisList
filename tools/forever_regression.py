@@ -1001,6 +1001,64 @@ def reviewed_unused_runtime_methods(runtime, order, coverage, edges, closures, f
     return proofs, result
 
 
+def reviewed_detached_widget_advice(runtime, order, coverage, edges, closures, fingerprint):
+    """Prove formatters reached only from the detached SwapAdvice method."""
+    reviewed = {"9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
+                "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0"}
+    report = {"ordered_lua_sha256": fingerprint, "functions": []}
+    if fingerprint not in reviewed:
+        return {}, report
+    member = "Widgets.lua"
+    layout = {
+        "SwapAdvice": (1347, False, ()),
+        "SwapDecisionSummary": (1164, False, (("SwapAdvice", 1362),)),
+        "DecisionReason": (1280, False, (("SwapDecisionSummary", 1168), ("SwapDecisionSummary", 1171))),
+        "tradeoff": (1068, True, (("SwapDecisionSummary", 1183), ("DecisionReason", 1324))),
+        "mechanicReason": (1084, True, (("SwapDecisionSummary", 1174), ("DecisionReason", 1310))),
+        "joinBenefits": (1128, True, (("armorTradeoff", 1161), ("armorTradeoff", 1161),
+            ("SwapDecisionSummary", 1186), ("SwapDecisionSummary", 1195), ("SwapDecisionSummary", 1199),
+            ("SwapDecisionSummary", 1199), ("SwapDecisionSummary", 1205))),
+        "procDamage": (1144, True, (("SwapDecisionSummary", 1180), ("SwapDecisionSummary", 1182))),
+        "armorTradeoff": (1150, True, (("SwapDecisionSummary", 1177),)),
+    }
+    terms = re.compile(r"\b(" + "|".join(layout) + r")\b")
+    locations = {name: [] for name in layout}
+    for path in order:
+        with (runtime / path).open(encoding="utf-8") as source:
+            for line, text in enumerate(source, 1):
+                for name in terms.findall(text):
+                    locations[name].append((path, line))
+    roots = {(definition, local_name): (function, creation)
+             for function, (creation, definition, local_name) in closures.items()
+             if creation[:2] == (member, 1)}
+    source_lines = (runtime / member).read_text(encoding="utf-8").splitlines()
+    measured_lines = {(site[:2], site[3]) for site in coverage if site[0] == member}
+    functions, proofs = {}, {}
+    for name, (line, local, _) in layout.items():
+        signature = ("local function " if local else "function Widgets:") + name + "("
+        function, creation = roots[line, name if local else "-"]
+        opcode, binder, alternate = edges[creation[:2]][creation[2]]
+        if (not source_lines[line - 1].startswith(signature) or opcode != "CLOSURE" or alternate != -1
+                or not local and edges[creation[:2]].get(binder, (None,))[0] != "SETTABLE"):
+            raise ValueError(f"The reviewed comparison formatter binding changed at {member}:{line}")
+        functions[name] = function
+    for name, (line, _, callers) in layout.items():
+        expected = sorted((member, position) for position in (line, *(site for _, site in callers)))
+        if sorted(locations[name]) != expected or any(
+                (functions[caller], site) not in measured_lines for caller, site in callers):
+            raise ValueError(f"The reviewed comparison formatter reference changed for {name}")
+        if not callers:
+            continue
+        function = functions[name]
+        reason = (f"The only packaged references to {name} are from the reviewed detached SwapAdvice call tree. "
+                  f"Its recorded callers are {', '.join(f'{caller}:{site}' for caller, site in callers)}.")
+        proofs.update({(*function, pc): reason for pc in edges[function]})
+        report["functions"].append({"name": name, "member": member, "line": line, "prototype": function[1],
+                                    "callers": [dict(name=caller, line=site) for caller, site in callers], "proof": reason})
+    propagate_unreachable_closures(edges, closures, proofs)
+    return proofs, report
+
+
 def reviewed_legacy_planner_paths(runtime, coverage, edges, fingerprint):
     """Keep legacy planner branches and helper bodies in the package denominator."""
     reviewed = {
@@ -2559,10 +2617,17 @@ def unit_coverage_context(static, site):
     return None
 
 
-def code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_sites, remaining, cases, indexed_masks=None):
+def code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_sites, remaining, cases,
+                      indexed_masks, widget_masks):
     tests = ROOT / "tests"
     suite = files_digest(tests, (path for path in tests.rglob("*") if path.suffix in {".lua", ".py", ".json"}))
     assets = {**inputs, "runner": digest(binary), "test_inputs": suite}
+    direct_widget_tests = {
+        f"tests.test_forever_guide_performance.ForeverGuidePerformanceTests.test_{method}"
+        for method in ("saved_comparisons_survive_reload_and_change_with_the_bank",
+                       "swap_explanations_identify_encounters_caps_sets_and_uncertain_effects",
+                       "equipped_aegis_keeps_its_banked_partner_and_verdict_after_reload")
+    }
     for group, (class_name, names) in UNIT_CODE_CONTRACTS.items():
         name = f"unit-{group}"
         directory = out / name
@@ -2600,7 +2665,8 @@ def code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_site
                     raise ValueError(f"{path.name} inventory differs from the archived runtime")
                 withheld = {}
                 omitted_packs = not {"GuideDataForever.lua", "GuideRanksForever.lua"} <= static
-                fixture_masks = indexed_masks if indexed_masks and omitted_packs else {}
+                fixture_masks = indexed_masks if omitted_packs else {}
+                direct_widget = entry["method"] in direct_widget_tests
                 for site, hits in covered.items():
                     if problem := unit_coverage_context(static, site):
                         if hits:
@@ -2610,6 +2676,11 @@ def code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_site
                     if excluded:
                         problem = "Unit fixture omits the signed Guide pack"
                         withheld[problem] = withheld.get(problem, 0) + excluded.bit_count()
+                    injected = hits & widget_masks.get(site, 0) if direct_widget else 0
+                    if injected:
+                        problem = "Unit fixture directly calls a detached comparison formatter"
+                        withheld[problem] = withheld.get(problem, 0) + injected.bit_count()
+                        excluded |= injected
                     all_sites[site] = all_sites.get(site, 0) | (hits & ~excluded)
                 if withheld:
                     case.setdefault("fixture_only_observations", []).append({
@@ -3103,8 +3174,13 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     edges, reads, closures, booleans = instruction_graph(flow, inventory)
     index_outcomes, index_review = reviewed_indexed_gear_guards(runtime, order, inventory, edges)
     index_masks = indexed_gear_fixture_masks(inventory, edges, closures, index_outcomes)
+    detached_widgets, widget_review = reviewed_detached_widget_advice(
+        runtime, order, inventory, edges, closures, index_review["ordered_lua_sha256"])
+    widget_masks = {site: 1 if site[4] == "BBLSTATEMENT" else 3
+                    for site in inventory if site[:3] in detached_widgets}
     all_sites = dict(inventory)
     recorded_cases = {case["name"]: case for case in cases}
+    script_by_name = {name: script for name, script, _ in runs}
     for name, (executed_modules, covered) in ledgers.items():
         if name == "inventory":
             continue
@@ -3112,13 +3188,17 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             raise ValueError(f"Replay {name} did not load the exact TOC")
         if inventory.keys() != {site for site in covered if not site[0].startswith("$generated/")}:
             raise ValueError(f"Replay {name} changed the static coverage denominator")
-        fixture_masks = {}
-        if index_masks and name in {"cached-bank-settings", "cached-bank-routes", "baganator-bank-events"}:
+        fixture_masks, driver, reason = {}, ROOT / "tests" / script_by_name[name], ""
+        if widget_masks and name == "comparison-display-contracts":
+            fixture_masks = widget_masks
+            reason = "The replay directly calls detached comparison formatters with supplied evidence"
+        elif index_masks and name in {"cached-bank-settings", "cached-bank-routes", "baganator-bank-events"}:
             driver = out / "cached-bank-driver.lua"
             fixture_text = driver.read_text(encoding="utf-8")
             if fixture_text.count('BigBiSListData.stat_rank = {version = "forever-stat-ranks-1", equipment = {Paladin = {}},') != 1:
                 raise ValueError("Review the cached bank replay's synthetic Guide dependency")
             fixture_masks = index_masks
+            reason = "The cached bank replay injects a synthetic scoring table after loading the full TOC"
         withheld = 0
         for site, hits in covered.items():
             excluded = hits & fixture_masks.get(site, 0)
@@ -3126,11 +3206,12 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             all_sites[site] = all_sites.get(site, 0) | (hits & ~excluded)
         if withheld:
             recorded_cases[name]["fixture_only_observations"] = [{
-                "reason": "The cached bank replay injects a synthetic scoring table after loading the full TOC",
+                "reason": reason,
                 "driver_sha256": digest(driver), "ledger_sha256": digest(out / f"{name}.tsv"), "outcomes": withheld,
             }]
 
-    code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_sites, remaining, cases, index_masks)
+    code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_sites, remaining, cases,
+                      index_masks, widget_masks)
 
     fixed_outcomes = locked_forever_outcomes(runtime, order, all_sites, verified_flag_reads(edges, reads))
     fixed_outcomes.update(index_outcomes)
@@ -3189,6 +3270,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     unused_methods, method_review = reviewed_unused_runtime_methods(runtime, order, all_sites, edges, closures,
         workspace_review["ordered_lua_sha256"])
     unreachable.update(unused_methods)
+    if detached_widgets and not any(entry["method"] == "SwapAdvice" for entry in method_review["methods"]):
+        raise ValueError("The detached comparison formatters lost their reviewed root")
+    unreachable.update(detached_widgets)
+    dump(out / "detached-widget-advice.json", widget_review)
     propagate_unreachable_closures(edges, closures, unreachable)
     dump(out / "unused-local-functions.json", local_review)
     dump(out / "guide-compiler-method.json", compiler_review)
@@ -3248,6 +3333,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             "endgame_prepared_target": endgame_target,
             "compact_data_index": compact_index,
             "comparison_arguments": comparison_review, "unused_local_functions": local_review,
+            "detached_widget_advice": widget_review,
             "unused_runtime_methods": method_review,
             "compiler_boolean_tests": len(constant_tests)}
 
