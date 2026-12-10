@@ -115,6 +115,7 @@ NATIVE_QUEST_ROUTES = ROOT / "tests/replay_forever_native_quest_routes.lua"
 NATIVE_QUEST_FACTS = ROOT / "tests/forever_native_quest_facts.lua"
 NATIVE_PROFESSIONS = ROOT / "tests/replay_forever_native_professions.lua"
 NATIVE_PROFESSION_SETTINGS = ROOT / "tests/forever_native_profession_settings.lua"
+NATIVE_CRAFTED_TOOLTIP = ROOT / "tests/forever_native_crafted_tooltip.lua"
 NATIVE_PROFESSION_STATES = tuple(f"{native}{addon}{enabled}" for native in "CB" for addon in "LS" for enabled in "01")
 NATIVE_PROFESSION_ACTIONS = ("overview", "craft", "settings", "settingsCommand", "back", "toggle")
 NATIVE_CHAT = ROOT / "tests/forever_native_chat.lua"
@@ -1442,6 +1443,7 @@ def native_quest_fact_fixtures(inputs, base):
 def native_profession_fixtures(inputs):
     members = (
         "Blizzard_APIDocumentationGenerated/TradeSkillUIDocumentation.lua",
+        "Blizzard_APIDocumentationGenerated/TooltipInfoDocumentation.lua",
         "Blizzard_Game/Mainline/EventImplementation.lua",
         "Blizzard_Game/Mainline/EventRouting.lua",
         "Blizzard_Professions/Blizzard_Professions_Bootstrap.lua",
@@ -1453,6 +1455,8 @@ def native_profession_fixtures(inputs):
         "Blizzard_ProfessionsTemplates/Blizzard_ProfessionsTemplates.lua",
         "Blizzard_ProfessionsTemplates/Blizzard_ProfessionsRecipeSchematicForm.lua",
         "Blizzard_ProfessionsTemplates/Blizzard_ProfessionsRecipeSchematicForm.xml",
+        "Blizzard_SharedXMLGame/Tooltip/TooltipDataHandler.lua",
+        "Blizzard_SharedXMLGame/Tooltip/TooltipUtil.lua",
     )
     return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
 
@@ -2287,6 +2291,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     if professions_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
         runs.append(("native-professions", NATIVE_PROFESSIONS.name, [exact_root, pin, build_number]))
+        runs.append(("native-profession-tooltip", NATIVE_PROFESSIONS.name, [exact_root, pin, build_number, "tooltip"]))
         runs.append(("native-profession-settings", NATIVE_PROFESSIONS.name, [exact_root, pin, build_number, "CS1", "direct"]))
     merchant_fixtures = native_merchant_fixtures(inputs)
     if merchant_fixtures:
@@ -2490,8 +2495,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             fixtures = native_quest_fact_fixtures(inputs, quest_fixtures) if name == "native-quest-facts" else quest_fixtures
             key["client_callers"] = {path.name: digest(path) for path in fixtures}
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
-        elif name in {"native-professions", "native-profession-settings"}:
+        elif name in {"native-professions", "native-profession-tooltip", "native-profession-settings"}:
             key["client_callers"] = [digest(path) for path in professions_fixtures]
+            if name == "native-profession-tooltip":
+                key["tooltip_fixtures"] = [digest(path) for path in (NATIVE_TOOLTIP_DRIVER, NATIVE_CRAFTED_TOOLTIP)]
             if name == "native-profession-settings":
                 key["settings_routes"] = [digest(path) for path in
                     (*native_chat_fixtures(inputs), NATIVE_CHAT, NATIVE_PROFESSION_SETTINGS)]
@@ -3893,6 +3900,21 @@ def player_controls(out, lua, runtime, inputs):
             record, output = run_once(out, name, [lua, NATIVE_PROFESSIONS, target, *arguments], key)
             detected = record["exit"] == 0 if failure is None else record["exit"] != 0 and failure in output.read_text()
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+        missing_crafted_advice = mutation_copy(runtime, out, "ignore-crafted-output-tooltip", "Tooltip.lua", [(
+            "    if info and readable(info.append) then return end",
+            '    if info and (readable(info.append) or readable(info.getterName) == "GetRecipeResultItem") then return end',
+        )])
+        arguments = [pin, build, "tooltip"]
+        tooltip_sources = [digest(path) for path in (*professions_fixtures, NATIVE_TOOLTIP_DRIVER, NATIVE_CRAFTED_TOOLTIP)]
+        for name, target, failure in (
+            ("native-profession-tooltip", runtime, None),
+            ("ignore-crafted-output-tooltip", missing_crafted_advice, "first omitted the native Lionheart Helm upgrade advice"),
+        ):
+            key = {**inputs, "driver": digest(NATIVE_PROFESSIONS), "args": arguments, "fault": failure,
+                   "fixtures": tooltip_sources, "runtime": digest(target / "Tooltip.lua")}
+            record, output = run_once(out, name, [lua, NATIVE_PROFESSIONS, target, *arguments], key)
+            detected = record["exit"] == 0 if failure is None else record["exit"] != 0 and failure in output.read_text()
+            results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
         delayed_setting = mutation_copy(runtime, out, "delay-crafting-settings", "UI.lua", [(
             "                highlights:SettingsChanged(key)\n",
             "                if key == \"crafting\" then C_Timer.After(.1, function() highlights:SettingsChanged(key) end)\n"
@@ -4264,6 +4286,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     if professions_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
         runs.append(("native-professions", NATIVE_PROFESSIONS.name, [pin, build]))
+        runs.append(("native-profession-tooltip", NATIVE_PROFESSIONS.name, [pin, build, "tooltip"]))
     merchant_fixtures = native_merchant_fixtures(inputs)
     if merchant_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -4378,8 +4401,10 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             fixtures = native_quest_fact_fixtures(inputs, quest_fixtures) if name == "native-quest-facts" else quest_fixtures
             key["client_callers"] = {path.name: digest(path) for path in fixtures}
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
-        if name == "native-professions":
+        if name in {"native-professions", "native-profession-tooltip"}:
             key["client_callers"] = [digest(path) for path in professions_fixtures]
+            if name == "native-profession-tooltip":
+                key["tooltip_fixtures"] = [digest(path) for path in (NATIVE_TOOLTIP_DRIVER, NATIVE_CRAFTED_TOOLTIP)]
         if name == "native-merchant-routes":
             key["client_callers"] = [digest(path) for path in merchant_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)

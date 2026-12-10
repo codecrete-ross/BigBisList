@@ -45,6 +45,12 @@ return function(H, pinnedSource)
     env.AddTooltipDataAccessor(handler, "SetInventoryItem", "GetInventoryItem")
 
     local replay = {}
+    function replay:ConfigureRecipeResult(getResult)
+        env.AddTooltipDataAccessor(handler, "SetRecipeResultItem", "GetRecipeResultItem")
+        dataAPI.GetRecipeResultItem = getResult
+        GameTooltip.SetRecipeResultItem = handler.SetRecipeResultItem
+    end
+
     function replay:Configure(bagItem, itemName, equippedItem, tradeItem, inboxItem, lootItem, rollItem, merchantItem, buybackItem, questItem)
         local function payload(link, id, guid, name)
             instance = instance + 1

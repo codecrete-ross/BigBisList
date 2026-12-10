@@ -175,7 +175,7 @@ C_Item = {
 }
 GetItemInfo, GetItemInfoInstant = C_Item.GetItemInfo, C_Item.GetItemInfoInstant
 
-local origin = arg[4]
+local origin = arg[4] ~= "tooltip" and arg[4]
 if origin then
     assert(formTemplate:find('<OnShow method="OnShow"/>', 1, true)
         and formTemplate:find('<OnHide method="OnHide"/>', 1, true))
@@ -209,15 +209,6 @@ if origin then
     frame:HookScript("OnShow", function() if page:IsShown() then showForm() end end)
 end
 
-H.loadForeverPackage(runtime)
-H.usePaladinReferenceTalents("Retribution")
-H.fireEvent("ADDON_LOADED", "BigBiSList")
-BigBiSList:SetContentMode("endgame")
-BigBiSList:SetSelection("Paladin", "Retribution", "PR", "By Slot")
-H.fireEvent("PLAYER_LOGIN")
-H.fireEvent("PLAYER_ENTERING_WORLD", true, false)
-H.settle()
-
 local function visibleBadge()
     local found
     for _, child in ipairs({output:GetChildren()}) do
@@ -228,6 +219,23 @@ local function visibleBadge()
     end
     return found
 end
+
+local hover
+if arg[4] == "tooltip" then
+    hover = dofile("tests/forever_native_crafted_tooltip.lua")(H, client, read, form, formSource, {
+        recipe = recipe, item = item, title = title, link = itemLink,
+        setAvailable = function(available) hasOutput = available end,
+        visibleBadge = visibleBadge,
+    })
+end
+H.loadForeverPackage(runtime)
+H.usePaladinReferenceTalents("Retribution")
+H.fireEvent("ADDON_LOADED", "BigBiSList")
+BigBiSList:SetContentMode("endgame")
+BigBiSList:SetSelection("Paladin", "Retribution", "PR", "By Slot")
+H.fireEvent("PLAYER_LOGIN")
+H.fireEvent("PLAYER_ENTERING_WORLD", true, false)
+H.settle()
 
 local function sample(action, stage, panel, badge)
     local visible = not frame:IsVisible() and "closed" or page:IsVisible() and "crafting" or book:IsVisible() and "book"
@@ -265,11 +273,12 @@ local function settled(action, panel, badge)
     sample(action, "settled", panel, badge)
 end
 
-if origin then
+if hover or origin then
     form:UpdateOutputItem()
     skillOpen = true
     H.fireEvent("TRADE_SKILL_SHOW")
     H.settle()
+    if hover then return hover() end
     return dofile("tests/forever_native_profession_settings.lua")(H, client, frame, bookTab, skillTab, item, visibleBadge, origin, arg[5])
 end
 
