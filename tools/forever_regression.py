@@ -113,6 +113,7 @@ NATIVE_MERCHANT_STATES = tuple(panel + window for panel in ("C", "P0", "P1", "Q0
 NATIVE_MERCHANT_ACTIONS = ("open", "close", "prev", "next", "offers", "buyback", "hover", "leave", "refresh", "list")
 NATIVE_QUEST_ROUTES = ROOT / "tests/replay_forever_native_quest_routes.lua"
 NATIVE_QUEST_FACTS = ROOT / "tests/forever_native_quest_facts.lua"
+NATIVE_PROFESSIONS = ROOT / "tests/replay_forever_native_professions.lua"
 NATIVE_QUEST_STATES = ("C00c", "C00o") + tuple(f"{quest}{choice}{hover}{window}" for quest in "AB"
                                               for choice in "012" for hover in "01" for window in "co")
 NATIVE_QUEST_ACTIONS = ("offerA", "offerB", "finish", "choose1", "choose2", "claim", "hover", "leave", "refresh", "list")
@@ -1412,6 +1413,24 @@ def native_quest_fact_fixtures(inputs, base):
     return (*base, NATIVE_QUEST_FACTS, *(path for member in members for path in pinned_ui_fixture(inputs, member)))
 
 
+def native_profession_fixtures(inputs):
+    members = (
+        "Blizzard_APIDocumentationGenerated/TradeSkillUIDocumentation.lua",
+        "Blizzard_Game/Mainline/EventImplementation.lua",
+        "Blizzard_Game/Mainline/EventRouting.lua",
+        "Blizzard_Professions/Blizzard_Professions_Bootstrap.lua",
+        "Blizzard_Professions/Blizzard_ProfessionsFrame.lua",
+        "Blizzard_Professions/Blizzard_ProfessionsCrafting.xml",
+        "Blizzard_Professions/Camelot/Blizzard_ProfessionsFrame.lua",
+        "Blizzard_Professions/Camelot/Blizzard_ProfessionsFrame.xml",
+        "Blizzard_ProfessionsTemplates/Blizzard_Professions.lua",
+        "Blizzard_ProfessionsTemplates/Blizzard_ProfessionsTemplates.lua",
+        "Blizzard_ProfessionsTemplates/Blizzard_ProfessionsRecipeSchematicForm.lua",
+        "Blizzard_ProfessionsTemplates/Blizzard_ProfessionsRecipeSchematicForm.xml",
+    )
+    return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
+
+
 def native_merchant_fixtures(inputs):
     members = (
         "Blizzard_UIPanels_Game/Shared/PlayerInteractionFrameManager.lua",
@@ -2231,6 +2250,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         for mode in ("direct", "recycle", "facts"):
             runs.append((f"native-quest-{mode}", NATIVE_QUEST_ROUTES.name,
                          [exact_root, pin, build_number, "A11o", mode]))
+    professions_fixtures = native_profession_fixtures(inputs)
+    if professions_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        runs.append(("native-professions", NATIVE_PROFESSIONS.name, [exact_root, pin, build_number]))
     merchant_fixtures = native_merchant_fixtures(inputs)
     if merchant_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -2433,6 +2456,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             fixtures = native_quest_fact_fixtures(inputs, quest_fixtures) if name == "native-quest-facts" else quest_fixtures
             key["client_callers"] = {path.name: digest(path) for path in fixtures}
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
+        elif name == "native-professions":
+            key["client_callers"] = [digest(path) for path in professions_fixtures]
         elif name.startswith("native-merchant-"):
             key["client_callers"] = [digest(path) for path in merchant_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
@@ -3810,8 +3835,30 @@ def player_controls(out, lua, runtime, inputs):
             record, output = run_once(out, name, [lua, NATIVE_AUCTION_ROUTES, target, *arguments], key)
             detected = record["exit"] == 0 if not failure else record["exit"] != 0 and failure in output.read_text()
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    professions_fixtures = native_profession_fixtures(inputs)
+    if professions_fixtures:
+        missing_show = mutation_copy(runtime, out, "lose-trade-skill-show", "AcquisitionHighlights.lua", [(
+            '"TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE",', '"TRADE_SKILL_CLOSE",',
+        )])
+        stale_output = mutation_copy(runtime, out, "lose-crafting-output-hook", "AcquisitionHighlights.lua", [(
+            '    hookPanelUpdate(craftingForm(), "UpdateOutputItem", "crafting", "crafting")\n', "",
+        )])
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        arguments = [pin, build]
+        for name, target, failure in (
+            ("native-professions", runtime, None),
+            ("lose-trade-skill-show", missing_show, "open omitted the Lionheart Helm crafting badge"),
+            ("lose-crafting-output-hook", stale_output, "withheld left a visible stale crafting badge"),
+        ):
+            key = {**inputs, "driver": digest(NATIVE_PROFESSIONS), "args": arguments, "fault": failure,
+                   "fixtures": [digest(path) for path in professions_fixtures],
+                   "runtime": digest(target / "AcquisitionHighlights.lua")}
+            record, output = run_once(out, name, [lua, NATIVE_PROFESSIONS, target, *arguments], key)
+            detected = record["exit"] == 0 if failure is None else record["exit"] != 0 and failure in output.read_text()
+            results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     return {"status": "passed" if all(case["detected_as_expected"] for case in results) else "failed", "cases": results,
             "pinned_native_auction_controls": "recorded" if auction_fixtures else "skipped",
+            "pinned_native_profession_controls": "recorded" if professions_fixtures else "skipped",
             "pinned_native_group_loot_controls": "recorded" if group_loot_fixtures else "skipped",
             "pinned_native_trade_controls": "recorded" if trade_fixtures else "skipped",
             "pinned_native_loot_controls": "recorded" if loot_fixtures else "skipped",
@@ -4152,6 +4199,10 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
         runs.append(("native-quest-routes", NATIVE_QUEST_ROUTES.name, [pin, build, "A11o", "direct"]))
         runs.append(("native-quest-facts", NATIVE_QUEST_ROUTES.name, [pin, build, "A11o", "facts"]))
+    professions_fixtures = native_profession_fixtures(inputs)
+    if professions_fixtures:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        runs.append(("native-professions", NATIVE_PROFESSIONS.name, [pin, build]))
     merchant_fixtures = native_merchant_fixtures(inputs)
     if merchant_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -4266,6 +4317,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             fixtures = native_quest_fact_fixtures(inputs, quest_fixtures) if name == "native-quest-facts" else quest_fixtures
             key["client_callers"] = {path.name: digest(path) for path in fixtures}
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
+        if name == "native-professions":
+            key["client_callers"] = [digest(path) for path in professions_fixtures]
         if name == "native-merchant-routes":
             key["client_callers"] = [digest(path) for path in merchant_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
