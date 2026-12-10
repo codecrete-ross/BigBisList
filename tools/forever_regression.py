@@ -490,6 +490,55 @@ def reviewed_unused_locals(runtime, order, edges, closures):
     return proofs, {"reviewed": reviewed}
 
 
+def reviewed_detached_local_helpers(runtime, coverage, edges, closures, unreachable, local_review, fingerprint):
+    """Account for private helpers whose only callers are already excluded."""
+    report = {"ordered_lua_sha256": fingerprint, "functions": [], "pending": []}
+    if fingerprint != NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT or local_review.get("reflection_witness"):
+        return {}, report
+
+    reviewed = (
+        ("UI.lua", "rankMeaning", 566, 354, (5819,), None),
+        ("DataIndex.lua", "optionMatchesSourceFilter", 3422, 183, (3438,), None),
+        ("UI.lua", "gearLabelWidth", 9239, 581, (9292, 9296, 9340, 9341, 9342, 9345, 9346, 9360, 9363,
+                                                 9367, 9372, 9378), 9287),
+    )
+    sources = {member: (runtime / member).read_text(encoding="utf-8").splitlines()
+               for member in ("UI.lua", "DataIndex.lua")}
+    roots = {(function[0], definition, name): (function, creation)
+             for function, (creation, definition, name) in closures.items()
+             if creation[1] == 1}
+    statements = {(site[:2], site[3]): site[2] for site in coverage if site[4] == "BBLSTATEMENT"
+                  and site[:2] in {(entry[0], entry[3]) for entry in reviewed}}
+    proofs = {}
+    for member, name, line, ordinal, references, tail_start in reviewed:
+        identity = {"member": member, "name": name, "line": line, "caller_prototype": ordinal,
+                    "caller_lines": list(references)}
+        term = re.compile(rf"\b{re.escape(name)}\b")
+        locations = tuple(position for position, source in enumerate(sources[member], 1)
+                          for _ in term.finditer(source))
+        binding = roots.get((member, line, name))
+        caller = member, ordinal
+        if (binding is None or locations != (line, *references)
+                or any((caller, position) not in statements for position in references)):
+            report["pending"].append({**identity, "reason": "The lexical binding or its compiled references changed"})
+            continue
+
+        first = 0 if tail_start is None else statements.get((caller, tail_start))
+        if first is None or any((*caller, pc) not in unreachable for pc in edges[caller] if pc >= first):
+            report["pending"].append({**identity, "reason": "A caller region lacks an instruction-level exclusion"})
+            continue
+
+        function, creation = binding
+        locations = ", ".join(map(str, references))
+        witness = unreachable[(*caller, first)]
+        proof = (f"Private local {name} only occurs at its declaration and on {member} lines {locations}. "
+                 f"The compiler places those references in excluded prototype {ordinal} from pc {first}. {witness}")
+        proofs.update({(*function, pc): proof for pc in edges[function]})
+        report["functions"].append({**identity, "prototype": function[1], "creation_pc": creation[2],
+                                    "excluded_caller_from_pc": first, "proof": proof})
+    return proofs, report
+
+
 def verify_runner(out, binary, lua, inputs):
     directory = out / "self-test"
     directory.mkdir(exist_ok=True)
@@ -3295,6 +3344,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     unreachable.update(detached_widgets)
     dump(out / "detached-widget-advice.json", widget_review)
     propagate_unreachable_closures(edges, closures, unreachable)
+    detached_locals, detached_local_review = reviewed_detached_local_helpers(
+        runtime, all_sites, edges, closures, unreachable, local_review, workspace_review["ordered_lua_sha256"])
+    unreachable.update(detached_locals)
+    dump(out / "detached-local-helpers.json", detached_local_review)
     dump(out / "unused-local-functions.json", local_review)
     dump(out / "guide-compiler-method.json", compiler_review)
     dump(out / "unused-runtime-methods.json", method_review)
@@ -3353,7 +3406,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             "endgame_prepared_target": endgame_target,
             "compact_data_index": compact_index,
             "comparison_arguments": comparison_review, "unused_local_functions": local_review,
-            "detached_widget_advice": widget_review,
+            "detached_widget_advice": widget_review, "detached_local_helpers": detached_local_review,
             "unused_runtime_methods": method_review,
             "compiler_boolean_tests": len(constant_tests)}
 
