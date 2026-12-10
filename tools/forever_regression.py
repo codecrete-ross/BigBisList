@@ -2370,6 +2370,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("guide-reference", GUIDE_REFERENCE.name, [exact_root, "P"]),
         ("guide-item-menu", GUIDE_ITEM_MENU.name, [exact_root, *menu_source_args(ammo_callers, 2), build_number]),
         ("carried-variant-recovery", CARRIED_VARIANT.name, [exact_root, build_number]),
+        ("comparison-display-contracts", "replay_forever_comparison_display.lua", [exact_root]),
+        ("saved-record-encoding", "replay_forever_saved_record_encoding.lua", [exact_root, build_number]),
         ("facet-routes", "replay_forever_facet_routes.lua", [exact_root, "S111", build_number, facet_source]),
         ("acquisition-details", "replay_forever_acquisition_details.lua", [exact_root, "X11", build_number]),
         ("phase-rankings", PHASE_RANKINGS.name, [exact_root, "P14x", build_number, "direct"]),
