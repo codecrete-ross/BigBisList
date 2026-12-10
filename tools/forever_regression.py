@@ -43,6 +43,16 @@ WISHLIST_STATES = tuple(f"{pane}{saved}{undo}"
                         for pane in ("list", "wishlist", "settings-list", "settings-wishlist")
                         for saved in "-+" for undo in "-u")
 WISHLIST_ACTIONS = ("list", "wishlist", "settings", "back", "star", "menu", "undo", "expire", "browse")
+NATIVE_BANK_TOOLTIP = ROOT / "tests/replay_forever_native_bank_tooltip.lua"
+PINNED_TOOLTIP_REFRESH = ROOT / "tests/forever_pinned_tooltip_refresh.lua"
+NATIVE_BANK_WISHLIST = ROOT / "tests/replay_forever_native_bank_wishlist.lua"
+NATIVE_BANK_WISHLIST_ACTIONS = ("settings", "back", "openBank", "closeBank", "changeSlot", "restrict", "recover", "duplicate")
+NATIVE_BANK_WISHLIST_STATES = tuple(
+    pane + visibility + read + physical + saved + dirty
+    for pane in "WT" for visibility in "CO" for read in "RF" for physical in "AB" for saved in "AB"
+    if read == "F" or physical == saved
+    for dirty in ("01" if pane == "T" else ("",))
+)
 WISHLIST_STORAGE = ROOT / "tests/replay_forever_wishlist_storage.lua"
 WISHLIST_STORAGE_STATES = tuple(pane + relevance + owned + dirty
                                 for pane in "LWMST" for relevance in "asc" for owned in "01"
@@ -1958,6 +1968,72 @@ def native_bank_fixtures(inputs):
     return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
 
 
+def native_bank_tooltip_fixtures(inputs, bank_fixtures):
+    if not bank_fixtures:
+        return ()
+    tooltip_members = (
+        "Blizzard_GameTooltip/Mainline/GameTooltip.lua", "Blizzard_GameTooltip/Mainline/GameTooltip.xml",
+        "Blizzard_SharedXML/SharedConstants.lua", "Blizzard_SharedXMLGame/Tooltip/TooltipDataHandler.lua",
+        "Blizzard_SharedXMLGame/Tooltip/TooltipUtil.lua", "Blizzard_APIDocumentationGenerated/TooltipInfoDocumentation.lua",
+    )
+    callers = tuple(path for member in tooltip_members for path in pinned_ui_fixture(inputs, member))
+    return (*bank_fixtures, *callers, PINNED_TOOLTIP_REFRESH, NATIVE_TOOLTIP_DRIVER)
+
+
+def native_bank_tooltip_controls(out, lua, runtime, inputs, fixtures, pin, build):
+    retained = mutation_copy(runtime, out, "native-bank-keeps-retired-tooltip", "Tooltip.lua", [(
+        '                    stopTooltipWork(state, matches and "tooltip advice disabled" or "hover binding changed")\n'
+        '                    self.Widgets:ClearTooltipSection(tooltip)\n',
+        '                    stopTooltipWork(state, matches and "tooltip advice disabled" or "hover binding changed")\n',
+    )])
+    driver = ROOT / "tests/replay_forever_native_bank_routes.lua"
+    key = {**inputs, "driver": digest(driver), "scenario": digest(NATIVE_BANK_TOOLTIP),
+           "fixtures": [digest(path) for path in fixtures]}
+    results = []
+    for name, target, caller_fault, expected in (
+        ("native-bank-tooltip", runtime, None, "Native bank stationary refresh passed"),
+        ("native-bank-keeps-retired-tooltip", retained, None,
+         "A verified recycled bank row kept its previous personal advice"),
+        ("native-bank-unrelated-tooltip-notice", runtime, "unrelated-notice",
+         "An unrelated native instance update redrew the bank tooltip"),
+    ):
+        arguments = [lua, driver, target, str(pin), "stationary", build, str(NATIVE_BANK_TOOLTIP), "stationary-hover"]
+        if caller_fault:
+            arguments.append(caller_fault)
+        receipt, log = run_once(out, name, arguments, {**key, "runtime_tooltip": digest(target / "Tooltip.lua"),
+                                                        "caller_fault": caller_fault})
+        observed = receipt["exit"] == int(name != "native-bank-tooltip") and expected in log.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": receipt["exit"], "detected_as_expected": observed})
+    return results
+
+
+def native_bank_wishlist_controls(out, lua, runtime, inputs, fixtures, pin, build):
+    kept_ownership = mutation_copy(runtime, out, "native-bank-keeps-stale-snapshot", "UI.lua", [(
+        "    char.bankCache = cache\n",
+        "    if not char.bankCache.scanned then char.bankCache = cache end\n",
+    )])
+    stale_return = mutation_copy(runtime, out, "native-bank-wishlist-stale-return", "UI.lua", [(
+        '        if navigationChanged or talentsChanged or wishlistOwnershipChanged then\n',
+        '        if navigationChanged or talentsChanged then\n',
+    )])
+    driver = ROOT / "tests/replay_forever_native_bank_routes.lua"
+    key = {**inputs, "driver": digest(driver), "model": digest(NATIVE_BANK_WISHLIST),
+           "fixtures": [digest(path) for path in fixtures]}
+    results = []
+    for name, target, failure in (
+        ("native-bank-wishlist", runtime, None),
+        ("native-bank-wishlist-stale-return", stale_return, "back first saw"),
+        ("native-bank-keeps-stale-snapshot", kept_ownership, "Wishlist ownership and the last verified personal bank copy disagreed"),
+    ):
+        arguments = [lua, driver, target, str(pin), "WCRAA", build, str(NATIVE_BANK_WISHLIST), "focused"]
+        receipt, log = run_once(out, name, arguments, {**key, "runtime_ui": digest(target / "UI.lua"), "fault": failure})
+        evidence = log.read_text(encoding="utf-8")
+        detected = (receipt["exit"] == 0 and "Bank and Wishlist focused actions" in evidence if failure is None
+                    else receipt["exit"] != 0 and failure in evidence)
+        results.append({"case": name, "exit": receipt["exit"], "detected_as_expected": detected})
+    return results
+
+
 def native_level_fixtures(inputs):
     members = (
         "Blizzard_APIDocumentationGenerated/UnitDocumentation.lua",
@@ -2736,6 +2812,16 @@ UNIT_CODE_CONTRACTS = {
         "endgame_first_page_keeps_its_hovered_click_target_during_updates",
         "forever_wishlist_and_upgrade_ranges_follow_content",
     )),
+    "guide-layout-and-selected-slot": ("test_forever_guide_performance.ForeverGuidePerformanceTests", (
+        "subpixel_native_layout_changes_do_not_restart_staged_rows",
+        "selected_gear_slot_names_the_item_and_next_action",
+    )),
+    "preparation-failure-recovery": ("test_forever_preparation.ForeverPreparationTests", (
+        "preparation_failure_is_terminal_and_new_inputs_recover",
+    )),
+    "tooltip-purpose-styles": ("test_forever_tooltip_style.ForeverTooltipStyleTests", (
+        "each_purpose_gets_its_own_tint_and_uncertainty_is_neutral",
+    )),
     "planner-entry-controls": ("test_ui_gear_workflow.GearWorkflowTests", (
         "find_upgrades_and_slot_picker_use_existing_filters",
         "pre_raid_planner_surfaces_reference_upgrades_at_level_60",
@@ -2990,6 +3076,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     if bank_fixtures:
         pinned = Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve()
         runs.append(("native-bank-routes", "replay_forever_native_bank_routes.lua", [exact_root, str(pinned), "OFAB", build_number]))
+        runs.append(("native-bank-wishlist", "replay_forever_native_bank_routes.lua",
+                     [exact_root, str(pinned), "WCRAA", build_number, str(NATIVE_BANK_WISHLIST), "focused"]))
+        runs.append(("native-bank-tooltip", "replay_forever_native_bank_routes.lua",
+                     [exact_root, str(pinned), "stationary", build_number, str(NATIVE_BANK_TOOLTIP), "stationary-hover"]))
     level_fixtures = native_level_fixtures(inputs)
     if level_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -3226,8 +3316,13 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         elif name.startswith("adaptive-sort-"):
             key["client_callers"] = [digest(path) for path in facet_callers]
             key["dropdown_driver"] = digest(DROPDOWN_DRIVER)
-        elif name == "native-bank-routes":
+        elif name == "native-bank-tooltip":
+            key["client_callers"] = [digest(path) for path in native_bank_tooltip_fixtures(inputs, bank_fixtures)]
+            key["scenario"] = digest(NATIVE_BANK_TOOLTIP)
+        elif name in {"native-bank-routes", "native-bank-wishlist"}:
             key["client_callers"] = [digest(path) for path in bank_fixtures]
+            if name == "native-bank-wishlist":
+                key["model"] = digest(NATIVE_BANK_WISHLIST)
         elif name == "native-level":
             key["client_callers"] = [digest(path) for path in (*level_fixtures, NATIVE_BAG_BUTTONS, NATIVE_TOOLTIP_DRIVER)]
         elif name in {"native-defense", "native-defense-scope", "native-defense-irrelevant", "native-defense-workspace"}:
@@ -4638,6 +4733,9 @@ def player_controls(out, lua, runtime, inputs):
                                       {**inputs, "driver": digest(driver), "client_callers": witnesses, "fault": fault})
             detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+        results.extend(native_bank_wishlist_controls(out, lua, runtime, inputs, bank_fixtures, pinned, build))
+        tooltip_callers = native_bank_tooltip_fixtures(inputs, bank_fixtures)
+        results.extend(native_bank_tooltip_controls(out, lua, runtime, inputs, tooltip_callers, pinned, build))
     level_fixtures = native_level_fixtures(inputs)
     if level_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -5799,6 +5897,47 @@ def native_bank_destination(state, action):
     return view + status + physical + (physical if view + status == "OR" else saved)
 
 
+def native_bank_wishlist_routes(state):
+    pane, visibility, read, physical, saved = state[:5]
+    dirty = state[5:]
+
+    def bank(where, status, slot):
+        history = slot if where == "O" and status == "R" else saved
+        changed = "1" if pane == "T" and (dirty == "1" or history != saved) else dirty
+        return pane + where + status + slot + history + changed
+
+    available = {"settings": "T" + state[1:] + "0" if pane == "W" else state, "duplicate": state}
+    if pane == "T":
+        available["back"] = "W" + state[1:5]
+    if visibility == "C":
+        available["openBank"] = bank("O", read, physical)
+    else:
+        other = "B" if physical == "A" else "A"
+        available.update(closeBank=bank("C", read, physical), changeSlot=bank("O", read, other))
+        action, status = ("restrict", "F") if read == "R" else ("recover", "R")
+        available[action] = bank("O", status, physical)
+    return {action: available.get(action) for action in NATIVE_BANK_WISHLIST_ACTIONS}
+
+
+def native_bank_wishlist_display(state):
+    bank = state[1]
+    if state.startswith("T"):
+        return f"{bank}/Settings/Back to Wishlist"
+    ownership = "In bank · Last visit" if state[4] == "A" else "Missing"
+    return f"{bank}/Wishlist/Item,Recommendation,Where to go,Owned/{ownership}"
+
+
+def native_bank_wishlist_transitions(out, lua, runtime, inputs, pin, build, fixtures):
+    driver = ROOT / "tests/replay_forever_native_bank_routes.lua"
+    return transition_ledger(
+        out, lua, runtime, inputs, driver, NATIVE_BANK_WISHLIST_STATES, NATIVE_BANK_WISHLIST_ACTIONS,
+        lambda state: [str(pin), state, build, str(NATIVE_BANK_WISHLIST)], model=NATIVE_BANK_WISHLIST,
+        fixtures=(*fixtures, TRANSITION_WALK), publications_required=True, walk_pairs=True,
+        settled_display=native_bank_wishlist_display, direct_publications_required=True,
+        destinations={state: native_bank_wishlist_routes(state) for state in NATIVE_BANK_WISHLIST_STATES},
+    )
+
+
 def search_destinations(state, actions):
     panel, committed, draft = state[:3]
     combat = state[3:]
@@ -6039,8 +6178,11 @@ def transitions(out, lua, runtime, inputs):
             bank_states, bank_actions, lambda start: [str(pinned), start, build], fixtures=(*bank_fixtures, TRANSITION_WALK),
             publications_required=True, walk_pairs=True, direct_publications_required=True,
             destinations={state: {action: native_bank_destination(state, action) for action in bank_actions} for state in bank_states})
+        wishlist_bank = native_bank_wishlist_transitions(
+            out / "native-bank-wishlist", lua, runtime, inputs, pinned, build, bank_fixtures)
         models["native-bank-routes"] = bank_model
-        bank_status = "passed" if bank_model["complete"] else "failed"
+        models["native-bank-wishlist"] = wishlist_bank
+        bank_status = "passed" if bank_model["complete"] and wishlist_bank["complete"] else "failed"
     defense_fixtures = native_defense_fixtures(inputs)
     defense_status = "skipped"
     if defense_fixtures:

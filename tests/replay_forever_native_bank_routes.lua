@@ -74,12 +74,33 @@ C_Container = {
         return "item:" .. contents
     end,
 }
-function GameTooltip:SetBagItem(bag, slot)
-    local ok, link = pcall(C_Container.GetContainerItemLink, bag, slot)
-    if ok and link then self:SetHyperlink(link); self:Show(); return true end
-    self.hyperlink = nil
-    self:Hide()
-    return false
+local replayMode = arg[6]
+local stationary = replayMode == "stationary-hover"
+local native
+if stationary then
+    C_Item = {GetItemInfo = GetItemInfo}
+    native = dofile("tests/forever_native_tooltip.lua")(H, pin)
+    local names = {[22334] = "Band of Mending", [18718] = "Grand Crusader's Helm"}
+    local data = {}
+    for id, name in pairs(names) do
+        H.itemNames[id] = name
+        data[id] = {itemID = id, itemLink = "item:" .. id}
+    end
+    native:Configure(function(bag, slot)
+        if bag == tabId and slot == 1 and available then return data[contents] end
+    end, function(link)
+        return assert(names[tonumber(link:match("item:(%d+)"))])
+    end)
+    dofile("tests/forever_pinned_tooltip_refresh.lua")(pin, arg[7])
+    GameTooltip:Hide()
+else
+    function GameTooltip:SetBagItem(bag, slot)
+        local ok, link = pcall(C_Container.GetContainerItemLink, bag, slot)
+        if ok and link then self:SetHyperlink(link); self:Show(); return true end
+        self.hyperlink = nil
+        self:Hide()
+        return false
+    end
 end
 BankFrame = CreateFrame("Frame", "BankFrame", UIParent)
 BankFrame.SetPortraitToUnit = function() end
@@ -135,7 +156,7 @@ assert(EquipmentManager.events.BANKFRAME_OPENED and EquipmentManager.events.BANK
 
 local ui = H.loadForeverPackage(root)
 local addon = BigBiSList
-H.usePaladinReferenceTalents("Retribution")
+H.usePaladinReferenceTalents(stationary and "Protection" or "Retribution")
 H.fireEvent("ADDON_LOADED", "BigBiSList")
 H.fireEvent("PLAYER_LOGIN")
 H.fireEvent("PLAYER_ENTERING_WORLD", false, true)
@@ -155,6 +176,25 @@ H.settle()
 assert(addon:GetCharacterDB().bankCache.links[1] == "item:" .. primary, "The first native bank scan did not commit")
 close()
 H.settle()
+
+local workspaceModel = arg[5]
+if workspaceModel then
+    local function notify() H.fireEvent("PLAYERBANKSLOTS_CHANGED", 1) end
+    local function changeSlot()
+        contents = contents == primary and alternate or primary
+        if stationary then H.fireEvent("BAG_UPDATE", tabId) end
+        notify()
+    end
+    local function setReadable(value)
+        available = value
+        notify()
+    end
+    return dofile(workspaceModel)({
+        harness = H, ui = ui, addon = addon, bank = BankFrame, row = row, native = native,
+        primary = primary, alternate = alternate,
+        open = open, close = close, changeSlot = changeSlot, readable = setReadable, notify = notify,
+    }, start, replayMode)
+end
 
 if start == "account" then
     panel.bankType = assert(Enum.BankType.Account)
