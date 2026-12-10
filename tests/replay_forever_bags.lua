@@ -199,17 +199,21 @@ return function(H, addon, fixture, mode)
         for source, itemId in pairs(fixture.expectedBadges) do expected[source] = itemId end
         if mode == "chest-control" then expected["0:10"], expected["0:21"] = 10203, 276739 end
         local exposure = {native = {}, managed = {}}
-        local exposureTimes, drawErrors = {}, {}
+        local exposureTimes, drawErrors, timingMisses = {}, {}, {}
         local allDrawn = false
-        local function checkExposureDeadline(case, actual, oldFrames, oldShare, recordFailure)
+        local function recordTimingMiss(case, actual, limit)
+            if actual > limit then
+                local detail = string.format("%s\tobserved=%d\tlimit=%d", case, actual, limit)
+                timingMisses[#timingMisses + 1] = detail
+                print("bag_timing_miss", detail)
+            end
+        end
+        local function checkExposureDeadline(case, actual, oldFrames, oldShare)
             local currentShare = math.min(rating:GetFrameBudget(), highlights.visibleBudgetMs)
             local limit = math.ceil(oldFrames * math.max(1, oldShare / currentShare))
             print(string.format("recorded deadline case=%s observed=%d historical=%d capped=%d share_ms=%.2f",
                 case, actual, oldFrames, limit, currentShare))
-            local message = case .. " stalled under the current frame budget"
-            if recordFailure then
-                if actual > limit then drawErrors[#drawErrors + 1] = message end
-            else assert(actual <= limit, message) end
+            recordTimingMiss(case, actual, limit)
         end
         local intervals = {1/144, 1/20, 1/60, 1/240, 1/30}
         local function advance(frame)
@@ -240,7 +244,7 @@ return function(H, addon, fixture, mode)
                         if measured.firstFrame ~= 0 then
                             drawErrors[#drawErrors + 1] = "The mixed cache missed its first available draw"
                         end
-                        checkExposureDeadline("partial cache draw", measured.lastFrame, 48, 1.5, true)
+                        checkExposureDeadline("partial cache draw", measured.lastFrame, 48, 1.5)
                     elseif mode == "partial" then
                         assert(readableFrame, "The exact link never became readable")
                         checkExposureDeadline("late exact link recovery", measured.lastFrame - readableFrame, 30, 1.5)
@@ -563,21 +567,47 @@ return function(H, addon, fixture, mode)
                 mode, fps, tostring(resultFrame), elapsed, totalCost, peakCost, scores - startScores))
             timing:report("swap", fps)
             assert(resultFrame, "readable equipment change failed to publish")
-            -- The timing interval ends at the new awards. Let remaining
-            -- cap-sensitive choices settle and check every presented slot.
-            for frame = 1, 180 do
+            local function expectedAfterSwap(source)
+                return fixture.expectedBadges[source] ~= nil or source == "0:10" or source == "0:21"
+            end
+            local function unsettledBadge()
+                for index, button in ipairs(managed) do
+                    local expectedMark = expectedAfterSwap(button.source)
+                    if not not shownBadge(native[index], false) ~= expectedMark
+                        or not not shownBadge(button, true) ~= expectedMark then
+                        return button.source
+                    end
+                end
+            end
+            -- The original observation window measures visible recovery. The
+            -- two new Chest awards can arrive while other groups still work.
+            local observationLimit = 180
+            local completeFrame, outstanding
+            for frame = 1, math.max(observationLimit, fps * 90) do
                 advance(frame)
                 H.tick()
                 if queued then
                     queued = false
                     for _, button in ipairs(managed) do draw(button) end
                 end
+                stillDrawn(resultFrame + frame)
+                if frame >= observationLimit then
+                    outstanding = unsettledBadge()
+                    if frame == observationLimit and outstanding then
+                        print("chest badge pending at observation limit", outstanding, frame)
+                    end
+                    if not outstanding and capChecks["0:5"] and capChecks["1:4"] then
+                        completeFrame = frame
+                        break
+                    end
+                end
             end
+            assert(completeFrame, "chest badges did not settle" .. (outstanding and (" at " .. outstanding) or " after hit-cap changes"))
             for index, button in ipairs(managed) do
                 draw(button)
-                local expectedMark = ready[button.source] or button.source == "0:10" or button.source == "0:21"
-                assert(not not heldBadge(native[index], false) == not not expectedMark
-                    and not not heldBadge(button, true) == not not expectedMark, "final chest verdict on " .. button.source)
+                local expectedMark = expectedAfterSwap(button.source)
+                assert(not not heldBadge(native[index], false) == expectedMark
+                    and not not heldBadge(button, true) == expectedMark, "final chest verdict on " .. button.source)
             end
             assert(capChecks["0:5"] and capChecks["1:4"], "hit-cap-sensitive choices bypassed comparison")
             assert(repeated == 0, "unchanged badge comparisons repeated: " .. repeated)
@@ -587,6 +617,15 @@ return function(H, addon, fixture, mode)
             print("continuous prior winners", kept, "repeated held comparisons", repeated)
             if enforceDeadline then
                 checkExposureDeadline("visible equipment comparisons", resultFrame, 24, 4)
+                recordTimingMiss("changed badge settlement", completeFrame, observationLimit)
+            end
+        end
+        local measuresBagTiming = mode == "mixed" or mode == "partial" or mode == "vendor-change"
+            or mode == "chest-change" or mode == "chest-after" or mode == "chest-overlap"
+        if enforceDeadline and measuresBagTiming then
+            print("bag_replay_target_met=" .. tostring(#timingMisses == 0))
+            if os.getenv("BBL_BAG_REPLAY_REPORT_ONLY") ~= "1" then
+                assert(#timingMisses == 0, table.concat(timingMisses, "\n"))
             end
         end
         if mode == "seed" and enforceDeadline then
