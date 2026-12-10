@@ -74,6 +74,8 @@ AVAILABILITY_OVERLAY_ACTIONS = {
 NATIVE_ESCAPE_DRIVER = ROOT / "tests/forever_native_escape.lua"
 NATIVE_SLOT_ESCAPE = ROOT / "tests/replay_forever_slot_escape.lua"
 GUIDE_REFERENCE = ROOT / "tests/replay_forever_guide_reference.lua"
+GUIDE_ITEM_MENU = ROOT / "tests/replay_forever_guide_item_menu.lua"
+CARRIED_VARIANT = ROOT / "tests/replay_forever_owned_variant_recovery.lua"
 GUIDE_REFERENCE_ACTIONS = {
     "G": ("find", "settings"),
     "R": ("gear", "picker", "compare", "settings"),
@@ -1774,6 +1776,11 @@ def menu_source_args(fixtures, count):
     return [str(path) for path in fixtures[:count]] if fixtures else ["-"] * count
 
 
+def carried_variant_fixtures(inputs):
+    return (*pinned_ui_fixture(inputs, "Blizzard_APIDocumentationGenerated/ContainerDocumentation.lua"),
+            *pinned_ui_fixture(inputs, "Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua"))
+
+
 def item_callback_fixtures(inputs):
     members = (
         "Blizzard_ObjectAPI/Mainline/Item.lua",
@@ -2334,6 +2341,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("slot-picker", "replay_forever_available_now.lua", [exact_root, "Protection", "slot-picker", "P111"]),
         ("native-slot-escape", "replay_forever_available_now.lua", [exact_root, "Protection", "slot-picker-escape"]),
         ("guide-reference", GUIDE_REFERENCE.name, [exact_root, "P"]),
+        ("guide-item-menu", GUIDE_ITEM_MENU.name, [exact_root, *menu_source_args(ammo_callers, 2), build_number]),
+        ("carried-variant-recovery", CARRIED_VARIANT.name, [exact_root, build_number]),
         ("facet-routes", "replay_forever_facet_routes.lua", [exact_root, "S111", build_number, facet_source]),
         ("acquisition-details", "replay_forever_acquisition_details.lua", [exact_root, "X11", build_number]),
         ("phase-rankings", PHASE_RANKINGS.name, [exact_root, "P14x", build_number, "direct"]),
@@ -2635,6 +2644,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 key["walk"] = digest(TRANSITION_WALK)
         elif name == "guide-reference":
             key["fixtures"] = [digest(path) for path in guide_reference_fixtures(inputs)]
+        elif name in {"guide-item-menu", "carried-variant-recovery"}:
+            fixture = ROOT / "tests/fixtures/forever_ret59_gear.lua"
+            callers = (*ammo_callers, DROPDOWN_DRIVER) if name == "guide-item-menu" else carried_variant_fixtures(inputs)
+            key["fixtures"] = [digest(path) for path in (*callers, fixture)]
         elif name == "acquisition-details":
             key["walk"] = digest(TRANSITION_WALK)
         elif name in {"compare-sort", "compare-sort-expanded"}:
@@ -3305,6 +3318,39 @@ def guide_reference_controls(out, lua, runtime, inputs):
     return controls
 
 
+def guide_menu_and_carried_variant_controls(out, lua, runtime, inputs):
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    menu_callers = ammo_compare_fixtures(inputs)
+    variant_callers = carried_variant_fixtures(inputs)
+    gear = ROOT / "tests/fixtures/forever_ret59_gear.lua"
+    wrong_roll = mutation_copy(runtime, out, "claim-unresolved-roll", "UI.lua", [(
+        "if not variantId and itemLink and BigBiSList.ForeverGearRating and not BigBiSList.ForeverGearRating:IsUnresolvedVariant(itemId) then",
+        "if not variantId and itemLink and BigBiSList.ForeverGearRating then",
+    )])
+    cases = [
+        ("carried-variant-recovery", CARRIED_VARIANT, runtime, [build], variant_callers, None),
+        ("claim-unresolved-roll", CARRIED_VARIANT, wrong_roll, [build], variant_callers,
+         "An unresolved roll became an owned exact variant"),
+    ]
+    if menu_callers:
+        no_compare = mutation_copy(runtime, out, "omit-guide-compare", "UI.lua", [(
+            '            and (mode ~= "leveling" or BigBiSList.ForeverGearRating) then\n',
+            '            and mode ~= "leveling" then\n',
+        )])
+        arguments = [*menu_source_args(menu_callers, 2), build]
+        cases.extend((("guide-item-menu", GUIDE_ITEM_MENU, runtime, arguments, (*menu_callers, DROPDOWN_DRIVER), None),
+                      ("omit-guide-compare", GUIDE_ITEM_MENU, no_compare, arguments, (*menu_callers, DROPDOWN_DRIVER),
+                       "The pinned leveling row menu omitted Compare slot")))
+    results = []
+    for name, driver, target, args, callers, failure in cases:
+        key = {**inputs, "driver": digest(driver), "args": args, "fault": failure, "runtime_ui": digest(target / "UI.lua"),
+               "fixtures": [digest(path) for path in (*callers, gear, ROOT / "tests/lua_ui_harness.lua")]}
+        record, log = run_once(out, name, [lua, driver, target, *args], key)
+        observed = record["exit"] == 0 if not failure else record["exit"] != 0 and failure in log.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": observed})
+    return results
+
+
 def wishlist_controls(out, lua, runtime, inputs):
     script = ROOT / "tests/replay_forever_available_now.lua"
     wishlist = wishlist_args(inputs, "list--")
@@ -3428,6 +3474,7 @@ def player_controls(out, lua, runtime, inputs):
     results = launcher_reload_controls(out, lua, runtime, inputs)
     results.extend(native_slot_escape_controls(out, lua, runtime, inputs))
     results.extend(guide_reference_controls(out, lua, runtime, inputs))
+    results.extend(guide_menu_and_carried_variant_controls(out, lua, runtime, inputs))
     results.extend(wishlist_controls(out, lua, runtime, inputs))
     item_fixtures = item_callback_fixtures(inputs)
     for name, target, arguments, expected in probes:
@@ -4186,6 +4233,8 @@ def player_controls(out, lua, runtime, inputs):
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     return {"status": "passed" if all(case["detected_as_expected"] for case in results) else "failed", "cases": results,
             "pinned_native_auction_controls": "recorded" if auction_fixtures else "skipped",
+            "pinned_guide_item_menu_controls": "recorded" if ammo_compare_fixtures(inputs) else "skipped",
+            "pinned_carried_variant_reference": "recorded" if carried_variant_fixtures(inputs) else "skipped",
             "pinned_native_profession_controls": "recorded" if professions_fixtures else "skipped",
             "pinned_native_group_loot_controls": "recorded" if group_loot_fixtures else "skipped",
             "pinned_native_trade_controls": "recorded" if trade_fixtures else "skipped",
