@@ -1,6 +1,6 @@
 -- Drive the pinned chat Enter template with the addon's registered slash command.
-return function()
-    local source = assert(os.getenv("BBL_FOREVER_UI_SOURCE")) .. "/Interface/AddOns/Blizzard_ChatFrameBase/"
+return function(pinned)
+    local source = (pinned or assert(os.getenv("BBL_FOREVER_UI_SOURCE"))) .. "/Interface/AddOns/Blizzard_ChatFrameBase/"
     local xml = assert(io.open(source .. "Mainline/ChatFrameEditBox.xml"))
     local template = xml:read("*a")
     xml:close()

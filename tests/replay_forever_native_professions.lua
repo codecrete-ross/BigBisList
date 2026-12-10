@@ -229,6 +229,15 @@ local function settled(action, panel, badge)
     sample(action, "settled", panel, badge)
 end
 
+local origin = arg[4]
+if origin then
+    form:UpdateOutputItem()
+    skillOpen = true
+    H.fireEvent("TRADE_SKILL_SHOW")
+    H.settle()
+    return dofile("tests/forever_native_profession_settings.lua")(H, client, frame, bookTab, skillTab, item, visibleBadge, origin, arg[5])
+end
+
 sample("initial", "settled", "closed")
 -- The selected recipe can produce its output before the enclosing panel appears.
 -- The event itself is the first visible refresh consumer in this ordering.

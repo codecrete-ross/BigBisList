@@ -114,6 +114,10 @@ NATIVE_MERCHANT_ACTIONS = ("open", "close", "prev", "next", "offers", "buyback",
 NATIVE_QUEST_ROUTES = ROOT / "tests/replay_forever_native_quest_routes.lua"
 NATIVE_QUEST_FACTS = ROOT / "tests/forever_native_quest_facts.lua"
 NATIVE_PROFESSIONS = ROOT / "tests/replay_forever_native_professions.lua"
+NATIVE_PROFESSION_SETTINGS = ROOT / "tests/forever_native_profession_settings.lua"
+NATIVE_PROFESSION_STATES = tuple(f"{native}{addon}{enabled}" for native in "CB" for addon in "LS" for enabled in "01")
+NATIVE_PROFESSION_ACTIONS = ("overview", "craft", "settings", "settingsCommand", "back", "toggle")
+NATIVE_CHAT = ROOT / "tests/forever_native_chat.lua"
 NATIVE_QUEST_STATES = ("C00c", "C00o") + tuple(f"{quest}{choice}{hover}{window}" for quest in "AB"
                                               for choice in "012" for hover in "01" for window in "co")
 NATIVE_QUEST_ACTIONS = ("offerA", "offerB", "finish", "choose1", "choose2", "claim", "hover", "leave", "refresh", "list")
@@ -1431,6 +1435,13 @@ def native_profession_fixtures(inputs):
     return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
 
 
+def native_chat_fixtures(inputs, source=None):
+    members = ("Mainline/ChatFrameEditBox.xml", "Shared/ChatFrameEditBox.lua",
+               "Shared/ChatFrameUtil.lua", "Shared/SlashCommandsRegistry.lua")
+    return tuple(path for member in members
+                 for path in pinned_ui_fixture(inputs, f"Blizzard_ChatFrameBase/{member}", source))
+
+
 def native_merchant_fixtures(inputs):
     members = (
         "Blizzard_UIPanels_Game/Shared/PlayerInteractionFrameManager.lua",
@@ -2254,6 +2265,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     if professions_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
         runs.append(("native-professions", NATIVE_PROFESSIONS.name, [exact_root, pin, build_number]))
+        runs.append(("native-profession-settings", NATIVE_PROFESSIONS.name, [exact_root, pin, build_number, "CS1", "direct"]))
     merchant_fixtures = native_merchant_fixtures(inputs)
     if merchant_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -2456,8 +2468,11 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             fixtures = native_quest_fact_fixtures(inputs, quest_fixtures) if name == "native-quest-facts" else quest_fixtures
             key["client_callers"] = {path.name: digest(path) for path in fixtures}
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
-        elif name == "native-professions":
+        elif name in {"native-professions", "native-profession-settings"}:
             key["client_callers"] = [digest(path) for path in professions_fixtures]
+            if name == "native-profession-settings":
+                key["settings_routes"] = [digest(path) for path in
+                    (*native_chat_fixtures(inputs), NATIVE_CHAT, NATIVE_PROFESSION_SETTINGS)]
         elif name.startswith("native-merchant-"):
             key["client_callers"] = [digest(path) for path in merchant_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
@@ -3856,6 +3871,23 @@ def player_controls(out, lua, runtime, inputs):
             record, output = run_once(out, name, [lua, NATIVE_PROFESSIONS, target, *arguments], key)
             detected = record["exit"] == 0 if failure is None else record["exit"] != 0 and failure in output.read_text()
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+        delayed_setting = mutation_copy(runtime, out, "delay-crafting-settings", "UI.lua", [(
+            "                highlights:SettingsChanged(key)\n",
+            "                if key == \"crafting\" then C_Timer.After(.1, function() highlights:SettingsChanged(key) end)\n"
+            "                else highlights:SettingsChanged(key) end\n",
+        )])
+        arguments.extend(("CS1", "direct"))
+        settings_routes = [digest(path) for path in
+                           (*professions_fixtures, *native_chat_fixtures(inputs), NATIVE_CHAT, NATIVE_PROFESSION_SETTINGS)]
+        for name, target, failure in (
+            ("native-profession-settings", runtime, None),
+            ("delay-crafting-settings", delayed_setting, "CS1/toggle first showed a crafting badge inconsistent"),
+        ):
+            key = {**inputs, "driver": digest(NATIVE_PROFESSIONS), "args": arguments, "fault": failure,
+                   "fixtures": settings_routes, "runtime": digest(target / "UI.lua")}
+            record, output = run_once(out, name, [lua, NATIVE_PROFESSIONS, target, *arguments], key)
+            detected = record["exit"] == 0 if failure is None else record["exit"] != 0 and failure in output.read_text()
+            results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     return {"status": "passed" if all(case["detected_as_expected"] for case in results) else "failed", "cases": results,
             "pinned_native_auction_controls": "recorded" if auction_fixtures else "skipped",
             "pinned_native_profession_controls": "recorded" if professions_fixtures else "skipped",
@@ -4686,6 +4718,17 @@ def transitions(out, lua, runtime, inputs):
             fixtures=(*quest_fixtures, NATIVE_TOOLTIP_DRIVER), publications_required=True)
         models["native-quest-routes"] = quest_model
         quest_status = "passed" if quest_model["complete"] else "failed"
+    profession_status = "skipped"
+    professions_fixtures = native_profession_fixtures(inputs)
+    if professions_fixtures:
+        pin = Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve()
+        callers = (*professions_fixtures, *native_chat_fixtures(inputs))
+        profession_inputs = {**inputs, "profession_callers": {path.relative_to(pin).as_posix(): digest(path) for path in callers}}
+        profession = transition_ledger(out / "native-profession-settings", lua, runtime, profession_inputs, NATIVE_PROFESSIONS,
+            NATIVE_PROFESSION_STATES, NATIVE_PROFESSION_ACTIONS, lambda start: [str(pin), build, start],
+            model=NATIVE_PROFESSION_SETTINGS, fixtures=(NATIVE_CHAT, TRANSITION_WALK), publications_required=True, walk_pairs=True)
+        models["native-profession-settings"] = profession
+        profession_status = "passed" if profession["complete"] else "failed"
     merchant_fixtures = native_merchant_fixtures(inputs)
     merchant_status = "skipped"
     if merchant_fixtures:
@@ -4786,7 +4829,7 @@ def transitions(out, lua, runtime, inputs):
             "pinned_native_loot_routes": loot_status,
             "pinned_native_group_loot_routes": group_loot_status,
             "pinned_native_mail_routes": mail_status, "pinned_native_merchant_routes": merchant_status,
-            "pinned_native_quest_routes": quest_status,
+            "pinned_native_quest_routes": quest_status, "pinned_native_profession_routes": profession_status,
             "pinned_native_bank_routes": bank_status, "facet_menu_caller": "pinned" if facet_fixtures else "contract",
             "availability_item_callback": "pinned" if callback_fixtures else "contract",
             "ring_menu_callers": "pinned" if ring_fixtures else "contract",
@@ -5015,10 +5058,9 @@ def inherited_viewport_performance(out, lua, runtime, inputs):
     # active client build and the tested addon archive are verified above.
     replay_client = {"build": "1.60.1.71309", "commit": "e52e9b10ac9a55e7e3a7956f407da0872bf8a922"}
     client_source = Path(fixture["client_source"]).resolve(strict=True)
-    chat_sources = ("Mainline/ChatFrameEditBox.xml", "Shared/ChatFrameEditBox.lua",
-                    "Shared/ChatFrameUtil.lua", "Shared/SlashCommandsRegistry.lua")
-    callers = {name: digest(pinned_ui_fixture({"client": replay_client}, f"Blizzard_ChatFrameBase/{name}", client_source)[0])
-               for name in chat_sources}
+    chat_sources = native_chat_fixtures({"client": replay_client}, client_source)
+    chat_root = client_source / "Interface/AddOns/Blizzard_ChatFrameBase"
+    callers = {path.relative_to(chat_root).as_posix(): digest(path) for path in chat_sources}
     numeric_build = replay_client["build"].rsplit(".", 1)[1]
     driver = ROOT / "tests/replay_forever_preparation.lua"
     diagnostic = ("BBL_EXPECT_", "BBL_REPLAY_", "BBL_MEASURE_", "BBL_TRACE_", "BBL_REQUIRE_", "BBL_SESSION_")
@@ -5028,7 +5070,7 @@ def inherited_viewport_performance(out, lua, runtime, inputs):
     env.update({f"BBL_SESSION_{role.upper()}": str(paths[role]) for role in roles if role != "save"})
     evidence = {key: value for key, value in inputs.items() if key not in {"commit", "package"}}
     evidence.update(replay_client=replay_client, client_callers=callers, fixtures=hashes, driver=digest(driver), fps=60,
-                    native_chat_driver=digest(ROOT / "tests/forever_native_chat.lua"))
+                    native_chat_driver=digest(NATIVE_CHAT))
     episodes = {}
     metrics = {
         "viewport_ms": r"\bvalidated_cached_viewport_ms=([0-9.]+)",
