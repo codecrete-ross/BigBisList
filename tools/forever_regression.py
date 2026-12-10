@@ -117,6 +117,22 @@ NATIVE_ESCAPE_DRIVER = ROOT / "tests/forever_native_escape.lua"
 NATIVE_SLOT_ESCAPE = ROOT / "tests/replay_forever_slot_escape.lua"
 GUIDE_REFERENCE = ROOT / "tests/replay_forever_guide_reference.lua"
 GUIDE_ITEM_MENU = ROOT / "tests/replay_forever_guide_item_menu.lua"
+WISHLIST_COMPARE_SETTINGS = ROOT / "tests/replay_forever_wishlist_compare_settings.lua"
+WISHLIST_COMPARE_SETTINGS_ACTIONS = ("details", "close", "menu", "dismiss", "compareDetails", "compareMenu", "settings", "back")
+WISHLIST_COMPARE_SETTINGS_EDGES = {
+    "W": {"details": "D", "menu": "WM", "settings": "WS"},
+    "D": {"details": "D", "close": "W", "menu": "DM", "compareDetails": "Y", "settings": "DS"},
+    "WM": {"dismiss": "W", "compareMenu": "X", "settings": "WS"},
+    "DM": {"dismiss": "D", "compareMenu": "Z", "settings": "DS"},
+    "X": {"back": "W", "settings": "XS"},
+    "Y": {"back": "D", "settings": "YS"},
+    "Z": {"back": "D", "settings": "ZS"},
+    "WS": {"back": "W", "settings": "WS"},
+    "DS": {"back": "D", "settings": "DS"},
+    "XS": {"back": "X", "settings": "XS"},
+    "YS": {"back": "Y", "settings": "YS"},
+    "ZS": {"back": "Z", "settings": "ZS"},
+}
 GUIDE_COMPARE_SETTINGS = ROOT / "tests/replay_forever_guide_compare_settings.lua"
 GUIDE_COMPARE_SETTINGS_ACTIONS = ("item-menu", "compare", "ownership-menu", "all", "owned", "outside", "settings", "return", "guide")
 GUIDE_COMPARE_SETTINGS_EDGES = {
@@ -228,6 +244,8 @@ GUIDE_DETAILS_PACKAGE_FINGERPRINT = "0b140e069bdd86bf4fdb07ad35baf3511067524e9a7
 HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS = {
     "90529bad2a767f67b58719d9b2b0e0d6450848c25162fb6b27e38104013ed6b9",
     "308666b15e36edd3b7f62c6dbf660f3c0ec4762553e8a1e8b63797eeac82ef84",
+    # The Compare scroll repair leaves the earlier source and compiled proof sites in place.
+    "de7f196820777387f23e1736a2fe09e7cd47b7bcfcc67bf309bb4b5a4dfe7d4d",
 }
 DETAILS_LAYOUT_FINGERPRINTS = {GUIDE_DETAILS_PACKAGE_FINGERPRINT, *HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS}
 NATIVE_TOOLTIP_DRIVER = ROOT / "tests/forever_native_tooltip.lua"
@@ -3707,6 +3725,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                      [exact_root, "G1", build_number, *menu_source_args(group_loot_fixtures, 5), "direct"]))
         runs.append(("native-group-loot-queue", NATIVE_GROUP_LOOT_ROUTES.name,
                      [exact_root, "Q1", build_number, *menu_source_args(group_loot_fixtures, 5), "queue"]))
+    wishlist_compare_args, wishlist_compare_fixtures = wishlist_compare_settings_inputs(inputs)
+    if wishlist_compare_args:
+        runs.extend((f"wishlist-compare-{case}", WISHLIST_COMPARE_SETTINGS.name,
+                     [exact_root, *wishlist_compare_args, case]) for case in ("W", "queued", "slider"))
     wishlist_storage_inputs = wishlist_storage_fixtures(inputs)
     if wishlist_storage_inputs:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -3917,6 +3939,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
             if name == "native-group-loot-queue":
                 key["model"] = digest(NATIVE_GROUP_LOOT_QUEUE)
+        elif name.startswith("wishlist-compare-"):
+            key["fixtures"] = [digest(path) for path in wishlist_compare_fixtures]
         elif name == "wishlist-storage-return":
             key["fixtures"] = {path.name: digest(path) for path in wishlist_storage_inputs}
         elif name in {"native-auction-routes", "native-auction-workspaces"}:
@@ -4765,6 +4789,54 @@ def guide_seller_search_controls(out, lua, runtime, inputs, callers, build):
     return results
 
 
+def wishlist_compare_settings_inputs(inputs):
+    dropdown = dropdown_mouse_fixtures(inputs)
+    scroll = viewport_scroll_fixtures(inputs)
+    chat = native_chat_fixtures(inputs)
+    if len(dropdown) != 2 or len(scroll) != 3 or len(chat) != 4:
+        return (), ()
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+    arguments = (build, pin, *map(str, dropdown))
+    fixtures = (*dropdown, *scroll, *chat, DROPDOWN_DRIVER, NATIVE_CHAT, TRANSITION_WALK,
+                ROOT / "tests/fixtures/forever_ret59_gear.lua")
+    return arguments, fixtures
+
+
+def wishlist_compare_settings_controls(out, lua, runtime, inputs):
+    arguments, fixtures = wishlist_compare_settings_inputs(inputs)
+    if not arguments:
+        return []
+    lost_focus = mutation_copy(runtime, out, "consume-hidden-wishlist-focus", "ComparisonUI.lua", [(
+        "    local comparisonVisible = self:ApplySlotComparisonLayout() and not state.detailsOpen\n"
+        "    if comparisonVisible and state.compact and state.focusKey and not state.focusApplied then",
+        "    self:ApplySlotComparisonLayout()\n"
+        "    if state.compact and state.focusKey and not state.focusApplied then",
+    )])
+    lost_scroll = mutation_copy(runtime, out, "discard-wishlist-comparison-scroll", "ComparisonUI.lua", [(
+        "    -- Settings can temporarily enlarge the hidden viewport and clamp its native scroll.\n"
+        "    local offset = math.min(state.scroll or 0, self.comparisonScroll:GetVerticalScrollRange())\n"
+        "    if offset ~= self.comparisonScroll:GetVerticalScroll() then self.comparisonScroll:SetVerticalScroll(offset) end\n",
+        "",
+    )])
+    results = []
+    for name, target, route, expected, fault in (
+        ("queued-wishlist-comparison", runtime, "queued", "queued-wishlist-comparison\tpass", None),
+        ("consume-hidden-wishlist-focus", lost_focus, "queued", None, "consumed its ready focus under Settings"),
+        ("manual-wishlist-comparison-scroll", runtime, "slider", "manual-wishlist-comparison-scroll\tpass", None),
+        ("discard-wishlist-comparison-scroll", lost_scroll, "slider", None, "lost its viewport on the visible draw"),
+    ):
+        driver_args = (*arguments, route)
+        key = {**inputs, "driver": digest(WISHLIST_COMPARE_SETTINGS), "fixtures": [digest(path) for path in fixtures],
+               "args": driver_args, "comparison": digest(target / "ComparisonUI.lua"), "fault": fault}
+        record, log = run_once(out, name, [lua, WISHLIST_COMPARE_SETTINGS, target, *driver_args], key)
+        output = log.read_text(encoding="utf-8")
+        detected = (record["exit"] == 0 and expected in output if fault is None
+                    else record["exit"] not in (0, 124) and fault in output)
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    return results
+
+
 def guide_compare_settings_fixtures(callers):
     return (*callers, DROPDOWN_DRIVER, TRANSITION_WALK, ROOT / "tests/fixtures/forever_ret59_gear.lua",
             ROOT / "tests/fixtures/forever_level56_gear.lua")
@@ -4948,6 +5020,7 @@ def player_controls(out, lua, runtime, inputs):
     head_driver = ROOT / "tests" / "replay_forever_endgame.lua"
     results.extend(guide_seller_search_controls(out, lua, runtime, inputs, head_callers, head_build))
     results.extend(guide_compare_settings_controls(out, lua, runtime, inputs, head_build, dropdown_mouse_fixtures(inputs)))
+    results.extend(wishlist_compare_settings_controls(out, lua, runtime, inputs))
     missing_head_compare = mutation_copy(runtime, out, "lost-empty-head-compare", "UI.lua", [(
         SELECTED_SLOT_HEADERS,
         '        if shortlist and trim(filters.search) == "" then',
@@ -5747,6 +5820,15 @@ def wishlist_storage_transitions(out, lua, runtime, inputs, build, fixtures):
     return transition_ledger(out, lua, runtime, inputs, WISHLIST_STORAGE, WISHLIST_STORAGE_STATES,
                              WISHLIST_STORAGE_ACTIONS, lambda start: [pin, start, build], fixtures=fixtures,
                              publications_required=True, walk_pairs=True, settled_display=wishlist_storage_display)
+
+
+def wishlist_compare_settings_transitions(out, lua, runtime, inputs, arguments, fixtures):
+    destinations = {state: {action: edges.get(action) for action in WISHLIST_COMPARE_SETTINGS_ACTIONS}
+                    for state, edges in WISHLIST_COMPARE_SETTINGS_EDGES.items()}
+    return transition_ledger(out, lua, runtime, inputs, WISHLIST_COMPARE_SETTINGS, tuple(destinations),
+                             WISHLIST_COMPARE_SETTINGS_ACTIONS, lambda start: [*arguments, start], fixtures=fixtures,
+                             publications_required=True, walk_pairs=True, direct_publications_required=True,
+                             destinations=destinations)
 
 
 def guide_compare_settings_transitions(out, lua, runtime, inputs, build, callers):
@@ -7070,6 +7152,10 @@ def transitions(out, lua, runtime, inputs):
     if wishlist_storage_inputs:
         models["wishlist-storage"] = wishlist_storage_transitions(
             out / "wishlist-storage", lua, runtime, inputs, build, wishlist_storage_inputs)
+    wishlist_compare_args, wishlist_compare_fixtures = wishlist_compare_settings_inputs(inputs)
+    if wishlist_compare_args:
+        models["wishlist-compare-settings"] = wishlist_compare_settings_transitions(
+            out / "wishlist-compare-settings", lua, runtime, inputs, wishlist_compare_args, wishlist_compare_fixtures)
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
     open_obligations = PENDING_UI + (() if bank_fixtures else ("Pinned native bank routes require the client source fixture",))
@@ -7077,6 +7163,8 @@ def transitions(out, lua, runtime, inputs):
         open_obligations += ("Pinned list and Settings viewport routes require the client ScrollFrame source fixtures",)
     if not wishlist_storage_inputs:
         open_obligations += ("Pinned Wishlist inventory routes require the client source fixtures",)
+    if not wishlist_compare_args:
+        open_obligations += ("Pinned Wishlist Compare and Settings routes require the client source fixtures",)
     if inventory["event_owners_with_unexplained_delivery"]:
         open_obligations += ("Declared event owners have neither observed delivery nor an exact-package exclusion",)
     if inventory["host_paths_pending"] or inventory["host_callback_sites_without_delivery"]:

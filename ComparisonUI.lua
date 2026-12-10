@@ -1174,11 +1174,15 @@ local function layoutSlotComparison(self, state)
     end
     self.comparisonChild:SetWidth(width); self.comparisonChild:SetHeight(state.contentHeight)
     widgets:UpdateScrollOverflow(self.comparisonScroll)
+    -- Settings can temporarily enlarge the hidden viewport and clamp its native scroll.
+    local offset = math.min(state.scroll or 0, self.comparisonScroll:GetVerticalScrollRange())
+    if offset ~= self.comparisonScroll:GetVerticalScroll() then self.comparisonScroll:SetVerticalScroll(offset) end
 end
 
 function UI:LayoutSlotComparison()
     local state = self.slotComparison
-    if not state or not self.comparisonFrameReady or self.comparisonLayoutActive then return end
+    if not state or not self.comparisonFrameReady or self.settingsSelection or not self.comparisonFrame:IsShown()
+        or self.comparisonLayoutActive then return end
     self.comparisonLayoutActive, self.comparisonLayoutNeedsRetry = true, nil
     local ok, message = pcall(layoutSlotComparison, self, state)
     self.comparisonLayoutActive = nil
@@ -1214,7 +1218,8 @@ end
 
 function UI:UpdateComparisonVirtualList()
     local state = self.slotComparison
-    if not state or not self.comparisonFrameReady or not self.comparisonScroll or self.comparisonLayoutActive then return end
+    if not state or not self.comparisonFrameReady or self.settingsSelection or not self.comparisonFrame:IsShown()
+        or not self.comparisonScroll or self.comparisonLayoutActive then return end
     if self.comparisonLayoutNeedsRetry then return self:LayoutSlotComparison() end
     if not self.comparisonColumns then return end
     if self.comparisonRenderActive then self.comparisonRenderPending = true; return end
@@ -1277,8 +1282,8 @@ function UI:RenderSlotComparison(force)
         end
         self:RebuildComparisonEntries()
     end
-    self:ApplySlotComparisonLayout()
-    if state.compact and state.focusKey and not state.focusApplied then
+    local comparisonVisible = self:ApplySlotComparisonLayout() and not state.detailsOpen
+    if comparisonVisible and state.compact and state.focusKey and not state.focusApplied then
         for _, entry in ipairs(state.entries) do
             if entry.data and entry.data.stat_identity == state.focusKey then
                 self.comparisonScroll:SetVerticalScroll(math.min(entry.top, self.comparisonScroll:GetVerticalScrollRange()))
