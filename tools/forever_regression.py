@@ -439,10 +439,14 @@ def instruction_graph(path: Path, inventory):
                     raise ValueError("Invalid Boolean operand in the instruction graph")
                 booleans[(*function, address)] = int(operand[1])
             elif operand:
-                flag, expected = operand
-                if flag not in {"isForever", "supportsLeveling", "ForeverGearRating"} or expected not in {"0", "1"}:
+                flag, expected, *origins = operand
+                if (flag not in {"isForever", "supportsLeveling", "ForeverGearRating"}
+                        or expected not in {"0", "1"} or len(origins) not in {0, 2}):
                     raise ValueError("Invalid flag operand in the instruction graph")
-                reads[(*function, address)] = flag, int(expected)
+                object_pc, field_pc = map(int, origins) if origins else (address - 2, address - 1)
+                if not 0 <= object_pc < field_pc < address:
+                    raise ValueError("Invalid flag producer addresses in the instruction graph")
+                reads[(*function, address)] = flag, int(expected), object_pc, field_pc
         else:
             raise ValueError("The instruction graph is incomplete")
     for member, ordinal, pc, _, opcode, _ in inventory:
@@ -454,21 +458,27 @@ def instruction_graph(path: Path, inventory):
 
 
 def verified_flag_reads(edges, reads):
-    selected = {}
-    for (member, ordinal, pc), operand in reads.items():
-        graph = edges[member, ordinal]
-        producer = graph.get(pc - 2)
-        if (graph[pc][0] not in {"TEST", "TESTSET"}
-                or graph.get(pc - 1) != ("GETTABLE", pc, -1)
-                or producer not in {("GETGLOBAL", pc - 1, -1), ("GETUPVAL", pc - 1, -1)}):
+    selected, incoming = {}, {}
+    for (member, ordinal, pc), (flag, expected, object_pc, field_pc) in reads.items():
+        function = member, ordinal
+        graph = edges[function]
+        producer = graph.get(object_pc, (None,))[0]
+        markers = {"BBLSTATEMENT", "BBLCONSTANT"}
+        if (graph[pc][0] not in {"TEST", "TESTSET"} or producer not in {"GETGLOBAL", "GETUPVAL"}
+                or graph.get(field_pc, (None,))[0] != "GETTABLE"
+                or any(graph.get(address, (None,))[0] not in markers
+                       for address in range(object_pc + 1, pc) if address != field_pc)
+                or any(graph[address][1:] != (address + 1, -1) for address in range(object_pc, pc))):
             raise ValueError(f"Unexpected flag read instructions in {member} prototype {ordinal}")
-        parents = {pc - 1: set(), pc: set()}
-        for address, (_, first, second) in graph.items():
-            for destination in (first, second):
-                if destination in parents:
-                    parents[destination].add(address)
-        if parents == {pc - 1: {pc - 2}, pc: {pc - 1}}:
-            selected[member, ordinal, pc] = (*operand, producer[0])
+        if function not in incoming:
+            parents = {}
+            for address, (_, first, second) in graph.items():
+                for destination in (first, second):
+                    if destination >= 0:
+                        parents.setdefault(destination, set()).add(address)
+            incoming[function] = parents
+        if all(incoming[function].get(address) == {address - 1} for address in range(object_pc + 1, pc + 1)):
+            selected[member, ordinal, pc] = flag, expected, producer
     return selected
 
 
@@ -677,8 +687,18 @@ def verify_runner(out, binary, lua, inputs):
     verified = verified_flag_reads(edges, reads)
     witnesses = {(flag, producer) for address, (flag, expected, producer) in verified.items()
                  if site_hits.get(address) == 1 << expected}
-    if witnesses != {("isForever", "GETGLOBAL"), ("supportsLeveling", "GETGLOBAL"), ("isForever", "GETUPVAL")}:
-        raise ValueError("The VM did not record the literal flag operands on a compound test")
+    if witnesses != {("isForever", "GETGLOBAL"), ("supportsLeveling", "GETGLOBAL"),
+                     ("isForever", "GETUPVAL"), ("ForeverGearRating", "GETGLOBAL")}:
+        raise ValueError("The VM did not record the literal flag operands")
+    marker_lines = {marker: index for index, text in enumerate(fixture.read_text().splitlines(), 1)
+                    for marker in ("retained flag register control", "flag register bypass control") if marker in text}
+    by_line = {site[3]: site[:3] for site in coverage if site[4] == "TEST" and site[3] in marker_lines.values()}
+    across_marker = by_line[marker_lines["retained flag register control"]]
+    with_bypass = by_line[marker_lines["flag register bypass control"]]
+    if across_marker not in verified or not reads[across_marker][3] < across_marker[2] - 1:
+        raise ValueError("The VM did not certify the retained flag register across a coverage marker")
+    if with_bypass not in reads or with_bypass in verified or site_hits[with_bypass] != 3:
+        raise ValueError("The VM did not preserve both results of a bypassed flag read")
     address = next(iter(verified))
     test_edges = dict(edges[address[:2]])
     test_edges[max(test_edges) + 1] = ("JMP", address[2], -1)

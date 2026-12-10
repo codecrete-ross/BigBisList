@@ -176,9 +176,9 @@ static Function *make_function(Proto *proto, int ordinal)
     return function;
 }
 
-/* Record the operand only when a literal field read immediately supplies
-   the tested register. The report checks the instructions' incoming edges. */
-static const char *addon_flag_operand(Proto *proto, int pc)
+/* Check the field and register operands of the preceding logical read.
+   The report proves that only coverage markers can intervene. */
+static const char *addon_flag_operand(Proto *proto, int pc, int field_pc, int object_pc)
 {
     Instruction test = proto->code[pc];
     OpCode opcode = GET_OPCODE(test);
@@ -186,9 +186,9 @@ static const char *addon_flag_operand(Proto *proto, int pc)
     OpCode object_opcode;
     int field_index, object_index, reg;
     const char *name;
-    if (pc < 2 || (opcode != OP_TEST && opcode != OP_TESTSET)) return NULL;
-    field = proto->code[pc - 1];
-    object = proto->code[pc - 2];
+    if (object_pc < 0 || (opcode != OP_TEST && opcode != OP_TESTSET)) return NULL;
+    field = proto->code[field_pc];
+    object = proto->code[object_pc];
     reg = opcode == OP_TEST ? GETARG_A(test) : GETARG_B(test);
     field_index = INDEXK(GETARG_C(field));
     object_opcode = GET_OPCODE(object);
@@ -264,7 +264,7 @@ static const char *created_local(Proto *proto, int next, int target)
    directions of dynamic tests and allow a C tailcall to fall through. */
 static void write_flow(Proto *proto, const char *module, int ordinal)
 {
-    int pc, prior_value = -1;
+    int pc, prior_value = -1, prior_object = -1;
     for (pc = 0; pc < proto->sizecode; pc++) {
         Instruction instruction = proto->code[pc];
         OpCode opcode = GET_OPCODE(instruction);
@@ -299,11 +299,11 @@ static void write_flow(Proto *proto, const char *module, int ordinal)
                 break;
         }
         {
-            const char *flag = addon_flag_operand(proto, pc);
+            const char *flag = addon_flag_operand(proto, pc, prior_value, prior_object);
             int excluded = excluded_literal_test(proto, pc, prior_value);
             fprintf(flow, "%s\t%d\t%d\t%s\t%d\t%d", module, ordinal, pc,
                     luaP_opnames[opcode], first, second);
-            if (flag) fprintf(flow, "\t%s\t%d", flag, GETARG_C(instruction));
+            if (flag) fprintf(flow, "\t%s\t%d\t%d\t%d", flag, GETARG_C(instruction), prior_object, prior_value);
             if (excluded >= 0)
                 fprintf(flow, "\tliteral\t%d\t%s\t%d", prior_value,
                         luaP_opnames[GET_OPCODE(proto->code[prior_value])], excluded);
@@ -316,7 +316,10 @@ static void write_flow(Proto *proto, const char *module, int ordinal)
             }
             fputc('\n', flow);
         }
-        if (opcode != OP_BBLSTATEMENT && opcode != OP_BBLCONSTANT) prior_value = pc;
+        if (opcode != OP_BBLSTATEMENT && opcode != OP_BBLCONSTANT) {
+            prior_object = prior_value;
+            prior_value = pc;
+        }
         pc += words - 1;
     }
 }
