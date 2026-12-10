@@ -853,6 +853,44 @@ def reviewed_broker_upgrade_boundary(runtime, order, coverage, edges):
     return {site: (1, reason)}, report
 
 
+def reviewed_minimap_library_guards(runtime, order, coverage, edges):
+    """Check package-owned dependencies and the deferred minimap record invariant."""
+    member = "lib/LibDBIcon-1.0/LibDBIcon-1.0.lua"
+    expected = {
+        "lib/LibStub/LibStub.lua": "186bac9553513504fac3a5c4550ff59f3aee9e8a497376134f3ca01de2ed18d0",
+        CALLBACK_HANDLER: "ff908c26615aefebdf1134648718acb1fede6a697166f94698a1b96aa0a8e13e",
+        "lib/LibDataBroker-1.1/LibDataBroker-1.1.lua": "f3d4758f2060215492c9764b1d7dc2a336826d4cd253cd54ff9ff7c6d78f04e2",
+        member: "df0457ba7f8e483ee9333975d739c3e865efaaf7f9e5cefb3c0c576ac42e1130",
+    }
+    report = {"members": {}, "branches": []}
+    if member not in order or tuple(order[order.index(member)-3:order.index(member)+1]) != tuple(expected):
+        return {}, report
+    report["members"] = {name: digest(runtime / name) for name in expected}
+    if report["members"] != expected:
+        return {}, report
+
+    guards = (
+        (1, 6, 10, ("TEST", 8, 14),
+         "The consecutive Camelot TOC entries initialize a compatible LibStub before LibDBIcon reads it."),
+        (1, 20, 12, ("TEST", 22, 28),
+         "The preceding broker creates its LibStub registration or retains an already registered compatible broker."),
+        (17, 10, 308, ("TEST", 12, 16),
+         "Register is the only public writer of deferred records and stores a present database in field 2. "
+         "Creating the button removes the whole record. A compatible earlier embedder uses the same record shape."),
+    )
+    outcomes = {}
+    for prototype, pc, line, instruction, reason in guards:
+        site = member, prototype, pc, line, "TEST", -1
+        if edges.get((member, prototype), {}).get(pc) != instruction or site not in coverage:
+            raise ValueError(f"The reviewed minimap library guard changed at line {line}")
+        if coverage[site] & 1:
+            raise ValueError(f"A reviewed minimap library exclusion executed at line {line}")
+        if coverage[site] & 2:
+            outcomes[site] = 0, reason
+            report["branches"].append({"prototype": prototype, "pc": pc, "line": line, "excluded": 0, "proof": reason})
+    return outcomes, report
+
+
 def reviewed_workspace_dispatch(runtime, order, coverage, edges):
     # Bind the call-graph review to every executable member and its load order.
     inventory = [(name, digest(runtime / name)) for name in order]
@@ -2053,6 +2091,27 @@ def shared_broker_controls(out, lua, runtime, inputs):
         observed = receipt["exit"] == int(fault is not None) and (
             fault or "Bundled in-flight callback registration and cancellation passed") in log.read_text(encoding="utf-8")
         results.append({"case": name, "exit": receipt["exit"], "detected_as_expected": observed})
+    return results
+
+
+def minimap_library_controls(out, lua, runtime, inputs):
+    driver = ROOT / "tests/replay_forever_minimap_broker.lua"
+    member = "lib/LibDBIcon-1.0/LibDBIcon-1.0.lua"
+    missing = mutation_copy(runtime, out, "skip-missing-minimap-fade", member, [(
+        "if not button.fadeOut then -- Upgrade to 39", "if false then -- Upgrade to 39",
+    )])
+    cases = (
+        ("minimap-library-upgrade", runtime, None),
+        ("skip-missing-minimap-fade", missing, "The upgrade failed to restore the missing fade animation or radius"),
+    )
+    results = []
+    for name, target, fault in cases:
+        key = {**inputs, "driver": digest(driver), "harness": digest(ROOT / "tests/lua_ui_harness.lua"),
+               "library": digest(target / member), "fault": fault}
+        receipt, log = run_once(out, name, [lua, driver, target], key)
+        expected = fault or "Bundled LibStub, broker, and minimap contracts passed"
+        detected = receipt["exit"] == int(fault is not None) and expected in log.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": receipt["exit"], "detected_as_expected": detected})
     return results
 
 
@@ -3817,6 +3876,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     broker_outcomes, broker_upgrade = reviewed_broker_upgrade_boundary(runtime, order, all_sites, edges)
     fixed_outcomes.update(broker_outcomes)
     dump(out / "shared-broker-upgrade-boundary.json", broker_upgrade)
+    minimap_outcomes, minimap_library = reviewed_minimap_library_guards(runtime, order, all_sites, edges)
+    fixed_outcomes.update(minimap_outcomes)
+    dump(out / "minimap-library-guards.json", minimap_library)
     workspace_outcomes, renderers, workspace_review = reviewed_workspace_dispatch(runtime, order, all_sites, edges)
     fixed_outcomes.update(workspace_outcomes)
     enhancement_outcomes, enhancement_helpers, legacy_enhancement = reviewed_legacy_enhancement_paths(
@@ -3930,6 +3992,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             "totals": totals, "modules": summary, "cases": cases, "generated_callers_pending": dynamic,
             "bundled_dispatchers": generated, "workspace_dispatch": workspace_review, "single_phase_layout": phase_layout,
             "shared_broker_upgrade_boundary": broker_upgrade,
+            "minimap_library_guards": minimap_library,
             "guide_load_order": guide_load_order, "guide_compiler_method": compiler_review,
             "guide_bundle_startup": guide_bundle, "indexed_gear_guards": index_review,
             "legacy_planner_paths": legacy_planner, "legacy_enhancement_paths": legacy_enhancement,
@@ -5062,6 +5125,7 @@ def player_controls(out, lua, runtime, inputs):
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     results.extend(shared_broker_controls(out, lua, runtime, inputs))
+    results.extend(minimap_library_controls(out, lua, runtime, inputs))
     results.extend(minimap_settings_controls(out, lua, runtime, inputs, build))
     bank_fixtures = native_bank_fixtures(inputs)
     if bank_fixtures:

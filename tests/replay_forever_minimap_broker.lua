@@ -58,6 +58,17 @@ assert(proxies[primary] == object and proxies[hidden] == other and proxies[direc
 
 rejects("without icons set", icons.Register, icons, "Invalid icon", {})
 local saved, parked = {minimapPos = 0}, {hide = true, minimapPos = 90}
+local coloredName = "Forever replay locked tint"
+local coloredObject = assert(broker:NewDataObject(coloredName, {icon = 134405, iconR = .3, iconG = .5, iconB = .7}))
+local coloredState = {minimapPos = 90, lock = true}
+icons:Register(coloredName, coloredObject, coloredState)
+local colored = assert(icons:GetMinimapButton(coloredName))
+assert(not colored:GetScript("OnDragStart") and not colored:GetScript("OnDragStop"))
+assert(table.concat(colored.icon.vertexColor, ",") == "0.3,0.5,0.7", "A new launcher discarded the broker tint")
+local unsavedName = "Forever replay before login without settings"
+local unsavedObject = assert(broker:NewDataObject(unsavedName, {icon = 134406}))
+icons:Register(unsavedName, unsavedObject)
+local unsaved = assert(icons:GetMinimapButton(unsavedName))
 icons:Register(primary, object, saved)
 icons:Register(hidden, other, parked)
 rejects("already registered", icons.Register, icons, primary, object)
@@ -79,10 +90,24 @@ local button = icons:GetMinimapButton(primary)
 saved.hide = true
 H.fireEvent("ADDON_LOADED", "BigBiSList")
 H.fireEvent("PLAYER_LOGIN")
-assert(not button:IsShown())
+assert(not button:IsShown() and unsaved:IsShown())
 icons:Register(direct, unconfigured)
 local noDB = assert(icons:GetMinimapButton(direct))
 assert(noDB:IsShown())
+local defaultName = "Forever replay default angle"
+local defaultObject = assert(broker:NewDataObject(defaultName, {icon = 134408}))
+local emptySettings = {}
+icons:Register(defaultName, defaultObject, emptySettings)
+local defaultButton = assert(icons:GetMinimapButton(defaultName))
+assert(defaultButton:IsShown())
+-- A registered object name may share the broker's per-attribute event name.
+local collisionName = "_iconB"
+local collision = assert(broker:NewDataObject(collisionName, {icon = 134409}))
+icons:Register(collisionName, collision, {})
+local collisionButton = assert(icons:GetMinimapButton(collisionName))
+collision.text = "A non-icon attribute"
+assert(collisionButton.icon:GetTexture() == 134409 and table.concat(collisionButton.icon.vertexColor, ",") == "1,1,1",
+    "An unrelated shared broker notice altered the icon")
 local function near(value, expected)
     assert(math.abs(value - expected) < 0.00001, tostring(value) .. " differs from " .. tostring(expected))
 end
@@ -90,6 +115,13 @@ icons:Show(primary)
 assert(button:IsShown())
 near(select(4, button:GetPoint()), 75)
 near(select(5, button:GetPoint()), 0)
+GetMinimapShape = function() return nil end
+icons:Show(direct)
+icons:Show(defaultName)
+icons:Refresh(defaultName)
+near(select(4, defaultButton:GetPoint()), -75 / math.sqrt(2))
+near(select(5, defaultButton:GetPoint()), -75 / math.sqrt(2))
+GetMinimapShape = nil
 icons:Show(hidden)
 local late = assert(icons:GetMinimapButton(hidden))
 assert(late:IsShown())
@@ -150,11 +182,32 @@ signal(button, "OnEnter")
 assert(lastAnchor == "TOPRIGHT" and lastTarget == button and lastSide == "BOTTOMRIGHT")
 signal(button, "OnLeave")
 assert(leaves == 3)
+for _, location in ipairs({
+    {x = 1, y = 1, from = "BOTTOMLEFT", to = "TOPLEFT"},
+    {x = UIParent:GetWidth() / 2, y = UIParent:GetHeight() / 2, from = "BOTTOM", to = "TOP"},
+    {x = 1, y = nil, from = "CENTER"},
+}) do
+    button.GetCenter = function() return location.x, location.y end
+    signal(button, "OnEnter")
+    assert(lastAnchor == location.from and lastSide == location.to, "The tooltip chose the wrong screen edge")
+    signal(button, "OnLeave")
+end
+button.GetCenter = center
 signal(noDB, "OnEnter")
 signal(noDB, "OnLeave")
 assert(entries == 1)
+signal(unsaved, "OnEnter")
+assert(not iconTip:IsVisible(), "A launcher without a hover callback showed the previous tooltip")
+local anim = button.fadeOut
+local starts, stops = 0, 0
+function anim:Play() starts = starts + 1 end
+function anim:Stop() stops = stops + 1 end
 icons:ShowOnEnter(primary, true)
 assert(button:GetAlpha() == 0)
+signal(button, "OnEnter")
+assert(button:GetAlpha() == 1 and stops == 2, "Entering the visible minimap button did not stop its fade")
+signal(button, "OnLeave")
+assert(starts == 1 and not iconTip:IsVisible(), "Leaving the visible minimap button did not start its fade")
 signal(Minimap, "OnEnter")
 assert(button:GetAlpha() == 1)
 signal(Minimap, "OnLeave")
@@ -192,5 +245,36 @@ near(select(4, late:GetPoint()), -80 + math.sqrt(50))
 near(select(5, late:GetPoint()), -80 + math.sqrt(50))
 for _, name in ipairs(icons:GetButtonList()) do proxies[name] = true end
 assert(proxies[primary] == true and proxies[hidden] == true and proxies[direct] == true)
-assert(#H.errors == 0, table.concat(H.errors, "\n"))
+-- An earlier embedded copy can already own frames without a fade animation.
+-- Model those retained fields while the packaged newer copy performs the upgrade.
+local earlierTooltip, earlierCallbacks = icons.tooltip, icons.callbacks
+local earlierClick = button:GetScript("OnClick")
+for _, name in ipairs(icons:GetButtonList()) do
+    local frame = icons:GetMinimapButton(name)
+    frame.fadeOut, frame.showOnMouseover = nil, nil
+end
+icons.radius = nil
+local function adopt(minor)
+    LibStub.minors["LibDBIcon-1.0"] = minor
+    assert(loadfile(root .. "/lib/LibDBIcon-1.0/LibDBIcon-1.0.lua"))()
+    assert(LibStub("LibDBIcon-1.0") == icons and select(2, LibStub("LibDBIcon-1.0")) == 43)
+    assert(icons.tooltip == earlierTooltip and icons.callbacks == earlierCallbacks
+        and icons:GetMinimapButton(primary) == button and icons:GetMinimapButton(coloredName) == colored,
+        "An embedded minimap upgrade lost its shared registries and existing buttons")
+end
+adopt(36)
+assert(button.fadeOut and colored.fadeOut and icons.radius == 5, "The upgrade failed to restore the missing fade animation or radius")
+assert(button:GetScript("OnClick") ~= earlierClick and not colored:GetScript("OnDragStart"),
+    "The upgrade failed to replace the click callback or keep a locked button")
+icons:SetButtonRadius(10)
+local retainedAnimation = colored.fadeOut
+adopt(42)
+assert(colored.fadeOut == retainedAnimation and icons.radius == 10, "The upgrade replaced the shared animation or radius")
+icons:SetButtonToPosition(unsaved, 270)
+near(select(4, unsaved:GetPoint()), 0)
+near(select(5, unsaved:GetPoint()), -80)
+object.icon = 134407
+assert(button.icon:GetTexture() == 134407, "The upgraded broker subscription lost its visible icon")
+button:Click("LeftButton")
+assert(clicks == 2 and #H.errors == 0, table.concat(H.errors, "\n"))
 print("Bundled LibStub, broker, and minimap contracts passed")
