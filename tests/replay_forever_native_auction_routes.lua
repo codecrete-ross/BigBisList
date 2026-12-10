@@ -383,7 +383,7 @@ local function target(state, action)
     if action == "leave" and pointer == "1" then return label .. "0" end
 end
 local qualified, checkedFrames = false, 0
-local function play(from, action, execution)
+local function play(from, action, execution, inspectWorkspace, recordPublication)
     local before = stateNow()
     assert(before == from)
     local expected = target(from, action)
@@ -392,9 +392,14 @@ local function play(from, action, execution)
         if action == "back" then assert(not (buy and buy.BackButton:IsVisible())) end
         if action == "hover" then assert(not (row and row:IsVisible()) or GameTooltip:IsShown()) end
         check(from)
+        if inspectWorkspace then inspectWorkspace() end
+        if recordPublication then
+            recordPublication("first", from, from)
+            recordPublication("settled", from, from)
+        end
         return before
     end
-    local oldDraws, oldCloses = native:Postcalls(), closeCount
+    local oldDraws, oldCloses, priorGlyph = native:Postcalls(), closeCount, shownGlyph()
     if action == "open" then
         showEvent("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", Enum.PlayerInteractionType.Auctioneer)
         showEvent("AUCTION_HOUSE_SHOW")
@@ -420,26 +425,31 @@ local function play(from, action, execution)
         announce(change[2], change[1])
     end
     local deferred = action == "browse" or resultAction[action] or action == "duplicate"
-    local first = deferred and action ~= "browse" and from or expected
+    local immediate = deferred and action ~= "browse" and from or expected
     if action == "browse" then
         assert(buy:IsVisible() and not browseButton:IsVisible(), "The real listing view did not open")
     else
-        check(first, false)
+        check(immediate, false)
     end
     local function publication(phase, expectedDisplay, actualDisplay)
-        if qualified then print(table.concat({"publication",from,action,phase,expectedDisplay,actualDisplay,execution},"\t")) end
+        if inspectWorkspace then inspectWorkspace() end
+        if recordPublication then recordPublication(phase, expectedDisplay, actualDisplay)
+        elseif qualified then print(table.concat({"publication",from,action,phase,expectedDisplay,actualDisplay,execution},"\t")) end
     end
-    if action == "browse" then publication("first","buy-open", buy:IsVisible() and "buy-open" or "browse")
-    else publication("first",first,stateNow()) end
+    if action == "browse" then publication("immediate","buy-open", buy:IsVisible() and "buy-open" or "browse")
+    else publication("immediate",immediate,stateNow()) end
     local sawBadge, settled
-    for _ = 1, 1200 do
+    local stableGlyph = priorGlyph and from:sub(1, 1) == "A" and expected:sub(1, 1) == "A"
+    for frame = 1, 1200 do
         H.now = H.now + 1/60
         H.tick()
         assert(#H.errors == 0, table.concat(H.errors, "\n"))
-        check(expected, not sawBadge)
+        check(expected, not sawBadge and not stableGlyph)
+        if inspectWorkspace then inspectWorkspace() end
         checkedFrames = checkedFrames + 1
         local glyph = shownGlyph()
-        if glyph and not sawBadge then publication("intervening", expected, stateNow()) end
+        if frame == 1 then publication("first", expected, stateNow())
+        elseif glyph and not sawBadge then publication("intervening", expected, stateNow()) end
         sawBadge = sawBadge or glyph
         if not addon.ForeverGearRating.workScheduled and #H.timers == 0 and (not listing.scrollFrameDirty or not buy:IsVisible()) then
             settled = true
@@ -479,6 +489,21 @@ end
 
 reach("A1")
 reach("C")
+if mode == "workspaces" or mode == "workspaces-direct" then
+    local function leaveAuctionRow()
+        if not mouseOnRow then return end
+        mouseOnRow = false
+        row:GetScript("OnLeave")(row)
+    end
+    return dofile(assert(arg[6]))(H, addon, ui, {
+        states = states, actions = actions, target = target, check = check, play = play,
+        observe = stateNow, leave = leaveAuctionRow,
+        idle = function()
+            return not addon.ForeverGearRating.workScheduled and #H.timers == 0
+                and (not listing or not listing.scrollFrameDirty or not buy:IsVisible())
+        end,
+    }, start, mode == "workspaces-direct")
+end
 qualified = true
 if mode == "cold" then return end
 for _, action in ipairs(actions) do

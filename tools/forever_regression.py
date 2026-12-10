@@ -143,6 +143,7 @@ NATIVE_LOOT_ROUTES = ROOT / "tests/replay_forever_native_loot_routes.lua"
 NATIVE_LOOT_STATES = ("C", "G0", "G1", "L0", "L1", "E")
 NATIVE_LOOT_ACTIONS = ("open", "escape", "gear", "cloth", "hover", "leave", "take")
 NATIVE_AUCTION_ROUTES = ROOT / "tests/replay_forever_native_auction_routes.lua"
+AUCTION_WORKSPACES = ROOT / "tests/replay_forever_auction_workspaces.lua"
 NATIVE_AUCTION_STATES = ("C", "B", "P", "E", "A0", "A1", "S0", "S1", "U0", "U1")
 NATIVE_AUCTION_ACTIONS = ("open", "close", "browse", "back", "pending", "empty", "add", "owned", "unreadable",
                           "hover", "leave", "duplicate")
@@ -2517,6 +2518,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
         runs.append(("native-auction-routes", NATIVE_AUCTION_ROUTES.name,
                      [exact_root, pin, build_number, "A1", "direct"]))
+        runs.append(("native-auction-workspaces", NATIVE_AUCTION_ROUTES.name,
+                     [exact_root, pin, build_number, "A1S", "workspaces-direct", str(AUCTION_WORKSPACES)]))
     legacy_seed = os.getenv("BBL_FOREVER_LEGACY_SHORTLIST_SEED")
     if capture and legacy_seed:
         capture_env, hashes = captured_files(capture, {
@@ -2692,9 +2695,11 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
             if name == "native-group-loot-queue":
                 key["model"] = digest(NATIVE_GROUP_LOOT_QUEUE)
-        elif name == "native-auction-routes":
+        elif name in {"native-auction-routes", "native-auction-workspaces"}:
             key["client_callers"] = [digest(path) for path in auction_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
+            if name == "native-auction-workspaces":
+                key["model"] = digest(AUCTION_WORKSPACES)
         elif name.startswith("native-quest-"):
             fixtures = native_quest_fact_fixtures(inputs, quest_fixtures) if name == "native-quest-facts" else quest_fixtures
             key["client_callers"] = {path.name: digest(path) for path in fixtures}
@@ -3316,6 +3321,25 @@ def guide_reference_controls(out, lua, runtime, inputs):
         passed = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         controls.append({"case": name, "exit": record["exit"], "detected_as_expected": passed})
     return controls
+
+
+def auction_workspace_controls(out, lua, runtime, inputs, pin, build, callers):
+    delayed = mutation_copy(runtime, out, "delay-auction-settings", "Core.lua", [(
+        "            BigBiSList.UI:OpenSettings()\n",
+        "            C_Timer.After(1/40, function() BigBiSList.UI:OpenSettings() end)\n",
+    )])
+    args = [pin, build, "A1L", "workspaces-direct", str(AUCTION_WORKSPACES)]
+    key = {**inputs, "script": digest(NATIVE_AUCTION_ROUTES), "model": digest(AUCTION_WORKSPACES),
+           "fixtures": [digest(path) for path in (*callers, NATIVE_TOOLTIP_DRIVER)], "args": args}
+    cases = (("auction-settings-first-draw", runtime, None),
+             ("delay-auction-settings", delayed, "A1L/settings first draw showed the wrong workspace"))
+    results = []
+    for label, target, error in cases:
+        receipt, log = run_once(out, label, [lua, NATIVE_AUCTION_ROUTES, target, *args],
+                                {**key, "fault": error, "runtime_core": digest(target / "Core.lua")})
+        passed = receipt["exit"] == 0 if not error else receipt["exit"] != 0 and error in log.read_text(encoding="utf-8")
+        results.append({"case": label, "exit": receipt["exit"], "detected_as_expected": passed})
+    return results
 
 
 def guide_menu_and_carried_variant_controls(out, lua, runtime, inputs):
@@ -4171,6 +4195,7 @@ def player_controls(out, lua, runtime, inputs):
             record, output = run_once(out, name, [lua, NATIVE_AUCTION_ROUTES, target, *arguments], key)
             detected = record["exit"] == 0 if not failure else record["exit"] != 0 and failure in output.read_text()
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+        results.extend(auction_workspace_controls(out, lua, runtime, inputs, pin, build, auction_fixtures))
     professions_fixtures = native_profession_fixtures(inputs)
     if professions_fixtures:
         missing_show = mutation_copy(runtime, out, "lose-trade-skill-show", "AcquisitionHighlights.lua", [(
@@ -4250,6 +4275,15 @@ def player_controls(out, lua, runtime, inputs):
             "pinned_native_bank_controls": "recorded" if bank_fixtures else "skipped",
             "pinned_native_talent_controls": "recorded" if talent_fixtures else "contract",
             "pinned_head_item_callback": "recorded" if item_fixtures else "skipped"}
+
+
+def auction_workspace_transitions(out, lua, runtime, inputs, pin, build, callers):
+    states = tuple(native + pane for native in NATIVE_AUCTION_STATES for pane in "WLSH")
+    actions = ("panel", "settings", "return", *NATIVE_AUCTION_ACTIONS)
+    return transition_ledger(out, lua, runtime, inputs, NATIVE_AUCTION_ROUTES, states, actions,
+                             lambda start: [pin, build, start, "workspaces", str(AUCTION_WORKSPACES)],
+                             model=AUCTION_WORKSPACES, fixtures=(*callers, NATIVE_TOOLTIP_DRIVER, TRANSITION_WALK),
+                             publications_required=True, walk_pairs=True)
 
 
 def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, model=None, fixtures=(),
@@ -5142,8 +5176,11 @@ def transitions(out, lua, runtime, inputs):
             NATIVE_AUCTION_STATES, NATIVE_AUCTION_ACTIONS, lambda start: [pin, build, start],
             fixtures=(*auction_fixtures, NATIVE_TOOLTIP_DRIVER, TRANSITION_WALK),
             publications_required=True, walk_pairs=True)
+        workspace = auction_workspace_transitions(out / "native-auction-workspaces", lua, runtime, inputs,
+                                                  pin, build, auction_fixtures)
         models["native-auction-routes"] = auction
-        auction_status = "passed" if auction["complete"] else "failed"
+        models["native-auction-workspaces"] = workspace
+        auction_status = "passed" if auction["complete"] and workspace["complete"] else "failed"
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
     open_obligations = PENDING_UI + (() if bank_fixtures else ("Pinned native bank routes require the client source fixture",))
