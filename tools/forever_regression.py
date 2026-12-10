@@ -41,7 +41,8 @@ WISHLIST_STATES = tuple(f"{pane}{saved}{undo}"
 WISHLIST_ACTIONS = ("list", "wishlist", "settings", "back", "star", "menu", "undo", "expire", "browse")
 AMMO_COMPARE = ROOT / "tests/replay_forever_ammo_compare.lua"
 AMMO_COMPARE_STATES = ("list", "details", "unselected", "razor", "doomshot")
-AMMO_COMPARE_ACTIONS = ("details", "close", "compare", "back", "dropdownRazor", "dropdownDoomshot", "menuRazor", "menuDoomshot")
+AMMO_COMPARE_ACTIONS = ("details", "close", "compare", "back", "previousPhase", "nextPhase",
+                        "dropdownRazor", "dropdownDoomshot", "menuRazor", "menuDoomshot")
 MY_GEAR_SLOTS = ROOT / "tests/replay_forever_my_gear_slots.lua"
 SAVED_GEAR_SHAPE = ROOT / "tests/replay_forever_saved_gear_shape.lua"
 MY_GEAR_KEYS = ("Head", "Neck", "Shoulder", "Back", "Chest", "Wrist", "Hands", "Waist", "Legs", "Feet",
@@ -1025,6 +1026,76 @@ def reviewed_compact_data_index(runtime, order, coverage, edges, fingerprint):
             raise ValueError(f"A reviewed excluded use-record outcome executed at {index}:{line}")
         proofs[site] = excluded, reason
         result["branches"].append({"prototype": use_prototype, "pc": pc, "line": line, "excluded": excluded, "proof": reason})
+    return proofs, result
+
+
+def reviewed_single_phase_layout(runtime, order, coverage, edges, fingerprint):
+    """Keep unexecuted tier labels and pagination in the package inventory."""
+    reviewed = "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0"
+    result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint == reviewed, "branches": []}
+    if fingerprint != reviewed:
+        return {}, result
+
+    data, index = "DataForever.lua", "DataIndex.lua"
+    with (runtime / data).open(encoding="utf-8") as source:
+        phases = next(tuple(source.readline().strip() for _ in range(2))
+                      for line in source if line == '    ["phases"] = {\n')
+    if phases != ('{["key"]="PR",["name"]="Pre-Raid"},', '},') or order.index(data) >= order.index(index):
+        raise ValueError("The reviewed phase table or TOC order changed")
+    definitions = {
+        18: "PHASE_ORDER = {}",
+        21: "PHASE_ORDER[#PHASE_ORDER + 1] = phase.key",
+        264: "BigBiSList.phaseOrder = PHASE_ORDER",
+        4483: "return PHASE_ORDER",
+        4556: 'local currentPhase = "PR"',
+        4564: "currentPhase = phaseKey",
+        4700: "phaseOrder = PHASE_ORDER,",
+    }
+    lines = (runtime / index).read_text(encoding="utf-8").splitlines()
+    if any(lines[number - 1].strip() != text for number, text in definitions.items()):
+        raise ValueError("The reviewed phase order initialization or references changed")
+
+    # The reviewed TOC exposes the fixed list through read-only consumers.
+    # In the live accessor, the initial and only loop-assigned values are PR.
+    references = []
+    term = re.compile(r"\b(?:GetPhaseOrder|phaseOrder|PHASE_ORDER|ChangeComparisonPhasePage)\b")
+    for member in order:
+        with (runtime / member).open(encoding="utf-8") as source:
+            references.extend({"member": member, "line": number, "source": line.strip()}
+                              for number, line in enumerate(source, 1) if term.search(line))
+    result.update(phases=["PR"], phase_order_sources=references, live_phase="PR")
+    option = "The single packaged Forever phase supplies Pre-Raid and an explicit label and width."
+    live = "The reviewed live phase accessor defaults to PR and can only select PR from the packaged phase list."
+    pager = ("The legacy comparison has one phase and capacity at least two. Compact and stat-rank layouts also "
+             "return pages = 1. The current page starts at one and every page assignment keeps it there.")
+    sites = (
+        ("UI.lua", 763, 51, 12268, "EQ", (53, 56), 0, option),
+        ("UI.lua", 763, 62, 12269, "TEST", (64, 65), 0, option),
+        ("UI.lua", 764, 9, 12272, "EQ", (11, 15), 1, option),
+        ("UI.lua", 764, 32, 12274, "EQ", (34, 38), 1, live),
+        ("UI.lua", 766, 25, 12294, "EQ", (27, 30), 1, live),
+        ("UI.lua", 704, 172, 11118, "TEST", (174, 175), 0, option),
+        ("UI.lua", 704, 188, 11119, "EQ", (190, 261), 1, live),
+        ("UI.lua", 704, 262, 11128, "EQ", (264, 312), 1, live),
+        ("ComparisonUI.lua", 38, 260, 671, "LE", (262, 276), 1, pager),
+        ("ComparisonUI.lua", 74, 538, 1129, "LT", (540, 543), 0, pager),
+        ("ComparisonUI.lua", 74, 660, 1147, "LT", (662, 663), 1, pager),
+        ("ComparisonUI.lua", 74, 669, 1147, "LT", (671, 672), 1, pager),
+        ("ComparisonUI.lua", 74, 678, 1148, "LT", (680, 681), 1, pager),
+        ("ComparisonUI.lua", 74, 688, 1148, "LT", (690, 691), 1, pager),
+        ("ComparisonUI.lua", 74, 699, 1150, "LT", (701, 711), 0, pager),
+        ("ComparisonUI.lua", 74, 724, 1152, "LT", (726, 732), 0, pager),
+    )
+    proofs = {}
+    for member, prototype, pc, line, opcode, successors, excluded, reason in sites:
+        site = member, prototype, pc, line, opcode, -1
+        if site not in coverage or edges[member, prototype].get(pc) != (opcode, *successors):
+            raise ValueError(f"The reviewed single-phase decision changed at {member}:{line}")
+        if coverage[site] & (1 << excluded):
+            raise ValueError(f"A reviewed excluded single-phase outcome executed at {member}:{line}")
+        proofs[site] = excluded, reason
+        result["branches"].append({"member": member, "prototype": prototype, "pc": pc, "line": line,
+                                   "excluded": excluded, "proof": reason})
     return proofs, result
 
 
@@ -2366,6 +2437,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         workspace_review["ordered_lua_sha256"])
     fixed_outcomes.update(compact_outcomes)
     dump(out / "compact-data-index.json", compact_index)
+    layout_outcomes, phase_layout = reviewed_single_phase_layout(
+        runtime, order, all_sites, edges, workspace_review["ordered_lua_sha256"])
+    fixed_outcomes.update(layout_outcomes)
+    dump(out / "single-phase-layout.json", phase_layout)
     guide_outcomes, guide_load_order = review_guide_load_order(runtime, order, all_sites, edges)
     fixed_outcomes.update(guide_outcomes)
     dump(out / "guide-load-order.json", guide_load_order)
@@ -2433,7 +2508,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     blocked = any(row["unexplained"] for row in totals.values()) or dynamic
     return {"status": "failed" if failed else "blocked" if blocked else "passed",
             "totals": totals, "modules": summary, "cases": cases, "generated_callers_pending": dynamic,
-            "bundled_dispatchers": generated, "workspace_dispatch": workspace_review,
+            "bundled_dispatchers": generated, "workspace_dispatch": workspace_review, "single_phase_layout": phase_layout,
             "guide_load_order": guide_load_order, "guide_compiler_method": compiler_review,
             "legacy_planner_paths": legacy_planner, "legacy_enhancement_paths": legacy_enhancement,
             "compact_data_index": compact_index,
@@ -3179,9 +3254,14 @@ def player_controls(out, lua, runtime, inputs):
         "            local target = BigBiSList.isForever and (data.reference_context or (comparison.statRank and data)) or itemId\n",
         "            local target = BigBiSList.isForever and (data.reference_context or data) or itemId\n",
     )])
+    unexpected_phase_page = mutation_copy(runtime, out, "unexpected-ammo-phase-page", "ComparisonUI.lua", [(
+        "    local visible, pages = {}, 1\n",
+        "    local visible, pages = {}, 2\n",
+    )])
     for name, target, fault in (
         ("ammo-reference-menu", runtime, None),
         ("stale-ammo-reference", stale_ammo_reference, "Ammo Compare ignored the selected reference on the first eligible display"),
+        ("unexpected-ammo-phase-page", unexpected_phase_page, "Ammo Compare exposed a phase pager for its single Pre-Raid column"),
     ):
         args = ["list", build, *menu_source_args(ammo_callers, 2), "control"]
         key = {**inputs, "driver": digest(AMMO_COMPARE), "args": args, "fault": fault,

@@ -45,8 +45,20 @@ H.fireEvent("PLAYER_ENTERING_WORLD", false, true)
 SlashCmdList.BIGBISLIST("")
 H.settle()
 
+local preRaid = assert(ui.phaseButtons.PR)
+assert(#ui.phaseSelector.buttons == 1 and preRaid:IsVisible() and preRaid.selected
+    and preRaid.label:GetText() == "Pre-Raid" and preRaid.caption:GetText() == "Live",
+    "Forever showed an unsupported phase or lost the live Pre-Raid choice")
+preRaid:GetScript("OnEnter")(preRaid)
+local phaseHelp = H.tooltipText(GameTooltip)
+assert(phaseHelp:find("Pre-Raid recommendations follow live content.", 1, true)
+    and phaseHelp:find("Selected for browsing.", 1, true) and phaseHelp:find("Live content.", 1, true),
+    "The Pre-Raid control did not explain its selected live phase")
+preRaid:GetScript("OnLeave")(preRaid)
+
 local states = {"list", "details", "unselected", "razor", "doomshot"}
-local actions = {"details", "close", "compare", "back", "dropdownRazor", "dropdownDoomshot", "menuRazor", "menuDoomshot"}
+local actions = {"details", "close", "compare", "back", "previousPhase", "nextPhase",
+    "dropdownRazor", "dropdownDoomshot", "menuRazor", "menuDoomshot"}
 local chosen = {dropdownRazor = "razor", dropdownDoomshot = "doomshot", menuRazor = "razor", menuDoomshot = "doomshot"}
 local references = {razor = razor, doomshot = doomshot}
 local labels = {unselected = "Empty slot", razor = "Razor Arrow", doomshot = "Doomshot"}
@@ -82,6 +94,10 @@ local function observe(expected)
         assert(labels[expected] and state.slot == "Ammo" and state.phase == "PR" and not state.statRank
             and state.origin.label == "Details" and ui.comparisonTitle:GetText() == "Compare Ammo"
             and ui.comparisonBackButton.label:GetText() == "Back to Details", "Ammo Compare lost its workspace or item")
+        assert(ui.comparisonColumns.pages == 1 and state.page == 1
+            and not ui.comparisonPrev:IsVisible() and not ui.comparisonNext:IsVisible()
+            and not ui.comparisonPrev:IsEnabled() and not ui.comparisonNext:IsEnabled(),
+            "Ammo Compare exposed a phase pager for its single Pre-Raid column")
         local observed = ui.comparisonReference.dropdownText
         assert(state.reference == references[expected] and observed == "Compare with " .. labels[expected],
             "Ammo Compare ignored the selected reference on the first eligible display")
@@ -113,6 +129,7 @@ local function play(from, action, execution)
     local body = ({
         details = from == "list" and gearRow(),
         close = ui.detailsCloseButton, compare = ui.detailsCompareButton, back = ui.comparisonBackButton,
+        previousPhase = ui.comparisonPrev, nextPhase = ui.comparisonNext,
     })[action]
     if option then
         if dropdownAction then body = ui.comparisonReference and ui.comparisonReference.clickCover
