@@ -38,9 +38,11 @@ class ForeverRecoveryTests(unittest.TestCase):
         guide = ("ForeverGuide.lua", 1, 17, 8, "TEST", -1)
         worker = ("ForeverGuide.lua", 2, 6, 22, "BBLSTATEMENT", -1)
         indexed = ("ForeverGuide.lua", 2, 9, 23, "TEST", -1)
-        inventory = dict.fromkeys((ui, guide, worker, indexed), 0)
-        modules = {"UI.lua", "ForeverGuide.lua", "ForeverGearRating.lua", "GuideDataForever.lua", "GuideRanksForever.lua"}
-        reduced = {"UI.lua", "ForeverGuide.lua"}
+        use = ("DataIndex.lua", 5, 9, 52, "TEST", -1)
+        inventory = dict.fromkeys((ui, guide, worker, indexed, use), 0)
+        modules = {"UI.lua", "ForeverGuide.lua", "ForeverGearRating.lua", "GuideDataForever.lua", "GuideRanksForever.lua",
+                   "DataIndex.lua"}
+        reduced = {"UI.lua", "ForeverGuide.lua", "DataIndex.lua"}
         methods = ("test_reduced_site", "test_complete_site")
 
         with TemporaryDirectory() as temporary:
@@ -52,13 +54,19 @@ class ForeverRecoveryTests(unittest.TestCase):
                 directory = files[0].parent
                 directory.mkdir()
                 results = []
-                for index, (members, bits) in enumerate(((reduced, (2, 2, 1, 2)), (modules, (1, 1, 0, 1))), 1):
+                inputs = (
+                    (0, reduced, (2, 2, 1, 2, 0), False),
+                    (1, modules, (1, 1, 0, 1, 1), False),
+                    (1, modules, (0, 0, 0, 0, 2), True),
+                )
+                for index, (method, members, bits, replaced_catalog) in enumerate(inputs, 1):
                     ledger = directory / f"lua-{index:03}.tsv"
                     rows = [f"module\t{member}" for member in sorted(members)]
                     rows.extend("\t".join(map(str, ("site", *site, hits)))
                                 for site, hits in zip(inventory, bits, strict=True))
                     ledger.write_text("\n".join((*rows, "end", "")), encoding="utf-8")
-                    results.append({"method": key["methods"][index - 1], "ledger": ledger.name, "sha256": digest(ledger)})
+                    results.append({"method": key["methods"][method], "ledger": ledger.name, "sha256": digest(ledger),
+                                    "replaced_catalog": replaced_catalog})
                 files[0].write_text(json.dumps({"traces": results}), encoding="utf-8")
                 return {"exit": 0}, None
 
@@ -70,8 +78,10 @@ class ForeverRecoveryTests(unittest.TestCase):
                                   indexed_masks={indexed: 2}, widget_masks={})
             self.assertEqual(pending, [])
             self.assertTrue(check[0]["ledger_complete"])
-            self.assertEqual(published, {ui: 1, guide: 1, worker: 1, indexed: 1})
-            fixture, = check[0]["fixture_only_observations"]
+            self.assertEqual(published, {ui: 1, guide: 1, worker: 1, indexed: 1, use: 1})
+            fixture, replaced = check[0]["fixture_only_observations"]
+            self.assertTrue(replaced["method"].endswith(methods[1]))
+            self.assertEqual(replaced["observations"], {"Unit fixture replaces the packaged item and use tables": 1})
             self.assertTrue(fixture["method"].endswith(methods[0]))
             self.assertEqual(fixture["observations"], {
                 "UI fixture omits the packaged scoring service": 1,

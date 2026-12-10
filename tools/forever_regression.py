@@ -3396,7 +3396,9 @@ UNIT_CODE_CONTRACTS = {
 }
 
 
-def unit_coverage_context(static, site):
+def unit_coverage_context(static, site, replaced_catalog):
+    if replaced_catalog:
+        return "Unit fixture replaces the packaged item and use tables"
     member, prototype = site[:2]
     if member == "UI.lua" and "ForeverGearRating.lua" not in static:
         return "UI fixture omits the packaged scoring service"
@@ -3457,7 +3459,7 @@ def code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_site
                 fixture_masks = indexed_masks if omitted_packs else {}
                 direct_widget = entry["method"] in direct_widget_tests
                 for site, hits in covered.items():
-                    if problem := unit_coverage_context(static, site):
+                    if problem := unit_coverage_context(static, site, entry.get("replaced_catalog")):
                         if hits:
                             withheld[problem] = withheld.get(problem, 0) + hits.bit_count()
                         continue
