@@ -177,6 +177,7 @@ BAGANATOR_SKIN_ROUTES = ROOT / "tests/replay_forever_baganator_skin.lua"
 BAGANATOR_SKIN_STATES = tuple(skin + bags + combat for skin in "AB" for bags in "01" for combat in "01")
 BAGANATOR_SKIN_ACTIONS = ("skinA", "skinB", "bags", "combat", "peace")
 NATIVE_LEVEL = ROOT / "tests/replay_forever_native_level.lua"
+NATIVE_ITEM_EVENTS = ROOT / "tests/forever_native_item_events.lua"
 NATIVE_DEFENSE = ROOT / "tests/replay_forever_native_defense.lua"
 NATIVE_DEFENSE_BUDGET = ROOT / "tests/forever_defense_budget.lua"
 NATIVE_DEFENSE_STATES = ("L", "H", "U", "UL", "UH")
@@ -2637,6 +2638,39 @@ def native_level_fixtures(inputs):
     return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
 
 
+def native_item_event_fixtures(inputs, level_fixtures):
+    members = ("Blizzard_APIDocumentationGenerated/ItemDocumentation.lua",
+               "Blizzard_APIDocumentationGenerated/KeyBindingsDocumentation.lua")
+    declarations = tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
+    if not level_fixtures or len(declarations) != len(members):
+        return ()
+    return (*level_fixtures, *declarations, NATIVE_BAG_BUTTONS, NATIVE_TOOLTIP_DRIVER, NATIVE_ITEM_EVENTS)
+
+
+def native_item_event_controls(out, lua, runtime, inputs, fixtures, pin, build):
+    item_event = "            modifierFrame:RegisterEvent(\"GET_ITEM_INFO_RECEIVED\")\n"
+    alt_event = "        modifierFrame:RegisterEvent(\"MODIFIER_STATE_CHANGED\")\n"
+    attempts = (
+        ("native-stationary-item-events", runtime, None),
+        ("ignore-native-stationary-item-event",
+         mutation_copy(runtime, out, "ignore-native-stationary-item-event", "Tooltip.lua", [(item_event, "")]),
+         "The matching item event left the stationary native hover unresolved"),
+        ("ignore-native-stationary-alt-event",
+         mutation_copy(runtime, out, "ignore-native-stationary-alt-event", "Tooltip.lua", [(alt_event, "")]),
+         "The Alt event did not select the requested native advice"),
+    )
+    key = {**inputs, "replay": digest(NATIVE_LEVEL), "fixtures": [digest(path) for path in fixtures]}
+    results = []
+    for name, target, failure in attempts:
+        receipt, log = run_once(out, name, [lua, NATIVE_LEVEL, target, pin, build, "item-events"],
+                                {**key, "tooltip": digest(target / "Tooltip.lua"), "fault": failure})
+        output = log.read_text(encoding="utf-8")
+        detected = (receipt["exit"] == 0 and "native-stationary-item-events\t" in output if failure is None
+                    else receipt["exit"] not in (0, 124) and failure in output)
+        results.append({"case": name, "exit": receipt["exit"], "detected_as_expected": detected})
+    return results
+
+
 def native_defense_fixtures(inputs):
     members = (
         "Blizzard_APIDocumentationGenerated/SkillInfoDocumentation.lua",
@@ -3722,6 +3756,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     if level_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
         runs.append(("native-level", NATIVE_LEVEL.name, [exact_root, pin, build_number]))
+    item_event_fixtures = native_item_event_fixtures(inputs, level_fixtures)
+    if item_event_fixtures:
+        runs.append(("native-stationary-item-events", NATIVE_LEVEL.name, [exact_root, pin, build_number, "item-events"]))
     defense_fixtures = native_defense_fixtures(inputs)
     if defense_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -3977,6 +4014,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 key["model"] = digest(NATIVE_BANK_WISHLIST)
         elif name == "native-level":
             key["client_callers"] = [digest(path) for path in (*level_fixtures, NATIVE_BAG_BUTTONS, NATIVE_TOOLTIP_DRIVER)]
+        elif name == "native-stationary-item-events":
+            key["client_callers"] = [digest(path) for path in item_event_fixtures]
         elif name in {"native-defense", "native-defense-scope", "native-defense-irrelevant", "native-defense-workspace"}:
             key["client_callers"] = [digest(path) for path in defense_fixtures]
         elif name in {"native-spellbook", "native-spellbook-selected"}:
@@ -5500,6 +5539,9 @@ def player_controls(out, lua, runtime, inputs):
             record, output = run_once(out, name, [lua, NATIVE_LEVEL, target, pin, build], key)
             detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text()
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    item_event_fixtures = native_item_event_fixtures(inputs, level_fixtures)
+    if item_event_fixtures:
+        results.extend(native_item_event_controls(out, lua, runtime, inputs, item_event_fixtures, pin, build))
     defense_fixtures = native_defense_fixtures(inputs)
     if defense_fixtures:
         results.extend(native_defense_controls(out, lua, runtime, inputs, defense_fixtures, build))
@@ -6331,6 +6373,9 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     if level_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
         runs.append(("native-level", NATIVE_LEVEL.name, [pin, build]))
+    item_event_fixtures = native_item_event_fixtures(inputs, level_fixtures)
+    if item_event_fixtures:
+        runs.append(("native-stationary-item-events", NATIVE_LEVEL.name, [pin, build, "item-events"]))
     defense_fixtures = native_defense_fixtures(inputs)
     if defense_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -6451,6 +6496,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             key["client_callers"] = [digest(path) for path in bank_fixtures]
         if name == "native-level":
             key["client_callers"] = [digest(path) for path in (*level_fixtures, NATIVE_BAG_BUTTONS, NATIVE_TOOLTIP_DRIVER)]
+        if name == "native-stationary-item-events":
+            key["client_callers"] = [digest(path) for path in item_event_fixtures]
         if name == "native-defense":
             key["client_callers"] = [digest(path) for path in defense_fixtures]
         if name == "native-spellbook":

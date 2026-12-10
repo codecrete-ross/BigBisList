@@ -1,7 +1,8 @@
 -- Follow the pinned two-event level change with a stationary bag tooltip.
 local root, pin, build = assert(arg[1]), assert(arg[2]), assert(arg[3])
 local H = dofile("tests/lua_ui_harness.lua")
-local level = 59
+local itemEvents = arg[4] == "item-events"
+local level = itemEvents and 60 or 59
 GetBuildInfo = function() return "1.60.1", build, nil, 16001 end
 UnitClass = function() return "Paladin", "PALADIN", 2 end
 UnitClassBase = function() return "PALADIN" end
@@ -62,13 +63,18 @@ H.usePaladinReferenceTalents("Retribution")
 H.fireEvent("ADDON_LOADED", "BigBiSList")
 H.fireEvent("PLAYER_LOGIN")
 H.fireEvent("PLAYER_ENTERING_WORLD", true, false)
-local original = assert(addon:GetTooltipPlayerContext())
-assert(original.level == 59 and original.phase == "LEVELING")
+if not itemEvents then
+    local original = assert(addon:GetTooltipPlayerContext())
+    assert(original.level == 59 and original.phase == "LEVELING")
+end
 local bag = CreateFrame("Frame", nil, UIParent)
 bag.GetID = function() return 0 end
 local owner = CreateFrame("ItemButton", nil, bag, buttons.native)
 owner:SetID(1)
 owner:Show()
+if itemEvents then
+    return dofile("tests/forever_native_item_events.lua")(H, pin, build, native, buttons, owner, item)
+end
 buttons:Enter(owner, buttons.native)
 local function checkHover(expected, phase)
     local tooltip = GameTooltip
