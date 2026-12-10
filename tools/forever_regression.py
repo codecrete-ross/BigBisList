@@ -29,6 +29,12 @@ PENDING_UI = (
     "Recycled controls and alternate event orderings across the connected model and external hosts",
     "Crossing Auction House tabs, searches, payouts and multiple visible or recycled listings with the addon workspace",
 )
+SETTINGS_ROUTES = ROOT / "tests/replay_forever_settings_routes.lua"
+NATIVE_SCROLL_DRIVER = ROOT / "tests/forever_native_scroll.lua"
+SETTINGS_SECTIONS = {"appearance": "A", "tooltips": "T", "hidden": "H", "highlights": "G"}
+SETTINGS_ROUTE_STATES = tuple(f"{pane}{section}{flag}{scroll}" for pane in "SW" for section in "AGHT" for flag in "01"
+                              for scroll in ("01" if pane == "S" and section in "GT" else "0"))
+SETTINGS_ROUTE_ACTIONS = ("settings", "back", *SETTINGS_SECTIONS, "toggle", "bottom", "top")
 FACET_ROUTE_DRIVER = ROOT / "tests/replay_forever_facet_routes.lua"
 FACET_ROUTE_STATES = tuple(f"{pane}{flags:03b}" for pane in "CDSZ" for flags in range(8))
 FACET_ROUTE_ACTIONS = ("drawer", "source", "zone", "outside", "crafted", "dungeon", "spire",
@@ -2116,6 +2122,45 @@ def facet_publication_controls(out, lua, runtime, inputs, build, callers):
     return results
 
 
+def settings_publication_controls(out, lua, runtime, inputs, fixtures):
+    delayed = mutation_copy(runtime, out, "late-settings-section", "UI.lua", [(
+        '                self.settingsSection = key\n'
+        '                local scroll = self.settingsScroll or self.contentScroll\n'
+        '                scroll:SetVerticalScroll(0)\n'
+        '                self:Invalidate("presentation", "settings-section"); self:ScheduleRefresh(nil, "settings-section")\n',
+        '                local function chooseSection()\n'
+        '                    self.settingsSection = key\n'
+        '                    local scroll = self.settingsScroll or self.contentScroll\n'
+        '                    scroll:SetVerticalScroll(0)\n'
+        '                    self:Invalidate("presentation", "settings-section")\n'
+        '                    self:ScheduleRefresh(nil, "settings-section")\n'
+        '                end\n'
+        '                if key == "tooltips" then C_Timer.After(1 / 40, chooseSection) else chooseSection() end\n',
+    )])
+    cases = [
+        ("settings-section-publications", runtime, None),
+        ("late-settings-section", delayed, "SA10/tooltips first saw SA10, wanted ST10"),
+    ]
+    if fixtures:
+        hidden = mutation_copy(runtime, out, "missing-native-settings-thumb", "Widgets.lua", [(
+            "            if bar.Show then bar:Show() end\n",
+            '            if name == "BigBiSListSettingsScroll" then bar:Hide()\n'
+            "            elseif bar.Show then bar:Show() end\n",
+        )])
+        cases.append(("missing-native-settings-thumb", hidden, "The native Settings thumb disagreed with the visible viewport"))
+    driver = ROOT / "tests/replay_forever_available_now.lua"
+    results = []
+    for name, target, fault in cases:
+        key = {**inputs, "driver": digest(driver), "model": digest(SETTINGS_ROUTES), "walk": digest(TRANSITION_WALK),
+               "fixtures": [digest(path) for path in fixtures],
+               "runtime": [digest(target / member) for member in ("UI.lua", "Widgets.lua")], "fault": fault}
+        receipt, log = run_once(out, name, [lua, driver, target, "Retribution", "settings-routes", "ST01"], key)
+        expected = fault or "Settings publications checked"
+        observed = receipt["exit"] == int(fault is not None) and expected in log.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": receipt["exit"], "detected_as_expected": observed})
+    return results
+
+
 def native_bank_tooltip_controls(out, lua, runtime, inputs, fixtures, pin, build):
     retained = mutation_copy(runtime, out, "native-bank-keeps-retired-tooltip", "Tooltip.lua", [(
         '                    stopTooltipWork(state, matches and "tooltip advice disabled" or "hover binding changed")\n'
@@ -2464,8 +2509,10 @@ def settings_scroll_fixture(inputs):
 
 
 def viewport_scroll_fixtures(inputs):
-    return (*settings_scroll_fixture(inputs),
-            *pinned_ui_fixture(inputs, "Blizzard_SharedXML/SecureScrollTemplates.xml"))
+    code = settings_scroll_fixture(inputs)
+    if not code:
+        return ()
+    return (*code, *pinned_ui_fixture(inputs, "Blizzard_SharedXML/SecureScrollTemplates.xml"), NATIVE_SCROLL_DRIVER)
 
 
 def slot_menu_fixture(inputs):
@@ -3470,7 +3517,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["model"] = digest(ROOT / "tests/replay_forever_connected.lua")
         elif name == "settings-routes":
             key["model"] = digest(ROOT / "tests/replay_forever_settings_routes.lua")
-            key["client_callers"] = [digest(path) for path in settings_scroll_fixture(inputs)]
+            key["client_callers"] = [digest(path) for path in viewport_scroll_fixtures(inputs)]
+            key["walk"] = digest(TRANSITION_WALK)
         elif name in {"slot-picker", "native-slot-escape"}:
             key["model"] = digest(NATIVE_SLOT_ESCAPE if name == "native-slot-escape" else ROOT / "tests/replay_forever_slot_picker.lua")
             key["native_driver"] = digest(NATIVE_ESCAPE_DRIVER)
@@ -4839,6 +4887,7 @@ def player_controls(out, lua, runtime, inputs):
         detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     scroll_fixtures = viewport_scroll_fixtures(inputs)
+    results.extend(settings_publication_controls(out, lua, runtime, inputs, scroll_fixtures))
     if scroll_fixtures:
         late_scroll = mutation_copy(runtime, out, "stale-first-viewport", "UI.lua", [(
             "function UI:ShowPublishedWorkspace()\n",
@@ -5861,7 +5910,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         key = {**inputs, "driver": digest(script), "observer": digest(observer),
                "harness": digest(ROOT / "tests/lua_ui_harness.lua"), "arguments": arguments}
         if name == "settings-routes":
-            key["client_callers"] = [digest(path) for path in settings_scroll_fixture(inputs)]
+            key["client_callers"] = [digest(path) for path in viewport_scroll_fixtures(inputs)]
+            key["walk"] = digest(TRANSITION_WALK)
         if name in {"slot-picker", "native-slot-escape"}:
             key["native_driver"] = digest(NATIVE_ESCAPE_DRIVER)
             key["client_callers"] = [digest(path) for path in slot_menu_fixture(inputs)]
@@ -6156,6 +6206,30 @@ def native_bank_tooltip_settings_transitions(out, lua, runtime, inputs, pin, bui
     )
 
 
+def settings_route_destinations(state):
+    pane, section, enabled, scroll = state
+    available = {"settings": "S" + state[1:]}
+    if pane == "S":
+        available["back"] = f"W{section}{enabled}0"
+        if not (section == "G" and scroll == "1"):
+            available.update({action: f"S{key}{enabled}0" for action, key in SETTINGS_SECTIONS.items()})
+        if section == "T":
+            available["toggle"] = f"ST{1 - int(enabled)}{scroll}"
+        if section in "GT":
+            available.update(bottom=f"S{section}{enabled}1", top=f"S{section}{enabled}0")
+    return {action: available.get(action) for action in SETTINGS_ROUTE_ACTIONS}
+
+
+def settings_publication_transitions(out, lua, runtime, inputs, fixtures):
+    return transition_ledger(
+        out, lua, runtime, inputs, ROOT / "tests/replay_forever_available_now.lua",
+        SETTINGS_ROUTE_STATES, SETTINGS_ROUTE_ACTIONS, lambda state: ["Retribution", "settings-routes", state],
+        model=SETTINGS_ROUTES, fixtures=(*fixtures, TRANSITION_WALK),
+        publications_required=True, walk_pairs=True, direct_publications_required=True,
+        destinations={state: settings_route_destinations(state) for state in SETTINGS_ROUTE_STATES},
+    )
+
+
 def facet_route_destinations(state):
     pane, crafted, dungeon, zone = state
     flags = state[1:]
@@ -6352,13 +6426,7 @@ def transitions(out, lua, runtime, inputs):
                                             guide_search_callers, combat=False)
     search_combat = search_transition_ledger(out / "search-combat", lua, runtime, inputs, build,
                                              guide_search_callers, combat=True)
-    settings = transition_ledger(
-        out / "settings-routes", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
-        [f"{pane}{section}{flag}{scroll}" for pane in "SW" for section in "AGHT" for flag in "01"
-         for scroll in ("01" if pane == "S" and section in "GT" else "0")],
-        ("settings", "back", "appearance", "tooltips", "hidden", "highlights", "toggle", "bottom", "top"),
-        lambda start: ["Retribution", "settings-routes", start], model=tests / "replay_forever_settings_routes.lua",
-        fixtures=settings_scroll_fixture(inputs))
+    settings = settings_publication_transitions(out / "settings-routes", lua, runtime, inputs, viewport_fixtures)
     slot_picker = transition_ledger(
         out / "slot-picker", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         [f"{page}{head}{ring}{available}" for page in "LPG" for head in "01" for ring in "01" for available in "01"],
@@ -6556,7 +6624,7 @@ def transitions(out, lua, runtime, inputs):
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
     open_obligations = PENDING_UI + (() if bank_fixtures else ("Pinned native bank routes require the client source fixture",))
     if not viewport_fixtures:
-        open_obligations += ("Pinned viewport routes require the client ScrollFrame source fixtures",)
+        open_obligations += ("Pinned list and Settings viewport routes require the client ScrollFrame source fixtures",)
     if not wishlist_storage_inputs:
         open_obligations += ("Pinned Wishlist inventory routes require the client source fixtures",)
     if inventory["event_owners_with_unexplained_delivery"]:

@@ -44,15 +44,10 @@ return function(H, addon, ui, publications, columns, start)
         return frame:GetTop() > scroll:GetBottom() and frame:GetBottom() < scroll:GetTop()
     end
 
-    local matched, slider
+    local fallbackBar
     local pin = os.getenv("BBL_FOREVER_UI_SOURCE")
     if pin then
-        local env = setmetatable({GetCurrentEnvironment = function() return _G end}, {__index = _G})
-        local source = pin .. "/Interface/AddOns/Blizzard_SharedXML/SecureScrollTemplates.lua"
-        setfenv(assert(loadfile(source)), env)()
-        matched = assert(env.UIPanelScrollBar_OnValueChanged)
-    else
-        matched = function(thumb, value) thumb:GetParent():SetVerticalScroll(value) end
+        dofile("tests/forever_native_scroll.lua")(pin, "BigBiSListSettingsScroll")
     end
 
     local function model()
@@ -64,6 +59,14 @@ return function(H, addon, ui, publications, columns, start)
         local scroll = shown and ui.settingsScroll:GetVerticalScroll() > 0 and "1" or "0"
         if shown then
             local pool = assert(ui.settingsWidgetPools)
+            local viewport = assert(ui.settingsScroll)
+            if pin then
+                local bar = assert(viewport.ScrollBar)
+                local minimum, maximum = bar:GetMinMaxValues()
+                assert((bar:IsVisible() and bar:IsEnabled()) == (maximum > minimum)
+                    and math.abs(bar:GetValue() - viewport:GetVerticalScroll()) < 1,
+                    "The native Settings thumb disagreed with the visible viewport")
+            end
             local nav = assert(pool.navigation[1])
             assert(ui.settingsPanel:IsVisible() and not ui.tabBar:IsVisible() and available(ui.settingsBackButton)
                 and ui.settingsBackButton.label:GetText() == "Back to BiS List")
@@ -83,7 +86,20 @@ return function(H, addon, ui, publications, columns, start)
         else
             assert(selected == "By Slot" and ui.tabBar:IsVisible() and ui.stickyHeaderMode == "phase")
             assert(not (ui.settingsPanel and ui.settingsPanel:IsVisible()))
-            assert(ui:GetViewState("By Slot").availableNow == true)
+            assert(ui:GetViewState("By Slot").availableNow == true and ui.contentPanel:IsVisible())
+            local observedHeaders, seen = {}, 0
+            for _, button in ipairs(ui.stickyColumnHeader.columnButtons) do
+                if button:IsVisible() then observedHeaders[#observedHeaders + 1] = button.label:GetText() end
+            end
+            assert(table.concat(observedHeaders, "|") == columns, "The first Settings return lost its By Slot headers")
+            for _, frame in ipairs(ui.activeRenderFrames) do
+                if frame:IsVisible() and frame.boundData and ui:IsCurrentRenderFrame(frame) then
+                    assert(frame.boundData.item_id == 18718 and frame.iconButton.icon:GetTexture() == 118718,
+                        "The first Settings return painted another item or lost its artwork")
+                    seen = seen + 1
+                end
+            end
+            assert(seen == 1, "The first Settings return lost the available row")
         end
         return (shown and "S" or "W") .. section .. flag .. scroll
     end
@@ -98,20 +114,28 @@ return function(H, addon, ui, publications, columns, start)
         end
     end
 
-    local function play(source, action)
+    local observations = 0
+    local function play(source, action, execution, record)
         assert(model() == source and #H.errors == 0)
         target = expected(source, action)
         local before = #publications
         local scroll = ui.settingsScroll
         if action == "bottom" or action == "top" then
-            local canScroll = scroll and scroll:IsVisible() and scroll:GetVerticalScrollRange() > 0 or false
+            local bar = scroll and scroll.ScrollBar
+            local canScroll = scroll and scroll:IsVisible() and scroll:GetVerticalScrollRange() > 0
+                and (not pin or available(bar)) or false
             assert(canScroll == (target ~= nil), source .. "/" .. action .. " scrollbar availability")
             if target then
-                if not slider then
-                    slider = CreateFrame("Slider", nil, scroll)
-                    slider:SetScript("OnValueChanged", matched)
+                if not bar then
+                    if not fallbackBar then
+                        fallbackBar = CreateFrame("Slider", nil, scroll)
+                        fallbackBar:SetScript("OnValueChanged", function(thumb, value) thumb:GetParent():SetVerticalScroll(value) end)
+                    end
+                    fallbackBar:SetMinMaxValues(0, scroll:GetVerticalScrollRange())
+                    bar = fallbackBar
                 end
-                slider:SetValue(action == "top" and 0 or scroll:GetVerticalScrollRange())
+                local minimum, maximum = bar:GetMinMaxValues()
+                bar:SetValue(action == "top" and minimum or maximum)
             end
         else
             local navigation = ui.settingsWidgetPools and ui.settingsWidgetPools.navigation[1]
@@ -123,9 +147,29 @@ return function(H, addon, ui, publications, columns, start)
             assert(canUse == (target ~= nil), source .. "/" .. action .. " control availability")
             if target then control:Click() end
         end
-        if target then H.settle() end
-        local actual = model()
-        assert(actual == (target or source), ("%s/%s saw %s, wanted %s"):format(source, action, actual, target or source))
+        local wanted = target or source
+        local function sample(phase)
+            local actual = model()
+            assert(actual == wanted, ("%s/%s %s saw %s, wanted %s"):format(source, action, phase, actual, wanted))
+            if record then
+                local fields = {"publication", source, action, phase, wanted, actual}
+                if execution then fields[#fields + 1] = execution end
+                print(table.concat(fields, "\t"))
+                observations = observations + 1
+            end
+            return actual
+        end
+        local tick, first = H.tick, true
+        function H.tick(...)
+            local busy = tick(...)
+            sample(first and "first" or "intervening")
+            first = false
+            return busy
+        end
+        H.now = H.now + 1 / 60
+        H.settle()
+        H.tick = tick
+        local actual = sample("settled")
         for index = before + 1, #publications do
             local record = publications[index]
             assert(record.mode == "phase" and record.columns == columns and record.list == "18718",
@@ -160,16 +204,16 @@ return function(H, addon, ui, publications, columns, start)
         assert(current == goal)
         return table.concat(route, ",")
     end
-    for _, action in ipairs(actions) do
+    for index, action in ipairs(actions) do
         follow(start)
+        print(table.concat({"direct-start", start, action, index}, "\t"))
         local destination
-        current, destination = play(start, action)
+        current, destination = play(start, action, nil, true)
         print(table.concat({"model", "direct", start, action, destination or "unavailable", current}, "\t"))
     end
-    for _, goal in ipairs(states) do
-        follow(start)
-        local route = follow(goal)
-        print(table.concat({"model", "pair", start, route, goal, current}, "\t"))
-    end
-    print("Settings publications checked", verifiedPanels, pin and "pinned ScrollBar" or "ScrollBar contract")
+    follow(start)
+    dofile("tests/forever_transition_walk.lua")(start, states, paths, function(source, action, token)
+        return play(source, action, token, true)
+    end)
+    print("Settings publications checked", observations, verifiedPanels, pin and "pinned ScrollBar" or "ScrollBar contract")
 end
