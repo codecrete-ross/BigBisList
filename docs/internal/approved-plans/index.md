@@ -45,6 +45,7 @@ Approval dates use Pacific time. The two gear-advice versions share a chat at th
 | 2026-12-08 | [Plan 27 amendment — Dynamic frame budgets](27a-forever-dynamic-frame-budgets.md) | [Same Plan 27 implementation chat](thread://01a252a7-b71f-70d1-9308-72f17a3dd734?hostId=local) |
 | 2026-12-09 | [Plan 28 — Stat priorities, Top 3 per slot, and pre-raid dungeon targets](28-forever-stat-priorities-slot-picks-and-dungeon-targets.md) | [Implementation chat](thread://01a25cd3-60f2-7a23-921a-d5d0d97ac18f?hostId=local) |
 | 2026-12-09 | [Plan 27 amendment — Timing for the local Forever prerelease](27b-forever-local-prerelease-timing.md) | [Same Plan 27 implementation chat](thread://01a252a7-b71f-70d1-9308-72f17a3dd734?hostId=local) |
+| 2026-12-09 | [Plan 27 installation for player UI testing](../adr/2026-12-09-install-forever-plan27-for-ui-testing.md) | [Same Plan 27 implementation chat](thread://01a252a7-b71f-70d1-9308-72f17a3dd734?hostId=local) |
 
 ### Approvals found during the November 29 reconciliation
 
