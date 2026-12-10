@@ -941,13 +941,13 @@ def reviewed_legacy_planner_paths(runtime, coverage, edges, fingerprint):
 def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fingerprint):
     """Prove argument and service guards without excluding the comparison caller."""
     callers = {
-        "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b": (10964, 697),
-        "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc": (10964, 697),
-        "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf": (10964, 697),
-        "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f": (11010, 701),
-        "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0": (11016, 701),
-        "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe": (11024, 701),
-        "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b": (11024, 701),
+        "43b91dac3726c97acf74166397019881feb6a814f41fe1becda9895570b6401b": (10964, 697, 0),
+        "a226591b9407e801b6527a15f731bb67fb2f906de0f1134f04cbdbb72ef36cbc": (10964, 697, 0),
+        "4a3a4ae26256633ece25c2033db27ac1e09bb3e97048eb4af0e5d3c18dd392cf": (10964, 697, 0),
+        "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f": (11010, 701, 0),
+        "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0": (11016, 701, 0),
+        "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe": (11024, 701, 0),
+        "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b": (11024, 701, 11),
     }
     caller = callers.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": caller is not None, "branches": [], "references": []}
@@ -955,13 +955,13 @@ def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fin
         return {}, result
 
     name, member, prototype = "CompareRecommendationItems", "DataIndex.lua", 302
-    ui_line, ui_prototype = caller
+    ui_line, ui_prototype, comparison_offset = caller
     references = [(file, index, line.strip()) for file in order
                   for index, line in enumerate((runtime / file).read_text(encoding="utf-8").splitlines(), 1)
                   if name in line]
     if [(file, line) for file, line, _ in references] != [
         (member, 5590), (member, 6265), (member, 6286), (member, 6467), ("UI.lua", ui_line),
-        ("ComparisonUI.lua", 549), ("ComparisonUI.lua", 555),
+        ("ComparisonUI.lua", 549 + comparison_offset), ("ComparisonUI.lua", 555 + comparison_offset),
     ]:
         raise ValueError("The reviewed comparison call sites changed")
     result["references"] = [{"member": file, "line": line, "source": code} for file, line, code in references]
@@ -4868,6 +4868,85 @@ def captured_workflows(out, lua, runtime, inputs, capture):
     return {"status": "passed" if success else "failed", "cases": results}
 
 
+def inherited_viewport_performance(out, lua, runtime, inputs):
+    """Compare the inherited save against the package that produced it."""
+    configured = os.getenv("BBL_FOREVER_INHERITED_VIEWPORT_FIXTURE")
+    if not configured:
+        return {"status": "blocked", "reason": "The inherited By Slot save and its matched inputs are required"}
+    fixture = json.loads(Path(configured).read_text(encoding="utf-8"))
+    roles = ("save", "character", "account", "syndicator")
+    paths = {role: Path(fixture[role]["path"]).resolve(strict=True) for role in roles}
+    hashes = {role: digest(path) for role, path in paths.items()}
+    if hashes != {role: fixture[role]["sha256"] for role in roles}:
+        raise ValueError("An inherited viewport input differs from its archived digest")
+    if hashes["save"] != "e04d130d3b352cb012d9148702114a1540d50474d7aa39143816ee4b0b79054d":
+        raise ValueError("The inherited viewport check requires the archived Plan 26 By Slot save")
+
+    build, client_commit = "1.60.1.71309", "e52e9b10ac9a55e7e3a7956f407da0872bf8a922"
+    client_source = Path(fixture["client_source"]).resolve(strict=True)
+    client = {"build": build, "commit": client_commit}
+    caller, = pinned_ui_fixture({"client": client}, "Blizzard_ObjectAPI/Mainline/ItemLocation.lua", client_source)
+    previous = "817839b41c70b2a0cd31d588b50abdc89733219b"
+    baseline_out = out / "inherited-baseline"
+    baseline_out.mkdir(exist_ok=True)
+    baseline, archive = verified_package(baseline_out, previous, None)
+    driver = ROOT / "tests/replay_forever_preparation.lua"
+    # Keep both runs on the ordinary stock replay with identical saved bytes.
+    diagnostic = ("BBL_EXPECT_", "BBL_REPLAY_", "BBL_MEASURE_", "BBL_TRACE_", "BBL_REQUIRE_", "BBL_SESSION_")
+    env = dict.fromkeys(name for name in os.environ if name.startswith(diagnostic))
+    env.update(BBL_FOREVER_UI_SOURCE=str(client_source), BBL_REPLAY_BUILD="71309",
+               BBL_REMEMBER_SCROLL="1", BBL_SAVED_VIEWPORT_REPORT_ONLY="1")
+    env.update({f"BBL_SESSION_{role.upper()}": str(paths[role]) for role in roles if role != "save"})
+    evidence = {**inputs, "inherited_client": client, "client_fixture": digest(caller), "fixtures": hashes,
+                "driver": digest(driver), "fps": 60}
+    episodes = {}
+    metrics = {
+        "viewport_ms": r"\bvalidated_cached_viewport_ms=([0-9.]+)",
+        "useful_ms": r"\bfirst_useful_viewport_ms=([0-9.]+)",
+        "shell_ms": r"\bshell_render_ms=([0-9.]+)",
+        "timed_peak_ms": r"^addon_p95_ms=\S+ peak_ms=([0-9.]+)",
+        "open_ms": r"^open_frame_addon_ms=([0-9.]+)",
+        "rows": r"^completed_rows=(\d+)", "scroll": r"^remembered_scroll_offset=(\d+)",
+        "repeat_scores": r"\brepeated_exact_comparisons=(\d+)",
+    }
+    for role, package, name, sha in (("baseline", baseline, previous, archive["archive_sha256"]),
+                                     ("candidate", runtime, inputs["commit"], inputs["package"])):
+        ledger = out / f"inherited-{role}.csv"
+        key = {**evidence, "measured_commit": name, "measured_archive": sha}
+        result, log = run_once(out, f"inherited-{role}",
+                               [lua, driver, "60", "By Slot", paths["save"], "-", ledger, "180",
+                                "71309", "-", "default", "reload", package], key,
+                               extra_env=env, files=(ledger,))
+        text = log.read_text(encoding="utf-8")
+        matches = {field: re.search(pattern, text, re.MULTILINE) for field, pattern in metrics.items()}
+        values = {field: float(match[1]) if match else None for field, match in matches.items()}
+        complete = all(value is not None for value in values.values()) and ledger.is_file() and ledger.stat().st_size > 0
+        peaks = [value for field, value in values.items() if field in {"timed_peak_ms", "open_ms"} and value is not None]
+        episodes[role] = {**values, "exit": result["exit"], "peak_ms": max(peaks, default=None),
+                          "complete": complete, "commit": name, "archive": sha,
+                          "log": str(log), "log_sha256": result["output"], "frame_ledger": str(ledger),
+                          "frame_sha256": result["files"].get(ledger.name)}
+    older, newer = episodes["baseline"], episodes["candidate"]
+    complete = older["complete"] and newer["complete"]
+    # The player sees the native shell for this interval. A one-frame limit
+    # miss has its own numerical disposition. The matched baseline must
+    # actually have drawn its useful viewport within the approved target.
+    frame_rate = evidence["fps"]
+    baseline_frames = round(older["useful_ms"] * frame_rate / 1000) if complete else None
+    candidate_frames = round(newer["useful_ms"] * frame_rate / 1000) if complete else None
+    target_frames = frame_rate // 10
+    stall = bool(complete and baseline_frames <= target_frames and candidate_frames > target_frames + 1
+                 and newer["useful_ms"] > newer["shell_ms"])
+    matches_save = (complete and older["exit"] == newer["exit"] == 0
+                    and older["rows"] == newer["rows"] and older["scroll"] == newer["scroll"])
+    failed = (any(row["exit"] != 0 for row in episodes.values()) or complete and
+              (not matches_save or newer["repeat_scores"] != 0 or newer["viewport_ms"] > 100 or newer["peak_ms"] > 2))
+    status = "failed" if failed else "passed" if complete else "blocked"
+    return {"status": status, "episodes": episodes, "complete": complete,
+            "matches_saved_viewport": matches_save if complete else None,
+            "demonstrated_stall": stall if complete else None, "inputs": evidence}
+
+
 def saved_viewport_performance(out, lua, runtime, inputs, capture):
     if capture is None:
         return missing_captured_workflows()
@@ -4911,9 +4990,10 @@ def saved_viewport_performance(out, lua, runtime, inputs, capture):
                           "measured_frames": measured_frames, "matched_slot_api": f"bag_slot_api={slot_api}\n" in log,
                           "log": str(output),
                           "status": "passed" if passed else "failed"})
-    status = "failed" if any(case["status"] == "failed" for case in cases) else (
-        "blocked" if any(case["status"] == "blocked" for case in cases) else "passed")
-    return {"status": status, "cases": cases}
+    inherited = inherited_viewport_performance(out, lua, runtime, inputs)
+    statuses = {inherited["status"], *(case["status"] for case in cases)}
+    status = "failed" if "failed" in statuses else "blocked" if "blocked" in statuses else "passed"
+    return {"status": status, "cases": cases, "inherited": inherited}
 
 
 def files_digest(root: Path, paths) -> str:
@@ -6481,6 +6561,23 @@ def local_timing_disposition(check, report):
             record(case, "Viewport within 100 ms", "threshold", None if latency is None else latency <= 100)
             record(case, "Every ordinary frame within 2 ms", "threshold",
                    None if peak is None else row.get("active_frames", 0) > 0 and row["over_budget_frames"] == 0)
+        inherited = report.get("inherited", {})
+        case = "inherited By Slot save"
+        record(case, "Complete matched viewport and frame evidence", "evidence", True if inherited.get("complete") else None)
+        for role, row in inherited.get("episodes", {}).items():
+            record(case, f"{role.capitalize()} reproduced the matching saved table", "behavior", row["exit"] == 0)
+        record(case, "Saved membership, order and scroll retained", "behavior", inherited.get("matches_saved_viewport"))
+        stall = inherited.get("demonstrated_stall")
+        record(case, "No demonstrated wait for the useful table in the matched replay", "behavior",
+               None if stall is None else not stall)
+        candidate = inherited.get("episodes", {}).get("candidate", {})
+        for name, field, category, maximum in (
+            ("Identical saved inputs performed zero repeated scoring", "repeat_scores", "behavior", 0),
+            ("Inherited viewport within 100 ms", "viewport_ms", "threshold", 100),
+            ("Inherited viewport ordinary frames within 2 ms", "peak_ms", "threshold", 2),
+        ):
+            value = candidate.get(field)
+            record(case, name, category, None if value is None else value <= maximum)
     elif check == "hosts":
         for row in complete_cohort("cases", 39):
             case = row["name"]

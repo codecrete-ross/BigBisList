@@ -92,7 +92,10 @@ class ForeverRecoveryTests(unittest.TestCase):
                   "viewport_ms": 100, "peak_ms": 1.98, "measured_frames": 6, "active_frames": 7, "over_budget_frames": 0}
                  for spec in ("Retribution", "Protection") for api in ("split", "container-info")]
         cases[-1].update(peak_ms=2.051, over_budget_frames=1)
-        report = {"status": "failed", "cases": cases}
+        inherited_candidate = {"exit": 0, "repeat_scores": 0, "viewport_ms": 100, "peak_ms": 1.94}
+        inherited = {"complete": True, "matches_saved_viewport": True, "demonstrated_stall": False,
+                     "episodes": {"baseline": {"exit": 0}, "candidate": inherited_candidate}}
+        report = {"status": "failed", "cases": cases, "inherited": inherited}
         local = local_timing_disposition("viewport", report)
         self.assertEqual(local["status"], "diagnostic")
         self.assertEqual(len(local["numerical_diagnostics"]), 1)
@@ -104,7 +107,21 @@ class ForeverRecoveryTests(unittest.TestCase):
         self.assertEqual(len(local["blocking_assertions"]), 1)
         self.assertEqual(len(local["numerical_diagnostics"]), 1)
         cases[-1]["exit"] = 0
+        inherited_candidate["viewport_ms"] = 116.7
+        local = local_timing_disposition("viewport", report)
+        self.assertEqual(local["status"], "diagnostic")
+        self.assertEqual(len(local["numerical_diagnostics"]), 2)
+        inherited_candidate["viewport_ms"] = 500
+        inherited["demonstrated_stall"] = True
+        local = local_timing_disposition("viewport", report)
+        self.assertEqual(local["status"], "failed")
+        self.assertEqual([row["case"] for row in local["blocking_assertions"]], ["inherited By Slot save"])
+        self.assertEqual(len(local["numerical_diagnostics"]), 2)
+        inherited["demonstrated_stall"] = False
         cases[0]["measured_frames"] = 0
+        self.assertEqual(local_timing_disposition("viewport", report)["status"], "blocked")
+        cases[0]["measured_frames"] = 6
+        del report["inherited"]
         self.assertEqual(local_timing_disposition("viewport", report)["status"], "blocked")
 
     def test_local_adaptive_timing_keeps_behavior_reuse_and_policy_blocking(self):
