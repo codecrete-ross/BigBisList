@@ -355,7 +355,8 @@ return function(evidence, item, owner, enter, window, leave)
                 record[3], firstSaved, lastSaved = true, firstSaved or H.now, H.now
             end
         end
-        return used
+        -- Interrupt after scoring or persistence actually needs the extra time.
+        return used and score + save > ordinary + .000001
     end
 
     evidence.enterWorld()
@@ -389,9 +390,9 @@ return function(evidence, item, owner, enter, window, leave)
                 H.pointerX, inputAt = 40, H.now
             end
         end)
-        local used = observe(elapsed, signal, pending, active)
+        local spentExtra = observe(elapsed, signal, pending, active)
         if protectIndex then protectIndex = protectIndex + 1
-        elseif mode == "protected" and (used or fps == 20 and active and firstScore) then protectIndex = 1 end
+        elseif mode == "protected" and (spentExtra or fps == 20 and active and firstScore) then protectIndex = 1 end
 
         if firstAdvicePath and firstAdvice and not firstAdviceSnapshot then
             assert(firstAdvice.store[firstAdvice.key] == firstAdvice.record,

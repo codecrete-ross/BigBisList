@@ -885,6 +885,91 @@ def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
     return {site[:3]: reason for site in body}, result
 
 
+def reviewed_unused_runtime_methods(runtime, order, coverage, edges, closures, fingerprint):
+    """Keep detached shared methods and their callbacks in the package inventory."""
+    reviewed = "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44"
+    result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint == reviewed,
+              "methods": [], "counterexamples": []}
+    if fingerprint != reviewed:
+        return {}, result
+
+    methods = {
+        ("UI.lua", "UI"): {
+            "GetAccessStatus": 2063, "FormatSellerOptions": 2666, "GetContextSourceSummary": 2749,
+            "ClearTransientCaches": 3159, "ValidateSourceTypeFilter": 3307, "ValidateZoneFilter": 3330,
+            "ValidateReputationFilter": 3353, "CreateOwnershipBadge": 5732, "CreateAccessBadge": 5774,
+            "CreateRankBadge": 5799, "GetGearUsefulThrough": 5928, "CreateSettingsSectionHeader": 10106,
+            "CreateDetailsTitle": 10746, "BuildPhaseUseText": 11189,
+        },
+        ("DataIndex.lua", "BigBiSList"): {
+            "FormatSourceRate": 1124, "GetSlotOrder": 4486, "GetPhaseShortName": 4516, "GetItemMeta": 4979,
+            "GetItemLevelingRecommendationUses": 6050, "GetLevelingEquipmentComparison": 6125,
+            "GetItemNextLevelingUseForSpec": 6150, "GetAvailableFilterSourceTypes": 8388,
+            "GetAvailableFilterZones": 8392, "GetAvailableFilterCosts": 8396,
+            "GetAvailableFilterVendors": 8400, "GetAvailableFilterReputations": 8404,
+        },
+        ("Config.lua", "BigBiSList"): {"GetTooltipSpecFilterKey": 1157, "ApplyDetectedDefaultSelection": 1201},
+        ("Widgets.lua", "Widgets"): {
+            "SwapAdvice": 1347, "AddGearAdviceLines": 1515, "MeasureTextHeight": 1794,
+            "ClearChildren": 2441, "CreateSectionHeader": 2460,
+        },
+    }
+    ui_source = (runtime / "UI.lua").read_text(encoding="utf-8")
+    steps = re.findall(r'(?m)^    local steps = \{([^{}]+)\}$', ui_source)
+    names = re.findall(r'"([^"]+)"', steps[0]) if len(steps) == 1 else []
+    expected = ["CreateHeader", "CreateContextBar", "CreatePhaseBar", "CreateTabBar", "CreateBody", "CreateStatusBar"]
+    if names != expected or ui_source.count("self[steps[step]](self, frame)") != 1:
+        raise ValueError("The reviewed UI construction dispatch changed")
+    result["constructed_ui_calls"] = names
+
+    # The fingerprint binds the other indirect calls to the reviewed receivers:
+    # native tooltip lines, frame texture getters, local dispatch tables and
+    # library registrations. None dispatches a method on these addon tables.
+    references = {name.encode(): [] for group in methods.values() for name in group}
+    sources = {}
+    for member in order:
+        sources[member] = (runtime / member).read_bytes()
+        for word in re.finditer(rb"[A-Za-z_]\w*", sources[member]):
+            if word[0] in references:
+                references[word[0]].append((member, word.start()))
+
+    roots = {(function[0], line): (function, creation, local_name)
+             for function, (creation, line, local_name) in closures.items() if creation[1] == 1}
+    sites_by_address = {site[:3]: (site, mask) for site, mask in coverage.items()}
+    proofs = {}
+    for (member, owner), group in methods.items():
+        source = sources[member]
+        source_lines = source.splitlines()
+        for name, line in group.items():
+            locations = references[name.encode()]
+            definition_only = (len(locations) == 1 and locations[0][0] == member
+                               and source.count(b"\n", 0, locations[0][1]) + 1 == line
+                               and source_lines[line - 1].startswith(f"function {owner}:{name}(".encode()))
+            function, creation, local_name = roots[member, line]
+            opcode, bind, alternate = edges[creation[:2]][creation[2]]
+            if (not definition_only or opcode != "CLOSURE" or alternate != -1 or local_name != "-"
+                    or edges[creation[:2]].get(bind, (None,))[0] != "SETTABLE"):
+                raise ValueError(f"The reviewed package binding for {name} changed")
+
+            reason = (f"The exact package only binds {owner}:{name} in {member} at line {line}. "
+                      "No packaged reference or reviewed indirect dispatch names the method.")
+            body = {(*function, address): reason for address in edges[function]}
+            propagate_unreachable_closures(edges, closures, body)
+            body_sites = [sites_by_address[address] for address in body if address in sites_by_address]
+            if not body_sites:
+                raise ValueError(f"The reviewed method {name} has no measured coverage inventory")
+            observed = [{"prototype": site[1], "pc": site[2], "line": site[3], "hit_mask": mask}
+                        for site, mask in body_sites if mask]
+            if observed:
+                result["counterexamples"].append({"member": member, "method": name, "observed": observed})
+                continue
+            proofs.update(body)
+            result["methods"].append({"member": member, "owner": owner, "method": name, "line": line,
+                                      "prototype": function[1], "creation_pc": creation[2], "binding_pc": bind,
+                                      "proof": reason})
+    return proofs, result
+
+
 def reviewed_legacy_planner_paths(runtime, coverage, edges, fingerprint):
     """Keep legacy planner branches and helper bodies in the package denominator."""
     reviewed = {
@@ -2648,9 +2733,13 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     unreachable.update(compiler)
     locals_without_reference, local_review = reviewed_unused_locals(runtime, order, edges, closures)
     unreachable.update(locals_without_reference)
+    unused_methods, method_review = reviewed_unused_runtime_methods(runtime, order, all_sites, edges, closures,
+        workspace_review["ordered_lua_sha256"])
+    unreachable.update(unused_methods)
     propagate_unreachable_closures(edges, closures, unreachable)
     dump(out / "unused-local-functions.json", local_review)
     dump(out / "guide-compiler-method.json", compiler_review)
+    dump(out / "unused-runtime-methods.json", method_review)
     dump(out / "workspace-dispatch.json", workspace_review)
     generated, dispatcher_proofs = review_generated_dispatchers(runtime, all_sites, callback_boundary)
     summary = {}
@@ -2693,6 +2782,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         dynamic.remove(CALLBACK_HANDLER)
     dump(out / "generated-callers.json", generated)
     failed = (any(case["exit"] or not case["ledger_complete"] for case in cases) or not callback_boundary
+              or bool(method_review["counterexamples"])
               or bool(generated["packaged_arities_missing"] or generated["stock_api_arities_missing"]))
     blocked = any(row["unexplained"] for row in totals.values()) or dynamic
     return {"status": "failed" if failed else "blocked" if blocked else "passed",
@@ -2702,6 +2792,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             "legacy_planner_paths": legacy_planner, "legacy_enhancement_paths": legacy_enhancement,
             "compact_data_index": compact_index,
             "comparison_arguments": comparison_review, "unused_local_functions": local_review,
+            "unused_runtime_methods": method_review,
             "compiler_boolean_tests": len(constant_tests)}
 
 
@@ -6401,7 +6492,9 @@ def adaptive_frame_report(rows, window):
     """Independently apply the allowance and ordinary limit to the host timeline."""
     cadence = previous_frame = None
     steady_frames, overloaded = 0, False
+    entered_protection = False
     report = {"frames": len(rows), "extended_frames": 0, "spent_extended_frames": 0, "protected_active_frames": {},
+              "extended_score_before_input_frames": 0,
               "whole_peak_ms": 0, "ordinary_peak_ms": 0, "allowance_peak_ms": 0, "ordinary_callback_peak_ms": 0,
               "whole_overruns": [], "ordinary_overruns": [], "policy_violations": []}
     tolerance = 0.000001
@@ -6410,6 +6503,8 @@ def adaptive_frame_report(rows, window):
             float(row[field]) for field in ("seconds", "addon_ms", "score_ms", "save_ms", "allowance_ms", "eligible_cap")
         )
         ordinary = 0.5 if row["combat"] == "1" or window == "closed" else 2
+        if row["signal"] == "input":
+            entered_protection = True
         elapsed = at - previous_frame if previous_frame is not None else 0
         previous_frame = at
         cap = ordinary
@@ -6449,6 +6544,8 @@ def adaptive_frame_report(rows, window):
             report["extended_frames"] += 1
             if whole > ordinary + tolerance and scoring + writing > tolerance:
                 report["spent_extended_frames"] += 1
+            if not entered_protection and scoring + writing > ordinary + tolerance:
+                report["extended_score_before_input_frames"] += 1
         if allowance > cap + tolerance or eligible > cap + tolerance:
             report["policy_violations"].append({"at": at, "signal": row["signal"], "protected": protected,
                                                 "permitted_ms": cap, "selected_ms": allowance, "eligible_ms": eligible})
@@ -6609,8 +6706,11 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                 failures.append("The ten-minute settled idle check did not pass")
             if bool(case["extended_frames"]) != (fps != 20) or (fps != 20 and not case["spent_extended_frames"]):
                 failures.append("The cadence did not exercise the expected comparison allowance")
-            if mode == "protected" and not {"input", "moving", "held", "slow", "combat"}.issubset(case["dispatched_signals"]):
-                failures.append("At least one protected signal missed active dispatch")
+            if mode == "protected":
+                if not {"input", "moving", "held", "slow", "combat"}.issubset(case["dispatched_signals"]):
+                    failures.append("At least one protected signal missed active dispatch")
+                if fps != 20 and not case["extended_score_before_input_frames"]:
+                    failures.append("A protected input arrived before fresh scoring or persistence used the extended allowance")
         case["status"] = "failed" if failures else "passed"
         case["failures"] = failures
         cases.append(case)
