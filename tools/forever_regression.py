@@ -1029,9 +1029,15 @@ def reviewed_compact_data_index(runtime, order, coverage, edges, fingerprint):
         raise ValueError("The reviewed compact payload must load before the index")
     generated = (runtime / data).read_text(encoding="utf-8").splitlines()
     writes = ((2, "BigBiSListData = {"), (168253, '    ["format"] = 2,'),
-              (176979, '    ["source_types"] = {'), (676222, '    ["zones"] = {'))
+              (176979, '    ["source_types"] = {'), (676222, '    ["zones"] = {'),
+              (676322, "local index = BigBiSListData.runtime_indexes"),
+              (676324, "index.fallback_records = BigBiSListData.item_fallbacks"))
     if any(generated[line - 1] != source for line, source in writes):
         raise ValueError("The reviewed top-level compact data fields changed")
+    indexes = generated[176727 - 1]
+    if (not indexes.startswith('    ["runtime_indexes"] = {')
+            or not all(field in indexes for field in ('["uses_by_phase"]={["PR"]=', '["item_fallbacks"]={'))):
+        raise ValueError("The reviewed generated index tables changed")
 
     # The reviewed TOC has a single top-level data table assignment. Package
     # consumers read this table and write only other fields or values below it.
@@ -1042,13 +1048,22 @@ def reviewed_compact_data_index(runtime, order, coverage, edges, fingerprint):
                 4671: "local sharedBase = indexIsCurrent and compact and self.progressionBase or nil",
                 4702: "sourceTypes = compact and (data.source_types or {}) or {},",
                 4703: "zones = compact and (data.zones or {}) or {},",
-                4732: "if compact then", 4965: "if compact and not sharedBase then"}
+                4732: "if compact then", 4733: "local generated = data.runtime_indexes",
+                4749: ('byId("itemRecordsById", "item", data.items, '
+                       'generated and generated.item_records == data.items and generated.items)'),
+                4751: "generated and generated.fallback_records == data.item_fallbacks and generated.item_fallbacks)",
+                4772: "local generatedUses = generated and generated.uses_by_phase",
+                4773: "and generated.use_records == data.uses and generated.uses_by_phase[contentPhase]",
+                4965: "if compact and not sharedBase then"}
     if any(source[line - 1].strip() != text for line, text in expected.items()):
         raise ValueError("The reviewed compact index conditions changed")
     prototype = 257
     compact = "The reviewed Forever payload fixes format to 2 and this index function never reassigns compact."
     present = "The reviewed TOC initializes BigBiSListData before any index consumer and the data root has no later writer."
     fields = "The reviewed Forever payload always supplies this top-level table."
+    indexed = "The reviewed Forever constructor supplies runtime_indexes and its uses_by_phase table before the consumers."
+    fallback_records = ("The compact payload binds fallback_records to the exact item_fallbacks table. "
+                        "The reviewed packaged modules have no later writer of either entry.")
     guards = (
         (68, 4669, "TEST", (70, 71), 0, present),
         (73, 4670, "EQ", (75, 76), 0, compact),
@@ -1058,6 +1073,11 @@ def reviewed_compact_data_index(runtime, order, coverage, edges, fingerprint):
         (155, 4703, "TEST", (157, 163), 1, compact),
         (158, 4703, "TEST", (160, 164), 0, fields),
         (239, 4732, "TEST", (241, 722), 1, compact),
+        (256, 4749, "TESTSET", (258, 266), 1, indexed),
+        (272, 4751, "TESTSET", (274, 282), 1, indexed),
+        (276, 4751, "EQ", (278, 280), 1, fallback_records),
+        (312, 4772, "TESTSET", (314, 326), 1, indexed),
+        (315, 4773, "TEST", (317, 326), 1, indexed),
         (1164, 4965, "TEST", (1166, 1183), 1, compact),
     )
     proofs = {}
@@ -1069,6 +1089,8 @@ def reviewed_compact_data_index(runtime, order, coverage, edges, fingerprint):
             raise ValueError(f"A reviewed excluded compact index outcome executed at {index}:{line}")
         proofs[site] = excluded, reason
         result["branches"].append({"prototype": prototype, "pc": pc, "line": line, "excluded": excluded, "proof": reason})
+    result["phase_fallback"] = ("The reviewed table supplies Pre-Raid. "
+                                "Availability of a generated index for the selected content phase is a separate decision.")
     # buildUse is local. Its only six-argument call is in the excluded
     # unpacked-catalog path. The remaining sites supply the index and a record.
     references = [(line, text.strip()) for line, text in enumerate(source, 1) if re.search(r"\bbuildUse\b", text)]
