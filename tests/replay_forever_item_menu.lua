@@ -69,7 +69,7 @@ local function saveOrHide(label)
     rightClick(assert(row(lionheart)))
     local request = ui.renderModel.endgameRequest
     choose(label)
-    if label == "Hide item" and mode == "hide-first" then
+    if label == "Hide item" and (mode == "hide-first" or mode == "hide-expiry") then
         H.now = H.now + 1 / 60
         H.tick()
         assert(not row(lionheart) and row(stalwart) and ui.stickyHeaderMode == "phase",
@@ -98,6 +98,27 @@ assertCollections(false, false)
 assert(not row(lionheart).actionButton.selected, "The Wishlist star stayed selected after menu removal")
 saveOrHide("Hide item")
 assertCollections(false, true)
+if mode == "hide-expiry" then
+    assert(not row(lionheart) and row(stalwart) and ready(ui.undoButton), "The successful Hide action did not expose Undo")
+    local priorRequest = assert(ui.renderModel.endgameRequest)
+    local expiry = assert(ui.undoAction).expiresAt
+    assert(H.now < expiry)
+    H.now = expiry + 1 / 1000
+    assert(ready(ui.undoButton), "The scheduled expiry reached the button before the withheld notice")
+    ui.undoButton:Click()
+    assert(not ui.undoAction and not ready(ui.undoButton), "The expired Undo action remained available")
+    assert(addon:GetCharacterDB().ignoredItems[tostring(lionheart)] == true,
+        "An expired Undo click restored the hidden item before its timer delivered")
+    for _ = 1, 5 do
+        H.now = H.now + 1 / 60
+        H.tick()
+        assert(not row(lionheart) and row(stalwart) and ui.stickyHeaderMode == "phase"
+            and ui.renderModel.endgameRequest == priorRequest and #H.errors == 0,
+            "The withheld expiry lost the exact table after the click")
+    end
+    print("Native expired Undo kept the hidden item", lionheart)
+    return
+end
 assert(not row(lionheart) and row(stalwart) and ui.stickyHeaderMode == "phase", "The item menu hid the wrong row")
 ui.settingsButton:Click()
 H.settle()

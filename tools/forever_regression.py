@@ -32,6 +32,7 @@ PENDING_UI = (
 HIDDEN_FILTERS = ROOT / "tests/replay_forever_hidden_filters.lua"
 HIDDEN_FILTER_STATES = tuple(f"{pane}{flags:03b}" for pane in "LH" for flags in range(8))
 HIDDEN_FILTER_ACTIONS = ("settings", "back", "available", "clear", "hide", "restore", "undo", "expire", "matchingFact", "otherFact")
+ADAPTIVE_HIDDEN = ROOT / "tests/replay_forever_adaptive_hidden.lua"
 SETTINGS_ROUTES = ROOT / "tests/replay_forever_settings_routes.lua"
 NATIVE_SCROLL_DRIVER = ROOT / "tests/forever_native_scroll.lua"
 SETTINGS_SECTIONS = {"appearance": "A", "tooltips": "T", "hidden": "H", "highlights": "G"}
@@ -2137,15 +2138,25 @@ def native_hide_first_draw_controls(out, lua, runtime, inputs, build, callers):
         '        return\n'
         '    end\n', "",
     )])
+    bypass_expiry = mutation_copy(runtime, out, "accepted-expired-undo", "UI.lua", [(
+        "    if GetTime and GetTime() >= action.expiresAt then\n", "    if false then\n",
+    )])
     driver = ROOT / "tests/replay_forever_item_menu.lua"
+    cases = (
+        ("native-hide-first-draw", runtime, "hide-first", None),
+        ("late-hidden-item-redraw", queued, "hide-first", "The first Hide item draw kept the retired row"),
+        ("native-expired-undo", runtime, "hide-expiry", None),
+        ("accepted-expired-undo", bypass_expiry, "hide-expiry",
+         "An expired Undo click restored the hidden item before its timer delivered"),
+    )
     results = []
-    for name, target, fault in (("native-hide-first-draw", runtime, None),
-                                ("late-hidden-item-redraw", queued, "The first Hide item draw kept the retired row")):
+    for name, target, mode, fault in cases:
         key = {**inputs, "driver": digest(driver), "fixture": digest(DROPDOWN_DRIVER),
                "client_callers": [digest(path) for path in callers], "ui": digest(target / "UI.lua"), "fault": fault}
-        arguments = ["L", build, *menu_source_args(callers, 3), "hide-first"]
-        receipt, log = run_once(out, name, [lua, driver, target, *arguments], key)
-        expected = fault or "Native Hide item first visible frame passed"
+        arguments = ["L", build, *menu_source_args(callers, 3), mode]
+        receipt, log = run_once(out, name, [lua, driver, target, *arguments], {**key, "mode": mode})
+        expected = fault or ("Native expired Undo kept the hidden item" if mode == "hide-expiry"
+                             else "Native Hide item first visible frame passed")
         observed = receipt["exit"] == int(fault is not None) and expected in log.read_text(encoding="utf-8")
         results.append({"case": name, "exit": receipt["exit"], "detected_as_expected": observed})
     key = {**inputs, "driver": digest(GUIDE_ITEM_MENU), "fixture": digest(DROPDOWN_DRIVER),
@@ -2154,6 +2165,33 @@ def native_hide_first_draw_controls(out, lua, runtime, inputs, build, callers):
     receipt, log = run_once(out, "native-guide-hide-and-undo", [lua, GUIDE_ITEM_MENU, runtime, *args], key)
     passed = receipt["exit"] == 0 and "Gear Guide Hide and Undo first visible draws passed" in log.read_text(encoding="utf-8")
     results.append({"case": "native-guide-hide-and-undo", "exit": receipt["exit"], "detected_as_expected": passed})
+    return results
+
+
+def adaptive_hidden_input_controls(out, lua, runtime, inputs, build, callers):
+    deferred = mutation_copy(runtime, out, "ignored-hidden-item-input", "UI.lua", [(
+        "    if changesBrowseDisplay and self:IsPreparedBisList() then\n        self:RefreshListChoice(reason)\n",
+        "    if changesBrowseDisplay and self:IsPreparedBisList() then\n        self:ScheduleBrowseDisplay(reason)\n",
+    ), (
+        '    if action.changesBrowseDisplay and self:IsPreparedBisList() then\n        self:RefreshListChoice("undo")\n',
+        '    if action.changesBrowseDisplay and self:IsPreparedBisList() then\n        self:ScheduleBrowseDisplay("undo")\n',
+    )])
+    menu, global_mouse = menu_source_args(callers, 2)
+    results = []
+    for phase in ("score", "save"):
+        for action in ("hide", "undo"):
+            for label, target, fault in (("adaptive-hidden-input", runtime, None),
+                                         ("ignored-hidden-item-input", deferred,
+                                          "The comparison spent extended time after a hidden collection input")):
+                name = f"{label}-{phase}-{action}"
+                key = {**inputs, "driver": digest(ADAPTIVE_HIDDEN), "fixture": digest(DROPDOWN_DRIVER),
+                       "harness": digest(ROOT / "tests/lua_ui_harness.lua"),
+                       "client_callers": [digest(path) for path in callers], "ui": digest(target / "UI.lua"),
+                       "phase": phase, "action": action, "fault": fault}
+                receipt, log = run_once(out, name, [lua, ADAPTIVE_HIDDEN, target, menu, build, phase, action, global_mouse], key)
+                expected = fault or f"protected hidden item input\t{action}\t{phase}"
+                passed = receipt["exit"] == int(fault is not None) and expected in log.read_text(encoding="utf-8")
+                results.append({"case": name, "exit": receipt["exit"], "detected_as_expected": passed})
     return results
 
 
@@ -4725,6 +4763,7 @@ def player_controls(out, lua, runtime, inputs):
                     results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     results.extend(facet_publication_controls(out, lua, runtime, inputs, build, facet_route_fixtures(inputs)))
     results.extend(native_hide_first_draw_controls(out, lua, runtime, inputs, build, item_menu_fixtures(inputs)))
+    results.extend(adaptive_hidden_input_controls(out, lua, runtime, inputs, build, dropdown_mouse_fixtures(inputs)))
     driver = ROOT / "tests" / "replay_forever_acquisition_details.lua"
     shared_disclosure = mutation_copy(runtime, out, "shared-acquisition-disclosure", "DetailsSources.lua", [(
         "    local expanded = self:IsDetailsSectionExpanded(sectionKey, defaultExpanded)\n",
