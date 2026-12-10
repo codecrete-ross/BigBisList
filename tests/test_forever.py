@@ -345,8 +345,9 @@ assert(#H.errors == 0, table.concat(H.errors, "\n"))
             variants.append(("Data.lua", "fixture"))
         for payload, mode in variants:
             with self.subTest(payload=payload, mode=mode):
+                fixture_env = {**os.environ, "BBL_REPLAY_REPLACES_CATALOG": "1"} if mode == "fixture" else None
                 result = subprocess.run([lua, "-", payload, mode], cwd=ADDON_DIR, input=script, text=True,
-                                        capture_output=True, timeout=30)
+                                        capture_output=True, timeout=30, env=fixture_env)
                 self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
     def test_both_manifests_boot_from_their_complete_load_lists(self):
@@ -644,5 +645,7 @@ C_QuestLog = nil
 assert(ui:GetAcquisitionQuestState(10) == "Unknown")
 assert(ui:CreateAcquisitionSteps(parent, anchor, {source = {}}) == anchor)
 '''
-        result = subprocess.run([lua, "-"], cwd=ADDON_DIR, input=script, text=True, capture_output=True, timeout=30)
+        fixture_env = {**os.environ, "BBL_REPLAY_REPLACES_CATALOG": "1"}
+        result = subprocess.run([lua, "-"], cwd=ADDON_DIR, input=script, text=True, capture_output=True,
+                                timeout=30, env=fixture_env)
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)

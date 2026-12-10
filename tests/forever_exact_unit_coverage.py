@@ -62,6 +62,8 @@ def run(binary: Path, runtime: Path, out: Path, methods: list[str]) -> bool:
         for key in ("BBL_COVERAGE_FLOW", "BBL_REPLAY_CLOCK"):
             environment.pop(key, None)
         traced = {"method": current, "ledger": log.name}
+        if (kwargs.get("env") or {}).get("BBL_REPLAY_REPLACES_CATALOG") == "1":
+            traced["replaced_catalog"] = True
         traces.append(traced)
         try:
             return original(arguments, *args, **{**kwargs, "env": environment})

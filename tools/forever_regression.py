@@ -117,6 +117,34 @@ NATIVE_ESCAPE_DRIVER = ROOT / "tests/forever_native_escape.lua"
 NATIVE_SLOT_ESCAPE = ROOT / "tests/replay_forever_slot_escape.lua"
 GUIDE_REFERENCE = ROOT / "tests/replay_forever_guide_reference.lua"
 GUIDE_ITEM_MENU = ROOT / "tests/replay_forever_guide_item_menu.lua"
+WISHLIST_COMPARE_SETTINGS = ROOT / "tests/replay_forever_wishlist_compare_settings.lua"
+WISHLIST_SORT = ROOT / "tests/replay_forever_wishlist_sort.lua"
+WISHLIST_SORT_ORDERS = {
+    "priority": {"asc": "22253,18718,12640,22334", "desc": "22334,12640,18718,22253"},
+    "item": {"asc": "22334,18718,12640,22253", "desc": "22253,12640,18718,22334"},
+    "slot": {"asc": "18718,12640,22334,22253", "desc": "22253,22334,18718,12640"},
+    "source": {"asc": "12640,22334,22253,18718", "desc": "18718,22334,22253,12640"},
+    "location": {"asc": "18718,12640,22253,22334", "desc": "22334,22253,12640,18718"},
+    "owned": {"asc": "18718,12640,22253,22334", "desc": "22334,18718,12640,22253"},
+    "best_upgrade": {"asc": "22253,18718,12640,22334", "desc": "22253,18718,12640,22334"},
+}
+WISHLIST_SORT_HEADINGS = {"itemHeading": "item", "sourceHeading": "source", "ownedHeading": "owned"}
+WISHLIST_SORT_ACTIONS = ("menu", "dismiss", "settings", "back", "direction", *WISHLIST_SORT_HEADINGS, *WISHLIST_SORT_ORDERS)
+WISHLIST_COMPARE_SETTINGS_ACTIONS = ("details", "close", "menu", "dismiss", "compareDetails", "compareMenu", "settings", "back")
+WISHLIST_COMPARE_SETTINGS_EDGES = {
+    "W": {"details": "D", "menu": "WM", "settings": "WS"},
+    "D": {"details": "D", "close": "W", "menu": "DM", "compareDetails": "Y", "settings": "DS"},
+    "WM": {"dismiss": "W", "compareMenu": "X", "settings": "WS"},
+    "DM": {"dismiss": "D", "compareMenu": "Z", "settings": "DS"},
+    "X": {"back": "W", "settings": "XS"},
+    "Y": {"back": "D", "settings": "YS"},
+    "Z": {"back": "D", "settings": "ZS"},
+    "WS": {"back": "W", "settings": "WS"},
+    "DS": {"back": "D", "settings": "DS"},
+    "XS": {"back": "X", "settings": "XS"},
+    "YS": {"back": "Y", "settings": "YS"},
+    "ZS": {"back": "Z", "settings": "ZS"},
+}
 GUIDE_COMPARE_SETTINGS = ROOT / "tests/replay_forever_guide_compare_settings.lua"
 GUIDE_COMPARE_SETTINGS_ACTIONS = ("item-menu", "compare", "ownership-menu", "all", "owned", "outside", "settings", "return", "guide")
 GUIDE_COMPARE_SETTINGS_EDGES = {
@@ -172,6 +200,7 @@ BAGANATOR_SKIN_ROUTES = ROOT / "tests/replay_forever_baganator_skin.lua"
 BAGANATOR_SKIN_STATES = tuple(skin + bags + combat for skin in "AB" for bags in "01" for combat in "01")
 BAGANATOR_SKIN_ACTIONS = ("skinA", "skinB", "bags", "combat", "peace")
 NATIVE_LEVEL = ROOT / "tests/replay_forever_native_level.lua"
+NATIVE_ITEM_EVENTS = ROOT / "tests/forever_native_item_events.lua"
 NATIVE_DEFENSE = ROOT / "tests/replay_forever_native_defense.lua"
 NATIVE_DEFENSE_BUDGET = ROOT / "tests/forever_defense_budget.lua"
 NATIVE_DEFENSE_STATES = ("L", "H", "U", "UL", "UH")
@@ -239,6 +268,8 @@ GUIDE_DETAILS_PACKAGE_FINGERPRINT = "0b140e069bdd86bf4fdb07ad35baf3511067524e9a7
 HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS = {
     "90529bad2a767f67b58719d9b2b0e0d6450848c25162fb6b27e38104013ed6b9",
     "308666b15e36edd3b7f62c6dbf660f3c0ec4762553e8a1e8b63797eeac82ef84",
+    # The Compare scroll repair leaves the earlier source and compiled proof sites in place.
+    "de7f196820777387f23e1736a2fe09e7cd47b7bcfcc67bf309bb4b5a4dfe7d4d",
 }
 DETAILS_LAYOUT_FINGERPRINTS = {GUIDE_DETAILS_PACKAGE_FINGERPRINT, *HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS}
 NATIVE_TOOLTIP_DRIVER = ROOT / "tests/forever_native_tooltip.lua"
@@ -431,10 +462,14 @@ def instruction_graph(path: Path, inventory):
                     raise ValueError("Invalid Boolean operand in the instruction graph")
                 booleans[(*function, address)] = int(operand[1])
             elif operand:
-                flag, expected = operand
-                if flag not in {"isForever", "supportsLeveling", "ForeverGearRating"} or expected not in {"0", "1"}:
+                flag, expected, *origins = operand
+                if (flag not in {"isForever", "supportsLeveling", "ForeverGearRating"}
+                        or expected not in {"0", "1"} or len(origins) not in {0, 2}):
                     raise ValueError("Invalid flag operand in the instruction graph")
-                reads[(*function, address)] = flag, int(expected)
+                object_pc, field_pc = map(int, origins) if origins else (address - 2, address - 1)
+                if not 0 <= object_pc < field_pc < address:
+                    raise ValueError("Invalid flag producer addresses in the instruction graph")
+                reads[(*function, address)] = flag, int(expected), object_pc, field_pc
         else:
             raise ValueError("The instruction graph is incomplete")
     for member, ordinal, pc, _, opcode, _ in inventory:
@@ -446,21 +481,27 @@ def instruction_graph(path: Path, inventory):
 
 
 def verified_flag_reads(edges, reads):
-    selected = {}
-    for (member, ordinal, pc), operand in reads.items():
-        graph = edges[member, ordinal]
-        producer = graph.get(pc - 2)
-        if (graph[pc][0] not in {"TEST", "TESTSET"}
-                or graph.get(pc - 1) != ("GETTABLE", pc, -1)
-                or producer not in {("GETGLOBAL", pc - 1, -1), ("GETUPVAL", pc - 1, -1)}):
+    selected, incoming = {}, {}
+    for (member, ordinal, pc), (flag, expected, object_pc, field_pc) in reads.items():
+        function = member, ordinal
+        graph = edges[function]
+        producer = graph.get(object_pc, (None,))[0]
+        markers = {"BBLSTATEMENT", "BBLCONSTANT"}
+        if (graph[pc][0] not in {"TEST", "TESTSET"} or producer not in {"GETGLOBAL", "GETUPVAL"}
+                or graph.get(field_pc, (None,))[0] != "GETTABLE"
+                or any(graph.get(address, (None,))[0] not in markers
+                       for address in range(object_pc + 1, pc) if address != field_pc)
+                or any(graph[address][1:] != (address + 1, -1) for address in range(object_pc, pc))):
             raise ValueError(f"Unexpected flag read instructions in {member} prototype {ordinal}")
-        parents = {pc - 1: set(), pc: set()}
-        for address, (_, first, second) in graph.items():
-            for destination in (first, second):
-                if destination in parents:
-                    parents[destination].add(address)
-        if parents == {pc - 1: {pc - 2}, pc: {pc - 1}}:
-            selected[member, ordinal, pc] = (*operand, producer[0])
+        if function not in incoming:
+            parents = {}
+            for address, (_, first, second) in graph.items():
+                for destination in (first, second):
+                    if destination >= 0:
+                        parents.setdefault(destination, set()).add(address)
+            incoming[function] = parents
+        if all(incoming[function].get(address) == {address - 1} for address in range(object_pc + 1, pc + 1)):
+            selected[member, ordinal, pc] = flag, expected, producer
     return selected
 
 
@@ -669,8 +710,18 @@ def verify_runner(out, binary, lua, inputs):
     verified = verified_flag_reads(edges, reads)
     witnesses = {(flag, producer) for address, (flag, expected, producer) in verified.items()
                  if site_hits.get(address) == 1 << expected}
-    if witnesses != {("isForever", "GETGLOBAL"), ("supportsLeveling", "GETGLOBAL"), ("isForever", "GETUPVAL")}:
-        raise ValueError("The VM did not record the literal flag operands on a compound test")
+    if witnesses != {("isForever", "GETGLOBAL"), ("supportsLeveling", "GETGLOBAL"),
+                     ("isForever", "GETUPVAL"), ("ForeverGearRating", "GETGLOBAL")}:
+        raise ValueError("The VM did not record the literal flag operands")
+    marker_lines = {marker: index for index, text in enumerate(fixture.read_text().splitlines(), 1)
+                    for marker in ("retained flag register control", "flag register bypass control") if marker in text}
+    by_line = {site[3]: site[:3] for site in coverage if site[4] == "TEST" and site[3] in marker_lines.values()}
+    across_marker = by_line[marker_lines["retained flag register control"]]
+    with_bypass = by_line[marker_lines["flag register bypass control"]]
+    if across_marker not in verified or not reads[across_marker][3] < across_marker[2] - 1:
+        raise ValueError("The VM did not certify the retained flag register across a coverage marker")
+    if with_bypass not in reads or with_bypass in verified or site_hits[with_bypass] != 3:
+        raise ValueError("The VM did not preserve both results of a bypassed flag read")
     address = next(iter(verified))
     test_edges = dict(edges[address[:2]])
     test_edges[max(test_edges) + 1] = ("JMP", address[2], -1)
@@ -1754,6 +1805,64 @@ def reviewed_compact_data_index(runtime, order, coverage, edges, fingerprint):
     return proofs, result
 
 
+def reviewed_compact_use_rank_variants(out, lua, runtime, inputs, coverage, edges, closures, compact, planner):
+    """The exact compact use catalog has no input to the private rank-variant formatter."""
+    fingerprint = compact["ordered_lua_sha256"]
+    reviewed = {
+        "308666b15e36edd3b7f62c6dbf660f3c0ec4762553e8a1e8b63797eeac82ef84",
+        "de7f196820777387f23e1736a2fe09e7cd47b7bcfcc67bf309bb4b5a4dfe7d4d",
+    }
+    proof = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed, "sites": 0}
+    if not proof["reviewed_lua_matches"]:
+        return {}, proof
+    member, catalog, helper = "DataIndex.lua", "DataForever.lua", ("DataIndex.lua", 112)
+    if (not compact.get("use_record_references") or not planner["reviewed_lua_matches"]
+            or not any(row["name"] == "applyPlannerUpgradeMetadata" for row in planner["helper_prototypes"])):
+        proof["pending"] = "Rank formatter reachability needs the compact index and legacy Planner witnesses."
+        return {}, proof
+
+    index = (runtime / member).read_text(encoding="utf-8").splitlines()
+    references = {
+        "bisVariantLabel": (2146, 2221, 2244),
+        "rankShortLabel": (2217, 6241, 8828),
+        "displayRankInfo": (2235, 2954, 6820),
+        "tooltipRankShortLabel": (8822, 8837, 8848, 8913),
+        "tooltipUseDedupeKey": (8840, 8995, 9054),
+    }
+    for name, expected in references.items():
+        observed = tuple(number for number, line in enumerate(index, 1) if re.search(rf"\b{name}\b", line))
+        if observed != expected:
+            raise ValueError(f"The reviewed rank formatter call sites changed for {name}")
+    if (closures.get(helper, ())[1:] != (2146, "bisVariantLabel")
+            or any(tuple(edges[member, caller][pc][0] for pc in range(call - 2, call + 1)) != ("GETUPVAL", "MOVE", "CALL")
+                   for caller, call in ((114, 13), (115, 32)))):
+        raise ValueError("The compiled rank formatter call changed")
+    helper_coverage = {site: hits for site, hits in coverage.items() if site[:2] == helper}
+    if any(helper_coverage.values()):
+        raise ValueError("The exact package executed the private rank-variant formatter")
+
+    driver = ROOT / "tests/forever_coverage_use_catalog.lua"
+    key = {**inputs, "driver": digest(driver), "catalog": digest(runtime / catalog), "lua": digest(lua)}
+    command = [lua, driver, runtime / catalog]
+    census, log = run_once(out, "compact-use-rank-census", command, key)
+    fault, fault_log = run_once(out, "compact-use-rank-census-alternate", [*command, "alternate-rank"], {**key, "alternate": True})
+    if (census["exit"] or log.read_text(encoding="utf-8").split() != ["ranked", "Alt", "1232", "4928", "1"]
+            or fault["exit"] in (0, 124) or "Unreviewed compact use rank" not in fault_log.read_text(encoding="utf-8")):
+        raise ValueError("The exact compact use catalog or its alternate-rank control did not match the reviewed input")
+    reason = (
+        "The compact catalog and generated references supply ranked/Alt only. The other My Gear rank inputs either "
+        "come from leveling builders with option or carry a preformatted history label. Tooltip lookups use the same "
+        "compact or leveling rows. The only other rankShortLabel caller is excluded by the Forever Planner guard."
+    )
+    statements = sum(site[4] == "BBLSTATEMENT" for site in helper_coverage)
+    proof.update({"sites": len(helper_coverage), "proof": reason, "statements": statements,
+                  "branch_outcomes": 2 * (len(helper_coverage) - statements),
+                  "definition": {"module": member, "line": 2146, "prototype": 112}, "references": references,
+                  "compact_records": 1232, "generated_references": 4928, "catalog_sha256": key["catalog"],
+                  "census_sha256": digest(log), "alternate_rank_exit": fault["exit"], "alternate_rank_sha256": digest(fault_log)})
+    return {(*helper, pc): reason for pc in edges[helper]}, proof
+
+
 def reviewed_single_phase_layout(runtime, order, coverage, edges, fingerprint):
     """Keep unexecuted tier labels and pagination in the package inventory."""
     offsets = {
@@ -2570,6 +2679,39 @@ def native_level_fixtures(inputs):
         "Blizzard_SharedXMLGame/Tooltip/TooltipUtil.lua",
     )
     return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
+
+
+def native_item_event_fixtures(inputs, level_fixtures):
+    members = ("Blizzard_APIDocumentationGenerated/ItemDocumentation.lua",
+               "Blizzard_APIDocumentationGenerated/KeyBindingsDocumentation.lua")
+    declarations = tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
+    if not level_fixtures or len(declarations) != len(members):
+        return ()
+    return (*level_fixtures, *declarations, NATIVE_BAG_BUTTONS, NATIVE_TOOLTIP_DRIVER, NATIVE_ITEM_EVENTS)
+
+
+def native_item_event_controls(out, lua, runtime, inputs, fixtures, pin, build):
+    item_event = "            modifierFrame:RegisterEvent(\"GET_ITEM_INFO_RECEIVED\")\n"
+    alt_event = "        modifierFrame:RegisterEvent(\"MODIFIER_STATE_CHANGED\")\n"
+    attempts = (
+        ("native-stationary-item-events", runtime, None),
+        ("ignore-native-stationary-item-event",
+         mutation_copy(runtime, out, "ignore-native-stationary-item-event", "Tooltip.lua", [(item_event, "")]),
+         "The matching item event left the stationary native hover unresolved"),
+        ("ignore-native-stationary-alt-event",
+         mutation_copy(runtime, out, "ignore-native-stationary-alt-event", "Tooltip.lua", [(alt_event, "")]),
+         "The Alt event did not select the requested native advice"),
+    )
+    key = {**inputs, "replay": digest(NATIVE_LEVEL), "fixtures": [digest(path) for path in fixtures]}
+    results = []
+    for name, target, failure in attempts:
+        receipt, log = run_once(out, name, [lua, NATIVE_LEVEL, target, pin, build, "item-events"],
+                                {**key, "tooltip": digest(target / "Tooltip.lua"), "fault": failure})
+        output = log.read_text(encoding="utf-8")
+        detected = (receipt["exit"] == 0 and "native-stationary-item-events\t" in output if failure is None
+                    else receipt["exit"] not in (0, 124) and failure in output)
+        results.append({"case": name, "exit": receipt["exit"], "detected_as_expected": detected})
+    return results
 
 
 def native_defense_fixtures(inputs):
@@ -3407,7 +3549,9 @@ UNIT_CODE_CONTRACTS = {
 }
 
 
-def unit_coverage_context(static, site):
+def unit_coverage_context(static, site, replaced_catalog):
+    if replaced_catalog:
+        return "Unit fixture replaces the packaged item and use tables"
     member, prototype = site[:2]
     if member == "UI.lua" and "ForeverGearRating.lua" not in static:
         return "UI fixture omits the packaged scoring service"
@@ -3468,7 +3612,7 @@ def code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_site
                 fixture_masks = indexed_masks if omitted_packs else {}
                 direct_widget = entry["method"] in direct_widget_tests
                 for site, hits in covered.items():
-                    if problem := unit_coverage_context(static, site):
+                    if problem := unit_coverage_context(static, site, entry.get("replaced_catalog")):
                         if hits:
                             withheld[problem] = withheld.get(problem, 0) + hits.bit_count()
                         continue
@@ -3664,6 +3808,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     if level_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
         runs.append(("native-level", NATIVE_LEVEL.name, [exact_root, pin, build_number]))
+    item_event_fixtures = native_item_event_fixtures(inputs, level_fixtures)
+    if item_event_fixtures:
+        runs.append(("native-stationary-item-events", NATIVE_LEVEL.name, [exact_root, pin, build_number, "item-events"]))
     defense_fixtures = native_defense_fixtures(inputs)
     if defense_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -3725,11 +3872,19 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                      [exact_root, "G1", build_number, *menu_source_args(group_loot_fixtures, 5), "direct"]))
         runs.append(("native-group-loot-queue", NATIVE_GROUP_LOOT_ROUTES.name,
                      [exact_root, "Q1", build_number, *menu_source_args(group_loot_fixtures, 5), "queue"]))
+    wishlist_compare_args, wishlist_compare_fixtures = wishlist_compare_settings_inputs(inputs)
+    if wishlist_compare_args:
+        runs.extend((f"wishlist-compare-{case}", WISHLIST_COMPARE_SETTINGS.name,
+                     [exact_root, *wishlist_compare_args, case]) for case in ("W", "queued", "slider"))
     wishlist_storage_inputs = wishlist_storage_fixtures(inputs)
     if wishlist_storage_inputs:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
         runs.append(("wishlist-storage-return", WISHLIST_STORAGE.name,
                      [exact_root, pin, "storage-return", build_number]))
+    wishlist_sort_args, wishlist_sort_fixtures = wishlist_sort_inputs(inputs)
+    if wishlist_sort_args:
+        runs.append(("wishlist-sort-publications", WISHLIST_SORT.name,
+                     [exact_root, *wishlist_sort_args, "W/priority/asc"]))
     auction_fixtures = native_auction_fixtures(inputs)
     if auction_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -3921,6 +4076,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 key["model"] = digest(NATIVE_BANK_WISHLIST)
         elif name == "native-level":
             key["client_callers"] = [digest(path) for path in (*level_fixtures, NATIVE_BAG_BUTTONS, NATIVE_TOOLTIP_DRIVER)]
+        elif name == "native-stationary-item-events":
+            key["client_callers"] = [digest(path) for path in item_event_fixtures]
         elif name in {"native-defense", "native-defense-scope", "native-defense-irrelevant", "native-defense-workspace"}:
             key["client_callers"] = [digest(path) for path in defense_fixtures]
         elif name in {"native-spellbook", "native-spellbook-selected"}:
@@ -3941,8 +4098,12 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
             if name == "native-group-loot-queue":
                 key["model"] = digest(NATIVE_GROUP_LOOT_QUEUE)
+        elif name.startswith("wishlist-compare-"):
+            key["fixtures"] = [digest(path) for path in wishlist_compare_fixtures]
         elif name == "wishlist-storage-return":
             key["fixtures"] = {path.name: digest(path) for path in wishlist_storage_inputs}
+        elif name == "wishlist-sort-publications":
+            key["fixtures"] = {path.name: digest(path) for path in wishlist_sort_fixtures}
         elif name in {"native-auction-routes", "native-auction-workspaces"}:
             key["client_callers"] = [digest(path) for path in auction_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
@@ -4148,6 +4309,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     detached_locals, detached_local_review = reviewed_detached_local_helpers(
         runtime, all_sites, edges, closures, unreachable, local_review, workspace_review["ordered_lua_sha256"])
     unreachable.update(detached_locals)
+    rank_variant_body, rank_variant_review = reviewed_compact_use_rank_variants(
+        out, lua, runtime, inputs, all_sites, edges, closures, compact_index, legacy_planner)
+    unreachable.update(rank_variant_body)
+    dump(out / "compact-use-rank-variants.json", rank_variant_review)
     dump(out / "detached-local-helpers.json", detached_local_review)
     dump(out / "unused-local-functions.json", local_review)
     dump(out / "guide-compiler-method.json", compiler_review)
@@ -4209,6 +4374,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             "prepared_planner_paths": prepared_planner,
             "endgame_prepared_target": endgame_target,
             "compact_data_index": compact_index,
+            "compact_use_rank_variants": rank_variant_review,
             "comparison_arguments": comparison_review, "unused_local_functions": local_review,
             "detached_widget_advice": widget_review, "detached_local_helpers": detached_local_review,
             "unused_runtime_methods": method_review,
@@ -4789,6 +4955,102 @@ def guide_seller_search_controls(out, lua, runtime, inputs, callers, build):
     return results
 
 
+def wishlist_compare_settings_inputs(inputs):
+    dropdown = dropdown_mouse_fixtures(inputs)
+    scroll = viewport_scroll_fixtures(inputs)
+    chat = native_chat_fixtures(inputs)
+    if len(dropdown) != 2 or len(scroll) != 3 or len(chat) != 4:
+        return (), ()
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+    arguments = (build, pin, *map(str, dropdown))
+    fixtures = (*dropdown, *scroll, *chat, DROPDOWN_DRIVER, NATIVE_CHAT, TRANSITION_WALK,
+                ROOT / "tests/fixtures/forever_ret59_gear.lua")
+    return arguments, fixtures
+
+
+def wishlist_compare_settings_controls(out, lua, runtime, inputs):
+    arguments, fixtures = wishlist_compare_settings_inputs(inputs)
+    if not arguments:
+        return []
+    lost_focus = mutation_copy(runtime, out, "consume-hidden-wishlist-focus", "ComparisonUI.lua", [(
+        "    local comparisonVisible = self:ApplySlotComparisonLayout() and not state.detailsOpen\n"
+        "    if comparisonVisible and state.compact and state.focusKey and not state.focusApplied then",
+        "    self:ApplySlotComparisonLayout()\n"
+        "    if state.compact and state.focusKey and not state.focusApplied then",
+    )])
+    lost_scroll = mutation_copy(runtime, out, "discard-wishlist-comparison-scroll", "ComparisonUI.lua", [(
+        "    -- Settings can temporarily enlarge the hidden viewport and clamp its native scroll.\n"
+        "    local offset = math.min(state.scroll or 0, self.comparisonScroll:GetVerticalScrollRange())\n"
+        "    if offset ~= self.comparisonScroll:GetVerticalScroll() then self.comparisonScroll:SetVerticalScroll(offset) end\n",
+        "",
+    )])
+    results = []
+    for name, target, route, expected, fault in (
+        ("queued-wishlist-comparison", runtime, "queued", "queued-wishlist-comparison\tpass", None),
+        ("consume-hidden-wishlist-focus", lost_focus, "queued", None, "consumed its ready focus under Settings"),
+        ("manual-wishlist-comparison-scroll", runtime, "slider", "manual-wishlist-comparison-scroll\tpass", None),
+        ("discard-wishlist-comparison-scroll", lost_scroll, "slider", None, "lost its viewport on the visible draw"),
+    ):
+        driver_args = (*arguments, route)
+        key = {**inputs, "driver": digest(WISHLIST_COMPARE_SETTINGS), "fixtures": [digest(path) for path in fixtures],
+               "args": driver_args, "comparison": digest(target / "ComparisonUI.lua"), "fault": fault}
+        record, log = run_once(out, name, [lua, WISHLIST_COMPARE_SETTINGS, target, *driver_args], key)
+        output = log.read_text(encoding="utf-8")
+        detected = (record["exit"] == 0 and expected in output if fault is None
+                    else record["exit"] not in (0, 124) and fault in output)
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    return results
+
+
+def wishlist_sort_inputs(inputs):
+    dropdown, chat = dropdown_mouse_fixtures(inputs), native_chat_fixtures(inputs)
+    if len(dropdown) != 2 or len(chat) != 4:
+        return (), ()
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+    fixtures = (*dropdown, *chat, DROPDOWN_DRIVER, NATIVE_CHAT, TRANSITION_WALK,
+                ROOT / "tests/fixtures/forever_ret59_gear.lua", ROOT / "tests/fixtures/forever_level56_gear.lua")
+    return (pin, build), fixtures
+
+
+def wishlist_sort_controls(out, lua, runtime, inputs):
+    arguments, fixtures = wishlist_sort_inputs(inputs)
+    if not arguments:
+        return []
+    reverse = mutation_copy(runtime, out, "reverse-wishlist-item-sort", "UI.lua", [(
+        "        local bValue = self:GetDisplaySortValue(b, sortKey, mode, target)\n"
+        "        if aValue ~= bValue then\n            if direction == \"desc\" then\n                return aValue > bValue",
+        "        local bValue = self:GetDisplaySortValue(b, sortKey, mode, target)\n"
+        "        if aValue ~= bValue then\n            if direction == \"desc\" then\n"
+        "                if mode == \"wishlist\" and sortKey == \"item\" then return aValue < bValue end\n"
+        "                return aValue > bValue",
+    )])
+    stale = mutation_copy(runtime, out, "leave-wishlist-order-pending", "UI.lua", [(
+        "    if sortKey == \"__direction\" then\n"
+        "        state.sortDirection = state.sortDirection == \"asc\" and \"desc\" or \"asc\"\n"
+        "        self:RefreshListChoice(\"sort\", \"presentation\"); return\n    end",
+        "    if sortKey == \"__direction\" then\n"
+        "        state.sortDirection = state.sortDirection == \"asc\" and \"desc\" or \"asc\"\n"
+        "        C_Timer.After(0.05, function() self:RefreshListChoice(\"sort\", \"presentation\") end); return\n    end",
+    )])
+    results = []
+    for name, target, origin, fault in (
+        ("wishlist-sort-publications", runtime, "W/priority/asc", None),
+        ("reverse-wishlist-item-sort", reverse, "M/item/asc", "Wishlist sorted rows disagree with the chosen order: W/item/desc"),
+        ("leave-wishlist-order-pending", stale, "M/priority/asc", "Wishlist sorted rows disagree with the chosen order: W/priority/desc"),
+    ):
+        driver_args = (*arguments, origin)
+        key = {**inputs, "driver": digest(WISHLIST_SORT), "fixtures": [digest(path) for path in fixtures],
+               "args": driver_args, "runtime_ui": digest(target / "UI.lua"), "fault": fault}
+        record, log = run_once(out, name, [lua, WISHLIST_SORT, target, *driver_args], key)
+        output = log.read_text(encoding="utf-8")
+        ok = (record["exit"] == 0 and f"model\tpair\t{origin}\t" in output if fault is None
+              else record["exit"] not in (0, 124) and fault in output)
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": ok})
+    return results
+
+
 def guide_compare_settings_fixtures(callers):
     return (*callers, DROPDOWN_DRIVER, TRANSITION_WALK, ROOT / "tests/fixtures/forever_ret59_gear.lua",
             ROOT / "tests/fixtures/forever_level56_gear.lua")
@@ -5052,6 +5314,8 @@ def player_controls(out, lua, runtime, inputs):
     head_driver = ROOT / "tests" / "replay_forever_endgame.lua"
     results.extend(guide_seller_search_controls(out, lua, runtime, inputs, head_callers, head_build))
     results.extend(guide_compare_settings_controls(out, lua, runtime, inputs, head_build, dropdown_mouse_fixtures(inputs)))
+    results.extend(wishlist_compare_settings_controls(out, lua, runtime, inputs))
+    results.extend(wishlist_sort_controls(out, lua, runtime, inputs))
     missing_head_compare = mutation_copy(runtime, out, "lost-empty-head-compare", "UI.lua", [(
         SELECTED_SLOT_HEADERS,
         '        if shortlist and trim(filters.search) == "" then',
@@ -5468,6 +5732,9 @@ def player_controls(out, lua, runtime, inputs):
             record, output = run_once(out, name, [lua, NATIVE_LEVEL, target, pin, build], key)
             detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text()
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    item_event_fixtures = native_item_event_fixtures(inputs, level_fixtures)
+    if item_event_fixtures:
+        results.extend(native_item_event_controls(out, lua, runtime, inputs, item_event_fixtures, pin, build))
     defense_fixtures = native_defense_fixtures(inputs)
     if defense_fixtures:
         results.extend(native_defense_controls(out, lua, runtime, inputs, defense_fixtures, build))
@@ -5852,6 +6119,49 @@ def wishlist_storage_transitions(out, lua, runtime, inputs, build, fixtures):
     return transition_ledger(out, lua, runtime, inputs, WISHLIST_STORAGE, WISHLIST_STORAGE_STATES,
                              WISHLIST_STORAGE_ACTIONS, lambda start: [pin, start, build], fixtures=fixtures,
                              publications_required=True, walk_pairs=True, settled_display=wishlist_storage_display)
+
+
+def wishlist_compare_settings_transitions(out, lua, runtime, inputs, arguments, fixtures):
+    destinations = {state: {action: edges.get(action) for action in WISHLIST_COMPARE_SETTINGS_ACTIONS}
+                    for state, edges in WISHLIST_COMPARE_SETTINGS_EDGES.items()}
+    return transition_ledger(out, lua, runtime, inputs, WISHLIST_COMPARE_SETTINGS, tuple(destinations),
+                             WISHLIST_COMPARE_SETTINGS_ACTIONS, lambda start: [*arguments, start], fixtures=fixtures,
+                             publications_required=True, walk_pairs=True, direct_publications_required=True,
+                             destinations=destinations)
+
+
+def wishlist_sort_destinations():
+    """The native chooser, headings and Settings overlay operate on one saved sort."""
+    destinations = {}
+    defaults = dict.fromkeys(WISHLIST_SORT_ORDERS, "asc") | {"owned": "desc", "best_upgrade": "desc"}
+    for sort in WISHLIST_SORT_ORDERS:
+        for direction in ("asc", "desc"):
+            opposite = "desc" if direction == "asc" else "asc"
+            current, menu, settings = (f"{pane}/{sort}/{direction}" for pane in "WMS")
+            headings = {action: f"W/{key}/{opposite if sort == key else defaults[key]}"
+                        for action, key in WISHLIST_SORT_HEADINGS.items()}
+            choices = {key: f"W/{key}/{direction if sort == key else defaults[key]}" for key in WISHLIST_SORT_ORDERS}
+            blank = dict.fromkeys(WISHLIST_SORT_ACTIONS)
+            destinations[current] = blank | headings | {"menu": menu, "settings": settings}
+            destinations[menu] = blank | headings | choices | {"menu": current, "settings": settings,
+                                                               "dismiss": current, "direction": f"W/{sort}/{opposite}"}
+            destinations[settings] = blank | {"back": current, "settings": settings}
+    return destinations
+
+
+def wishlist_sorted_display(destination):
+    pane, sort, direction = destination.split("/")
+    if pane == "S":
+        return f"Settings/Back to Wishlist/{sort}/{direction}"
+    return f"{destination}:{WISHLIST_SORT_ORDERS[sort][direction]}"
+
+
+def wishlist_sort_transitions(out, lua, runtime, inputs, arguments, fixtures):
+    destinations = wishlist_sort_destinations()
+    return transition_ledger(out, lua, runtime, inputs, WISHLIST_SORT, tuple(destinations), WISHLIST_SORT_ACTIONS,
+                             lambda start: [*arguments, start], fixtures=fixtures, publications_required=True,
+                             walk_pairs=True, direct_publications_required=True, destinations=destinations,
+                             settled_display=wishlist_sorted_display)
 
 
 def guide_compare_settings_transitions(out, lua, runtime, inputs, build, callers):
@@ -6321,6 +6631,9 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     if level_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
         runs.append(("native-level", NATIVE_LEVEL.name, [pin, build]))
+    item_event_fixtures = native_item_event_fixtures(inputs, level_fixtures)
+    if item_event_fixtures:
+        runs.append(("native-stationary-item-events", NATIVE_LEVEL.name, [pin, build, "item-events"]))
     defense_fixtures = native_defense_fixtures(inputs)
     if defense_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -6447,6 +6760,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             key["client_callers"] = [digest(path) for path in bank_fixtures]
         if name == "native-level":
             key["client_callers"] = [digest(path) for path in (*level_fixtures, NATIVE_BAG_BUTTONS, NATIVE_TOOLTIP_DRIVER)]
+        if name == "native-stationary-item-events":
+            key["client_callers"] = [digest(path) for path in item_event_fixtures]
         if name == "native-defense":
             key["client_callers"] = [digest(path) for path in defense_fixtures]
         if name == "native-spellbook":
@@ -7211,14 +7526,26 @@ def transitions(out, lua, runtime, inputs):
     if wishlist_storage_inputs:
         models["wishlist-storage"] = wishlist_storage_transitions(
             out / "wishlist-storage", lua, runtime, inputs, build, wishlist_storage_inputs)
+    wishlist_compare_args, wishlist_compare_fixtures = wishlist_compare_settings_inputs(inputs)
+    if wishlist_compare_args:
+        models["wishlist-compare-settings"] = wishlist_compare_settings_transitions(
+            out / "wishlist-compare-settings", lua, runtime, inputs, wishlist_compare_args, wishlist_compare_fixtures)
+    wishlist_sort_args, wishlist_sort_fixtures = wishlist_sort_inputs(inputs)
+    if wishlist_sort_args:
+        models["wishlist-sort-publications"] = wishlist_sort_transitions(
+            out / "wishlist-sort-publications", lua, runtime, inputs, wishlist_sort_args, wishlist_sort_fixtures)
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     models.update(plan28_transition_models(out, lua, runtime, inputs, facet_menu_fixture(inputs)))
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
     open_obligations = PENDING_UI + (() if bank_fixtures else ("Pinned native bank routes require the client source fixture",))
     if not viewport_fixtures:
         open_obligations += ("Pinned list and Settings viewport routes require the client ScrollFrame source fixtures",)
+    if not wishlist_sort_args:
+        open_obligations += ("Wishlist sort routes require pinned dropdown and chat callers",)
     if not wishlist_storage_inputs:
         open_obligations += ("Pinned Wishlist inventory routes require the client source fixtures",)
+    if not wishlist_compare_args:
+        open_obligations += ("Pinned Wishlist Compare and Settings routes require the client source fixtures",)
     if inventory["event_owners_with_unexplained_delivery"]:
         open_obligations += ("Declared event owners have neither observed delivery nor an exact-package exclusion",)
     if inventory["host_paths_pending"] or inventory["host_callback_sites_without_delivery"]:

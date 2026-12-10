@@ -79,3 +79,19 @@ local function chooseLiteral(useTable)
     return false
 end
 assert(chooseLiteral(true) and not chooseLiteral(false))
+
+BigBiSList.ForeverGearRating = {score = 12}
+local function heldRating()
+    local rating = BigBiSList.ForeverGearRating
+    if rating then return rating.score end -- retained flag register control
+    return -1
+end
+assert(heldRating() == 12)
+
+local function branchedRating(useRating)
+    local rating = false
+    if useRating then rating = BigBiSList.ForeverGearRating end
+    if rating then return true end -- flag register bypass control
+    return false
+end
+assert(branchedRating(true) and not branchedRating(false))
