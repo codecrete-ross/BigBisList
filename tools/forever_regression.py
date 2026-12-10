@@ -46,6 +46,10 @@ WISHLIST_ACTIONS = ("list", "wishlist", "settings", "back", "star", "menu", "und
 SHARED_BROKER = ROOT / "tests/replay_forever_shared_broker.lua"
 MINIMAP_SETTINGS = ROOT / "tests/replay_forever_minimap_settings.lua"
 NATIVE_BANK_TOOLTIP = ROOT / "tests/replay_forever_native_bank_tooltip.lua"
+NATIVE_BANK_TOOLTIP_SETTINGS = ROOT / "tests/replay_forever_native_bank_tooltip_settings.lua"
+NATIVE_BANK_TOOLTIP_SETTINGS_STATES = tuple(pane + toggle + position + item
+                                           for pane in "WT" for toggle in "10" for position in "HL" for item in "AB")
+NATIVE_BANK_TOOLTIP_SETTINGS_ACTIONS = ("settings", "back", "toggle", "hover", "leave", "replace", "unrelated")
 PINNED_TOOLTIP_REFRESH = ROOT / "tests/forever_pinned_tooltip_refresh.lua"
 NATIVE_BANK_WISHLIST = ROOT / "tests/replay_forever_native_bank_wishlist.lua"
 NATIVE_BANK_WISHLIST_ACTIONS = ("settings", "back", "openBank", "closeBank", "changeSlot", "restrict", "recover", "duplicate")
@@ -2094,6 +2098,41 @@ def native_bank_tooltip_controls(out, lua, runtime, inputs, fixtures, pin, build
     return results
 
 
+def native_bank_tooltip_settings_controls(out, lua, runtime, inputs, fixtures, pin, build):
+    ignored = mutation_copy(runtime, out, "ignore-native-bank-tooltip-toggle", "UI.lua", [(
+        "                profile.tooltips[key] = value\n",
+        "                if key == 'enabled' and not value then return end\n"
+        "                profile.tooltips[key] = value\n",
+    )])
+    delayed = mutation_copy(runtime, out, "delay-restored-bank-tooltip-advice", "Tooltip.lua", [(
+        "    if not settings or settings.enabled == false then return end\n",
+        "    if not settings then return end\n"
+        "    if settings.enabled == false then self.__bblTestAdviceDisabled = true; return end\n"
+        "    if self.__bblTestAdviceDisabled and tooltip == GameTooltip then\n"
+        "        self.__bblTestAdviceDisabled = nil\n"
+        "        C_Timer.After(1 / 40, function()\n"
+        "            if tooltip:IsShown() then addTooltipInfoSafely(tooltip, tooltipData) end\n"
+        "        end)\n"
+        "        return\n"
+        "    end\n",
+    )])
+    driver = ROOT / "tests/replay_forever_native_bank_routes.lua"
+    cases = (
+        ("native-bank-tooltip-settings", runtime, "Native bank Tooltip Settings focused actions"),
+        ("ignore-native-bank-tooltip-toggle", ignored, "T1LB/toggle first saw T1/-, expected T0/-"),
+        ("delay-restored-bank-tooltip-advice", delayed, "T1LA/hover first saw T1/Anative, expected T1/Aadvice"),
+    )
+    results = []
+    for name, target, expected in cases:
+        arguments = [lua, driver, target, str(pin), "focused", build, str(NATIVE_BANK_TOOLTIP_SETTINGS), "stationary-hover"]
+        key = {**inputs, "driver": digest(driver), "model": digest(NATIVE_BANK_TOOLTIP_SETTINGS),
+               "fixtures": [digest(path) for path in fixtures], "runtime": [digest(target / key) for key in ("UI.lua", "Tooltip.lua")]}
+        receipt, log = run_once(out, name, arguments, key)
+        observed = receipt["exit"] == int(target != runtime) and expected in log.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": receipt["exit"], "detected_as_expected": observed})
+    return results
+
+
 def native_bank_wishlist_controls(out, lua, runtime, inputs, fixtures, pin, build):
     kept_ownership = mutation_copy(runtime, out, "native-bank-keeps-stale-snapshot", "UI.lua", [(
         "    char.bankCache = cache\n",
@@ -2534,6 +2573,16 @@ UNIT_CODE_CONTRACTS = {
         "cold_native_tooltip_and_exact_search_share_the_same_helm_rank",
         "cold_window_never_asks_for_full_pools_or_hidden_facets",
         "rounded_zero_pick_stays_out_of_dungeon_and_partial_search",
+    )),
+    "verified-faction-and-hit-cap": ("test_forever_scoring.ForeverScoringTests", (
+        "pre_raid_uses_the_verified_market_faction_for_guide_ranks",
+        "shield_benchmark_hit_cap_and_flat_set_and_racial_bonus",
+    )),
+    "linked-weapon-recheck": ("test_forever_preparation.ForeverPreparationTests", (
+        "exact_weapon_fact_rechecks_linked_slots_only",
+    )),
+    "felstriker-rate-reversal": ("test_forever_gear_effects.GearEffectTests", (
+        "felstriker_owned_offhand_switch_can_flip_at_the_supported_rate_bounds",
     )),
     "measured-preparation-publications": ("test_forever_preparation.ForeverPreparationTests", (
         "changed_snapshot_retains_rows_but_suppresses_old_advice",
@@ -3170,6 +3219,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                      [exact_root, str(pinned), "WCRAA", build_number, str(NATIVE_BANK_WISHLIST), "focused"]))
         runs.append(("native-bank-tooltip", "replay_forever_native_bank_routes.lua",
                      [exact_root, str(pinned), "stationary", build_number, str(NATIVE_BANK_TOOLTIP), "stationary-hover"]))
+        runs.append(("native-bank-tooltip-settings", "replay_forever_native_bank_routes.lua",
+                     [exact_root, str(pinned), "focused", build_number, str(NATIVE_BANK_TOOLTIP_SETTINGS), "stationary-hover"]))
     level_fixtures = native_level_fixtures(inputs)
     if level_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -3406,9 +3457,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         elif name.startswith("adaptive-sort-"):
             key["client_callers"] = [digest(path) for path in facet_callers]
             key["dropdown_driver"] = digest(DROPDOWN_DRIVER)
-        elif name == "native-bank-tooltip":
+        elif name in {"native-bank-tooltip", "native-bank-tooltip-settings"}:
             key["client_callers"] = [digest(path) for path in native_bank_tooltip_fixtures(inputs, bank_fixtures)]
-            key["scenario"] = digest(NATIVE_BANK_TOOLTIP)
+            key["scenario"] = digest(NATIVE_BANK_TOOLTIP if name == "native-bank-tooltip" else NATIVE_BANK_TOOLTIP_SETTINGS)
         elif name in {"native-bank-routes", "native-bank-wishlist"}:
             key["client_callers"] = [digest(path) for path in bank_fixtures]
             if name == "native-bank-wishlist":
@@ -4832,6 +4883,7 @@ def player_controls(out, lua, runtime, inputs):
         results.extend(native_bank_wishlist_controls(out, lua, runtime, inputs, bank_fixtures, pinned, build))
         tooltip_callers = native_bank_tooltip_fixtures(inputs, bank_fixtures)
         results.extend(native_bank_tooltip_controls(out, lua, runtime, inputs, tooltip_callers, pinned, build))
+        results.extend(native_bank_tooltip_settings_controls(out, lua, runtime, inputs, tooltip_callers, pinned, build))
     level_fixtures = native_level_fixtures(inputs)
     if level_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -6034,6 +6086,39 @@ def native_bank_wishlist_transitions(out, lua, runtime, inputs, pin, build, fixt
     )
 
 
+def native_bank_tooltip_settings_destinations(state):
+    pane, toggle, hover, item = state
+    destinations = {
+        "settings": f"T{toggle}L{item}", "unrelated": state,
+        "replace": state[:3] + ("A" if item == "B" else "B"),
+        "back": f"W{toggle}L{item}" if pane == "T" else None,
+        "toggle": f"T{1 - int(toggle)}L{item}" if pane == "T" else None,
+        "hover": f"{pane}{toggle}H{item}" if hover == "L" else None,
+        "leave": f"{pane}{toggle}L{item}" if hover == "H" else None,
+    }
+    return destinations
+
+
+def native_bank_tooltip_settings_display(state):
+    pane, toggle, hover, item = state
+    section = toggle if pane == "T" else "-"
+    tooltip = item + ("advice" if toggle == "1" else "native") if hover == "H" else "-"
+    return f"{pane}{section}/{tooltip}"
+
+
+def native_bank_tooltip_settings_transitions(out, lua, runtime, inputs, pin, build, fixtures):
+    driver = ROOT / "tests/replay_forever_native_bank_routes.lua"
+    states = NATIVE_BANK_TOOLTIP_SETTINGS_STATES
+    return transition_ledger(
+        out, lua, runtime, inputs, driver, states, NATIVE_BANK_TOOLTIP_SETTINGS_ACTIONS,
+        lambda state: [str(pin), state, build, str(NATIVE_BANK_TOOLTIP_SETTINGS), "stationary-hover"],
+        model=NATIVE_BANK_TOOLTIP_SETTINGS, fixtures=(*fixtures, TRANSITION_WALK),
+        publications_required=True, walk_pairs=True, direct_publications_required=True,
+        settled_display=native_bank_tooltip_settings_display,
+        destinations={state: native_bank_tooltip_settings_destinations(state) for state in states},
+    )
+
+
 def search_destinations(state, actions):
     panel, committed, draft = state[:3]
     combat = state[3:]
@@ -6276,9 +6361,13 @@ def transitions(out, lua, runtime, inputs):
             destinations={state: {action: native_bank_destination(state, action) for action in bank_actions} for state in bank_states})
         wishlist_bank = native_bank_wishlist_transitions(
             out / "native-bank-wishlist", lua, runtime, inputs, pinned, build, bank_fixtures)
+        tooltip_fixtures = native_bank_tooltip_fixtures(inputs, bank_fixtures)
+        bank_tooltip_settings = native_bank_tooltip_settings_transitions(
+            out / "native-bank-tooltip-settings", lua, runtime, inputs, pinned, build, tooltip_fixtures)
         models["native-bank-routes"] = bank_model
         models["native-bank-wishlist"] = wishlist_bank
-        bank_status = "passed" if bank_model["complete"] and wishlist_bank["complete"] else "failed"
+        models["native-bank-tooltip-settings"] = bank_tooltip_settings
+        bank_status = "passed" if all(model["complete"] for model in (bank_model, wishlist_bank, bank_tooltip_settings)) else "failed"
     defense_fixtures = native_defense_fixtures(inputs)
     defense_status = "skipped"
     if defense_fixtures:
