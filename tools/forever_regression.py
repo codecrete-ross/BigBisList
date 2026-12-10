@@ -56,6 +56,16 @@ RING_MENU_ACTIONS = ("list", "gear", "compare", "referenceMenu", "purposeMenu", 
 AVAILABILITY_LIFECYCLE = ROOT / "tests/replay_forever_available_lifecycle.lua"
 NATIVE_ESCAPE_DRIVER = ROOT / "tests/forever_native_escape.lua"
 NATIVE_SLOT_ESCAPE = ROOT / "tests/replay_forever_slot_escape.lua"
+GUIDE_REFERENCE = ROOT / "tests/replay_forever_guide_reference.lua"
+GUIDE_REFERENCE_ACTIONS = {
+    "G": ("find", "settings"),
+    "R": ("gear", "picker", "compare", "settings"),
+    "P": ("gear", "picker", "escape", "compare", "settings"),
+    "C": ("back", "settings"),
+    "SG": ("back",),
+    "SR": ("back",),
+    "SC": ("back",),
+}
 ADAPTIVE_SORT = ROOT / "tests/replay_forever_adaptive_sort.lua"
 TRANSITION_WALK = ROOT / "tests/forever_transition_walk.lua"
 AVAILABILITY_ACTIONS = ("available", "drawer", "worse", "clearWorse", "clearAll", "match", "fail",
@@ -1316,6 +1326,11 @@ def slot_menu_fixture(inputs):
     return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
 
 
+def guide_reference_fixtures(inputs):
+    return (*slot_menu_fixture(inputs), NATIVE_ESCAPE_DRIVER, TRANSITION_WALK,
+            ROOT / "tests/fixtures/forever_ret59_gear.lua")
+
+
 def facet_menu_fixture(inputs):
     return pinned_ui_fixture(inputs, "Blizzard_SharedXML/Mainline/UIDropDownMenu.lua")
 
@@ -1845,6 +1860,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("slot-events", "replay_forever_available_now.lua", [exact_root, "Retribution", "slot-events"]),
         ("slot-picker", "replay_forever_available_now.lua", [exact_root, "Protection", "slot-picker", "P111"]),
         ("native-slot-escape", "replay_forever_available_now.lua", [exact_root, "Protection", "slot-picker-escape"]),
+        ("guide-reference", GUIDE_REFERENCE.name, [exact_root, "P"]),
         ("facet-routes", "replay_forever_facet_routes.lua", [exact_root, "S111", build_number, facet_source]),
         ("acquisition-details", "replay_forever_acquisition_details.lua", [exact_root, "X11", build_number]),
         ("phase-rankings", PHASE_RANKINGS.name, [exact_root, "P14x", build_number, "direct"]),
@@ -2129,6 +2145,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["client_callers"] = [digest(path) for path in slot_menu_fixture(inputs)]
             if name == "slot-picker":
                 key["walk"] = digest(TRANSITION_WALK)
+        elif name == "guide-reference":
+            key["fixtures"] = [digest(path) for path in guide_reference_fixtures(inputs)]
         elif name in {"facet-routes", "item-menu", "ring-purpose-reference"}:
             callers = facet_callers if name == "facet-routes" else item_menu_callers
             key["client_callers"] = [digest(path) for path in callers]
@@ -2754,6 +2772,22 @@ def native_slot_escape_controls(out, lua, runtime, inputs):
     return cases
 
 
+def guide_reference_controls(out, lua, runtime, inputs):
+    expected = "The Guide displayed the other equipped ring"
+    wrong = mutation_copy(runtime, out, "guide-first-ring-reference", "UI.lua", [(
+        "        self.levelingSlotReference = {slotKey = data.slotKey, character = BigBiSList:GetCharacterDB()}\n",
+        "        self.levelingSlotReference = {slotKey = data.slotKey == \"Finger1\" and \"Finger0\" or data.slotKey, character = BigBiSList:GetCharacterDB()}\n",
+    )])
+    key = {**inputs, "driver": digest(GUIDE_REFERENCE), "fixtures": [digest(path) for path in guide_reference_fixtures(inputs)]}
+    controls = []
+    for name, target, fault in (("guide-reference", runtime, None), ("guide-first-ring-reference", wrong, expected)):
+        record, output = run_once(out, name, [lua, GUIDE_REFERENCE, target, "G"],
+                                  {**key, "fault": fault, "runtime_ui": digest(target / "UI.lua")})
+        passed = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        controls.append({"case": name, "exit": record["exit"], "detected_as_expected": passed})
+    return controls
+
+
 def player_controls(out, lua, runtime, inputs):
     script = ROOT / "tests" / "replay_forever_available_now.lua"
     probes = [(spec.lower(), runtime, [spec], None) for spec in ("Retribution", "Protection")]
@@ -2827,6 +2861,7 @@ def player_controls(out, lua, runtime, inputs):
                     "Availability lifecycle did not publish its expected state: F100")))
     results = launcher_reload_controls(out, lua, runtime, inputs)
     results.extend(native_slot_escape_controls(out, lua, runtime, inputs))
+    results.extend(guide_reference_controls(out, lua, runtime, inputs))
     item_fixtures = item_callback_fixtures(inputs)
     for name, target, arguments, expected in probes:
         key = {**inputs, "args": arguments, "fault": expected, "driver": digest(script)}
@@ -3702,6 +3737,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     runs.append(("settings-routes", "replay_forever_available_now.lua", ["Retribution", "settings-routes", "ST01"]))
     runs.append(("slot-picker", "replay_forever_available_now.lua", ["Protection", "slot-picker", "P111"]))
     runs.append(("native-slot-escape", "replay_forever_available_now.lua", ["Protection", "slot-picker-escape"]))
+    runs.append(("guide-reference", GUIDE_REFERENCE.name, ["P"]))
     facet_callers = facet_menu_fixture(inputs)
     facet_source = str(facet_callers[0]) if facet_callers else "-"
     runs.append(("facet-routes", "replay_forever_facet_routes.lua",
@@ -3824,6 +3860,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             key["client_callers"] = [digest(path) for path in slot_menu_fixture(inputs)]
         if name == "native-slot-escape":
             key["model"] = digest(NATIVE_SLOT_ESCAPE)
+        if name == "guide-reference":
+            key["fixtures"] = [digest(path) for path in guide_reference_fixtures(inputs)]
         if name == "slot-picker":
             key["walk"] = digest(TRANSITION_WALK)
         if name in {"facet-routes", "item-menu", "ring-purpose-reference"}:
@@ -4109,6 +4147,9 @@ def transitions(out, lua, runtime, inputs):
         ("picker", "head", "ring", "all", "available", "gear", "list", "inside", "outside", "escape"),
         lambda start: ["Protection", "slot-picker", start], model=tests / "replay_forever_slot_picker.lua",
         fixtures=(*slot_menu_fixture(inputs), NATIVE_ESCAPE_DRIVER, TRANSITION_WALK), publications_required=True, walk_pairs=True)
+    guide_reference = transition_ledger(
+        out / "guide-reference", lua, runtime, inputs, GUIDE_REFERENCE, tuple(GUIDE_REFERENCE_ACTIONS), GUIDE_REFERENCE_ACTIONS,
+        lambda start: [start], fixtures=guide_reference_fixtures(inputs), publications_required=True, walk_pairs=True)
     facet_fixtures = facet_menu_fixture(inputs)
     facet_source = str(facet_fixtures[0]) if facet_fixtures else "-"
     facet_routes = transition_ledger(
@@ -4152,7 +4193,7 @@ def transitions(out, lua, runtime, inputs):
               "launcher": launcher,
               "launcher-position": launcher_position,
               "search-focus": search_focus,
-              "settings-routes": settings, "slot-picker": slot_picker, "search-combat": search_combat,
+              "settings-routes": settings, "slot-picker": slot_picker, "guide-reference": guide_reference, "search-combat": search_combat,
               "facet-routes": facet_routes, "acquisition-details": acquisition_details, "phase-rankings": phase_rankings,
               "item-menu": item_menu, "my-gear-slots": my_gear, "ammo-reference-menu": ammo}
     bank_fixtures = native_bank_fixtures(inputs)
