@@ -1066,6 +1066,100 @@ def reviewed_legacy_planner_paths(runtime, coverage, edges, fingerprint):
     return proofs, body_proofs, result
 
 
+def reviewed_prepared_planner_dispatch(runtime, order, coverage, edges, workspace):
+    """Retain the retired Planner mode inside shared preparation in the inventory."""
+    fingerprint = workspace["ordered_lua_sha256"]
+    reviewed = {"9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
+                "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0"}
+    result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
+              "branches": [], "counterexamples": []}
+    if fingerprint not in reviewed or not any(entry["renderer"] == "RenderPlannerTab"
+                                          for entry in workspace["renderer_prototypes"]):
+        return {}, {}, result
+
+    # A remembered target only comes from GetWorkspaceTarget's allowlist.
+    # UI:RenderPhaseTab always passes phase. The only other explicit Planner
+    # call is inside the independently excluded legacy renderer.
+    ui, browse = "UI.lua", "ForeverBrowse.lua"
+    sources = {member: (runtime / member).read_text(encoding="utf-8").splitlines() for member in (ui, browse)}
+    expected = {
+        (ui, 3531): 'if tab ~= "Gear Guide" and tab ~= "Equipped" and tab ~= "Wishlist" and tab ~= "By Slot" then return end',
+        (ui, 3557): 'local target = {key = key, tab = tab, mode = mode, selection = selection, phase = phase, level = level, owned = owned,',
+        (ui, 8659): 'if self.RenderEndgamePage and self:RenderEndgamePage("phase", selection, filters) then return end',
+        (ui, 8882): 'if self.RenderEndgamePage and self:RenderEndgamePage("planner", selection, filters) then return end',
+        (ui, 8890): 'self:RenderListModel(self:BuildPlannerModel(rows, actions))',
+        (ui, 13411): 'local target = self:GetWorkspaceTarget(location[1], location[2])',
+        (ui, 13417): 'self:PrepareWorkspaceTarget(target)',
+        (ui, 13452): 'self:RenderEndgamePage(tab == "Upgrades" and "planner" or "phase", selection, filters, target)',
+        (browse, 2012): 'model = self:BuildPlannerModel(rows, actions, target)',
+    }
+    if any(sources[member][line - 1].strip() != value for (member, line), value in expected.items()):
+        raise ValueError("The reviewed Forever planner caller source changed")
+    references = {
+        "PrepareWorkspaceTarget": [(ui, 13417), (ui, 13443)],
+        "RenderEndgamePage": [(ui, 8659), (ui, 8882), (ui, 13452), (browse, 1890)],
+        "BuildPlannerModel": [(ui, 8890), (ui, 8900), (browse, 2012)],
+    }
+    pattern = re.compile(r"\b(" + "|".join(references) + r")\b")
+    observed = {name: set() for name in references}
+    for member in order:
+        with (runtime / member).open(encoding="utf-8") as stream:
+            for line, value in enumerate(stream, 1):
+                for name in pattern.findall(value):
+                    observed[name].add((member, line))
+    if any(observed[name] != set(calls) for name, calls in references.items()):
+        raise ValueError("The reviewed Forever planner references changed")
+    result["references"] = references
+
+    argument = (ui, 904, 33, 13452, "EQ", -1)
+    if argument not in coverage or edges[ui, 904].get(33) != ("EQ", 35, 38):
+        raise ValueError("The reviewed workspace Planner argument no longer has the same bytecode")
+    if not coverage[argument]:
+        return {}, {}, result
+
+    decisions = (
+        (ui, 904, 33, 13452, 0, 35, 38),
+        (browse, 104, 106, 1907, 0, 108, 111),
+        (browse, 104, 113, 1908, 0, 115, 118),
+        (browse, 104, 248, 1935, 1, 250, 260),
+        (browse, 107, 13, 1940, 0, 15, 16),
+        (browse, 108, 78, 1994, 0, 80, 93),
+        (browse, 108, 160, 2010, 0, 162, 184),
+        (browse, 104, 407, 2037, 0, 409, 413),
+        (browse, 104, 417, 2040, 0, 419, 423),
+        (browse, 104, 424, 2041, 0, 426, 429),
+    )
+    reason = ("The remembered target must be in GetWorkspaceTarget's allowlist. Its endgame preparation "
+              "passes phase. The only other reachable caller, RenderPhaseTab, also passes phase.")
+    outcomes = {}
+    for member, ordinal, pc, line, excluded, first, second in decisions:
+        site = member, ordinal, pc, line, "EQ", -1
+        if site not in coverage or edges[member, ordinal].get(pc) != ("EQ", first, second):
+            raise ValueError(f"The reviewed Planner outcome changed at {member}:{line}")
+        if coverage[site] & (1 << excluded):
+            result["counterexamples"].append({"member": member, "prototype": ordinal, "pc": pc, "line": line,
+                                              "observed_excluded_outcome": excluded})
+        outcomes[site] = excluded, reason
+        result["branches"].append({"member": member, "prototype": ordinal, "pc": pc, "line": line,
+                                   "excluded": excluded, "proof": reason})
+
+    function = ui, 556
+    body = {site: hits for site, hits in coverage.items() if site[:2] == function}
+    if not body or any(not 8901 <= site[3] <= 8919 for site in body):
+        raise ValueError("The reviewed Planner list builder does not match its prototype")
+    for site, hits in body.items():
+        if hits:
+            result["counterexamples"].append({"member": ui, "prototype": site[1], "pc": site[2],
+                                              "line": site[3], "observed_hit_mask": hits})
+    if result["counterexamples"]:
+        mismatch = result["counterexamples"][0]
+        raise ValueError(f"The reviewed prepared Planner path executed at {mismatch['member']}:{mismatch['line']}")
+    result["builder_prototype"] = function[1]
+    unreachable = {(*function, address): "BuildPlannerModel has only the excluded legacy renderer and the excluded Planner preparation caller."
+                   for address in edges[function]}
+    return outcomes, unreachable, result
+
+
 def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fingerprint):
     """Prove argument and service guards without excluding the comparison caller."""
     callers = {
@@ -1442,6 +1536,103 @@ def reviewed_guide_bundle_startup(runtime, order, coverage, edges, workspace, gu
             report["branches"].append({"pc": pc, "excluded": excluded, "proof": reason})
     report["bundle"] = {"version": 4, "signature": bundle[1].decode("ascii")}
     return proofs, report
+
+
+def reviewed_indexed_gear_guards(runtime, order, coverage, edges):
+    fingerprint = hashlib.sha256(json.dumps([(name, digest(runtime / name)) for name in order],
+                                           separators=(",", ":")).encode()).hexdigest()
+    report = {"ordered_lua_sha256": fingerprint, "branches": []}
+    reference = {"9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
+                 "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0"}
+    if fingerprint not in reference:
+        return {}, report
+    # The reviewed constructors publish one scoring table, and the Guide
+    # bundle stores that same table. Its only replacement in the packaged
+    # TOC is the startup version/signature guard. The complete package
+    # enters that guard with a current signature and retains the bundle.
+    data, writer, reader, owner = "DataForever.lua", "GuideDataForever.lua", "ForeverGuide.lua", "ForeverBrowse.lua"
+    if not order.index(data) < order.index(writer) < order.index(reader) < order.index(owner) < order.index("Core.lua"):
+        raise ValueError("The reviewed scoring and Guide load order changed")
+    with (runtime / writer).open("rb") as stream:
+        stream.readline(256)
+        header = stream.readline(512)
+    constructor = re.match(rb'BigBiSListData\.guide_index = \{version=4, signature="([0-9a-f]{64})", data=BigBiSListData\.stat_rank,', header)
+    published = (runtime / data).read_bytes()
+    signatures = re.findall(rb'\["guide_signature"\]\s*=\s*"([0-9a-f]{64})"', published)
+    if (not constructor or signatures != [constructor[1]] or b'    ["stat_rank"] = {' not in published
+            or b'    ["runtime_indexes"] = {' not in published
+            or (runtime / owner).read_text(encoding="utf-8").splitlines()[5:9] != [
+                "function UI:HasIndexedGear()",
+                "    local core = (BigBiSListData.runtime_indexes or {}).guide_core",
+                "    local bundle = BigBiSListData.guide_index",
+                "    return bundle and bundle.data == BigBiSListData.stat_rank or core and core.data == BigBiSListData.stat_rank and core.items == core.data.items",
+            ]):
+        raise ValueError("The reviewed Guide index does not retain the published scoring data")
+    # Direct callers test the method on BigBiSList.UI or test its return.
+    # Every allowed outcome below follows the pinned Lua instruction for
+    # the true method or table identity. Do not infer a branch from a line hit.
+    tests = (
+        ("Core.lua", 18, 140, 238, "TEST", 1, (142, 150)),
+        ("Core.lua", 18, 144, 238, "TEST", 1, (146, 150)),
+        ("ForeverBrowse.lua", 2, 3, 7, "TEST", 0, (5, 6)),
+        ("ForeverBrowse.lua", 2, 16, 9, "EQ", 0, (18, 31)),
+        ("ForeverBrowse.lua", 2, 11, 9, "TEST", 1, (13, 18)),
+        ("ForeverBrowse.lua", 104, 17, 1893, "TEST", 1, (19, 26)),
+        ("UI.lua", 156, 175, 3146, "TEST", 1, (177, 185)),
+        ("UI.lua", 156, 179, 3146, "TEST", 1, (181, 185)),
+        ("UI.lua", 160, 33, 3209, "TEST", 1, (35, 42)),
+        ("UI.lua", 178, 16, 3429, "TEST", 1, (18, 23)),
+        ("UI.lua", 188, 41, 3526, "TEST", 1, (43, 51)),
+        ("UI.lua", 188, 45, 3526, "TEST", 1, (47, 51)),
+        ("UI.lua", 199, 5, 3675, "TEST", 1, (7, 22)),
+        ("UI.lua", 199, 9, 3675, "TEST", 1, (11, 22)),
+        ("UI.lua", 322, 228, 5224, "TEST", 1, (230, 241)),
+        ("UI.lua", 322, 232, 5224, "TEST", 1, (234, 241)),
+        ("UI.lua", 327, 53, 5295, "TEST", 1, (55, 86)),
+        ("UI.lua", 327, 57, 5295, "TEST", 1, (59, 86)),
+        ("UI.lua", 537, 173, 8610, "TEST", 1, (175, 185)),
+        ("UI.lua", 537, 177, 8610, "TEST", 1, (179, 185)),
+        ("UI.lua", 777, 27, 12410, "TEST", 1, (29, 40)),
+        ("UI.lua", 777, 31, 12410, "TEST", 1, (33, 40)),
+        ("UI.lua", 860, 302, 12918, "TEST", 1, (304, 308)),
+        ("UI.lua", 860, 306, 12918, "TEST", 0, (308, 312)),
+        ("UI.lua", 915, 53, 13583, "TEST", 1, (55, 65)),
+        ("UI.lua", 915, 57, 13583, "TEST", 1, (59, 65)),
+        ("UI.lua", 939, 386, 14161, "TEST", 1, (388, 394)),
+        ("UI.lua", 939, 392, 14161, "TEST", 0, (394, 403)),
+        ("UI.lua", 939, 439, 14171, "TEST", 1, (441, 462)),
+        ("UI.lua", 939, 445, 14171, "TEST", 1, (447, 462)),
+        ("UI.lua", 939, 486, 14177, "TEST", 1, (488, 497)),
+        ("UI.lua", 939, 511, 14179, "TEST", 1, (513, 529)),
+        ("UI.lua", 939, 517, 14179, "TEST", 1, (519, 529)),
+    )
+    reason = ("The complete Forever TOC retains its signed Guide index and binds HasIndexedGear "
+              "before player callbacks. The Guide index references the same packaged scoring table.")
+    proofs = {}
+    for member, proto, pc, line, opcode, excluded, nexts in tests:
+        site = member, proto, pc, line, opcode, -1
+        if site not in coverage or edges[member, proto].get(pc) != (opcode, *nexts):
+            raise ValueError(f"The reviewed Guide availability guard changed at {member}:{line}/{pc}")
+        proofs[site] = excluded, reason
+        report["branches"].append({"member": member, "prototype": proto, "pc": pc, "line": line,
+                                  "excluded": excluded, "proof": reason})
+    report["bundle_signature"] = constructor[1].decode("ascii")
+    return proofs, report
+
+
+def indexed_gear_fixture_masks(inventory, edges, closures, fixed):
+    if not fixed:
+        return {}
+    members = {site[0] for site in fixed}
+    graph = {function: body for function, body in edges.items() if function[0] in members}
+    children = {function: owner for function, owner in closures.items() if function[0] in members}
+    unreachable = unreachable_instructions(graph, fixed)
+    propagate_unreachable_closures(graph, children, unreachable)
+    result = {site: 1 << proof[0] for site, proof in fixed.items()}
+    for site in inventory:
+        if site[:3] in unreachable:
+            result[site] = 1 if site[4] == "BBLSTATEMENT" else 3
+    return result
 
 
 def pinned_ui_fixture(inputs, member, source=None):
@@ -2283,7 +2474,7 @@ def unit_coverage_context(static, site):
     return None
 
 
-def code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_sites, remaining, cases):
+def code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_sites, remaining, cases, indexed_masks=None):
     tests = ROOT / "tests"
     suite = files_digest(tests, (path for path in tests.rglob("*") if path.suffix in {".lua", ".py", ".json"}))
     assets = {**inputs, "runner": digest(binary), "test_inputs": suite}
@@ -2323,12 +2514,18 @@ def code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_site
                 }:
                     raise ValueError(f"{path.name} inventory differs from the archived runtime")
                 withheld = {}
+                omitted_packs = not {"GuideDataForever.lua", "GuideRanksForever.lua"} <= static
+                fixture_masks = indexed_masks if indexed_masks and omitted_packs else {}
                 for site, hits in covered.items():
                     if problem := unit_coverage_context(static, site):
                         if hits:
                             withheld[problem] = withheld.get(problem, 0) + hits.bit_count()
                         continue
-                    all_sites[site] = all_sites.get(site, 0) | hits
+                    excluded = hits & fixture_masks.get(site, 0)
+                    if excluded:
+                        problem = "Unit fixture omits the signed Guide pack"
+                        withheld[problem] = withheld.get(problem, 0) + excluded.bit_count()
+                    all_sites[site] = all_sites.get(site, 0) | (hits & ~excluded)
                 if withheld:
                     case.setdefault("fixture_only_observations", []).append({
                         "method": entry["method"], "ledger": path.name, "ledger_sha256": entry["sha256"],
@@ -2818,7 +3015,11 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     modules, inventory = ledgers["inventory"]
     if modules != set(order) or any(inventory.values()):
         raise ValueError("Compile-only inventory disagrees with the TOC or executed a statement")
+    edges, reads, closures, booleans = instruction_graph(flow, inventory)
+    index_outcomes, index_review = reviewed_indexed_gear_guards(runtime, order, inventory, edges)
+    index_masks = indexed_gear_fixture_masks(inventory, edges, closures, index_outcomes)
     all_sites = dict(inventory)
+    recorded_cases = {case["name"]: case for case in cases}
     for name, (executed_modules, covered) in ledgers.items():
         if name == "inventory":
             continue
@@ -2826,13 +3027,29 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             raise ValueError(f"Replay {name} did not load the exact TOC")
         if inventory.keys() != {site for site in covered if not site[0].startswith("$generated/")}:
             raise ValueError(f"Replay {name} changed the static coverage denominator")
+        fixture_masks = {}
+        if index_masks and name in {"cached-bank-settings", "cached-bank-routes", "baganator-bank-events"}:
+            driver = out / "cached-bank-driver.lua"
+            fixture_text = driver.read_text(encoding="utf-8")
+            if fixture_text.count('BigBiSListData.stat_rank = {version = "forever-stat-ranks-1", equipment = {Paladin = {}},') != 1:
+                raise ValueError("Review the cached bank replay's synthetic Guide dependency")
+            fixture_masks = index_masks
+        withheld = 0
         for site, hits in covered.items():
-            all_sites[site] = all_sites.get(site, 0) | hits
+            excluded = hits & fixture_masks.get(site, 0)
+            withheld += excluded.bit_count()
+            all_sites[site] = all_sites.get(site, 0) | (hits & ~excluded)
+        if withheld:
+            recorded_cases[name]["fixture_only_observations"] = [{
+                "reason": "The cached bank replay injects a synthetic scoring table after loading the full TOC",
+                "driver_sha256": digest(driver), "ledger_sha256": digest(out / f"{name}.tsv"), "outcomes": withheld,
+            }]
 
-    code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_sites, remaining, cases)
+    code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_sites, remaining, cases, index_masks)
 
-    edges, reads, closures, booleans = instruction_graph(flow, inventory)
     fixed_outcomes = locked_forever_outcomes(runtime, order, all_sites, verified_flag_reads(edges, reads))
+    fixed_outcomes.update(index_outcomes)
+    dump(out / "indexed-gear-guards.json", index_review)
     constant_tests = compiler_boolean_outcomes(edges, all_sites, booleans)
     fixed_outcomes.update(constant_tests)
     workspace_outcomes, renderers, workspace_review = reviewed_workspace_dispatch(runtime, order, all_sites, edges)
@@ -2845,6 +3062,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         runtime, all_sites, edges, workspace_review["ordered_lua_sha256"])
     fixed_outcomes.update(planner_outcomes)
     dump(out / "legacy-planner-paths.json", legacy_planner)
+    prepared_planner_outcomes, prepared_planner_body, prepared_planner = reviewed_prepared_planner_dispatch(
+        runtime, order, all_sites, edges, workspace_review)
+    fixed_outcomes.update(prepared_planner_outcomes)
+    dump(out / "prepared-planner-paths.json", prepared_planner)
     compact_outcomes, compact_index = reviewed_compact_data_index(runtime, order, all_sites, edges,
         workspace_review["ordered_lua_sha256"])
     fixed_outcomes.update(compact_outcomes)
@@ -2870,6 +3091,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     unreachable.update(renderers)
     unreachable.update(enhancement_helpers)
     unreachable.update(planner_helpers)
+    unreachable.update(prepared_planner_body)
     compiler, compiler_review = reviewed_guide_compiler_method(
         runtime, order, all_sites, workspace_review["ordered_lua_sha256"])
     unreachable.update(compiler)
@@ -2931,8 +3153,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             "totals": totals, "modules": summary, "cases": cases, "generated_callers_pending": dynamic,
             "bundled_dispatchers": generated, "workspace_dispatch": workspace_review, "single_phase_layout": phase_layout,
             "guide_load_order": guide_load_order, "guide_compiler_method": compiler_review,
-            "guide_bundle_startup": guide_bundle,
+            "guide_bundle_startup": guide_bundle, "indexed_gear_guards": index_review,
             "legacy_planner_paths": legacy_planner, "legacy_enhancement_paths": legacy_enhancement,
+            "prepared_planner_paths": prepared_planner,
             "compact_data_index": compact_index,
             "comparison_arguments": comparison_review, "unused_local_functions": local_review,
             "unused_runtime_methods": method_review,
