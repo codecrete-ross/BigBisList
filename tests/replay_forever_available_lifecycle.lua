@@ -1,6 +1,7 @@
 -- The dependency boundary delays the planner's result. Player controls,
 -- equipment events and every list publication still use the archived runtime.
 return function(H, addon, ui, events, dependency, start, directOnly)
+    io.stdout:setvbuf("line")
     local function subscribe()
         local client = os.getenv("BBL_FOREVER_UI_SOURCE")
         if client then
@@ -119,12 +120,9 @@ return function(H, addon, ui, events, dependency, start, directOnly)
         end
         return event.list .. "/" .. event.status
     end
-    local function emit(source, action, phase, want, actual)
-        print(table.concat({"publication", source, action, phase, want, actual}, "\t"))
-    end
-    local function waitFor(predicate, timeout)
+    local function waitFor(predicate, timeout, checkFrame)
         local errors = #H.errors
-        for _ = 1, timeout and 630 or 120 do
+        for frame = 1, timeout and 630 or 120 do
             H.now = H.now + 1 / 60
             H.tick()
             for index = errors + 1, #H.errors do
@@ -132,18 +130,40 @@ return function(H, addon, ui, events, dependency, start, directOnly)
                 assert(message:find("Fixture availability lookup failed", 1, true)
                     or message:find("Preparation stopped making progress", 1, true), message)
             end
-            if predicate() then return end
+            local display = checkFrame(frame)
+            if predicate(frame, display) then return display end
         end
         error("Availability lifecycle did not publish its expected state: " .. observe()
             .. " / " .. verify(events[#events]))
     end
-    local function play(source, action)
+
+    local function play(source, action, execution)
         assert(observe() == source)
         local target = expected(source, action)
         local destination = target or source
-        local previous = request()
-        local first = #events + 1
+        local previous, nextPublication = request(), #events + 1
         local want, old = wantPublication(destination), wantPublication(source)
+        local noPublication = action == "other" or action == "late"
+        local function emit(phase, expectedDisplay, actual)
+            local fields = {"publication", source, action, phase, expectedDisplay, actual}
+            fields[7] = execution
+            print(table.concat(fields, "\t"))
+        end
+        local displayedTarget = false
+        local function checkDisplay(actual)
+            if actual == want then displayedTarget = true end
+            local accepted = displayedTarget and want or old
+            assert(actual == accepted, source .. "/" .. action .. " published " .. actual .. ", expected " .. accepted)
+            return accepted
+        end
+        local function checkPublications(phase)
+            assert(not noPublication or #events < nextPublication, "An unrelated or late event republished the table")
+            while nextPublication <= #events do
+                local actual = verify(events[nextPublication])
+                emit(phase, checkDisplay(actual), actual)
+                nextPublication = nextPublication + 1
+            end
+        end
         local button = control(action)
         if action == "available" or action == "drawer" or action == "worse" or action == "clearWorse" or action == "clearAll" then
             assert(affordance(button) == (target ~= nil), source .. "/" .. action .. " availability")
@@ -156,43 +176,38 @@ return function(H, addon, ui, events, dependency, start, directOnly)
             elseif action == "match" or action == "fail" then
                 H.fireEvent("ITEM_DATA_LOAD_RESULT", 18718, action == "match")
                 assert(replied == 1, "The matching native item callback did not arrive once")
-            elseif action == "other" or action == "late" then
+            elseif noPublication then
                 local count = replied
                 H.fireEvent("ITEM_DATA_LOAD_RESULT", action == "other" and 2901 or 18718, true)
                 assert(replied == count + (action == "late" and count == 0 and 1 or 0),
                     "The item response resolved the wrong request or resolved it twice")
-                for _ = 1, 3 do
-                    H.now = H.now + 1 / 60
-                    H.tick()
-                end
-                assert(#events < first, "An unrelated or late event republished the table")
             end
         end
-        waitFor(function()
+        checkPublications("immediate")
+        local settled = waitFor(function(frame, display)
             local active = request()
             local projection = active and active.displayProjection
             local latest = events[#events]
-            return observe() == destination and (action ~= "equip" or active ~= previous)
+            return (not noPublication or frame >= 3) and observe() == destination and (action ~= "equip" or active ~= previous)
                 and latest.request == active and latest.complete == (destination:sub(1, 1) == "R")
                 and not not (ui.filterDrawer and ui.filterDrawer:IsVisible()) == (destination:sub(4, 4) == "1")
                 and not ui.guideStage and not ui.browseDisplayPending and not ui.layoutScheduled
-                and not (projection and projection.job) and verify(events[#events]) == want
-        end, action == "timeout" and target)
-        local sawDestination = false
-        for index = first, #events do
-            local actual = verify(events[index])
-            if actual == want then sawDestination = true end
-            local accepted = sawDestination and want or old
-            assert(actual == accepted, source .. "/" .. action .. " published " .. actual .. ", expected " .. accepted)
-            emit(source, action, index == first and "first" or "intervening", accepted, actual)
-        end
+                and not (projection and projection.job) and display == want
+        end, action == "timeout" and target, function(frame)
+            checkPublications(frame == 1 and "immediate" or "intervening")
+            local display = verify(dependency.display())
+            local accepted = checkDisplay(display)
+            if frame == 1 then emit("first", accepted, display) end
+            return display
+        end)
         assert(action == "equip" or request() == previous, "A filter or item event restarted the availability request")
-        emit(source, action, "settled", want, verify(events[#events]))
-        return destination, target
+        local actual = observe()
+        emit("settled", destination .. ":" .. want, actual .. ":" .. settled)
+        return actual, target
     end
-    local function path(source, target)
+    local function paths(source)
         local queue, routes, index = {source}, {[source] = {}}, 1
-        while queue[index] and not routes[target] do
+        while queue[index] do
             local origin = queue[index]
             index = index + 1
             for _, action in ipairs(actions) do
@@ -204,18 +219,17 @@ return function(H, addon, ui, events, dependency, start, directOnly)
                 end
             end
         end
-        return assert(routes[target], source .. " cannot reach " .. target)
+        return routes
     end
     local current = observe()
     assert(current == "P10" .. (ui.filterDrawerOpen and "1" or "0"))
     assert(verify(events[1]) == wantPublication(current), "The initial pending publication changed")
     local function visit(target)
-        local steps = path(current, target)
-        for _, action in ipairs(steps) do current = play(current, action) end
+        for _, action in ipairs(assert(paths(current)[target], current .. " cannot reach " .. target)) do
+            current = play(current, action)
+        end
         assert(observe() == target)
-        return table.concat(steps, ",")
     end
-    visit(start)
     for _, action in ipairs(actions) do
         visit(start)
         local target
@@ -223,9 +237,6 @@ return function(H, addon, ui, events, dependency, start, directOnly)
         print(table.concat({"model", "direct", start, action, target or "unavailable", current}, "\t"))
     end
     if directOnly then return end
-    for _, target in ipairs(states) do
-        visit(start)
-        local steps = visit(target)
-        print(table.concat({"model", "pair", start, steps, target, current}, "\t"))
-    end
+    visit(start)
+    dofile("tests/forever_transition_walk.lua")(start, states, paths, play)
 end

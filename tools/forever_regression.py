@@ -2057,7 +2057,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("yielding-controls", "replay_forever_available_now.lua", [exact_root, "Retribution", "yielding-controls"]),
         ("late-head", "replay_forever_available_now.lua", [exact_root, "Retribution", "late-head"]),
         ("availability-lifecycle", "replay_forever_available_now.lua",
-         [exact_root, "Retribution", "availability-lifecycle", "P100", "direct"]),
+         [exact_root, "Retribution", "availability-lifecycle", "P100", "direct", build_number]),
         ("wishlist-actions", "replay_forever_available_now.lua", [exact_root, *wishlist_args(inputs, "list--")]),
         ("connected-navigation", "replay_forever_available_now.lua", [exact_root, "Protection", "connected", "L00"]),
         ("search-focus", "replay_forever_available_now.lua", [exact_root, "Retribution", "search-focus", "S01"]),
@@ -3079,7 +3079,8 @@ def player_controls(out, lua, runtime, inputs):
         '            status = "Availability could not be checked."',
         '            status = "Checking available upgrades…"',
     )])
-    lifecycle_arguments = ["Retribution", "availability-lifecycle", "P100", "direct"]
+    lifecycle_arguments = ["Retribution", "availability-lifecycle", "P100", "direct",
+                           inputs["client"]["build"].rsplit(".", 1)[-1]]
     probes.extend((("availability-lifecycle", runtime, lifecycle_arguments, None),
                    ("lost-availability-terminal-status", lost_terminal_status, lifecycle_arguments,
                     "Availability lifecycle did not publish its expected state: F100")))
@@ -3889,6 +3890,17 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
             "publications_checked": len(observations), "continuous_walk_steps": walked_steps}
 
 
+def availability_settled_display(destination):
+    phase, available, _, _ = destination
+    if available == "1":
+        if phase == "R":
+            return f"{destination}:18718/1 result"
+        status = "Checking available upgrades…" if phase == "P" else "Availability could not be checked."
+    else:
+        status = "2 results"
+    return f"{destination}:18718,22334/{status}"
+
+
 def corner_settings_settled_display(destination):
     winner = "first" if destination[2] == "1" else "big_bis_list" if destination[1] == "1" else "last"
     return f"{destination}:{winner}"
@@ -3961,7 +3973,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         ("slot-events", "replay_forever_available_now.lua", ["Retribution", "slot-events"]),
         ("late-head", "replay_forever_available_now.lua", ["Retribution", "late-head"]),
         ("availability-lifecycle", "replay_forever_available_now.lua",
-         ["Retribution", "availability-lifecycle", "P100", "direct"]),
+         ["Retribution", "availability-lifecycle", "P100", "direct", inputs["client"]["build"].rsplit(".", 1)[-1]]),
         ("hidden-filters", "replay_forever_available_now.lua", ["Retribution", "hidden-filters", "H111"]),
         ("combat-transitions", "replay_forever_available_now.lua", ["Retribution", "combat-transitions", "0001"]),
         ("compare-routes", "replay_forever_compare_routes.lua",
@@ -4287,8 +4299,9 @@ def transitions(out, lua, runtime, inputs):
     lifecycle = transition_ledger(
         out / "availability-lifecycle", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         [f"{phase}{flags:03b}" for phase in "PRF" for flags in range(8)], AVAILABILITY_ACTIONS,
-        lambda start: ["Retribution", "availability-lifecycle", start],
-        model=AVAILABILITY_LIFECYCLE, fixtures=callback_fixtures, publications_required=True)
+        lambda start: ["Retribution", "availability-lifecycle", start, "walk", build],
+        model=AVAILABILITY_LIFECYCLE, fixtures=(*callback_fixtures, TRANSITION_WALK),
+        publications_required=True, walk_pairs=True, settled_display=availability_settled_display)
     filter_strip = transition_ledger(
         out / "filter-strip", lua, runtime, inputs, tests / "replay_forever_filter_strip.lua",
         [f"{width}{query}{available}" for width in "NW" for query in "01" for available in "01"],

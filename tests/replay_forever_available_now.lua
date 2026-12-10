@@ -27,7 +27,8 @@ local wishlistMenu, wishlistOptions, wishlistMouse
 if case == "wishlist" then
     wishlistMenu, wishlistOptions, wishlistMouse = dofile(suite .. "lua_dropdown_client.lua")(arg[6], arg[7])
 end
-GetBuildInfo = function() return "1.60.1", escape and escape.build or case == "wishlist" and arg[5] or "71309", nil, 16001 end
+local replayBuild = escape and escape.build or case == "wishlist" and arg[5] or lifecycle and arg[6] or "71309"
+GetBuildInfo = function() return "1.60.1", replayBuild, nil, 16001 end
 UnitClass = function() return "Paladin", "PALADIN" end
 UnitClassBase = function() return "PALADIN" end
 UnitRace = function() return "Human", "Human", 1 end
@@ -142,20 +143,22 @@ local function observe()
             end
         end
     end
-    events[#events + 1] = {list = ids(rows), columns = table.concat(columns, "|"),
+    return {list = ids(rows), columns = table.concat(columns, "|"),
         mode = ui.stickyHeaderMode, complete = model and model.complete, painted = painted,
         request = model and model.endgameRequest,
         group = table.concat(grouping, "|"),
         status = ui.resultCountText and ui.resultCountText:GetText()}
-    local last = events[#events]
-    print(("publication %d mode=%s complete=%s rows=%s columns=%s status=%s"):format(
-        #events, tostring(last.mode), tostring(last.complete), last.list, last.columns, tostring(last.status)))
 end
 local publish = ui.PublishGuidePage
 function ui:PublishGuidePage(page)
     local prior = self.renderModelSerial
     publish(self, page)
-    if self.renderModelSerial ~= prior and page.model.endgameRequest then observe() end
+    if self.renderModelSerial ~= prior and page.model.endgameRequest then
+        local display = observe()
+        events[#events + 1] = display
+        print(("publication %d mode=%s complete=%s rows=%s columns=%s status=%s"):format(
+            #events, tostring(display.mode), tostring(display.complete), display.list, display.columns, tostring(display.status)))
+    end
 end
 
 SlashCmdList.BIGBISLIST("")
@@ -176,6 +179,7 @@ assert(tableBefore.mode == "phase" and tableBefore.columns ~= "", "Missing pendi
 
 if lifecycle then
     return dofile(suite .. "replay_forever_available_lifecycle.lua")(H, addon, ui, events, {
+        display = observe,
         result = function(id, success)
             assert(id == helm and type(success) == "boolean")
             serviceResult = success and "match" or "fail"
