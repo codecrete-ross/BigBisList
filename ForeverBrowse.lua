@@ -570,7 +570,7 @@ local function projectRows(rows, filters, phase, available, checkpoint, referenc
     return results
 end
 
-local function topThreeEndgame(rows, target, context, filters, checkpoint)
+local function topThreeEndgame(rows, target, context, filters, available, checkpoint)
     local bySlot, chosen, headings = {}, {}, {}
     for _, row in ipairs(rows) do
         checkpoint()
@@ -579,7 +579,7 @@ local function topThreeEndgame(rows, target, context, filters, checkpoint)
     end
     local purpose = rating:ForPurpose(context.packagedFrom or context, target.filters.purpose)
     local guide = rating:PackagedGuideContext(purpose or context)
-    local slots = rating:GetPackedGuide(guide)
+    local slots = (not available or next(available)) and rating:GetPackedGuide(guide)
     local scoped = {}
     for key, value in pairs(filters) do scoped[key] = value end
     scoped._guideTarget, scoped.class, scoped.race, scoped.faction = true, guide.class, guide.race, guide.faction
@@ -611,12 +611,12 @@ local function topThreeEndgame(rows, target, context, filters, checkpoint)
                         seen[key] = true
                         local entry = rating:GetPackedGuideEntry(guide, slot, key)
                         if cutoff and (not entry or not entry.rank or entry.rank > cutoff) then break end
-                        if entry and (entry.rank or selection == "picks") then
+                        if entry and (entry.rank or selection == "picks") and (not available or available[key]) then
                             local row = addon:GetPackedGuideRow(guide, slot, ordinal, scoped, true, 60)
                             local access = row and row.acquisition_display
                             if access and access.status == "ready" and access.source_match then
                                 row.packagedPickOrder = 100000 + index
-                                local eligible = projectRows({row}, filters, target.phase, nil, checkpoint)[1]
+                                local eligible = projectRows({row}, filters, target.phase, available, checkpoint)[1]
                                 if eligible then
                                     options[#options + 1] = eligible
                                     added = added + 1
@@ -2568,7 +2568,9 @@ function UI:RenderPreparedEndgame(target, context, prepare)
             opportunities = {gains = gains}
         end
         local headings
-        if self:TopThreeActive(filters) then rows, headings = topThreeEndgame(rows, target, context, filters, checkpoint) end
+        if self:TopThreeActive(filters) then
+            rows, headings = topThreeEndgame(rows, target, context, filters, available, checkpoint)
+        end
         local presentation = {selection = target.selection, filters = filters, state = state, density = self:GetDensityMetrics(),
             opportunities = opportunities, displayOnly = true, slotHeadings = headings,
             owned = target.owned, level = target.level, phase = target.phase, availableActions = available}

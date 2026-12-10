@@ -15,7 +15,7 @@ local defense, openedLink = 125
 issecretvalue = function(value) return value == unreadable end
 UnitDefenseSkill = function() return 300, defense end
 SetItemRef = function(link) openedLink = link end
-if testCase == "reload-top-three" then
+if testCase == "reload-top-three" or testCase == "reload-row-advice" or testCase == "reload-available" then
     BigBiSListCharDB = {forever = dofile(assert(arg[6]))}
 end
 local ui = H.loadForeverPackage(root)
@@ -75,10 +75,7 @@ SlashCmdList.BIGBISLIST("")
 H.settle()
 noComparisons("cold open")
 assert(first and first:find("Protection", 1, true), "First visible gear draw lacked the selected spec guidance")
-if testCase == "save-top-three" then
-    ui.topThreeButton:Click()
-    H.settle()
-    noComparisons("Saving Top 3")
+local function writeFixture(fixture)
     local function serialize(value)
         if type(value) == "string" then return ("%q"):format(value) end
         if type(value) ~= "table" then return tostring(value) end
@@ -88,10 +85,153 @@ if testCase == "save-top-three" then
         end
         return "{" .. table.concat(fields, ",") .. "}"
     end
-    local char = addon:GetCharacterDB()
     local file = assert(io.open(assert(arg[6]), "w"))
-    file:write("return " .. serialize({defaultsVersion = char.defaultsVersion, viewState = char.viewState}))
+    file:write("return " .. serialize(fixture))
     assert(file:close())
+end
+
+local function checkAvailable(initial, full, top)
+    local expectation, stage, publications
+    local priorPublish = ui.PublishGuidePage
+    local function membership(model, expected, when)
+        local found = {}
+        ui:VisitListEntries(model, 0, math.huge, function(entry)
+            if entry.kind == "row" then
+                local row = assert(entry.data)
+                local key = row.stat_identity or row.variant_id or tostring(row.item_id)
+                if expected then
+                    assert(expected[key], when .. " included " .. row.name .. " without exact saved availability")
+                    assert(not found[key], when .. " duplicated available item " .. row.name)
+                    assert((row.addonAlternative == true) == (expected[key] == "alternative"),
+                        when .. " lost the authored or Addon alternative label for " .. row.name)
+                    assert(entry.availableAction, when .. " lost the acquisition action for " .. row.name)
+                end
+                found[key] = true
+            end
+        end)
+        if expected then
+            for key in pairs(expected) do assert(found[key], when .. " lost available item " .. key) end
+        else
+            assert(next(found), when .. " lost the unfiltered table")
+        end
+    end
+    function ui:PublishGuidePage(page)
+        local serial = self.renderModelSerial
+        priorPublish(self, page)
+        if stage and self.renderModelSerial ~= serial and page.model.endgameDisplay then
+            publications = publications + 1
+            membership(self.renderModel, expectation, stage .. " publication " .. publications)
+            noComparisons(stage .. " first draw")
+        end
+    end
+    local function click(button, expected, label)
+        assert(button:IsVisible(), label .. " control is hidden")
+        expectation, stage, publications = expected, label, 0
+        button:Click()
+        H.settle()
+        assert(publications > 0, label .. " did not publish")
+        membership(ui.renderModel, expected, label .. " settled")
+        assert(#H.errors == 0, table.concat(H.errors, "\n"))
+        noComparisons(label .. " settled")
+        stage = nil
+    end
+    membership(initial, nil, "Initial list")
+    click(ui.upgradesViewButton, full, "Available now first")
+    click(ui.topThreeButton, top, "Top 3 with Available now active")
+    click(ui.topThreeButton, full, "Full table with Available now active")
+    click(ui.upgradesViewButton, nil, "Cleared Available now")
+    click(ui.topThreeButton, nil, "Top 3 first")
+    click(ui.upgradesViewButton, top, "Available now with Top 3 active")
+    click(ui.upgradesViewButton, nil, "Cleared Available now with Top 3 active")
+end
+
+if testCase == "cold-available" or testCase == "save-available" or testCase == "reload-available" then
+    local authoredKey, alternativeKey = "280045", "13386:0:0:0:1:13028"
+    local target = assert(ui.currentWorkspaceTarget)
+    local request = assert(target.request)
+    if testCase == "save-available" then
+        local data, owned, selection = assert(request.data), target.owned, target.selection
+        local gear = rating:GetGuideContext(selection.class, selection.spec, "PR", 60, target.filters.race, target.filters.faction)
+        gear = rating:PackagedGuideContext(rating:ForPurpose(gear, target.filters.purpose) or gear)
+        local back = assert(rating:GetPackedGuide(gear).Back)
+        local filters = {}
+        for key, value in pairs(target.filters) do filters[key] = value end
+        filters.class, filters._guideTarget, filters._guideMarket = gear.class, true, addon:GetGuideMarket(gear.faction)
+        local alternative = assert(addon:GetPackedGuideRow(gear, "Back", assert(back.indices.lookup[alternativeKey]), filters, true, 60))
+        local authored
+        for _, row in ipairs(data.rows) do
+            assert(row.stat_identity ~= alternativeKey, "Expected a packaged-only alternative")
+            if row.stat_identity == authoredKey then authored = row end
+        end
+        assert(authored and authored.published_pick and alternative.stat_identity == alternativeKey)
+        local evidence = {}
+        for _, row in ipairs({authored, alternative}) do
+            local action = {}
+            for key, value in pairs(row) do action[key] = value end
+            action.hasCurrent, action.planner_swap = true, {delta = 2}
+            evidence[#evidence + 1] = action
+        end
+        local actions = ui:GetNextUpgradeActions(evidence, target)
+        assert(#actions == 2, "Fixture requires two available saved actions")
+        local page = {rows = data.rows, actions = actions, gains = data.gains, workspaceKey = target.key, shortlistRows = true}
+        assert(rating:SavePreparedPage(owned, request.key, page, request.savedInputs, function() return true end))
+        local char = addon:GetCharacterDB()
+        writeFixture({defaultsVersion = char.defaultsVersion, viewState = char.viewState, guideComparisons = char.guideComparisons})
+    elseif testCase == "reload-available" then
+        assert(request.validatedRestore, "Partial availability did not restore through the saved-page reader")
+        checkAvailable(ui.renderModel, {[authoredKey] = "authored"},
+            {[authoredKey] = "authored", [alternativeKey] = "alternative"})
+    else
+        assert(request.data.packagedRowsOnly, "Cold fixture unexpectedly has saved actions")
+        checkAvailable(ui.renderModel, {}, {})
+    end
+    print("Plan 28 Available now", testCase, "zero passive comparisons")
+    return
+end
+
+if testCase == "save-row-advice" or testCase == "reload-row-advice" then
+    local icon, data
+    for _, row in ipairs(ui.activeRenderFrames) do
+        if row:IsVisible() and row.boundData and row.boundData.published_pick then
+            icon, data = row.iconButton, row.boundData
+            break
+        end
+    end
+    assert(icon and icon:IsVisible(), "Published row has no item tooltip")
+    local text = "Saved Plan 28 purpose line"
+    if testCase == "save-row-advice" then
+        local owned, player, selection = ui.currentOwned, addon:GetTooltipPlayerContext(), ui:GetSelection()
+        local scope = assert(rating:AdviceScope(owned, player))
+        local key = rating:SavedInputKey("reference row", selection.class, selection.spec, selection.phase,
+            data.purposeLabel, data.slot, data.item_id, data.item_link,
+            data.variant_id or data.stat_rank and data.stat_rank.item and data.stat_rank.item.key or tostring(data.item_id),
+            rating:SavedItemEffectKey(data.item_id, data.item_link))
+        local presentation = addon.Widgets:TooltipPresentation()
+        presentation:AddLine(text, 1, 1, 1, false)
+        local inputs = {native = {}, quests = {}, recipes = {}, standings = {}, progression = ui:GetProgressionCacheKey()}
+        assert(rating:SaveAdvice(owned, scope, key, {normal = presentation.lines, expanded = presentation.lines},
+            inputs, function() return true end))
+        local char = addon:GetCharacterDB()
+        char.guideComparisons.views = {}
+        writeFixture({defaultsVersion = char.defaultsVersion, viewState = char.viewState, guideComparisons = char.guideComparisons})
+    else
+        icon:GetScript("OnEnter")(icon)
+        H.settle()
+        assert((ui:GetPerformanceStats().adviceRestored or 0) > 0, "The published row did not validate its saved advice")
+        assert(table.concat(H.tooltipSectionLines(GameTooltip), "\n"):find(text, 1, true), "The published row lost its saved advice")
+        assert(#H.errors == 0, table.concat(H.errors, "\n"))
+        noComparisons("Saved row hover")
+        print("Plan 28 Pre-Raid restored valid row advice through the item tooltip with zero comparisons")
+    end
+    return
+end
+
+if testCase == "save-top-three" then
+    ui.topThreeButton:Click()
+    H.settle()
+    noComparisons("Saving Top 3")
+    local char = addon:GetCharacterDB()
+    writeFixture({defaultsVersion = char.defaultsVersion, viewState = char.viewState})
     return
 elseif testCase == "reload-top-three" then
     assert(ui:GetViewState().topThree and ui.topThreeButton:IsVisible(), "Top 3 preference was lost across processes")
@@ -344,7 +484,7 @@ if mode == "endgame" then
     assert(options.dungeons, "Dungeons missing from Pre-Raid view selector"):Click()
     H.settle()
     noComparisons("Dungeons summary")
-    local summaries, first = 0, nil
+    local summaries, first, confirmed = 0, nil, {}
     local last
     ui:VisitListEntries(ui.renderModel, 0, math.huge, function(entry)
         local dungeon = entry.dungeon
@@ -356,11 +496,22 @@ if mode == "endgame" then
                 assert(last.count > count or last.count == count
                     and (last.best < dungeon.best or last.best == dungeon.best and last.name < dungeon.name), "Dungeon order")
             end
+            for _, result in ipairs(dungeon.routes) do
+                if result.status == "better" then
+                    for _, option in ipairs(result.routes) do
+                        local source = option.source
+                        confirmed[dungeon.name .. "/" .. result.row.item_id] = source.entity_name
+                    end
+                end
+            end
             last, summaries = dungeon, summaries + 1
             if not first and dungeon.count > 0 then first = entry end
         end
     end)
     assert(summaries > 0 and first, "No known dungeon upgrades from an empty loadout")
+    assert(confirmed["Blackrock Spire/22321"] == "Overlord Wyrmthalak", "Missing confirmed boss route")
+    assert(confirmed["Blackrock Spire/13959"] == "Maxwell's Mission", "Missing required-dungeon quest route")
+    assert(confirmed["Blackmaw Hold/287032"] == "Trash mobs", "Missing confirmed trash route")
     local function activate(entry)
         ui.contentScroll:SetVerticalScroll(entry.top)
         H.settle()
@@ -488,4 +639,22 @@ if testCase == "idle" then
     for _, key in ipairs(keys) do assert(stats[key] == before[key], "Recurring work while settled: " .. key) end
     noComparisons("Ten settled minutes")
     print("Plan 28 " .. mode .. " settled 600 seconds at 60 FPS with zero recurring work")
+else
+    if mode == "endgame" then pickOption(ui.groupDropdown, "slot") end
+    local head = assert(slots()[(mode == "leveling" and "leveling:" or "phase:") .. "Head"]).entry
+    ui.contentScroll:SetVerticalScroll(head.top)
+    H.settle()
+    local button
+    for _, frame in ipairs(ui.activeRenderFrames) do
+        if frame:IsVisible() and frame.sectionKey == head.sectionKey and frame.compareButton:IsVisible() then
+            button = frame.compareButton
+            break
+        end
+    end
+    noComparisons("Before explicit Compare")
+    assert(button, "Top 3 has no Compare control"):Click()
+    H.settle()
+    assert(ui.slotComparison and ui.slotComparison.slot == "Head", "Top 3 Compare did not open the slot")
+    assert(#H.errors == 0, table.concat(H.errors, "\n"))
+    print("Plan 28 " .. mode .. " Compare opened the selected slot on demand")
 end

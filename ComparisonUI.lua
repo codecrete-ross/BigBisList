@@ -151,16 +151,20 @@ function UI:OpenSlotComparison(data, mode, statRank, returnTo)
         if item then
             local view = self:GetLevelingGearView(data, mode)
             physical = view and view.swap and view.swap.definition and view.swap.definition.key
-            if not physical then
-                for _, definition in ipairs(addon:GetEquipmentSlotDefinitions(item.slot == "Quiver")) do
-                    for _, slot in ipairs(definition.slots) do
-                        if slot == (data.slot or item.slot) or (slot == "Main Hand" and item.slot == "One Hand") then physical = definition.key; break end
-                    end
-                    if physical then break end
-                end
-            end
-            statRank = physical ~= nil
         end
+        local requested = item and (data.slot or item.slot) or self:IsLevelingMode() and not data.item_id and data.slot
+        if requested and not physical then
+            for _, definition in ipairs(addon:GetEquipmentSlotDefinitions(requested == "Quiver")) do
+                for _, supported in ipairs(definition.slots) do
+                    if supported == requested or supported == "Main Hand" and item and item.slot == "One Hand" then
+                        physical = definition.key
+                        break
+                    end
+                end
+                if physical then break end
+            end
+        end
+        statRank = physical ~= nil
     end
     statRank = statRank and addon.ForeverGearRating and physical ~= nil
     if (self:IsLevelingMode() and not statRank) or not data then return false end

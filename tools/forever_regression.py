@@ -1631,6 +1631,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("facet-routes", "replay_forever_facet_routes.lua", [exact_root, "S111", build_number, facet_source]),
         ("plan28-pre-raid", "replay_forever_spec_priorities.lua", [exact_root, "endgame", facet_source, build_number]),
         ("plan28-leveling", "replay_forever_spec_priorities.lua", [exact_root, "leveling", facet_source, build_number]),
+        ("plan28-cold-available", "replay_forever_spec_priorities.lua",
+         [exact_root, "endgame", facet_source, build_number, "cold-available"]),
         ("acquisition-details", "replay_forever_acquisition_details.lua", [exact_root, "X11", build_number]),
         ("phase-rankings", PHASE_RANKINGS.name, [exact_root, "P14x", build_number, "direct"]),
         ("item-menu", "replay_forever_item_menu.lua", [exact_root, "Z", build_number, *menu_source_args(item_menu_callers, 3)]),
@@ -2475,6 +2477,7 @@ def plan28_controls(out, lua, runtime, inputs):
         ("plan28-leveling-roster", runtime, "leveling", "roster", None),
         ("plan28-pre-raid-idle", runtime, "endgame", "idle", None),
         ("plan28-leveling-idle", runtime, "leveling", "idle", None),
+        ("plan28-cold-available", runtime, "endgame", "cold-available", None),
     ]
     for name, before, after, failure in (
         ("plan28-score-on-cache-miss",
@@ -2507,19 +2510,19 @@ def plan28_controls(out, lua, runtime, inputs):
         record, output = run_once(out, name, [lua, driver, target.as_posix(), *arguments], key)
         detected = record["exit"] == 0 if failure is None else record["exit"] != 0 and failure in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
-    saved = out / "plan28-leveling-preferences.lua"
-    arguments = ["leveling", pinned, build]
-    key = {**inputs, "driver": digest(driver), "dropdown_driver": digest(DROPDOWN_DRIVER),
-           "client_callers": [digest(path) for path in callers], "arguments": arguments}
-    record, _ = run_once(out, "plan28-save-top-three",
-                         [lua, driver, runtime, *arguments, "save-top-three", saved], key, files=(saved,))
-    results.append({"case": "plan28-save-top-three", "exit": record["exit"], "detected_as_expected": record["exit"] == 0})
-    if record["exit"] == 0:
-        reload, _ = run_once(out, "plan28-reload-top-three",
-                             [lua, driver, runtime, *arguments, "reload-top-three", saved],
-                             {**key, "saved": digest(saved)})
-        results.append({"case": "plan28-reload-top-three", "exit": reload["exit"],
-                        "detected_as_expected": reload["exit"] == 0})
+    for mode, scenario in (("leveling", "top-three"), ("endgame", "row-advice"), ("endgame", "available")):
+        saved = out / f"plan28-{scenario}.lua"
+        arguments = [mode, pinned, build]
+        key = {**inputs, "driver": digest(driver), "dropdown_driver": digest(DROPDOWN_DRIVER),
+               "client_callers": [digest(path) for path in callers], "arguments": arguments}
+        save_case, reload_case = f"save-{scenario}", f"reload-{scenario}"
+        record, _ = run_once(out, f"plan28-{save_case}",
+                             [lua, driver, runtime, *arguments, save_case, saved], key, files=(saved,))
+        results.append({"case": f"plan28-{save_case}", "exit": record["exit"], "detected_as_expected": record["exit"] == 0})
+        if record["exit"] == 0:
+            reload, _ = run_once(out, f"plan28-{reload_case}",
+                                 [lua, driver, runtime, *arguments, reload_case, saved], {**key, "saved": digest(saved)})
+            results.append({"case": f"plan28-{reload_case}", "exit": reload["exit"], "detected_as_expected": reload["exit"] == 0})
     return results
 
 
@@ -3392,6 +3395,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     for mode in ("endgame", "leveling"):
         runs.append((f"plan28-{mode}", "replay_forever_spec_priorities.lua",
                      [mode, facet_source, inputs["client"]["build"].rsplit(".", 1)[-1]]))
+    runs.append(("plan28-cold-available", "replay_forever_spec_priorities.lua",
+                 ["endgame", facet_source, inputs["client"]["build"].rsplit(".", 1)[-1], "cold-available"]))
     runs.append(("acquisition-details", "replay_forever_acquisition_details.lua",
                  ["X11", inputs["client"]["build"].rsplit(".", 1)[-1]]))
     runs.append(("phase-rankings", PHASE_RANKINGS.name,

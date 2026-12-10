@@ -6448,7 +6448,10 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, backg
     local reference = mode == "phase" and data and data.referenceTooltip
     if reference and not reference.current() then reference = nil end
     local readOnly = self:IsPassiveGearList(mode)
-    local view = reference and (reference.view or {}) or self:GetLevelingGearView(data, mode, native, readOnly)
+    local view = reference and reference.view
+    if not view then
+        view = reference and not readOnly and {} or self:GetLevelingGearView(data, mode, native, readOnly)
+    end
     if not view and not guideRow then return end
     local widgets, rating = BigBiSList.Widgets, BigBiSList.ForeverGearRating
     local settings = BigBiSList:GetAccountDB().profile.tooltips
@@ -6515,7 +6518,7 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, backg
     end
     if reference and reference.display then
         appendPurposeLines(tooltip, expanded and reference.display.expanded or reference.display.normal)
-    elseif reference and not reference.view then
+    elseif reference and not reference.view and (not readOnly or reference.job) then
         if reference.job then reference.job.priority = 0 end
         reference.notify = function() if current() then widgets:RefreshTooltipSection(nativeTooltip, true) end end
     elseif readOnly then
@@ -8806,13 +8809,13 @@ function UI:GetNextUpgradeActions(rows, target)
 end
 
 function UI:PrepareRowTooltip(data, mode, current, background, target)
-    if not self.workspacePlan or not data or not data.item_id then return end
+    local readOnly = self:IsPassiveGearList(mode)
+    if not (self.workspacePlan or readOnly and target) or not data or not data.item_id then return end
     if mode ~= "phase" then
         local swap = mode == "gear" and (data.gearAction or data.gearSwap) or data.planner_swap
         if swap then self:QueueGearAdvisory(data, mode, swap, true, current, nil, {swap = swap}, background) end
         return
     end
-    local readOnly = self:IsPassiveGearList(mode)
     local rating = BigBiSList.ForeverGearRating
     if readOnly and not rating:HasSavedAdvice() then return end
     local player = BigBiSList:GetTooltipPlayerContext()
