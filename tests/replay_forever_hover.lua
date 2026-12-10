@@ -923,20 +923,43 @@ return function(evidence)
         end
         return
     end
-    if os.getenv("BBL_HOVER_IDENTITY_TIMEOUT") == "1" or control == "pending-host-binding" then
+    local checkDiagnostic = control == "tooltip-diagnostic"
+    if os.getenv("BBL_HOVER_IDENTITY_TIMEOUT") == "1" or control == "pending-host-binding" or checkDiagnostic then
         assert(not cachedHost, "The GUID-only control requires a location-backed tooltip")
+        local function diagnostic(stage, identity)
+            if not checkDiagnostic then return end
+            local expected = stage and ("Big BiS List: Item %s, GetBagItem/%s/%s · %s"):format(
+                identity or item.itemID, item.bagID, item.slotID, stage)
+                or "Big BiS List: No bag item tooltip has been observed."
+            local text, shown, requested = H.tooltipText(tooltip), tooltip:IsShown(), ui:IsWindowRequested()
+            local postcalls, scores = native:Postcalls(), evidence.read().scores
+            local messages, original = {}, print
+            print = function(message) messages[#messages + 1] = message end
+            SlashCmdList.BIGBISLIST("  ToOlTiP  ")
+            print = original
+            assert(#messages == 1 and messages[1] == expected,
+                ("Wrong tooltip diagnostic at %s: expected %q, saw %q"):format(
+                    stage or "empty", expected, table.concat(messages, " / ")))
+            assert(H.tooltipText(tooltip) == text and tooltip:IsShown() == shown and ui:IsWindowRequested() == requested
+                and native:Postcalls() == postcalls and evidence.read().scores == scores,
+                "The tooltip diagnostic changed the inspected surface or repeated scoring")
+            print("tooltip-diagnostic", evidence.host, stage or "empty", messages[1])
+        end
+        diagnostic()
         native.partial = item
         bag()
         local loading = "Loading item data…"
         assert(H.tooltipText(tooltip):find(loading, 1, true), "Missing exact identity should show a transient preview")
         local postcalls = native:Postcalls()
         local original = assert(tooltip.__bigBisListState)
+        diagnostic("waiting for the exact item link", "unknown")
         if control == "pending-host-binding" then
             assert(hosted and not cachedHost and owner.BGR.itemLocation and owner.BGR.guid == original.nativeGUID,
                 "The cold recovery needs an initially verified live Baganator binding")
         end
         H.fireEvent("ITEM_DATA_LOAD_RESULT", item.itemID, false)
         H.fireEvent("GET_ITEM_INFO_RECEIVED", 22334, true)
+        diagnostic("waiting for the exact item link", "unknown")
         for _ = 1, 6 * rate do evidence.tick(rate) end
         local text = H.tooltipText(tooltip)
         local timedOut = text:find("Spike Crested Bracers", 1, true) and not text:find(loading, 1, true)
@@ -948,6 +971,7 @@ return function(evidence)
         else
             assert(timedOut, "Missing identity left stale loading text or hid the native item")
         end
+        diagnostic("item link unavailable", "unknown")
         native.partial = nil
         local order = os.getenv("BBL_HOVER_TIMEOUT_REUSE_ORDER")
         if order then
@@ -980,12 +1004,29 @@ return function(evidence)
             return
         end
         H.fireEvent("ITEM_DATA_LOAD_RESULT", item.itemID, true)
+        diagnostic("preparing advice")
         evidence.drain(rate)
         text = H.tooltipText(tooltip)
         local resolved = tooltip.__bigBisListState
         assert(resolved and resolved.itemId == item.itemID and resolved.settled and not resolved.identityPending
             and text:find("When you need hit", 1, true) and text:find("Lightforge Bracers", 1, true), text)
         assert(native:Postcalls() == postcalls and tooltip:GetOwner() == owner, "Late identity required a native rehover")
+        diagnostic("personal advice")
+        if checkDiagnostic then
+            SlashCmdList.BIGBISLIST("settings")
+            evidence.drain(rate)
+            assert(ui.settingsPanel:IsVisible() and tooltip:IsShown() and tooltip:GetOwner() == owner
+                and native:Postcalls() == postcalls, "Opening Settings changed the stationary native hover")
+            diagnostic("personal advice")
+            ui.settingsBackButton:Click()
+            evidence.drain(rate)
+            assert(not ui.settingsPanel:IsVisible() and tooltip:IsShown() and native:Postcalls() == postcalls,
+                "Returning from Settings changed the stationary native hover")
+            diagnostic("personal advice")
+            buttons:Leave()
+            assert(not tooltip:IsShown(), "The host did not close the tooltip when the pointer left")
+            diagnostic("personal advice")
+        end
         print("identity timeout and matching event recovered", evidence.host)
         return
     end

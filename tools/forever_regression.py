@@ -2255,6 +2255,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 paired[name] = ({**base_env, "BBL_HOVER_HOST": host, **settings}, {**base_inputs, **witness})
             cover_host("cold-host-tooltip", "baganator", {"BBL_HOVER_CONTROL": "pending-host-binding"}, {})
             cover_host("cold-native-tooltip", "native", {"BBL_GUID_ONLY_REPLAY": "1"}, {})
+            for host in ("native", "baganator"):
+                cover_host(f"{host}-tooltip-diagnostic", host,
+                           {"BBL_HOVER_CONTROL": "tooltip-diagnostic", "BBL_HOVER_CACHE": "cold"}, {})
             cover_host("timed-out-native-reuse", "native", {"BBL_HOVER_IDENTITY_TIMEOUT": "1",
                 "BBL_HOVER_TIMEOUT_REUSE_ORDER": "before"}, {})
             cover_host("timed-out-baganator-reuse", "baganator", {"BBL_HOVER_CONTROL": "pending-host-binding",
@@ -4077,6 +4080,11 @@ def ui_surface_inventory(out, lua, runtime, inputs):
                 "BBL_HOVER_CONTROL": name.removesuffix("-combat"), "BBL_HOVER_CORNER_START": start,
             })
         if fixture:
+            for host_name in ("native", "baganator"):
+                name = f"{host_name}-tooltip-diagnostic"
+                runs.append((name, driver.name, ["check", str(fixture), "-", "-", "60", "1"]))
+                replay_inputs[name] = (evidence, {**environment, "BBL_HOVER_HOST": host_name,
+                                                   "BBL_HOVER_CONTROL": "tooltip-diagnostic", "BBL_HOVER_CACHE": "cold"})
             for host_name, window, cache in (("native", "combat", "invalidated"), ("baganator", "open", "cold"),
                                              ("baganator-cached", "closed", "cached")):
                 name = f"{host_name}-lifecycle"
@@ -5816,8 +5824,17 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
     else:
         open_cases.append("Band of Mending and storage Settings require the saved Protection inventory and host fixture")
     if fixture:
+        early_personal_diagnostic = stage_fault("premature-tooltip-diagnostic", "Tooltip.lua", [(
+            '    local stage = state.identityPending and (state.adviceStage or "waiting for the exact item link")',
+            '    local stage = state.identityPending and (state.adviceStage or "personal advice")',
+        )])
+        diagnostic = {"BBL_HOVER_CONTROL": "tooltip-diagnostic", "BBL_HOVER_CACHE": "cold"}
         for host in ("native", "baganator"):
             run(f"{host}-identity-timeout", host, {"BBL_HOVER_IDENTITY_TIMEOUT": "1"}, capture=fixture)
+            run(f"{host}-tooltip-diagnostic", host, diagnostic, capture=fixture)
+            if early_personal_diagnostic:
+                run(f"{host}-premature-tooltip-diagnostic", host, diagnostic, capture=fixture,
+                    variant=early_personal_diagnostic, fault="Wrong tooltip diagnostic at waiting for the exact item link")
         cold = {"BBL_HOVER_CONTROL": "pending-host-binding"}
         for host in ("native", "baganator"):
             timeout = {"BBL_HOVER_IDENTITY_TIMEOUT": "1"} if host == "native" else cold
