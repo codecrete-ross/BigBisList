@@ -41,7 +41,7 @@ return function(H, ui, publications, columns, start, trackCombat)
         if action == "typeEmpty" and panel == "F" and draft == "1" then return state("F", query, "0", combat) end
         if action == "enter" and panel == "F" then return state("L", draft, draft, combat) end
         if action == "escape" and panel == "F" then return state("L", "0", "0", combat) end
-        if action == "clear" and panel ~= "S" and draft == "1" then return state("L", "0", "0", combat) end
+        if action == "clear" and (panel == "F" or (panel == "L" and draft == "1")) then return state("L", "0", "0", combat) end
         if action == "settings" then return state("S", query, draft, combat) end
         if action == "back" and panel == "S" then return state("L", query, draft, combat) end
         if action == "wait" then return panel == "S" and source or state(panel, draft, draft, combat) end
@@ -102,32 +102,84 @@ return function(H, ui, publications, columns, start, trackCombat)
         end
     end
 
-    local function play(source, action)
+    local function play(source, action, step, report)
         assert(observe() == source)
         local target = expected(source, action)
+        local wanted, tick = target or source, H.tick
+        local frameCount = 0
+        local function printDraw(stage, allowed, seen)
+            if not report then return end
+            local fields = {"publication", source, action, stage, allowed, seen}
+            if step then fields[#fields + 1] = step end
+            print(table.concat(fields, "\t"))
+        end
+        H.tick = function(...)
+            local work = tick(...)
+            frameCount = frameCount + 1
+            local filters = ui:GetFilters("By Slot")
+            local query, draft = queryCode(filters.search), queryCode(filters.searchText)
+            local inSettings = ui:GetSelection().tab == "Settings"
+            local panel = inSettings and "S" or input:HasFocus() and "F" or "L"
+            local seen = state(panel, query, draft, trackCombat and InCombatLockdown())
+            local allowed = action == "wait" and source ~= wanted and "one of " .. source .. "|" .. wanted or wanted
+            assert(seen == wanted or (action == "wait" and seen == source),
+                source .. "/" .. action .. " visible search controls saw " .. seen .. " wanted " .. allowed)
+            if inSettings then
+                assert(ui.settingsPanel:IsVisible() and ui.settingsBackButton:IsVisible() and not input:IsVisible(),
+                    "Search exposed its controls through Settings")
+            else
+                local ids, headings = {}, {}
+                for _, row in ipairs(ui.activeRenderFrames or {}) do
+                    if row:IsVisible() and row.boundData and row.boundData.item_id then
+                        ids[#ids + 1] = row.boundData.item_id
+                    end
+                end
+                for _, column in ipairs(ui.stickyColumnHeader.columnButtons or {}) do
+                    if column:IsVisible() then headings[#headings + 1] = column.label:GetText() end
+                end
+                local membershipDraw = table.concat(ids, ",")
+                local status = ui.resultCountText:GetText()
+                assert(input:IsVisible() and ui.stickyHeaderMode == "phase" and table.concat(headings, "|") == columns,
+                    source .. "/" .. action .. " visible search lost its gear-table header")
+                local pending = query == "1" and membershipDraw == "18718" and status == "1 result"
+                assert(membershipDraw == membership[query] or pending,
+                    source .. "/" .. action .. " visible search drew " .. membershipDraw .. " for query " .. query .. " (" .. status .. ")")
+            end
+            printDraw(frameCount == 1 and "first" or "intervening", allowed, seen)
+            return work
+        end
         local before = #publications
         if action == "back" then assert(available(ui.settingsBackButton) == (target ~= nil)) end
         if action == "settings" then assert(available(ui.settingsButton)) end
-        if action == "clear" and target then assert(available(input.clearButton)) end
+        if action == "clear" then assert(available(input.clearButton) == (target ~= nil)) end
         if target then
             if action == "settings" then ui.settingsButton:Click()
             elseif action == "back" then ui.settingsBackButton:Click()
             elseif action == "focus" then input:SetFocus()
             elseif action == "blur" then input:ClearFocus()
             elseif action == "typeMatch" or action == "typeEmpty" then
-                input:SetText(action == "typeMatch" and name or "")
-                input:GetScript("OnTextChanged")(input, true)
+                input:HighlightText()
+                input:Insert(action == "typeMatch" and name or "")
                 assert(#publications == before, "A user edit published before committing the search")
             elseif action == "enter" then input:GetScript("OnEnterPressed")(input)
             elseif action == "escape" then input:GetScript("OnEscapePressed")(input)
-            elseif action == "clear" then input.clearButton:Click()
+            elseif action == "clear" then
+                local beforeSound = H.searchClearSounds and H.searchClearSounds()
+                input.clearButton:Click()
+                if beforeSound then
+                    assert(H.searchClearSounds() == beforeSound + 1, "Clear missed Blizzard's native callback")
+                end
             elseif combatEvents[action] then
                 H.inCombat = action == "enterCombat"
                 H.fireEvent(combatEvents[action])
             else deliver(source, target) end
-            H.settle()
         end
+        H.now = H.now + 1 / 60
+        H.settle()
+        H.tick = tick
+        assert(frameCount > 0, "The search action has no first visible draw")
         local actual = observe()
+        printDraw("settled", wanted, actual)
         assert(actual == (target or source), ("%s/%s expected %s, saw %s"):format(source, action, target or source, actual))
         if action ~= "wait" then verifyPublications(before, actual:sub(2, 2)) end
         return actual, target
@@ -166,17 +218,17 @@ return function(H, ui, publications, columns, start, trackCombat)
         assert(current == goal)
         return table.concat(path, ",")
     end
-    for _, action in ipairs(actions) do
+    for execution, action in ipairs(actions) do
         follow(start)
+        print(table.concat({"direct-start", start, action, execution}, "\t"))
         local destination
-        current, destination = play(start, action)
+        current, destination = play(start, action, nil, true)
         print(table.concat({"model", "direct", start, action, destination or "unavailable", current}, "\t"))
     end
-    for _, goal in ipairs(states) do
-        follow(start)
-        local sequence = follow(goal)
-        print(table.concat({"model", "pair", start, sequence, goal, current}, "\t"))
-    end
+    follow(start)
+    dofile("tests/forever_transition_walk.lua")(start, states, paths, function(source, action, step)
+        return play(source, action, step, true)
+    end)
     C_Timer.After = nativeAfter
     print("Search focus checked publications", checked)
 end

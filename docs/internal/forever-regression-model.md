@@ -6,6 +6,8 @@ A hosted rerun restores the most recent available regression artifact from an ea
 
 The workspace and native personal-bank graphs delimit every direct action in its origin log. The receipt requires a first eligible frame followed by the settled display. An independent destination table checks the settled observation and rejects an affected origin when a draw is absent or contradicts the control's destination. The workspace graph checks the visible table, My Gear body, the empty Wishlist and the Settings return label. The bank graph distinguishes the immediate native event, a visible frame that may retain the prior verified copy, and the matching asynchronous publication. These scopes retain the other models' obligations for direct publication evidence.
 
+The Search and Combat ledger binds the first and settled draw for its direct actions and every walked step. The pinned SearchBoxTemplate supplies focus, text, Enter, Escape and the Clear button callback. The scope includes clicking Clear while the field has focus and its draft is empty. The replay checks the visible header and painted row identities on each sampled frame while the deferred search callbacks run. Removing the serial check lets a superseded callback commit the current draft and fails both the search and combat controls. Contract-only fixture results retain their own disposition.
+
 The shared availability fixture reports its effective GetBuildInfo value. Exact gate calls supply the selected client build and require its witnessed value, preserving explicit historical settings for standalone replays.
 
 ## Statement and branch inventory

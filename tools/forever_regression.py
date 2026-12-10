@@ -2889,8 +2889,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("availability-overlays", "replay_forever_available_now.lua", [exact_root, *availability_overlay_args(inputs, "CR")]),
         ("wishlist-actions", "replay_forever_available_now.lua", [exact_root, *wishlist_args(inputs, "list--")]),
         ("connected-navigation", "replay_forever_available_now.lua", [exact_root, "Protection", "connected", "L00"]),
-        ("search-focus", "replay_forever_available_now.lua", [exact_root, "Retribution", "search-focus", "S01"]),
-        ("search-combat", "replay_forever_available_now.lua", [exact_root, "Retribution", "search-combat", "S011"]),
+        ("search-focus", "replay_forever_available_now.lua",
+         [exact_root, "Retribution", "search-focus", "S01", build_number, search_source]),
+        ("search-combat", "replay_forever_available_now.lua",
+         [exact_root, "Retribution", "search-combat", "S011", build_number, search_source]),
         ("settings-routes", "replay_forever_available_now.lua", [exact_root, "Retribution", "settings-routes", "SG01"]),
         ("compare-routes", "replay_forever_compare_routes.lua", [exact_root, "LRD", build_number]),
         ("compare-sort", "replay_forever_compare_routes.lua",
@@ -3195,7 +3197,11 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 key["items"] = digest(ROOT / "tests/fixtures/forever_ret_pre_raid_facets.lua")
             elif name == "ring-purpose-reference":
                 key["items"] = digest(ROOT / "tests/fixtures/forever_ret59_gear.lua")
-        elif name in {"slot-events", "launcher", "search-focus", "hidden-filters"}:
+        elif name in {"search-focus", "search-combat"}:
+            key["model"] = digest(ROOT / "tests/replay_forever_search_focus.lua")
+            key["client_callers"] = [digest(path) for path in search_callers]
+            key["walk"] = digest(TRANSITION_WALK)
+        elif name in {"slot-events", "launcher", "hidden-filters"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         elif name == "launcher-position":
@@ -4086,13 +4092,19 @@ def player_controls(out, lua, runtime, inputs):
     probes.extend((("hidden-filters-control", runtime, hidden_filters, None),
                    ("hidden-filters-fault", ignored_display, hidden_filters,
                     "Hidden Items and Available now published different By Slot rows or columns")))
-    search = ["Retribution", "search-focus", "L00"]
+    head_callers = input_box_fixtures(inputs)
+    head_client_code = str(head_callers[0]) if head_callers else "-"
+    head_build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    search = ["Retribution", "search-focus", "L00", head_build, head_client_code]
+    search_combat = ["Retribution", "search-combat", "S011", head_build, head_client_code]
     stale_search = mutation_copy(runtime, out, "stale-search-timer", "UI.lua", [(
         "        if serial == self.searchSerial and view == self:GetViewKey() and filters == self:GetFilters() then",
         "        if view == self:GetViewKey() and filters == self:GetFilters() then",
     )])
     probes.extend((("search-focus", runtime, search, None),
-                   ("stale-search-timer", stale_search, search, "An earlier search timer committed a superseded draft")))
+                   ("search-combat", runtime, search_combat, None),
+                   ("stale-search-timer", stale_search, search, "An earlier search timer committed a superseded draft"),
+                   ("stale-combat-search-timer", stale_search, search_combat, "An earlier search timer committed a superseded draft")))
     legacy_settings_command = mutation_copy(runtime, out, "legacy-settings-command", "Core.lua", [(
         '        if BigBiSList.isForever then\n            BigBiSList.UI:OpenSettings()\n        else\n'
         '            BigBiSList:SetSelection(nil, nil, nil, "Settings")\n        end\n',
@@ -4151,7 +4163,11 @@ def player_controls(out, lua, runtime, inputs):
     item_fixtures = item_callback_fixtures(inputs)
     for name, target, arguments, expected in probes:
         key = {**inputs, "args": arguments, "fault": expected, "driver": digest(script)}
-        if len(arguments) > 1 and arguments[1] in {"slot-events", "search-focus", "launcher", "hidden-filters"}:
+        if len(arguments) > 1 and arguments[1] in {"search-focus", "search-combat"}:
+            key["model"] = digest(ROOT / "tests/replay_forever_search_focus.lua")
+            key["client_callers"] = {path.name: digest(path) for path in head_callers}
+            key["walk"] = digest(TRANSITION_WALK)
+        elif len(arguments) > 1 and arguments[1] in {"slot-events", "launcher", "hidden-filters"}:
             model = arguments[1].replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
         if name == "yielding-controls":
@@ -4166,9 +4182,6 @@ def player_controls(out, lua, runtime, inputs):
         confirmed = record["exit"] == 0 if expected is None else record["exit"] != 0 and expected in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": confirmed})
     head_driver = ROOT / "tests" / "replay_forever_endgame.lua"
-    head_callers = input_box_fixtures(inputs)
-    head_client_code = head_callers[0] if head_callers else "-"
-    head_build = inputs["client"]["build"].rsplit(".", 1)[-1]
     results.extend(guide_seller_search_controls(out, lua, runtime, inputs, head_callers, head_build))
     missing_head_compare = mutation_copy(runtime, out, "lost-empty-head-compare", "UI.lua", [(
         SELECTED_SLOT_HEADERS,
@@ -5368,7 +5381,10 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     runs.append(("launcher-position", "replay_forever_available_now.lua", ["Retribution", "launcher", "LW11W"]))
     runs.append(("activity-workspaces", "replay_forever_activity_workspaces.lua",
                  ["E1m", inputs["client"]["build"].rsplit(".", 1)[-1]]))
-    runs.append(("search-focus", "replay_forever_available_now.lua", ["Retribution", "search-focus", "L10"]))
+    search_callers = input_box_fixtures(inputs)
+    search_source = str(search_callers[0]) if search_callers else "-"
+    runs.append(("search-focus", "replay_forever_available_now.lua",
+                 ["Retribution", "search-focus", "L10", inputs["client"]["build"].rsplit(".", 1)[-1], search_source]))
     runs.append(("settings-routes", "replay_forever_available_now.lua", ["Retribution", "settings-routes", "ST01"]))
     runs.append(("slot-picker", "replay_forever_available_now.lua", ["Protection", "slot-picker", "P111"]))
     runs.append(("native-slot-escape", "replay_forever_available_now.lua", ["Protection", "slot-picker-escape"]))
@@ -5563,6 +5579,9 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             key["model"] = digest(AVAILABILITY_LIFECYCLE)
         if name == "availability-overlays":
             key["fixtures"] = {path.name: digest(path) for path in (*availability_overlay_fixtures(inputs), AVAILABILITY_OVERLAYS)}
+        if name == "search-focus":
+            key["client_callers"] = [digest(path) for path in search_callers]
+            key["walk"] = digest(TRANSITION_WALK)
         if name in {"connected", "slot-events", "launcher", "search-focus", "settings-routes", "slot-picker", "hidden-filters"}:
             model = name.replace("-", "_")
             key["model"] = digest(ROOT / "tests" / f"replay_forever_{model}.lua")
@@ -5717,6 +5736,42 @@ def native_bank_destination(state, action):
     return view + status + physical + (physical if view + status == "OR" else saved)
 
 
+def search_destinations(state, actions):
+    panel, committed, draft = state[:3]
+    combat = state[3:]
+    available = {"settings": "S" + state[1:], "wait": state if panel == "S" else panel + draft + draft + combat}
+    if combat:
+        available["enterCombat" if combat == "0" else "leaveCombat"] = state[:3] + ("1" if combat == "0" else "0")
+    if panel == "F":
+        available.update(blur="L" + state[1:], enter="L" + draft + draft + combat, escape="L00" + combat)
+        available["typeMatch" if draft == "0" else "typeEmpty"] = state[:2] + ("1" if draft == "0" else "0") + combat
+    if panel == "L":
+        available["focus"] = "F" + state[1:]
+    if panel == "S":
+        available["back"] = "L" + state[1:]
+    if panel == "F" or (panel == "L" and draft == "1"):
+        available["clear"] = "L00" + combat
+    return {action: available.get(action) for action in actions}
+
+
+def search_transition_ledger(out, lua, runtime, inputs, build, callers, *, combat):
+    script = ROOT / "tests/replay_forever_available_now.lua"
+    model = ROOT / "tests/replay_forever_search_focus.lua"
+    source = str(callers[0]) if callers else "-"
+    case = "search-combat" if combat else "search-focus"
+    actions = ("focus", "blur", "typeMatch", "typeEmpty", "enter", "escape", "clear", "settings", "back", "wait")
+    if combat:
+        actions += ("enterCombat", "leaveCombat")
+    combat_states = ("0", "1") if combat else ("",)
+    states = tuple(panel + committed + draft + combat_state for panel in "FLS" for committed in "01"
+                   for draft in "01" for combat_state in combat_states)
+    destinations = {state: search_destinations(state, actions) for state in states}
+    return transition_ledger(out, lua, runtime, inputs, script, states, actions,
+                             lambda state: ["Retribution", case, state, build, source], model=model,
+                             fixtures=(*callers, TRANSITION_WALK), publications_required=True,
+                             walk_pairs=True, direct_publications_required=True, destinations=destinations)
+
+
 def transitions(out, lua, runtime, inputs):
     tests = ROOT / "tests"
     build = inputs["client"]["build"].rsplit(".", 1)[-1]
@@ -5835,17 +5890,10 @@ def transitions(out, lua, runtime, inputs):
         out / "launcher-position", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         LAUNCHER_POSITION_STATES, LAUNCHER_POSITION_ACTIONS,
         lambda start: ["Retribution", "launcher", start], model=LAUNCHER, publications_required=True)
-    search_focus = transition_ledger(
-        out / "search-focus", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
-        [f"{panel}{query}{draft}" for panel in "FLS" for query in "01" for draft in "01"],
-        ("focus", "blur", "typeMatch", "typeEmpty", "enter", "escape", "clear", "settings", "back", "wait"),
-        lambda start: ["Retribution", "search-focus", start], model=tests / "replay_forever_search_focus.lua")
-    search_combat = transition_ledger(
-        out / "search-combat", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
-        [f"{panel}{query}{draft}{combat}" for panel in "FLS" for query in "01" for draft in "01" for combat in "01"],
-        ("focus", "blur", "typeMatch", "typeEmpty", "enter", "escape", "clear", "settings", "back", "wait",
-         "enterCombat", "leaveCombat"),
-        lambda start: ["Retribution", "search-combat", start], model=tests / "replay_forever_search_focus.lua")
+    search_focus = search_transition_ledger(out / "search-focus", lua, runtime, inputs, build,
+                                            guide_search_callers, combat=False)
+    search_combat = search_transition_ledger(out / "search-combat", lua, runtime, inputs, build,
+                                             guide_search_callers, combat=True)
     settings = transition_ledger(
         out / "settings-routes", lua, runtime, inputs, tests / "replay_forever_available_now.lua",
         [f"{pane}{section}{flag}{scroll}" for pane in "SW" for section in "AGHT" for flag in "01"
@@ -6098,6 +6146,7 @@ def transitions(out, lua, runtime, inputs):
             "availability_item_callback": "pinned" if callback_fixtures else "contract",
             "ring_menu_callers": "pinned" if ring_fixtures else "contract",
             "guide_seller_search_callers": "pinned" if guide_search_callers else "skipped",
+            "search_focus_callers": "pinned" if guide_search_callers else "contract",
             "item_menu_callers": "pinned" if menu_fixtures else "contract"}
 
 

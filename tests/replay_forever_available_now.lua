@@ -6,6 +6,54 @@ local suite = (os.getenv("BBL_REPLAY_SUITE") or "tests") .. "/"
 local H = dofile(suite .. "lua_ui_harness.lua")
 local spec = arg[2] or "Retribution"
 local case = arg[3]
+local searchModel = case == "search-focus" or case == "search-combat"
+if searchModel then
+    local pinned = arg[6] and arg[6] ~= "-"
+    local createFrame = CreateFrame
+    if pinned then
+        dofile(arg[6])
+        local sounds = 0
+        SOUNDKIT = {IG_MAINMENU_OPTION_CHECKBOX_ON = 1}
+        PlaySound = function(sound)
+            assert(sound == SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+            sounds = sounds + 1
+        end
+        H.searchClearSounds = function() return sounds end
+    end
+    CreateFrame = function(kind, name, parent, template, ...)
+        local frame = createFrame(kind, name, parent, template, ...)
+        if template ~= "SearchBoxTemplate" then return frame end
+        if pinned then
+            frame.searchIcon = frame:CreateTexture()
+            frame:SetScript("OnEditFocusGained", SearchBoxTemplate_OnEditFocusGained)
+            frame:SetScript("OnEditFocusLost", SearchBoxTemplate_OnEditFocusLost)
+            frame:SetScript("OnTextChanged", SearchBoxTemplate_OnTextChanged)
+            frame:SetScript("OnEnterPressed", EditBox_ClearFocus)
+            frame:SetScript("OnEscapePressed", EditBox_ClearFocus)
+            frame.clearButton:SetScript("OnClick", ClearButtonMixin.OnClick)
+        else
+            frame:SetScript("OnEditFocusGained", function(edit) edit.clearButton:Show() end)
+            frame:SetScript("OnEditFocusLost", function(edit) edit.clearButton:SetShown(edit:GetText() ~= "") end)
+            frame:SetScript("OnEnterPressed", function(edit) edit:ClearFocus() end)
+            frame:SetScript("OnEscapePressed", function(edit) edit:ClearFocus() end)
+            frame:HookScript("OnTextChanged", function(edit)
+                if edit:HasFocus() then edit.clearButton:Show() end
+            end)
+        end
+        local focus, clearFocus = frame.SetFocus, frame.ClearFocus
+        function frame:SetFocus()
+            local focused = self:HasFocus()
+            focus(self)
+            if not focused then self:GetScript("OnEditFocusGained")(self) end
+        end
+        function frame:ClearFocus()
+            local focused = self:HasFocus()
+            clearFocus(self)
+            if focused then self:GetScript("OnEditFocusLost")(self) end
+        end
+        return frame
+    end
+end
 local overlays = case == "availability-overlays"
 local lifecycle = case == "availability-lifecycle" or overlays
 local equippedVariant, serviceResult = 1, nil
