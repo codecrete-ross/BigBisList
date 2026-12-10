@@ -43,6 +43,12 @@ WISHLIST_STATES = tuple(f"{pane}{saved}{undo}"
                         for pane in ("list", "wishlist", "settings-list", "settings-wishlist")
                         for saved in "-+" for undo in "-u")
 WISHLIST_ACTIONS = ("list", "wishlist", "settings", "back", "star", "menu", "undo", "expire", "browse")
+WISHLIST_STORAGE = ROOT / "tests/replay_forever_wishlist_storage.lua"
+WISHLIST_STORAGE_STATES = tuple(pane + relevance + owned + dirty
+                                for pane in "LWMST" for relevance in "asc" for owned in "01"
+                                for dirty in ("01" if pane == "T" else ("",)))
+WISHLIST_STORAGE_ACTIONS = ("list", "wishlist", "settings", "back", "menu", "dismiss", "all", "spec", "class",
+                            "take", "remove", "duplicate")
 AMMO_COMPARE = ROOT / "tests/replay_forever_ammo_compare.lua"
 AMMO_COMPARE_STATES = ("list", "details", "unselected", "razor", "doomshot")
 AMMO_COMPARE_ACTIONS = ("details", "close", "compare", "back", "previousPhase", "nextPhase",
@@ -706,6 +712,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe": (741, 12056, 552, 8879, 8890, 611, 9950, 9976),
         "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b": (741, 12056, 552, 8879, 8890, 611, 9950, 9976),
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44": (741, 12056, 552, 8879, 8890, 611, 9950, 9976),
+        "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0": (741, 12056, 552, 8879, 8890, 611, 9950, 9976),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -777,7 +784,8 @@ def reviewed_legacy_enhancement_paths(runtime, order, coverage, edges, workspace
                 "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0",
                 "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe",
                 "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b",
-                "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44"}
+                "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
+                "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0"}
     member = "DataIndex.lua"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -876,6 +884,7 @@ def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
         "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe",
         "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b",
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
+        "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
     }
     member, first, last, prototype = "DataIndex.lua", 5043, 5075, 273
     name = "GetGuideTargetActivities"
@@ -908,10 +917,11 @@ def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
 
 def reviewed_unused_runtime_methods(runtime, order, coverage, edges, closures, fingerprint):
     """Keep detached shared methods and their callbacks in the package inventory."""
-    reviewed = "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44"
+    reviewed = {"9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
+                "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0"}
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint == reviewed,
               "methods": [], "counterexamples": []}
-    if fingerprint != reviewed:
+    if fingerprint not in reviewed:
         return {}, result
 
     methods = {
@@ -1008,6 +1018,7 @@ def reviewed_legacy_planner_paths(runtime, coverage, edges, fingerprint):
         "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe",
         "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b",
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
+        "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
     }
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -1066,6 +1077,7 @@ def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fin
         "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe": (11024, 701, 0),
         "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b": (11024, 701, 11),
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44": (11024, 701, 11),
+        "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0": (11024, 701, 11),
     }
     caller = callers.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": caller is not None, "branches": [], "references": []}
@@ -1137,6 +1149,7 @@ def reviewed_compact_data_index(runtime, order, coverage, edges, fingerprint):
         "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe",
         "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b",
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
+        "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0",
     }
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed, "branches": []}
     if not result["reviewed_lua_matches"]:
@@ -1245,6 +1258,7 @@ def reviewed_single_phase_layout(runtime, order, coverage, edges, fingerprint):
         "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe": (8, 0),
         "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b": (8, 11),
         "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44": (8, 11),
+        "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0": (8, 11),
     }
     reviewed = offsets.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": reviewed is not None, "branches": []}
@@ -1388,9 +1402,10 @@ def review_guide_load_order(runtime, order, coverage, edges):
 def reviewed_guide_bundle_startup(runtime, order, coverage, edges, workspace, guide_load):
     """Keep the full-TOC Guide bundle initialization guards independently attributable."""
     fingerprint = workspace["ordered_lua_sha256"]
-    reference = "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44"
+    reference = {"9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
+                 "f71eaee85a358b814f7302f7e33f9d45a7e336c2c89402239852e5d8914fc5b0"}
     report = {"ordered_lua_sha256": fingerprint, "branches": []}
-    if fingerprint != reference or "writer" not in guide_load:
+    if fingerprint not in reference or "writer" not in guide_load:
         return {}, report
 
     data, writer, reader = "DataForever.lua", "GuideDataForever.lua", "ForeverGuide.lua"
@@ -1761,6 +1776,17 @@ def wishlist_args(inputs, start):
 
 def wishlist_fixtures(inputs):
     return (*dropdown_mouse_fixtures(inputs), DROPDOWN_DRIVER, TRANSITION_WALK)
+
+
+def wishlist_storage_fixtures(inputs):
+    members = ("Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua",
+               "Blizzard_UIPanels_Game/Mainline/ContainerFrame.xml",
+               "Blizzard_APIDocumentationGenerated/ContainerDocumentation.lua")
+    callers = (*dropdown_mouse_fixtures(inputs),
+               *(path for member in members for path in pinned_ui_fixture(inputs, member)))
+    if not callers:
+        return ()
+    return (*callers, DROPDOWN_DRIVER, TRANSITION_WALK, ROOT / "tests/fixtures/forever_ret59_gear.lua")
 
 
 def ammo_compare_fixtures(inputs):
@@ -2513,6 +2539,11 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                      [exact_root, "G1", build_number, *menu_source_args(group_loot_fixtures, 5), "direct"]))
         runs.append(("native-group-loot-queue", NATIVE_GROUP_LOOT_ROUTES.name,
                      [exact_root, "Q1", build_number, *menu_source_args(group_loot_fixtures, 5), "queue"]))
+    wishlist_storage_inputs = wishlist_storage_fixtures(inputs)
+    if wishlist_storage_inputs:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        runs.append(("wishlist-storage-return", WISHLIST_STORAGE.name,
+                     [exact_root, pin, "storage-return", build_number]))
     auction_fixtures = native_auction_fixtures(inputs)
     if auction_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -2695,6 +2726,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
             if name == "native-group-loot-queue":
                 key["model"] = digest(NATIVE_GROUP_LOOT_QUEUE)
+        elif name == "wishlist-storage-return":
+            key["fixtures"] = {path.name: digest(path) for path in wishlist_storage_inputs}
         elif name in {"native-auction-routes", "native-auction-workspaces"}:
             key["client_callers"] = [digest(path) for path in auction_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
@@ -3323,6 +3356,34 @@ def guide_reference_controls(out, lua, runtime, inputs):
     return controls
 
 
+def wishlist_storage_controls(out, lua, runtime, inputs):
+    fixtures = wishlist_storage_fixtures(inputs)
+    if not fixtures:
+        return []
+    pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    stale = mutation_copy(runtime, out, "show-stale-wishlist-storage", "UI.lua", [(
+        '        if navigationChanged or talentsChanged or wishlistOwnershipChanged then\n',
+        '        if navigationChanged or talentsChanged then\n',
+    )])
+    delayed = mutation_copy(runtime, out, "delay-unchanged-wishlist-return", "UI.lua", [(
+        '    self:ScheduleRefresh(nil, "settings-return")\n',
+        '    C_Timer.After(1 / 40, function() self:ScheduleRefresh(nil, "settings-return") end)\n',
+    )])
+    args = [pin, "storage-return", build]
+    key = {**inputs, "driver": digest(WISHLIST_STORAGE), "fixtures": [digest(path) for path in fixtures], "args": args}
+    cases = (("wishlist-storage-return", runtime, None),
+             ("show-stale-wishlist-storage", stale, "A confirmed inventory change returned a stale Wishlist draw"),
+             ("delay-unchanged-wishlist-return", delayed, "Ta10/back produced a wrong first display: pending"))
+    results = []
+    for label, target, expected in cases:
+        receipt, log = run_once(out, label, [lua, WISHLIST_STORAGE, target, *args],
+                                {**key, "fault": expected, "runtime_ui": digest(target / "UI.lua")})
+        passed = receipt["exit"] == 0 if not expected else receipt["exit"] != 0 and expected in log.read_text(encoding="utf-8")
+        results.append({"case": label, "exit": receipt["exit"], "detected_as_expected": passed})
+    return results
+
+
 def auction_workspace_controls(out, lua, runtime, inputs, pin, build, callers):
     delayed = mutation_copy(runtime, out, "delay-auction-settings", "Core.lua", [(
         "            BigBiSList.UI:OpenSettings()\n",
@@ -3500,6 +3561,7 @@ def player_controls(out, lua, runtime, inputs):
     results.extend(guide_reference_controls(out, lua, runtime, inputs))
     results.extend(guide_menu_and_carried_variant_controls(out, lua, runtime, inputs))
     results.extend(wishlist_controls(out, lua, runtime, inputs))
+    results.extend(wishlist_storage_controls(out, lua, runtime, inputs))
     item_fixtures = item_callback_fixtures(inputs)
     for name, target, arguments, expected in probes:
         key = {**inputs, "args": arguments, "fault": expected, "driver": digest(script)}
@@ -4275,6 +4337,31 @@ def player_controls(out, lua, runtime, inputs):
             "pinned_native_bank_controls": "recorded" if bank_fixtures else "skipped",
             "pinned_native_talent_controls": "recorded" if talent_fixtures else "contract",
             "pinned_head_item_callback": "recorded" if item_fixtures else "skipped"}
+
+
+def wishlist_storage_display(destination):
+    pane, relevance, owned = destination[:3]
+    settings = {"S": "Settings/Back to BiS List", "T": "Settings/Back to Wishlist"}
+    if pane in settings:
+        return settings[pane]
+    if pane == "L":
+        ids = (19325, 272409, 10795, 22339, 22433, 11669, 17045, 272408, 13098)
+        return "L/Item,Guide rank,Where to go,Owned/" + ",".join(f"{item}:Missing" for item in ids)
+    choices = {"a": ("All saved items", (22334, 22253, 18718)),
+               "s": ("Selected spec", (22334,)),
+               "c": ("Any class spec", (22334, 22253))}
+    text, ids = choices[relevance]
+    if owned == "1":
+        ids = (*ids[1:], ids[0])
+    rows = ",".join(f"{item}:{'Bags' if item == 22334 and owned == '1' else 'Missing'}" for item in ids)
+    return f"{pane}/Item,Recommendation,Where to go,Owned/{text}/{rows}"
+
+
+def wishlist_storage_transitions(out, lua, runtime, inputs, build, fixtures):
+    pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+    return transition_ledger(out, lua, runtime, inputs, WISHLIST_STORAGE, WISHLIST_STORAGE_STATES,
+                             WISHLIST_STORAGE_ACTIONS, lambda start: [pin, start, build], fixtures=fixtures,
+                             publications_required=True, walk_pairs=True, settled_display=wishlist_storage_display)
 
 
 def auction_workspace_transitions(out, lua, runtime, inputs, pin, build, callers):
@@ -5181,9 +5268,15 @@ def transitions(out, lua, runtime, inputs):
         models["native-auction-routes"] = auction
         models["native-auction-workspaces"] = workspace
         auction_status = "passed" if auction["complete"] and workspace["complete"] else "failed"
+    wishlist_storage_inputs = wishlist_storage_fixtures(inputs)
+    if wishlist_storage_inputs:
+        models["wishlist-storage"] = wishlist_storage_transitions(
+            out / "wishlist-storage", lua, runtime, inputs, build, wishlist_storage_inputs)
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
     open_obligations = PENDING_UI + (() if bank_fixtures else ("Pinned native bank routes require the client source fixture",))
+    if not wishlist_storage_inputs:
+        open_obligations += ("Pinned Wishlist inventory routes require the client source fixtures",)
     if inventory["event_owners_with_unexplained_delivery"]:
         open_obligations += ("Declared event owners have neither observed delivery nor an exact-package exclusion",)
     if inventory["host_paths_pending"] or inventory["host_callback_sites_without_delivery"]:

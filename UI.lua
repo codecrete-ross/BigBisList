@@ -4466,9 +4466,9 @@ function UI:ReturnFromSettings()
             or self:GetViewKey() == "myGear" and self.gearFrame and self.gearFrame.ratingRequest
         local published = request and request.workspaceTarget
         local talentsChanged = published and published.talentSignature ~= BigBiSList.ForeverScoring.talentSignature
+        local wishlistOwnershipChanged = model and model.viewKey == "wishlist" and model.preparedOwned ~= self.currentOwned
         if navigationChanged then self:BeginNavigationChange("character-context") end
-        if navigationChanged or talentsChanged then
-            -- A rank can change without changing the list's navigation context.
+        if navigationChanged or talentsChanged or wishlistOwnershipChanged then
             self.contentPanel:Hide()
             self.resultCountText:SetText("")
         end
