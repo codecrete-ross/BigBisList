@@ -249,6 +249,7 @@ jobs:
             build/forever-regression/*/code/*.json
             build/forever-regression/*/code/*.log
             build/forever-regression/*/code/badge-equipment-seed.lua
+            build/forever-regression/*/code/my-gear-restore-seed.lua
             build/forever-regression/*/code/runner/lua-cover.exe
             build/forever-regression/*/code/runner/build.sha256
             build/forever-regression/*/code/unit-*/*.tsv
@@ -260,6 +261,10 @@ jobs:
             build/forever-regression/*/transitions/*/*.log
             build/forever-regression/*/controls/*.json
             build/forever-regression/*/controls/*.log
+            build/forever-regression/*/controls/launcher-*-saved.lua
+            build/forever-regression/*/controls/my-gear-restore-seed.lua
+            build/forever-regression/*/controls/native-defense-seed.lua
+            build/forever-regression/*/controls/native-defense-solo-result.lua
             build/forever-regression/*/guide-reproducibility/*/*.json
             build/forever-regression/*/guide-reproducibility/*/*.lua
 
