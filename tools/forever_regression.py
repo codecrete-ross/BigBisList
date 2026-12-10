@@ -5376,7 +5376,8 @@ def player_controls(out, lua, runtime, inputs):
              "and (self.ForeverScoring:PlayerTalentsChanged() or true) then"),
         ])
         stale_return = mutation_copy(runtime, out, "reveal-previous-talent-rank", "UI.lua", [
-            ("        if navigationChanged or talentsChanged then", "        if navigationChanged then"),
+            ("        if navigationChanged or talentsChanged or wishlistOwnershipChanged then",
+             "        if navigationChanged or wishlistOwnershipChanged then"),
         ])
         failure = "A native spell notification invalidated the wrong talent rank"
         probes = (
