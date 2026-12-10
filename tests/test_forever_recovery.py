@@ -37,7 +37,8 @@ class ForeverRecoveryTests(unittest.TestCase):
         ui = ("UI.lua", 2, 3, 4, "TEST", -1)
         guide = ("ForeverGuide.lua", 1, 17, 8, "TEST", -1)
         worker = ("ForeverGuide.lua", 2, 6, 22, "BBLSTATEMENT", -1)
-        inventory = dict.fromkeys((ui, guide, worker), 0)
+        indexed = ("ForeverGuide.lua", 2, 9, 23, "TEST", -1)
+        inventory = dict.fromkeys((ui, guide, worker, indexed), 0)
         modules = {"UI.lua", "ForeverGuide.lua", "ForeverGearRating.lua", "GuideDataForever.lua", "GuideRanksForever.lua"}
         reduced = {"UI.lua", "ForeverGuide.lua"}
         methods = ("test_reduced_site", "test_complete_site")
@@ -51,7 +52,7 @@ class ForeverRecoveryTests(unittest.TestCase):
                 directory = files[0].parent
                 directory.mkdir()
                 results = []
-                for index, (members, bits) in enumerate(((reduced, (2, 2, 1)), (modules, (1, 1, 0))), 1):
+                for index, (members, bits) in enumerate(((reduced, (2, 2, 1, 2)), (modules, (1, 1, 0, 1))), 1):
                     ledger = directory / f"lua-{index:03}.tsv"
                     rows = [f"module\t{member}" for member in sorted(members)]
                     rows.extend("\t".join(map(str, ("site", *site, hits)))
@@ -65,13 +66,18 @@ class ForeverRecoveryTests(unittest.TestCase):
             with (patch("tools.forever_regression.UNIT_CODE_CONTRACTS", groups),
                   patch("tools.forever_regression.files_digest", return_value="fixture digest"),
                   patch("tools.forever_regression.run_once", side_effect=replay)):
-                code_unit_ledgers(root, Path(self.lua), root, {}, modules, inventory, published, pending, check)
+                code_unit_ledgers(root, Path(self.lua), root, {}, modules, inventory, published, pending, check,
+                                  indexed_masks={indexed: 2}, widget_masks={})
             self.assertEqual(pending, [])
             self.assertTrue(check[0]["ledger_complete"])
-            self.assertEqual(published, {ui: 1, guide: 1, worker: 1})
+            self.assertEqual(published, {ui: 1, guide: 1, worker: 1, indexed: 1})
             fixture, = check[0]["fixture_only_observations"]
             self.assertTrue(fixture["method"].endswith(methods[0]))
-            self.assertEqual(sum(fixture["observations"].values()), 2)
+            self.assertEqual(fixture["observations"], {
+                "UI fixture omits the packaged scoring service": 1,
+                "Guide initialization fixture omits a packaged Guide member": 1,
+                "Unit fixture omits the signed Guide pack": 1,
+            })
 
     def test_level_event_exclusion_requires_exact_code_and_native_delivery(self):
         fallback = ("Core.lua", "PLAYER_LEVEL_UP")
