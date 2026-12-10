@@ -226,18 +226,12 @@ local function observe()
     return snapshot()
 end
 
-local from, control, target, draws
-local tick = H.tick
-function H.tick(...)
-    local previous = addon:GetCharacterDB().bankCache
-    local active = tick(...)
-    if target and previous ~= addon:GetCharacterDB().bankCache then
-        local seen = snapshot()
-        assert(target:sub(1, 2) == "OR" and seen == target, "The asynchronous bank scan published an invalid snapshot")
-        draws = draws + 1
-        print(table.concat({"publication", from, control, draws == 1 and "first" or "intervening", target, seen}, "\t"))
-    end
-    return active
+local from, control, token, reporting
+local function publish(from, control, stage, wanted, seen)
+    if not reporting then return end
+    local fields = {"publication", from, control, stage, wanted, seen}
+    if token then fields[#fields + 1] = token end
+    print(table.concat(fields, "\t"))
 end
 
 local function redraw()
@@ -251,7 +245,7 @@ local function observeNotice(frameWasOpen, bankWasOpen, prior)
     local seen = (BankFrame:IsShown() and "open" or "closed") .. (ui.personalBankOpen and "/personal" or "/inactive")
         .. (prior == addon:GetCharacterDB().bankCache and "/retained" or "/replaced")
     assert(seen == expected, "A synchronous bank notice published a different scope or saved bank")
-    print(table.concat({"publication", from, control, "intervening", expected, seen}, "\t"))
+    publish(from, control, "immediate", expected, seen)
 end
 
 local controls = {
@@ -301,24 +295,43 @@ local controls = {
         assert(not GameTooltip:IsVisible(), "Bank-row OnLeave kept the native tooltip visible")
     end,
 }
-local function perform(source, action)
+local function perform(source, action, step, record)
     assert(observe() == source)
     local goal, before = expected(source, action), scans
     if action == "hover" then assert(row:IsVisible() == (goal ~= nil)) end
-    from, control, target, draws = source, action, goal, 0
+    if action == "bankSlot" then assert(bankBag:IsVisible() == (goal ~= nil)) end
+    from, control, token, reporting = source, action, step, record
+    local wanted = goal or source
+    local priorSave = wanted:sub(1, 3) .. source:sub(4)
     if goal then
         controls[action]()
-        local immediate, seen = goal:sub(1, 3) .. source:sub(4), snapshot()
-        assert(seen == immediate, "The bank changed its saved copy during a synchronous event")
-        print(table.concat({"publication", source, action, "immediate", immediate, seen}, "\t"))
+        local seen = snapshot()
+        assert(seen == priorSave, "The bank changed its saved copy during a synchronous event")
+        publish(source, action, "immediate", priorSave, seen)
     end
+    local tick, frames, currentPublished = H.tick, 0, false
+    H.tick = function(...)
+        local work = tick(...)
+        frames = frames + 1
+        local seen = snapshot()
+        local allowed = (currentPublished or priorSave == wanted) and wanted or "one of " .. priorSave .. "|" .. wanted
+        assert(seen == wanted or (not currentPublished and seen == priorSave),
+            "A bank frame published the wrong scope or regressed its saved copy")
+        publish(source, action, frames == 1 and "first" or "intervening", allowed, seen)
+        currentPublished = currentPublished or seen == wanted
+        return work
+    end
+    H.now = H.now + 1 / 60
     H.settle()
-    target = nil
+    H.tick = tick
+    assert(frames > 0, "The bank action had no player-visible frame")
     if source:sub(1, 1) == "C" and (not goal or goal:sub(1, 1) == "C") then
         assert(scans == before, "A closed bank accepted a scan")
     end
     local seen = observe()
-    assert(seen == (goal or source), ("%s/%s reached %s instead of %s"):format(source, action, seen, goal or source))
+    assert(seen == wanted, ("%s/%s reached %s instead of %s"):format(source, action, seen, wanted))
+    publish(source, action, "settled", wanted, seen)
+    from, control, token, reporting = nil, nil, nil, nil
     return seen, goal
 end
 local function routes(source)
@@ -344,15 +357,15 @@ local function follow(destination)
     assert(current == destination)
     return table.concat(sequence, ",")
 end
-for _, action in ipairs(actions) do
+for execution, action in ipairs(actions) do
     follow(start)
+    print(table.concat({"direct-start", start, action, execution}, "\t"))
     local goal
-    current, goal = perform(start, action)
+    current, goal = perform(start, action, nil, true)
     print(table.concat({"model", "direct", start, action, goal or "unavailable", current}, "\t"))
 end
-for _, destination in ipairs(states) do
-    follow(start)
-    local sequence = follow(destination)
-    print(table.concat({"model", "pair", start, sequence, destination, current}, "\t"))
-end
+follow(start)
+dofile("tests/forever_transition_walk.lua")(start, states, routes, function(source, action, step)
+    return perform(source, action, step, true)
+end)
 print("Native bank scans", start, scans)

@@ -100,17 +100,70 @@ function ui:PublishGuidePage(page)
         published = published + 1
     end
 end
-local function click(source, action)
+local paneLabels = { ["By Slot"] = "BiS List", ["Gear Guide"] = "BiS List", Equipped = "My Gear", Wishlist = "Wishlist" }
+local function paneMatches(goal, settled)
+    local pane = tabs[goal.mode][goal[goal.mode]]
+    if goal.settings then
+        assert(ui.settingsPanel:IsVisible() and not ui.contentRegion:IsVisible() and (not ui.gearFrame or not ui.gearFrame:IsVisible()),
+            "Settings did not retire the background workspace")
+        assert(ui.settingsBackButton.label:GetText() == "Back to " .. paneLabels[pane], "Settings lost the visible return label")
+        return
+    end
+    assert(not ui.settingsPanel or not ui.settingsPanel:IsVisible(), "A closing Settings overlay still covered the next workspace")
+    if pane == "Equipped" then
+        assert(ui.gearFrame and ui.gearFrame:IsVisible() and not ui.contentScroll:IsVisible(), "My Gear did not own the visible workspace")
+        return
+    end
+    assert(not ui.gearFrame or not ui.gearFrame:IsVisible(), "A gear table displayed over the previous My Gear body")
+    if not ui.contentPanel:IsVisible() then
+        assert(not settled, "The settled workspace hid its gear list")
+        return
+    end
+    if pane == "Wishlist" and not next(addon:GetCharacterDB().wishlist) then
+        assert(ui.emptyLabel:IsVisible() and ui.emptyLabel:GetText() == "No saved items yet. Select a star beside an item to save it here."
+            and not ui.contentListLayer:IsVisible(), "The empty Wishlist exposed old rows or lost its empty state")
+        return
+    end
+    local model = ui.renderModel
+    local view = ({["By Slot"] = "bisList", ["Gear Guide"] = "gearGuide", Wishlist = "wishlist"})[pane]
+    assert(model and model.viewKey == view, "The first visible " .. pane .. " frame retained another workspace's list")
+    if pane == "By Slot" then
+        assert(ui.stickyHeaderMode == "phase" and ui.stickyColumnHeader:IsVisible(), "The first visible BiS List frame lost its gear header")
+    elseif pane == "Gear Guide" then
+        assert(ui.stickyHeaderMode == "leveling" and ui.stickyColumnHeader:IsVisible(), "The first visible Guide frame lost its gear header")
+    end
+end
+local function click(source, action, step, reporting)
     local target = destination(source, action)
     local visible = action.button:IsVisible() and action.button:IsEnabled()
     assert(visible == (target ~= nil), "Wrong action availability for " .. source.id .. "/" .. action.name)
-    if visible then
-        action.button:Click()
-        H.settle()
+    local wanted = target or source
+    local tick, frames = H.tick, 0
+    local function publication(stage, seen)
+        if not reporting then return end
+        local fields = {"publication", source.id, action.name, stage, wanted.id, seen.id}
+        if step then fields[#fields + 1] = step end
+        print(table.concat(fields, "\t"))
     end
+    if visible then action.button:Click() end
+    H.tick = function(...)
+        local work = tick(...)
+        frames = frames + 1
+        local first = observe()
+        assert(first == wanted, source.id .. "/" .. action.name .. " visible workspace expected " .. wanted.id .. " saw " .. first.id)
+        paneMatches(wanted, false)
+        publication(frames == 1 and "first" or "intervening", first)
+        return work
+    end
+    H.now = H.now + 1 / 60
+    H.settle()
+    H.tick = tick
+    assert(frames > 0, "The workspace action did not reach a visible frame")
     local actual = observe()
-    assert(actual == (target or source),
-        ("Wrong result for %s/%s expected %s observed %s"):format(source.id, action.name, (target or source).id, actual.id))
+    assert(actual == wanted,
+        ("Wrong result for %s/%s expected %s observed %s"):format(source.id, action.name, wanted.id, actual.id))
+    paneMatches(wanted, true)
+    publication("settled", actual)
     return actual, target
 end
 local function routesFrom(source)
@@ -141,17 +194,26 @@ local function follow(path)
     return table.concat(names, ",")
 end
 local from = assert(byKey[requested] or (not requested and current), "Unknown workspace start state")
-for _, action in ipairs(actions) do
+local actionNames, stateNames = {}, {}
+for _, action in ipairs(actions) do actionNames[action.name] = action end
+for _, state in ipairs(states) do stateNames[#stateNames + 1] = state.id end
+for execution, action in ipairs(actions) do
     follow(assert(routes[current.id][from.id]))
+    print(table.concat({"direct-start", from.id, action.name, execution}, "\t"))
     local target
-    current, target = click(from, action)
+    current, target = click(from, action, nil, true)
     print(table.concat({"model", "direct", from.id, action.name, target and target.id or "unavailable", current.id}, "\t"))
 end
-for _, to in ipairs(states) do
-    follow(assert(routes[current.id][from.id]))
-    local sequence = follow(assert(routes[from.id][to.id]))
-    assert(current == to)
-    print(table.concat({"model", "pair", from.id, sequence, to.id, current.id}, "\t"))
-end
-
+follow(assert(routes[current.id][from.id]))
+dofile("tests/forever_transition_walk.lua")(from.id, stateNames, function(source)
+    local named = {}
+    for goal, route in pairs(routes[source]) do
+        named[goal] = {}
+        for _, action in ipairs(route) do named[goal][#named[goal] + 1] = action.name end
+    end
+    return named
+end, function(source, action, step)
+    local observed, target = click(byKey[source], actionNames[action], step, true)
+    return observed.id, target.id
+end)
 print(("workspace publications checked: %d"):format(published))

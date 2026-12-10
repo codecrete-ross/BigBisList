@@ -528,6 +528,21 @@ assert(resumed == H.now and fresh.state == "completed", "The extended job did no
                 invalid = adaptive_frame_report([*rows[:-1], rows[-1] | malformed], "closed")
                 self.assertTrue(invalid["policy_violations"][0]["invalid_accounting"])
 
+    def test_availability_fixture_must_report_the_selected_build(self):
+        with TemporaryDirectory() as scratch:
+            out = Path(scratch)
+            driver = out / "replay_forever_available_now.lua"
+            key = {"client": {"build": "1.60.1.71346"}}
+            driver.write_text('print("forever-replay-build", os.getenv("BBL_REPLAY_BUILD"))\n', encoding="utf-8")
+            record, log = run_once(out, "matching", [self.lua, driver], key,
+                                   extra_env={"BBL_REPLAY_BUILD": "71309"})
+            self.assertEqual(record["exit"], 0)
+            self.assertEqual(log.read_text(encoding="utf-8").strip(), "forever-replay-build\t71346")
+            driver.write_text('print("forever-replay-build", "71309")\n', encoding="utf-8")
+            record, log = run_once(out, "wrong-build", [self.lua, driver], key)
+            self.assertEqual(record["exit"], 1)
+            self.assertIn("Expected a single active replay build witness for 71346.", log.read_text(encoding="utf-8"))
+
     def test_replay_resumes_only_from_intact_matching_evidence(self):
         command = """from pathlib import Path
 import sys
@@ -663,6 +678,44 @@ print(count)
                     self.assertIn(f"{fault.capitalize()} action disagrees with the independent destination table",
                                   progress["invalid_source_logs"]["A"]["reason"])
                     self.assertEqual(progress["publication_sources"], ["A"])
+
+    def test_direct_publications_are_bound_to_the_actual_action(self):
+        destinations = {"A": {"switch": "B"}, "B": {"switch": "A"}}
+        for fault in (None, "missing-first", "wrong-settled"):
+            with TemporaryDirectory() as scratch, self.subTest(fault=fault):
+                out = Path(scratch)
+
+                def replay(directory, receipt, source, _arguments, _inputs):
+                    target = destinations[source]["switch"]
+                    observed = source if source == "A" and fault == "wrong-settled" else target
+                    lines = [f"direct-start\t{source}\tswitch\t1"]
+                    if source != "A" or fault != "missing-first":
+                        lines.append(f"publication\t{source}\tswitch\tfirst\tone of {target}|pending\tpending")
+                    lines.extend([
+                        f"publication\t{source}\tswitch\tsettled\t{observed}\t{observed}",
+                        f"model\tdirect\t{source}\tswitch\t{target}\t{target}",
+                        f"model\tpair\t{source}\t\t{source}\t{source}",
+                        f"walk-start\t{source}\t{source}\tswitch\t1",
+                        f"publication\t{source}\tswitch\tfirst\t{target}\t{target}\t1",
+                        f"publication\t{source}\tswitch\tsettled\t{target}\t{target}\t1",
+                        f"walk\t{source}\t{source}\tswitch\t{target}\t{target}",
+                        f"model\tpair\t{source}\tswitch\t{target}\t{target}",
+                    ])
+                    log = directory / f"{receipt}.log"
+                    log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                    return {"exit": 0}, log
+
+                report = transition_ledger(out, self.lua, out, {}, Path(__file__), tuple(destinations),
+                                           ("switch",), lambda _: [], replay=replay, publications_required=True,
+                                           walk_pairs=True, destinations=destinations, direct_publications_required=True)
+                self.assertEqual(report["complete"], fault is None)
+                self.assertEqual(report["direct_checked"], 2 if fault is None else 1)
+                self.assertEqual(report["ordered_pairs_recorded"], 4 if fault is None else 2)
+                if fault:
+                    progress = json.loads((out / "outstanding.json").read_text(encoding="utf-8"))
+                    self.assertEqual(progress["direct"], [["A", "switch"]])
+                    error = "first or settled" if fault == "missing-first" else "settled display disagrees"
+                    self.assertIn(error, progress["invalid_source_logs"]["A"]["reason"])
 
     def test_invalid_source_log_preserves_other_replays_and_outstanding_cases(self):
         with TemporaryDirectory() as scratch:

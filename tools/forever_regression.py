@@ -252,6 +252,13 @@ def verified_package(out: Path, commit: str, provided: Path | None):
 
 
 def run_once(out: Path, name: str, command, key, *, extra_env=None, files=(), timeout=600):
+    # The shared availability fixture also supports historical standalone replays.
+    # Bind its default selector to the gate's exact client and require a runtime witness.
+    fixture_build = None
+    if len(command) > 1 and Path(command[1]).name == "replay_forever_available_now.lua" and isinstance(key.get("client"), dict):
+        fixture_build = key["client"]["build"].rsplit(".", 1)[1]
+        extra_env = {**(extra_env or {}), "BBL_REPLAY_BUILD": fixture_build}
+        key = {**key, "required_replay_build": fixture_build}
     # Compare in the format persisted by the receipt, including tuple-valued model inputs.
     key = json.loads(json.dumps(key))
     receipt = out / f"{name}.json"
@@ -277,6 +284,13 @@ def run_once(out: Path, name: str, command, key, *, extra_env=None, files=(), ti
                                        env=environment, timeout=timeout).returncode
         except subprocess.TimeoutExpired:
             exit_code = 124
+    if exit_code == 0 and fixture_build is not None:
+        with output.open(encoding="utf-8") as replay:
+            witnesses = [line.rstrip("\r\n") for line in replay if line.startswith("forever-replay-build\t")]
+        if witnesses != [f"forever-replay-build\t{fixture_build}"]:
+            with output.open("a", encoding="utf-8") as replay:
+                replay.write(f"Expected a single active replay build witness for {fixture_build}.\n")
+            exit_code = 1
     record = {"inputs": key, "exit": exit_code, "output": digest(output),
               "files": {p.name: digest(p) for p in files if p.is_file()}}
     dump(receipt, record)
@@ -4980,8 +4994,59 @@ def auction_workspace_transitions(out, lua, runtime, inputs, pin, build, callers
                              publications_required=True, walk_pairs=True)
 
 
+def verify_direct_publications(lines, origin, outcomes, settled_display=str):
+    active, seen_controls = None, set()
+    observed = 0
+    for number, line in enumerate(lines, 1):
+        fields = line.rstrip("\r\n").split("\t")
+        if fields[0] == "walk-start" or fields[:2] == ["model", "pair"]:
+            if active or seen_controls != outcomes.keys():
+                raise ValueError(f"Ordered walk started before direct evidence finished at line {number}")
+            return observed
+        if fields[0] == "direct-start":
+            if len(fields) != 4 or active or fields[1] != origin or fields[2] not in outcomes or fields[2] in seen_controls:
+                raise ValueError(f"Unexpected direct execution at line {number}")
+            if fields[3] != str(len(seen_controls) + 1):
+                raise ValueError(f"Unmatched direct execution number at line {number}")
+            action = fields[2]
+            active = {"action": action, "expected": outcomes[action] or "unavailable", "stage": "started"}
+        elif fields[0] == "publication":
+            if not active or len(fields) != 6 or fields[1:3] != [origin, active["action"]]:
+                raise ValueError(f"Unbound direct publication at line {number}")
+            stage, want, actual = fields[3:]
+            allowed = want.removeprefix("one of ").split("|") if want.startswith("one of ") else [want]
+            if actual not in allowed:
+                raise ValueError(f"Incorrect direct publication at line {number}")
+            if stage == "immediate" and active["stage"] == "started":
+                pass
+            elif stage == "first" and active["stage"] == "started":
+                active["stage"] = "first"
+            elif stage == "intervening" and active["stage"] == "first":
+                pass
+            elif stage == "settled" and active["stage"] == "first":
+                destination = outcomes[active["action"]] or origin
+                if actual != settled_display(destination):
+                    raise ValueError(f"Direct settled display disagrees with {destination} at line {number}")
+                active["stage"] = "settled"
+            else:
+                raise ValueError(f"Missing or out-of-order direct first or settled draw at line {number}")
+            observed += 1
+        elif fields[:2] == ["model", "direct"]:
+            if not active or active["stage"] != "settled":
+                raise ValueError(f"Direct execution lacks a matching first or settled draw at line {number}")
+            action, expected = active["action"], active["expected"]
+            if fields[2:] != [origin, action, expected, outcomes[action] or origin]:
+                raise ValueError(f"Direct destination disagrees with the independent model at line {number}")
+            seen_controls.add(action)
+            active = None
+    raise ValueError("The direct evidence ended before the first ordered pair")
+
+
 def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, model=None, fixtures=(),
-                      publications_required=False, replay=None, walk_pairs=False, settled_display=None, destinations=None):
+                      publications_required=False, replay=None, walk_pairs=False, settled_display=None, destinations=None,
+                      direct_publications_required=False):
+    if direct_publications_required and destinations is None:
+        raise ValueError("Strict direct publications require an independent destination table")
     out.mkdir(exist_ok=True)
     by_source = actions if isinstance(actions, dict) else dict.fromkeys(states, actions)
     if destinations is not None and (destinations.keys() != by_source.keys() or any(
@@ -5045,6 +5110,8 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
                "harness": digest(ROOT / "tests/lua_ui_harness.lua")}
         if destinations is not None:
             key["destinations"] = destinations
+        if direct_publications_required:
+            key["direct_publications_required"] = True
         if model is not None:
             key["model"] = digest(model)
         if fixtures:
@@ -5058,6 +5125,15 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
             invalidated.discard(start)
             checkpoint()
             continue
+        if direct_publications_required:
+            try:
+                with output.open(encoding="utf-8") as log:
+                    verify_direct_publications(log, start, destinations[start], settled_display or str)
+            except ValueError as error:
+                invalid_replays[start] = {"reason": str(error), "log": output.name}
+                invalidated.discard(start)
+                checkpoint()
+                continue
         # Each source log is its resumable publication record. Only rebuild
         # the collection-wide files once, after checking the legal edges.
         source_direct, source_pairs = {}, {}
@@ -5608,6 +5684,39 @@ def defense_workspace_close_control(out, lua, runtime, evidence, pin, build, env
     return {"case": name, "exit": record["exit"], "detected_as_expected": detected}
 
 
+def workspace_destinations(state, actions):
+    mode, endgame, leveling, overlay = state
+    stored = mode + endgame + leveling
+    visible = {"open-settings": stored + "S"}
+    if overlay == "S":
+        visible["back-to-workspace"] = stored + "W"
+    else:
+        visible.update(endgame="E" + state[1:], leveling="L" + state[1:])
+        tabs = ("by-slot", "my-gear", "wishlist") if mode == "E" else ("gear-guide", "my-gear", "wishlist")
+        for index, tab in enumerate(tabs, 1):
+            visible[tab] = f"E{index}{leveling}W" if mode == "E" else f"L{endgame}{index}W"
+    return {action: visible.get(action) for action in actions}
+
+
+def native_bank_destination(state, action):
+    view, status, physical, saved = state
+    if view == "C" and action in {"hover", "bankSlot"}:
+        return None
+    if action in {"open", "openCharacter", "openNotice"}:
+        view = "O"
+    elif action in {"close", "closeCharacter", "closeNotice"}:
+        view = "C"
+    elif action == "fail":
+        status = "F"
+    elif action == "recover":
+        status = "R"
+    elif action == "primary" or (action == "bankSlot" and physical == "B"):
+        physical = "A"
+    elif action in {"alternate", "bankSlot"}:
+        physical = "B"
+    return view + status + physical + (physical if view + status == "OR" else saved)
+
+
 def transitions(out, lua, runtime, inputs):
     tests = ROOT / "tests"
     build = inputs["client"]["build"].rsplit(".", 1)[-1]
@@ -5641,12 +5750,14 @@ def transitions(out, lua, runtime, inputs):
         [f"{number:04b}" for number in range(16)],
         ("available", "drawer", "worse", "clearWorse", "clearAll", "enterCombat", "leaveCombat"),
         lambda start: ["Retribution", "combat-transitions", start])
+    workspace_states = [f"{mode}{endgame}{leveling}{settings}" for mode in "EL"
+                        for endgame in "123" for leveling in "123" for settings in "WS"]
+    workspace_actions = ("endgame", "leveling", "by-slot", "gear-guide", "my-gear", "wishlist", "open-settings", "back-to-workspace")
     workspace = transition_ledger(
         out / "workspace", lua, runtime, inputs, tests / "replay_forever_workspace_states.lua",
-        [f"{mode}{endgame}{leveling}{settings}" for mode in "EL"
-         for endgame in "123" for leveling in "123" for settings in "WS"],
-        ("endgame", "leveling", "by-slot", "gear-guide", "my-gear", "wishlist", "open-settings", "back-to-workspace"),
-        lambda start: [start, build])
+        workspace_states, workspace_actions, lambda start: [start, build], fixtures=(TRANSITION_WALK,),
+        publications_required=True, walk_pairs=True, direct_publications_required=True,
+        destinations={state: workspace_destinations(state, workspace_actions) for state in workspace_states})
     viewport_fixtures = viewport_scroll_fixtures(inputs)
     viewport_args = [str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve()), build] if viewport_fixtures else []
     viewport = transition_ledger(
@@ -5807,13 +5918,13 @@ def transitions(out, lua, runtime, inputs):
         pinned = Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve()
         bank_states = [f"{page}{readable}{physical}{saved}" for page in "OC" for readable in "RF"
                        for physical in "AB" for saved in "AB" if page != "O" or readable != "R" or physical == saved]
+        bank_actions = ("open", "close", "openCharacter", "closeCharacter", "alternate", "primary", "fail", "recover",
+                        "tabs", "merchant", "hover", "openNotice", "closeNotice", "bankSlot", "containerNotice")
         bank_model = transition_ledger(
             out / "native-bank-routes", lua, runtime, inputs, tests / "replay_forever_native_bank_routes.lua",
-            bank_states,
-            ("open", "close", "openCharacter", "closeCharacter", "alternate", "primary", "fail", "recover",
-             "tabs", "merchant", "hover", "openNotice", "closeNotice", "bankSlot", "containerNotice"),
-            lambda start: [str(pinned), start, build], fixtures=bank_fixtures,
-            publications_required=True)
+            bank_states, bank_actions, lambda start: [str(pinned), start, build], fixtures=(*bank_fixtures, TRANSITION_WALK),
+            publications_required=True, walk_pairs=True, direct_publications_required=True,
+            destinations={state: {action: native_bank_destination(state, action) for action in bank_actions} for state in bank_states})
         models["native-bank-routes"] = bank_model
         bank_status = "passed" if bank_model["complete"] else "failed"
     defense_fixtures = native_defense_fixtures(inputs)

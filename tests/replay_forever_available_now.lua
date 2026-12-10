@@ -32,8 +32,11 @@ local overlayMenu, overlayOptions, overlayMouse
 if overlays then
     overlayMenu, overlayOptions, overlayMouse = dofile(suite .. "lua_dropdown_client.lua")(arg[7], arg[8])
 end
-local replayBuild = escape and escape.build or case == "wishlist" and arg[5] or lifecycle and arg[6] or "71309"
+local replayBuild = escape and escape.build or case == "wishlist" and arg[5] or lifecycle and arg[6]
+    or os.getenv("BBL_REPLAY_BUILD") or "71309"
 GetBuildInfo = function() return "1.60.1", replayBuild, nil, 16001 end
+local _, activeReplayBuild = GetBuildInfo()
+print("forever-replay-build", activeReplayBuild)
 UnitClass = function() return "Paladin", "PALADIN" end
 UnitClassBase = function() return "PALADIN" end
 UnitRace = function() return "Human", "Human", 1 end
