@@ -112,6 +112,7 @@ NATIVE_MERCHANT_STATES = tuple(panel + window for panel in ("C", "P0", "P1", "Q0
                                for window in "co")
 NATIVE_MERCHANT_ACTIONS = ("open", "close", "prev", "next", "offers", "buyback", "hover", "leave", "refresh", "list")
 NATIVE_QUEST_ROUTES = ROOT / "tests/replay_forever_native_quest_routes.lua"
+NATIVE_QUEST_FACTS = ROOT / "tests/forever_native_quest_facts.lua"
 NATIVE_QUEST_STATES = ("C00c", "C00o") + tuple(f"{quest}{choice}{hover}{window}" for quest in "AB"
                                               for choice in "012" for hover in "01" for window in "co")
 NATIVE_QUEST_ACTIONS = ("offerA", "offerB", "finish", "choose1", "choose2", "claim", "hover", "leave", "refresh", "list")
@@ -677,6 +678,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0": (741, 12048, 552, 8871, 8882, 611, 9942, 9968),
         "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe": (741, 12056, 552, 8879, 8890, 611, 9950, 9976),
         "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b": (741, 12056, 552, 8879, 8890, 611, 9950, 9976),
+        "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44": (741, 12056, 552, 8879, 8890, 611, 9950, 9976),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -747,7 +749,8 @@ def reviewed_legacy_enhancement_paths(runtime, order, coverage, edges, workspace
                 "5cda773526a074b89c6b424d784083368ee62d904f8fb446b4db53b156e3f38f",
                 "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0",
                 "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe",
-                "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b"}
+                "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b",
+                "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44"}
     member = "DataIndex.lua"
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -845,6 +848,7 @@ def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
         "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0",
         "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe",
         "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b",
+        "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
     }
     member, first, last, prototype = "DataIndex.lua", 5043, 5075, 273
     name = "GetGuideTargetActivities"
@@ -891,6 +895,7 @@ def reviewed_legacy_planner_paths(runtime, coverage, edges, fingerprint):
         "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0",
         "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe",
         "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b",
+        "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
     }
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed,
               "branches": [], "helper_prototypes": []}
@@ -948,6 +953,7 @@ def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fin
         "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0": (11016, 701, 0),
         "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe": (11024, 701, 0),
         "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b": (11024, 701, 11),
+        "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44": (11024, 701, 11),
     }
     caller = callers.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": caller is not None, "branches": [], "references": []}
@@ -1008,6 +1014,7 @@ def reviewed_compact_data_index(runtime, order, coverage, edges, fingerprint):
         "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0",
         "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe",
         "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b",
+        "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44",
     }
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed, "branches": []}
     if not result["reviewed_lua_matches"]:
@@ -1093,6 +1100,7 @@ def reviewed_single_phase_layout(runtime, order, coverage, edges, fingerprint):
         "86745ad550332c5b8a238185e75625541e366e41209aa10b4d24d35f075188f0": (0, 0),
         "c26f0779be3bbc6b6b95a238e947c6cd696652fd412ec97e10fdda2aa47ba4fe": (8, 0),
         "ca237234aac0165cb713ea6ee50b2fd36067909c25e73f63f02919631436b34b": (8, 11),
+        "9834f4a028b90b96fdacc07318363bfd75a8c944b70cbe8086c1c4cb18c97a44": (8, 11),
     }
     reviewed = offsets.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": reviewed is not None, "branches": []}
@@ -1393,6 +1401,15 @@ def native_quest_fixtures(inputs):
         "Blizzard_APIDocumentationGenerated/TooltipInfoDocumentation.lua",
     )
     return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
+
+
+def native_quest_fact_fixtures(inputs, base):
+    members = (
+        "Blizzard_ObjectAPI/Mainline/AsyncCallbackSystem.lua",
+        "Blizzard_UIPanels_Game/Mainline/QuestMapFrame.lua",
+        "Blizzard_UIPanels_Game/Mainline/QuestMapFrame.xml",
+    )
+    return (*base, NATIVE_QUEST_FACTS, *(path for member in members for path in pinned_ui_fixture(inputs, member)))
 
 
 def native_merchant_fixtures(inputs):
@@ -2211,7 +2228,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     quest_fixtures = native_quest_fixtures(inputs)
     if quest_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
-        for mode in ("direct", "recycle"):
+        for mode in ("direct", "recycle", "facts"):
             runs.append((f"native-quest-{mode}", NATIVE_QUEST_ROUTES.name,
                          [exact_root, pin, build_number, "A11o", mode]))
     merchant_fixtures = native_merchant_fixtures(inputs)
@@ -2413,7 +2430,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["client_callers"] = [digest(path) for path in auction_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
         elif name.startswith("native-quest-"):
-            key["client_callers"] = [digest(path) for path in quest_fixtures]
+            fixtures = native_quest_fact_fixtures(inputs, quest_fixtures) if name == "native-quest-facts" else quest_fixtures
+            key["client_callers"] = {path.name: digest(path) for path in fixtures}
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
         elif name.startswith("native-merchant-"):
             key["client_callers"] = [digest(path) for path in merchant_fixtures]
@@ -3629,6 +3647,31 @@ def player_controls(out, lua, runtime, inputs):
             record, output = run_once(out, name, [lua, NATIVE_QUEST_ROUTES, target, *arguments], key)
             detected = record["exit"] == 0 if failure is None else record["exit"] != 0 and failure in output.read_text()
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+        stale_details = mutation_copy(runtime, out, "keep-quest-details-in-progress", "UI.lua", [(
+            "        tostring(versions.details or 0), tostring(self.questRevision or 0),\n",
+            "        tostring(versions.details or 0),\n",
+        )])
+        no_quest_log = mutation_copy(runtime, out, "lose-quest-log-update", "UI.lua", [(
+            '        registerEventSafe("QUEST_LOG_UPDATE")\n', "",
+        )])
+        no_quest_reply = mutation_copy(runtime, out, "lose-quest-reward-reply", "AcquisitionHighlights.lua", [(
+            '"QUEST_ITEM_UPDATE", "QUEST_FINISHED", "QUEST_DATA_LOAD_RESULT",',
+            '"QUEST_ITEM_UPDATE", "QUEST_FINISHED",',
+        )])
+        arguments = [pin, build, "A11o", "facts"]
+        fact_inputs = {path.name: digest(path) for path in native_quest_fact_fixtures(inputs, quest_fixtures)}
+        for name, target, failure in (
+            ("native-quest-log-facts", runtime, None),
+            ("keep-quest-details-in-progress", stale_details, "Quest Details did not publish Completed for In Dreams"),
+            ("lose-quest-log-update", no_quest_log, "A changed quest log did not invalidate its original Details"),
+            ("lose-quest-reward-reply", no_quest_reply, "The matching quest result did not prepare Mark of Fordring"),
+        ):
+            key = {**inputs, "driver": digest(NATIVE_QUEST_ROUTES), "tooltip_driver": digest(NATIVE_TOOLTIP_DRIVER),
+                   "fixtures": fact_inputs, "args": arguments, "fault": failure,
+                   "runtime": {path: digest(target / path) for path in ("UI.lua", "DetailsSources.lua", "AcquisitionHighlights.lua")}}
+            record, output = run_once(out, name, [lua, NATIVE_QUEST_ROUTES, target, *arguments], key)
+            detected = record["exit"] == 0 if failure is None else record["exit"] != 0 and failure in output.read_text()
+            results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     merchant_fixtures = native_merchant_fixtures(inputs)
     if merchant_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -4108,6 +4151,7 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     if quest_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
         runs.append(("native-quest-routes", NATIVE_QUEST_ROUTES.name, [pin, build, "A11o", "direct"]))
+        runs.append(("native-quest-facts", NATIVE_QUEST_ROUTES.name, [pin, build, "A11o", "facts"]))
     merchant_fixtures = native_merchant_fixtures(inputs)
     if merchant_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -4218,8 +4262,9 @@ def ui_surface_inventory(out, lua, runtime, inputs):
         if name == "native-auction-routes":
             key["client_callers"] = [digest(path) for path in auction_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
-        if name == "native-quest-routes":
-            key["client_callers"] = [digest(path) for path in quest_fixtures]
+        if name in {"native-quest-routes", "native-quest-facts"}:
+            fixtures = native_quest_fact_fixtures(inputs, quest_fixtures) if name == "native-quest-facts" else quest_fixtures
+            key["client_callers"] = {path.name: digest(path) for path in fixtures}
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
         if name == "native-merchant-routes":
             key["client_callers"] = [digest(path) for path in merchant_fixtures]

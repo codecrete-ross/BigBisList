@@ -196,12 +196,17 @@ QuestFrame_OnLoad(QuestFrame)
 H.loadForeverPackage(root)
 local addon = BigBiSList
 H.usePaladinReferenceTalents("Retribution")
+local checkFacts
+if mode == "facts" then
+    checkFacts = dofile("tests/forever_native_quest_facts.lua")(H, client, events, methods, read)
+end
 H.fireEvent("ADDON_LOADED", "BigBiSList")
 addon:SetContentMode("endgame")
 addon:SetSelection("Paladin", "Retribution", "PR", "By Slot")
 H.fireEvent("PLAYER_LOGIN")
 H.fireEvent("PLAYER_ENTERING_WORLD", false, true)
 H.settle()
+if checkFacts then return checkFacts(addon) end
 
 local tooltips = read(client .. "Blizzard_GameTooltip/Mainline/GameTooltip.lua")
 local updateRule = assert(tooltips:match("(function GameTooltip_IsUpdateNeeded%b().-\nend)\n"))

@@ -11279,7 +11279,7 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         tostring(detailMode or ""),
         tostring(detailData or ""),
         tostring(detailContext.class), tostring(detailContext.spec), tostring(contextPhase),
-        tostring(versions.details or 0),
+        tostring(versions.details or 0), tostring(self.questRevision or 0),
         tostring(math.floor((detailsWidth or 0) + 0.5)),
         summary and tostring(summary.revision) or "",
         stronger and tostring(stronger.level) or "",
