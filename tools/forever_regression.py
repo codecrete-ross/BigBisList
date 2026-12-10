@@ -36,6 +36,7 @@ CONNECTED_ACTIONS = {
     "G": ("list", "wishlist", "back"), "D": ("endgame",),
     "I": ("back",), "C": ("back",), "F": ("back",), "S": ("back", "list"), "T": ("back", "list"),
 }
+GUIDE_PREREQUISITE_CARDS = ROOT / "tests/replay_forever_guide_prerequisite_cards.lua"
 HIDDEN_FILTERS = ROOT / "tests/replay_forever_hidden_filters.lua"
 HIDDEN_FILTER_STATES = tuple(f"{pane}{flags:03b}" for pane in "LH" for flags in range(8))
 HIDDEN_FILTER_ACTIONS = ("settings", "back", "available", "clear", "hide", "restore", "undo", "expire", "matchingFact", "otherFact")
@@ -1821,6 +1822,86 @@ def reviewed_single_phase_layout(runtime, order, coverage, edges, fingerprint):
     return proofs, result
 
 
+def reviewed_details_source_methods(runtime, order, coverage, edges, closures, fingerprint):
+    """Check the exact TOC binding behind the Details source capability tests."""
+    report = {"ordered_lua_sha256": fingerprint, "branches": []}
+    member, ui = "DetailsSources.lua", "UI.lua"
+    if fingerprint not in DETAILS_LAYOUT_FINGERPRINTS or not order.index(ui) < order.index(member) < order.index("Core.lua"):
+        return {}, report
+    methods = {
+        "CreateDetailsSourceItems": (291, 24, 91, 96),
+        "DescribeAcquisitionRoute": (431, 34, 117, 118),
+        "GetAcquisitionRouteFields": (497, 36, 123, 124),
+        "CreateAcquisitionSteps": (589, 39, 132, 137),
+        "CreateDetailsSourceRoutes": (637, 42, 139, 146),
+    }
+    detail_source = (runtime / member).read_text().splitlines()
+    ui_source = (runtime / ui).read_text().splitlines()
+    if detail_source[:3] != ["local addon = BigBiSList", "local UI = addon.UI", "local widgets = addon.Widgets"] or ui_source[5:7] != ["local UI = {}", "BigBiSList.UI = UI"]:
+        raise ValueError("The reviewed Details owner binding changed")
+    head = edges[member, 1]
+    tail = max(head)
+    constructors = {"BBLSTATEMENT", "GETGLOBAL", "GETTABLE", "LOADK", "CLOSURE", "SETTABLE"}
+    if (head[tail] != ("RETURN", -1, -1) or any(opcode not in constructors or alternate != -1 or successor <= pc
+                                              for pc, (opcode, successor, alternate) in head.items() if pc != tail)
+            or unreachable_instructions({(member, 1): head})):
+        raise ValueError("Details source methods no longer load through one constructor path")
+    terms = "|".join(methods)
+    assignments = re.compile(rf"[.\[]\s*[\"']?(?:{terms})\b[^\n]*?\s=(?!=)")
+    direct = re.compile(r"\bBigBiSList\.UI\s*=(?!=)")
+    dynamic = re.compile(r"\b(?:UI|self|ui)\[[^]]+\]\s*=(?!=)")
+    roots, variable = [], []
+    for path in order:
+        with (runtime / path).open(encoding="utf-8") as source:
+            for line, value in enumerate(source, 1):
+                if assignments.search(value):
+                    raise ValueError("A packaged assignment can replace the reviewed Details method")
+                if direct.search(value):
+                    roots.append((path, line, value.strip()))
+                if dynamic.search(value):
+                    variable.append((path, line))
+    selection = next(line for line in (runtime / "ComparisonUI.lua").read_text().splitlines() if line.startswith("local SELECTION_FIELDS ="))
+    if roots != [(ui, 7, "BigBiSList.UI = UI")] or [path for path, _ in variable] != ["ComparisonUI.lua"] or re.search(rf"\b(?:{terms})\b", selection):
+        raise ValueError("The package can replace the reviewed Details source owner or method")
+    for method, (line, prototype, creation, binding) in methods.items():
+        if (not detail_source[line - 1].startswith(f"function UI:{method}(")
+                or closures.get((member, prototype)) != ((member, 1, creation), line, "-")
+                or head.get(creation) != ("CLOSURE", binding, -1) or head.get(binding) != ("SETTABLE", binding + 1, -1)):
+            raise ValueError(f"The packaged binding for {method} changed")
+    cases = (
+        ("DescribeAcquisitionRoute", 135, 42, 2686, 44, 54),
+        ("CreateDetailsSourceItems", 710, 1523, 11567, 1525, 1536),
+        ("GetAcquisitionRouteFields", 710, 1545, 11571, 1547, 1554),
+        ("CreateAcquisitionSteps", 710, 1885, 11618, 1887, 1901),
+        ("CreateDetailsSourceItems", 710, 1903, 11623, 1905, 1929),
+        ("CreateDetailsSourceRoutes", 710, 1975, 11637, 1977, 2018),
+        ("CreateDetailsSourceRoutes", 710, 2050, 11650, 2052, 2093),
+        ("DescribeAcquisitionRoute", 710, 2179, 11670, 2181, 2204),
+        ("CreateDetailsSourceRoutes", 710, 2252, 11684, 2254, 2269),
+    )
+    outcomes, candidates, witnesses = {}, [], set()
+    for method, prototype, pc, line, entered, omitted in cases:
+        if fingerprint != GUIDE_DETAILS_PACKAGE_FINGERPRINT and line > 4825:
+            line += 8
+        site = ui, prototype, pc, line, "TEST", -1
+        caller = edges[ui, prototype]
+        incoming = {prior for prior, (_, first, second) in caller.items() if pc in (first, second)}
+        if (site not in coverage or method not in ui_source[line - 1] or caller.get(pc) != ("TEST", entered, omitted)
+                or caller.get(pc - 1) != ("GETTABLE", pc, -1) or incoming != {pc - 1}):
+            raise ValueError(f"The reviewed {method} read changed in {ui}:{line}")
+        if coverage[site] & 2:
+            raise ValueError(f"A reviewed Details source method absence executed in {ui}:{line}")
+        if coverage[site] & 1:
+            witnesses.add(method)
+        candidates.append((method, site))
+    for method, site in candidates:
+        if method in witnesses:
+            reason = f"The exact TOC binds {method} on the same frame owner before player callbacks. Its instruction read has a single predecessor."
+            outcomes[site] = 1, reason
+            report["branches"].append({"method": method, "prototype": site[1], "pc": site[2], "line": site[3], "excluded": 1, "proof": reason})
+    return outcomes, report
+
+
 def review_guide_load_order(runtime, order, coverage, edges):
     """Prove the rank pack's generation guards from the packaged load order."""
     names = ("DataForever.lua", "PublishedGearForever.lua", "GuideDataForever.lua", "GuideRanksForever.lua")
@@ -2057,6 +2138,16 @@ def input_box_fixtures(inputs):
     return (*pinned_ui_fixture(inputs, f"{stem}.lua"), *pinned_ui_fixture(inputs, f"{stem}.xml"))
 
 
+def guide_prerequisite_fixtures(inputs):
+    members = (
+        "Blizzard_ObjectAPI/Mainline/AsyncCallbackSystem.lua",
+        "Blizzard_ObjectAPI/Mainline/Item.lua",
+        "Blizzard_UIPanels_Game/Mainline/ItemRef.lua",
+        "Blizzard_APIDocumentationGenerated/ItemDocumentation.lua",
+    )
+    return (*input_box_fixtures(inputs), *(path for member in members for path in pinned_ui_fixture(inputs, member)))
+
+
 def native_bank_fixtures(inputs):
     members = (
         "Blizzard_UIPanels_Game/Shared/PlayerInteractionFrameManager.lua",
@@ -2256,6 +2347,40 @@ def connected_publication_controls(out, lua, runtime, inputs):
         receipt, log = run_once(out, name, [lua, driver, target, *args],
                                 {**key, "args": args, "ui": digest(target / "UI.lua"), "fault": fault})
         expected = fault or "Connected publications"
+        detected = receipt["exit"] == int(fault is not None) and expected in log.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": receipt["exit"], "detected_as_expected": detected})
+    return results
+
+
+def guide_prerequisite_card_controls(out, lua, runtime, inputs, build):
+    callers = guide_prerequisite_fixtures(inputs)
+    if not callers:
+        return []
+    pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+    dropped = mutation_copy(runtime, out, "lost-prerequisite-recovery", "UI.lua", [(
+        '        -- A completed native load can repair the prior metadata request directly.\n'
+        '        self:CompleteItemPresentation(itemId, pending, pending.sequence, {}, true)\n',
+        '        -- A completed native load can repair the prior metadata request directly.\n',
+    )])
+    stale = mutation_copy(runtime, out, "stale-prerequisite-callback", "UI.lua", [(
+        '    if not button or button.itemId ~= itemId or button.itemBindToken ~= bindToken then\n',
+        '    if not button then\n',
+    ), (
+        '    pending.subscribers[button] = nil\n    button.__bigBisItemLoad = nil\n',
+        '    button.__bigBisItemLoad = nil\n',
+    )])
+    proof = {**inputs, "driver": digest(GUIDE_PREREQUISITE_CARDS), "client_callers": [digest(path) for path in callers],
+             "harness": digest(ROOT / "tests/lua_ui_harness.lua")}
+    cases = [(f"guide-prerequisite-{step}", runtime, step, None) for step in ("ready", "failed", "withheld", "never")]
+    cases.extend((
+        ("lost-prerequisite-recovery", dropped, "failed", "The matching native result did not restore the current prerequisite"),
+        ("stale-prerequisite-callback", stale, "ready", "A late prerequisite event rewrote the recycled recipe card"),
+    ))
+    results = []
+    for name, target, step, fault in cases:
+        receipt, log = run_once(out, name, [lua, GUIDE_PREREQUISITE_CARDS, target, build, pin, step],
+            {**proof, "mode": step, "ui": digest(target / "UI.lua"), "fault": fault})
+        expected = fault or ("long withheld" if step == "never" else "duplicate settled")
         detected = receipt["exit"] == int(fault is not None) and expected in log.read_text(encoding="utf-8")
         results.append({"case": name, "exit": receipt["exit"], "detected_as_expected": detected})
     return results
@@ -3438,6 +3563,11 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("launcher", "replay_forever_available_now.lua", [exact_root, *launcher_arguments("GS00")]),
         ("launcher-position", "replay_forever_available_now.lua", [exact_root, *launcher_arguments("LS10W")]),
     ]
+    guide_card_callers = guide_prerequisite_fixtures(inputs)
+    if guide_card_callers:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        for scenario in ("ready", "failed", "withheld", "never"):
+            runs.append((f"guide-prerequisite-{scenario}", GUIDE_PREREQUISITE_CARDS.name, [exact_root, build_number, pin, scenario]))
     for name, view in (("cold-list", "By Slot"), ("cold-guide", "Gear Guide"), ("cold-my-gear", "Equipped")):
         runs.append((name, "replay_forever_preparation.lua",
                      ["60", view, "-", "-", "-", "180", build_number, "-", "default", "seed", exact_root]))
@@ -3722,6 +3852,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["walk"] = digest(TRANSITION_WALK)
         elif name in {"guide-seller-search", "guide-seller-geometry"}:
             key["client_callers"] = [digest(path) for path in search_callers]
+        elif name.startswith("guide-prerequisite-"):
+            key["client_callers"] = [digest(path) for path in guide_card_callers]
         elif name in {"compare-sort", "compare-sort-expanded"}:
             key["fixtures"] = [digest(path) for path in compare_sort_fixtures(inputs)]
         elif name in {"facet-routes", "item-menu", "ring-purpose-reference"}:
@@ -3924,6 +4056,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     dump(out / "minimap-library-guards.json", minimap_library)
     workspace_outcomes, renderers, workspace_review = reviewed_workspace_dispatch(runtime, order, all_sites, edges)
     fixed_outcomes.update(workspace_outcomes)
+    detail_outcomes, detail_sources = reviewed_details_source_methods(
+        runtime, order, all_sites, edges, closures, workspace_review["ordered_lua_sha256"])
+    fixed_outcomes.update(detail_outcomes)
+    dump(out / "details-source-methods.json", detail_sources)
     enhancement_outcomes, enhancement_helpers, legacy_enhancement = reviewed_legacy_enhancement_paths(
         runtime, order, all_sites, edges, workspace_review)
     fixed_outcomes.update(enhancement_outcomes)
@@ -4036,6 +4172,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             "bundled_dispatchers": generated, "workspace_dispatch": workspace_review, "single_phase_layout": phase_layout,
             "shared_broker_upgrade_boundary": broker_upgrade,
             "minimap_library_guards": minimap_library,
+            "details_source_methods": detail_sources,
             "guide_load_order": guide_load_order, "guide_compiler_method": compiler_review,
             "guide_bundle_startup": guide_bundle, "indexed_gear_guards": index_review,
             "legacy_planner_paths": legacy_planner, "legacy_enhancement_paths": legacy_enhancement,
@@ -5170,6 +5307,7 @@ def player_controls(out, lua, runtime, inputs):
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     results.extend(shared_broker_controls(out, lua, runtime, inputs))
     results.extend(minimap_library_controls(out, lua, runtime, inputs))
+    results.extend(guide_prerequisite_card_controls(out, lua, runtime, inputs, build))
     results.extend(minimap_settings_controls(out, lua, runtime, inputs, build))
     bank_fixtures = native_bank_fixtures(inputs)
     if bank_fixtures:
