@@ -18,13 +18,18 @@ return function(saved, shape)
         assert(edited == 2, "Expected the two prepared My Gear views in the fixture")
     end
     local function observe(ui, request, itemId, frame)
-        if restored or not request.validatedRestore or ui.gearFrame.ratingRequest ~= request then return end
-        local tile = ui.gearFrame.slots.Head
+        local gear = ui.gearFrame
+        -- Validation can finish while the visible tiles still use the preparing rows.
+        if not request.validatedRestore or not request.ready or gear.ratingRequest ~= request
+            or gear.renderedRows ~= request.rows or gear.renderedVersion ~= request.contentVersion then return end
+        local tile = gear.slots.Head
         assert(tile.gearData.item_id == itemId and tile.iconButton.itemId == itemId,
             "A restored Head tile showed a different item")
         assert(not tile.rating:IsVisible(), "An exact saved Head row entered the legacy equipment layout")
-        restored = frame
-        print("first_current_head_shape_frame=" .. frame)
+        if not restored then
+            restored = frame
+            print("first_current_head_shape_frame=" .. frame)
+        end
     end
     local function finish(ui, itemId)
         assert(restored, "The matching saved My Gear view did not restore")

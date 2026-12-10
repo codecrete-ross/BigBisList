@@ -1826,6 +1826,9 @@ UNIT_CODE_CONTRACTS = {
         "completion_callbacks_share_the_reserved_worker_dispatcher",
         "row_rebind_detaches_subscribers_and_timeout_cancels_native_callback",
         "queued_guide_refresh_cannot_reset_a_later_hover_of_the_same_row",
+        "metadata_without_stats_cannot_rebuild_forever_and_event_recovers",
+        "native_sell_price_is_available_for_warm_and_cold_rows",
+        "repeated_item_data_events_compare_facts_before_invalidating",
     )),
     "effect-boundaries": ("test_forever_gear_effects.GearEffectTests", (
         "native_item_details_keep_spell_bound_effects_separate",
