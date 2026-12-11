@@ -123,6 +123,7 @@ local function expectedDisplay(state)
 end
 
 local wishlistNames = {[band] = "Band of Mending", [tome] = "Tome of the Lost", [helm] = "Grand Crusader's Helm"}
+local phaseProgress = "Finishing display"
 local function displayed()
     assert(#H.errors == 0 and not ui.failedRefresh, table.concat(H.errors, "\n"))
     if ui.settingsPanel and ui.settingsPanel:IsVisible() then
@@ -146,6 +147,10 @@ local function displayed()
     local rows, frames = bindRows()
     if mode == "phase" then
         assert(not menu:IsVisible(), "Wishlist menu stayed visible over By Slot")
+        local status = ui.resultCountText
+        if rows == "" and status and status:IsVisible() and status:GetText() == phaseProgress then
+            return "L/" .. title .. "/" .. phaseProgress
+        end
         return "L/" .. title .. "/" .. rows
     end
     if rows == "" and ui.pendingNavigation then return "pending" end
@@ -215,6 +220,10 @@ local function play(source, action, execution)
         prior["W/" .. priorDisplay:sub(3)] = true
     end
     local phasePrefix = "L/" .. headers.phase .. "/"
+    local sourcePane = source:sub(1, 1)
+    if action == "list" and (sourcePane == "W" or sourcePane == "M") then
+        prior[phasePrefix .. phaseProgress] = "viewport"
+    end
     local availableRows = {}
     for row in phaseRows:gmatch("[^,]+") do availableRows[#availableRows + 1] = row end
     if source:sub(1, 1) == "L" or target:sub(1, 1) == "L" then
@@ -289,6 +298,16 @@ local current = "La0"
 local function visit(destination)
     for _, action in ipairs(assert(paths(current)[destination], destination)) do current = play(current, action) end
     assert(current == destination)
+end
+
+if start == "storage-list-handoff" then
+    for execution, origin in ipairs({"Ma1", "Wa1"}) do
+        visit(origin)
+        current = play(current, "list", execution)
+        assert(current == "La1")
+    end
+    print("passed", "Wishlist to By Slot retains visible progress", build)
+    return
 end
 
 if start == "storage-return" then
