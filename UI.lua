@@ -4312,10 +4312,14 @@ end
 
 function UI:CaptureNavigationState()
     local scroll = self.contentScroll
+    local contextKey = self.renderedContextKey or self:GetNavigationContextKey()
+    local deferred = self.deferredEndgameSelection
+    local waiting = deferred and deferred.contextKey == contextKey and not self.selectedRowKey and deferred or nil
     local state = {
         scroll = scroll and scroll.GetVerticalScroll and scroll:GetVerticalScroll() or 0,
-        selectedRowKey = self.selectedRowKey,
-        detailsScroll = self.detailsScroll and self.detailsScroll.GetVerticalScroll and self.detailsScroll:GetVerticalScroll() or 0,
+        selectedRowKey = self.selectedRowKey or (waiting and waiting.selectedRowKey),
+        detailsScroll = waiting and waiting.detailsScroll
+            or self.detailsScroll and self.detailsScroll.GetVerticalScroll and self.detailsScroll:GetVerticalScroll() or 0,
     }
     local function anchor(entry)
         state.anchorKey = self:GetRowKey(entry.data, entry.mode)
@@ -4346,7 +4350,7 @@ function UI:CaptureNavigationState()
         end)
     end
     self.navigationStates = self.navigationStates or {}
-    self.navigationStates[self.renderedContextKey or self:GetNavigationContextKey()] = state
+    self.navigationStates[contextKey] = state
     return state
 end
 
@@ -4367,13 +4371,17 @@ function UI:GetSavedPreparedViewport(context)
         and saved.scroll > 0 and saved.scroll < math.huge then return saved end
 end
 
-function UI:BeginNavigationChange(reason)
+function UI:BeginNavigationChange(reason, leavingComparison)
     local rating = BigBiSList.ForeverGearRating
     if rating then rating:NotePlayerInput() end
     if self.ResetGuidePublication then self:ResetGuidePublication() end
     if reason ~= "filter" then self:SetSlotPickerOpen(false) end
-    if self.IsSlotComparisonOpen and self:IsSlotComparisonOpen() then self:CloseSlotComparison() end
-    if not self.pendingNavigation then self:CaptureNavigationState() end
+    local comparisonClosed = self.IsSlotComparisonOpen and self:IsSlotComparisonOpen()
+        and self:CloseSlotComparison(leavingComparison)
+    -- Compare already saved the departed workspace when it opened. A tab
+    -- change can use that history without painting its hidden inspector again.
+    if not self.pendingNavigation and not (leavingComparison and comparisonClosed) then self:CaptureNavigationState() end
+    self.deferredEndgameSelection = nil
     local restore = reason == "tab" or reason == "content-mode" or reason == "activity-overview"
     self.pendingNavigation = { restore = restore, reset = not restore }
     if reason ~= "filter" then self:ClearSelectedRow() end
@@ -4415,11 +4423,13 @@ function UI:ApplySettingsNavigation()
         self:ApplyNavigationState(nil, { scroll = 0 })
         self.renderedContextKey = self:GetNavigationContextKey()
         self.pendingNavigation = nil
+        self.deferredEndgameSelection = nil
     end
 end
 
 function UI:ApplyEmptyNavigation()
     self:ClearSelectedRow()
+    self.deferredEndgameSelection = nil
     self:ApplyNavigationState(nil, { scroll = 0 })
     self.renderedContextKey = self:GetNavigationContextKey()
     self.pendingNavigation = nil
@@ -4569,6 +4579,7 @@ function UI:ShowInspectorFor(entityId, data, mode)
     if not self:ViewSupportsInspector() then
         return
     end
+    self.deferredEndgameSelection = nil
     local rowKey = self:GetRowKey(data or { item_id = entityId }, mode)
     if rowKey ~= self.selectedRowKey and self.detailsScroll and self.detailsScroll.SetVerticalScroll then
         self.detailsScroll:SetVerticalScroll(0)
@@ -4655,13 +4666,14 @@ function UI:SetTab(tabName, reason)
         self.lastWorkspaceTab = self:GetSelection().tab
         if normalizeTabName(tabName) == "Settings" then self.settingsReturnTab = self.lastWorkspaceTab end
     end
-    self:BeginNavigationChange(reason or "tab")
+    local leavingComparison = BigBiSList.isForever and self.slotComparison and (tabName == "By Slot" or tabName == "Wishlist")
+    self:BeginNavigationChange(reason or "tab", leavingComparison)
     BigBiSList:SetSelection(nil, nil, nil, BigBiSList.isForever and requested or normalizeTabName(tabName))
     if BigBiSList.isForever then
         self:SyncSearchBox()
         local model = self.renderModel
-        if model and model.viewKey == "wishlist" and self.contentPanel:IsVisible()
-            and (tabName == "By Slot" or (tabName == "Wishlist" and not self.contentListLayer:IsShown())) then
+        if model and (leavingComparison or model.viewKey == "wishlist" and self.contentPanel:IsVisible()
+            and (tabName == "By Slot" or (tabName == "Wishlist" and not self.contentListLayer:IsShown()))) then
             -- The target table can yield after the controls have selected its tab.
             -- Draw that table's header and progress without the outgoing rows.
             self.contentListLayer:Hide()
@@ -7640,26 +7652,25 @@ function UI:RenderListModel(model)
         for _, button in ipairs(self.emptyActions or {}) do button:Hide() end
         local contextKey = self:GetNavigationContextKey()
         local pending = self.pendingNavigation
+        local deferred = self.deferredEndgameSelection
         local navigation
         if prepared then
             navigation = prepared.navigation
-            if pending and pending.restore then
-                self:ClearSelectedRow()
-                self.selectedRowKey = navigation and navigation.selectedRowKey
-            end
         elseif pending then
             navigation = pending.restore and self.navigationStates and self.navigationStates[contextKey] or { scroll = 0 }
-            if pending.restore then
-                self:ClearSelectedRow()
-                self.selectedRowKey = navigation and navigation.selectedRowKey
-            end
         elseif not self.renderedContextKey or self.renderedContextKey == contextKey then
             navigation = self:CaptureNavigationState()
         else
             navigation = { scroll = 0 }
             self:ClearSelectedRow()
         end
+        local restore = pending and pending.restore or not pending and deferred and deferred.contextKey == contextKey
+        if restore then
+            self:ClearSelectedRow()
+            self.selectedRowKey = navigation and navigation.selectedRowKey
+        end
         self.pendingNavigation = nil
+        self.deferredEndgameSelection = nil
         self.renderedContextKey = contextKey
         if not model.packed then self:ReleaseRenderFrames() end
         self.renderModel = model
@@ -7681,12 +7692,18 @@ function UI:RenderListModel(model)
         if prepared then
             if self.contentScroll:GetVerticalScroll() ~= prepared.offset then self.contentScroll:SetVerticalScroll(prepared.offset) end
         else self:ApplyNavigationState(model, navigation) end
-        if pending and pending.restore and self.selectedRowKey and self.detailsScroll and self.detailsScroll.SetVerticalScroll then
+        if restore and self.selectedRowKey and self.detailsScroll and self.detailsScroll.SetVerticalScroll then
             if prepared and self.selectedItemId and self:IsInspectorVisible() then
                 -- A staged list can publish after the workspace refresh has finished.
                 self:RefreshDetails(self.selectedItemId, self.selectedItemData, self.selectedItemMode)
             end
             self.detailsScroll:SetVerticalScroll(navigation and navigation.detailsScroll or 0)
+        elseif restore and not self.selectedRowKey and navigation and navigation.selectedRowKey
+            and model.endgameDisplay and not model.endgameDisplay.error
+            and (model.complete == false or model.endgameDisplay.searchState) then
+            -- An incomplete table can publish before the selected row arrives.
+            self.deferredEndgameSelection = { contextKey = contextKey,
+                selectedRowKey = navigation.selectedRowKey, detailsScroll = navigation.detailsScroll }
         end
         if not prepared then self:UpdateVirtualList(true) end
     end)
@@ -13579,6 +13596,7 @@ function UI:RetryGuideOpen()
     self.gearPreparation = nil
     for _, target in pairs(self.workspaceTargets or {}) do
         if target.request and target.request.state == "failed" then target.stale = true end
+        if target.search and target.search.error then target.search = nil end
     end
     if self.ownershipError then self:QueueOwnershipCheck("retry guide") end
     if self.facetPreparation and self.facetPreparation.state == "failed" then self.facetPreparation = nil end

@@ -3,6 +3,28 @@ io.stdout:setvbuf("line")
 local runtime, build, pin, scenario = unpack(arg)
 assert(runtime and build and pin and scenario)
 local H = dofile("tests/lua_ui_harness.lua")
+local nativeMenu, dismissMenu, menuChoice
+if arg[5] then
+    local template = assert(io.open(assert(arg[11])))
+    local source = template:read('*a')
+    template:close()
+    assert(source:match("<OnClick>%s*UIDropDownMenuButton_OnClick%(self, button, down%);%s*</OnClick>"),
+        "The native Ring Compare menu button changed its click handler")
+    local mouseDown
+    local declarations = assert(loadfile(assert(arg[12])))
+    setfenv(declarations, {APIDocumentation = {AddDocumentationTable = function(_, system)
+        for _, event in ipairs(system.Events) do
+            if event.LiteralName == "GLOBAL_MOUSE_DOWN" then mouseDown = event end
+        end
+    end}, ipairs = ipairs})
+    declarations()
+    local payload = assert(mouseDown).Payload
+    assert(mouseDown.SynchronousEvent and #payload == 1 and payload[1].Name == "button"
+        and payload[1].Type == "cstring" and payload[1].Nilable == false,
+        "The native menu dismissal event changed its button payload")
+    local _
+    nativeMenu, _, dismissMenu, menuChoice = dofile("tests/lua_dropdown_client.lua")(arg[5], assert(arg[6]))
+end
 dofile("tests/forever_native_scroll.lua")(pin, "BigBiSListDetailsScroll")
 local gear = dofile("tests/fixtures/forever_ret59_gear.lua").equipment
 local band, bandLink, bandName = 22334, "item:22334", "Band of Mending"
@@ -86,7 +108,7 @@ function addon.ForeverScoring:ScoreLoadout(...)
     scores = scores + 1
     return scoreLoadout(self, ...)
 end
-local function assertDisplay(action, frame, target, selection, offset, settings)
+local function assertDisplay(action, frame, target, selection, offset, settings, allowPending)
     local where = action .. ' ' .. frame
     local memory = addon:GetCharacterDB().selection
     local wanted = workspace[target]
@@ -105,22 +127,35 @@ local function assertDisplay(action, frame, target, selection, offset, settings)
     assert(not enabled(ui.settingsBackButton) and ui.details:IsVisible() and ui.contentRegion:IsVisible(),
         where .. ' lost the open inspector or retained Settings')
     local titles, rows = {}, {}
+    local note
     for _, button in ipairs(ui.stickyColumnHeader.columnButtons) do
         if button:IsVisible() then titles[#titles + 1] = button.label:GetText() end
     end
     for _, row in ipairs(ui.activeRenderFrames or {}) do
         if row:IsVisible() and row.boundData then rows[#rows + 1] = row end
+        local entry = allowPending and row.__bigBisBoundRenderEntry
+        if row:IsVisible() and entry and entry.kind == 'note' and row.label:IsVisible() then note = row.label:GetText() end
     end
-    assert(ui.tabButtons[wanted.tab].selected and ui.stickyHeaderMode == wanted.mode and table.concat(titles, '|') == wanted.titles
-        and ui.searchBox:GetText() == wanted.search and #rows == 1 and rows[1].boundMode == wanted.mode
-        and rows[1].boundData.item_id == band and rows[1].nameText:GetText() == bandName and rows[1].actionButton.selected,
-        where .. ' drew the wrong table, item or saved star')
     local identity = ui.detailsIdentity
     local prompt
     for _, body in ipairs(ui.detailsWidgetPools.empty or {}) do
         if body:IsVisible() then prompt = body.label:GetText() end
     end
     local compare = ui.detailsCompareButton
+    local tableMatches = ui.tabButtons[wanted.tab].selected and ui.stickyHeaderMode == wanted.mode
+        and table.concat(titles, '|') == wanted.titles and ui.searchBox:GetText() == wanted.search
+    if allowPending and frame ~= 'settled' and tableMatches and #rows == 0 and ui.resultCountText:GetText() == 'Finishing display' then
+        local visibleIdentity = identity and identity:IsVisible() and identity.iconButton.itemId
+        assert(not visibleIdentity or selection and visibleIdentity == band, where .. ' retained another inspector')
+        assert(not enabled(compare) or selection and compare.boundData.item_id == band and compare.boundMode == wanted.mode,
+            where .. ' retained an unrelated Compare control')
+        assert(not note or note == 'Finishing display', where .. ' claimed terminal empty results while catalog search was pending')
+        print('inspector-pending-search', action, frame, wanted.mode, ui.resultCountText:GetText(), note or '-')
+        return
+    end
+    assert(tableMatches and #rows == 1 and rows[1].boundMode == wanted.mode
+        and rows[1].boundData.item_id == band and rows[1].nameText:GetText() == bandName and rows[1].actionButton.selected,
+        where .. ' drew the wrong table, item or saved star')
     if selection then
         assert(ui.selectedItemId == band and ui.selectedItemMode == wanted.mode and rows[1].selected
             and identity and identity:IsVisible() and identity.iconButton.itemId == band and identity.name:GetText() == bandName
@@ -151,25 +186,36 @@ local function assertDisplay(action, frame, target, selection, offset, settings)
     end
     print('publication', action, frame, wanted.mode, band, selection and 'selected' or 'empty', offset)
     observed = observed + 1
+    return true
 end
 
-local function play(action, callback, target, selection, offset, settings)
+local function play(action, callback, target, selection, offset, settings, customObserver)
+    local observe = customObserver or function(name, frame) assertDisplay(name, frame, target, selection, offset, settings) end
     callback()
     local tick, index = H.tick, 0
     H.tick = function()
         local activity = tick()
         index = index + 1
-        assertDisplay(action, index, target, selection, offset, settings)
+        observe(action, index)
         return activity
     end
     H.now = H.now + 1/60
     H.settle()
     H.tick = tick
     assert(index > 0, action .. ' had no eligible draw')
-    assertDisplay(action, 'settled', target, selection, offset, settings)
+    observe(action, 'settled')
 end
 
 local remembered = scenario == 'memory'
+if nativeMenu then
+    dofile('tests/forever_ring_inspector_bridge.lua')({
+        H = H, ui = ui, addon = addon, band = band, workspace = workspace, scrollOffset = scrollOffset,
+        remembered = remembered, nativeMenu = nativeMenu, dismissMenu = dismissMenu, menuChoice = menuChoice,
+        enabled = enabled, click = click, selectBand = selectBand, play = play, assertDisplay = assertDisplay,
+        chat = chat, countScores = function() return scores end,
+    }, build, scenario, arg[7], arg[8], arg[9], arg[10] ~= '-' and arg[10] or nil)
+    return
+end
 play('settings from Wishlist', function() chat('/bbl settings') end, 'wishlist', true, 0, true)
 play('return to Wishlist Details', function() click(ui.settingsBackButton) end, 'wishlist', true, 0)
 play('switch to By Slot', function() click(ui.tabButtons['By Slot']) end, 'list', remembered, remembered and scrollOffset or 0)
