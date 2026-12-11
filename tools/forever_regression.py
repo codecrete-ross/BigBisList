@@ -19,6 +19,7 @@ import zipfile
 
 from tests import forever_defense_publications as defense_publications
 from tools.forever_coverage_vm import build, digest
+from tools import forever_capture_publications as captured_table
 from tools import forever_open_inspector_model as open_inspector
 from tools import forever_wishlist_ring_model as wishlist_ring
 from tools.project import ROOT, lua_value, write_text
@@ -8317,13 +8318,17 @@ def captured_workflows(out, lua, runtime, inputs, capture):
         if seed_result["exit"]:
             results.append({"spec": spec, "seed_exit": seed_result["exit"], "reload": "blocked by seed"})
             continue
-        reload, output = run_once(out, name + "-reload", [*case, seed, "-", *common, "reload", runtime.as_posix()],
-                                  {**evidence, "seed": digest(seed)}, extra_env=env)
+        observer = ROOT / "tests/replay_forever_captured_visible_columns.lua"
+        visible_case = [case[0], observer, *case[2:]]
+        visible_evidence = {**evidence, "observer": digest(observer), "seed": digest(seed)}
+        reload, output = run_once(out, name + "-reload", [*visible_case, seed, "-", *common, "reload", runtime.as_posix()],
+                                  visible_evidence, extra_env=env)
         measured = output.read_text(encoding="utf-8")
         result = {"spec": spec, "seed_exit": 0, "reload_exit": reload["exit"],
                   "unchanged_zero_scoring": "matched_reload observed_exact_scores=false\tscores=0" in measured,
                   "clear_controls_passed": f"captured-filters pass\t{spec}\t" in measured,
-                  "publications": captured_publications(measured, spec)}
+                  "publications": captured_publications(measured, spec),
+                  "visible_cells": captured_table.verify(measured, spec)}
         if spec == "Retribution" and not reload["exit"]:
             result_key = {**evidence, "seed": digest(seed)}
             cycle, cycle_log = run_once(out, "retribution-protection-cycle",
@@ -8364,16 +8369,30 @@ def captured_workflows(out, lua, runtime, inputs, capture):
                     {**evidence, "seed": digest(seed), "removed": field}, extra_env=env)
                 result["first_draw_mutations"][field] = {
                     "exit": fault["exit"], "detected": bool(fault["exit"] and reason in fault_log.read_text(encoding="utf-8"))}
+            binding = "    local function bindCell(key, text, color, lineLimit)\n        local column = layout[key]\n"
+            wrong = mutation_copy(runtime, out, "wrong-nonempty-guide-rank", "UI.lua", [(
+                binding, binding + '        if mode == "phase" and key == "stat_rank" then text = "Wrong Guide grade" end\n',
+            )])
+            receipt, log = run_once(out, "wrong-nonempty-guide-rank",
+                [*visible_case, seed, "-", *common, "reload", wrong.as_posix()],
+                {**visible_evidence, "wrong": "guide rank"}, extra_env=env)
+            broken = log.read_text(encoding="utf-8")
+            observed = captured_table.verify(broken, spec)
+            result["first_draw_mutations"]["guide rank"] = {
+                "exit": receipt["exit"], "visible_cells": observed,
+                "detected": receipt["exit"] == 0 and "Wrong Guide grade" in broken and not observed["passed"]
+                            and captured_publications(broken, spec)["passed"],
+            }
         results.append(result)
     success = all(case.get("reload_exit") == 0 and case["unchanged_zero_scoring"] and case["clear_controls_passed"]
-                  and case["publications"]["passed"] for case in results)
+                  and case["publications"]["passed"] and case["visible_cells"]["passed"] for case in results)
     ret = results[0]
     cycle = ret.get("spec_cycle", {})
     success = success and cycle.get("exit") == 0 and cycle.get("unchanged_return_zero_scoring") is True
     success = success and ret.get("duplicate_scoring", {}).get("detected") is True
     success = success and ret.get("legacy_shortlist_repair", {}).get("passed", True)
     art = results[1].get("first_draw_mutations", {})
-    success = success and set(art) == {"icon", "rarity"} and all(case["detected"] for case in art.values())
+    success = success and set(art) == {"icon", "rarity", "guide rank"} and all(case["detected"] for case in art.values())
     return {"status": "passed" if success else "failed", "cases": results}
 
 
