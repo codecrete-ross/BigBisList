@@ -1192,7 +1192,7 @@ def reviewed_source_requirement_loop(out, lua, runtime, inputs, coverage, edges,
         return {}, {}, result
 
     driver = ROOT / "tests/forever_coverage_source_scopes.lua"
-    key = {**inputs, "driver": digest(driver), "payload": digest(runtime / payload), "lua": digest(lua)}
+    key = {**inputs, "driver": digest(driver), "payload": digest(runtime / payload), "lua": digest(Path(lua))}
     command = [lua, driver, runtime / payload]
     census, log = run_once(out, "compact-source-requirements", command, key)
     fault, fault_log = run_once(out, "compact-source-requirements-alternate", [*command, "alternate-scope"],
@@ -1964,7 +1964,7 @@ def reviewed_compact_use_rank_variants(out, lua, runtime, inputs, coverage, edge
         raise ValueError("The exact package executed the private rank-variant formatter")
 
     driver = ROOT / "tests/forever_coverage_use_catalog.lua"
-    key = {**inputs, "driver": digest(driver), "catalog": digest(runtime / catalog), "lua": digest(lua)}
+    key = {**inputs, "driver": digest(driver), "catalog": digest(runtime / catalog), "lua": digest(Path(lua))}
     command = [lua, driver, runtime / catalog]
     census, log = run_once(out, "compact-use-rank-census", command, key)
     fault, fault_log = run_once(out, "compact-use-rank-census-alternate", [*command, "alternate-rank"], {**key, "alternate": True})
