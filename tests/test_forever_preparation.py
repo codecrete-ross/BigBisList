@@ -1466,14 +1466,30 @@ local original = store[exact]
 store[exact] = {badgeVersion=1, mark=false}
 assert(rating:ReadBadgeFromStore(root, scope, exact) == nil and rating:ReadBadgeFromStore(root, scope, alias, true) == nil)
 store[exact] = original
-store[alternative] = original
-assert(rating:ReadBadgeFromStore(root, scope, alias, true) == nil, "Ambiguous history claimed this copy")
-store[alternative] = nil
-for index = 1, 17 do
-    store[rating:SavedInputKey("bags", "other"..index, "Item-history-"..index, 1, 1)] = original
+mark, witness = rating:ReadBadgeFromStore(root, scope, alias, true)
+assert(mark == false and witness == "Item-active-a")
+rating:SaveBadge(scope, alternative, false, true)
+assert(rating:ReadBadgeFromStore(root, scope, alias, true) == nil, "A saved competing copy did not retire the live proof")
+
+-- Install each persisted history before the direct reader sees its scope.
+local function restoredRoot(entries)
+    local restored, histories = {}, {}
+    for key, value in pairs(root) do restored[key] = value end
+    for key, value in pairs(root.comparisons) do histories[key] = value end
+    histories[scope], restored.comparisons = entries, histories
+    character.guideComparisons = restored
+    return restored
 end
-assert(rating:ReadBadgeFromStore(root, scope, alias, true) == nil, "A partial scan accepted a singleton")
-assert(rating:ReadBadgeFromStore(root, scope, exact) == false)
+local ambiguous = restoredRoot({[exact] = original, [alternative] = original})
+assert(rating:ReadBadgeFromStore(ambiguous, scope, alias, true) == nil, "Ambiguous history claimed this copy")
+local crowded = {[exact] = original}
+for index = 1, 17 do
+    crowded[rating:SavedInputKey("bags", "other"..index, "Item-history-"..index, 1, 1)] = original
+end
+local partial = restoredRoot(crowded)
+assert(rating:ReadBadgeFromStore(partial, scope, alias, true) == nil, "A partial scan accepted a singleton")
+assert(rating:ReadBadgeFromStore(partial, scope, exact) == false)
+character.guideComparisons = root
 
 build = "71139"
 assert(rating:ReadBadgeFromStore(root, scope, exact) == nil)
