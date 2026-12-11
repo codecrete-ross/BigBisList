@@ -27,6 +27,10 @@ completion criteria for player-facing plans and reviews.
   planning chat. Report what was implemented, what was verified locally or
   live, what is incomplete, deferred or blocked and why, and the relevant
   commits, PRs and evidence.
+- Minimize unnecessary model calls during implementation and verification.
+  Batch independent checks, let scripts or CI wait for long jobs, and bring
+  the result back to the model when it needs a decision or a report.
+  [Verification strategy](docs/internal/adr/2026-12-11-minimize-model-calls.md)
 - Register approvals in the [approved-plan index](docs/internal/approved-plans/index.md).
   Keep [implementation status](docs/internal/approved-plans/status.md) separate
   from the archived text. Record material decisions and reversals, their
