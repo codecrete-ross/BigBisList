@@ -259,11 +259,13 @@ NATIVE_GROUP_LOOT_QUEUE_STATES = ("E", "P0", "P1", "Q0", "Q1", "W0", "W1", "R0",
 NATIVE_GROUP_LOOT_QUEUE_ACTIONS = ("fill", "queue", "cancelWaiting", "cancelFront", "clear", "hover", "leave", "unrelated")
 NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT = "54f86ff5bfd687956cfc3585770224eed2a6a509cef28d8684d79167d952e718"
 GUIDE_DETAILS_PACKAGE_FINGERPRINT = "0b140e069bdd86bf4fdb07ad35baf3511067524e9a7a4eda5465f46a149348f7"
+CACHED_BADGE_ALIAS_PACKAGE_FINGERPRINT = "fb7b118a1bd2c9a263c8ccff57e4b680e481cb82b1919a51d60828967d8ddd15"
 HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS = {
     "90529bad2a767f67b58719d9b2b0e0d6450848c25162fb6b27e38104013ed6b9",
     "308666b15e36edd3b7f62c6dbf660f3c0ec4762553e8a1e8b63797eeac82ef84",
-    # The Compare scroll repair leaves the earlier source and compiled proof sites in place.
+    # Both follow-ups retain the earlier proof sites.
     "de7f196820777387f23e1736a2fe09e7cd47b7bcfcc67bf309bb4b5a4dfe7d4d",
+    CACHED_BADGE_ALIAS_PACKAGE_FINGERPRINT,
 }
 DETAILS_LAYOUT_FINGERPRINTS = {GUIDE_DETAILS_PACKAGE_FINGERPRINT, *HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS}
 NATIVE_TOOLTIP_DRIVER = ROOT / "tests/forever_native_tooltip.lua"
@@ -1152,6 +1154,7 @@ def reviewed_legacy_enhancement_paths(runtime, order, coverage, edges, workspace
 ACQUISITION_SCOPE_REVIEWED_PACKAGES = {
     "308666b15e36edd3b7f62c6dbf660f3c0ec4762553e8a1e8b63797eeac82ef84",
     "de7f196820777387f23e1736a2fe09e7cd47b7bcfcc67bf309bb4b5a4dfe7d4d",
+    CACHED_BADGE_ALIAS_PACKAGE_FINGERPRINT,
 }
 
 
@@ -1934,6 +1937,7 @@ def reviewed_compact_use_rank_variants(out, lua, runtime, inputs, coverage, edge
     reviewed = {
         "308666b15e36edd3b7f62c6dbf660f3c0ec4762553e8a1e8b63797eeac82ef84",
         "de7f196820777387f23e1736a2fe09e7cd47b7bcfcc67bf309bb4b5a4dfe7d4d",
+        CACHED_BADGE_ALIAS_PACKAGE_FINGERPRINT,
     }
     proof = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed, "sites": 0}
     if not proof["reviewed_lua_matches"]:
@@ -8428,33 +8432,45 @@ dofile("tests/replay_forever_category_restore.lua")(H, addon, assert(os.getenv("
     mode, save, arg[3] == "situational")
 assert(#H.errors == 0, table.concat(H.errors, "\n"))
 ''')
-    key = {**evidence, "category_driver": digest(driver), "clock": "stock Lua os.clock"}
+    fixture = ROOT / "tests/replay_forever_category_restore.lua"
+    key = {**evidence, "category_driver": digest(driver), "category_fixture": digest(fixture), "clock": "stock Lua os.clock"}
     variant = mutation_copy(runtime, out, "category-defer-saved-draw", "AcquisitionHighlights.lua", [(
         "    local job = highlights.inputJob\n    if not job or badgeInputs or rating.dispatching",
         "    local job = nil\n    if not job or badgeInputs or rating.dispatching",
     )])
+    repeated_alias = mutation_copy(runtime, out, "category-repeat-saved-alias-read", "ForeverGuide.lua", [(
+        "        local aliases = directBadgeCopies[store]",
+        "        local aliases",
+    )])
     cases = []
     for scenario in ("ordinary", "situational"):
         save = out / f"category-{scenario}-advice.lua"
-        timings = (("seed", runtime, None), ("visible", runtime, None), ("after", runtime, None),
-                   ("visible", variant, "saved winner missed host draw"))
+        timings = [("seed", runtime, None, False), ("visible", runtime, None, False), ("after", runtime, None, False),
+                   ("visible", variant, "saved winner missed host draw", False)]
+        if scenario == "situational":
+            timings.extend((("after", runtime, None, True),
+                            ("after", repeated_alias, "Saved situational use missed the host draw", True)))
         seeded = False
-        for mode, package, reason in timings:
-            name = f"category-{scenario}-{mode}" + ("-fault" if reason else "")
+        for mode, package, reason, bounded_alias in timings:
+            name = f"category-{scenario}-{mode}" + ("-bounded-alias" if bounded_alias else "") + ("-fault" if reason else "")
             if mode != "seed" and not seeded:
                 cases.append({"case": name, "host": "baganator", "state": "blocked by seed",
                               "detected_as_expected": False})
                 continue
             stored = digest(save) if mode != "seed" else None
-            case_env = {**env, "BBL_FOREVER_RUNTIME_ROOT": package.as_posix(), "BBL_TEST_EXACT_TOC": "1"}
+            case_env = {**env, "BBL_FOREVER_RUNTIME_ROOT": package.as_posix(), "BBL_TEST_EXACT_TOC": "1",
+                        "BBL_REPLAY_SAVED_ALIAS_BUDGET": "1" if bounded_alias else None}
             record, output = run_once(out, name, [lua, driver, mode, save, scenario],
-                {**key, "scenario": scenario, "mode": mode, "seed": stored, "fault": reason},
+                {**key, "scenario": scenario, "mode": mode, "seed": stored, "fault": reason, "bounded_alias": bounded_alias},
                 extra_env=case_env, files=(save,) if mode == "seed" else ())
             log = output.read_text(encoding="utf-8")
             peak = re.search(r"^first-category-frame\t[^\t]+\t([0-9.]+)$", log, re.MULTILINE)
-            detected = record["exit"] != 0 and reason in log if reason else record["exit"] == 0 and bool(peak)
+            alias_checks = re.search(r"^category-saved-alias-budget\t(\d+)$", log, re.MULTILINE)
+            detected = (record["exit"] not in (0, 124) and reason in log if reason else
+                        record["exit"] == 0 and bool(peak) and (not bounded_alias or bool(alias_checks)))
             cases.append({"case": name, "host": "baganator", "exit": record["exit"], "detected_as_expected": detected,
-                          "first_frame_ms": float(peak[1]) if peak else None})
+                          "first_frame_ms": float(peak[1]) if peak else None,
+                          "saved_alias_budget_checks": int(alias_checks[1]) if alias_checks else None})
             if mode == "seed":
                 seeded = detected and save.is_file()
     return cases

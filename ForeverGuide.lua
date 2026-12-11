@@ -1043,8 +1043,13 @@ local function badgeCopyAlias(key)
     if guid then return key:gsub(";number:3=%d+:Item%-[%w%-]+;", ";number:3=boolean:false;", 1), guid end
 end
 
+-- Share a completed singleton proof across the rows of one saved scope.
+-- Any change to the scope makes the next direct read prove it again.
+local directBadgeCopies = setmetatable({}, {__mode = "k"})
+
 local function indexBadgeCopy(cache, entry, remove)
     if not entry.scope or entry.scope:sub(1,6) ~= "badge/" then return end
+    directBadgeCopies[entry.store] = nil
     local alias, guid = badgeCopyAlias(entry.key)
     if not guid then return end
     cache.badgeCopies = cache.badgeCopies or {}
@@ -2307,20 +2312,31 @@ function rating:ReadBadgeFromStore(root, scope, key, singleton, checkStorageEffe
     local record, witness = store[key]
     if not validSavedRecord(key, record) then
         if not singleton then return end
-        record = nil
-        -- An unfinished scan cannot prove that a singleton witness is unique.
-        local searched = 0
-        for candidate, saved in pairs(store) do
-            searched = searched + 1
-            if searched > 16 or not self:HasFrameBudget() then return end
-            if validSavedRecord(candidate, saved) then
-                local alias, guid = badgeCopyAlias(candidate)
-                if alias == key then
-                    if witness then return end
-                    record, witness = saved, guid
+        local aliases = directBadgeCopies[store]
+        if not aliases then
+            aliases = {}
+            -- An incomplete scan cannot prove any singleton witness.
+            local searched = 0
+            for candidate, saved in pairs(store) do
+                searched = searched + 1
+                if searched > 16 or not self:HasFrameBudget() then return end
+                if validSavedRecord(candidate, saved) then
+                    local alias, guid = badgeCopyAlias(candidate)
+                    if alias then
+                        if aliases[alias] == nil then
+                            aliases[alias] = {key = candidate, guid = guid}
+                        else
+                            aliases[alias] = false
+                        end
+                    end
                 end
             end
+            directBadgeCopies[store] = aliases
         end
+        local copy = aliases[key]
+        if not copy then return end
+        record, witness = store[copy.key], copy.guid
+        if not validSavedRecord(copy.key, record) then return end
     end
     local mark = badgeMark(record)
     if checkStorageEffects and mark and mark.result and mark.result.conditional and record.storageEffectsChecked ~= true then return end

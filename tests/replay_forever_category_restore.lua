@@ -54,6 +54,24 @@ return function(H, addon, root, mode, path, withSituation)
     end
     local function run(scene)
         local saved = addon:GetCharacterDB().guideComparisons
+        local boundedAlias = mode == "after" and withSituation and os.getenv("BBL_REPLAY_SAVED_ALIAS_BUDGET") == "1"
+        local budgetChecks = 0
+        if boundedAlias then
+            local read, affordable = rating.ReadBadgeFromStore, rating.HasFrameBudget
+            local scan
+            function rating:HasFrameBudget()
+                if not scan then return affordable(self) end
+                budgetChecks = budgetChecks + 1
+                return budgetChecks <= 2
+            end
+            function rating:ReadBadgeFromStore(root, scope, key, singleton, effects)
+                local store = root and root.comparisons[scope]
+                scan = singleton and store and store[key] == nil
+                local mark, guid = read(self, root, scope, key, singleton, effects)
+                scan = nil
+                return mark, guid
+            end
+        end
         H.fireEvent("PLAYER_LOGIN")
         if mode ~= "seed" then
             assert(saved and addon:GetCharacterDB().guideComparisons == saved, "pending GUID replaced saved decisions")
@@ -115,6 +133,10 @@ return function(H, addon, root, mode, path, withSituation)
             return
         end
         verify()
+        if boundedAlias then
+            assert(budgetChecks == 2, "The first category draw did not share its completed saved-scope scan")
+            print("category-saved-alias-budget", budgetChecks)
+        end
         -- A pooled row can lose all runtime binding state between the GUID
         -- becoming readable and the ownership transaction publishing.
         scene.panel:Hide()
@@ -139,9 +161,12 @@ return function(H, addon, root, mode, path, withSituation)
         local alias = rating:SavedInputKey("bags", "probe", false, 1, 1)
         local scope = "badge/2/fixture-ambiguous"
         rating:SaveBadge(scope,rating:SavedInputKey("bags","probe","Item-history-a",1,1),false)
+        local root = assert(rating:CurrentBadgeStore())
         assert(rating:ReadBadge(scope,alias,true)==false and rating:ReadBadge(scope,alias,false)==nil)
+        assert(rating:ReadBadgeFromStore(root,scope,alias,true)==false and rating:ReadBadgeFromStore(root,scope,alias,false)==nil)
         rating:SaveBadge(scope,rating:SavedInputKey("bags","probe","Item-history-b",1,1),false)
         assert(rating:ReadBadge(scope,alias,true)==nil,"two historical GUIDs claimed one unreadable copy")
+        assert(rating:ReadBadgeFromStore(root,scope,alias,true)==nil,"a new historical GUID left a stale singleton proof")
         local previous = comparisons
         H.equipped[2]=901007
         ui:QueueOwnershipCheck("PLAYER_EQUIPMENT_CHANGED",2)
