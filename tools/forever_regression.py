@@ -17,6 +17,7 @@ import sys
 import tempfile
 import zipfile
 
+from tests import forever_defense_publications as defense_publications
 from tools.forever_coverage_vm import build, digest
 from tools.project import ROOT, lua_value, write_text
 
@@ -4042,7 +4043,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 {**base_inputs, "defense_callers": [digest(path) for path in defense_fixtures]})
             runs.append(("baganator-defense-workspace", NATIVE_DEFENSE.name,
                          [exact_root, base_env["BBL_FOREVER_UI_SOURCE"], build_number, "workspace-model", "sUH"]))
-            paired["baganator-defense-workspace"] = paired["baganator-defense"]
+            base_environment, defense_inputs = paired["baganator-defense"]
+            paired["baganator-defense-workspace"] = (base_environment, {**defense_inputs, "walk": digest(TRANSITION_WALK)})
         bank_driver = cached_bank_replay(out / "cached-bank-driver.lua")
         runs.append(("cached-bank-settings", bank_driver, ["settings"]))
         paired["cached-bank-settings"] = (base_env, base_inputs)
@@ -4203,6 +4205,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["client_callers"] = [digest(path) for path in item_event_fixtures]
         elif name in {"native-defense", "native-defense-scope", "native-defense-irrelevant", "native-defense-workspace"}:
             key["client_callers"] = [digest(path) for path in defense_fixtures]
+            if name == "native-defense-workspace":
+                key["walk"] = digest(TRANSITION_WALK)
         elif name in {"native-spellbook", "native-spellbook-selected"}:
             key["client_callers"] = [digest(path) for path in (*spellbook_fixtures, NATIVE_SPELLBOOK_DRIVER)]
         elif name in {"native-recipe", "native-recipe-settings", "native-reputation"}:
@@ -6425,6 +6429,8 @@ def verify_direct_publications(lines, origin, outcomes, settled_display=str):
                 raise ValueError(f"Incorrect direct publication at line {number}")
             if stage == "immediate" and active["stage"] == "started":
                 pass
+            elif stage == "workspace" and active["stage"] in {"started", "first"}:
+                pass
             elif stage == "first" and active["stage"] == "started":
                 active["stage"] = "first"
             elif stage == "intervening" and active["stage"] == "first":
@@ -6450,7 +6456,7 @@ def verify_direct_publications(lines, origin, outcomes, settled_display=str):
 
 def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, model=None, fixtures=(),
                       publications_required=False, replay=None, walk_pairs=False, settled_display=None, destinations=None,
-                      direct_publications_required=False):
+                      direct_publications_required=False, validate_publications=None):
     if direct_publications_required and destinations is None:
         raise ValueError("Strict direct publications require an independent destination table")
     out.mkdir(exist_ok=True)
@@ -6531,10 +6537,14 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
             invalidated.discard(start)
             checkpoint()
             continue
-        if direct_publications_required:
+        if direct_publications_required or validate_publications:
             try:
-                with output.open(encoding="utf-8") as log:
-                    verify_direct_publications(log, start, destinations[start], settled_display or str)
+                if direct_publications_required:
+                    with output.open(encoding="utf-8") as log:
+                        verify_direct_publications(log, start, destinations[start], settled_display or str)
+                if validate_publications:
+                    with output.open(encoding="utf-8") as log:
+                        validate_publications(log)
             except ValueError as error:
                 invalid_replays[start] = {"reason": str(error), "log": output.name}
                 invalidated.discard(start)
@@ -7087,13 +7097,77 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             "host_paths_pending": host_pending}
 
 
-def defense_workspace_ledger(out, lua, runtime, inputs, pin, build, fixtures, environment=None):
-    def replay(directory, receipt, _start, arguments, key):
-        return run_once(directory, receipt, [lua, NATIVE_DEFENSE, runtime, *arguments], key, extra_env=environment)
+def defense_ledger(out, lua, runtime, inputs, pin, build, fixtures, *, workspace=False, environment=None, replay=None):
+    mode = "workspace-model" if workspace else "model"
+    states = DEFENSE_WORKSPACE_STATES if workspace else NATIVE_DEFENSE_STATES
+    actions = DEFENSE_WORKSPACE_ACTIONS if workspace else NATIVE_DEFENSE_ACTIONS
+    model = defense_publications.destinations(NATIVE_DEFENSE_STATES, NATIVE_DEFENSE_ACTIONS, "clsx" if workspace else "")
+    replay_env = {"BBL_BAGANATOR_DEFENSE_HOST": None, **(environment or {})}
 
-    return transition_ledger(out, lua, runtime, inputs, NATIVE_DEFENSE, DEFENSE_WORKSPACE_STATES, DEFENSE_WORKSPACE_ACTIONS,
-                             lambda start: [pin, build, "workspace-model", start], fixtures=fixtures,
-                             publications_required=True, replay=replay)
+    def run(directory, receipt, _start, arguments, key):
+        return run_once(directory, receipt, [lua, NATIVE_DEFENSE, runtime, *arguments], key, extra_env=replay_env)
+
+    return transition_ledger(out, lua, runtime, inputs, NATIVE_DEFENSE, states, actions,
+                             lambda start: [pin, build, mode, start], fixtures=(*fixtures, TRANSITION_WALK),
+                             publications_required=True, replay=replay or run, walk_pairs=True, destinations=model,
+                             direct_publications_required=True,
+                             validate_publications=lambda log: defense_publications.verify_publications(log, model, workspace))
+
+
+def defense_walk_publication_controls(out, model_dir, model, lua, runtime, inputs, pin, build, fixtures):
+    out.mkdir(exist_ok=True)
+    faults = {
+        "defense-walk-missing-first": "lacks a matching first publication",
+        "defense-walk-wrong-settled": "Settled display disagrees with walk destination H",
+        "defense-walk-wrong-first": "Defense verdict disagrees with the independent frame rule",
+    }
+    if not model["complete"]:
+        return [{"case": name, "exit": None, "detected_as_expected": False,
+                 "problem": "The complete five-state Defense source walkthrough is required"} for name in faults]
+    sources = {}
+    for start in NATIVE_DEFENSE_STATES:
+        stem = f"from-{start.encode().hex()}"
+        record = json.loads((model_dir / f"{stem}.json").read_text(encoding="utf-8"))
+        original = model_dir / f"{stem}.log"
+        if record["exit"] != 0 or record["output"] != digest(original):
+            raise ValueError(f"The verified Defense source receipt changed for {start}")
+        sources[start] = record, original
+
+    results = []
+    for name, reason in faults.items():
+        directory = out / name
+        def replay(folder, receipt, start, _arguments, _key):
+            record, original = sources[start]
+            lines = original.read_text(encoding="utf-8").splitlines(keepends=True)
+            if start == "L":
+                begin = next(number for number, line in enumerate(lines) if line.startswith("walk-start\tL\tL\tapply440\t"))
+                step = lines[begin].split()[-1]
+                first = next(number for number in range(begin + 1, len(lines))
+                             if lines[number].startswith("publication\tL\tapply440\tfirst\t"))
+                settled = next(number for number in range(first + 1, len(lines))
+                               if lines[number] == f"publication\tL\tapply440\tsettled\tH\tH\t{step}\n")
+                if not lines[first].rstrip().endswith(f"\t{step}"):
+                    raise ValueError("The Defense fault did not select the expected execution")
+                if name == "defense-walk-missing-first":
+                    lines.pop(first)
+                elif name == "defense-walk-wrong-settled":
+                    lines[settled] = f"publication\tL\tapply440\tsettled\tL\tL\t{step}\n"
+                else:
+                    lines[first] = f"publication\tL\tapply440\tfirst\tbest\tbest\t{step}\n"
+            log = folder / f"{receipt}.log"
+            write_text(log, "".join(lines))
+            return record, log
+
+        report = defense_ledger(directory, lua, runtime, inputs, pin, build, fixtures, replay=replay)
+        progress = json.loads((directory / "outstanding.json").read_text(encoding="utf-8"))
+        other_origins = len(NATIVE_DEFENSE_STATES) - 1
+        detected = (not report["complete"] and report["invalid_source_logs"] == 1
+                    and report["direct_checked"] == other_origins * len(NATIVE_DEFENSE_ACTIONS)
+                    and report["ordered_pairs_recorded"] == other_origins * len(NATIVE_DEFENSE_STATES)
+                    and reason in progress["invalid_source_logs"].get("L", {}).get("reason", ""))
+        results.append({"case": name, "exit": 1 if detected else 0, "detected_as_expected": detected, "report": report,
+                        "source_logs": {start: record["output"] for start, (record, _) in sources.items()}})
+    return results
 
 
 def defense_workspace_close_control(out, lua, runtime, evidence, pin, build, environment=None):
@@ -7587,12 +7661,15 @@ def transitions(out, lua, runtime, inputs):
     defense_status = "skipped"
     if defense_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
-        defense = transition_ledger(
-            out / "native-defense", lua, runtime, inputs, NATIVE_DEFENSE,
-            NATIVE_DEFENSE_STATES, NATIVE_DEFENSE_ACTIONS, lambda start: [pin, build, "model", start],
-            fixtures=defense_fixtures, publications_required=True)
+        defense_path = out / "native-defense"
+        defense = defense_ledger(defense_path, lua, runtime, inputs, pin, build, defense_fixtures)
+        controls = defense_walk_publication_controls(out / "native-defense-publication-controls", defense_path, defense,
+                                                    lua, runtime, inputs, pin, build, defense_fixtures)
+        defense["publication_controls"] = controls
+        defense["complete"] = defense["complete"] and all(case["detected_as_expected"] for case in controls)
         models["native-defense"] = defense
-        workspace = defense_workspace_ledger(out / "native-defense-workspace", lua, runtime, inputs, pin, build, defense_fixtures)
+        workspace = defense_ledger(out / "native-defense-workspace", lua, runtime, inputs, pin, build, defense_fixtures,
+                                   workspace=True)
         models["native-defense-workspace"] = workspace
         defense_status = "passed" if defense["complete"] and workspace["complete"] else "failed"
     spellbook_fixtures = native_spellbook_fixtures(inputs)
@@ -8579,13 +8656,12 @@ def baganator_defense_controls(out, lua, runtime, evidence, env, fixtures):
                             "recovery_publication": publication})
         dump(out / "controls-progress.json", {"recorded": results, "pending": [entry[0] for entry in plan[len(results):]]})
 
-    def replay(directory, name, start, arguments, key):
-        return run_once(directory, name, [lua, NATIVE_DEFENSE, runtime, *arguments], key, extra_env=environment)
-
-    model = transition_ledger(out / "transitions", lua, runtime, evidence, NATIVE_DEFENSE,
-        NATIVE_DEFENSE_STATES, NATIVE_DEFENSE_ACTIONS, lambda start: [pin, build, "model", start],
-        fixtures=fixtures, publications_required=True, replay=replay)
-    workspace = defense_workspace_ledger(out / "workspace-transitions", lua, runtime, evidence, pin, build, fixtures, environment)
+    model_path = out / "transitions"
+    model = defense_ledger(model_path, lua, runtime, evidence, pin, build, fixtures, environment=environment)
+    results.extend({**case, "host": "baganator"} for case in defense_walk_publication_controls(
+        out / "publication-controls", model_path, model, lua, runtime, evidence, pin, build, fixtures))
+    workspace = defense_ledger(out / "workspace-transitions", lua, runtime, evidence, pin, build, fixtures,
+                               workspace=True, environment=environment)
     results.append({**defense_workspace_close_control(out, lua, runtime, evidence, pin, build, environment), "host": "baganator"})
     return results, model, workspace
 
