@@ -21,6 +21,7 @@ from tests import forever_defense_publications as defense_publications
 from tools.forever_coverage_vm import build, digest
 from tools import forever_capture_publications as captured_table
 from tools import forever_open_inspector_model as open_inspector
+from tools import forever_ring_history_model as ring_history
 from tools import forever_wishlist_ring_model as wishlist_ring
 from tools.project import ROOT, lua_value, write_text
 
@@ -127,6 +128,8 @@ WISHLIST_COMPARE_SETTINGS = ROOT / "tests/replay_forever_wishlist_compare_settin
 WISHLIST_RING = ROOT / "tests/replay_forever_wishlist_ring.lua"
 WISHLIST_INSPECTOR = ROOT / "tests/replay_forever_wishlist_inspector.lua"
 RING_INSPECTOR_BRIDGE = ROOT / "tests/forever_ring_inspector_bridge.lua"
+OPEN_INSPECTOR_ROUTES = ROOT / "tests/replay_forever_open_inspector_routes.lua"
+RING_HISTORY_CONTROLS = ("return", "delayed", "unvisited")
 RING_INSPECTOR_CASES = (
     ("remembered", ("memory", "Finger1", "survival", "owned", "-")),
     ("previous-purpose", ("memory", "Finger1", "threat", "owned", "-")),
@@ -281,8 +284,10 @@ WISHLIST_TAB_PACKAGE_FINGERPRINT = "2a3ba4951bad4c90d156a0c92b90edfb8ab761a129bf
 OPEN_INSPECTOR_PACKAGE_FINGERPRINT = "5b4ce88232c4060d26a91453b6a1f7bcc96fb455c8a8f38518b2b3a44e0ff410"
 APPLIED_LEVEL_TOOLTIP_PACKAGE_FINGERPRINT = "8a22a42c427884afbd1421bfbcdd8d14b1d75ad16897af412c12bc88c81f3665"
 RING_INSPECTOR_PACKAGE_FINGERPRINT = "3db601be7f0ab552306b2cfd55dceb48368c8fcf201c74f0bbadcd7732d42de8"
+RING_COMPARE_RETURN_PACKAGE_FINGERPRINT = "b9deb504196dafa980485c9064d2cae5e49b08729d00d840b93edd328b2bb95d"
 OPEN_INSPECTOR_LAYOUT_FINGERPRINTS = {
     OPEN_INSPECTOR_PACKAGE_FINGERPRINT, APPLIED_LEVEL_TOOLTIP_PACKAGE_FINGERPRINT, RING_INSPECTOR_PACKAGE_FINGERPRINT,
+    RING_COMPARE_RETURN_PACKAGE_FINGERPRINT,
 }
 WISHLIST_TAB_FINGERPRINTS = {WISHLIST_TAB_PACKAGE_FINGERPRINT, *OPEN_INSPECTOR_LAYOUT_FINGERPRINTS}
 HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS = {
@@ -649,8 +654,10 @@ def reviewed_unused_locals(runtime, order, edges, closures):
 
 
 def ring_inspector_source_line(fingerprint, member, line):
-    if fingerprint != RING_INSPECTOR_PACKAGE_FINGERPRINT:
+    if fingerprint not in {RING_INSPECTOR_PACKAGE_FINGERPRINT, RING_COMPARE_RETURN_PACKAGE_FINGERPRINT}:
         return line
+    if fingerprint == RING_COMPARE_RETURN_PACKAGE_FINGERPRINT and member == "ComparisonUI.lua" and line >= 268:
+        return line + 14
     # Prior positions of unchanged proof witnesses in the applied-level package.
     offsets = {
         "UI.lua": ((13582, 18), (7690, 17), (4665, 12), (4572, 11), (4423, 10), (4418, 9),
@@ -1052,7 +1059,8 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         **dict.fromkeys(HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS, (741, 12070, 552, 8890, 8901, 611, 9961, 9987)),
         WISHLIST_TAB_PACKAGE_FINGERPRINT: (741, 12087, 552, 8907, 8918, 611, 9978, 10004),
         **dict.fromkeys(OPEN_INSPECTOR_LAYOUT_FINGERPRINTS, (741, 12091, 552, 8911, 8922, 611, 9982, 10008)),
-        RING_INSPECTOR_PACKAGE_FINGERPRINT: (741, 12108, 552, 8928, 8939, 611, 9999, 10025),
+        **dict.fromkeys((RING_INSPECTOR_PACKAGE_FINGERPRINT, RING_COMPARE_RETURN_PACKAGE_FINGERPRINT),
+                        (741, 12108, 552, 8928, 8939, 611, 9999, 10025)),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -1821,6 +1829,7 @@ def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fin
         WISHLIST_TAB_PACKAGE_FINGERPRINT: (11052, 701, 13),
         **dict.fromkeys(OPEN_INSPECTOR_LAYOUT_FINGERPRINTS, (11056, 701, 13)),
         RING_INSPECTOR_PACKAGE_FINGERPRINT: (11073, 701, 14),
+        RING_COMPARE_RETURN_PACKAGE_FINGERPRINT: (11073, 701, 27),
     }
     caller = callers.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": caller is not None, "branches": [], "references": []}
@@ -4265,6 +4274,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     if ring_inspector:
         runs.extend((f"ring-inspector-{case}", WISHLIST_INSPECTOR.name, [exact_root, *ring_inspector(scenario)])
                     for case, scenario in RING_INSPECTOR_CASES)
+    history_args, history_fixtures = ring_history_inputs(inputs, out)
+    if history_args:
+        runs.extend((f"ring-history-{mode}", OPEN_INSPECTOR_ROUTES.name, [exact_root, *history_args(mode)])
+                    for mode in RING_HISTORY_CONTROLS)
     wishlist_storage_inputs = wishlist_storage_fixtures(inputs)
     if wishlist_storage_inputs:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -4502,6 +4515,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["fixtures"] = {path.name: digest(path) for path in wishlist_inspector}
         elif name.startswith("ring-inspector-"):
             key["fixtures"] = {path.name: digest(path) for path in ring_inspector_fixtures}
+        elif name.startswith("ring-history-"):
+            key["fixtures"] = {path.name: digest(path) for path in history_fixtures}
         elif name == "wishlist-storage-return":
             key["fixtures"] = {path.name: digest(path) for path in wishlist_storage_inputs}
         elif name == "wishlist-sort-publications":
@@ -5617,6 +5632,55 @@ def ring_inspector_controls(out, lua, runtime, inputs):
     return results
 
 
+def ring_history_inputs(inputs, directory):
+    inspector = wishlist_inspector_fixtures(inputs)
+    menu = facet_route_fixtures(inputs)
+    if not inspector or len(menu) != 4:
+        return None, ()
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    pin = Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve()
+    routes = directory / "remembered-ring-routes.tsv"
+    write_text(routes, ring_history.model_text())
+
+    def arguments(mode):
+        return [build, pin.as_posix(), "remembered-purposes", routes.as_posix(), mode, *map(str, menu[:2])]
+
+    return arguments, (*inspector, *menu, DROPDOWN_DRIVER, TRANSITION_WALK, routes, Path(ring_history.__file__))
+
+
+def ring_history_controls(out, lua, runtime, inputs):
+    arguments, fixtures = ring_history_inputs(inputs, out)
+    if not arguments:
+        return [{"case": "ring-history-return", "exit": None, "detected_as_expected": False,
+                 "blocked": "Pinned dropdown, chat and scroll sources are missing"}]
+    reset = mutation_copy(runtime, out, "forget-remembered-ring-purpose", "ComparisonUI.lua", [(
+        "        self.pendingNavigation = {restore = true}\n",
+        "        self.pendingNavigation = nil\n",
+    )])
+    stale = mutation_copy(runtime, out, "repaint-previous-ring-purpose", "ComparisonUI.lua", [(
+        "        self.contentListLayer:Hide()\n",
+        "",
+    )])
+    cases = [(f"ring-history-{mode}", runtime, mode, None) for mode in RING_HISTORY_CONTROLS]
+    cases.extend((
+        ("forget-remembered-ring-purpose", reset, "return", "The selected workspace row had no corresponding visible Details for BDS"),
+        ("repaint-previous-ring-purpose", stale, "delayed", "Ring Compare Back displayed the earlier purpose table"),
+    ))
+    key = {**inputs, "driver": digest(OPEN_INSPECTOR_ROUTES),
+           "fixtures": {path.name: digest(path) for path in fixtures}}
+    results = []
+    for name, target, mode, fault in cases:
+        record, output = run_once(out, name, [lua, OPEN_INSPECTOR_ROUTES, target, *arguments(mode)],
+                                  {**key, "mode": mode, "fault": fault, "comparison": digest(target / "ComparisonUI.lua")})
+        lines = output.read_text(encoding="utf-8").splitlines()
+        first = "BDS-pending" if mode == "delayed" else "BDS"
+        witness = f"ring-purpose-return\t{mode}\t{first}\tBDS\t0"
+        confirmed = (record["exit"] == 0 and witness in lines if fault is None else
+                     record["exit"] not in (0, 124) and any(fault in line for line in lines))
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": confirmed})
+    return results
+
+
 def wishlist_inspector_controls(out, lua, runtime, inputs):
     fixtures = wishlist_inspector_fixtures(inputs)
     if not fixtures:
@@ -5892,6 +5956,7 @@ def player_controls(out, lua, runtime, inputs):
     results.extend(wishlist_ring_controls(out, lua, runtime, inputs))
     results.extend(wishlist_inspector_controls(out, lua, runtime, inputs))
     results.extend(ring_inspector_controls(out, lua, runtime, inputs))
+    results.extend(ring_history_controls(out, lua, runtime, inputs))
     missing_head_compare = mutation_copy(runtime, out, "lost-empty-head-compare", "UI.lua", [(
         SELECTED_SLOT_HEADERS,
         '        if shortlist and trim(filters.search) == "" then',
@@ -8286,11 +8351,21 @@ def transitions(out, lua, runtime, inputs):
         write_text(routes, open_inspector.model_text())
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
         models["open-inspector-routes"] = transition_ledger(
-            scope, lua, runtime, inputs, tests / "replay_forever_open_inspector_routes.lua", open_inspector.STATES,
+            scope, lua, runtime, inputs, OPEN_INSPECTOR_ROUTES, open_inspector.STATES,
             open_inspector.ACTIONS, lambda start: [build, pin, "memory", str(routes), start],
             model=Path(open_inspector.__file__), fixtures=(*inspector_fixtures, TRANSITION_WALK, routes),
             publications_required=True, walk_pairs=True, destinations=open_inspector.DESTINATIONS,
             direct_publications_required=True, validate_publications=open_inspector.check_publications,
+        )
+    scope = out / "remembered-ring-purposes"
+    scope.mkdir(exist_ok=True)
+    history_args, history_fixtures = ring_history_inputs(inputs, scope)
+    if history_args:
+        models["remembered-ring-purposes"] = transition_ledger(
+            scope, lua, runtime, inputs, OPEN_INSPECTOR_ROUTES, ring_history.STATES, ring_history.ACTIONS, history_args,
+            model=Path(ring_history.__file__), fixtures=history_fixtures, publications_required=True, walk_pairs=True,
+            destinations=ring_history.DESTINATIONS, direct_publications_required=True,
+            validate_publications=ring_history.check_publications,
         )
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
@@ -8309,7 +8384,9 @@ def transitions(out, lua, runtime, inputs):
         open_obligations += ("Pinned Wishlist Ring Compare routes require the client source fixtures",)
     if not inspector_fixtures:
         open_obligations += ("Pinned native chat and scrolling fixtures are required for the open-inspector routes",)
-    open_obligations += ("Open-inspector switches with other ring references, purposes and saved histories need connected evidence",)
+    if not history_args:
+        open_obligations += ("Pinned menu, chat and scroll fixtures are required for remembered Ring Compare purposes",)
+    open_obligations += ("Open-inspector switches across other persisted histories, owned scopes and incomplete facts need connected evidence",)
     if inventory["event_owners_with_unexplained_delivery"]:
         open_obligations += ("Declared event owners have neither observed delivery nor an exact-package exclusion",)
     if inventory["host_paths_pending"] or inventory["host_callback_sites_without_delivery"]:

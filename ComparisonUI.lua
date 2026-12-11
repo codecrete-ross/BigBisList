@@ -250,18 +250,31 @@ function UI:CloseSlotComparison(leavingWorkspace)
         and self:GetViewState("By Slot").availableNow
         and (display.data ~= (request.data or request.partial) or display.error ~= request.error
             or display.facts ~= request.factsRevision)
-    if staleAvailability then
+    local contextChanged = state.originNeedsRefresh and model and model.viewKey == "bisList"
+        and model.contextKey ~= self:GetNavigationContextKey()
+    if contextChanged then
+        -- The new purpose owns its own remembered item and scroll.
+        self.pendingNavigation = {restore = true}
+        self.deferredEndgameSelection = nil
+        self:ClearSelectedRow()
+    end
+    local replacingRows = contextChanged or staleAvailability
+    if replacingRows then
         -- Keep the gear header and controls while the retained rows are replaced.
         self.contentListLayer:Hide()
         self.resultCountText:SetText("Finishing display")
     end
     self:ApplyBodyLayout()
     local navigation = origin.navigation
-    self:ApplyNavigationState(self.renderModel, self.renderModel == model and {scroll = navigation.scroll} or navigation)
-    if not staleAvailability then self:UpdateVirtualList(true) end
+    if not contextChanged then
+        self:ApplyNavigationState(self.renderModel, self.renderModel == model and {scroll = navigation.scroll} or navigation)
+    end
+    if not replacingRows then self:UpdateVirtualList(true) end
     if origin.inspectorVisible and self.selectedItemId then
         self:RefreshDetails(self.selectedItemId, self.selectedItemData, self.selectedItemMode)
         self.detailsScroll:SetVerticalScroll(math.min(navigation.detailsScroll, self.detailsScroll:GetVerticalScrollRange()))
+    elseif origin.inspectorVisible and contextChanged then
+        self:RefreshDetails()
     end
     if state.originNeedsRefresh then self:ScheduleRefresh(nil, "comparison-return") end
     return true
