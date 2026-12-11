@@ -230,7 +230,7 @@ local function releaseComparisonRow(ui, row)
     row:Hide()
 end
 
-function UI:CloseSlotComparison()
+function UI:CloseSlotComparison(leavingWorkspace)
     local state = self.slotComparison
     if not state then return false end
     self.slotComparison = nil
@@ -247,6 +247,7 @@ function UI:CloseSlotComparison()
     self.detailsRenderSignature, self.bodyLayoutSignature = nil, nil
     self.detailsBackButton.label:SetText("Back to list")
     self.detailsBackButton:SetWidth(110)
+    if leavingWorkspace then return true end
     local model = origin.model
     local request, display = model and model.endgameRequest, model and model.endgameDisplay
     local staleAvailability = state.originNeedsRefresh and self.renderModel == model and request and display

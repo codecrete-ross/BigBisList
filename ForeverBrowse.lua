@@ -1881,8 +1881,14 @@ function UI:GetBrowseSearchRows(target, context, search)
         end
     end, false, function(job)
         request.job = nil
-        if job.cancelled and target.search == request then target.search = nil end
-        if job.state == "failed" then self:ReportGearWorkFailure(job.error) end
+        if job.state == "cancelled" and target.search == request then target.search = nil end
+        if job.state == "failed" then
+            request.error = job.error
+            self:ReportGearWorkFailure(job.error)
+            if self.currentWorkspaceTarget == target and target.search == request then
+                self:ScheduleBrowseDisplay("catalog search failed")
+            end
+        end
     end), "equipment catalog search", "search changed", target.mode)
     request.job.workspaceTarget = target
     request.job.restoringView = savedViews
@@ -2499,10 +2505,13 @@ function UI:RenderPreparedEndgame(target, context, prepare)
     local filters = self.currentFilterPayload or target.filters
     local search = filters.search or ""
     local catalog = self:GetBrowseSearchRows(target, context, search)
+    local searchRequest = target.search
+    local searchState = not catalog and searchRequest and (searchRequest.error and "failed"
+        or searchRequest.job and "pending") or nil
     local currentModel = self.renderModel
     local published = currentModel and currentModel.endgameDisplay
     -- Retain the matching search while its replacement catalog is prepared.
-    if not catalog and target.search and target.search.job and published and published.catalog and published.search == search
+    if searchState == "pending" and published and published.catalog and published.search == search
         and not self.pendingNavigation and currentModel.contextKey == self:GetNavigationContextKey() then return true end
     local displayRevision = self.browseDisplayRevision or 0
     local state = self:GetViewState(target.tab)
@@ -2537,11 +2546,11 @@ function UI:RenderPreparedEndgame(target, context, prepare)
     local shown = self.renderModel and (self.renderModel.sourceModel or self.renderModel)
     if previous and previous.data == data and previous.revision == displayRevision and previous.catalog == catalog
         and previous.available == availability and previous.status == status and previous.facts == revision
-        and previous.error == request.error
+        and previous.error == request.error and previous.searchState == searchState
         and (previous.job or sameStage or sameHeld or shown and shown.endgameDisplay == previous and not self.pendingNavigation) then return true end
     if previous and previous.job then previous.job:Cancel("display inputs changed") end
     local display = {data = data, revision = displayRevision, catalog = catalog, search = search, available = availability,
-        status = status, facts = revision, error = request.error}
+        status = status, facts = revision, error = request.error, searchState = searchState}
     request.displayProjection = display
     local function inputsMatch()
         return self.currentWorkspaceTarget == target and self:IsWorkspaceTargetActive(target)
@@ -2606,10 +2615,13 @@ function UI:RenderPreparedEndgame(target, context, prepare)
         local model = self:BuildGroupedModel(rows, "phase", state.groupBy or "slot", "BiS List", nil, presentation, checkpoint, data.visited)
         model.columnMode, model.resultText = "phase", status
         if #rows == 0 then
-            local message = available and "No available upgrades match your filters."
+            local searchNotice = searchState == "failed" and "Gear could not be refreshed."
+                or searchState == "pending" and (status or "Finishing display")
+            local message = searchNotice or available and "No available upgrades match your filters."
                 or complete and search ~= "" and "No matching equipment."
                 or status or not complete and "Preparing recommendations…"
                 or "No recommendations match your filters."
+            model.resultText = searchNotice or model.resultText
             self:AddListRenderEntry(model, {kind = "note", text = message, height = 28})
         end
         model.workspaceKey, model.packed, model.endgame, model.complete, model.preparedOwned =

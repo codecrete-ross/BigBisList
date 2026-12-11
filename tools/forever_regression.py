@@ -126,6 +126,15 @@ GUIDE_ITEM_MENU = ROOT / "tests/replay_forever_guide_item_menu.lua"
 WISHLIST_COMPARE_SETTINGS = ROOT / "tests/replay_forever_wishlist_compare_settings.lua"
 WISHLIST_RING = ROOT / "tests/replay_forever_wishlist_ring.lua"
 WISHLIST_INSPECTOR = ROOT / "tests/replay_forever_wishlist_inspector.lua"
+RING_INSPECTOR_BRIDGE = ROOT / "tests/forever_ring_inspector_bridge.lua"
+RING_INSPECTOR_CASES = (
+    ("remembered", ("memory", "Finger1", "survival", "owned", "-")),
+    ("previous-purpose", ("memory", "Finger1", "threat", "owned", "-")),
+    ("unvisited", ("empty", "Finger1", "threat", "all", "-")),
+    ("pending-search", ("memory", "Finger0", "threat", "owned", "delay-search")),
+    ("failed-search", ("memory", "Finger1", "threat", "all", "fail-search")),
+    ("departed-search", ("memory", "Finger1", "threat", "owned", "leave-search")),
+)
 WISHLIST_SORT = ROOT / "tests/replay_forever_wishlist_sort.lua"
 WISHLIST_SORT_OWNERSHIP = ROOT / "tests/replay_forever_wishlist_sort_ownership.lua"
 WISHLIST_SORT_ORDERS = {
@@ -168,6 +177,7 @@ GUIDE_COMPARE_SETTINGS_EDGES = {
     "OS": {"settings": "OS", "return": "O"},
 }
 GUIDE_SELLER_SEARCH = ROOT / "tests/replay_forever_guide_seller_search.lua"
+REPORTED_SELLERS = ROOT / "tests/replay_forever_reported_sellers.lua"
 GUIDE_SELLER_ACTIONS = ("searchA", "searchB", "inspect", "settings", "back")
 GUIDE_SELLER_DESTINATIONS = {
     "AE": ("AE", "BE", "AD", "SAE", None),
@@ -281,7 +291,10 @@ SAVED_ROUTE_PACKAGE_FINGERPRINT = "2d4591749f511b82d06db2c9efdfd882e359c14274f24
 WISHLIST_TAB_PACKAGE_FINGERPRINT = "2a3ba4951bad4c90d156a0c92b90edfb8ab761a129bf1c526c43abbda8db9fb7"
 OPEN_INSPECTOR_PACKAGE_FINGERPRINT = "5b4ce88232c4060d26a91453b6a1f7bcc96fb455c8a8f38518b2b3a44e0ff410"
 APPLIED_LEVEL_TOOLTIP_PACKAGE_FINGERPRINT = "8a22a42c427884afbd1421bfbcdd8d14b1d75ad16897af412c12bc88c81f3665"
-OPEN_INSPECTOR_LAYOUT_FINGERPRINTS = {OPEN_INSPECTOR_PACKAGE_FINGERPRINT, APPLIED_LEVEL_TOOLTIP_PACKAGE_FINGERPRINT}
+RING_INSPECTOR_PACKAGE_FINGERPRINT = "3db601be7f0ab552306b2cfd55dceb48368c8fcf201c74f0bbadcd7732d42de8"
+OPEN_INSPECTOR_LAYOUT_FINGERPRINTS = {
+    OPEN_INSPECTOR_PACKAGE_FINGERPRINT, APPLIED_LEVEL_TOOLTIP_PACKAGE_FINGERPRINT, RING_INSPECTOR_PACKAGE_FINGERPRINT,
+}
 WISHLIST_TAB_FINGERPRINTS = {WISHLIST_TAB_PACKAGE_FINGERPRINT, *OPEN_INSPECTOR_LAYOUT_FINGERPRINTS}
 HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS = {
     "90529bad2a767f67b58719d9b2b0e0d6450848c25162fb6b27e38104013ed6b9",
@@ -646,20 +659,33 @@ def reviewed_unused_locals(runtime, order, edges, closures):
     return proofs, {"reviewed": reviewed}
 
 
+def ring_inspector_source_line(fingerprint, member, line):
+    if fingerprint != RING_INSPECTOR_PACKAGE_FINGERPRINT:
+        return line
+    # Prior positions of unchanged proof witnesses in the applied-level package.
+    offsets = {
+        "UI.lua": ((13582, 18), (7690, 17), (4665, 12), (4572, 11), (4423, 10), (4418, 9),
+                   (4377, 8), (4319, 4), (4315, 3)),
+        "ForeverBrowse.lua": ((1875, 12), (1872, 11), (1778, 9), (1415, 6)),
+        "ComparisonUI.lua": ((246, 1),),
+    }
+    return line + next((shift for start, shift in offsets.get(member, ()) if line >= start), 0)
+
+
 def wishlist_tab_source_line(fingerprint, line):
     if fingerprint in WISHLIST_TAB_FINGERPRINTS and line > 4660:
         line += 17
     if fingerprint in OPEN_INSPECTOR_LAYOUT_FINGERPRINTS and line > 7684:
         line += 4
-    return line
+    return ring_inspector_source_line(fingerprint, "UI.lua", line)
 
 
 def guide_details_source_line(fingerprint, member, line):
     route_projection = fingerprint in {SAVED_ROUTE_PACKAGE_FINGERPRINT, *WISHLIST_TAB_FINGERPRINTS}
     if route_projection and member == "ForeverBrowse.lua" and line >= 201:
-        return line + 19
+        return ring_inspector_source_line(fingerprint, member, line + 19)
     if fingerprint in WISHLIST_TAB_FINGERPRINTS and member == "ComparisonUI.lua":
-        return line + (2 if line > 425 else 0) + (1 if line >= 960 else 0)
+        return ring_inspector_source_line(fingerprint, member, line + (2 if line > 425 else 0) + (1 if line >= 960 else 0))
     if member != "UI.lua" or fingerprint not in DETAILS_LAYOUT_FINGERPRINTS:
         return line
     # Both archives retain the same Guide Details insertion points. The
@@ -1037,6 +1063,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         **dict.fromkeys(HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS, (741, 12070, 552, 8890, 8901, 611, 9961, 9987)),
         WISHLIST_TAB_PACKAGE_FINGERPRINT: (741, 12087, 552, 8907, 8918, 611, 9978, 10004),
         **dict.fromkeys(OPEN_INSPECTOR_LAYOUT_FINGERPRINTS, (741, 12091, 552, 8911, 8922, 611, 9982, 10008)),
+        RING_INSPECTOR_PACKAGE_FINGERPRINT: (741, 12108, 552, 8928, 8939, 611, 9999, 10025),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -1804,6 +1831,7 @@ def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fin
         **dict.fromkeys(HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS, (11035, 701, 11)),
         WISHLIST_TAB_PACKAGE_FINGERPRINT: (11052, 701, 13),
         **dict.fromkeys(OPEN_INSPECTOR_LAYOUT_FINGERPRINTS, (11056, 701, 13)),
+        RING_INSPECTOR_PACKAGE_FINGERPRINT: (11073, 701, 14),
     }
     caller = callers.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": caller is not None, "branches": [], "references": []}
@@ -2461,7 +2489,8 @@ def reviewed_indexed_leveling_fallback(runtime, order, coverage, edges, closures
 
     ui = "UI.lua"
     owner = (ui, 537)
-    guards = {site: outcome for site, outcome in index_outcomes.items() if site[:2] == owner and site[3] == 8642}
+    guard_line = ring_inspector_source_line(fingerprint, ui, 8642)
+    guards = {site: outcome for site, outcome in index_outcomes.items() if site[:2] == owner and site[3] == guard_line}
     if {site[2] for site in guards} != {173, 177}:
         report["pending"] = "The legacy renderer requires both verified Guide index guards."
         return {}, report
@@ -2479,6 +2508,8 @@ def reviewed_indexed_leveling_fallback(runtime, order, coverage, edges, closures
 
     proofs = {}
     for method, (member, receiver, line, caller, pc) in methods.items():
+        line = ring_inspector_source_line(fingerprint, member, line)
+        caller = ring_inspector_source_line(fingerprint, ui, caller)
         locations = references[method]
         definition = (runtime / member).read_bytes().splitlines()[line - 1]
         if (sorted(locations) != sorted([(member, line), (ui, caller)])
@@ -3314,6 +3345,21 @@ def viewport_scroll_fixtures(inputs):
     return (*code, *pinned_ui_fixture(inputs, "Blizzard_SharedXML/SecureScrollTemplates.xml"), NATIVE_SCROLL_DRIVER)
 
 
+def reported_seller_inputs(inputs):
+    search = input_box_fixtures(inputs)
+    chat = native_chat_fixtures(inputs)
+    scroll = viewport_scroll_fixtures(inputs)
+    if len(search) != 2 or len(chat) != 4 or len(scroll) != 3:
+        return (), ()
+    pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    data = ROOT / "data/canonical/forever"
+    npc = "data/raw/wowhead/forever/https-www-wowhead-com-forever-npc-13217-0ceb0882403630dc.json"
+    witnesses = (*search, *chat, *scroll, NATIVE_CHAT, ROOT / "tests/lua_ui_harness.lua",
+                 data / "published_gear.json", data / "leveling_audit.json", ROOT / npc)
+    return (build, pin, *(str(path) for path in search)), witnesses
+
+
 def slot_menu_fixture(inputs):
     members = (
         "Blizzard_FrameXML/Bindings_Camelot.xml",
@@ -4068,6 +4114,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("launcher", "replay_forever_available_now.lua", [exact_root, *launcher_arguments("GS00")]),
         ("launcher-position", "replay_forever_available_now.lua", [exact_root, *launcher_arguments("LS10W")]),
     ]
+    reported_sellers, reported_seller_fixtures = reported_seller_inputs(inputs)
+    if reported_sellers:
+        runs.append(("reported-sellers", REPORTED_SELLERS.name, [exact_root, *reported_sellers]))
     guide_card_callers = guide_prerequisite_fixtures(inputs)
     if guide_card_callers:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -4232,6 +4281,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
         runs.extend((f"wishlist-inspector-{scenario}", WISHLIST_INSPECTOR.name,
                      [exact_root, build_number, pin, scenario]) for scenario in ("memory", "empty"))
+    ring_inspector, ring_inspector_fixtures = ring_inspector_inputs(inputs)
+    if ring_inspector:
+        runs.extend((f"ring-inspector-{case}", WISHLIST_INSPECTOR.name, [exact_root, *ring_inspector(scenario)])
+                    for case, scenario in RING_INSPECTOR_CASES)
     wishlist_storage_inputs = wishlist_storage_fixtures(inputs)
     if wishlist_storage_inputs:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -4392,6 +4445,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["walk"] = digest(TRANSITION_WALK)
         elif name in {"guide-seller-search", "guide-seller-geometry"}:
             key["client_callers"] = [digest(path) for path in search_callers]
+        elif name == "reported-sellers":
+            key["fixtures"] = [digest(path) for path in reported_seller_fixtures]
         elif name.startswith("guide-prerequisite-"):
             key["client_callers"] = [digest(path) for path in guide_card_callers]
         elif name in {"compare-sort", "compare-sort-expanded"}:
@@ -4471,6 +4526,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["fixtures"] = {path.name: digest(path) for path in ring_wishlist_fixtures}
         elif name.startswith("wishlist-inspector-"):
             key["fixtures"] = {path.name: digest(path) for path in wishlist_inspector}
+        elif name.startswith("ring-inspector-"):
+            key["fixtures"] = {path.name: digest(path) for path in ring_inspector_fixtures}
         elif name == "wishlist-storage-return":
             key["fixtures"] = {path.name: digest(path) for path in wishlist_storage_inputs}
         elif name == "wishlist-sort-publications":
@@ -5344,6 +5401,35 @@ def guide_seller_search_controls(out, lua, runtime, inputs, callers, build):
     return results
 
 
+def reported_seller_controls(out, lua, runtime, inputs, args, fixtures):
+    omitted = mutation_copy(runtime, out, "hide-reported-seller-cost", "DetailsSources.lua", [(
+        '            routeText:SetText(entry.text or "")\n',
+        '            local display = entry.text or ""\n'
+        '            if sectionKey:match(":reported%-sellers$") then\n'
+        '                display = display:gsub("\\nCost: Unavailable in committed source data", "")\n'
+        '            end\n'
+        '            routeText:SetText(display)\n',
+    )])
+    key = {**inputs, "driver": digest(REPORTED_SELLERS), "args": args,
+           "fixtures": [digest(path) for path in fixtures]}
+    result = []
+    for name, target in (("reported-sellers", runtime), ("hide-reported-seller-cost", omitted)):
+        record, output = run_once(out, name, [lua, REPORTED_SELLERS, target, *args],
+                                  {**key, "source_routes": digest(target / "DetailsSources.lua")})
+        log = output.read_text(encoding="utf-8")
+        if target == runtime:
+            detected = record["exit"] == 0 and "reported-sellers-pass\t27" in log
+        else:
+            first_draw = [line.split("\t") for line in log.splitlines()
+                          if line.startswith("reported-display\t226969\texpandSellers\tfirst\t")]
+            missing_line = r"\nCost: Unavailable in committed source data"
+            detected = (record["exit"] not in (0, 124) and "Wrong reported seller publication in expandSellers" in log
+                        and len(first_draw) == 1 and missing_line in first_draw[0][-2]
+                        and first_draw[0][-2].replace(missing_line, "") == first_draw[0][-1])
+        result.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    return result
+
+
 def wishlist_compare_settings_inputs(inputs):
     dropdown = dropdown_mouse_fixtures(inputs)
     scroll = viewport_scroll_fixtures(inputs)
@@ -5488,6 +5574,64 @@ def wishlist_inspector_fixtures(inputs):
     if len(scroll) != 3 or len(chat) != 4:
         return ()
     return (*scroll, *chat, NATIVE_CHAT, ROOT / "tests/fixtures/forever_ret59_gear.lua")
+
+
+def ring_inspector_inputs(inputs):
+    inspector = wishlist_inspector_fixtures(inputs)
+    callers = facet_route_fixtures(inputs)
+    if not inspector or len(callers) != 4:
+        return None, ()
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+    dropdown, mouse, menu_xml, mouse_event = map(str, callers)
+
+    def arguments(scenario):
+        history, reference, purpose, scope, search = scenario
+        return [build, pin, history, dropdown, mouse, reference, purpose, scope, search, menu_xml, mouse_event]
+
+    return arguments, (*inspector, *callers, DROPDOWN_DRIVER, RING_INSPECTOR_BRIDGE, ROOT / "tests/lua_ui_harness.lua")
+
+
+def ring_inspector_controls(out, lua, runtime, inputs):
+    build_args, fixtures = ring_inspector_inputs(inputs)
+    if build_args is None:
+        return [{"case": "ring-inspector", "exit": None, "detected_as_expected": False,
+                 "blocked": "Pinned menu, chat and Details scroll sources are missing"}]
+    forget = mutation_copy(runtime, out, "forget-deferred-ring-inspector", "UI.lua", [(
+        "            self.deferredEndgameSelection = { contextKey = contextKey,\n"
+        "                selectedRowKey = navigation.selectedRowKey, detailsScroll = navigation.detailsScroll }\n",
+        "            self.deferredEndgameSelection = nil\n",
+    )])
+    premature_empty = mutation_copy(runtime, out, "show-false-empty-ring-search", "ForeverBrowse.lua", [(
+        '            local message = searchNotice or available and "No available upgrades match your filters."\n',
+        '            local message = searchState == "pending" and "No matching equipment."\n'
+        '                or searchNotice or available and "No available upgrades match your filters."\n',
+    )])
+    repaint = mutation_copy(runtime, out, "repaint-departed-ring-comparison", "ComparisonUI.lua", [(
+        "    if leavingWorkspace then return true end\n", "",
+    )])
+    cases = [(f"ring-inspector-{name}", runtime, args, None) for name, args in RING_INSPECTOR_CASES]
+    scenarios = dict(RING_INSPECTOR_CASES)
+    cases.extend((
+        ("forget-deferred-ring-inspector", forget, scenarios["previous-purpose"],
+         "restore remembered Survival Details 1 drew a selected Band row without the remembered Details and Compare"),
+        ("show-false-empty-ring-search", premature_empty, scenarios["pending-search"],
+         "claimed terminal empty results while catalog search was pending"),
+        ("repaint-departed-ring-comparison", repaint, scenarios["previous-purpose"],
+         "Unchanged remembered By Slot inputs repeated scoring"),
+    ))
+    key = {**inputs, "driver": digest(WISHLIST_INSPECTOR), "fixtures": {path.name: digest(path) for path in fixtures}}
+    results = []
+    for name, target, scenario, fault in cases:
+        args = build_args(scenario)
+        runtime_files = [digest(target / member) for member in ("UI.lua", "ForeverBrowse.lua", "ComparisonUI.lua")]
+        receipt, output = run_once(out, name, [lua, WISHLIST_INSPECTOR, target, *args],
+                                   {**key, "args": args, "fault": fault, "runtime": runtime_files})
+        witnessed = output.read_text(encoding="utf-8")
+        detected = (receipt["exit"] == 0 and "bridge-pass\t" in witnessed if fault is None else
+                    receipt["exit"] not in (0, 124) and fault in witnessed)
+        results.append({"case": name, "exit": receipt["exit"], "detected_as_expected": detected})
+    return results
 
 
 def wishlist_inspector_controls(out, lua, runtime, inputs):
@@ -5844,6 +5988,7 @@ def player_controls(out, lua, runtime, inputs):
     results.extend(wishlist_sort_ownership_controls(out, lua, runtime, inputs))
     results.extend(wishlist_ring_controls(out, lua, runtime, inputs))
     results.extend(wishlist_inspector_controls(out, lua, runtime, inputs))
+    results.extend(ring_inspector_controls(out, lua, runtime, inputs))
     missing_head_compare = mutation_copy(runtime, out, "lost-empty-head-compare", "UI.lua", [(
         SELECTED_SLOT_HEADERS,
         '        if shortlist and trim(filters.search) == "" then',
@@ -5935,6 +6080,9 @@ def player_controls(out, lua, runtime, inputs):
     results.extend(native_hide_first_draw_controls(out, lua, runtime, inputs, build, item_menu_fixtures(inputs)))
     results.extend(adaptive_hidden_input_controls(out, lua, runtime, inputs, build, dropdown_mouse_fixtures(inputs)))
     results.extend(connected_publication_controls(out, lua, runtime, inputs))
+    reported_sellers, reported_seller_fixtures = reported_seller_inputs(inputs)
+    if reported_sellers:
+        results.extend(reported_seller_controls(out, lua, runtime, inputs, reported_sellers, reported_seller_fixtures))
     driver = ROOT / "tests" / "replay_forever_acquisition_details.lua"
     shared_disclosure = mutation_copy(runtime, out, "shared-acquisition-disclosure", "DetailsSources.lua", [(
         "    local expanded = self:IsDetailsSectionExpanded(sectionKey, defaultExpanded)\n",
@@ -6643,6 +6791,7 @@ def player_controls(out, lua, runtime, inputs):
             "pinned_native_bank_controls": "recorded" if bank_fixtures else "skipped",
             "pinned_native_talent_controls": "recorded" if talent_fixtures else "contract",
             "pinned_guide_seller_search": "recorded" if head_callers else "contract",
+            "pinned_reported_seller_controls": "recorded" if reported_sellers else "skipped",
             "pinned_head_item_callback": "recorded" if item_fixtures else "skipped"}
 
 
