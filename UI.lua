@@ -3621,6 +3621,15 @@ function UI:WorkspaceRequestFinished(target, reason)
     end
     if self:IsWorkspaceTargetActive(target) then
         self:ScheduleRefresh(nil, reason)
+        local navigation, refresh = self.pendingNavigation, self.refreshJob
+        if target.tab == "Wishlist" and request and request.result
+            and (request.state == "ready" or request.state == "waiting")
+            and self:IsWindowRequested() and self.currentWorkspaceTarget == target
+            and navigation and navigation.restore and refresh and refresh.notBeforeFrame == self.lastRefreshFrame then
+            -- The controls can finish before Wishlist preparation in the
+            -- same dispatch. Let its normal refresh use any remaining budget.
+            refresh.notBeforeFrame = nil
+        end
     elseif self.slotComparison then
         local origin = self.slotComparison.origin.model
         -- Compare holds the original table. Refresh its presentation on return.
