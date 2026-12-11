@@ -208,6 +208,7 @@ BAGANATOR_SKIN_STATES = tuple(skin + bags + combat for skin in "AB" for bags in 
 BAGANATOR_SKIN_ACTIONS = ("skinA", "skinB", "bags", "combat", "peace")
 NATIVE_LEVEL = ROOT / "tests/replay_forever_native_level.lua"
 NATIVE_DRUID_RELIC = ROOT / "tests/forever_native_druid_relic.lua"
+NATIVE_LEVELING_TOOLTIPS = ROOT / "tests/forever_native_leveling_tooltips.lua"
 NATIVE_ITEM_EVENTS = ROOT / "tests/forever_native_item_events.lua"
 NATIVE_DEFENSE = ROOT / "tests/replay_forever_native_defense.lua"
 NATIVE_DEFENSE_BUDGET = ROOT / "tests/forever_defense_budget.lua"
@@ -277,7 +278,9 @@ CACHED_BADGE_ALIAS_PACKAGE_FINGERPRINT = "fb7b118a1bd2c9a263c8ccff57e4b680e481cb
 SAVED_ROUTE_PACKAGE_FINGERPRINT = "2d4591749f511b82d06db2c9efdfd882e359c14274f24a8ad32d11eb5f4e39c8"
 WISHLIST_TAB_PACKAGE_FINGERPRINT = "2a3ba4951bad4c90d156a0c92b90edfb8ab761a129bf1c526c43abbda8db9fb7"
 OPEN_INSPECTOR_PACKAGE_FINGERPRINT = "5b4ce88232c4060d26a91453b6a1f7bcc96fb455c8a8f38518b2b3a44e0ff410"
-WISHLIST_TAB_FINGERPRINTS = {WISHLIST_TAB_PACKAGE_FINGERPRINT, OPEN_INSPECTOR_PACKAGE_FINGERPRINT}
+APPLIED_LEVEL_TOOLTIP_PACKAGE_FINGERPRINT = "8a22a42c427884afbd1421bfbcdd8d14b1d75ad16897af412c12bc88c81f3665"
+OPEN_INSPECTOR_LAYOUT_FINGERPRINTS = {OPEN_INSPECTOR_PACKAGE_FINGERPRINT, APPLIED_LEVEL_TOOLTIP_PACKAGE_FINGERPRINT}
+WISHLIST_TAB_FINGERPRINTS = {WISHLIST_TAB_PACKAGE_FINGERPRINT, *OPEN_INSPECTOR_LAYOUT_FINGERPRINTS}
 HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS = {
     "90529bad2a767f67b58719d9b2b0e0d6450848c25162fb6b27e38104013ed6b9",
     "308666b15e36edd3b7f62c6dbf660f3c0ec4762553e8a1e8b63797eeac82ef84",
@@ -644,7 +647,7 @@ def reviewed_unused_locals(runtime, order, edges, closures):
 def wishlist_tab_source_line(fingerprint, line):
     if fingerprint in WISHLIST_TAB_FINGERPRINTS and line > 4660:
         line += 17
-    if fingerprint == OPEN_INSPECTOR_PACKAGE_FINGERPRINT and line > 7684:
+    if fingerprint in OPEN_INSPECTOR_LAYOUT_FINGERPRINTS and line > 7684:
         line += 4
     return line
 
@@ -1031,7 +1034,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         GUIDE_DETAILS_PACKAGE_FINGERPRINT: (741, 12062, 552, 8882, 8893, 611, 9953, 9979),
         **dict.fromkeys(HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS, (741, 12070, 552, 8890, 8901, 611, 9961, 9987)),
         WISHLIST_TAB_PACKAGE_FINGERPRINT: (741, 12087, 552, 8907, 8918, 611, 9978, 10004),
-        OPEN_INSPECTOR_PACKAGE_FINGERPRINT: (741, 12091, 552, 8911, 8922, 611, 9982, 10008),
+        **dict.fromkeys(OPEN_INSPECTOR_LAYOUT_FINGERPRINTS, (741, 12091, 552, 8911, 8922, 611, 9982, 10008)),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -1798,7 +1801,7 @@ def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fin
         GUIDE_DETAILS_PACKAGE_FINGERPRINT: (11027, 701, 11),
         **dict.fromkeys(HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS, (11035, 701, 11)),
         WISHLIST_TAB_PACKAGE_FINGERPRINT: (11052, 701, 13),
-        OPEN_INSPECTOR_PACKAGE_FINGERPRINT: (11056, 701, 13),
+        **dict.fromkeys(OPEN_INSPECTOR_LAYOUT_FINGERPRINTS, (11056, 701, 13)),
     }
     caller = callers.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": caller is not None, "branches": [], "references": []}
@@ -2908,6 +2911,55 @@ def native_druid_relic_fixtures(inputs, level_fixtures):
     if not level_fixtures or not chat_sources:
         return ()
     return (*level_fixtures, *chat_sources, NATIVE_BAG_BUTTONS, NATIVE_TOOLTIP_DRIVER, NATIVE_CHAT, NATIVE_DRUID_RELIC)
+
+
+def native_leveling_tooltip_fixtures(inputs, level_fixtures):
+    chat_sources = native_chat_fixtures(inputs)
+    if not level_fixtures or not chat_sources:
+        return ()
+    return (*level_fixtures, *chat_sources, NATIVE_BAG_BUTTONS, NATIVE_TOOLTIP_DRIVER, NATIVE_CHAT, NATIVE_LEVELING_TOOLTIPS)
+
+
+def native_leveling_tooltip_controls(out, lua, runtime, inputs, fixtures, pin, build):
+    stale = mutation_copy(runtime, out, "keep-expired-leveling-advice", "Tooltip.lua", [(
+        '        if state.adviceStage == "authored advice" and state.player and player\n'
+        '            and state.player.phase == LEVELING_PHASE_KEY and state.player.level ~= player.level then\n'
+        '            -- An applied level can expire an authored range on the same item.\n'
+        '            -- Retire it before the current section enters the ordinary paint queue.\n'
+        '            ui:RunTimed("tooltip publication", addon.Widgets.InvalidateTooltipSection, addon.Widgets, tooltip)\n'
+        '        end\n', "",
+    )])
+    class_sort = (
+        "        if a.class ~= b.class then\n"
+        "            return a.class < b.class\n"
+        "        end\n"
+        "        if a.spec ~= b.spec then\n"
+        "            return a.spec < b.spec\n"
+        "        end\n"
+        "        if slotIndex(a.slot) ~= slotIndex(b.slot) then\n"
+        "            return slotIndex(a.slot) < slotIndex(b.slot)\n"
+        "        end\n"
+        "        return LEVELING_HELPERS.sortForLevel(a, b, selectedLevel)\n"
+    )
+    reversed_specs = mutation_copy(runtime, out, "reverse-leveling-spec-order", "DataIndex.lua",
+                                   [(class_sort, class_sort.replace("a.class < b.class", "a.class > b.class"))])
+    results = []
+    for name, mode, target, fault in (
+        ("native-leveling-filters", "leveling-filters", runtime, None),
+        ("native-leveling-ranges", "leveling-ranges", runtime, None),
+        ("keep-expired-leveling-advice", "leveling-ranges", stale,
+         "The expired authored range survived the first applied-level draw"),
+        ("reverse-leveling-spec-order", "leveling-filters", reversed_specs,
+         "The native leveling tooltip changed its authored items or spec order"),
+    ):
+        key = {**inputs, "driver": digest(NATIVE_LEVEL), "fixtures": [digest(path) for path in fixtures], "fault": fault,
+               "scenario": mode, "runtime": [digest(target / path) for path in ("Tooltip.lua", "DataIndex.lua")]}
+        record, output = run_once(out, name, [lua, NATIVE_LEVEL, target, pin, build, mode], key)
+        log = output.read_text(encoding="utf-8")
+        detected = (record["exit"] == 0 and f"native-leveling-tooltip-pass\t{mode}" in log if fault is None
+                    else record["exit"] not in (0, 124) and fault in log)
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    return results
 
 
 def native_item_event_fixtures(inputs, level_fixtures):
@@ -4040,6 +4092,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     druid_relic_fixtures = native_druid_relic_fixtures(inputs, level_fixtures)
     if druid_relic_fixtures:
         runs.append(("native-druid-relic", NATIVE_LEVEL.name, [exact_root, pin, build_number, "druid-relic"]))
+    leveling_tooltip_fixtures = native_leveling_tooltip_fixtures(inputs, level_fixtures)
+    if leveling_tooltip_fixtures:
+        runs.extend((f"native-{mode}", NATIVE_LEVEL.name, [exact_root, pin, build_number, mode])
+                    for mode in ("leveling-filters", "leveling-ranges"))
     item_event_fixtures = native_item_event_fixtures(inputs, level_fixtures)
     if item_event_fixtures:
         runs.append(("native-stationary-item-events", NATIVE_LEVEL.name, [exact_root, pin, build_number, "item-events"]))
@@ -4324,6 +4380,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["client_callers"] = [digest(path) for path in (*level_fixtures, NATIVE_BAG_BUTTONS, NATIVE_TOOLTIP_DRIVER)]
         elif name == "native-druid-relic":
             key["client_callers"] = [digest(path) for path in druid_relic_fixtures]
+        elif name in {"native-leveling-filters", "native-leveling-ranges"}:
+            key["client_callers"] = [digest(path) for path in leveling_tooltip_fixtures]
         elif name == "native-stationary-item-events":
             key["client_callers"] = [digest(path) for path in item_event_fixtures]
         elif name in {"native-defense", "native-defense-scope", "native-defense-irrelevant", "native-defense-workspace"}:
@@ -6159,6 +6217,9 @@ def player_controls(out, lua, runtime, inputs):
             verified = (record["exit"] == 0 and "native-druid-relic-smoke\tpass" in log if fault is None
                         else record["exit"] not in (0, 124) and fault in log)
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": verified})
+    leveling_tooltip_fixtures = native_leveling_tooltip_fixtures(inputs, level_fixtures)
+    if leveling_tooltip_fixtures:
+        results.extend(native_leveling_tooltip_controls(out, lua, runtime, inputs, leveling_tooltip_fixtures, pin, build))
     defense_fixtures = native_defense_fixtures(inputs)
     if defense_fixtures:
         results.extend(native_defense_controls(out, lua, runtime, inputs, defense_fixtures, build))
@@ -6510,6 +6571,7 @@ def player_controls(out, lua, runtime, inputs):
             "pinned_native_merchant_controls": "recorded" if merchant_fixtures else "skipped",
             "pinned_native_quest_controls": "recorded" if quest_fixtures else "skipped",
             "pinned_native_defense_controls": "recorded" if defense_fixtures else "skipped",
+            "pinned_native_leveling_tooltip_controls": "recorded" if leveling_tooltip_fixtures else "skipped",
             "pinned_native_spellbook_controls": "recorded" if spellbook_fixtures else "skipped",
             "pinned_native_recipe_controls": "recorded" if recipe_fixtures else "skipped",
             "pinned_native_reputation_controls": "recorded" if reputation_fixtures else "skipped",
