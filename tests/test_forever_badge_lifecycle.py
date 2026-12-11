@@ -2,9 +2,11 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from tests import test_forever_acquisition_highlights as acquisition
 from tools.forever_regression import TimingThresholdMiss
@@ -231,15 +233,16 @@ assert(not retains(mark), "A situation-only cue inherited the current owned shor
 """)
 
     def replay_recorded_bags(self, fps, mode, source, target="-", *, build="71139", cadence="fixed"):
-        env = {**os.environ, "BBL_BAG_SEED_REPORT_ONLY": "1"} if mode == "seed" else None
+        measures_reopened_badges = mode in {"mixed", "partial", "vendor-change", "chest-change", "chest-after", "chest-overlap"}
+        env = {**os.environ, "BBL_BAG_SEED_REPORT_ONLY": "1", "BBL_BAG_REPLAY_REPORT_ONLY": "1"}
         run = subprocess.run(
             [self.lua, "tests/replay_forever_preparation.lua", str(fps), "Gear Guide", source, target,
              "-", "300", build, "-", "default", mode, "-", "-", "bags", "-", cadence],
             cwd=acquisition.ADDON_DIR, capture_output=True, encoding="utf-8", timeout=150, env=env,
         )
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        lines = run.stdout.splitlines()
         if mode == "seed":
-            lines = run.stdout.splitlines()
             target_result = [line for line in lines if line.startswith("bag_seed_target_met=")]
             times = [line for line in lines if line.startswith("bag_seed_draw_frames=")]
             self.assertIn(target_result, (["bag_seed_target_met=true"], ["bag_seed_target_met=false"]), run.stdout)
@@ -247,6 +250,36 @@ assert(not retains(mark), "A situation-only cue inherited the current owned shor
             self.assertTrue(Path(target).is_file() and Path(target).stat().st_size, run.stdout)
             if target_result[0].endswith("false"):
                 return f"Forever {build} cold bag badge draws exceeded their frame deadline. {times[0]}"
+
+        if measures_reopened_badges:
+            outcomes = [line for line in lines if line.startswith("bag_replay_target_met=")]
+            misses = [line for line in lines if line.startswith("bag_timing_miss\t")]
+            self.assertEqual(outcomes, [f"bag_replay_target_met={str(not misses).lower()}"], run.stdout)
+            for line in misses:
+                match = re.fullmatch(r"bag_timing_miss\t[^\t]+\tobserved=(\d+)\tlimit=(\d+)", line)
+                self.assertIsNotNone(match, run.stdout)
+                self.assertGreater(int(match[1]), int(match[2]), run.stdout)
+            if misses:
+                measurements = "\n".join(misses)
+                raise TimingThresholdMiss(f"Forever {build} {mode} at {fps} FPS exceeded the badge timing target.\n{measurements}")
+
+    def test_bag_timing_requires_a_successful_replay_and_consistent_receipt(self):
+        miss = "bag_timing_miss\tchanged badge settlement\tobserved=221\tlimit=180\n"
+        late = miss + "bag_replay_target_met=false\n"
+        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, late, "")):
+            with self.assertRaisesRegex(TimingThresholdMiss, "observed=221") as result:
+                self.replay_recorded_bags(60, "chest-after", "character.lua")
+            self.assertIn("limit=180", str(result.exception))
+        for exit_code, output, error in (
+            (1, late, "final chest verdict on 0:5"),
+            (0, "bag_replay_target_met=false\n", ""),
+            (0, late.replace("observed=221", "observed=170"), ""),
+        ):
+            with self.subTest(exit_code=exit_code, output=output):
+                with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], exit_code, output, error)):
+                    with self.assertRaises(AssertionError) as result:
+                        self.replay_recorded_bags(60, "chest-after", "character.lua")
+                    self.assertIs(type(result.exception), AssertionError)
 
     def test_recorded_inventory_draw_deadlines(self):
         with TemporaryDirectory() as directory:

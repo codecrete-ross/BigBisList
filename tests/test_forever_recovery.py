@@ -211,7 +211,7 @@ class ForeverRecoveryTests(unittest.TestCase):
                      for key in ("partial_reloads", "first_complete_advice", "hover_priority")},
                   "cached_projection_fault": {"detected": True},
                   **{key: {"status": "passed"} for key in ("synchronous_host_control", "synchronous_host_fault", "pending_host_copy",
-                                                          "pending_host_copy_fault")}}
+                                                          "pending_host_copy_fault", "badge_visual_fault")}}
         local = local_timing_disposition("adaptive", report)
         self.assertEqual(local["status"], "diagnostic")
         self.assertEqual(len(local["numerical_diagnostics"]), 2)

@@ -10100,6 +10100,7 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
     cases, gains, reloads, viewports, first_advice, hover_priority = [], [], [], [], [], []
     seed_paths, viewport_seeds = {}, {}
     fault_name = "cached-table-in-comparison-allowance"
+    badge_fault_name = "lose-visible-cold-badge"
     host_fault_name = "synchronous-saved-viewport-dispatch"
     host_fault = {"status": "blocked", "reason": "No partially completed Baganator seed with a saved viewport"}
     host_control_name = "saved-viewport-contention-control"
@@ -10108,7 +10109,8 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
     witness_failure_name = "recheck-identical-pending-copy"
     copy_witness = {"status": "blocked", "reason": host_fault["reason"]}
     copy_witness_fault = dict(copy_witness)
-    planned = dict.fromkeys((fault_name, host_control_name, host_fault_name, witness_name, witness_failure_name), "pending")
+    planned = dict.fromkeys(
+        (fault_name, badge_fault_name, host_control_name, host_fault_name, witness_name, witness_failure_name), "pending")
     for host in ("native", "baganator"):
         for fps in (20, 60, 144):
             for window in ("closed", "open"):
@@ -10200,6 +10202,10 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
             failures.append("The replay did not record complete measurements")
         if not complete:
             failures.append("The first complete advice or subsequent writes were not independently recorded")
+        if measurements and (measurements.get("badge_visual_ms", "-") == "-"
+                             or measurements.get("badge_visual_glyph", "-") == "-"
+                             or mode == "cold" and measurements.get("badge_visual_lost_frames") != "0"):
+            failures.append("The actual badge artwork was missing or disappeared during the replay")
         if case["policy_violations"]:
             failures.append("The measured allowance or attribution disagreed with the frame oracle")
         scorer_wait = measurements.get("scorer_queue_ms", "-")
@@ -10239,7 +10245,7 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                     seed = out / f"{host}-{fps}-partial-viewport.lua"
                 unchanged = measure(host, window, fps, "cold", fixed)
                 candidate = measure(host, window, fps, "cold", runtime, seed)
-                metrics = ("visible_ms", "badge_ms", "first_saved_ms", "last_saved_ms", "first_complete_advice_ms",
+                metrics = ("visible_ms", "badge_visual_ms", "badge_ms", "first_saved_ms", "last_saved_ms", "first_complete_advice_ms",
                            "last_advice_write_ms", "queue_ms", "scorer_queue_ms")
                 gain = {metric: float(unchanged["timings"][metric]) - float(candidate["timings"][metric])
                         for metric in metrics if unchanged["timings"].get(metric, "-") != "-"
@@ -10409,7 +10415,26 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
                           in fault_output.read_text(encoding="utf-8") and ledger.is_file())
     planned[fault_name] = "passed" if fault_detected else "failed"
     checkpoint()
-    restart_checks = [*reloads, *viewports, *first_advice, *hover_priority, host_control, host_fault, copy_witness, copy_witness_fault]
+    hidden_badge = mutation_copy(runtime, out, badge_fault_name, "BadgeDiagnostics.lua", [(
+        '        panel.summary.lastBadgeMs = math.max(panel.summary.lastBadgeMs or d.shownMs, d.shownMs)\n',
+        '        panel.summary.lastBadgeMs = math.max(panel.summary.lastBadgeMs or d.shownMs, d.shownMs)\n'
+        '        if mark.entry.itemId == 22334 and art.icon then\n'
+        '            C_Timer.After(.1, function() art.icon:SetAlpha(0) end)\n'
+        '        end\n',
+    )])
+    badge_ledger = out / f"{badge_fault_name}-frames.csv"
+    badge_env = {**fault_env, "BBL_FOREVER_EXACT_HOST_PACKAGE": str(hidden_badge), "BBL_HOVER_FRAME_LEDGER": str(badge_ledger)}
+    badge_key = {**evidence, "capture": hashes, "fps": 144, "fault": digest(hidden_badge / "BadgeDiagnostics.lua")}
+    badge_run, badge_log = run_once(out, badge_fault_name, [lua, driver, "check", fixture, "-", "-", "144", "1"],
+                                    badge_key, extra_env=badge_env, files=(badge_ledger,), timeout=240)
+    badge_fault_detected = bool(badge_run["exit"] and badge_ledger.is_file() and
+        "The visible Band badge disappeared during the unchanged cold replay" in badge_log.read_text(encoding="utf-8"))
+    badge_control = {"status": "passed" if badge_fault_detected else "failed", "exit": badge_run["exit"],
+                     "detected": badge_fault_detected, "frame_ledger": str(badge_ledger), "log": str(badge_log)}
+    planned[badge_fault_name] = badge_control["status"]
+    checkpoint()
+    restart_checks = [*reloads, *viewports, *first_advice, *hover_priority,
+                      host_control, host_fault, copy_witness, copy_witness_fault, badge_control]
     failed = not fault_detected or any(case["status"] == "failed" for case in [*cases, *restart_checks])
     blocked = any(case["status"] == "blocked" for case in restart_checks)
     return {"status": "failed" if failed else "blocked" if blocked else "passed", "host_versions": host_versions,
@@ -10417,6 +10442,7 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
             "first_complete_advice": first_advice, "hover_priority": hover_priority,
             "capture_sha256": hashes, "synchronous_host_control": host_control, "synchronous_host_fault": host_fault,
             "pending_host_copy": copy_witness, "pending_host_copy_fault": copy_witness_fault,
+            "badge_visual_fault": badge_control,
             "cached_projection_fault": {"exit": fault_run["exit"], "detected": fault_detected, "frame_ledger": str(ledger)}}
 
 
@@ -10517,7 +10543,7 @@ def local_timing_disposition(check, report):
                 record(row.get("name", key), "Expected behavior and fault controls", "required",
                        None if row["status"] == "blocked" else row["status"] == "passed")
         for key in ("synchronous_host_control", "synchronous_host_fault", "pending_host_copy", "pending_host_copy_fault",
-                    "cached_projection_fault"):
+                    "cached_projection_fault", "badge_visual_fault"):
             probe = report.get(key, {})
             detected = probe.get("detected") if key == "cached_projection_fault" else probe.get("status")
             record(key, "Required host or scheduling control", "required",

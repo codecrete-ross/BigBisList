@@ -159,6 +159,43 @@ local function watchStorageHoverPriority(evidence, item, enter, leave, mode)
     end
 end
 
+local function screenBounds(region)
+    local scale = region:GetEffectiveScale()
+    local left, bottom, right, top = region:GetLeft(), region:GetBottom(), region:GetRight(), region:GetTop()
+    if left and bottom and right and top and scale and scale > 0 then
+        return left * scale, bottom * scale, right * scale, top * scale
+    end
+end
+
+local function intersectBounds(frame, left, bottom, right, top)
+    local clipLeft, clipBottom, clipRight, clipTop = screenBounds(frame)
+    if not clipLeft then return end
+    left, bottom = math.max(left, clipLeft), math.max(bottom, clipBottom)
+    right, top = math.min(right, clipRight), math.min(top, clipTop)
+    if right > left and top > bottom then return left, bottom, right, top end
+end
+
+local function showsBadge(art, glyph, visual, viewport)
+    if not art or art.visualKey ~= visual or not art:IsVisible() or art:GetEffectiveAlpha() <= 0 then return false end
+    local icon = art.icon or art.corner and art.corner.symbol
+    local texture = icon and icon:GetTexture()
+    if not texture or (icon.iconKey or texture) ~= glyph or not icon:IsVisible() or icon:GetAlpha() <= 0 then
+        return false
+    end
+    local left, bottom, right, top = screenBounds(icon)
+    if not left then return false end
+    left, bottom, right, top = intersectBounds(UIParent, left, bottom, right, top)
+    if left and viewport then left, bottom, right, top = intersectBounds(viewport, left, bottom, right, top) end
+    local parent = art:GetParent()
+    while left and parent and parent ~= UIParent do
+        if parent.DoesClipChildren and parent:DoesClipChildren() then
+            left, bottom, right, top = intersectBounds(parent, left, bottom, right, top)
+        end
+        parent = parent:GetParent()
+    end
+    return left ~= nil
+end
+
 return function(evidence, item, owner, enter, window, leave)
     local H, fps = evidence.harness, evidence.fps
     local addon, tooltip = BigBiSList, GameTooltip
@@ -178,6 +215,16 @@ return function(evidence, item, owner, enter, window, leave)
     local start, frames, exact, observedKeys = H.now, {}, {}, {}
     local firstScore, firstSaved, lastSaved, firstBadge, firstVisible
     local badgeQueueWait, badgeOrigin, scorerQueueWait
+    local badgeArt, badgeGlyph, badgeVisual
+    local firstBadgePaint, firstPaintGlyph, lostBadgeFrames = nil, nil, 0
+    local hostDraw = observer.RecordHostDraw
+    function observer:RecordHostDraw(button, art, mark)
+        if button == owner and mark and mark.entry.sourceId == item.key and mark.entry.itemId == item.itemID
+            and rating:SameExactItemLink(item.itemID, mark.entry.link, item.itemLink) then
+            badgeArt, badgeGlyph, badgeVisual = art, mark.glyph, mark.visualKey
+        end
+        return hostDraw(self, button, art, mark)
+    end
     local ordinaryHigh, wholeHigh, maximum = 0, 0, 0
     local phaseFrames, requests, scoring, cacheHits, exactScores = 0, 0, 0, 0, 0
     local initialDraws = evidence.native:Postcalls()
@@ -346,6 +393,12 @@ return function(evidence, item, owner, enter, window, leave)
             end
         end
         local row = observer.rows[owner]
+        -- Read the rendered icon after updates. The scheduled probe below can run much later.
+        if showsBadge(badgeArt, badgeGlyph, badgeVisual, row and row.panel.viewport) then
+            if not firstBadgePaint then firstBadgePaint, firstPaintGlyph = H.now, badgeGlyph end
+        elseif firstBadgePaint then
+            lostBadgeFrames = lostBadgeFrames + 1
+        end
         if not firstBadge and row and row.data.outcome == "shown" then
             firstBadge, badgeQueueWait, badgeOrigin = H.now, row.data.queueWaitMs, row.data.origin
         end
@@ -442,12 +495,16 @@ return function(evidence, item, owner, enter, window, leave)
         .. "first_saved_ms=%s last_saved_ms=%s first_complete_advice_ms=%s last_advice_write_ms=%s advice_writes=%d "
         .. "advice_observed_until_ms=%s advice_observed_settled=%s requests=%d calculations=%d comparison_hits=%d "
         .. "exact_saved=%d exact_misses=%d score_calls=%d exact_score_calls=%d native_draws=%d "
-        .. "extended_frames=%d allowance_ms=%.3f whole_ms=%.3f ordinary_ms=%.3f unfinished=%s"):format(
+        .. "extended_frames=%d allowance_ms=%.3f whole_ms=%.3f ordinary_ms=%.3f unfinished=%s "
+        .. "badge_visual_ms=%s badge_visual_glyph=%s badge_visual_lost_frames=%d"):format(
         ms(firstVisible), ms(firstBadge), duration(badgeQueueWait), badgeOrigin or "-", duration(scorerQueueWait),
         ms(firstScore), ms(firstSaved), ms(lastSaved), ms(firstAdvice and firstAdvice.at), ms(lastAdvice and lastAdvice.at),
         #adviceWrites, ms(H.now), tostring(settled), requests, scoring,
         cacheHits, persisted, #exact, evidence.read().scores, exactScores, evidence.native:Postcalls() - initialDraws,
-        phaseFrames, maximum, wholeHigh, ordinaryHigh, tostring(workContinues == true)))
+        phaseFrames, maximum, wholeHigh, ordinaryHigh, tostring(workContinues == true),
+        ms(firstBadgePaint), tostring(firstPaintGlyph or "-"), lostBadgeFrames))
+    assert(firstBadgePaint, "The actual Band badge glyph never became visible")
+    if mode == "cold" then assert(lostBadgeFrames == 0, "The visible Band badge disappeared during the unchanged cold replay") end
     assert(firstScore and firstSaved and firstAdvice and firstBadge and firstVisible,
         "The cold exact Band did not finish its durable and visible advice")
     if firstAdvicePath then
