@@ -6,6 +6,7 @@ import argparse
 from collections import Counter
 from csv import DictReader
 import hashlib
+from itertools import product
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -80,6 +81,7 @@ NATIVE_BANK_WISHLIST_STATES = tuple(
     for dirty in ("01" if pane == "T" else ("",))
 )
 WISHLIST_STORAGE = ROOT / "tests/replay_forever_wishlist_storage.lua"
+WISHLIST_NATIVE_BAG = ROOT / "tests/forever_wishlist_native_bag.lua"
 WISHLIST_STORAGE_STATES = tuple(pane + relevance + owned + dirty
                                 for pane in "LWMST" for relevance in "asc" for owned in "01"
                                 for dirty in ("01" if pane == "T" else ("",)))
@@ -119,6 +121,7 @@ GUIDE_REFERENCE = ROOT / "tests/replay_forever_guide_reference.lua"
 GUIDE_ITEM_MENU = ROOT / "tests/replay_forever_guide_item_menu.lua"
 WISHLIST_COMPARE_SETTINGS = ROOT / "tests/replay_forever_wishlist_compare_settings.lua"
 WISHLIST_SORT = ROOT / "tests/replay_forever_wishlist_sort.lua"
+WISHLIST_SORT_OWNERSHIP = ROOT / "tests/replay_forever_wishlist_sort_ownership.lua"
 WISHLIST_SORT_ORDERS = {
     "priority": {"asc": "22253,18718,12640,22334", "desc": "22334,12640,18718,22253"},
     "item": {"asc": "22334,18718,12640,22253", "desc": "22253,12640,18718,22334"},
@@ -3166,7 +3169,7 @@ def wishlist_storage_fixtures(inputs):
                *(path for member in members for path in pinned_ui_fixture(inputs, member)))
     if not callers:
         return ()
-    return (*callers, DROPDOWN_DRIVER, TRANSITION_WALK, ROOT / "tests/fixtures/forever_ret59_gear.lua")
+    return (*callers, DROPDOWN_DRIVER, TRANSITION_WALK, WISHLIST_NATIVE_BAG, ROOT / "tests/fixtures/forever_ret59_gear.lua")
 
 
 def ammo_compare_fixtures(inputs):
@@ -4005,6 +4008,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     if wishlist_sort_args:
         runs.append(("wishlist-sort-publications", WISHLIST_SORT.name,
                      [exact_root, *wishlist_sort_args, "W/priority/asc"]))
+    sort_ownership_args, sort_ownership_fixtures = wishlist_sort_ownership_inputs(inputs)
+    if sort_ownership_args:
+        runs.append(("wishlist-sort-ownership", WISHLIST_SORT_OWNERSHIP.name,
+                     [exact_root, *sort_ownership_args, "focused"]))
     auction_fixtures = native_auction_fixtures(inputs)
     if auction_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -4220,6 +4227,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["fixtures"] = {path.name: digest(path) for path in wishlist_storage_inputs}
         elif name == "wishlist-sort-publications":
             key["fixtures"] = {path.name: digest(path) for path in wishlist_sort_fixtures}
+        elif name == "wishlist-sort-ownership":
+            key["fixtures"] = {path.name: digest(path) for path in sort_ownership_fixtures}
         elif name in {"native-auction-routes", "native-auction-workspaces"}:
             key["client_callers"] = [digest(path) for path in auction_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
@@ -5141,6 +5150,17 @@ def wishlist_sort_inputs(inputs):
     return (pin, build), fixtures
 
 
+def wishlist_sort_ownership_inputs(inputs):
+    storage_fixtures, chat = wishlist_storage_fixtures(inputs), native_chat_fixtures(inputs)
+    native_files = {"ContainerDocumentation.lua", "ContainerFrame.lua", "ContainerFrame.xml",
+                    "UIDropDownMenu.lua", "EventImplementation.lua"}
+    if len(chat) != 4 or not native_files <= {path.name for path in storage_fixtures}:
+        return (), ()
+    pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    return (pin, build), (*storage_fixtures, *chat, NATIVE_CHAT)
+
+
 def wishlist_sort_controls(out, lua, runtime, inputs):
     arguments, fixtures = wishlist_sort_inputs(inputs)
     if not arguments:
@@ -5175,6 +5195,38 @@ def wishlist_sort_controls(out, lua, runtime, inputs):
         ok = (record["exit"] == 0 and f"model\tpair\t{origin}\t" in output if fault is None
               else record["exit"] not in (0, 124) and fault in output)
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": ok})
+    return results
+
+
+def wishlist_sort_ownership_controls(out, lua, runtime, inputs):
+    arguments, fixtures = wishlist_sort_ownership_inputs(inputs)
+    if not arguments:
+        return []
+    stale = mutation_copy(runtime, out, "stale-ownership-sorted-return", "UI.lua", [(
+        "        if navigationChanged or talentsChanged or wishlistOwnershipChanged then\n",
+        "        if navigationChanged or talentsChanged then\n",
+    )])
+    unsorted = mutation_copy(runtime, out, "discard-wishlist-ownership-sort", "UI.lua", [(
+        'return order[self:GetRowOwnershipState(row) or "missing"] or 0',
+        'return mode == "wishlist" and 0 or order[self:GetRowOwnershipState(row) or "missing"] or 0',
+    )])
+    cases = (
+        ("wishlist-sort-ownership", runtime, None, "Native Wishlist ownership and sort controls passed"),
+        ("stale-ownership-sorted-return", stale, "S/O/a/0/1/back first",
+         "got W/O/a/18718:Missing,22253:Missing,22334:Bags"),
+        ("discard-wishlist-ownership-sort", unsorted, "W/O/a/0/0/take",
+         "got W/O/a/22334:Bags,18718:Missing,22253:Missing"),
+    )
+    key = {**inputs, "driver": digest(WISHLIST_SORT_OWNERSHIP),
+           "fixtures": {path.name: digest(path) for path in fixtures}}
+    results = []
+    for name, target, fault, witness in cases:
+        receipt, log = run_once(out, name, [lua, WISHLIST_SORT_OWNERSHIP, target, *arguments, "focused"],
+                                {**key, "runtime_ui": digest(target / "UI.lua"), "fault": fault})
+        trace = log.read_text(encoding="utf-8")
+        detected = (witness in trace and (receipt["exit"] == 0 if fault is None else
+                    receipt["exit"] not in (0, 124) and fault in trace))
+        results.append({"case": name, "exit": receipt["exit"], "detected_as_expected": detected})
     return results
 
 
@@ -5363,6 +5415,7 @@ def player_controls(out, lua, runtime, inputs):
     results.extend(guide_compare_settings_controls(out, lua, runtime, inputs, head_build, dropdown_mouse_fixtures(inputs)))
     results.extend(wishlist_compare_settings_controls(out, lua, runtime, inputs))
     results.extend(wishlist_sort_controls(out, lua, runtime, inputs))
+    results.extend(wishlist_sort_ownership_controls(out, lua, runtime, inputs))
     missing_head_compare = mutation_copy(runtime, out, "lost-empty-head-compare", "UI.lua", [(
         SELECTED_SLOT_HEADERS,
         '        if shortlist and trim(filters.search) == "" then',
@@ -6226,6 +6279,98 @@ def wishlist_sort_transitions(out, lua, runtime, inputs, arguments, fixtures):
                              lambda start: [*arguments, start], fixtures=fixtures, publications_required=True,
                              walk_pairs=True, direct_publications_required=True, destinations=destinations,
                              settled_display=wishlist_sorted_display)
+
+
+WISHLIST_SORT_OWNERSHIP_ACTIONS = ("menu", "dismiss", "item", "owned", "direction", "settings", "back",
+                                  "take", "remove", "duplicate")
+
+
+def wishlist_sort_ownership_destinations():
+    destinations = {}
+    for pane, sort, direction, owned in product("WMS", "IO", "ad", "01"):
+        for dirty in ("01" if pane == "S" else "0"):
+            state = f"{pane}/{sort}/{direction}/{owned}/{dirty}"
+            edges = dict.fromkeys(WISHLIST_SORT_OWNERSHIP_ACTIONS)
+            edges["settings"] = f"S/{sort}/{direction}/{owned}/{dirty}"
+            edges["duplicate"] = state
+            if pane == "S":
+                edges["back"] = f"W/{sort}/{direction}/{owned}/0"
+            else:
+                opposite = "W" if pane == "M" else "M"
+                edges["menu"] = f"{opposite}/{sort}/{direction}/{owned}/0"
+            if pane == "M":
+                edges["dismiss"] = f"W/{sort}/{direction}/{owned}/0"
+                edges["direction"] = f"W/{sort}/{'d' if direction == 'a' else 'a'}/{owned}/0"
+                edges["item"] = f"W/I/{direction if sort == 'I' else 'a'}/{owned}/0"
+                edges["owned"] = f"W/O/{direction if sort == 'O' else 'd'}/{owned}/0"
+            verb, next_owned = ("take", "1") if owned == "0" else ("remove", "0")
+            edges[verb] = f"{pane}/{sort}/{direction}/{next_owned}/{int(pane == 'S')}"
+            destinations[state] = edges
+    return destinations
+
+
+def wishlist_sorted_ownership_display(destination):
+    pane, sort, direction, owned, _ = destination.split("/")
+    if pane == "S":
+        return f"Settings/Back to Wishlist/{sort}/{direction}"
+    order = {
+        ("I", "d", "0"): (22253, 18718, 22334),
+        ("I", "d", "1"): (22253, 18718, 22334),
+        ("O", "a", "1"): (18718, 22253, 22334),
+    }.get((sort, direction, owned), (22334, 18718, 22253))
+    rows = ",".join(f"{item}:{'Bags' if item == 22334 and owned == '1' else 'Missing'}" for item in order)
+    return f"{pane}/{sort}/{direction}/{rows}"
+
+
+def verify_wishlist_sort_ownership_publications(lines, destinations):
+    published = False
+    for number, line in enumerate(lines, 1):
+        fields = line.rstrip("\r\n").split("\t")
+        if fields[0] in ("direct-start", "walk-start"):
+            published = False
+        if fields[0] != "publication":
+            continue
+        _, source, action, phase, _, actual, *_ = fields
+        target = destinations[source][action]
+        wanted = wishlist_sorted_ownership_display(target or source)
+        if actual == wanted:
+            published = True
+            continue
+        if published or target is None or phase == "settled":
+            raise ValueError(f"A stale Wishlist publication followed the result at line {number}")
+        pane, _, _, _, dirty = source.split("/")
+        retained = None
+        if pane == "S" and action == "back" and dirty == "1":
+            retained = "loading"
+        elif pane != "S" and action in ("take", "remove"):
+            retained = wishlist_sorted_ownership_display(source)
+        elif action in ("item", "owned", "direction"):
+            _, order, direction, _, _ = target.split("/")
+            old_rows = wishlist_sorted_ownership_display(source).split("/", 3)[3]
+            retained = f"W/{order}/{direction}/{old_rows}"
+        if retained != actual:
+            raise ValueError(f"The Wishlist sort and ownership model rejected the publication at line {number}")
+
+
+def wishlist_sort_ownership_transitions(out, lua, runtime, inputs, arguments, fixtures):
+    destinations = wishlist_sort_ownership_destinations()
+
+    def replay(directory, name, origin, driver_args, key):
+        record, log = run_once(directory, name, [lua, WISHLIST_SORT_OWNERSHIP, runtime, *driver_args], key)
+        if record["exit"] == 0:
+            try:
+                with log.open(encoding="utf-8") as trace:
+                    verify_wishlist_sort_ownership_publications(trace, destinations)
+            except (ValueError, KeyError) as exc:
+                dump(directory / f"{name}-publication-error.json", {"origin": origin, "reason": str(exc), "log": log.name})
+                return {**record, "exit": 2}, log
+        return record, log
+
+    return transition_ledger(out, lua, runtime, inputs, WISHLIST_SORT_OWNERSHIP, tuple(destinations),
+                             WISHLIST_SORT_OWNERSHIP_ACTIONS, lambda start: [*arguments, start],
+                             fixtures=fixtures, replay=replay, publications_required=True, walk_pairs=True,
+                             direct_publications_required=True, destinations=destinations,
+                             settled_display=wishlist_sorted_ownership_display)
 
 
 def guide_compare_settings_transitions(out, lua, runtime, inputs, build, callers):
@@ -7562,6 +7707,10 @@ def transitions(out, lua, runtime, inputs):
     if wishlist_sort_args:
         models["wishlist-sort-publications"] = wishlist_sort_transitions(
             out / "wishlist-sort-publications", lua, runtime, inputs, wishlist_sort_args, wishlist_sort_fixtures)
+    sort_ownership_args, sort_ownership_fixtures = wishlist_sort_ownership_inputs(inputs)
+    if sort_ownership_args:
+        models["wishlist-sort-ownership"] = wishlist_sort_ownership_transitions(
+            out / "wishlist-sort-ownership", lua, runtime, inputs, sort_ownership_args, sort_ownership_fixtures)
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
     open_obligations = PENDING_UI + (() if bank_fixtures else ("Pinned native bank routes require the client source fixture",))
@@ -7569,6 +7718,8 @@ def transitions(out, lua, runtime, inputs):
         open_obligations += ("Pinned list and Settings viewport routes require the client ScrollFrame source fixtures",)
     if not wishlist_sort_args:
         open_obligations += ("Wishlist sort routes require pinned dropdown and chat callers",)
+    if not sort_ownership_args:
+        open_obligations += ("Wishlist sort and ownership routes require pinned Dropdown, Chat and Bag callers",)
     if not wishlist_storage_inputs:
         open_obligations += ("Pinned Wishlist inventory routes require the client source fixtures",)
     if not wishlist_compare_args:
