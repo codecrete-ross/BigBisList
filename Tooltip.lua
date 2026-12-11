@@ -1042,6 +1042,12 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
         or state.updating ~= not not ui.ownershipUpdating or state.unverifiedBank ~= unverifiedBank
     if changed then
         stopTooltipWork(state, "tooltip inputs changed")
+        if state.adviceStage == "authored advice" and state.player and player
+            and state.player.phase == LEVELING_PHASE_KEY and state.player.level ~= player.level then
+            -- An applied level can expire an authored range on the same item.
+            -- Retire it before the current section enters the ordinary paint queue.
+            ui:RunTimed("tooltip publication", addon.Widgets.InvalidateTooltipSection, addon.Widgets, tooltip)
+        end
         state.revision, state.ownership, state.player, state.input = revision, ownership, player, input
         state.defense = defense
         state.offer, state.mark, state.updating = offer, mark, not not ui.ownershipUpdating
@@ -1423,7 +1429,7 @@ function BigBiSList:AddTooltipInfo(tooltip, tooltipData)
             local section, plain = tooltip.__bigBisSection, state.detachedText
             if section and section.identity == state.sectionKey and section.signature then
                 self.Widgets:RestoreTooltipSection(tooltip)
-            elseif plain and plain.identity == state.sectionKey then
+            elseif plain and plain.signature and plain.identity == state.sectionKey then
                 self.Widgets:SetTooltipSection(tooltip, plain.lines, plain.signature, state.expanded, state.sectionKey, true)
             end
             state.detachedText = nil

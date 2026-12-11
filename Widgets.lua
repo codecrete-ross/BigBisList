@@ -2535,3 +2535,19 @@ function Widgets:CreateItemRow(parent, height)
 
     return row
 end
+
+function Widgets:InvalidateTooltipSection(tooltip)
+    local section = tooltip.__bigBisSection
+    local published = tooltip.__bigBisTextSection or section
+    local slot = published and tooltipAccessible(tooltip) and sectionSlot(tooltip, published)
+    -- Keep the native line for the replacement, including when drawing must yield.
+    local spacer = reservation({layoutHeight = 1, minimumWidth = 1})
+    if not slot or not pcall(slot.SetText, slot, spacer) then
+        self:ClearTooltipSection(tooltip)
+        return
+    end
+    if section then section:Hide() end
+    published.slotText, published.signature = spacer, nil
+    tooltip.__bigBisSectionRefresh, tooltip.__bigBisSectionBuild = nil, nil
+    if tooltipValue(tooltip, "IsShown") then tooltip:Show() end
+end

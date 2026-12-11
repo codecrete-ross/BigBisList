@@ -1,12 +1,20 @@
 -- Follow the pinned two-event level change with a stationary bag tooltip.
 local root, pin, build = assert(arg[1]), assert(arg[2]), assert(arg[3])
 local H = dofile("tests/lua_ui_harness.lua")
-local itemEvents = arg[4] == "item-events"
-local druidRelic = arg[4] == "druid-relic"
+local scenario = arg[4]
+local itemEvents = scenario == "item-events"
+local druidRelic = scenario == "druid-relic"
+local levelingTooltips = scenario == "leveling-filters" or scenario == "leveling-ranges"
 local persona = druidRelic and {name = "Druid", token = "DRUID", id = 11, race = "Night Elf", raceToken = "NightElf", raceId = 4,
     item = 263411, itemName = "Idol of Shifting Tides", level = 15}
     or {name = "Paladin", token = "PALADIN", id = 2, race = "Human", raceToken = "Human", raceId = 1,
     item = 280061, itemName = "Spike Crested Bracers", level = itemEvents and 60 or 59}
+if scenario == "leveling-filters" then
+    persona.item, persona.itemName, persona.level, persona.viewSpec = 2570, "Linen Cloak", 1, "Retribution"
+elseif scenario == "leveling-ranges" then
+    persona = {name = "Warrior", token = "WARRIOR", id = 1, race = "Night Elf", raceToken = "NightElf", raceId = 4,
+        item = 263411, itemName = "Idol of Shifting Tides", level = 24, viewSpec = "Arms"}
+end
 local level = persona.level
 GetBuildInfo = function() return "1.60.1", build, nil, 16001 end
 UnitClass = function() return persona.name, persona.token, persona.id end
@@ -62,13 +70,19 @@ local buttons = dofile("tests/forever_bag_buttons.lua")(nil, pin)
 local native = dofile("tests/forever_native_tooltip.lua")(H, pin)
 native:Configure(function(bag, slot) if bag == 0 and slot == 1 then return item end end,
     function() return persona.itemName end)
+if levelingTooltips then H.itemNames[item.itemID] = persona.itemName end
 H.loadForeverPackage(root)
 local addon = BigBiSList
-if not druidRelic then H.usePaladinReferenceTalents("Retribution") end
+if not druidRelic and not levelingTooltips then H.usePaladinReferenceTalents("Retribution") end
 H.fireEvent("ADDON_LOADED", "BigBiSList")
 if druidRelic then
     addon:SetContentMode("leveling")
     addon:SetSelection("Druid", "Feral tank", "PR", "Gear Guide")
+elseif levelingTooltips then
+    addon:SetContentMode("leveling")
+    addon:SetSelection(persona.name, persona.viewSpec, "PR", "Gear Guide")
+    local window = addon:GetAccountDB().profile.window
+    window.width, window.height = 1280, 820
 end
 H.fireEvent("PLAYER_LOGIN")
 H.fireEvent("PLAYER_ENTERING_WORLD", true, false)
@@ -87,6 +101,10 @@ end
 if druidRelic then
     return dofile("tests/forever_native_druid_relic.lua")(H, pin, native, buttons, owner, item, nativeLevels,
         function(value) level = value end)
+end
+if levelingTooltips then
+    return dofile("tests/forever_native_leveling_tooltips.lua")(H, pin, native, buttons, owner, persona,
+        scenario, nativeLevels, function(value) level = value end)
 end
 buttons:Enter(owner, buttons.native)
 local function checkHover(expected, phase)
