@@ -5260,15 +5260,24 @@ def wishlist_storage_controls(out, lua, runtime, inputs):
         '    self:ScheduleRefresh(nil, "settings-return")\n',
         '    C_Timer.After(1 / 40, function() self:ScheduleRefresh(nil, "settings-return") end)\n',
     )])
-    args = [pin, "storage-return", build]
-    key = {**inputs, "driver": digest(WISHLIST_STORAGE), "fixtures": [digest(path) for path in fixtures], "args": args}
-    cases = (("wishlist-storage-return", runtime, None),
-             ("show-stale-wishlist-storage", stale, "A confirmed inventory change returned a stale Wishlist draw"),
-             ("delay-unchanged-wishlist-return", delayed, "Ta10/back produced a wrong first display: pending"))
+    missing_progress = mutation_copy(runtime, out, "lose-wishlist-list-progress", "UI.lua", [(
+        '            self.resultCountText:SetText("Finishing display")\n',
+        '            self.resultCountText:SetText("")\n',
+    )])
+    key = {**inputs, "driver": digest(WISHLIST_STORAGE), "fixtures": [digest(path) for path in fixtures]}
+    cases = (
+        ("wishlist-storage-return", "storage-return", runtime, None),
+        ("show-stale-wishlist-storage", "storage-return", stale, "A confirmed inventory change returned a stale Wishlist draw"),
+        ("delay-unchanged-wishlist-return", "storage-return", delayed, "Ta10/back produced a wrong first display: pending"),
+        ("wishlist-list-progress", "storage-list-handoff", runtime, None),
+        ("lose-wishlist-list-progress", "storage-list-handoff", missing_progress,
+         "Ma1/list produced a wrong first display: L/Item,Guide rank,Where to go,Owned/ expected L/"),
+    )
     results = []
-    for label, target, expected in cases:
+    for label, route, target, expected in cases:
+        args = [pin, route, build]
         receipt, log = run_once(out, label, [lua, WISHLIST_STORAGE, target, *args],
-                                {**key, "fault": expected, "runtime_ui": digest(target / "UI.lua")})
+                                {**key, "args": args, "fault": expected, "runtime_ui": digest(target / "UI.lua")})
         passed = receipt["exit"] == 0 if not expected else receipt["exit"] != 0 and expected in log.read_text(encoding="utf-8")
         results.append({"case": label, "exit": receipt["exit"], "detected_as_expected": passed})
     return results
