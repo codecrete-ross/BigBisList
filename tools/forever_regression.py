@@ -168,6 +168,7 @@ GUIDE_COMPARE_SETTINGS_EDGES = {
     "OS": {"settings": "OS", "return": "O"},
 }
 GUIDE_SELLER_SEARCH = ROOT / "tests/replay_forever_guide_seller_search.lua"
+REPORTED_SELLERS = ROOT / "tests/replay_forever_reported_sellers.lua"
 GUIDE_SELLER_ACTIONS = ("searchA", "searchB", "inspect", "settings", "back")
 GUIDE_SELLER_DESTINATIONS = {
     "AE": ("AE", "BE", "AD", "SAE", None),
@@ -3303,6 +3304,21 @@ def viewport_scroll_fixtures(inputs):
     return (*code, *pinned_ui_fixture(inputs, "Blizzard_SharedXML/SecureScrollTemplates.xml"), NATIVE_SCROLL_DRIVER)
 
 
+def reported_seller_inputs(inputs):
+    search = input_box_fixtures(inputs)
+    chat = native_chat_fixtures(inputs)
+    scroll = viewport_scroll_fixtures(inputs)
+    if len(search) != 2 or len(chat) != 4 or len(scroll) != 3:
+        return (), ()
+    pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    data = ROOT / "data/canonical/forever"
+    npc = "data/raw/wowhead/forever/https-www-wowhead-com-forever-npc-13217-0ceb0882403630dc.json"
+    witnesses = (*search, *chat, *scroll, NATIVE_CHAT, ROOT / "tests/lua_ui_harness.lua",
+                 data / "published_gear.json", data / "leveling_audit.json", ROOT / npc)
+    return (build, pin, *(str(path) for path in search)), witnesses
+
+
 def slot_menu_fixture(inputs):
     members = (
         "Blizzard_FrameXML/Bindings_Camelot.xml",
@@ -4051,6 +4067,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("launcher", "replay_forever_available_now.lua", [exact_root, *launcher_arguments("GS00")]),
         ("launcher-position", "replay_forever_available_now.lua", [exact_root, *launcher_arguments("LS10W")]),
     ]
+    reported_sellers, reported_seller_fixtures = reported_seller_inputs(inputs)
+    if reported_sellers:
+        runs.append(("reported-sellers", REPORTED_SELLERS.name, [exact_root, *reported_sellers]))
     guide_card_callers = guide_prerequisite_fixtures(inputs)
     if guide_card_callers:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -4372,6 +4391,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["walk"] = digest(TRANSITION_WALK)
         elif name in {"guide-seller-search", "guide-seller-geometry"}:
             key["client_callers"] = [digest(path) for path in search_callers]
+        elif name == "reported-sellers":
+            key["fixtures"] = [digest(path) for path in reported_seller_fixtures]
         elif name.startswith("guide-prerequisite-"):
             key["client_callers"] = [digest(path) for path in guide_card_callers]
         elif name in {"compare-sort", "compare-sort-expanded"}:
@@ -5318,6 +5339,35 @@ def guide_seller_search_controls(out, lua, runtime, inputs, callers, build):
     return results
 
 
+def reported_seller_controls(out, lua, runtime, inputs, args, fixtures):
+    omitted = mutation_copy(runtime, out, "hide-reported-seller-cost", "DetailsSources.lua", [(
+        '            routeText:SetText(entry.text or "")\n',
+        '            local display = entry.text or ""\n'
+        '            if sectionKey:match(":reported%-sellers$") then\n'
+        '                display = display:gsub("\\nCost: Unavailable in committed source data", "")\n'
+        '            end\n'
+        '            routeText:SetText(display)\n',
+    )])
+    key = {**inputs, "driver": digest(REPORTED_SELLERS), "args": args,
+           "fixtures": [digest(path) for path in fixtures]}
+    result = []
+    for name, target in (("reported-sellers", runtime), ("hide-reported-seller-cost", omitted)):
+        record, output = run_once(out, name, [lua, REPORTED_SELLERS, target, *args],
+                                  {**key, "source_routes": digest(target / "DetailsSources.lua")})
+        log = output.read_text(encoding="utf-8")
+        if target == runtime:
+            detected = record["exit"] == 0 and "reported-sellers-pass\t27" in log
+        else:
+            first_draw = [line.split("\t") for line in log.splitlines()
+                          if line.startswith("reported-display\t226969\texpandSellers\tfirst\t")]
+            missing_line = r"\nCost: Unavailable in committed source data"
+            detected = (record["exit"] not in (0, 124) and "Wrong reported seller publication in expandSellers" in log
+                        and len(first_draw) == 1 and missing_line in first_draw[0][-2]
+                        and first_draw[0][-2].replace(missing_line, "") == first_draw[0][-1])
+        result.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    return result
+
+
 def wishlist_compare_settings_inputs(inputs):
     dropdown = dropdown_mouse_fixtures(inputs)
     scroll = viewport_scroll_fixtures(inputs)
@@ -5829,6 +5879,9 @@ def player_controls(out, lua, runtime, inputs):
     results.extend(native_hide_first_draw_controls(out, lua, runtime, inputs, build, item_menu_fixtures(inputs)))
     results.extend(adaptive_hidden_input_controls(out, lua, runtime, inputs, build, dropdown_mouse_fixtures(inputs)))
     results.extend(connected_publication_controls(out, lua, runtime, inputs))
+    reported_sellers, reported_seller_fixtures = reported_seller_inputs(inputs)
+    if reported_sellers:
+        results.extend(reported_seller_controls(out, lua, runtime, inputs, reported_sellers, reported_seller_fixtures))
     driver = ROOT / "tests" / "replay_forever_acquisition_details.lua"
     shared_disclosure = mutation_copy(runtime, out, "shared-acquisition-disclosure", "DetailsSources.lua", [(
         "    local expanded = self:IsDetailsSectionExpanded(sectionKey, defaultExpanded)\n",
@@ -6536,6 +6589,7 @@ def player_controls(out, lua, runtime, inputs):
             "pinned_native_bank_controls": "recorded" if bank_fixtures else "skipped",
             "pinned_native_talent_controls": "recorded" if talent_fixtures else "contract",
             "pinned_guide_seller_search": "recorded" if head_callers else "contract",
+            "pinned_reported_seller_controls": "recorded" if reported_sellers else "skipped",
             "pinned_head_item_callback": "recorded" if item_fixtures else "skipped"}
 
 
