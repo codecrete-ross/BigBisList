@@ -260,12 +260,14 @@ NATIVE_GROUP_LOOT_QUEUE_ACTIONS = ("fill", "queue", "cancelWaiting", "cancelFron
 NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT = "54f86ff5bfd687956cfc3585770224eed2a6a509cef28d8684d79167d952e718"
 GUIDE_DETAILS_PACKAGE_FINGERPRINT = "0b140e069bdd86bf4fdb07ad35baf3511067524e9a7a4eda5465f46a149348f7"
 CACHED_BADGE_ALIAS_PACKAGE_FINGERPRINT = "fb7b118a1bd2c9a263c8ccff57e4b680e481cb82b1919a51d60828967d8ddd15"
+SAVED_ROUTE_PACKAGE_FINGERPRINT = "2d4591749f511b82d06db2c9efdfd882e359c14274f24a8ad32d11eb5f4e39c8"
 HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS = {
     "90529bad2a767f67b58719d9b2b0e0d6450848c25162fb6b27e38104013ed6b9",
     "308666b15e36edd3b7f62c6dbf660f3c0ec4762553e8a1e8b63797eeac82ef84",
     # Both follow-ups retain the earlier proof sites.
     "de7f196820777387f23e1736a2fe09e7cd47b7bcfcc67bf309bb4b5a4dfe7d4d",
     CACHED_BADGE_ALIAS_PACKAGE_FINGERPRINT,
+    SAVED_ROUTE_PACKAGE_FINGERPRINT,
 }
 DETAILS_LAYOUT_FINGERPRINTS = {GUIDE_DETAILS_PACKAGE_FINGERPRINT, *HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS}
 NATIVE_TOOLTIP_DRIVER = ROOT / "tests/forever_native_tooltip.lua"
@@ -622,6 +624,8 @@ def reviewed_unused_locals(runtime, order, edges, closures):
 
 
 def guide_details_source_line(fingerprint, member, line):
+    if fingerprint == SAVED_ROUTE_PACKAGE_FINGERPRINT and member == "ForeverBrowse.lua" and line >= 201:
+        return line + 19
     if member != "UI.lua" or fingerprint not in DETAILS_LAYOUT_FINGERPRINTS:
         return line
     # Both archives retain the same Guide Details insertion points. The
@@ -1155,6 +1159,7 @@ ACQUISITION_SCOPE_REVIEWED_PACKAGES = {
     "308666b15e36edd3b7f62c6dbf660f3c0ec4762553e8a1e8b63797eeac82ef84",
     "de7f196820777387f23e1736a2fe09e7cd47b7bcfcc67bf309bb4b5a4dfe7d4d",
     CACHED_BADGE_ALIAS_PACKAGE_FINGERPRINT,
+    SAVED_ROUTE_PACKAGE_FINGERPRINT,
 }
 
 
@@ -1728,16 +1733,17 @@ def reviewed_endgame_prepared_target(runtime, order, coverage, edges, workspace,
               "Remembered phase preparation only accepts the By Slot target there. "
               "The target constructor marks these tabs unified before they enter the endgame renderer.")
     outcomes = {}
+    line = guide_details_source_line(fingerprint, browse, 1897)
     for pc, successor in ((56, 58), (59, 61)):
-        key = browse, 104, pc, 1897, "TEST", -1
+        key = browse, 104, pc, line, "TEST", -1
         if key not in coverage or edges[browse, 104].get(pc) != ("TEST", successor, 68):
-            raise ValueError(f"The reviewed endgame target decision changed at {browse}:1897/{pc}")
+            raise ValueError(f"The reviewed endgame target decision changed at {browse}:{line}/{pc}")
         if coverage[key] & 2:
-            raise ValueError(f"The reviewed endgame target fallback executed at {browse}:1897/{pc}")
+            raise ValueError(f"The reviewed endgame target fallback executed at {browse}:{line}/{pc}")
         if coverage[key] & 1:
             outcomes[key] = 1, reason
             report["branches"].append({"member": browse, "prototype": 104, "pc": pc,
-                                       "line": 1897, "excluded": 1, "proof": reason})
+                                       "line": line, "excluded": 1, "proof": reason})
     return outcomes, report
 
 
@@ -1938,6 +1944,7 @@ def reviewed_compact_use_rank_variants(out, lua, runtime, inputs, coverage, edge
         "308666b15e36edd3b7f62c6dbf660f3c0ec4762553e8a1e8b63797eeac82ef84",
         "de7f196820777387f23e1736a2fe09e7cd47b7bcfcc67bf309bb4b5a4dfe7d4d",
         CACHED_BADGE_ALIAS_PACKAGE_FINGERPRINT,
+        SAVED_ROUTE_PACKAGE_FINGERPRINT,
     }
     proof = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed, "sites": 0}
     if not proof["reviewed_lua_matches"]:

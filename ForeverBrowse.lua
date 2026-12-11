@@ -147,37 +147,56 @@ local function projectRows(rows, filters, phase, available, checkpoint, referenc
         local explicit = id or nameQuery and (row.catalogOnly or row.exactLookup) and row.name:lower() == nameQuery
         if (not available or available[identity]) and relevant and (not exact or exact == identity)
             and (not slotMask or slotMask[row.slot] or row.slot == "One Hand" and slotMask["Main Hand"] or explicit)
-            and (not phaseIndex or row.catalogOnly or rating:SavedRowMayMatchZone(row, zone, zones, phaseIndex, checkpoint))
-            and (not requiresFacts or rating:HydrateSavedRow(row, checkpoint))
-            and not (filters.hideWorseThanOwned and rating:IsWorseThanOwned(row, filters))
-            and (not restrictive or addon:RowMatchesFilters(row, rowScope, not row.catalogOnly and phase or nil)) then
-            local displayRow, reference = row, nil
-            if routeFilter or scope.search and scope.search ~= "" and not row.name:lower():find(nameQuery, 1, true) then
-                rating:HydrateSavedRow(row, checkpoint)
-                local route = addon:GetRowAcquisitionDisplay(row, rowScope, phase, row.catalogOnly or row.future_phase ~= nil, claim)
-                displayRow = rowWithRoute(row, route)
-                if references then
-                    local ui = addon.UI
-                    local source, location = ui:GetRowAcquisitionDisplay(displayRow)
-                    local step, where = ui:GetSourceNextStep(displayRow)
-                    reference = {ordinal, identity, route, {source = source, location = location, step = step, where = where,
-                        sourceSummary = displayRow.source_summary}}
-                end
-            elseif references then reference = {ordinal, identity} end
-            if claim then
-                local key = row.slot .. "/" .. identity
-                local priority = claim.kind == "ranked" and ((not claim.condition or situation and situation ~= "all") and 1 or 2)
-                    or claim.kind == "alternative" and 3 or 4
-                local prior = claims[key]
-                if not prior or priority < prior.priority then
-                    if prior then results[prior.index], replaced = false, true end
+            and (not phaseIndex or row.catalogOnly or rating:SavedRowMayMatchZone(row, zone, zones, phaseIndex, checkpoint)) then
+            local savedFacts, savedFactsCurrent
+            if phaseIndex then savedFacts, savedFactsCurrent = rating:ReadSavedRouteFacts(row, checkpoint) end
+            local facts = savedFacts or row
+            if savedFacts ~= false and (not requiresFacts or savedFacts or rating:HydrateSavedRow(row, checkpoint))
+                and not (filters.hideWorseThanOwned and rating:IsWorseThanOwned(facts, filters))
+                and (not restrictive or addon:RowMatchesFilters(facts, rowScope, not row.catalogOnly and phase or nil))
+                and (not savedFactsCurrent or savedFactsCurrent()) then
+                local displayRow, reference = row, nil
+                if routeFilter or scope.search and scope.search ~= "" and not row.name:lower():find(nameQuery, 1, true) then
+                    if not savedFacts then rating:HydrateSavedRow(row, checkpoint) end
+                    local route = addon:GetRowAcquisitionDisplay(facts, rowScope, phase, row.catalogOnly or facts.future_phase ~= nil, claim)
+                    if savedFacts then
+                        displayRow = setmetatable({acquisition_display = route, matched_access_option = route.option}, {__index = facts})
+                    else
+                        displayRow = rowWithRoute(row, route)
+                    end
+                    if references or savedFacts then
+                        local ui = addon.UI
+                        local source, location = ui:GetRowAcquisitionDisplay(displayRow)
+                        local step, where = ui:GetSourceNextStep(displayRow)
+                        local paint = {source = source, location = location, step = step, where = where,
+                            sourceSummary = displayRow.source_summary}
+                        if references then reference = {ordinal, identity, route, paint} end
+                        if savedFacts then
+                            displayRow = nil
+                            if savedFactsCurrent() then
+                                displayRow = restoredRouteRow(row, route, paint)
+                                if not displayRow and rating:HydrateSavedRow(row, checkpoint) then
+                                    displayRow = rowWithRoute(row, route)
+                                end
+                            end
+                        end
+                    end
+                elseif references then reference = {ordinal, identity} end
+                if displayRow and claim then
+                    local key = row.slot .. "/" .. identity
+                    local priority = claim.kind == "ranked" and ((not claim.condition or situation and situation ~= "all") and 1 or 2)
+                        or claim.kind == "alternative" and 3 or 4
+                    local prior = claims[key]
+                    if not prior or priority < prior.priority then
+                        if prior then results[prior.index], replaced = false, true end
+                        results[#results + 1] = displayRow
+                        if references then references[#results] = reference end
+                        claims[key] = {index = #results, priority = priority}
+                    end
+                elseif displayRow then
                     results[#results + 1] = displayRow
                     if references then references[#results] = reference end
-                    claims[key] = {index = #results, priority = priority}
                 end
-            else
-                results[#results + 1] = displayRow
-                if references then references[#results] = reference end
             end
         end
     end

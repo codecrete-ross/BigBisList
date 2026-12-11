@@ -1641,6 +1641,29 @@ function rating:HydrateSavedRow(row, checkpoint)
     return row
 end
 
+function rating:ReadSavedRouteFacts(row, checkpoint)
+    local meta = getmetatable(row)
+    if not (meta and meta.readField and self:GetSavedPhasePresentation(row)) then return end
+    local options = rawget(row, "access_options")
+    if options == nil then
+        local ready
+        options, ready = meta.readField(row, "access_options", checkpoint)
+        if not ready then return false end
+    end
+    if type(options) ~= "table" or #options == 0 then return end
+    local damaged
+    local facts = setmetatable({access_options = options}, {__index = function(proxy, key)
+        local value = rawget(row, key)
+        if value ~= nil then return value end
+        -- Lua 5.1 cannot yield across __index. The access graph is already read.
+        local part, ready = meta.readField(row, key)
+        if not ready then damaged = true end
+        rawset(proxy, key, part)
+        return part
+    end})
+    return facts, function() return not damaged end
+end
+
 function rating:SavedRowMayMatchZone(row, zone, zones, phaseIndex, checkpoint)
     local meta = getmetatable(row)
     if not (meta and meta.matchZone) then return true end
@@ -1806,7 +1829,9 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
                         return matchesPreparedZone(fields, zone, zones, phase, step)
                     end
                 end
+                local unreadable
                 local function hydrate(row, step)
+                    if unreadable then return false end
                     setmetatable(row, nil)
                     fields = fields or unpackFields(node, record.strings)
                     local previouslyDamaged = bad
@@ -1821,17 +1846,23 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
                     if meta.restore then meta.restore(row) end
                     return true
                 end
+                if endgame then
+                    function meta.readField(row, key, step)
+                        if unreadable then return end
+                        fields = fields or unpackFields(node, record.strings)
+                        local earlier = bad
+                        bad = not fields
+                        local part = fields and decode(fields[key], step)
+                        unreadable = bad
+                        bad = earlier
+                        if unreadable then onDamagedRow(row); return end
+                        return part, true
+                    end
+                end
                 meta.hydrate, meta.__index = hydrate, function(row, key)
                     if endgame and endgameProjectionFields[key] then return nil end
                     if endgame and endgameOnDemand[key] then
-                        fields = fields or unpackFields(node, record.strings)
-                        if not fields then onDamagedRow(row); return end
-                        local earlier = bad
-                        bad = false
-                        local part = decode(fields[key], rating:GetWorkCheckpoint())
-                        local damaged = bad
-                        bad = earlier
-                        if damaged then onDamagedRow(row); return end
+                        local part = meta.readField(row, key, rating:GetWorkCheckpoint())
                         rawset(row, key, part)
                         return part
                     end
