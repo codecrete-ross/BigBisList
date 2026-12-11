@@ -5014,8 +5014,8 @@ def native_recipe_controls(out, lua, runtime, inputs, fixtures, build):
         ("    if BigBiSList.isForever and C_SpellBook and C_SpellBook.IsSpellKnown then", "    if false then"),
     ])
     empty = mutation_copy(runtime, out, "publish-unfinished-catalog", "ForeverBrowse.lua", [
-        ("    if not catalog and target.search and target.search.job and published and published.catalog",
-         "    if false and not catalog and target.search and target.search.job and published and published.catalog"),
+        ('    if searchState == "pending" and published and published.catalog and published.search == search',
+         '    if false and searchState == "pending" and published and published.catalog and published.search == search'),
     ])
     headings = mutation_copy(runtime, out, "add-nonmatching-search-headings", "UI.lua", [
         (SELECTED_SLOT_HEADERS, "        if shortlist then"),
