@@ -1145,6 +1145,135 @@ def reviewed_legacy_enhancement_paths(runtime, order, coverage, edges, workspace
     return branches, proofs, result
 
 
+ACQUISITION_SCOPE_REVIEWED_PACKAGES = {
+    "308666b15e36edd3b7f62c6dbf660f3c0ec4762553e8a1e8b63797eeac82ef84",
+    "de7f196820777387f23e1736a2fe09e7cd47b7bcfcc67bf309bb4b5a4dfe7d4d",
+}
+
+
+def reviewed_source_requirement_loop(out, lua, runtime, inputs, coverage, edges, closures, legacy):
+    member, payload = "DataIndex.lua", "DataForever.lua"
+    fingerprint = legacy["ordered_lua_sha256"]
+    result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in ACQUISITION_SCOPE_REVIEWED_PACKAGES}
+    if not result["reviewed_lua_matches"]:
+        return {}, {}, result
+    if not {153, 421} <= set(legacy["helper_prototypes"]):
+        result["pending"] = "The legacy enhancement entry points lack a complete exclusion"
+        return {}, {}, result
+
+    source = (runtime / member).read_text(encoding="utf-8").splitlines()
+    references = {
+        "buildAccessOptions": (1753, 1979, 2763, 8637, 8695, 8747),
+        "sourceMatchesRequirement": (1056, 1791),
+        "idFromUrl": (1047, 1065, 1070),
+        "forceSourceScopedEquip": (825, 830, 1930, 8697),
+        "sourceRequirements": (820, 833, 1761, 1769, 1774, 1777, 1787),
+    }
+    for name, expected in references.items():
+        observed = tuple(number for number, line in enumerate(source, 1) if re.search(rf"\b{name}\b", line))
+        if observed != expected:
+            raise ValueError(f"The reviewed acquisition references changed for {name}")
+    if (source[1955].strip() != "local sourceRecords = context.sourceRecords"
+            or source[1957].strip() != "local combined = {{sources = extra}}"):
+        raise ValueError("The supplemental acquisition records gained outer requirements")
+
+    guard = member, 94, 165, 1787, "TFORLOOP", -1
+    entry = (member, 94)
+    helpers = {(member, 56): (1047, "idFromUrl"), (member, 57): (1056, "sourceMatchesRequirement")}
+    if (edges[entry].get(165) != ("TFORLOOP", 167, 111)
+            or tuple(edges[entry][pc][0] for pc in range(125, 129)) != ("GETUPVAL", "GETTABLE", "MOVE", "CALL")
+            or any(closures.get(function, ())[1:] != source_binding for function, source_binding in helpers.items())):
+        raise ValueError("The compiled outer requirement loop or its private calls changed")
+    if coverage[guard] != 1 or any(hits for site, hits in coverage.items() if site[:2] in helpers):
+        result["pending"] = "The observed outer requirement loop or helper behavior disagrees with the review"
+        return {}, {}, result
+
+    driver = ROOT / "tests/forever_coverage_source_scopes.lua"
+    key = {**inputs, "driver": digest(driver), "payload": digest(runtime / payload), "lua": digest(lua)}
+    command = [lua, driver, runtime / payload]
+    census, log = run_once(out, "compact-source-requirements", command, key)
+    fault, fault_log = run_once(out, "compact-source-requirements-alternate", [*command, "alternate-scope"],
+                                {**key, "alternate_scope": True})
+    counts = ("item 2771 5", "item_fallback 0 0", "use 1232 0", "leveling_gear 40 0",
+              "leveling_recommendation 0 0", "columnar 99323")
+    observed = tuple(" ".join(line.split()) for line in log.read_text(encoding="utf-8").splitlines())
+    if (census["exit"] or observed != counts or fault["exit"] in (0, 124)
+            or "Unreviewed outer source requirement" not in fault_log.read_text(encoding="utf-8")):
+        raise ValueError("The packaged outer requirement census or its alternate-scope control changed")
+    reason = ("Ordinary acquisition callers pass compact rows without source-scoped outer requirements. "
+              "Published supplemental routes wrap sources and their nested facts still enter option evaluation. "
+              "The remaining callers and the force-source override belong to the excluded enhancement flow.")
+    result.update({"references": references, "excluded_loop_outcome": 1, "helper_prototypes": [56, 57],
+                   "census": counts, "census_sha256": digest(log), "alternate_scope_sha256": digest(fault_log)})
+    return {guard: (1, reason)}, {(*function, pc): reason for function in helpers for pc in edges[function]}, result
+
+
+def reviewed_legacy_enhancement_consumers(runtime, order, coverage, edges, closures, legacy):
+    fingerprint = legacy["ordered_lua_sha256"]
+    result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in ACQUISITION_SCOPE_REVIEWED_PACKAGES}
+    if not result["reviewed_lua_matches"]:
+        return {}, {}, result
+    if 421 not in legacy["helper_prototypes"]:
+        result["pending"] = "The legacy enhancement renderer lacks an exclusion"
+        return {}, {}, result
+
+    member, index = "UI.lua", "DataIndex.lua"
+    ui = (runtime / member).read_text(encoding="utf-8")
+    scans = {
+        "tag_writes": r"(?:\benhancement_kind|['\"]enhancement_kind['\"]\])\s*=(?!=)",
+        "applied_callback": r"\bgetEnhancementAppliedState\b",
+        "applied_summary": r"\bGetEnhancementAppliedSummary\b",
+        "applied_matches": r"\bGetEnhancementAppliedMatches\b",
+    }
+    observed = {name: [] for name in scans}
+    for path in order:
+        contents = (runtime / path).read_text(encoding="utf-8")
+        for name, pattern in scans.items():
+            observed[name].extend((path, contents.count("\n", 0, match.start()) + 1)
+                                  for match in re.finditer(pattern, contents))
+    expected = {
+        "tag_writes": [(index, line) for line in (8648, 8675, 8732, 8755)],
+        "applied_callback": [(index, 8515), (member, 3194), (member, 3417)],
+        "applied_summary": [(member, line) for line in (3195, 3418, 5640, 5721, 11415)],
+        "applied_matches": [(member, 5616), (member, 5647)],
+    }
+    if expected != observed or 'if key == "enhance" then return build(checkpoint, progress) end' not in ui:
+        raise ValueError("The packaged enhancement row producers, view persistence or display consumers changed")
+    slot_references = tuple(number for number, line in enumerate(ui.splitlines(), 1)
+                            if re.search(r"\benhancementSlotsContain\b", line))
+    if slot_references != (960, 5563, 5568):
+        raise ValueError("The enhancement slot helper gained a caller")
+
+    guards = ((346, 46, 5720, 1, (48, 51)), (346, 49, 5720, 0, (51, 70)),
+              (710, 759, 11414, 1, (761, 764)), (710, 762, 11414, 0, (764, 806)))
+    reason = ("Only the excluded legacy enhancement row builder writes the gem and enchant tags. "
+              "The version-11 saved view route has always bypassed legacy enhancement persistence. "
+              "The normal Forever ownership and Details rows have neither tag.")
+    branches = {}
+    for prototype, pc, line, excluded, successors in guards:
+        site = member, prototype, pc, line, "EQ", -1
+        if edges[member, prototype].get(pc) != ("EQ", *successors):
+            raise ValueError("A compiled enhancement tag guard changed")
+        if coverage[site] != (1 << (1 - excluded)):
+            result["pending"] = f"The observed enhancement tag decision at UI.lua:{line} disagrees with the review"
+            return {}, {}, result
+        branches[site] = excluded, reason
+    helpers = {(member, ordinal) for ordinal in (*range(336, 345), 40, 159, 177)}
+    if (closures.get((member, 40), ())[1:] != (960, "enhancementSlotsContain")
+            or edges[member, 338].get(13, (None,))[0] != "GETUPVAL"
+            or edges[member, 338].get(34, (None,))[0] != "GETUPVAL"):
+        raise ValueError("The compiled enhancement slot helper references changed")
+    if not helpers <= closures.keys():
+        raise ValueError("A reviewed enhancement helper prototype changed")
+    if any(hits for site, hits in coverage.items() if site[:2] in helpers):
+        result["pending"] = "An enhancement display helper was observed executing"
+        return {}, {}, result
+    result.update({"references": observed, "helper_prototypes": sorted(ordinal for _, ordinal in helpers),
+                   "branches": [{"prototype": p, "pc": pc, "line": line, "excluded": outcome}
+                                for p, pc, line, outcome, _ in guards]})
+    return branches, {(*function, pc): reason for function in helpers for pc in edges[function]}, result
+
+
 def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
     """Keep the Guide pack compiler-only body visible as unexecuted."""
     reviewed = {
@@ -4242,6 +4371,14 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         runtime, order, all_sites, edges, workspace_review)
     fixed_outcomes.update(enhancement_outcomes)
     dump(out / "legacy-enhancement-paths.json", legacy_enhancement)
+    source_outcomes, source_helpers, source_scope = reviewed_source_requirement_loop(
+        out, lua, runtime, inputs, all_sites, edges, closures, legacy_enhancement)
+    fixed_outcomes.update(source_outcomes)
+    dump(out / "compact-source-requirements.json", source_scope)
+    enhancement_consumer_outcomes, enhancement_consumer_helpers, enhancement_consumers = reviewed_legacy_enhancement_consumers(
+        runtime, order, all_sites, edges, closures, legacy_enhancement)
+    fixed_outcomes.update(enhancement_consumer_outcomes)
+    dump(out / "legacy-enhancement-consumers.json", enhancement_consumers)
     planner_outcomes, planner_helpers, legacy_planner = reviewed_legacy_planner_paths(
         runtime, all_sites, edges, workspace_review["ordered_lua_sha256"])
     fixed_outcomes.update(planner_outcomes)
@@ -4278,6 +4415,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     dump(out / "comparison-arguments.json", comparison_review)
     unreachable.update(renderers)
     unreachable.update(enhancement_helpers)
+    unreachable.update(source_helpers)
+    unreachable.update(enhancement_consumer_helpers)
     unreachable.update(planner_helpers)
     unreachable.update(prepared_planner_body)
     compiler, compiler_review = reviewed_guide_compiler_method(
@@ -4358,6 +4497,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             "guide_load_order": guide_load_order, "guide_compiler_method": compiler_review,
             "guide_bundle_startup": guide_bundle, "indexed_gear_guards": index_review,
             "legacy_planner_paths": legacy_planner, "legacy_enhancement_paths": legacy_enhancement,
+            "compact_source_requirements": source_scope, "legacy_enhancement_consumers": enhancement_consumers,
             "prepared_planner_paths": prepared_planner,
             "endgame_prepared_target": endgame_target,
             "compact_data_index": compact_index,
