@@ -61,7 +61,7 @@ def check_publications(lines):
     settled = False
     ready = False
     for number, line in enumerate(lines, 1):
-        fields = line.split("\t")
+        fields = line.rstrip("\r\n").split("\t")
         if fields[0] in {"direct-start", "walk-start"}:
             source, action = fields[1:3] if fields[0] == "direct-start" else fields[2:4]
             active = source, action

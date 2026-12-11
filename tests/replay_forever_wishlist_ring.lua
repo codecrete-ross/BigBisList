@@ -253,7 +253,7 @@ local function play(source, action, step, direct)
     else
         assert(enabled(button) == (destination ~= nil), source .. "/" .. action .. " control availability")
         if destination then
-            if action == "back" and menu:IsVisible() then dismiss() end
+            if (action == "back" or action == "wishlist" or action == "list") and menu:IsVisible() then dismiss() end
             click(button)
         end
     end
