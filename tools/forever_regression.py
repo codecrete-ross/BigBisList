@@ -19,6 +19,7 @@ import zipfile
 
 from tests import forever_defense_publications as defense_publications
 from tools.forever_coverage_vm import build, digest
+from tools import forever_wishlist_ring_model as wishlist_ring
 from tools.project import ROOT, lua_value, write_text
 
 TOC = "BigBiSList_Camelot.toc"
@@ -121,6 +122,7 @@ NATIVE_SLOT_ESCAPE = ROOT / "tests/replay_forever_slot_escape.lua"
 GUIDE_REFERENCE = ROOT / "tests/replay_forever_guide_reference.lua"
 GUIDE_ITEM_MENU = ROOT / "tests/replay_forever_guide_item_menu.lua"
 WISHLIST_COMPARE_SETTINGS = ROOT / "tests/replay_forever_wishlist_compare_settings.lua"
+WISHLIST_RING = ROOT / "tests/replay_forever_wishlist_ring.lua"
 WISHLIST_SORT = ROOT / "tests/replay_forever_wishlist_sort.lua"
 WISHLIST_SORT_OWNERSHIP = ROOT / "tests/replay_forever_wishlist_sort_ownership.lua"
 WISHLIST_SORT_ORDERS = {
@@ -272,6 +274,7 @@ NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT = "54f86ff5bfd687956cfc3585770224eed2a
 GUIDE_DETAILS_PACKAGE_FINGERPRINT = "0b140e069bdd86bf4fdb07ad35baf3511067524e9a7a4eda5465f46a149348f7"
 CACHED_BADGE_ALIAS_PACKAGE_FINGERPRINT = "fb7b118a1bd2c9a263c8ccff57e4b680e481cb82b1919a51d60828967d8ddd15"
 SAVED_ROUTE_PACKAGE_FINGERPRINT = "2d4591749f511b82d06db2c9efdfd882e359c14274f24a8ad32d11eb5f4e39c8"
+WISHLIST_TAB_PACKAGE_FINGERPRINT = "2a3ba4951bad4c90d156a0c92b90edfb8ab761a129bf1c526c43abbda8db9fb7"
 HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS = {
     "90529bad2a767f67b58719d9b2b0e0d6450848c25162fb6b27e38104013ed6b9",
     "308666b15e36edd3b7f62c6dbf660f3c0ec4762553e8a1e8b63797eeac82ef84",
@@ -279,6 +282,7 @@ HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS = {
     "de7f196820777387f23e1736a2fe09e7cd47b7bcfcc67bf309bb4b5a4dfe7d4d",
     CACHED_BADGE_ALIAS_PACKAGE_FINGERPRINT,
     SAVED_ROUTE_PACKAGE_FINGERPRINT,
+    WISHLIST_TAB_PACKAGE_FINGERPRINT,
 }
 DETAILS_LAYOUT_FINGERPRINTS = {GUIDE_DETAILS_PACKAGE_FINGERPRINT, *HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS}
 NATIVE_TOOLTIP_DRIVER = ROOT / "tests/forever_native_tooltip.lua"
@@ -635,15 +639,19 @@ def reviewed_unused_locals(runtime, order, edges, closures):
 
 
 def guide_details_source_line(fingerprint, member, line):
-    if fingerprint == SAVED_ROUTE_PACKAGE_FINGERPRINT and member == "ForeverBrowse.lua" and line >= 201:
+    route_projection = fingerprint in {SAVED_ROUTE_PACKAGE_FINGERPRINT, WISHLIST_TAB_PACKAGE_FINGERPRINT}
+    if route_projection and member == "ForeverBrowse.lua" and line >= 201:
         return line + 19
+    if fingerprint == WISHLIST_TAB_PACKAGE_FINGERPRINT and member == "ComparisonUI.lua":
+        return line + (2 if line > 425 else 0) + (1 if line >= 960 else 0)
     if member != "UI.lua" or fingerprint not in DETAILS_LAYOUT_FINGERPRINTS:
         return line
     # Both archives retain the same Guide Details insertion points. The
     # hidden collection change inserts eight lines before the later proofs.
     details_offset = 6 if line > 11249 else 3 if line > 7604 else 0
     hidden_offset = 8 if fingerprint in HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS and line > 4825 else 0
-    return line + details_offset + hidden_offset
+    tab_offset = 17 if fingerprint == WISHLIST_TAB_PACKAGE_FINGERPRINT and line > 4660 else 0
+    return line + details_offset + hidden_offset + tab_offset
 
 
 def reviewed_detached_local_helpers(runtime, coverage, edges, closures, unreachable, local_review, fingerprint):
@@ -1012,6 +1020,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT: (741, 12056, 552, 8879, 8890, 611, 9950, 9976),
         GUIDE_DETAILS_PACKAGE_FINGERPRINT: (741, 12062, 552, 8882, 8893, 611, 9953, 9979),
         **dict.fromkeys(HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS, (741, 12070, 552, 8890, 8901, 611, 9961, 9987)),
+        WISHLIST_TAB_PACKAGE_FINGERPRINT: (741, 12087, 552, 8907, 8918, 611, 9978, 10004),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -1171,6 +1180,7 @@ ACQUISITION_SCOPE_REVIEWED_PACKAGES = {
     "de7f196820777387f23e1736a2fe09e7cd47b7bcfcc67bf309bb4b5a4dfe7d4d",
     CACHED_BADGE_ALIAS_PACKAGE_FINGERPRINT,
     SAVED_ROUTE_PACKAGE_FINGERPRINT,
+    WISHLIST_TAB_PACKAGE_FINGERPRINT,
 }
 
 
@@ -1773,6 +1783,7 @@ def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fin
         NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT: (11024, 701, 11),
         GUIDE_DETAILS_PACKAGE_FINGERPRINT: (11027, 701, 11),
         **dict.fromkeys(HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS, (11035, 701, 11)),
+        WISHLIST_TAB_PACKAGE_FINGERPRINT: (11052, 701, 13),
     }
     caller = callers.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": caller is not None, "branches": [], "references": []}
@@ -1907,6 +1918,47 @@ def reviewed_compact_data_index(runtime, order, coverage, edges, fingerprint):
         (315, 4773, "TEST", (317, 326), 1, indexed),
         (1164, 4965, "TEST", (1166, 1183), 1, compact),
     )
+    single_progression = fingerprint in {SAVED_ROUTE_PACKAGE_FINGERPRINT, WISHLIST_TAB_PACKAGE_FINGERPRINT}
+    if single_progression:
+        phase_table = ('    ["phase_schedules"] = {},', '    ["phases"] = {',
+                       '        {["key"]="PR",["name"]="Pre-Raid"},', '    },')
+        bindings = ("local index = BigBiSListData.runtime_indexes", "index.item_records = BigBiSListData.items",
+                    "index.fallback_records = BigBiSListData.item_fallbacks",
+                    "index.leveling_records = BigBiSListData.leveling_recommendations",
+                    "index.use_records = BigBiSListData.uses")
+        if (generated[2] != '    ["active_schedule"] = nil,' or tuple(generated[176722:176726]) != phase_table
+                or tuple(generated[676321:676326]) != bindings
+                or any(key not in indexes for key in ('["items"]={', '["leveling_by_item"]={', '["leveling_by_profile"]={'))):
+            raise ValueError("The reviewed progression key or generated array bindings changed")
+        if (source[4659].strip() != "if phaseIndex(contentPhase) == 999 then contentPhase = livePhase end"
+                or source[4664].strip() != "self.dataIndex = self.progressionIndexes[contentPhase]"
+                or source[4963].strip() != "self.dataIndex = index"
+                or source[4970].strip() != "putBoundedCache(self.progressionIndexes, self.progressionIndexOrder, contentPhase, index, 3)"
+                or any("checkpoint" in line or "coroutine" in line for line in source[4958:4973])):
+            raise ValueError("The reviewed progression index publication changed")
+        only_pre_raid = ("The normalized content key is always PR. The index owner commits this key with each current index "
+                        "without yielding. A current index returns through that entry before constructing a base.")
+        indexed_records = "The exact constructor binds the generated index to the same packaged record arrays and its PR key."
+        guards += (
+            (38, 4662, "EQ", (40, 47), 1, only_pre_raid),
+            (41, 4662, "EQ", (43, 47), 1, only_pre_raid),
+            (53, 4664, "TEST", (55, 66), 1, only_pre_raid),
+            (57, 4664, "TEST", (59, 66), 1, only_pre_raid),
+            (78, 4671, "TEST", (80, 85), 0, only_pre_raid),
+            (225, 4728, "TEST", (227, 238), 0, only_pre_raid),
+            (244, 4734, "TEST", (246, 283), 1, only_pre_raid),
+            (260, 4749, "EQ", (262, 264), 1, indexed_records),
+            (319, 4773, "EQ", (321, 324), 1, indexed_records),
+            (327, 4774, "TEST", (329, 346), 1, indexed_records),
+            (476, 4808, "TEST", (478, 720), 1, only_pre_raid),
+            (532, 4818, "TEST", (534, 551), 1, indexed_records),
+            (536, 4818, "EQ", (538, 551), 1, indexed_records),
+            (1151, 4959, "TEST", (1153, 1161), 1, only_pre_raid),
+            (1166, 4965, "TEST", (1168, 1183), 1, only_pre_raid),
+            (1185, 4969, "TEST", (1187, 1188), 0, only_pre_raid),
+            (1191, 4970, "TEST", (1193, 1194), 0, only_pre_raid),
+        )
+        result["progression_content_key"] = "PR"
     proofs = {}
     for pc, line, opcode, successors, excluded, reason in guards:
         site = index, prototype, pc, line, opcode, -1
@@ -1916,6 +1968,14 @@ def reviewed_compact_data_index(runtime, order, coverage, edges, fingerprint):
             raise ValueError(f"A reviewed excluded compact index outcome executed at {index}:{line}")
         proofs[site] = excluded, reason
         result["branches"].append({"prototype": prototype, "pc": pc, "line": line, "excluded": excluded, "proof": reason})
+    if single_progression:
+        calls = [line for line, text in enumerate(source, 1) if re.search(r"\bbyId\b", text)]
+        site = index, 258, 1, 4736, "TEST", -1
+        if (calls != [4735, 4749, 4750] or site not in coverage or edges[index, 258].get(1) != ("TEST", 3, 15)
+                or coverage[site] & 2):
+            raise ValueError("The compact generated item index gained a fallback caller")
+        proofs[site] = 1, indexed_records
+        result["branches"].append({"prototype": 258, "pc": 1, "line": 4736, "excluded": 1, "proof": indexed_records})
     result["phase_fallback"] = ("The reviewed table supplies Pre-Raid. "
                                 "Availability of a generated index for the selected content phase is a separate decision.")
     # buildUse is local. Its only six-argument call is in the excluded
@@ -1956,6 +2016,7 @@ def reviewed_compact_use_rank_variants(out, lua, runtime, inputs, coverage, edge
         "de7f196820777387f23e1736a2fe09e7cd47b7bcfcc67bf309bb4b5a4dfe7d4d",
         CACHED_BADGE_ALIAS_PACKAGE_FINGERPRINT,
         SAVED_ROUTE_PACKAGE_FINGERPRINT,
+        WISHLIST_TAB_PACKAGE_FINGERPRINT,
     }
     proof = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed, "sites": 0}
     if not proof["reviewed_lua_matches"]:
@@ -2151,6 +2212,8 @@ def reviewed_details_source_methods(runtime, order, coverage, edges, closures, f
     for method, prototype, pc, line, entered, omitted in cases:
         if fingerprint != GUIDE_DETAILS_PACKAGE_FINGERPRINT and line > 4825:
             line += 8
+        if fingerprint == WISHLIST_TAB_PACKAGE_FINGERPRINT and line > 4660:
+            line += 17
         site = ui, prototype, pc, line, "TEST", -1
         caller = edges[ui, prototype]
         incoming = {prior for prior, (_, first, second) in caller.items() if pc in (first, second)}
@@ -4031,6 +4094,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     if wishlist_compare_args:
         runs.extend((f"wishlist-compare-{case}", WISHLIST_COMPARE_SETTINGS.name,
                      [exact_root, *wishlist_compare_args, case]) for case in ("W", "queued", "slider"))
+    ring_wishlist, ring_wishlist_fixtures = wishlist_ring_inputs(inputs, out)
+    if ring_wishlist:
+        runs.extend((f"wishlist-ring-{control}", WISHLIST_RING.name,
+                     [exact_root, "BS", *ring_wishlist, control]) for control in ("ring", "rapid", "pool"))
     wishlist_storage_inputs = wishlist_storage_fixtures(inputs)
     if wishlist_storage_inputs:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -4264,6 +4331,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 key["model"] = digest(NATIVE_GROUP_LOOT_QUEUE)
         elif name.startswith("wishlist-compare-"):
             key["fixtures"] = [digest(path) for path in wishlist_compare_fixtures]
+        elif name.startswith("wishlist-ring-"):
+            key["fixtures"] = {path.name: digest(path) for path in ring_wishlist_fixtures}
         elif name == "wishlist-storage-return":
             key["fixtures"] = {path.name: digest(path) for path in wishlist_storage_inputs}
         elif name == "wishlist-sort-publications":
@@ -5271,6 +5340,60 @@ def wishlist_sort_ownership_controls(out, lua, runtime, inputs):
     return results
 
 
+def wishlist_ring_inputs(inputs, directory):
+    dropdown, chat = dropdown_mouse_fixtures(inputs), native_chat_fixtures(inputs)
+    if len(dropdown) != 2 or len(chat) != 4:
+        return (), ()
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    pin = Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve()
+    model = directory / "wishlist-ring-routes.tsv"
+    write_text(model, wishlist_ring.model_text())
+    fixtures = (*dropdown, *chat, DROPDOWN_DRIVER, NATIVE_CHAT, TRANSITION_WALK, model,
+                ROOT / "tests/fixtures/forever_ret59_gear.lua", ROOT / "tools/forever_wishlist_ring_model.py")
+    return (build, str(pin), *map(str, dropdown), str(model)), fixtures
+
+
+def wishlist_ring_controls(out, lua, runtime, inputs):
+    arguments, fixtures = wishlist_ring_inputs(inputs, out)
+    if not arguments:
+        return []
+    stale = mutation_copy(runtime, out, "wishlist-ring-outgoing-table", "UI.lua", [(
+        '            self.contentListLayer:Hide()\n'
+        '            self:SetStickyHeaderMode(tabName == "By Slot" and "phase" or "wishlist")',
+        '            self:SetStickyHeaderMode(tabName == "By Slot" and "phase" or "wishlist")',
+    )])
+    stranded = mutation_copy(runtime, out, "wishlist-ring-stranded-table", "UI.lua", [(
+        'or not self.contentListLayer:IsShown() then\n        self:RenderListModel(model)',
+        'then\n        self:RenderListModel(model)',
+    )])
+    empty_baseline = mutation_copy(runtime, out, "wishlist-ring-cleared-baseline", "ComparisonUI.lua", [(
+        "                if not keepEquipped then state.contexts = {} end\n",
+        "                state.contexts = {}\n",
+    )])
+    cases = [(f"wishlist-ring-{control}", runtime, control, None) for control in ("ring", "warm", "rapid", "pool")]
+    cases.extend((
+        ("wishlist-ring-outgoing-table", stale, "ring", "WT/list frame displayed BT-stale instead of BT"),
+        ("wishlist-ring-stranded-table", stranded, "rapid", "The unchanged Wishlist did not return after its target was cancelled"),
+        ("wishlist-ring-cleared-baseline", empty_baseline, "pool", "The compact Ring Compare controls displayed the wrong worn pair"),
+    ))
+    key = {**inputs, "fixtures": {path.name: digest(path) for path in fixtures},
+           "driver": digest(WISHLIST_RING)}
+    results = []
+    for name, target, control, fault in cases:
+        receipt, log = run_once(out, name, [lua, WISHLIST_RING, target, "BS", *arguments, control],
+                                {**key, "control": control, "ui": digest(target / "UI.lua"),
+                                 "compare": digest(target / "ComparisonUI.lua"), "fault": fault})
+        lines = log.read_text(encoding="utf-8").splitlines()
+        if fault is None:
+            ok = receipt["exit"] == 0 and f"Pinned Wishlist Ring control passed\t{control}" in lines
+            if ok:
+                wishlist_ring.check_publications(lines)
+        else:
+            ok = receipt["exit"] not in (0, 124) and any(fault in line for line in lines)
+        results.append({"case": name, "exit": receipt["exit"], "detected_as_expected": ok})
+    return results
+
+
 def guide_compare_settings_fixtures(callers):
     return (*callers, DROPDOWN_DRIVER, TRANSITION_WALK, ROOT / "tests/fixtures/forever_ret59_gear.lua",
             ROOT / "tests/fixtures/forever_level56_gear.lua")
@@ -5537,6 +5660,7 @@ def player_controls(out, lua, runtime, inputs):
     results.extend(wishlist_compare_settings_controls(out, lua, runtime, inputs))
     results.extend(wishlist_sort_controls(out, lua, runtime, inputs))
     results.extend(wishlist_sort_ownership_controls(out, lua, runtime, inputs))
+    results.extend(wishlist_ring_controls(out, lua, runtime, inputs))
     missing_head_compare = mutation_copy(runtime, out, "lost-empty-head-compare", "UI.lua", [(
         SELECTED_SLOT_HEADERS,
         '        if shortlist and trim(filters.search) == "" then',
@@ -7942,6 +8066,16 @@ def transitions(out, lua, runtime, inputs):
     if sort_ownership_args:
         models["wishlist-sort-ownership"] = wishlist_sort_ownership_transitions(
             out / "wishlist-sort-ownership", lua, runtime, inputs, sort_ownership_args, sort_ownership_fixtures)
+    ring_wishlist, ring_wishlist_fixtures = wishlist_ring_inputs(inputs, out)
+    if ring_wishlist:
+        models["wishlist-ring-routes"] = transition_ledger(
+            out / "wishlist-ring-routes", lua, runtime, inputs, WISHLIST_RING, wishlist_ring.STATES,
+            {state: tuple(routes) for state, routes in wishlist_ring.ROUTES.items()},
+            lambda start: [start, *ring_wishlist], model=ring_wishlist_fixtures[-2],
+            fixtures=ring_wishlist_fixtures, publications_required=True, walk_pairs=True,
+            destinations=wishlist_ring.ROUTES, direct_publications_required=True,
+            validate_publications=wishlist_ring.check_publications,
+        )
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     models.update(plan28_transition_models(out, lua, runtime, inputs, facet_menu_fixture(inputs)))
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
@@ -7956,6 +8090,9 @@ def transitions(out, lua, runtime, inputs):
         open_obligations += ("Pinned Wishlist inventory routes require the client source fixtures",)
     if not wishlist_compare_args:
         open_obligations += ("Pinned Wishlist Compare and Settings routes require the client source fixtures",)
+    if not ring_wishlist:
+        open_obligations += ("Pinned Wishlist Ring Compare routes require the client source fixtures",)
+    open_obligations += ("Direct By Slot navigation with an open Wishlist Ring inspector needs its retained-inspector states",)
     if inventory["event_owners_with_unexplained_delivery"]:
         open_obligations += ("Declared event owners have neither observed delivery nor an exact-package exclusion",)
     if inventory["host_paths_pending"] or inventory["host_callback_sites_without_delivery"]:

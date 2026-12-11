@@ -423,10 +423,12 @@ function UI:RefreshComparisonPool(force)
         elseif BigBiSListData.stat_rank and BigBiSListData.stat_rank.roll_groups and C_Timer and C_Timer.After then
             local job = state.poolJob
             if not job or job.signature ~= signature then
-                if state.poolSignature and (not state.compact or state.ownedSnapshot ~= self.currentOwned) then state.originNeedsRefresh = true end
+                local keepEquipped = state.compact and state.ownedSnapshot == self.currentOwned
+                if state.poolSignature and not keepEquipped then state.originNeedsRefresh = true end
                 job = { signature = signature }
                 state.poolJob, state.poolSignature = job, nil
-                state.rows, state.pinned, state.contexts = {}, {}, {}
+                state.rows, state.pinned = {}, {}
+                if not keepEquipped then state.contexts = {} end
                 self:RebuildComparisonEntries()
                 self:BuildGearRowsInSlices(job, build, function()
                     return self.slotComparison == state and state.poolJob == job
@@ -961,6 +963,7 @@ function UI:CreateSlotComparisonFrame()
                         end
                     end
                 end
+                if #names == 0 and state.poolJob then return "Baseline · Checking equipped gear…" end
                 return "Baseline · " .. (#names > 0 and table.concat(names, " + ") or "Empty slot")
             end
             local prefix = addon.isForever and "Compare with " or "Reference: "

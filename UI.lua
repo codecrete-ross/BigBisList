@@ -4677,7 +4677,24 @@ function UI:SetTab(tabName, reason)
     end
     self:BeginNavigationChange(reason or "tab")
     BigBiSList:SetSelection(nil, nil, nil, BigBiSList.isForever and requested or normalizeTabName(tabName))
-    if BigBiSList.isForever then self:SyncSearchBox() end
+    if BigBiSList.isForever then
+        self:SyncSearchBox()
+        local model = self.renderModel
+        if model and model.viewKey == "wishlist" and self.contentPanel:IsVisible()
+            and (tabName == "By Slot" or (tabName == "Wishlist" and not self.contentListLayer:IsShown())) then
+            -- The target table can yield after the controls have selected its tab.
+            -- Draw that table's header and progress without the outgoing rows.
+            self.contentListLayer:Hide()
+            self:SetStickyHeaderMode(tabName == "By Slot" and "phase" or "wishlist")
+            self.resultCountText:SetText("Finishing display")
+            local previous = self.tabButtons[self.lastWorkspaceTab]
+            local current = self.tabButtons[tabName]
+            previous:SetSelected(false)
+            current:SetSelected(true)
+            if previous.tabUnderline then previous.tabUnderline:Hide() end
+            if current.tabUnderline then current.tabUnderline:Show() end
+        end
+    end
     if BigBiSList.Widgets.CloseDropdownMenus then
         BigBiSList.Widgets:CloseDropdownMenus()
     end
@@ -10153,7 +10170,7 @@ function UI:RenderWishlistTab()
         self:RenderEmpty("No saved items match the current filters.")
         return
     end
-    if not self.renderModel or (self.renderModel.sourceModel or self.renderModel) ~= model then
+    if not self.renderModel or (self.renderModel.sourceModel or self.renderModel) ~= model or not self.contentListLayer:IsShown() then
         self:RenderListModel(model)
     else
         self:ShowPublishedWorkspace()
