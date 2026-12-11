@@ -19,6 +19,8 @@ import zipfile
 
 from tests import forever_defense_publications as defense_publications
 from tools.forever_coverage_vm import build, digest
+from tools import forever_capture_publications as captured_table
+from tools import forever_open_inspector_model as open_inspector
 from tools import forever_wishlist_ring_model as wishlist_ring
 from tools.project import ROOT, lua_value, write_text
 
@@ -2451,7 +2453,57 @@ def reviewed_indexed_gear_guards(runtime, order, coverage, edges):
     return proofs, report
 
 
-def indexed_gear_fixture_masks(inventory, edges, closures, fixed):
+def reviewed_indexed_leveling_fallback(runtime, order, coverage, edges, closures, index_outcomes, index_review):
+    fingerprint = index_review["ordered_lua_sha256"]
+    report = {"ordered_lua_sha256": fingerprint, "methods": []}
+    if fingerprint not in OPEN_INSPECTOR_LAYOUT_FINGERPRINTS:
+        return {}, report
+
+    ui = "UI.lua"
+    owner = (ui, 537)
+    guards = {site: outcome for site, outcome in index_outcomes.items() if site[:2] == owner and site[3] == 8642}
+    if {site[2] for site in guards} != {173, 177}:
+        report["pending"] = "The legacy renderer requires both verified Guide index guards."
+        return {}, report
+    unreachable = unreachable_instructions({owner: edges[owner]}, guards)
+    methods = {
+        "GetLevelingSlotStatus": ("DataIndex.lua", "BigBiSList", 7593, 8659, 289),
+        "GetLevelingBrowseGroups": (ui, "UI", 8596, 8647, 192),
+    }
+    pattern = re.compile(rb"\b(?:" + b"|".join(name.encode() for name in methods) + rb")\b")
+    references = {name: [] for name in methods}
+    for member in order:
+        source = (runtime / member).read_bytes()
+        for match in pattern.finditer(source):
+            references[match[0].decode()].append((member, source.count(b"\n", 0, match.start()) + 1))
+
+    proofs = {}
+    for method, (member, receiver, line, caller, pc) in methods.items():
+        locations = references[method]
+        definition = (runtime / member).read_bytes().splitlines()[line - 1]
+        if (sorted(locations) != sorted([(member, line), (ui, caller)])
+                or not definition.startswith(f"function {receiver}:{method}(".encode())
+                or (ui, owner[1], pc, caller, "BBLSTATEMENT", -1) not in coverage
+                or (*owner, pc) not in unreachable):
+            raise ValueError(f"The reviewed legacy leveling caller for {method} changed")
+        matches = [(function, created) for function, (created, source_line, _) in closures.items()
+                   if created[:2] == (member, 1) and source_line == line]
+        if len(matches) != 1:
+            raise ValueError(f"Missing packaged binding for {method}")
+        function, created = matches[0]
+        opcode, next_pc, alternate = edges[created[:2]][created[2]]
+        if (opcode != "CLOSURE" or alternate != -1 or edges[created[:2]][next_pc][0] != "SETTABLE"):
+            raise ValueError(f"The reviewed packaged binding for {method} changed")
+        reason = (f"The only packaged caller of {method} is the legacy leveling renderer in {ui}:{caller}. "
+                  f"{unreachable[(*owner, pc)]}")
+        proofs.update({(*function, address): reason for address in edges[function]})
+        report["methods"].append({"member": member, "method": method, "prototype": function[1],
+                                  "caller": [*owner, pc, caller], "proof": reason})
+    propagate_unreachable_closures(edges, closures, proofs)
+    return proofs, report
+
+
+def indexed_gear_fixture_masks(inventory, edges, closures, fixed, leveling):
     if not fixed:
         return {}
     members = {site[0] for site in fixed}
@@ -2459,6 +2511,7 @@ def indexed_gear_fixture_masks(inventory, edges, closures, fixed):
     children = {function: owner for function, owner in closures.items() if function[0] in members}
     unreachable = unreachable_instructions(graph, fixed)
     propagate_unreachable_closures(graph, children, unreachable)
+    unreachable.update(leveling)
     result = {site: 1 << proof[0] for site, proof in fixed.items()}
     for site in inventory:
         if site[:3] in unreachable:
@@ -3416,6 +3469,12 @@ def review_generated_dispatchers(runtime, sites, boundary_verified):
 
 
 UNIT_CODE_CONTRACTS = {
+    "native-widget-states": ("test_ui_widgets.WidgetRuntimeTests", (
+        "utility_icons_have_accessible_targets_and_preserve_toggle_state",
+        "dropdown_toggle_survives_native_mouse_down_dismissal",
+        "cell_text_is_bounded_and_full_content_survives_resize",
+        "overflow_supports_classic_named_bars_and_missing_optional_apis",
+    )),
     "measured-guide-publications": ("test_forever_guide_performance.ForeverGuidePerformanceTests", (
         "cold_native_tooltip_and_exact_search_share_the_same_helm_rank",
         "cold_window_never_asks_for_full_pools_or_hidden_facets",
@@ -4508,7 +4567,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         raise ValueError("Compile-only inventory disagrees with the TOC or executed a statement")
     edges, reads, closures, booleans = instruction_graph(flow, inventory)
     index_outcomes, index_review = reviewed_indexed_gear_guards(runtime, order, inventory, edges)
-    index_masks = indexed_gear_fixture_masks(inventory, edges, closures, index_outcomes)
+    legacy_leveling, leveling_review = reviewed_indexed_leveling_fallback(
+        runtime, order, inventory, edges, closures, index_outcomes, index_review)
+    index_masks = indexed_gear_fixture_masks(inventory, edges, closures, index_outcomes, legacy_leveling)
     detached_widgets, widget_review = reviewed_detached_widget_advice(
         runtime, order, inventory, edges, closures, index_review["ordered_lua_sha256"])
     widget_masks = {site: 1 if site[4] == "BBLSTATEMENT" else 3
@@ -4551,6 +4612,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     fixed_outcomes = locked_forever_outcomes(runtime, order, all_sites, verified_flag_reads(edges, reads))
     fixed_outcomes.update(index_outcomes)
     dump(out / "indexed-gear-guards.json", index_review)
+    dump(out / "indexed-leveling-fallback.json", leveling_review)
     constant_tests = compiler_boolean_outcomes(edges, all_sites, booleans)
     fixed_outcomes.update(constant_tests)
     broker_outcomes, broker_upgrade = reviewed_broker_upgrade_boundary(runtime, order, all_sites, edges)
@@ -4617,6 +4679,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     unreachable.update(enhancement_consumer_helpers)
     unreachable.update(planner_helpers)
     unreachable.update(prepared_planner_body)
+    unreachable.update(legacy_leveling)
     compiler, compiler_review = reviewed_guide_compiler_method(
         runtime, order, all_sites, workspace_review["ordered_lua_sha256"])
     unreachable.update(compiler)
@@ -4694,6 +4757,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             "details_source_methods": detail_sources,
             "guide_load_order": guide_load_order, "guide_compiler_method": compiler_review,
             "guide_bundle_startup": guide_bundle, "indexed_gear_guards": index_review,
+            "indexed_leveling_fallback": leveling_review,
             "legacy_planner_paths": legacy_planner, "legacy_enhancement_paths": legacy_enhancement,
             "compact_source_requirements": source_scope, "legacy_enhancement_consumers": enhancement_consumers,
             "prepared_planner_paths": prepared_planner,
@@ -8199,6 +8263,20 @@ def transitions(out, lua, runtime, inputs):
             destinations=wishlist_ring.ROUTES, direct_publications_required=True,
             validate_publications=wishlist_ring.check_publications,
         )
+    inspector_fixtures = wishlist_inspector_fixtures(inputs)
+    if inspector_fixtures:
+        scope = out / "open-inspector-routes"
+        scope.mkdir(exist_ok=True)
+        routes = scope / "routes.tsv"
+        write_text(routes, open_inspector.model_text())
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        models["open-inspector-routes"] = transition_ledger(
+            scope, lua, runtime, inputs, tests / "replay_forever_open_inspector_routes.lua", open_inspector.STATES,
+            open_inspector.ACTIONS, lambda start: [build, pin, "memory", str(routes), start],
+            model=Path(open_inspector.__file__), fixtures=(*inspector_fixtures, TRANSITION_WALK, routes),
+            publications_required=True, walk_pairs=True, destinations=open_inspector.DESTINATIONS,
+            direct_publications_required=True, validate_publications=open_inspector.check_publications,
+        )
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     models.update(plan28_transition_models(out, lua, runtime, inputs, facet_menu_fixture(inputs)))
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
@@ -8215,7 +8293,9 @@ def transitions(out, lua, runtime, inputs):
         open_obligations += ("Pinned Wishlist Compare and Settings routes require the client source fixtures",)
     if not ring_wishlist:
         open_obligations += ("Pinned Wishlist Ring Compare routes require the client source fixtures",)
-    open_obligations += ("Direct By Slot navigation with an open Wishlist Ring inspector needs its retained-inspector states",)
+    if not inspector_fixtures:
+        open_obligations += ("Pinned native chat and scrolling fixtures are required for the open-inspector routes",)
+    open_obligations += ("Open-inspector switches with other ring references, purposes and saved histories need connected evidence",)
     if inventory["event_owners_with_unexplained_delivery"]:
         open_obligations += ("Declared event owners have neither observed delivery nor an exact-package exclusion",)
     if inventory["host_paths_pending"] or inventory["host_callback_sites_without_delivery"]:
@@ -8382,13 +8462,17 @@ def captured_workflows(out, lua, runtime, inputs, capture):
         if seed_result["exit"]:
             results.append({"spec": spec, "seed_exit": seed_result["exit"], "reload": "blocked by seed"})
             continue
-        reload, output = run_once(out, name + "-reload", [*case, seed, "-", *common, "reload", runtime.as_posix()],
-                                  {**evidence, "seed": digest(seed)}, extra_env=env)
+        observer = ROOT / "tests/replay_forever_captured_visible_columns.lua"
+        visible_case = [case[0], observer, *case[2:]]
+        visible_evidence = {**evidence, "observer": digest(observer), "seed": digest(seed)}
+        reload, output = run_once(out, name + "-reload", [*visible_case, seed, "-", *common, "reload", runtime.as_posix()],
+                                  visible_evidence, extra_env=env)
         measured = output.read_text(encoding="utf-8")
         result = {"spec": spec, "seed_exit": 0, "reload_exit": reload["exit"],
                   "unchanged_zero_scoring": "matched_reload observed_exact_scores=false\tscores=0" in measured,
                   "clear_controls_passed": f"captured-filters pass\t{spec}\t" in measured,
-                  "publications": captured_publications(measured, spec)}
+                  "publications": captured_publications(measured, spec),
+                  "visible_cells": captured_table.verify(measured, spec)}
         if spec == "Retribution" and not reload["exit"]:
             result_key = {**evidence, "seed": digest(seed)}
             cycle, cycle_log = run_once(out, "retribution-protection-cycle",
@@ -8429,16 +8513,30 @@ def captured_workflows(out, lua, runtime, inputs, capture):
                     {**evidence, "seed": digest(seed), "removed": field}, extra_env=env)
                 result["first_draw_mutations"][field] = {
                     "exit": fault["exit"], "detected": bool(fault["exit"] and reason in fault_log.read_text(encoding="utf-8"))}
+            binding = "    local function bindCell(key, text, color, lineLimit)\n        local column = layout[key]\n"
+            wrong = mutation_copy(runtime, out, "wrong-nonempty-guide-rank", "UI.lua", [(
+                binding, binding + '        if mode == "phase" and key == "stat_rank" then text = "Wrong Guide grade" end\n',
+            )])
+            receipt, log = run_once(out, "wrong-nonempty-guide-rank",
+                [*visible_case, seed, "-", *common, "reload", wrong.as_posix()],
+                {**visible_evidence, "wrong": "guide rank"}, extra_env=env)
+            broken = log.read_text(encoding="utf-8")
+            observed = captured_table.verify(broken, spec)
+            result["first_draw_mutations"]["guide rank"] = {
+                "exit": receipt["exit"], "visible_cells": observed,
+                "detected": receipt["exit"] == 0 and "Wrong Guide grade" in broken and not observed["passed"]
+                            and captured_publications(broken, spec)["passed"],
+            }
         results.append(result)
     success = all(case.get("reload_exit") == 0 and case["unchanged_zero_scoring"] and case["clear_controls_passed"]
-                  and case["publications"]["passed"] for case in results)
+                  and case["publications"]["passed"] and case["visible_cells"]["passed"] for case in results)
     ret = results[0]
     cycle = ret.get("spec_cycle", {})
     success = success and cycle.get("exit") == 0 and cycle.get("unchanged_return_zero_scoring") is True
     success = success and ret.get("duplicate_scoring", {}).get("detected") is True
     success = success and ret.get("legacy_shortlist_repair", {}).get("passed", True)
     art = results[1].get("first_draw_mutations", {})
-    success = success and set(art) == {"icon", "rarity"} and all(case["detected"] for case in art.values())
+    success = success and set(art) == {"icon", "rarity", "guide rank"} and all(case["detected"] for case in art.values())
     return {"status": "passed" if success else "failed", "cases": results}
 
 

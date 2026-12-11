@@ -1,12 +1,12 @@
 import ast
 import importlib.util
 import re
-import shutil
 import struct
 import subprocess
 import sys
 import unittest
 
+from tests import test_addon_runtime_lua
 from tools.project import ADDON_DIR
 
 
@@ -91,7 +91,7 @@ function GameTooltip:IsOwned(owner) return self.owner == owner end
 function GameTooltip:AddLine(text) table.insert(self.lines, text) end
 function GameTooltip:Show() self.shown = true end
 function GameTooltip:Hide() self.shown = false end
-BigBiSList = {}
+BigBiSList = { isForever = os.getenv("BBL_TEST_EXACT_TOC") == "1" }
 dofile("Widgets.lua")
 local Widgets = BigBiSList.Widgets
 '''
@@ -100,11 +100,7 @@ local Widgets = BigBiSList.Widgets
 class WidgetRuntimeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.lua = shutil.which("lua5.1") or shutil.which("lua")
-        if cls.lua:
-            version = subprocess.run([cls.lua, "-e", "io.write(_VERSION)"], capture_output=True, text=True)
-            if version.returncode != 0 or version.stdout != "Lua 5.1":
-                cls.lua = None
+        cls.lua = test_addon_runtime_lua.find_lua51()
 
     def run_lua(self, body):
         if not self.lua:
@@ -126,7 +122,12 @@ button:SetIcon("starFilled")
 expect(button.icon.coords[1] ~= initialLeft, "filled state selects another atlas cell")
 button:Fire("OnEnter")
 expect(button.hovered and button.selected, "hover retains selection")
-equal(button.borderColor[1], Widgets.Theme.accent[1], "selected border remains accented on hover")
+if BigBiSList.isForever then
+    expect(button.nativePanel, "Forever utility controls use the native panel template")
+    equal(button.icon.color[1], Widgets.Theme.accent[1], "selected icon remains accented on hover")
+else
+    equal(button.borderColor[1], Widgets.Theme.accent[1], "selected border remains accented on hover")
+end
 button:Fire("OnLeave")
 expect(button.selected and not button.hovered, "leaving preserves saved state")
 equal(button.icon.color[1], Widgets.Theme.accent[1], "saved star remains visibly selected")
