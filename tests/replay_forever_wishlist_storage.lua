@@ -4,67 +4,13 @@ local root, pin, start = assert(arg[1]), assert(arg[2]), assert(arg[3])
 io.stdout:setvbuf("line")
 local H = dofile("tests/lua_ui_harness.lua")
 local build = assert(arg[4])
-local function read(path)
-    local file = assert(io.open(path, "rb"))
-    local content = file:read("*a"):gsub("\r\n", "\n")
-    file:close()
-    return content
-end
-assert(read(pin .. "/version.txt"):match("^1[.]60[.]1[.]" .. build .. "%s*$"))
 local client = pin .. "/Interface/AddOns/"
-local declares = {}
-APIDocumentation = {AddDocumentationTable = function(_, document)
-    for _, event in ipairs(document.Events or {}) do declares[event.LiteralName] = event end
-end}
-dofile(client .. "Blizzard_APIDocumentationGenerated/ContainerDocumentation.lua")
-assert(declares.BAG_UPDATE.SynchronousEvent and #declares.BAG_UPDATE.Payload == 1
-    and declares.BAG_UPDATE.Payload[1].Type == "BagIndex" and declares.BAG_UPDATE.Payload[1].Nilable == false)
-assert(declares.BAG_UPDATE_DELAYED.UniqueEvent and not declares.BAG_UPDATE_DELAYED.Payload)
-local container = client .. "Blizzard_UIPanels_Game/Mainline/ContainerFrame"
-local bagCode = read(container .. ".lua")
-assert(read(container .. ".xml"):find('<OnEvent function="ContainerFrame_OnEvent"/>', 1, true))
-local function section(first, last)
-    local from = assert(bagCode:find(first, 1, true))
-    return bagCode:sub(from, assert(bagCode:find(last, from + #first, true)) - 1)
-end
-local bag, updater, cleanup = CreateFrame("Frame", nil, UIParent), {}, nil
-local nativeOwner, nativeUpdate
-local nativeEnv = setmetatable({
-    ContainerFrameMixin = {},
-    CreateFrame = function(kind)
-        assert(kind == "FRAME")
-        return updater
-    end,
-    Mixin = function(target, source)
-        for key, value in pairs(source) do target[key] = value end
-        return target
-    end,
-}, {__index = _G})
-function updater:SetScript(event, callback)
-    assert(event == "OnUpdate" and not cleanup)
-    cleanup = callback
-end
-local consumer = section("local BagUpdaterMixin = {}", "local function ContainerFrame_IsHeldBag")
-    .. section("function ContainerFrame_OnEvent(", "function ContainerFrame_AddButtons_BagFilters(")
-    .. section("function ContainerFrameMixin:GetBagID(", "function ContainerFrameMixin:CanUseForBagID(")
-setfenv(assert(loadstring(consumer, "@" .. container .. ".lua")), nativeEnv)()
-bag.GetID = function() return 0 end
-bag.GetBagID, bag.MatchesBagID = nativeEnv.ContainerFrameMixin.GetBagID, nativeEnv.ContainerFrameMixin.MatchesBagID
-function bag:Update()
-    nativeUpdate = nativeUpdate + 1
-    nativeOwner = C_Container.GetContainerItemID(self:GetBagID(), 1)
-end
-bag:RegisterEvent("BAG_UPDATE")
-bag:SetScript("OnEvent", nativeEnv.ContainerFrame_OnEvent)
-
 local menu, options, mouseInput = dofile("tests/lua_dropdown_client.lua")(
     client .. "Blizzard_SharedXML/Mainline/UIDropDownMenu.lua",
     client .. "Blizzard_Game/Mainline/EventImplementation.lua")
 local band, tome, helm = 22334, 22253, 18718
 H.itemNames[helm] = "Grand Crusader's Helm"
 local worn = dofile("tests/fixtures/forever_ret59_gear.lua").equipment
-local carried = false
-nativeUpdate = 0
 GetBuildInfo = function() return "1.60.1", build, nil, 16001 end
 UnitClass = function() return "Paladin", "PALADIN" end
 UnitClassBase = function() return "PALADIN" end
@@ -73,22 +19,7 @@ UnitFactionGroup = function() return "Alliance" end
 UnitLevel = function() return 60 end
 GetInventoryItemID = function(_, slot) return worn[slot] and worn[slot].id end
 GetInventoryItemLink = function(_, slot) return worn[slot] and worn[slot].link end
-local function itemId(bagId, slot)
-    if carried and bagId == 0 and slot == 1 then return band end
-end
-local function itemLink(bagId, slot)
-    local id = itemId(bagId, slot)
-    return id and "item:" .. id
-end
-C_Container = {
-    GetContainerNumSlots = function(bagId) return bagId == 0 and 1 or 0 end,
-    GetContainerItemID = itemId,
-    GetContainerItemLink = itemLink,
-    GetContainerItemInfo = function(bagId, slot)
-        local id = itemId(bagId, slot)
-        if id then return {itemID = id, hyperlink = itemLink(bagId, slot), stackCount = 1} end
-    end,
-}
+local carriedBag = dofile("tests/forever_wishlist_native_bag.lua")(pin, build, H, band)
 
 local ui = H.loadForeverPackage(root)
 local addon = BigBiSList
@@ -134,17 +65,7 @@ local function bindRows()
     for _, row in ipairs(rows) do text[#text + 1] = row.id .. ":" .. tostring(row.owned) end
     return table.concat(text, ","), rows
 end
-local function setCarried(value)
-    carried = value
-    local previous = nativeUpdate
-    H.fireEvent("BAG_UPDATE", 0)
-    assert(nativeUpdate == previous and updater.dirtyBags and updater.dirtyBags[bag], "The pinned bag event did not queue its redraw")
-    C_Timer.After(0, function()
-        cleanup(updater)
-        assert(nativeUpdate == previous + 1 and nativeOwner == (value and band or nil), "The native bag did not redraw the exact copy")
-    end)
-    H.fireEvent("BAG_UPDATE_DELAYED")
-end
+local setCarried = carriedBag.set
 
 local actions = {"list", "wishlist", "settings", "back", "menu", "dismiss", "all", "spec", "class",
     "take", "remove", "duplicate"}
@@ -251,7 +172,7 @@ local function verifySelection(state)
         "The selected tab disagreed with the workspace")
     assert((ui:GetViewState("Wishlist").relevance or "all") == choices[relevance]
         and ui:GetFilters("By Slot").slots.Rings, "A change erased the other workspace's saved filters")
-    assert(nativeOwner == (owned == "1" and band or nil) and ui.currentOwned[band] == (owned == "1" and "bag" or nil),
+    assert(carriedBag.owner() == (owned == "1" and band or nil) and ui.currentOwned[band] == (owned == "1" and "bag" or nil),
         "The addon and the native bag did not settle to the same exact ownership")
     if pane == "T" then
         assert(ui.renderModel and (ui.renderModel.preparedOwned ~= ui.currentOwned) == (changed == "1"),

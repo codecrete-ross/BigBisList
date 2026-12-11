@@ -6,6 +6,7 @@ import argparse
 from collections import Counter
 from csv import DictReader
 import hashlib
+from itertools import product
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -16,6 +17,7 @@ import sys
 import tempfile
 import zipfile
 
+from tests import forever_defense_publications as defense_publications
 from tools.forever_coverage_vm import build, digest
 from tools.project import ROOT, lua_value, write_text
 
@@ -80,6 +82,7 @@ NATIVE_BANK_WISHLIST_STATES = tuple(
     for dirty in ("01" if pane == "T" else ("",))
 )
 WISHLIST_STORAGE = ROOT / "tests/replay_forever_wishlist_storage.lua"
+WISHLIST_NATIVE_BAG = ROOT / "tests/forever_wishlist_native_bag.lua"
 WISHLIST_STORAGE_STATES = tuple(pane + relevance + owned + dirty
                                 for pane in "LWMST" for relevance in "asc" for owned in "01"
                                 for dirty in ("01" if pane == "T" else ("",)))
@@ -119,6 +122,7 @@ GUIDE_REFERENCE = ROOT / "tests/replay_forever_guide_reference.lua"
 GUIDE_ITEM_MENU = ROOT / "tests/replay_forever_guide_item_menu.lua"
 WISHLIST_COMPARE_SETTINGS = ROOT / "tests/replay_forever_wishlist_compare_settings.lua"
 WISHLIST_SORT = ROOT / "tests/replay_forever_wishlist_sort.lua"
+WISHLIST_SORT_OWNERSHIP = ROOT / "tests/replay_forever_wishlist_sort_ownership.lua"
 WISHLIST_SORT_ORDERS = {
     "priority": {"asc": "22253,18718,12640,22334", "desc": "22334,12640,18718,22253"},
     "item": {"asc": "22334,18718,12640,22253", "desc": "22253,12640,18718,22334"},
@@ -266,11 +270,15 @@ NATIVE_GROUP_LOOT_QUEUE_STATES = ("E", "P0", "P1", "Q0", "Q1", "W0", "W1", "R0",
 NATIVE_GROUP_LOOT_QUEUE_ACTIONS = ("fill", "queue", "cancelWaiting", "cancelFront", "clear", "hover", "leave", "unrelated")
 NATIVE_HOVER_PRIORITY_PACKAGE_FINGERPRINT = "54f86ff5bfd687956cfc3585770224eed2a6a509cef28d8684d79167d952e718"
 GUIDE_DETAILS_PACKAGE_FINGERPRINT = "0b140e069bdd86bf4fdb07ad35baf3511067524e9a7a4eda5465f46a149348f7"
+CACHED_BADGE_ALIAS_PACKAGE_FINGERPRINT = "fb7b118a1bd2c9a263c8ccff57e4b680e481cb82b1919a51d60828967d8ddd15"
+SAVED_ROUTE_PACKAGE_FINGERPRINT = "2d4591749f511b82d06db2c9efdfd882e359c14274f24a8ad32d11eb5f4e39c8"
 HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS = {
     "90529bad2a767f67b58719d9b2b0e0d6450848c25162fb6b27e38104013ed6b9",
     "308666b15e36edd3b7f62c6dbf660f3c0ec4762553e8a1e8b63797eeac82ef84",
-    # The Compare scroll repair leaves the earlier source and compiled proof sites in place.
+    # Both follow-ups retain the earlier proof sites.
     "de7f196820777387f23e1736a2fe09e7cd47b7bcfcc67bf309bb4b5a4dfe7d4d",
+    CACHED_BADGE_ALIAS_PACKAGE_FINGERPRINT,
+    SAVED_ROUTE_PACKAGE_FINGERPRINT,
 }
 DETAILS_LAYOUT_FINGERPRINTS = {GUIDE_DETAILS_PACKAGE_FINGERPRINT, *HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS}
 NATIVE_TOOLTIP_DRIVER = ROOT / "tests/forever_native_tooltip.lua"
@@ -627,6 +635,8 @@ def reviewed_unused_locals(runtime, order, edges, closures):
 
 
 def guide_details_source_line(fingerprint, member, line):
+    if fingerprint == SAVED_ROUTE_PACKAGE_FINGERPRINT and member == "ForeverBrowse.lua" and line >= 201:
+        return line + 19
     if member != "UI.lua" or fingerprint not in DETAILS_LAYOUT_FINGERPRINTS:
         return line
     # Both archives retain the same Guide Details insertion points. The
@@ -1156,6 +1166,137 @@ def reviewed_legacy_enhancement_paths(runtime, order, coverage, edges, workspace
     return branches, proofs, result
 
 
+ACQUISITION_SCOPE_REVIEWED_PACKAGES = {
+    "308666b15e36edd3b7f62c6dbf660f3c0ec4762553e8a1e8b63797eeac82ef84",
+    "de7f196820777387f23e1736a2fe09e7cd47b7bcfcc67bf309bb4b5a4dfe7d4d",
+    CACHED_BADGE_ALIAS_PACKAGE_FINGERPRINT,
+    SAVED_ROUTE_PACKAGE_FINGERPRINT,
+}
+
+
+def reviewed_source_requirement_loop(out, lua, runtime, inputs, coverage, edges, closures, legacy):
+    member, payload = "DataIndex.lua", "DataForever.lua"
+    fingerprint = legacy["ordered_lua_sha256"]
+    result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in ACQUISITION_SCOPE_REVIEWED_PACKAGES}
+    if not result["reviewed_lua_matches"]:
+        return {}, {}, result
+    if not {153, 421} <= set(legacy["helper_prototypes"]):
+        result["pending"] = "The legacy enhancement entry points lack a complete exclusion"
+        return {}, {}, result
+
+    source = (runtime / member).read_text(encoding="utf-8").splitlines()
+    references = {
+        "buildAccessOptions": (1753, 1979, 2763, 8637, 8695, 8747),
+        "sourceMatchesRequirement": (1056, 1791),
+        "idFromUrl": (1047, 1065, 1070),
+        "forceSourceScopedEquip": (825, 830, 1930, 8697),
+        "sourceRequirements": (820, 833, 1761, 1769, 1774, 1777, 1787),
+    }
+    for name, expected in references.items():
+        observed = tuple(number for number, line in enumerate(source, 1) if re.search(rf"\b{name}\b", line))
+        if observed != expected:
+            raise ValueError(f"The reviewed acquisition references changed for {name}")
+    if (source[1955].strip() != "local sourceRecords = context.sourceRecords"
+            or source[1957].strip() != "local combined = {{sources = extra}}"):
+        raise ValueError("The supplemental acquisition records gained outer requirements")
+
+    guard = member, 94, 165, 1787, "TFORLOOP", -1
+    entry = (member, 94)
+    helpers = {(member, 56): (1047, "idFromUrl"), (member, 57): (1056, "sourceMatchesRequirement")}
+    if (edges[entry].get(165) != ("TFORLOOP", 167, 111)
+            or tuple(edges[entry][pc][0] for pc in range(125, 129)) != ("GETUPVAL", "GETTABLE", "MOVE", "CALL")
+            or any(closures.get(function, ())[1:] != source_binding for function, source_binding in helpers.items())):
+        raise ValueError("The compiled outer requirement loop or its private calls changed")
+    if coverage[guard] != 1 or any(hits for site, hits in coverage.items() if site[:2] in helpers):
+        result["pending"] = "The observed outer requirement loop or helper behavior disagrees with the review"
+        return {}, {}, result
+
+    driver = ROOT / "tests/forever_coverage_source_scopes.lua"
+    key = {**inputs, "driver": digest(driver), "payload": digest(runtime / payload), "lua": digest(Path(lua))}
+    command = [lua, driver, runtime / payload]
+    census, log = run_once(out, "compact-source-requirements", command, key)
+    fault, fault_log = run_once(out, "compact-source-requirements-alternate", [*command, "alternate-scope"],
+                                {**key, "alternate_scope": True})
+    counts = ("item 2771 5", "item_fallback 0 0", "use 1232 0", "leveling_gear 40 0",
+              "leveling_recommendation 0 0", "columnar 99323")
+    observed = tuple(" ".join(line.split()) for line in log.read_text(encoding="utf-8").splitlines())
+    if (census["exit"] or observed != counts or fault["exit"] in (0, 124)
+            or "Unreviewed outer source requirement" not in fault_log.read_text(encoding="utf-8")):
+        raise ValueError("The packaged outer requirement census or its alternate-scope control changed")
+    reason = ("Ordinary acquisition callers pass compact rows without source-scoped outer requirements. "
+              "Published supplemental routes wrap sources and their nested facts still enter option evaluation. "
+              "The remaining callers and the force-source override belong to the excluded enhancement flow.")
+    result.update({"references": references, "excluded_loop_outcome": 1, "helper_prototypes": [56, 57],
+                   "census": counts, "census_sha256": digest(log), "alternate_scope_sha256": digest(fault_log)})
+    return {guard: (1, reason)}, {(*function, pc): reason for function in helpers for pc in edges[function]}, result
+
+
+def reviewed_legacy_enhancement_consumers(runtime, order, coverage, edges, closures, legacy):
+    fingerprint = legacy["ordered_lua_sha256"]
+    result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in ACQUISITION_SCOPE_REVIEWED_PACKAGES}
+    if not result["reviewed_lua_matches"]:
+        return {}, {}, result
+    if 421 not in legacy["helper_prototypes"]:
+        result["pending"] = "The legacy enhancement renderer lacks an exclusion"
+        return {}, {}, result
+
+    member, index = "UI.lua", "DataIndex.lua"
+    ui = (runtime / member).read_text(encoding="utf-8")
+    scans = {
+        "tag_writes": r"(?:\benhancement_kind|['\"]enhancement_kind['\"]\])\s*=(?!=)",
+        "applied_callback": r"\bgetEnhancementAppliedState\b",
+        "applied_summary": r"\bGetEnhancementAppliedSummary\b",
+        "applied_matches": r"\bGetEnhancementAppliedMatches\b",
+    }
+    observed = {name: [] for name in scans}
+    for path in order:
+        contents = (runtime / path).read_text(encoding="utf-8")
+        for name, pattern in scans.items():
+            observed[name].extend((path, contents.count("\n", 0, match.start()) + 1)
+                                  for match in re.finditer(pattern, contents))
+    expected = {
+        "tag_writes": [(index, line) for line in (8648, 8675, 8732, 8755)],
+        "applied_callback": [(index, 8515), (member, 3194), (member, 3417)],
+        "applied_summary": [(member, line) for line in (3195, 3418, 5640, 5721, 11415)],
+        "applied_matches": [(member, 5616), (member, 5647)],
+    }
+    if expected != observed or 'if key == "enhance" then return build(checkpoint, progress) end' not in ui:
+        raise ValueError("The packaged enhancement row producers, view persistence or display consumers changed")
+    slot_references = tuple(number for number, line in enumerate(ui.splitlines(), 1)
+                            if re.search(r"\benhancementSlotsContain\b", line))
+    if slot_references != (960, 5563, 5568):
+        raise ValueError("The enhancement slot helper gained a caller")
+
+    guards = ((346, 46, 5720, 1, (48, 51)), (346, 49, 5720, 0, (51, 70)),
+              (710, 759, 11414, 1, (761, 764)), (710, 762, 11414, 0, (764, 806)))
+    reason = ("Only the excluded legacy enhancement row builder writes the gem and enchant tags. "
+              "The version-11 saved view route has always bypassed legacy enhancement persistence. "
+              "The normal Forever ownership and Details rows have neither tag.")
+    branches = {}
+    for prototype, pc, line, excluded, successors in guards:
+        site = member, prototype, pc, line, "EQ", -1
+        if edges[member, prototype].get(pc) != ("EQ", *successors):
+            raise ValueError("A compiled enhancement tag guard changed")
+        if coverage[site] != (1 << (1 - excluded)):
+            result["pending"] = f"The observed enhancement tag decision at UI.lua:{line} disagrees with the review"
+            return {}, {}, result
+        branches[site] = excluded, reason
+    helpers = {(member, ordinal) for ordinal in (*range(336, 345), 40, 159, 177)}
+    if (closures.get((member, 40), ())[1:] != (960, "enhancementSlotsContain")
+            or edges[member, 338].get(13, (None,))[0] != "GETUPVAL"
+            or edges[member, 338].get(34, (None,))[0] != "GETUPVAL"):
+        raise ValueError("The compiled enhancement slot helper references changed")
+    if not helpers <= closures.keys():
+        raise ValueError("A reviewed enhancement helper prototype changed")
+    if any(hits for site, hits in coverage.items() if site[:2] in helpers):
+        result["pending"] = "An enhancement display helper was observed executing"
+        return {}, {}, result
+    result.update({"references": observed, "helper_prototypes": sorted(ordinal for _, ordinal in helpers),
+                   "branches": [{"prototype": p, "pc": pc, "line": line, "excluded": outcome}
+                                for p, pc, line, outcome, _ in guards]})
+    return branches, {(*function, pc): reason for function in helpers for pc in edges[function]}, result
+
+
 def reviewed_guide_compiler_method(runtime, order, coverage, fingerprint):
     """Keep the Guide pack compiler-only body visible as unexecuted."""
     reviewed = {
@@ -1603,16 +1744,17 @@ def reviewed_endgame_prepared_target(runtime, order, coverage, edges, workspace,
               "Remembered phase preparation only accepts the By Slot target there. "
               "The target constructor marks these tabs unified before they enter the endgame renderer.")
     outcomes = {}
+    line = guide_details_source_line(fingerprint, browse, 1897)
     for pc, successor in ((56, 58), (59, 61)):
-        key = browse, 104, pc, 1897, "TEST", -1
+        key = browse, 104, pc, line, "TEST", -1
         if key not in coverage or edges[browse, 104].get(pc) != ("TEST", successor, 68):
-            raise ValueError(f"The reviewed endgame target decision changed at {browse}:1897/{pc}")
+            raise ValueError(f"The reviewed endgame target decision changed at {browse}:{line}/{pc}")
         if coverage[key] & 2:
-            raise ValueError(f"The reviewed endgame target fallback executed at {browse}:1897/{pc}")
+            raise ValueError(f"The reviewed endgame target fallback executed at {browse}:{line}/{pc}")
         if coverage[key] & 1:
             outcomes[key] = 1, reason
             report["branches"].append({"member": browse, "prototype": 104, "pc": pc,
-                                       "line": 1897, "excluded": 1, "proof": reason})
+                                       "line": line, "excluded": 1, "proof": reason})
     return outcomes, report
 
 
@@ -1812,6 +1954,8 @@ def reviewed_compact_use_rank_variants(out, lua, runtime, inputs, coverage, edge
     reviewed = {
         "308666b15e36edd3b7f62c6dbf660f3c0ec4762553e8a1e8b63797eeac82ef84",
         "de7f196820777387f23e1736a2fe09e7cd47b7bcfcc67bf309bb4b5a4dfe7d4d",
+        CACHED_BADGE_ALIAS_PACKAGE_FINGERPRINT,
+        SAVED_ROUTE_PACKAGE_FINGERPRINT,
     }
     proof = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed, "sites": 0}
     if not proof["reviewed_lua_matches"]:
@@ -1843,7 +1987,7 @@ def reviewed_compact_use_rank_variants(out, lua, runtime, inputs, coverage, edge
         raise ValueError("The exact package executed the private rank-variant formatter")
 
     driver = ROOT / "tests/forever_coverage_use_catalog.lua"
-    key = {**inputs, "driver": digest(driver), "catalog": digest(runtime / catalog), "lua": digest(lua)}
+    key = {**inputs, "driver": digest(driver), "catalog": digest(runtime / catalog), "lua": digest(Path(lua))}
     command = [lua, driver, runtime / catalog]
     census, log = run_once(out, "compact-use-rank-census", command, key)
     fault, fault_log = run_once(out, "compact-use-rank-census-alternate", [*command, "alternate-rank"], {**key, "alternate": True})
@@ -3048,7 +3192,7 @@ def wishlist_storage_fixtures(inputs):
                *(path for member in members for path in pinned_ui_fixture(inputs, member)))
     if not callers:
         return ()
-    return (*callers, DROPDOWN_DRIVER, TRANSITION_WALK, ROOT / "tests/fixtures/forever_ret59_gear.lua")
+    return (*callers, DROPDOWN_DRIVER, TRANSITION_WALK, WISHLIST_NATIVE_BAG, ROOT / "tests/fixtures/forever_ret59_gear.lua")
 
 
 def ammo_compare_fixtures(inputs):
@@ -3896,6 +4040,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     if wishlist_sort_args:
         runs.append(("wishlist-sort-publications", WISHLIST_SORT.name,
                      [exact_root, *wishlist_sort_args, "W/priority/asc"]))
+    sort_ownership_args, sort_ownership_fixtures = wishlist_sort_ownership_inputs(inputs)
+    if sort_ownership_args:
+        runs.append(("wishlist-sort-ownership", WISHLIST_SORT_OWNERSHIP.name,
+                     [exact_root, *sort_ownership_args, "focused"]))
     auction_fixtures = native_auction_fixtures(inputs)
     if auction_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -3926,7 +4074,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 {**base_inputs, "defense_callers": [digest(path) for path in defense_fixtures]})
             runs.append(("baganator-defense-workspace", NATIVE_DEFENSE.name,
                          [exact_root, base_env["BBL_FOREVER_UI_SOURCE"], build_number, "workspace-model", "sUH"]))
-            paired["baganator-defense-workspace"] = paired["baganator-defense"]
+            base_environment, defense_inputs = paired["baganator-defense"]
+            paired["baganator-defense-workspace"] = (base_environment, {**defense_inputs, "walk": digest(TRANSITION_WALK)})
         bank_driver = cached_bank_replay(out / "cached-bank-driver.lua")
         runs.append(("cached-bank-settings", bank_driver, ["settings"]))
         paired["cached-bank-settings"] = (base_env, base_inputs)
@@ -4093,6 +4242,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["client_callers"] = [digest(path) for path in item_event_fixtures]
         elif name in {"native-defense", "native-defense-scope", "native-defense-irrelevant", "native-defense-workspace"}:
             key["client_callers"] = [digest(path) for path in defense_fixtures]
+            if name == "native-defense-workspace":
+                key["walk"] = digest(TRANSITION_WALK)
         elif name in {"native-spellbook", "native-spellbook-selected"}:
             key["client_callers"] = [digest(path) for path in (*spellbook_fixtures, NATIVE_SPELLBOOK_DRIVER)]
         elif name in {"native-recipe", "native-recipe-settings", "native-reputation"}:
@@ -4117,6 +4268,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["fixtures"] = {path.name: digest(path) for path in wishlist_storage_inputs}
         elif name == "wishlist-sort-publications":
             key["fixtures"] = {path.name: digest(path) for path in wishlist_sort_fixtures}
+        elif name == "wishlist-sort-ownership":
+            key["fixtures"] = {path.name: digest(path) for path in sort_ownership_fixtures}
         elif name in {"native-auction-routes", "native-auction-workspaces"}:
             key["client_callers"] = [digest(path) for path in auction_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
@@ -4268,6 +4421,14 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         runtime, order, all_sites, edges, workspace_review)
     fixed_outcomes.update(enhancement_outcomes)
     dump(out / "legacy-enhancement-paths.json", legacy_enhancement)
+    source_outcomes, source_helpers, source_scope = reviewed_source_requirement_loop(
+        out, lua, runtime, inputs, all_sites, edges, closures, legacy_enhancement)
+    fixed_outcomes.update(source_outcomes)
+    dump(out / "compact-source-requirements.json", source_scope)
+    enhancement_consumer_outcomes, enhancement_consumer_helpers, enhancement_consumers = reviewed_legacy_enhancement_consumers(
+        runtime, order, all_sites, edges, closures, legacy_enhancement)
+    fixed_outcomes.update(enhancement_consumer_outcomes)
+    dump(out / "legacy-enhancement-consumers.json", enhancement_consumers)
     planner_outcomes, planner_helpers, legacy_planner = reviewed_legacy_planner_paths(
         runtime, all_sites, edges, workspace_review["ordered_lua_sha256"])
     fixed_outcomes.update(planner_outcomes)
@@ -4304,6 +4465,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     dump(out / "comparison-arguments.json", comparison_review)
     unreachable.update(renderers)
     unreachable.update(enhancement_helpers)
+    unreachable.update(source_helpers)
+    unreachable.update(enhancement_consumer_helpers)
     unreachable.update(planner_helpers)
     unreachable.update(prepared_planner_body)
     compiler, compiler_review = reviewed_guide_compiler_method(
@@ -4384,6 +4547,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             "guide_load_order": guide_load_order, "guide_compiler_method": compiler_review,
             "guide_bundle_startup": guide_bundle, "indexed_gear_guards": index_review,
             "legacy_planner_paths": legacy_planner, "legacy_enhancement_paths": legacy_enhancement,
+            "compact_source_requirements": source_scope, "legacy_enhancement_consumers": enhancement_consumers,
             "prepared_planner_paths": prepared_planner,
             "endgame_prepared_target": endgame_target,
             "compact_data_index": compact_index,
@@ -5027,6 +5191,17 @@ def wishlist_sort_inputs(inputs):
     return (pin, build), fixtures
 
 
+def wishlist_sort_ownership_inputs(inputs):
+    storage_fixtures, chat = wishlist_storage_fixtures(inputs), native_chat_fixtures(inputs)
+    native_files = {"ContainerDocumentation.lua", "ContainerFrame.lua", "ContainerFrame.xml",
+                    "UIDropDownMenu.lua", "EventImplementation.lua"}
+    if len(chat) != 4 or not native_files <= {path.name for path in storage_fixtures}:
+        return (), ()
+    pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    return (pin, build), (*storage_fixtures, *chat, NATIVE_CHAT)
+
+
 def wishlist_sort_controls(out, lua, runtime, inputs):
     arguments, fixtures = wishlist_sort_inputs(inputs)
     if not arguments:
@@ -5061,6 +5236,38 @@ def wishlist_sort_controls(out, lua, runtime, inputs):
         ok = (record["exit"] == 0 and f"model\tpair\t{origin}\t" in output if fault is None
               else record["exit"] not in (0, 124) and fault in output)
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": ok})
+    return results
+
+
+def wishlist_sort_ownership_controls(out, lua, runtime, inputs):
+    arguments, fixtures = wishlist_sort_ownership_inputs(inputs)
+    if not arguments:
+        return []
+    stale = mutation_copy(runtime, out, "stale-ownership-sorted-return", "UI.lua", [(
+        "        if navigationChanged or talentsChanged or wishlistOwnershipChanged then\n",
+        "        if navigationChanged or talentsChanged then\n",
+    )])
+    unsorted = mutation_copy(runtime, out, "discard-wishlist-ownership-sort", "UI.lua", [(
+        'return order[self:GetRowOwnershipState(row) or "missing"] or 0',
+        'return mode == "wishlist" and 0 or order[self:GetRowOwnershipState(row) or "missing"] or 0',
+    )])
+    cases = (
+        ("wishlist-sort-ownership", runtime, None, "Native Wishlist ownership and sort controls passed"),
+        ("stale-ownership-sorted-return", stale, "S/O/a/0/1/back first",
+         "got W/O/a/18718:Missing,22253:Missing,22334:Bags"),
+        ("discard-wishlist-ownership-sort", unsorted, "W/O/a/0/0/take",
+         "got W/O/a/22334:Bags,18718:Missing,22253:Missing"),
+    )
+    key = {**inputs, "driver": digest(WISHLIST_SORT_OWNERSHIP),
+           "fixtures": {path.name: digest(path) for path in fixtures}}
+    results = []
+    for name, target, fault, witness in cases:
+        receipt, log = run_once(out, name, [lua, WISHLIST_SORT_OWNERSHIP, target, *arguments, "focused"],
+                                {**key, "runtime_ui": digest(target / "UI.lua"), "fault": fault})
+        trace = log.read_text(encoding="utf-8")
+        detected = (witness in trace and (receipt["exit"] == 0 if fault is None else
+                    receipt["exit"] not in (0, 124) and fault in trace))
+        results.append({"case": name, "exit": receipt["exit"], "detected_as_expected": detected})
     return results
 
 
@@ -5329,6 +5536,7 @@ def player_controls(out, lua, runtime, inputs):
     results.extend(guide_compare_settings_controls(out, lua, runtime, inputs, head_build, dropdown_mouse_fixtures(inputs)))
     results.extend(wishlist_compare_settings_controls(out, lua, runtime, inputs))
     results.extend(wishlist_sort_controls(out, lua, runtime, inputs))
+    results.extend(wishlist_sort_ownership_controls(out, lua, runtime, inputs))
     missing_head_compare = mutation_copy(runtime, out, "lost-empty-head-compare", "UI.lua", [(
         SELECTED_SLOT_HEADERS,
         '        if shortlist and trim(filters.search) == "" then',
@@ -6195,6 +6403,98 @@ def wishlist_sort_transitions(out, lua, runtime, inputs, arguments, fixtures):
                              settled_display=wishlist_sorted_display)
 
 
+WISHLIST_SORT_OWNERSHIP_ACTIONS = ("menu", "dismiss", "item", "owned", "direction", "settings", "back",
+                                  "take", "remove", "duplicate")
+
+
+def wishlist_sort_ownership_destinations():
+    destinations = {}
+    for pane, sort, direction, owned in product("WMS", "IO", "ad", "01"):
+        for dirty in ("01" if pane == "S" else "0"):
+            state = f"{pane}/{sort}/{direction}/{owned}/{dirty}"
+            edges = dict.fromkeys(WISHLIST_SORT_OWNERSHIP_ACTIONS)
+            edges["settings"] = f"S/{sort}/{direction}/{owned}/{dirty}"
+            edges["duplicate"] = state
+            if pane == "S":
+                edges["back"] = f"W/{sort}/{direction}/{owned}/0"
+            else:
+                opposite = "W" if pane == "M" else "M"
+                edges["menu"] = f"{opposite}/{sort}/{direction}/{owned}/0"
+            if pane == "M":
+                edges["dismiss"] = f"W/{sort}/{direction}/{owned}/0"
+                edges["direction"] = f"W/{sort}/{'d' if direction == 'a' else 'a'}/{owned}/0"
+                edges["item"] = f"W/I/{direction if sort == 'I' else 'a'}/{owned}/0"
+                edges["owned"] = f"W/O/{direction if sort == 'O' else 'd'}/{owned}/0"
+            verb, next_owned = ("take", "1") if owned == "0" else ("remove", "0")
+            edges[verb] = f"{pane}/{sort}/{direction}/{next_owned}/{int(pane == 'S')}"
+            destinations[state] = edges
+    return destinations
+
+
+def wishlist_sorted_ownership_display(destination):
+    pane, sort, direction, owned, _ = destination.split("/")
+    if pane == "S":
+        return f"Settings/Back to Wishlist/{sort}/{direction}"
+    order = {
+        ("I", "d", "0"): (22253, 18718, 22334),
+        ("I", "d", "1"): (22253, 18718, 22334),
+        ("O", "a", "1"): (18718, 22253, 22334),
+    }.get((sort, direction, owned), (22334, 18718, 22253))
+    rows = ",".join(f"{item}:{'Bags' if item == 22334 and owned == '1' else 'Missing'}" for item in order)
+    return f"{pane}/{sort}/{direction}/{rows}"
+
+
+def verify_wishlist_sort_ownership_publications(lines, destinations):
+    published = False
+    for number, line in enumerate(lines, 1):
+        fields = line.rstrip("\r\n").split("\t")
+        if fields[0] in ("direct-start", "walk-start"):
+            published = False
+        if fields[0] != "publication":
+            continue
+        _, source, action, phase, _, actual, *_ = fields
+        target = destinations[source][action]
+        wanted = wishlist_sorted_ownership_display(target or source)
+        if actual == wanted:
+            published = True
+            continue
+        if published or target is None or phase == "settled":
+            raise ValueError(f"A stale Wishlist publication followed the result at line {number}")
+        pane, _, _, _, dirty = source.split("/")
+        retained = None
+        if pane == "S" and action == "back" and dirty == "1":
+            retained = "loading"
+        elif pane != "S" and action in ("take", "remove"):
+            retained = wishlist_sorted_ownership_display(source)
+        elif action in ("item", "owned", "direction"):
+            _, order, direction, _, _ = target.split("/")
+            old_rows = wishlist_sorted_ownership_display(source).split("/", 3)[3]
+            retained = f"W/{order}/{direction}/{old_rows}"
+        if retained != actual:
+            raise ValueError(f"The Wishlist sort and ownership model rejected the publication at line {number}")
+
+
+def wishlist_sort_ownership_transitions(out, lua, runtime, inputs, arguments, fixtures):
+    destinations = wishlist_sort_ownership_destinations()
+
+    def replay(directory, name, origin, driver_args, key):
+        record, log = run_once(directory, name, [lua, WISHLIST_SORT_OWNERSHIP, runtime, *driver_args], key)
+        if record["exit"] == 0:
+            try:
+                with log.open(encoding="utf-8") as trace:
+                    verify_wishlist_sort_ownership_publications(trace, destinations)
+            except (ValueError, KeyError) as exc:
+                dump(directory / f"{name}-publication-error.json", {"origin": origin, "reason": str(exc), "log": log.name})
+                return {**record, "exit": 2}, log
+        return record, log
+
+    return transition_ledger(out, lua, runtime, inputs, WISHLIST_SORT_OWNERSHIP, tuple(destinations),
+                             WISHLIST_SORT_OWNERSHIP_ACTIONS, lambda start: [*arguments, start],
+                             fixtures=fixtures, replay=replay, publications_required=True, walk_pairs=True,
+                             direct_publications_required=True, destinations=destinations,
+                             settled_display=wishlist_sorted_ownership_display)
+
+
 def guide_compare_settings_transitions(out, lua, runtime, inputs, build, callers):
     destinations = {state: {action: edges.get(action) for action in GUIDE_COMPARE_SETTINGS_ACTIONS}
                     for state, edges in GUIDE_COMPARE_SETTINGS_EDGES.items()}
@@ -6247,6 +6547,8 @@ def verify_direct_publications(lines, origin, outcomes, settled_display=str):
                 raise ValueError(f"Incorrect direct publication at line {number}")
             if stage == "immediate" and active["stage"] == "started":
                 pass
+            elif stage == "workspace" and active["stage"] in {"started", "first"}:
+                pass
             elif stage == "first" and active["stage"] == "started":
                 active["stage"] = "first"
             elif stage == "intervening" and active["stage"] == "first":
@@ -6272,7 +6574,7 @@ def verify_direct_publications(lines, origin, outcomes, settled_display=str):
 
 def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, model=None, fixtures=(),
                       publications_required=False, replay=None, walk_pairs=False, settled_display=None, destinations=None,
-                      direct_publications_required=False):
+                      direct_publications_required=False, validate_publications=None):
     if direct_publications_required and destinations is None:
         raise ValueError("Strict direct publications require an independent destination table")
     out.mkdir(exist_ok=True)
@@ -6353,10 +6655,14 @@ def transition_ledger(out, lua, runtime, inputs, script, states, actions, args, 
             invalidated.discard(start)
             checkpoint()
             continue
-        if direct_publications_required:
+        if direct_publications_required or validate_publications:
             try:
-                with output.open(encoding="utf-8") as log:
-                    verify_direct_publications(log, start, destinations[start], settled_display or str)
+                if direct_publications_required:
+                    with output.open(encoding="utf-8") as log:
+                        verify_direct_publications(log, start, destinations[start], settled_display or str)
+                if validate_publications:
+                    with output.open(encoding="utf-8") as log:
+                        validate_publications(log)
             except ValueError as error:
                 invalid_replays[start] = {"reason": str(error), "log": output.name}
                 invalidated.discard(start)
@@ -6945,13 +7251,77 @@ def ui_surface_inventory(out, lua, runtime, inputs):
             "host_paths_pending": host_pending}
 
 
-def defense_workspace_ledger(out, lua, runtime, inputs, pin, build, fixtures, environment=None):
-    def replay(directory, receipt, _start, arguments, key):
-        return run_once(directory, receipt, [lua, NATIVE_DEFENSE, runtime, *arguments], key, extra_env=environment)
+def defense_ledger(out, lua, runtime, inputs, pin, build, fixtures, *, workspace=False, environment=None, replay=None):
+    mode = "workspace-model" if workspace else "model"
+    states = DEFENSE_WORKSPACE_STATES if workspace else NATIVE_DEFENSE_STATES
+    actions = DEFENSE_WORKSPACE_ACTIONS if workspace else NATIVE_DEFENSE_ACTIONS
+    model = defense_publications.destinations(NATIVE_DEFENSE_STATES, NATIVE_DEFENSE_ACTIONS, "clsx" if workspace else "")
+    replay_env = {"BBL_BAGANATOR_DEFENSE_HOST": None, **(environment or {})}
 
-    return transition_ledger(out, lua, runtime, inputs, NATIVE_DEFENSE, DEFENSE_WORKSPACE_STATES, DEFENSE_WORKSPACE_ACTIONS,
-                             lambda start: [pin, build, "workspace-model", start], fixtures=fixtures,
-                             publications_required=True, replay=replay)
+    def run(directory, receipt, _start, arguments, key):
+        return run_once(directory, receipt, [lua, NATIVE_DEFENSE, runtime, *arguments], key, extra_env=replay_env)
+
+    return transition_ledger(out, lua, runtime, inputs, NATIVE_DEFENSE, states, actions,
+                             lambda start: [pin, build, mode, start], fixtures=(*fixtures, TRANSITION_WALK),
+                             publications_required=True, replay=replay or run, walk_pairs=True, destinations=model,
+                             direct_publications_required=True,
+                             validate_publications=lambda log: defense_publications.verify_publications(log, model, workspace))
+
+
+def defense_walk_publication_controls(out, model_dir, model, lua, runtime, inputs, pin, build, fixtures):
+    out.mkdir(exist_ok=True)
+    faults = {
+        "defense-walk-missing-first": "lacks a matching first publication",
+        "defense-walk-wrong-settled": "Settled display disagrees with walk destination H",
+        "defense-walk-wrong-first": "Defense verdict disagrees with the independent frame rule",
+    }
+    if not model["complete"]:
+        return [{"case": name, "exit": None, "detected_as_expected": False,
+                 "problem": "The complete five-state Defense source walkthrough is required"} for name in faults]
+    sources = {}
+    for start in NATIVE_DEFENSE_STATES:
+        stem = f"from-{start.encode().hex()}"
+        record = json.loads((model_dir / f"{stem}.json").read_text(encoding="utf-8"))
+        original = model_dir / f"{stem}.log"
+        if record["exit"] != 0 or record["output"] != digest(original):
+            raise ValueError(f"The verified Defense source receipt changed for {start}")
+        sources[start] = record, original
+
+    results = []
+    for name, reason in faults.items():
+        directory = out / name
+        def replay(folder, receipt, start, _arguments, _key):
+            record, original = sources[start]
+            lines = original.read_text(encoding="utf-8").splitlines(keepends=True)
+            if start == "L":
+                begin = next(number for number, line in enumerate(lines) if line.startswith("walk-start\tL\tL\tapply440\t"))
+                step = lines[begin].split()[-1]
+                first = next(number for number in range(begin + 1, len(lines))
+                             if lines[number].startswith("publication\tL\tapply440\tfirst\t"))
+                settled = next(number for number in range(first + 1, len(lines))
+                               if lines[number] == f"publication\tL\tapply440\tsettled\tH\tH\t{step}\n")
+                if not lines[first].rstrip().endswith(f"\t{step}"):
+                    raise ValueError("The Defense fault did not select the expected execution")
+                if name == "defense-walk-missing-first":
+                    lines.pop(first)
+                elif name == "defense-walk-wrong-settled":
+                    lines[settled] = f"publication\tL\tapply440\tsettled\tL\tL\t{step}\n"
+                else:
+                    lines[first] = f"publication\tL\tapply440\tfirst\tbest\tbest\t{step}\n"
+            log = folder / f"{receipt}.log"
+            write_text(log, "".join(lines))
+            return record, log
+
+        report = defense_ledger(directory, lua, runtime, inputs, pin, build, fixtures, replay=replay)
+        progress = json.loads((directory / "outstanding.json").read_text(encoding="utf-8"))
+        other_origins = len(NATIVE_DEFENSE_STATES) - 1
+        detected = (not report["complete"] and report["invalid_source_logs"] == 1
+                    and report["direct_checked"] == other_origins * len(NATIVE_DEFENSE_ACTIONS)
+                    and report["ordered_pairs_recorded"] == other_origins * len(NATIVE_DEFENSE_STATES)
+                    and reason in progress["invalid_source_logs"].get("L", {}).get("reason", ""))
+        results.append({"case": name, "exit": 1 if detected else 0, "detected_as_expected": detected, "report": report,
+                        "source_logs": {start: record["output"] for start, (record, _) in sources.items()}})
+    return results
 
 
 def defense_workspace_close_control(out, lua, runtime, evidence, pin, build, environment=None):
@@ -7445,12 +7815,15 @@ def transitions(out, lua, runtime, inputs):
     defense_status = "skipped"
     if defense_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
-        defense = transition_ledger(
-            out / "native-defense", lua, runtime, inputs, NATIVE_DEFENSE,
-            NATIVE_DEFENSE_STATES, NATIVE_DEFENSE_ACTIONS, lambda start: [pin, build, "model", start],
-            fixtures=defense_fixtures, publications_required=True)
+        defense_path = out / "native-defense"
+        defense = defense_ledger(defense_path, lua, runtime, inputs, pin, build, defense_fixtures)
+        controls = defense_walk_publication_controls(out / "native-defense-publication-controls", defense_path, defense,
+                                                    lua, runtime, inputs, pin, build, defense_fixtures)
+        defense["publication_controls"] = controls
+        defense["complete"] = defense["complete"] and all(case["detected_as_expected"] for case in controls)
         models["native-defense"] = defense
-        workspace = defense_workspace_ledger(out / "native-defense-workspace", lua, runtime, inputs, pin, build, defense_fixtures)
+        workspace = defense_ledger(out / "native-defense-workspace", lua, runtime, inputs, pin, build, defense_fixtures,
+                                   workspace=True)
         models["native-defense-workspace"] = workspace
         defense_status = "passed" if defense["complete"] and workspace["complete"] else "failed"
     spellbook_fixtures = native_spellbook_fixtures(inputs)
@@ -7565,6 +7938,10 @@ def transitions(out, lua, runtime, inputs):
     if wishlist_sort_args:
         models["wishlist-sort-publications"] = wishlist_sort_transitions(
             out / "wishlist-sort-publications", lua, runtime, inputs, wishlist_sort_args, wishlist_sort_fixtures)
+    sort_ownership_args, sort_ownership_fixtures = wishlist_sort_ownership_inputs(inputs)
+    if sort_ownership_args:
+        models["wishlist-sort-ownership"] = wishlist_sort_ownership_transitions(
+            out / "wishlist-sort-ownership", lua, runtime, inputs, sort_ownership_args, sort_ownership_fixtures)
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     models.update(plan28_transition_models(out, lua, runtime, inputs, facet_menu_fixture(inputs)))
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
@@ -7573,6 +7950,8 @@ def transitions(out, lua, runtime, inputs):
         open_obligations += ("Pinned list and Settings viewport routes require the client ScrollFrame source fixtures",)
     if not wishlist_sort_args:
         open_obligations += ("Wishlist sort routes require pinned dropdown and chat callers",)
+    if not sort_ownership_args:
+        open_obligations += ("Wishlist sort and ownership routes require pinned Dropdown, Chat and Bag callers",)
     if not wishlist_storage_inputs:
         open_obligations += ("Pinned Wishlist inventory routes require the client source fixtures",)
     if not wishlist_compare_args:
@@ -8204,33 +8583,45 @@ dofile("tests/replay_forever_category_restore.lua")(H, addon, assert(os.getenv("
     mode, save, arg[3] == "situational")
 assert(#H.errors == 0, table.concat(H.errors, "\n"))
 ''')
-    key = {**evidence, "category_driver": digest(driver), "clock": "stock Lua os.clock"}
+    fixture = ROOT / "tests/replay_forever_category_restore.lua"
+    key = {**evidence, "category_driver": digest(driver), "category_fixture": digest(fixture), "clock": "stock Lua os.clock"}
     variant = mutation_copy(runtime, out, "category-defer-saved-draw", "AcquisitionHighlights.lua", [(
         "    local job = highlights.inputJob\n    if not job or badgeInputs or rating.dispatching",
         "    local job = nil\n    if not job or badgeInputs or rating.dispatching",
     )])
+    repeated_alias = mutation_copy(runtime, out, "category-repeat-saved-alias-read", "ForeverGuide.lua", [(
+        "        local aliases = directBadgeCopies[store]",
+        "        local aliases",
+    )])
     cases = []
     for scenario in ("ordinary", "situational"):
         save = out / f"category-{scenario}-advice.lua"
-        timings = (("seed", runtime, None), ("visible", runtime, None), ("after", runtime, None),
-                   ("visible", variant, "saved winner missed host draw"))
+        timings = [("seed", runtime, None, False), ("visible", runtime, None, False), ("after", runtime, None, False),
+                   ("visible", variant, "saved winner missed host draw", False)]
+        if scenario == "situational":
+            timings.extend((("after", runtime, None, True),
+                            ("after", repeated_alias, "Saved situational use missed the host draw", True)))
         seeded = False
-        for mode, package, reason in timings:
-            name = f"category-{scenario}-{mode}" + ("-fault" if reason else "")
+        for mode, package, reason, bounded_alias in timings:
+            name = f"category-{scenario}-{mode}" + ("-bounded-alias" if bounded_alias else "") + ("-fault" if reason else "")
             if mode != "seed" and not seeded:
                 cases.append({"case": name, "host": "baganator", "state": "blocked by seed",
                               "detected_as_expected": False})
                 continue
             stored = digest(save) if mode != "seed" else None
-            case_env = {**env, "BBL_FOREVER_RUNTIME_ROOT": package.as_posix(), "BBL_TEST_EXACT_TOC": "1"}
+            case_env = {**env, "BBL_FOREVER_RUNTIME_ROOT": package.as_posix(), "BBL_TEST_EXACT_TOC": "1",
+                        "BBL_REPLAY_SAVED_ALIAS_BUDGET": "1" if bounded_alias else None}
             record, output = run_once(out, name, [lua, driver, mode, save, scenario],
-                {**key, "scenario": scenario, "mode": mode, "seed": stored, "fault": reason},
+                {**key, "scenario": scenario, "mode": mode, "seed": stored, "fault": reason, "bounded_alias": bounded_alias},
                 extra_env=case_env, files=(save,) if mode == "seed" else ())
             log = output.read_text(encoding="utf-8")
             peak = re.search(r"^first-category-frame\t[^\t]+\t([0-9.]+)$", log, re.MULTILINE)
-            detected = record["exit"] != 0 and reason in log if reason else record["exit"] == 0 and bool(peak)
+            alias_checks = re.search(r"^category-saved-alias-budget\t(\d+)$", log, re.MULTILINE)
+            detected = (record["exit"] not in (0, 124) and reason in log if reason else
+                        record["exit"] == 0 and bool(peak) and (not bounded_alias or bool(alias_checks)))
             cases.append({"case": name, "host": "baganator", "exit": record["exit"], "detected_as_expected": detected,
-                          "first_frame_ms": float(peak[1]) if peak else None})
+                          "first_frame_ms": float(peak[1]) if peak else None,
+                          "saved_alias_budget_checks": int(alias_checks[1]) if alias_checks else None})
             if mode == "seed":
                 seeded = detected and save.is_file()
     return cases
@@ -8432,13 +8823,12 @@ def baganator_defense_controls(out, lua, runtime, evidence, env, fixtures):
                             "recovery_publication": publication})
         dump(out / "controls-progress.json", {"recorded": results, "pending": [entry[0] for entry in plan[len(results):]]})
 
-    def replay(directory, name, start, arguments, key):
-        return run_once(directory, name, [lua, NATIVE_DEFENSE, runtime, *arguments], key, extra_env=environment)
-
-    model = transition_ledger(out / "transitions", lua, runtime, evidence, NATIVE_DEFENSE,
-        NATIVE_DEFENSE_STATES, NATIVE_DEFENSE_ACTIONS, lambda start: [pin, build, "model", start],
-        fixtures=fixtures, publications_required=True, replay=replay)
-    workspace = defense_workspace_ledger(out / "workspace-transitions", lua, runtime, evidence, pin, build, fixtures, environment)
+    model_path = out / "transitions"
+    model = defense_ledger(model_path, lua, runtime, evidence, pin, build, fixtures, environment=environment)
+    results.extend({**case, "host": "baganator"} for case in defense_walk_publication_controls(
+        out / "publication-controls", model_path, model, lua, runtime, evidence, pin, build, fixtures))
+    workspace = defense_ledger(out / "workspace-transitions", lua, runtime, evidence, pin, build, fixtures,
+                               workspace=True, environment=environment)
     results.append({**defense_workspace_close_control(out, lua, runtime, evidence, pin, build, environment), "host": "baganator"})
     return results, model, workspace
 

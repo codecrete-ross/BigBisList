@@ -115,6 +115,39 @@ trial("deferred-damaged-row", function(name)
     evicted(name)
 end)
 
+local function routePage(name)
+    local data = {item_id = band, name = trueName, ready = true, access_options = {{zone = "route probe"}}}
+    local value = {rows = {data}, actions = {}, complete = true, owned = owned, workspaceKey = "endgame/By Slot"}
+    return assert(rating:SavePreparedPage(owned, name, value, inputs(), current))
+end
+
+trial("saved-route-facts", function(name)
+    routePage(name)
+    local row = assert(readPage(name)).rows[1]
+    local facts, valid = rating:ReadSavedRouteFacts(row, function() end)
+    assert(facts and facts.item_id == band and facts.access_options[1].zone == "route probe")
+    assert(facts.ready and valid() and not rawget(row, "ready"), "Selective route reads hydrated the base row")
+    assert(rating:HydrateSavedRow(row).ready)
+end)
+
+trial("damaged-saved-route-facts", function(name)
+    local record = routePage(name)
+    local badString
+    for index, value in ipairs(record.strings) do
+        if value == "route probe" then badString = index; break end
+    end
+    assert(badString, "The compact case lost its route marker")
+    record.strings[badString] = false
+    local events = {}
+    local restored = assert(readPage(name, {current = current, damagedRow = function(row) events[#events + 1] = row end}))
+    local row = restored.rows[1]
+    assert(rating:ReadSavedRouteFacts(row, function() end) == false, "A damaged route remained eligible for fallback")
+    assert(rating:ReadSavedRouteFacts(row, function() end) == false and not rating:HydrateSavedRow(row),
+        "A damaged row became eligible on a repeated read")
+    assert(#events == 1 and events[1] == row, "A damaged route did not invalidate its saved row")
+    evicted(name)
+end)
+
 local adviceScope = "advice/encoded-case"
 local function advice(name)
     local content = {tooltip = {{method = "AddDoubleLine", values = {"Left", "Right", 0.1, 0.2, 0.3, 0.4, 0.5, 0.6},

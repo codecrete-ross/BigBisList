@@ -545,7 +545,7 @@ local function model()
     end
     H.settle()
     assert(observe() == (workspace and "cL" or "L"))
-    local function play(action)
+    local function play(action, execution)
         local start = observe()
         local target = expectedState(start, action)
         local revision, requests, scores, hovers = scorer.revision, exactRequests, exactComputes, native:Postcalls()
@@ -555,9 +555,12 @@ local function model()
             for _, alternative in ipairs(alternatives or {}) do allowed = allowed or observed == alternative end
             assert(allowed, ("Wrong publication during %s/%s at %s: got %s, expected %s"):format(
                 start, action, phase, tostring(observed), desired))
-            if alternatives then
-                print("publication", start, action, phase, "one of " .. desired .. "|" .. table.concat(alternatives, "|"), observed)
-            else print("publication", start, action, phase, desired, observed) end
+            local expectation = alternatives and ("one of " .. desired .. "|" .. table.concat(alternatives, "|")) or desired
+            if execution == true then
+                print("publication", start, action, phase, expectation, observed)
+            elseif execution then
+                print("publication", start, action, phase, expectation, observed, execution)
+            end
         end
         local changing, published = verdicts[defenseOf(start)] ~= expected, false
         local desiredPane = workspace and (target or start):sub(1, 1)
@@ -616,11 +619,10 @@ local function model()
         end
         return actual
     end
-    local function visit(target)
-        local start = observe()
+    local function paths(start)
         local queue, routes = {start}, {[start] = {}}
         local position = 1
-        while queue[position] and not routes[target] do
+        while queue[position] do
             local source = queue[position]
             position = position + 1
             for _, action in ipairs(offered) do
@@ -632,21 +634,23 @@ local function model()
                 end
             end
         end
-        local steps = assert(routes[target], target)
-        for _, action in ipairs(steps) do play(action) end
-        return table.concat(steps, ",")
+        return routes
     end
     local start = savedPath
-    for _, action in ipairs(offered) do
-        visit(start)
-        local actual = play(action)
+    local function reset()
+        for _, action in ipairs(assert(paths(observe())[start], start)) do play(action) end
+        assert(observe() == start, "The Defense replay did not reach its configured origin")
+    end
+    for index, action in ipairs(offered) do
+        reset()
+        print("direct-start", start, action, index)
+        local actual = play(action, true)
         print("model", "direct", start, action, expectedState(start, action) or "unavailable", actual)
     end
-    for _, target in ipairs(origins) do
-        visit(start)
-        local path = visit(target)
-        print("model", "pair", start, path, target, observe())
-    end
+    reset()
+    dofile("tests/forever_transition_walk.lua")(start, origins, paths, function(source, action, step)
+        return play(action, step), expectedState(source, action)
+    end)
 end
 
 -- Hold Alt through the pinned bag hover to show the exact selected purposes.

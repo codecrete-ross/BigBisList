@@ -1058,8 +1058,13 @@ local function badgeCopyAlias(key)
     if guid then return key:gsub(";number:3=%d+:Item%-[%w%-]+;", ";number:3=boolean:false;", 1), guid end
 end
 
+-- Share a completed singleton proof across the rows of one saved scope.
+-- Any change to the scope makes the next direct read prove it again.
+local directBadgeCopies = setmetatable({}, {__mode = "k"})
+
 local function indexBadgeCopy(cache, entry, remove)
     if not entry.scope or entry.scope:sub(1,6) ~= "badge/" then return end
+    directBadgeCopies[entry.store] = nil
     local alias, guid = badgeCopyAlias(entry.key)
     if not guid then return end
     cache.badgeCopies = cache.badgeCopies or {}
@@ -1651,6 +1656,29 @@ function rating:HydrateSavedRow(row, checkpoint)
     return row
 end
 
+function rating:ReadSavedRouteFacts(row, checkpoint)
+    local meta = getmetatable(row)
+    if not (meta and meta.readField and self:GetSavedPhasePresentation(row)) then return end
+    local options = rawget(row, "access_options")
+    if options == nil then
+        local ready
+        options, ready = meta.readField(row, "access_options", checkpoint)
+        if not ready then return false end
+    end
+    if type(options) ~= "table" or #options == 0 then return end
+    local damaged
+    local facts = setmetatable({access_options = options}, {__index = function(proxy, key)
+        local value = rawget(row, key)
+        if value ~= nil then return value end
+        -- Lua 5.1 cannot yield across __index. The access graph is already read.
+        local part, ready = meta.readField(row, key)
+        if not ready then damaged = true end
+        rawset(proxy, key, part)
+        return part
+    end})
+    return facts, function() return not damaged end
+end
+
 function rating:SavedRowMayMatchZone(row, zone, zones, phaseIndex, checkpoint)
     local meta = getmetatable(row)
     if not (meta and meta.matchZone) then return true end
@@ -1816,7 +1844,9 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
                         return matchesPreparedZone(fields, zone, zones, phase, step)
                     end
                 end
+                local unreadable
                 local function hydrate(row, step)
+                    if unreadable then return false end
                     setmetatable(row, nil)
                     fields = fields or unpackFields(node, record.strings)
                     local previouslyDamaged = bad
@@ -1831,17 +1861,23 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
                     if meta.restore then meta.restore(row) end
                     return true
                 end
+                if endgame then
+                    function meta.readField(row, key, step)
+                        if unreadable then return end
+                        fields = fields or unpackFields(node, record.strings)
+                        local earlier = bad
+                        bad = not fields
+                        local part = fields and decode(fields[key], step)
+                        unreadable = bad
+                        bad = earlier
+                        if unreadable then onDamagedRow(row); return end
+                        return part, true
+                    end
+                end
                 meta.hydrate, meta.__index = hydrate, function(row, key)
                     if endgame and endgameProjectionFields[key] then return nil end
                     if endgame and endgameOnDemand[key] then
-                        fields = fields or unpackFields(node, record.strings)
-                        if not fields then onDamagedRow(row); return end
-                        local earlier = bad
-                        bad = false
-                        local part = decode(fields[key], rating:GetWorkCheckpoint())
-                        local damaged = bad
-                        bad = earlier
-                        if damaged then onDamagedRow(row); return end
+                        local part = meta.readField(row, key, rating:GetWorkCheckpoint())
                         rawset(row, key, part)
                         return part
                     end
@@ -2322,20 +2358,31 @@ function rating:ReadBadgeFromStore(root, scope, key, singleton, checkStorageEffe
     local record, witness = store[key]
     if not validSavedRecord(key, record) then
         if not singleton then return end
-        record = nil
-        -- An unfinished scan cannot prove that a singleton witness is unique.
-        local searched = 0
-        for candidate, saved in pairs(store) do
-            searched = searched + 1
-            if searched > 16 or not self:HasFrameBudget() then return end
-            if validSavedRecord(candidate, saved) then
-                local alias, guid = badgeCopyAlias(candidate)
-                if alias == key then
-                    if witness then return end
-                    record, witness = saved, guid
+        local aliases = directBadgeCopies[store]
+        if not aliases then
+            aliases = {}
+            -- An incomplete scan cannot prove any singleton witness.
+            local searched = 0
+            for candidate, saved in pairs(store) do
+                searched = searched + 1
+                if searched > 16 or not self:HasFrameBudget() then return end
+                if validSavedRecord(candidate, saved) then
+                    local alias, guid = badgeCopyAlias(candidate)
+                    if alias then
+                        if aliases[alias] == nil then
+                            aliases[alias] = {key = candidate, guid = guid}
+                        else
+                            aliases[alias] = false
+                        end
+                    end
                 end
             end
+            directBadgeCopies[store] = aliases
         end
+        local copy = aliases[key]
+        if not copy then return end
+        record, witness = store[copy.key], copy.guid
+        if not validSavedRecord(copy.key, record) then return end
     end
     local mark = badgeMark(record)
     if checkStorageEffects and mark and mark.result and mark.result.conditional and record.storageEffectsChecked ~= true then return end
