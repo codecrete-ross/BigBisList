@@ -123,6 +123,7 @@ GUIDE_REFERENCE = ROOT / "tests/replay_forever_guide_reference.lua"
 GUIDE_ITEM_MENU = ROOT / "tests/replay_forever_guide_item_menu.lua"
 WISHLIST_COMPARE_SETTINGS = ROOT / "tests/replay_forever_wishlist_compare_settings.lua"
 WISHLIST_RING = ROOT / "tests/replay_forever_wishlist_ring.lua"
+WISHLIST_INSPECTOR = ROOT / "tests/replay_forever_wishlist_inspector.lua"
 WISHLIST_SORT = ROOT / "tests/replay_forever_wishlist_sort.lua"
 WISHLIST_SORT_OWNERSHIP = ROOT / "tests/replay_forever_wishlist_sort_ownership.lua"
 WISHLIST_SORT_ORDERS = {
@@ -264,6 +265,8 @@ GUIDE_DETAILS_PACKAGE_FINGERPRINT = "0b140e069bdd86bf4fdb07ad35baf3511067524e9a7
 CACHED_BADGE_ALIAS_PACKAGE_FINGERPRINT = "fb7b118a1bd2c9a263c8ccff57e4b680e481cb82b1919a51d60828967d8ddd15"
 SAVED_ROUTE_PACKAGE_FINGERPRINT = "2d4591749f511b82d06db2c9efdfd882e359c14274f24a8ad32d11eb5f4e39c8"
 WISHLIST_TAB_PACKAGE_FINGERPRINT = "2a3ba4951bad4c90d156a0c92b90edfb8ab761a129bf1c526c43abbda8db9fb7"
+OPEN_INSPECTOR_PACKAGE_FINGERPRINT = "5b4ce88232c4060d26a91453b6a1f7bcc96fb455c8a8f38518b2b3a44e0ff410"
+WISHLIST_TAB_FINGERPRINTS = {WISHLIST_TAB_PACKAGE_FINGERPRINT, OPEN_INSPECTOR_PACKAGE_FINGERPRINT}
 HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS = {
     "90529bad2a767f67b58719d9b2b0e0d6450848c25162fb6b27e38104013ed6b9",
     "308666b15e36edd3b7f62c6dbf660f3c0ec4762553e8a1e8b63797eeac82ef84",
@@ -271,7 +274,7 @@ HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS = {
     "de7f196820777387f23e1736a2fe09e7cd47b7bcfcc67bf309bb4b5a4dfe7d4d",
     CACHED_BADGE_ALIAS_PACKAGE_FINGERPRINT,
     SAVED_ROUTE_PACKAGE_FINGERPRINT,
-    WISHLIST_TAB_PACKAGE_FINGERPRINT,
+    *WISHLIST_TAB_FINGERPRINTS,
 }
 DETAILS_LAYOUT_FINGERPRINTS = {GUIDE_DETAILS_PACKAGE_FINGERPRINT, *HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS}
 NATIVE_TOOLTIP_DRIVER = ROOT / "tests/forever_native_tooltip.lua"
@@ -627,11 +630,19 @@ def reviewed_unused_locals(runtime, order, edges, closures):
     return proofs, {"reviewed": reviewed}
 
 
+def wishlist_tab_source_line(fingerprint, line):
+    if fingerprint in WISHLIST_TAB_FINGERPRINTS and line > 4660:
+        line += 17
+    if fingerprint == OPEN_INSPECTOR_PACKAGE_FINGERPRINT and line > 7684:
+        line += 4
+    return line
+
+
 def guide_details_source_line(fingerprint, member, line):
-    route_projection = fingerprint in {SAVED_ROUTE_PACKAGE_FINGERPRINT, WISHLIST_TAB_PACKAGE_FINGERPRINT}
+    route_projection = fingerprint in {SAVED_ROUTE_PACKAGE_FINGERPRINT, *WISHLIST_TAB_FINGERPRINTS}
     if route_projection and member == "ForeverBrowse.lua" and line >= 201:
         return line + 19
-    if fingerprint == WISHLIST_TAB_PACKAGE_FINGERPRINT and member == "ComparisonUI.lua":
+    if fingerprint in WISHLIST_TAB_FINGERPRINTS and member == "ComparisonUI.lua":
         return line + (2 if line > 425 else 0) + (1 if line >= 960 else 0)
     if member != "UI.lua" or fingerprint not in DETAILS_LAYOUT_FINGERPRINTS:
         return line
@@ -639,8 +650,7 @@ def guide_details_source_line(fingerprint, member, line):
     # hidden collection change inserts eight lines before the later proofs.
     details_offset = 6 if line > 11249 else 3 if line > 7604 else 0
     hidden_offset = 8 if fingerprint in HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS and line > 4825 else 0
-    tab_offset = 17 if fingerprint == WISHLIST_TAB_PACKAGE_FINGERPRINT and line > 4660 else 0
-    return line + details_offset + hidden_offset + tab_offset
+    return wishlist_tab_source_line(fingerprint, line + details_offset + hidden_offset)
 
 
 def reviewed_detached_local_helpers(runtime, coverage, edges, closures, unreachable, local_review, fingerprint):
@@ -1010,6 +1020,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         GUIDE_DETAILS_PACKAGE_FINGERPRINT: (741, 12062, 552, 8882, 8893, 611, 9953, 9979),
         **dict.fromkeys(HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS, (741, 12070, 552, 8890, 8901, 611, 9961, 9987)),
         WISHLIST_TAB_PACKAGE_FINGERPRINT: (741, 12087, 552, 8907, 8918, 611, 9978, 10004),
+        OPEN_INSPECTOR_PACKAGE_FINGERPRINT: (741, 12091, 552, 8911, 8922, 611, 9982, 10008),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -1169,7 +1180,7 @@ ACQUISITION_SCOPE_REVIEWED_PACKAGES = {
     "de7f196820777387f23e1736a2fe09e7cd47b7bcfcc67bf309bb4b5a4dfe7d4d",
     CACHED_BADGE_ALIAS_PACKAGE_FINGERPRINT,
     SAVED_ROUTE_PACKAGE_FINGERPRINT,
-    WISHLIST_TAB_PACKAGE_FINGERPRINT,
+    *WISHLIST_TAB_FINGERPRINTS,
 }
 
 
@@ -1259,11 +1270,13 @@ def reviewed_legacy_enhancement_consumers(runtime, order, coverage, edges, closu
         "applied_summary": [(member, line) for line in (3195, 3418, 5640, 5721, 11415)],
         "applied_matches": [(member, 5616), (member, 5647)],
     }
+    expected = {name: [(file, wishlist_tab_source_line(fingerprint, line) if file == member else line)
+                       for file, line in sites] for name, sites in expected.items()}
     if expected != observed or 'if key == "enhance" then return build(checkpoint, progress) end' not in ui:
         raise ValueError("The packaged enhancement row producers, view persistence or display consumers changed")
     slot_references = tuple(number for number, line in enumerate(ui.splitlines(), 1)
                             if re.search(r"\benhancementSlotsContain\b", line))
-    if slot_references != (960, 5563, 5568):
+    if slot_references != tuple(wishlist_tab_source_line(fingerprint, line) for line in (960, 5563, 5568)):
         raise ValueError("The enhancement slot helper gained a caller")
 
     guards = ((346, 46, 5720, 1, (48, 51)), (346, 49, 5720, 0, (51, 70)),
@@ -1273,6 +1286,7 @@ def reviewed_legacy_enhancement_consumers(runtime, order, coverage, edges, closu
               "The normal Forever ownership and Details rows have neither tag.")
     branches = {}
     for prototype, pc, line, excluded, successors in guards:
+        line = wishlist_tab_source_line(fingerprint, line)
         site = member, prototype, pc, line, "EQ", -1
         if edges[member, prototype].get(pc) != ("EQ", *successors):
             raise ValueError("A compiled enhancement tag guard changed")
@@ -1291,8 +1305,8 @@ def reviewed_legacy_enhancement_consumers(runtime, order, coverage, edges, closu
         result["pending"] = "An enhancement display helper was observed executing"
         return {}, {}, result
     result.update({"references": observed, "helper_prototypes": sorted(ordinal for _, ordinal in helpers),
-                   "branches": [{"prototype": p, "pc": pc, "line": line, "excluded": outcome}
-                                for p, pc, line, outcome, _ in guards]})
+                   "branches": [{"prototype": prototype, "pc": pc, "line": line, "excluded": excluded}
+                                for (_, prototype, pc, line, _, _), (excluded, _) in branches.items()]})
     return branches, {(*function, pc): reason for function in helpers for pc in edges[function]}, result
 
 
@@ -1773,6 +1787,7 @@ def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fin
         GUIDE_DETAILS_PACKAGE_FINGERPRINT: (11027, 701, 11),
         **dict.fromkeys(HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS, (11035, 701, 11)),
         WISHLIST_TAB_PACKAGE_FINGERPRINT: (11052, 701, 13),
+        OPEN_INSPECTOR_PACKAGE_FINGERPRINT: (11056, 701, 13),
     }
     caller = callers.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": caller is not None, "branches": [], "references": []}
@@ -1907,7 +1922,7 @@ def reviewed_compact_data_index(runtime, order, coverage, edges, fingerprint):
         (315, 4773, "TEST", (317, 326), 1, indexed),
         (1164, 4965, "TEST", (1166, 1183), 1, compact),
     )
-    single_progression = fingerprint in {SAVED_ROUTE_PACKAGE_FINGERPRINT, WISHLIST_TAB_PACKAGE_FINGERPRINT}
+    single_progression = fingerprint in {SAVED_ROUTE_PACKAGE_FINGERPRINT, *WISHLIST_TAB_FINGERPRINTS}
     if single_progression:
         phase_table = ('    ["phase_schedules"] = {},', '    ["phases"] = {',
                        '        {["key"]="PR",["name"]="Pre-Raid"},', '    },')
@@ -2005,7 +2020,7 @@ def reviewed_compact_use_rank_variants(out, lua, runtime, inputs, coverage, edge
         "de7f196820777387f23e1736a2fe09e7cd47b7bcfcc67bf309bb4b5a4dfe7d4d",
         CACHED_BADGE_ALIAS_PACKAGE_FINGERPRINT,
         SAVED_ROUTE_PACKAGE_FINGERPRINT,
-        WISHLIST_TAB_PACKAGE_FINGERPRINT,
+        *WISHLIST_TAB_FINGERPRINTS,
     }
     proof = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": fingerprint in reviewed, "sites": 0}
     if not proof["reviewed_lua_matches"]:
@@ -2201,8 +2216,7 @@ def reviewed_details_source_methods(runtime, order, coverage, edges, closures, f
     for method, prototype, pc, line, entered, omitted in cases:
         if fingerprint != GUIDE_DETAILS_PACKAGE_FINGERPRINT and line > 4825:
             line += 8
-        if fingerprint == WISHLIST_TAB_PACKAGE_FINGERPRINT and line > 4660:
-            line += 17
+        line = wishlist_tab_source_line(fingerprint, line)
         site = ui, prototype, pc, line, "TEST", -1
         caller = edges[ui, prototype]
         incoming = {prior for prior, (_, first, second) in caller.items() if pc in (first, second)}
@@ -4078,6 +4092,11 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     if ring_wishlist:
         runs.extend((f"wishlist-ring-{control}", WISHLIST_RING.name,
                      [exact_root, "BS", *ring_wishlist, control]) for control in ("ring", "rapid", "pool"))
+    wishlist_inspector = wishlist_inspector_fixtures(inputs)
+    if wishlist_inspector:
+        pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+        runs.extend((f"wishlist-inspector-{scenario}", WISHLIST_INSPECTOR.name,
+                     [exact_root, build_number, pin, scenario]) for scenario in ("memory", "empty"))
     wishlist_storage_inputs = wishlist_storage_fixtures(inputs)
     if wishlist_storage_inputs:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -4307,6 +4326,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["fixtures"] = [digest(path) for path in wishlist_compare_fixtures]
         elif name.startswith("wishlist-ring-"):
             key["fixtures"] = {path.name: digest(path) for path in ring_wishlist_fixtures}
+        elif name.startswith("wishlist-inspector-"):
+            key["fixtures"] = {path.name: digest(path) for path in wishlist_inspector}
         elif name == "wishlist-storage-return":
             key["fixtures"] = {path.name: digest(path) for path in wishlist_storage_inputs}
         elif name == "wishlist-sort-publications":
@@ -5314,6 +5335,45 @@ def wishlist_sort_ownership_controls(out, lua, runtime, inputs):
     return results
 
 
+def wishlist_inspector_fixtures(inputs):
+    scroll, chat = viewport_scroll_fixtures(inputs), native_chat_fixtures(inputs)
+    if len(scroll) != 3 or len(chat) != 4:
+        return ()
+    return (*scroll, *chat, NATIVE_CHAT, ROOT / "tests/fixtures/forever_ret59_gear.lua")
+
+
+def wishlist_inspector_controls(out, lua, runtime, inputs):
+    fixtures = wishlist_inspector_fixtures(inputs)
+    if not fixtures:
+        return [{"case": "wishlist-inspector", "exit": None, "detected_as_expected": False,
+                 "blocked": "Pinned chat and Details scroll sources are missing"}]
+    delayed = mutation_copy(runtime, out, "wishlist-inspector-delayed-details", "UI.lua", [(
+        "            if prepared and self.selectedItemId and self:IsInspectorVisible() then\n"
+        "                -- A staged list can publish after the workspace refresh has finished.\n"
+        "                self:RefreshDetails(self.selectedItemId, self.selectedItemData, self.selectedItemMode)\n"
+        "            end\n", "",
+    )])
+    pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    cases = (
+        ("wishlist-inspector-remembered", runtime, "memory", None),
+        ("wishlist-inspector-empty", runtime, "empty", None),
+        ("wishlist-inspector-delayed-details", delayed, "memory", "switch to By Slot 1 drew a selected Band row"),
+    )
+    results = []
+    key = {**inputs, "driver": digest(WISHLIST_INSPECTOR), "fixtures": {path.name: digest(path) for path in fixtures}}
+    for name, target, scenario, fault in cases:
+        receipt, log = run_once(out, name, [lua, WISHLIST_INSPECTOR, target, build, pin, scenario],
+                                {**key, "scenario": scenario, "fault": fault, "ui": digest(target / "UI.lua")})
+        lines = log.read_text(encoding="utf-8").splitlines()
+        completed = any(line.startswith(f"result\t{scenario}\t{build}\t")
+                        and line.endswith("\tloadout scores\t0") for line in lines)
+        passed = (receipt["exit"] == 0 and completed if fault is None else
+                  receipt["exit"] not in (0, 124) and any(fault in line for line in lines))
+        results.append({"case": name, "exit": receipt["exit"], "detected_as_expected": passed})
+    return results
+
+
 def wishlist_ring_inputs(inputs, directory):
     dropdown, chat = dropdown_mouse_fixtures(inputs), native_chat_fixtures(inputs)
     if len(dropdown) != 2 or len(chat) != 4:
@@ -5555,6 +5615,7 @@ def player_controls(out, lua, runtime, inputs):
     results.extend(wishlist_sort_controls(out, lua, runtime, inputs))
     results.extend(wishlist_sort_ownership_controls(out, lua, runtime, inputs))
     results.extend(wishlist_ring_controls(out, lua, runtime, inputs))
+    results.extend(wishlist_inspector_controls(out, lua, runtime, inputs))
     missing_head_compare = mutation_copy(runtime, out, "lost-empty-head-compare", "UI.lua", [(
         SELECTED_SLOT_HEADERS,
         '        if shortlist and trim(filters.search) == "" then',

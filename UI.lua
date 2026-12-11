@@ -7682,6 +7682,10 @@ function UI:RenderListModel(model)
             if self.contentScroll:GetVerticalScroll() ~= prepared.offset then self.contentScroll:SetVerticalScroll(prepared.offset) end
         else self:ApplyNavigationState(model, navigation) end
         if pending and pending.restore and self.selectedRowKey and self.detailsScroll and self.detailsScroll.SetVerticalScroll then
+            if prepared and self.selectedItemId and self:IsInspectorVisible() then
+                -- A staged list can publish after the workspace refresh has finished.
+                self:RefreshDetails(self.selectedItemId, self.selectedItemData, self.selectedItemMode)
+            end
             self.detailsScroll:SetVerticalScroll(navigation and navigation.detailsScroll or 0)
         end
         if not prepared then self:UpdateVirtualList(true) end
