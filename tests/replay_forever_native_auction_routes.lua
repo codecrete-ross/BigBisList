@@ -226,7 +226,9 @@ local function loadNative()
         return frame
     end
     row = createRow()
-    if arg[5] == "paired-walk" or arg[5] == "paired-direct" then otherRow = createRow() end
+    local twoRowModes = { ["paired-walk"] = true, ["paired-direct"] = true,
+        ["auction-tabs-walk"] = true, ["auction-tabs-direct"] = true }
+    if twoRowModes[arg[5]] then otherRow = createRow() end
     local frames = {row, otherRow}
     function box:RemoveDataProvider(keepPointer)
         local pointed = pointerRow()
@@ -507,6 +509,106 @@ end
 
 reach("A1")
 reach("C")
+if mode == "auction-tabs-walk" or mode == "auction-tabs-direct" then
+    local root = AuctionHouseFrame
+    local frames = root.AuctionsFrame
+    local xml = read(shared .. "Blizzard_AuctionHouseFrame.xml")
+    local auctionXml = read(directory .. "Mainline/Blizzard_AuctionHouseAuctionsFrame.xml")
+    local tabsXml = read(directory .. "Mainline/Blizzard_AuctionHouseTab.xml")
+    assert(manifest:find("Shared\\Blizzard_AuctionHouseTab.lua", 1, true))
+    assert(tabsXml:find('<OnClick method="OnClick"/>', 1, true))
+    assert(auctionXml:find('parentKey="AuctionsTab" id="1" inherits="AuctionHouseAuctionsFrameTabTemplate"', 1, true))
+    assert(auctionXml:find('parentKey="BidsTab" id="2" inherits="AuctionHouseAuctionsFrameTabTemplate"', 1, true))
+    assert(declaration:find('LiteralName = "OWNED_AUCTIONS_UPDATED"', 1, true)
+        and declaration:find('LiteralName = "BIDS_UPDATED"', 1, true))
+    assert(loadfile(shared .. "Blizzard_AuctionHouseTab.lua"))()
+    local auctions = shared .. "Blizzard_AuctionHouseAuctionsFrame.lua"
+    local prelude = read(auctions)
+    AuctionHouseAuctionsFrameTabMixin, AuctionHouseAuctionsFrameMixin, AuctionHouseAuctionsSummaryListMixin = {}, {}, {}
+    assert(loadstring("local " .. assert(prelude:match("(BIDS_TAB_ID = %d+;)")) .. "\nlocal "
+        .. assert(prelude:match("(AUCTIONS_FRAME_EVENTS = %b{};)")) .. "\nlocal "
+        .. assert(prelude:match("(AuctionsFrameDisplayMode = %b{};)")) .. "\n" .. from(auctions, {
+        "function AuctionHouseAuctionsFrameTabMixin:OnClick%b()",
+        "function AuctionHouseAuctionsSummaryListMixin:RefreshListDisplay%b()",
+        "function AuctionHouseAuctionsFrameMixin:GetTab%b()", "function AuctionHouseAuctionsFrameMixin:SetTab%b()",
+        "function AuctionHouseAuctionsFrameMixin:OnShow%b()", "function AuctionHouseAuctionsFrameMixin:OnHide%b()",
+        "function AuctionHouseAuctionsFrameMixin:OnEvent%b()", "function AuctionHouseAuctionsFrameMixin:GetDisplayMode%b()",
+        "function AuctionHouseAuctionsFrameMixin:SetDisplayMode%b()", "function AuctionHouseAuctionsFrameMixin:IsDisplayingBids%b()",
+    }), "Pinned auction tabs and events"))()
+    PanelTemplates_SetTab = function(frame, id) frame.selectedTab = id end
+    PanelTemplates_GetSelectedTab = function(frame) return frame.selectedTab end
+    function CallMethodOnNearestAncestor(frame, method, ...)
+        local parent = frame:GetParent()
+        while parent and not parent[method] do parent = parent:GetParent() end
+        if parent then return true, parent[method](parent, ...) end
+    end
+    root.UpdateTitle = noop
+    for _, name in ipairs({"ItemSellFrame", "CommoditiesSellFrame", "WoWTokenSellFrame"}) do root[name].GetItem = noop end
+    local function tab(parent, method, id, display)
+        local button = CreateFrame("Button", nil, parent)
+        button:SetScript("OnClick", method)
+        button.displayMode = display
+        button.GetID = function() return id end
+        return button
+    end
+    local modeTabs = {}
+    for id, mode in ipairs({"Buy", "ItemSell", "Auctions"}) do
+        local label = mode == "ItemSell" and "Sell" or mode
+        local definition = assert(xml:match('(<Button name="[^"]+" parentKey="' .. label .. 'Tab".-</Button>)'))
+        assert(definition:find('value="AuctionHouseFrameDisplayMode.' .. mode .. '"', 1, true))
+        local display = assert(AuctionHouseFrameDisplayMode[mode])
+        root.tabsForDisplayMode[display] = id
+        modeTabs[mode] = tab(root, AuctionHouseFrameDisplayModeTabMixin.OnClick, id, display)
+    end
+    mixin(frames, AuctionHouseAuctionsFrameMixin)
+    frames.SummaryList = mixin({}, AuctionHouseAuctionsSummaryListMixin)
+    frames.ValidateDisplayMode = noop
+    local dirty, resets, range = 0, 0, 0
+    frames.SetDataProviderIndexRange = function(_, count) range = count end
+    for _, name in ipairs({"AllAuctionsList", "BidsList", "ItemList", "CommoditiesList", "ItemDisplay",
+        "CancelAuctionButton", "BidFrame", "BuyoutFrame"}) do
+        frames[name] = CreateFrame("Frame", nil, frames)
+        frames[name].SetSelectedEntry = noop
+        frames[name].DirtyScrollFrame = function() dirty = dirty + 1 end
+        frames[name].Reset = function() resets = resets + 1 end
+    end
+    frames:SetScript("OnShow", frames.OnShow)
+    frames:SetScript("OnHide", frames.OnHide)
+    frames:SetScript("OnEvent", frames.OnEvent)
+    local owners, bids = 2, 1
+    C_AuctionHouse.GetNumOwnedAuctionTypes = function() return owners end
+    C_AuctionHouse.GetNumBidTypes = function() return bids end
+    frames:SetTab(1)
+    local allTab = tab(frames, AuctionHouseAuctionsFrameTabMixin.OnClick, 1)
+    local bidsTab = tab(frames, AuctionHouseAuctionsFrameTabMixin.OnClick, 2)
+
+    local function movePointer(position)
+        if mouseOnRow then
+            local last = pointerRow()
+            last:GetScript("OnLeave")(last)
+        end
+        mouseOnRow = position
+        if mouseOnRow then
+            local nextRow = pointerRow()
+            nextRow:GetScript("OnEnter")(nextRow)
+        end
+    end
+    return dofile(assert(arg[6]))({
+        harness = H, ui = ui, addon = addon, house = root, auctions = frames, buy = buy,
+        modeTabs = modeTabs, sell = root.ItemSellFrame, allTab = allTab, bidsTab = bidsTab, listing = listing,
+        browseButton = browseButton, row = row, otherRow = otherRow, glyph = shownGlyph,
+        movePointer = movePointer, range = function() return range end, receivers = function() return resets, dirty end,
+        open = function()
+            showEvent("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", Enum.PlayerInteractionType.Auctioneer)
+            showEvent("AUCTION_HOUSE_SHOW")
+        end,
+        close = function() showEvent("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", Enum.PlayerInteractionType.Auctioneer) end,
+        results = function(values) results, full = values, true end,
+        pending = function() announce("ITEM_SEARCH_RESULTS_UPDATED", "P") end,
+        event = showEvent,
+    }, start, assert(arg[7]), mode == "auction-tabs-direct")
+end
+
 if mode == "paired-walk" or mode == "paired-direct" then
     local function movePointer(position)
         if mouseOnRow then

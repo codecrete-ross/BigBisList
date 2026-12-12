@@ -269,6 +269,7 @@ NATIVE_LOOT_STATES = ("C", "G0", "G1", "L0", "L1", "E")
 NATIVE_LOOT_ACTIONS = ("open", "escape", "gear", "cloth", "hover", "leave", "take")
 NATIVE_AUCTION_ROUTES = ROOT / "tests/replay_forever_native_auction_routes.lua"
 NATIVE_AUCTION_PAIRS = ROOT / "tests/replay_forever_native_auction_pairs.lua"
+NATIVE_AUCTION_TABS = ROOT / "tests/replay_forever_native_auction_tabs.lua"
 AUCTION_WORKSPACES = ROOT / "tests/replay_forever_auction_workspaces.lua"
 NATIVE_AUCTION_STATES = ("C", "B", "P", "E", "A0", "A1", "S0", "S1", "U0", "U1")
 NATIVE_AUCTION_ACTIONS = ("open", "close", "browse", "back", "pending", "empty", "add", "owned", "unreadable",
@@ -3395,6 +3396,14 @@ def native_auction_fixtures(inputs):
     return tuple(path for member in members for path in pinned_ui_fixture(inputs, member))
 
 
+def native_auction_tab_fixtures(inputs, callers):
+    auction = "Blizzard_AuctionHouseUI/"
+    names = ("Shared/Blizzard_AuctionHouseFrame.xml", "Shared/Blizzard_AuctionHouseTab.lua",
+             "Shared/Blizzard_AuctionHouseAuctionsFrame.lua", "Mainline/Blizzard_AuctionHouseAuctionsFrame.xml",
+             "Mainline/Blizzard_AuctionHouseTab.xml")
+    return (*callers, *(path for name in names for path in pinned_ui_fixture(inputs, auction + name)))
+
+
 def settings_scroll_fixture(inputs):
     return pinned_ui_fixture(inputs, "Blizzard_SharedXML/SecureScrollTemplates.lua")
 
@@ -4122,6 +4131,93 @@ def code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_site
         dump(out / "progress.json", {"pending": remaining, "recorded": cases})
 
 
+def reviewed_register_guards(out, binary, runtime, inputs, order, edges, coverage, known):
+    from tools.forever_register_coverage import guard_proofs
+
+    report = {"state": "blocked", "proofs": [], "contradictions": []}
+    reflection = re.compile(r"\b(?:debug|getlocal|setlocal|getupvalue|setupvalue)\b")
+    for member in order:
+        if reflection.search((runtime / member).read_text(encoding="utf-8")):
+            report["problem"] = f"Packaged stack reflection in {member} prevents private-register proofs"
+            return {}, report
+
+    proof_dir = out / "register-guards"
+    proof_dir.mkdir(exist_ok=True)
+    driver = ROOT / "tests/forever_register_coverage.lua"
+    fixture = ROOT / "tests/forever_register_coverage_fixture.lua"
+    fixture_copy = proof_dir / fixture.name
+    shutil.copyfile(fixture, fixture_copy)
+    fixture_dump = proof_dir / (fixture.name + ".luac")
+    fixture_sites = proof_dir / "control-sites.tsv"
+    fixture_flow = proof_dir / "control-instructions.tsv"
+    engine = ROOT / "tools/forever_register_coverage.py"
+    key = {**inputs, "runner": digest(binary), "driver": digest(driver), "engine": digest(engine), "fixture": digest(fixture)}
+    control, _ = run_once(proof_dir, "control", [binary, driver, proof_dir, proof_dir, "--control", fixture.name], key,
+        extra_env={"BBL_COVERAGE_ROOT": str(proof_dir), "BBL_COVERAGE_LOG": str(fixture_sites),
+                   "BBL_COVERAGE_FLOW": str(fixture_flow)}, files=(fixture_dump, fixture_sites, fixture_flow))
+    if control["exit"] != 0 or not all(path.is_file() for path in (fixture_dump, fixture_sites, fixture_flow)):
+        report["problem"] = "The executed register control or its compiler dump was incomplete"
+        report["state"] = "failed"
+        return {}, report
+
+    control_modules, control_hits = sites(fixture_sites)
+    control_edges, *_ = instruction_graph(fixture_flow, control_hits)
+    control_proofs, contradictions = guard_proofs(proof_dir, control_modules, control_edges, control_hits)
+    lines = fixture.read_text(encoding="utf-8").splitlines()
+    markers = {label: next(index for index, line in enumerate(lines, 1) if "-- " + label in line) for label in (
+        "dominated copy", "allocated table", "mutually exclusive labels", "rejected label", "nil differs from false",
+        "captured through coroutine", "callee result", "unknown replacement")}
+    proved = {site[3] for site in control_proofs if control_hits[site]}
+    both = {site[3] for site, mask in control_hits.items() if mask == 3}
+    held = {markers[label] for label in ("captured through coroutine", "callee result", "unknown replacement")}
+    required = set(markers.values()) - held
+    if contradictions or not required <= proved or not held <= both or held & proved:
+        report.update(state="failed", problem="The independent register proof controls disagreed with the measured VM",
+                      control_proofs=list(control_proofs.values()), contradictions=contradictions)
+        return {}, report
+    unexpected = next(site for site in control_proofs if control_hits[site] and site[3] in required)
+    mutated = {**control_hits, unexpected: control_hits[unexpected] | (1 << control_proofs[unexpected]["excluded"])}
+    _, negative = guard_proofs(proof_dir, control_modules, control_edges, mutated)
+    if len(negative) != 1 or negative[0]["line"] != unexpected[3] or negative[0]["pc"] != unexpected[2]:
+        report.update(state="failed", problem="The register proof missed the deliberate contradictory hit")
+        return {}, report
+    report["control"] = {"digest": control["files"], "markers": markers, "proofs": list(control_proofs.values()),
+                         "deliberate_contradiction": negative[0]}
+
+    generated = {"DataForever.lua", "GuideDataForever.lua", "GuideRanksForever.lua", "PublishedGearForever.lua"}
+    members = tuple(name for name in order if name not in generated)
+    dumps = tuple(proof_dir / (name + ".luac") for name in members)
+    for path in dumps:
+        path.parent.mkdir(exist_ok=True, parents=True)
+    package_sites = proof_dir / "compile-only-sites.tsv"
+    compiled, _ = run_once(proof_dir, "package", [binary, driver, runtime, proof_dir, *members], {**key, "members": members},
+        extra_env={"BBL_COVERAGE_LOG": str(package_sites), "BBL_COVERAGE_FLOW": None, "BBL_COVERAGE_ROOT": str(runtime)},
+        files=(*dumps, package_sites))
+    if compiled["exit"] != 0 or not all(path.is_file() for path in (*dumps, package_sites)):
+        report.update(state="failed", problem="The exact package register compiler did not finish")
+        return {}, report
+    compile_modules, compile_sites = sites(package_sites)
+    if (compile_modules != set(members) or any(compile_sites.values())
+            or compile_sites.keys() != {site for site in coverage if site[0] in compile_modules}):
+        report.update(state="failed", problem="The compile-only register dump differs from the package inventory")
+        return {}, report
+    try:
+        proofs, contradictions = guard_proofs(proof_dir, members, edges, coverage)
+    except ValueError as error:
+        report.update(state="failed", problem=str(error))
+        return {}, report
+    report.update(state="failed" if contradictions else "passed", compile_digests=compiled["files"], members=members,
+                  other_measured_members=[name for name in order if name in generated], contradictions=contradictions,
+                  proofs=list(proofs.values()))
+    if contradictions:
+        return {}, report
+    excluded = {site: (entry["excluded"], "Compiled register flow excludes the outcome from every possible input register state. "
+                       "See register-guard-proofs.json for the exact prototype, operands and control receipts.")
+                for site, entry in proofs.items() if site not in known}
+    report["additional_guard_outcomes"] = len(excluded)
+    return excluded, report
+
+
 def code(out, runtime, inputs, archive, order, lua, capture):
     binary = build(out / "runner", archive)
     verify_runner(out, binary, lua, inputs)
@@ -4823,6 +4919,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         runtime, order, all_sites, edges, workspace_review["ordered_lua_sha256"])
     fixed_outcomes.update(gear_purpose_outcomes)
     dump(out / "guide-purpose-arguments.json", gear_purpose)
+    register_outcomes, register_guards = reviewed_register_guards(out, binary, runtime, inputs, order, edges, all_sites, fixed_outcomes)
+    fixed_outcomes.update(register_outcomes)
+    dump(out / "register-guard-proofs.json", register_guards)
     unreachable = unreachable_instructions(edges, fixed_outcomes)
     comparison_outcomes, comparison_review = reviewed_comparison_arguments(
         runtime, order, all_sites, edges, unreachable, workspace_review["ordered_lua_sha256"])
@@ -4903,7 +5002,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         dynamic.remove(CALLBACK_HANDLER)
     dump(out / "generated-callers.json", generated)
     failed = (any(case["exit"] or not case["ledger_complete"] for case in cases) or not callback_boundary
-              or bool(method_review["counterexamples"])
+              or bool(method_review["counterexamples"]) or register_guards["state"] == "failed"
               or bool(generated["packaged_arities_missing"] or generated["stock_api_arities_missing"]))
     blocked = any(row["unexplained"] for row in totals.values()) or dynamic
     return {"status": "failed" if failed else "blocked" if blocked else "passed",
@@ -4924,7 +5023,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             "comparison_arguments": comparison_review, "guide_purpose_arguments": gear_purpose, "unused_local_functions": local_review,
             "detached_widget_advice": widget_review, "detached_local_helpers": detached_local_review,
             "unused_runtime_methods": method_review,
-            "compiler_boolean_tests": len(constant_tests)}
+            "compiler_boolean_tests": len(constant_tests), "register_guard_proofs": register_guards}
 
 
 def mutation_copy(runtime, out, name, module, changes):
@@ -6877,6 +6976,7 @@ def player_controls(out, lua, runtime, inputs):
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
         results.extend(auction_workspace_controls(out, lua, runtime, inputs, pin, build, auction_fixtures))
         results.extend(auction_pair_controls(out, lua, runtime, inputs, pin, build, auction_fixtures, show_owned))
+        results.extend(auction_tab_controls(out, lua, runtime, inputs, pin, build, auction_fixtures))
     professions_fixtures = native_profession_fixtures(inputs)
     if professions_fixtures:
         missing_show = mutation_copy(runtime, out, "lose-trade-skill-show", "AcquisitionHighlights.lua", [(
@@ -7208,6 +7308,64 @@ def auction_pair_controls(out, lua, runtime, inputs, pin, build, callers, owned)
         detected = record["exit"] == 0 if not fault else record["exit"] != 0 and fault in log.read_text(encoding="utf-8")
         outcomes.append({"case": label, "exit": record["exit"], "detected_as_expected": detected})
     return outcomes
+
+
+def auction_tab_model(out):
+    from tools import forever_native_auction_tabs as model
+
+    out.mkdir(exist_ok=True)
+    path = out / "native-auction-tab-model.tsv"
+    write_text(path, model.model_text())
+    return model, path
+
+
+def auction_tab_inputs(inputs, pin, callers, path):
+    files = native_auction_tab_fixtures(inputs, callers)
+    return {**inputs, "auction_callers": {source.relative_to(pin).as_posix(): digest(source) for source in files},
+            "auction_tab_driver": digest(NATIVE_AUCTION_TABS), "auction_tab_model": digest(path),
+            "native_tooltip_driver": digest(NATIVE_TOOLTIP_DRIVER)}
+
+
+def auction_tab_transitions(out, lua, runtime, inputs, pin, build, callers):
+    model, path = auction_tab_model(out)
+    evidence = auction_tab_inputs(inputs, pin, callers, path)
+    args = lambda origin: [pin, build, origin, "auction-tabs-walk", str(NATIVE_AUCTION_TABS), str(path)]
+    return transition_ledger(out, lua, runtime, evidence, NATIVE_AUCTION_ROUTES, model.STATES, model.ACTIONS, args,
+                             model=path, fixtures=(TRANSITION_WALK, NATIVE_TOOLTIP_DRIVER), publications_required=True,
+                             walk_pairs=True, settled_display=model.display, destinations=model.ROUTES,
+                             direct_publications_required=True,
+                             validate_publications=lambda lines: verify_auction_pair_publications(lines, model))
+
+
+def auction_tab_controls(out, lua, runtime, inputs, pin, build, callers):
+    _, path = auction_tab_model(out)
+    fixture = NATIVE_AUCTION_ROUTES.read_text(encoding="utf-8")
+    run_tab = "    return dofile(assert(arg[6]))({\n        harness = H, ui = ui, addon = addon, house = root,"
+    faults = (
+        ("keep-former-buy-tab", run_tab,
+         '    local showAuctions = modeTabs.Auctions:GetScript("OnClick")\n'
+         '    modeTabs.Auctions:SetScript("OnClick", function(button)\n'
+         '        if not buy:IsVisible() then showAuctions(button) end\n'
+         '    end)\n' + run_tab, "L/L22", "L/L22/auctions first expected"),
+        ("keep-hidden-auctions-subscribed", '    frames:SetScript("OnHide", frames.OnHide)\n',
+         '    frames:SetScript("OnHide", noop)\n', "S/S2", "Native Auction House event reached the wrong receiver"),
+    )
+    scenarios = [("native-auction-tabs-direct", NATIVE_AUCTION_ROUTES, "S/L22", None)]
+    for name, anchor, replacement, origin, failure in faults:
+        if fixture.count(anchor) != 1:
+            raise ValueError(f"The native Auction House fixture anchor changed for {name}")
+        variant = out / f"{name}.lua"
+        write_text(variant, fixture.replace(anchor, replacement))
+        scenarios.append((name, variant, origin, failure))
+    result = []
+    evidence = auction_tab_inputs(inputs, pin, callers, path)
+    for name, driver, origin, failure in scenarios:
+        args = [pin, build, origin, "auction-tabs-direct", str(NATIVE_AUCTION_TABS), str(path)]
+        key = {**evidence, "native_fixture_driver": digest(driver), "origin": origin, "fault": failure}
+        record, log = run_once(out, name, [lua, driver, runtime, *args], key)
+        detected = record["exit"] == 0 if not failure else record["exit"] != 0 and failure in log.read_text(encoding="utf-8")
+        result.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+    return result
 
 
 def verify_direct_publications(lines, origin, outcomes, settled_display=str):
@@ -8580,7 +8738,9 @@ def transitions(out, lua, runtime, inputs):
         paired = auction_pair_transitions(out / "native-auction-paired-listings", lua, runtime, inputs,
                                          pin, build, auction_fixtures)
         models["native-auction-paired-listings"] = paired
-        auction_status = "passed" if all(result["complete"] for result in (auction, workspace, paired)) else "failed"
+        tabs = auction_tab_transitions(out / "native-auction-tabs", lua, runtime, inputs, pin, build, auction_fixtures)
+        models["native-auction-tabs"] = tabs
+        auction_status = "passed" if all(result["complete"] for result in (auction, workspace, paired, tabs)) else "failed"
     wishlist_storage_inputs = wishlist_storage_fixtures(inputs)
     if wishlist_storage_inputs:
         models["wishlist-storage"] = wishlist_storage_transitions(
