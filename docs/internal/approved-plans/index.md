@@ -47,6 +47,7 @@ Approval dates use Pacific time. The two gear-advice versions share a chat at th
 | 2026-12-09 | [Plan 27 amendment — Timing for the local Forever prerelease](27b-forever-local-prerelease-timing.md) | [Same Plan 27 implementation chat](thread://01a252a7-b71f-70d1-9308-72f17a3dd734?hostId=local) |
 | 2026-12-09 | [Plan 27 installation for player UI testing](../adr/2026-12-09-install-forever-plan27-for-ui-testing.md) | [Same Plan 27 implementation chat](thread://01a252a7-b71f-70d1-9308-72f17a3dd734?hostId=local) |
 | 2026-12-12 | [Plan 27 amendment — Continue coverage alongside installation and later plans](27c-forever-ongoing-coverage.md) | [Plan 27 owner](thread://01a252a7-b71f-70d1-9308-72f17a3dd734?hostId=local) · [Plan 28 owner](thread://01a25cd3-60f2-7a23-921a-d5d0d97ac18f?hostId=local) |
+| 2026-12-12 | [Plan 29 — Universal item comparisons and gear badges](29-forever-universal-item-comparisons-and-gear-badges.md) | [Implementation chat](thread://01a26c89-1be3-7f61-af16-d54ecba2ae97?hostId=local) |
 
 ### Approvals found during the November 29 reconciliation
 

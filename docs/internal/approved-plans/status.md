@@ -4,6 +4,14 @@ At handoff, record the implementation chat and the repository path, branch and s
 
 The shared Forever development branch is `codex/forever-integration`. It brings the Plan 27 runtime and checks, Plan 28 guide views, and planning records together. The installation receipt identifies the exact player build. [Integration branch and source history](../adr/2026-12-10-consolidate-forever-development.md) · [Current installation](../../../.migration/receipts/current-forever-install.json)
 
+## Universal item comparisons and gear badges
+
+**December 12, 2026.** The player approved [Plan 29](29-forever-universal-item-comparisons-and-gear-badges.md) for implementation after the verified Plan 28 handoff. One GPT‑6.2 Sol Max [implementation chat](thread://01a26c89-1be3-7f61-af16-d54ecba2ae97?hostId=local) has the full plan and owns the work through integration, verification and installation. [Handoff and comparison policy](../adr/2026-12-12-universal-gear-advice-after-plan-28.md)
+
+At assignment, `/Users/kehlankrumme/Documents/Big BiS List` was on `codex/wow-forever` at `6beb378d7e0e6e1aa2feb64f3b194ed336adcefb`. The shared `codex/forever-integration` tip was `4c8823bf0cd23b622a897e15f0df112c143bedb4`. The [current installation receipt](../../../.migration/receipts/current-forever-install.json) still identified the Plan 27 UI test on `8d95409d`. Start `codex/forever-plan29` from the exact verified Plan 28 installation and record that commit and its ordinary-player receipt at handoff.
+
+The player reported missing badges and tooltip comparisons at Pix Xizzix in Booty Bay. In the offline 17-item Protection replay, withholding the links left nine items without an addon section and eight with guide information only. None had a badge. With a late Ring of Awareness link, the personal comparison returned before the badge, which required a merchant refresh. The installed, Plan 27 and combined archives behaved alike. The live cause and player acceptance remain open. [Replay evidence](../../../.migration/staging/forever-integration/merchant-sources-71346/report.json)
+
 ## Forever stat priorities, Top 3 per slot, and pre-raid dungeon targets
 
 **December 12, 2026.** Plan 28 integration and verification can proceed while coverage work continues. The [combined branch at approval](https://github.com/codecrete-ross/BigBisList/commit/73d757d64f2910ced89b75b6cad285599b6f0ba0) includes the saved Guide phase repair and Plan 28 browsing changes. Reconcile the actual installed predecessor before Plan 28 delivery. [Handoff decision](../adr/2026-12-12-ongoing-forever-coverage.md)
@@ -35,6 +43,8 @@ At the December 9 approval, the planning checkout was `/Users/kehlankrumme/Docum
 The current G-drive package is Plan 27 `8d95409d1cbd0760468b326d0e9508e66188f9af`, installed for player UI testing while Plan 27 development continues. [Current installation receipt](../../../.migration/receipts/current-forever-install.json)
 
 ## Forever gear browser and regression coverage
+
+**December 12, 2026.** The Plan 27 owner delivered the [prerelease runner change](https://github.com/codecrete-ross/BigBisList/commit/25fcd6f9e22a30ffc3ae629af90e4760759cf16c) for amendment 27c. Its [isolated Windows rehearsal](../../../.migration/deployments/rehearse-20261212T230634Z-25fcd6f9-14pw2xfp/early-windows/independent-mac-zip-to-windows.json) matched all 29 candidate files on 71346, verified rollback and rechecked all 29 live files at `8d95409d`. The owner reported passing six runner, seven hosted and four combined decision controls. Exact qualification and live cutover were still pending. [Decision controls](../../../.migration/staging/plan27/continuation/prerelease-policy)
 
 **December 12, 2026.** [Amendment 27c](27c-forever-ongoing-coverage.md) removes the exhaustive code and UI coverage requirement for local installation and progression to other plans. Earlier entries describe the rules in effect at the time. Continue measuring changed code and new UI paths alongside development. Functional qualification, rollback, and verification of the installed files still apply. The last verified live installation at approval was `8d95409d`. [Decision and responsibilities](../adr/2026-12-12-ongoing-forever-coverage.md)
 
