@@ -3509,6 +3509,19 @@ function UI:RefreshListChoice(reason, domains)
         rating:NotePlayerInput()
         rating.inputAt = GetTime()
     end
+    local wishlistFacet = reason == "filter-facet" or reason == "filter-facet-clear"
+        or reason == "filter-chip" or reason == "clear-filters"
+    if wishlistFacet and BigBiSList.isForever and self:GetViewKey() == "wishlist"
+        and self.contentPanel and self.contentPanel:IsVisible() then
+        -- The facet controls already show the new choice while rows are being prepared.
+        self.contentListLayer:Hide()
+        if self.emptyLabel:IsShown() then
+            self.emptyLabel:Hide()
+            for _, button in ipairs(self.emptyActions or {}) do button:Hide() end
+        end
+        if self.stickyHeaderMode ~= "wishlist" then self:SetStickyHeaderMode("wishlist") end
+        self.resultCountText:SetText("Finishing display")
+    end
     if self:ScheduleBrowseDisplay(reason) then return end
     self:Invalidate(domains or "query", reason)
     self:ScheduleRefresh(nil, reason)
@@ -4729,8 +4742,10 @@ function UI:ToggleFacetFilter(tableKey, value, scalarKey)
 end
 
 function UI:ClearFacetFilter(tableKey, scalarKey)
-    self:BeginNavigationChange("filter")
     local filters = self:GetFilters()
+    if BigBiSList.isForever and self:GetViewKey() == "wishlist" and not tableHasAnyEnabled(filters[tableKey])
+        and (not scalarKey or not filters[scalarKey] or filters[scalarKey] == "all") then return end
+    self:BeginNavigationChange("filter")
     for key in pairs(filters[tableKey] or {}) do filters[tableKey][key] = nil end
     if scalarKey then
         filters[scalarKey] = "all"
@@ -10105,7 +10120,9 @@ function UI:RenderWishlistTab()
         local request = self:PromoteWorkspaceRequest(self:RequestWishlist(target))
         self:TrackViewUpdate(request, filters)
         model = request.result
-        if not model and not self.hasRenderedContent then self:RenderEmpty(request.state == "failed" and "Unavailable" or "Loading") end
+        if not model and (not self.hasRenderedContent or request.state == "failed" and not self.contentListLayer:IsShown()) then
+            self:RenderEmpty(request.state == "failed" and "Unavailable" or "Loading")
+        end
     else
         model = self:RequestViewQuery("wishlist", function() return self:BuildWishlistModel(selection, filters) end)
     end
