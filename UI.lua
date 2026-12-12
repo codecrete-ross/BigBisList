@@ -6593,7 +6593,14 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, backg
         if reference.job then reference.job.priority = 0 end
         reference.notify = function() if current() then widgets:RefreshTooltipSection(nativeTooltip, true) end end
     elseif readOnly then
-        widgets:AddPurposeRows(tooltip, view.swap, view, expanded)
+        local target = data.targetVerdict
+        if mode == "leveling" and not view.swap and view.today and target and target.reference
+            and not (data.exactLookup or data.catalogOnly) then
+            tooltip:AddLine(widgets:GearAdviceText(view), 0.83, 0.85, 0.88, false)
+            tooltip:AddLine("Saved upgrade advice is unavailable.", 0.76, 0.80, 0.86, false)
+        else
+            widgets:AddPurposeRows(tooltip, view.swap, view, expanded)
+        end
     elseif mode == "comparison" and view.swap and view.swap.status == "equipped" then
         tooltip:AddLine("Selected comparison", 0.83, 0.85, 0.88, false)
     else

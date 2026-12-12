@@ -4169,6 +4169,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("plan28-leveling", "replay_forever_spec_priorities.lua", [exact_root, "leveling", plan28_source, build_number]),
         ("plan28-cold-available", "replay_forever_spec_priorities.lua",
          [exact_root, "endgame", plan28_source, build_number, "cold-available"]),
+        ("plan28-leveling-hover", PLAN28_BROWSE.name,
+         [exact_root, "leveling", plan28_source, build_number, "leveling-hover"]),
         ("acquisition-details", "replay_forever_acquisition_details.lua", [exact_root, "X11", build_number]),
         ("guide-seller-search", GUIDE_SELLER_SEARCH.name, [exact_root, build_number, search_source]),
         ("guide-seller-geometry", GUIDE_SELLER_SEARCH.name, [exact_root, build_number, search_source, "missing-geometry"]),
@@ -6031,6 +6033,7 @@ def plan28_controls(out, lua, runtime, inputs):
     pinned = str(callers[0]) if callers else "-"
     build = inputs["client"]["build"].rsplit(".", 1)[-1]
     filtered_ring_walk = ("ordered-routes", "S101")
+    leveling_hover = ("leveling-hover",)
     pick_loop = "        for _, row in ipairs(picks) do chosen[#chosen + 1] = row end\n"
     cases = [
         ("plan28-pre-raid", runtime, "endgame", (), None),
@@ -6040,6 +6043,7 @@ def plan28_controls(out, lua, runtime, inputs):
         ("plan28-pre-raid-idle", runtime, "endgame", ("idle",), None),
         ("plan28-leveling-idle", runtime, "leveling", ("idle",), None),
         ("plan28-cold-available", runtime, "endgame", ("cold-available",), None),
+        ("plan28-leveling-hover", runtime, "leveling", leveling_hover, None),
         ("plan28-filtered-rings-control", runtime, "endgame", filtered_ring_walk, None),
     ]
     for name, before, after, scenario, failure in (
@@ -6072,6 +6076,11 @@ def plan28_controls(out, lua, runtime, inputs):
     ):
         mutated = mutation_copy(runtime, out, name, "ForeverBrowse.lua", [(before, after)])
         cases.append((name, mutated, "endgame", scenario, failure))
+    name = "plan28-leveling-hover-missing-reference"
+    mutated = mutation_copy(runtime, out, name, "UI.lua", [(
+        "            tooltip:AddLine(widgets:GearAdviceText(view), 0.83, 0.85, 0.88, false)\n", "",
+    )])
+    cases.append((name, mutated, "leveling", leveling_hover, "Leveling hover omitted the guide pick"))
     results = []
     for name, target, mode, scenario, failure in cases:
         arguments = [mode, pinned, build, *scenario]
@@ -6080,6 +6089,8 @@ def plan28_controls(out, lua, runtime, inputs):
                "browse": digest(target / "ForeverBrowse.lua")}
         if scenario == filtered_ring_walk:
             key.update(model=digest(PLAN28_ROUTES), display_fixture=digest(PLAN28_DISPLAY), walk=digest(TRANSITION_WALK))
+        if scenario == leveling_hover:
+            key["ui"] = digest(target / "UI.lua")
         record, output = run_once(out, name, [lua, driver, target.as_posix(), *arguments], key)
         detected = record["exit"] == 0 if failure is None else record["exit"] != 0 and failure in output.read_text(encoding="utf-8")
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
@@ -7734,6 +7745,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
                      [mode, plan28_source, inputs["client"]["build"].rsplit(".", 1)[-1]]))
     runs.append(("plan28-cold-available", PLAN28_BROWSE.name,
                  ["endgame", plan28_source, inputs["client"]["build"].rsplit(".", 1)[-1], "cold-available"]))
+    runs.append(("plan28-leveling-hover", PLAN28_BROWSE.name,
+                 ["leveling", plan28_source, inputs["client"]["build"].rsplit(".", 1)[-1], "leveling-hover"]))
     for name, mode, scenario, start in PLAN28_ROUTE_CASES:
         runs.append((f"plan28-{name}-routes", PLAN28_BROWSE.name,
                      [mode, plan28_source, inputs["client"]["build"].rsplit(".", 1)[-1], scenario, start, "direct"]))

@@ -92,6 +92,60 @@ if displayFixture then
     }, assert(arg[6]), arg[7] == "direct")
 end
 
+if testCase == "leveling-hover" then
+    assert(mode == "leveling")
+    ui:Close()
+    SlashCmdList.BIGBISLIST("")
+    H.settle()
+
+    local function hover(itemId, check)
+        local frame
+        for _, row in ipairs(ui.activeRenderFrames) do
+            if row:IsVisible() and row.boundData and row.boundData.item_id == itemId then frame = row; break end
+        end
+        local icon = assert(frame and frame.iconButton, "The expected Leveling item is not visible")
+        assert(frame.boundMode == "leveling" and icon:IsVisible())
+        local function verify(stage)
+            assert(GameTooltip:IsVisible() and GameTooltip:GetOwner() == icon, stage .. " lost the item tooltip owner")
+            check(frame.boundData, table.concat(H.tooltipSectionLines(GameTooltip), "\n"))
+            noComparisons(stage)
+        end
+        icon:GetScript("OnEnter")(icon)
+        verify("First Leveling hover")
+        H.settle()
+        verify("Settled Leveling hover")
+        icon:GetScript("OnLeave")(icon)
+    end
+    local function reference(data, text)
+        assert(data.targetVerdict.reference and not data.exactLookup and not data.catalogOnly)
+        assert(text:find("Guide pick for Protection", 1, true), "Leveling hover omitted the guide pick: " .. text)
+        assert(text:find("Saved upgrade advice is unavailable.", 1, true)
+            and not text:find("Damage stats unavailable", 1, true), "Leveling hover lost its cold advice status: " .. text)
+    end
+    hover(3836, reference) -- Green Iron Helm
+    H.modifiers.alt = true
+    hover(3836, reference)
+    H.modifiers.alt = false
+
+    local search = ui.searchBox
+    search:SetFocus()
+    search:SetText("item:287011") -- Guise of Battle, catalog only at this level.
+    search:GetScript("OnTextChanged")(search, true)
+    search:GetScript("OnEnterPressed")(search)
+    H.settle()
+    assert(ui.renderModel.exactSearch and ui.renderModel.rowCount == 1, "Exact catalog lookup lost the item")
+    hover(287011, function(data, text)
+        assert(data.exactLookup and data.stat_identity == "287011" and data.stat_rank.status == "incompatible"
+            and data.lookupReason == "Only known source · Trade or Auction House")
+        assert(text:find("stats unavailable", 1, true) and not text:find("Guide pick", 1, true),
+            "Exact catalog lookup was presented as a guide pick: " .. text)
+    end)
+    assert(#H.errors == 0, table.concat(H.errors, "\n"))
+    noComparisons("Leveling reference and exact catalog hovers")
+    print("Plan 28 Leveling reference and exact catalog hovers: 0 requests, 0 jobs, 0 scores, 0 writes")
+    return
+end
+
 local function writeFixture(fixture)
     local function serialize(value)
         if type(value) == "string" then return ("%q"):format(value) end
