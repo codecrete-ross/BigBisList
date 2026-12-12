@@ -741,7 +741,28 @@ return function(evidence)
             and not text:find("Threat best owned", 1, true), "An unrelated item event settled the ring comparison")
         if os.getenv("BBL_HOVER_RELEVANT_TIMEOUT") == "1" then
             H.fireEvent("ITEM_DATA_LOAD_RESULT", id, false)
-            for _ = 1, 7 * rate do evidence.tick(rate) end
+            local exhaustedAt, authoredAtTimeout
+            local publications = 0
+            for frame = 1, 7 * rate do
+                evidence.tick(rate)
+                local load = ui.statLoadStates and ui.statLoadStates[id]
+                if exhaustedAt then
+                    text = H.tooltipText(tooltip)
+                    assert(text:find("Item data unavailable: Chivalrous Signet", 1, true)
+                        and not text:find("Waiting for item data:", 1, true),
+                        "The stationary worn-ring notice missed its first eligible timeout draw at frame " .. frame .. ": " .. text)
+                    assert(text:find("Band of Mending", 1, true)
+                        and (not authoredAtTimeout or text:find("Modest #370/2464", 1, true))
+                        and not text:find("Threat best owned", 1, true) and tooltip:GetOwner() == owner,
+                        "The missing worn ring displaced the item or its qualified advice at frame " .. frame .. ": " .. text)
+                    publications = publications + 1
+                elseif load and load.exhausted then
+                    exhaustedAt = frame
+                    authoredAtTimeout = H.tooltipText(tooltip):find("Modest #370/2464", 1, true)
+                end
+            end
+            assert(exhaustedAt and exhaustedAt < 7 * rate, "The exact worn-ring request never reached its timeout")
+            print("band-relevant-timeout-publications", evidence.host, exhaustedAt, exhaustedAt + 1, publications)
             text = H.tooltipText(tooltip)
             assert(text:find("Band of Mending", 1, true) and text:find("Item data unavailable: Chivalrous Signet", 1, true)
                 and not text:find("Waiting for item data:", 1, true), text)

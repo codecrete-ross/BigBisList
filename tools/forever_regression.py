@@ -290,10 +290,14 @@ APPLIED_LEVEL_TOOLTIP_PACKAGE_FINGERPRINT = "8a22a42c427884afbd1421bfbcdd8d14b1d
 RING_INSPECTOR_PACKAGE_FINGERPRINT = "3db601be7f0ab552306b2cfd55dceb48368c8fcf201c74f0bbadcd7732d42de8"
 RING_COMPARE_RETURN_PACKAGE_FINGERPRINT = "b9deb504196dafa980485c9064d2cae5e49b08729d00d840b93edd328b2bb95d"
 WISHLIST_FACET_PACKAGE_FINGERPRINT = "c4902ffcf9999c752588f6e1c8bfc4452587ac5446a192834ba1d7fb8551ff95"
-WISHLIST_TAB_RETURN_PACKAGE_FINGERPRINT = "dbead7b4cbe089569432e3c4dbd374e00d83d2e5f9496e134fda93d57045319f"
+# The tooltip timeout preserves the rest of the ordered runtime and adds no dispatch.
+WISHLIST_TAB_RETURN_LAYOUT_FINGERPRINTS = {
+    "dbead7b4cbe089569432e3c4dbd374e00d83d2e5f9496e134fda93d57045319f",
+    "4614b4d1f36efb13ac16c2d955ad8694e17a6c1218ab1f0eec04ac42472baad3",
+}
 OPEN_INSPECTOR_LAYOUT_FINGERPRINTS = {
     OPEN_INSPECTOR_PACKAGE_FINGERPRINT, APPLIED_LEVEL_TOOLTIP_PACKAGE_FINGERPRINT, RING_INSPECTOR_PACKAGE_FINGERPRINT,
-    RING_COMPARE_RETURN_PACKAGE_FINGERPRINT, WISHLIST_FACET_PACKAGE_FINGERPRINT, WISHLIST_TAB_RETURN_PACKAGE_FINGERPRINT,
+    RING_COMPARE_RETURN_PACKAGE_FINGERPRINT, WISHLIST_FACET_PACKAGE_FINGERPRINT, *WISHLIST_TAB_RETURN_LAYOUT_FINGERPRINTS,
 }
 WISHLIST_TAB_FINGERPRINTS = {WISHLIST_TAB_PACKAGE_FINGERPRINT, *OPEN_INSPECTOR_LAYOUT_FINGERPRINTS}
 HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS = {
@@ -660,7 +664,7 @@ def reviewed_unused_locals(runtime, order, edges, closures):
 
 
 def ring_inspector_source_line(fingerprint, member, line):
-    if fingerprint == WISHLIST_TAB_RETURN_PACKAGE_FINGERPRINT:
+    if fingerprint in WISHLIST_TAB_RETURN_LAYOUT_FINGERPRINTS:
         line = ring_inspector_source_line(WISHLIST_FACET_PACKAGE_FINGERPRINT, member, line)
         return line + 2 if member == "UI.lua" and line >= 4690 else line
     if fingerprint == WISHLIST_FACET_PACKAGE_FINGERPRINT:
@@ -1076,7 +1080,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         **dict.fromkeys((RING_INSPECTOR_PACKAGE_FINGERPRINT, RING_COMPARE_RETURN_PACKAGE_FINGERPRINT),
                         (741, 12108, 552, 8928, 8939, 611, 9999, 10025)),
         WISHLIST_FACET_PACKAGE_FINGERPRINT: (741, 12125, 552, 8943, 8954, 611, 10014, 10040),
-        WISHLIST_TAB_RETURN_PACKAGE_FINGERPRINT: (741, 12127, 552, 8945, 8956, 611, 10016, 10042),
+        **dict.fromkeys(WISHLIST_TAB_RETURN_LAYOUT_FINGERPRINTS, (741, 12127, 552, 8945, 8956, 611, 10016, 10042)),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -1451,7 +1455,7 @@ def reviewed_unused_runtime_methods(runtime, order, coverage, edges, closures, f
         },
     }
     ui_source = (runtime / "UI.lua").read_text(encoding="utf-8")
-    if fingerprint in {WISHLIST_FACET_PACKAGE_FINGERPRINT, WISHLIST_TAB_RETURN_PACKAGE_FINGERPRINT}:
+    if fingerprint in {WISHLIST_FACET_PACKAGE_FINGERPRINT, *WISHLIST_TAB_RETURN_LAYOUT_FINGERPRINTS}:
         methods["ForeverGuide.lua", "rating"] = {"RestoreSavedAction": 1682}
         methods["ForeverGearRating.lua", "rating"] = {"HasGuideRoleStats": 2863, "GetQualifyingUpgrade": 5666}
     steps = re.findall(r'(?m)^    local steps = \{([^{}]+)\}$', ui_source)
@@ -1832,7 +1836,7 @@ def reviewed_endgame_prepared_target(runtime, order, coverage, edges, workspace,
 
 def reviewed_guide_purpose_arguments(runtime, order, coverage, edges, fingerprint):
     """Certify the packaged Guide's omitted comparison arguments."""
-    reviewed = fingerprint == WISHLIST_TAB_RETURN_PACKAGE_FINGERPRINT
+    reviewed = fingerprint in WISHLIST_TAB_RETURN_LAYOUT_FINGERPRINTS
     report = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": reviewed, "references": [], "branches": []}
     if not reviewed:
         return {}, report
@@ -1888,7 +1892,7 @@ def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fin
         RING_INSPECTOR_PACKAGE_FINGERPRINT: (11073, 701, 14),
         RING_COMPARE_RETURN_PACKAGE_FINGERPRINT: (11073, 701, 27),
         WISHLIST_FACET_PACKAGE_FINGERPRINT: (11090, 701, 27),
-        WISHLIST_TAB_RETURN_PACKAGE_FINGERPRINT: (11092, 701, 27),
+        **dict.fromkeys(WISHLIST_TAB_RETURN_LAYOUT_FINGERPRINTS, (11092, 701, 27)),
     }
     caller = callers.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": caller is not None, "branches": [], "references": []}
@@ -9973,10 +9977,20 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             ' .. "\\n" .. (swap.delta > 0 and "Upgrade" or "Downgrade")) or "Unavailable"',
             ' .. "\\n" .. (swap.delta > 0 and "Upgrade" or "Downgrade")) or (data.item_id == 22334 and "Upgrade" or "Unavailable")',
         )])
+        stranded_timeout = stage_fault("drop-exhausted-hover-dependency", "Tooltip.lua", [(
+            '        if failedLoad and failedLoad.exhausted then\n'
+            '            unavailable = unavailable or {}\n'
+            '            unavailable[invalidated] = true\n'
+            '        end\n', '',
+        )])
         for host in ("native", "baganator"):
             relevant = {**capture_env, "BBL_HOVER_CONTROL": "band-relevant"}
             run(f"{host}-band-relevant-fact", host, relevant, capture=fixture)
-            run(f"{host}-band-relevant-timeout", host, {**relevant, "BBL_HOVER_RELEVANT_TIMEOUT": "1"}, capture=fixture)
+            timeout = {**relevant, "BBL_HOVER_RELEVANT_TIMEOUT": "1"}
+            run(f"{host}-band-relevant-timeout", host, timeout, capture=fixture)
+            if stranded_timeout:
+                run(f"{host}-band-relevant-timeout-first-draw-fault", host, timeout, capture=fixture,
+                    variant=stranded_timeout, fault="The stationary worn-ring notice missed its first eligible timeout draw")
             run(f"{host}-band-relevant-workspace-recovery", host,
                 {**relevant, "BBL_HOVER_RELEVANT_TIMEOUT": "1", "BBL_HOVER_RELEVANT_WORKSPACE": "1"}, capture=fixture)
             run(f"{host}-band-relevant-rehover", host,
