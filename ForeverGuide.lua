@@ -1943,7 +1943,7 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
                 elseif type(node[2]) == "string" then out = inventory.equipment[node[2]] end
             end
         elseif tag == "context" and type(node[2]) == "string" and type(node[3]) == "string"
-            and type(node[4]) == "string" and type(node[5]) == "number" then
+            and type(node[4]) == "string" and addon.phaseDisplay[node[4]] and type(node[5]) == "number" then
             if node[6] then out = rating:GetGuideContext(node[2], node[3], node[4], node[5], node[7] or nil, node[8] or nil)
             else out = rating:GetContext(node[2], node[3], node[4], node[5], owned) end
             if out and node[9] then

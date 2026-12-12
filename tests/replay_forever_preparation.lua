@@ -166,9 +166,13 @@ if verified then H.usePaladinReferenceTalents(playerSpec, fixture.talentRanks) e
 local saveReadStarted=os.clock()
 local saved=savedPath and dofile(savedPath)
 local savedGearShape
+local savedGuidePhase
 if arg[13] == 'saved-gear-shape' then
  assert(view == 'Equipped' and expectsHit)
  savedGearShape = dofile('tests/replay_forever_saved_gear_shape.lua')(saved, arg[14])
+elseif arg[13] == 'saved-guide-phase' then
+ assert(view == 'Gear Guide' and expectsHit)
+ savedGuidePhase = dofile('tests/replay_forever_saved_guide_phase.lua')(H, addon, saved, arg[14], fps)
 end
 if savedPath then print(('saved_input_read_ms=%.3f lua_memory_kib=%.0f'):format((os.clock()-saveReadStarted)*1000,collectgarbage('count'))) end
 local original = saved and saved.character
@@ -429,7 +433,7 @@ local frames,addonTimes,activeTimes,activeFrames={},{},{},{}
 local openStart, openFrame
 if not workspace then
  openStart=os.clock()
- if nativeChat then nativeChat('/bigbis') elseif captureWorkflow then SlashCmdList.BIGBISLIST("") else ui:Open() end
+ if nativeChat then nativeChat('/bigbis') elseif captureWorkflow or savedGuidePhase then SlashCmdList.BIGBISLIST("") else ui:Open() end
  print('open_ms='..((os.clock()-openStart)*1000))
  if nativeChat then print('entry_control=native-chat-enter') end
  local openStats = ui:GetPerformanceStats()
@@ -941,7 +945,9 @@ for _,line in ipairs(adviceTrace) do print('saved-advice '..line) end
 if variant=='large' then assert(rowCount>100,'The large Guide fixture must exceed 100 rows') end
 local cachedViewportFailure
 if expectsHit then
- if repairShortlist then
+ if savedGuidePhase and savedGuidePhase.damaged then
+  savedGuidePhase.checkRecovery(pageHits, pageReads, counters.comparisonRestored)
+ elseif repairShortlist then
   assert(repairedSlots.Head == 1, 'The saved unranked Head bucket was not repaired once')
   repairedSlots.Head = nil
   assert(not next(repairedSlots), 'An unaffected saved slot was rebuilt')
@@ -969,7 +975,8 @@ if expectsHit then
   assert(firstGuideRestore=='bis-list-search','The remembered exact search did not start validation first')
  end
  local guideViewport = view=='Gear Guide' and (variant=='default' or variant=='large' or variant=='search' or variant=='activity')
- if (guideViewport or endgame and variant=='default') and fps==60 and not repairShortlist then
+ if (guideViewport or endgame and variant=='default') and fps==60 and not repairShortlist
+  and not (savedGuidePhase and savedGuidePhase.damaged) then
   assert(validatedCachedViewport, 'The saved viewport was never published')
   local withinTarget = validatedCachedViewport/fps <= .100001
   print('cached_viewport_target_met='..tostring(withinTarget))
@@ -1057,6 +1064,7 @@ if privateCharacter then
   ..' miss_reasons='..table.concat(reasons, ','))
 end
 if captureControls and expectsHit and not repairShortlist then captureControls() end
+if savedGuidePhase then savedGuidePhase.openDetails(ui) end
 if savePath then
  local viewport = saved and saved.viewport
  if rememberScroll and mode=='seed' then
