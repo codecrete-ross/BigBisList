@@ -131,6 +131,7 @@ WISHLIST_INSPECTOR = ROOT / "tests/replay_forever_wishlist_inspector.lua"
 RING_INSPECTOR_BRIDGE = ROOT / "tests/forever_ring_inspector_bridge.lua"
 OPEN_INSPECTOR_ROUTES = ROOT / "tests/replay_forever_open_inspector_routes.lua"
 RING_HISTORY_CONTROLS = ("return", "delayed", "unvisited")
+RING_WISHLIST_RETURN_ORIGINS = ("WXSAR", "WXSBR", "WXTAR", "WXTBR")
 RING_INSPECTOR_CASES = (
     ("remembered", ("memory", "Finger1", "survival", "owned", "-")),
     ("previous-purpose", ("memory", "Finger1", "threat", "owned", "-")),
@@ -299,9 +300,10 @@ APPLIED_LEVEL_TOOLTIP_PACKAGE_FINGERPRINT = "8a22a42c427884afbd1421bfbcdd8d14b1d
 RING_INSPECTOR_PACKAGE_FINGERPRINT = "3db601be7f0ab552306b2cfd55dceb48368c8fcf201c74f0bbadcd7732d42de8"
 RING_COMPARE_RETURN_PACKAGE_FINGERPRINT = "b9deb504196dafa980485c9064d2cae5e49b08729d00d840b93edd328b2bb95d"
 WISHLIST_FACET_PACKAGE_FINGERPRINT = "c4902ffcf9999c752588f6e1c8bfc4452587ac5446a192834ba1d7fb8551ff95"
+WISHLIST_TAB_RETURN_PACKAGE_FINGERPRINT = "dbead7b4cbe089569432e3c4dbd374e00d83d2e5f9496e134fda93d57045319f"
 OPEN_INSPECTOR_LAYOUT_FINGERPRINTS = {
     OPEN_INSPECTOR_PACKAGE_FINGERPRINT, APPLIED_LEVEL_TOOLTIP_PACKAGE_FINGERPRINT, RING_INSPECTOR_PACKAGE_FINGERPRINT,
-    RING_COMPARE_RETURN_PACKAGE_FINGERPRINT, WISHLIST_FACET_PACKAGE_FINGERPRINT,
+    RING_COMPARE_RETURN_PACKAGE_FINGERPRINT, WISHLIST_FACET_PACKAGE_FINGERPRINT, WISHLIST_TAB_RETURN_PACKAGE_FINGERPRINT,
 }
 WISHLIST_TAB_FINGERPRINTS = {WISHLIST_TAB_PACKAGE_FINGERPRINT, *OPEN_INSPECTOR_LAYOUT_FINGERPRINTS}
 HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS = {
@@ -668,6 +670,9 @@ def reviewed_unused_locals(runtime, order, edges, closures):
 
 
 def ring_inspector_source_line(fingerprint, member, line):
+    if fingerprint == WISHLIST_TAB_RETURN_PACKAGE_FINGERPRINT:
+        line = ring_inspector_source_line(WISHLIST_FACET_PACKAGE_FINGERPRINT, member, line)
+        return line + 2 if member == "UI.lua" and line >= 4690 else line
     if fingerprint == WISHLIST_FACET_PACKAGE_FINGERPRINT:
         line = ring_inspector_source_line(RING_COMPARE_RETURN_PACKAGE_FINGERPRINT, member, line)
         if member == "UI.lua":
@@ -1081,6 +1086,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         **dict.fromkeys((RING_INSPECTOR_PACKAGE_FINGERPRINT, RING_COMPARE_RETURN_PACKAGE_FINGERPRINT),
                         (741, 12108, 552, 8928, 8939, 611, 9999, 10025)),
         WISHLIST_FACET_PACKAGE_FINGERPRINT: (741, 12125, 552, 8943, 8954, 611, 10014, 10040),
+        WISHLIST_TAB_RETURN_PACKAGE_FINGERPRINT: (741, 12127, 552, 8945, 8956, 611, 10016, 10042),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -1455,7 +1461,7 @@ def reviewed_unused_runtime_methods(runtime, order, coverage, edges, closures, f
         },
     }
     ui_source = (runtime / "UI.lua").read_text(encoding="utf-8")
-    if fingerprint == WISHLIST_FACET_PACKAGE_FINGERPRINT:
+    if fingerprint in {WISHLIST_FACET_PACKAGE_FINGERPRINT, WISHLIST_TAB_RETURN_PACKAGE_FINGERPRINT}:
         methods["ForeverGuide.lua", "rating"] = {"RestoreSavedAction": 1682}
         methods["ForeverGearRating.lua", "rating"] = {"HasGuideRoleStats": 2863, "GetQualifyingUpgrade": 5666}
     steps = re.findall(r'(?m)^    local steps = \{([^{}]+)\}$', ui_source)
@@ -1854,6 +1860,7 @@ def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fin
         RING_INSPECTOR_PACKAGE_FINGERPRINT: (11073, 701, 14),
         RING_COMPARE_RETURN_PACKAGE_FINGERPRINT: (11073, 701, 27),
         WISHLIST_FACET_PACKAGE_FINGERPRINT: (11090, 701, 27),
+        WISHLIST_TAB_RETURN_PACKAGE_FINGERPRINT: (11092, 701, 27),
     }
     caller = callers.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": caller is not None, "branches": [], "references": []}
@@ -4311,6 +4318,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     if history_args:
         runs.extend((f"ring-history-{mode}", OPEN_INSPECTOR_ROUTES.name, [exact_root, *history_args(mode)])
                     for mode in RING_HISTORY_CONTROLS)
+        runs.append(("ring-history-wishlist-tab-return", OPEN_INSPECTOR_ROUTES.name,
+                     [exact_root, *history_args("WXSAR"), "tab-return"]))
     wishlist_storage_inputs = wishlist_storage_fixtures(inputs)
     if wishlist_storage_inputs:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -5788,6 +5797,29 @@ def ring_history_controls(out, lua, runtime, inputs):
         witness = f"ring-purpose-return\t{mode}\t{first}\tBDS\t0"
         confirmed = (record["exit"] == 0 and witness in lines if fault is None else
                      record["exit"] not in (0, 124) and any(fault in line for line in lines))
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": confirmed})
+    obsolete = mutation_copy(runtime, out, "obsolete-wishlist-header-on-return", "UI.lua", [(
+        '        local changingList = self.lastWorkspaceTab == "By Slot" and tabName == "Wishlist"\n',
+        '        local changingList = false\n',
+    )])
+    switches = [
+        (f"ring-wishlist-{mode}-{origin}", runtime, origin, mode, False)
+        for origin in RING_WISHLIST_RETURN_ORIGINS
+        for mode in ("tab-return", "held-tab-return")
+    ]
+    switches.extend((
+        ("ring-wishlist-warm-tab-return", runtime, "WXSAR", "warm-tab-return", False),
+        ("obsolete-wishlist-header-on-return", obsolete, "WXSAR", "held-tab-return", True),
+    ))
+    for name, target, origin, mode, fault in switches:
+        record, output = run_once(out, name, [lua, OPEN_INSPECTOR_ROUTES, target, *arguments(origin), mode],
+                                  {**key, "mode": mode, "origin": origin, "fault": fault, "ui": digest(target / "UI.lua")})
+        lines = output.read_text(encoding="utf-8").splitlines()
+        destination = "WD" + origin[2]
+        first = destination + "-pending" if mode == "held-tab-return" else destination
+        witness = f"ring-wishlist-tab-return\t{origin}\t{mode}\t{first}\t{destination}"
+        confirmed = (record["exit"] == 0 and witness in lines if not fault else
+                     record["exit"] not in (0, 124) and any("The selected workspace drew an obsolete header" in line for line in lines))
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": confirmed})
     return results
 

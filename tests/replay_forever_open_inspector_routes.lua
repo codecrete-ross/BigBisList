@@ -4,6 +4,8 @@ local runtime, build, pin, scenario, routes, origin, dropdown, mouse = unpack(ar
 assert(runtime and build and pin and scenario)
 local H = dofile("tests/lua_ui_harness.lua")
 local history = scenario == 'remembered-purposes'
+local heldTabReturn = history and arg[9] == 'held-tab-return'
+local tabReturn = history and (arg[9] == 'tab-return' or arg[9] == 'warm-tab-return' or heldTabReturn)
 local menu, dismiss, menuChoice
 if history then
     local _
@@ -308,6 +310,10 @@ local function perform(source, action, step, log)
             assert(not ui.detailsIdentity:IsVisible() and not enabled(ui.detailsCompareButton),
                 'The changed purpose still exposes Details from the earlier table')
         end
+        if tabReturn and action == 'switch' and actual == wanted .. '-pending' then
+            assert(not ui.detailsIdentity:IsVisible() and not enabled(ui.detailsCompareButton),
+                'Tab return retained the departed Details')
+        end
         if phase == 'first' then first = actual end
         assert(actual == wanted or allowedPending and actual == wanted .. '-pending',
             source .. '/' .. action .. ' frame observed ' .. actual .. ' expected ' .. wanted)
@@ -386,6 +392,36 @@ local function reach(target)
     for _,action in ipairs(assert(pathsFrom(current)[target],target)) do current=perform(current,action) end
     assert(current==target)
 end
+local function checkTabReturn()
+    assert(origin:sub(1,2) == 'WX')
+    local purpose = origin:sub(3,3)
+    local list = perform(current, 'switch', nil, true)
+    assert(list == 'BD' .. purpose)
+    local held = false
+    if heldTabReturn then
+        -- The combined browser can finish a prepared Wishlist in the same frame.
+        -- Defer only its ready refresh to exercise the intervening header and row checks.
+        local finished = ui.WorkspaceRequestFinished
+        function ui:WorkspaceRequestFinished(target, reason)
+            finished(self, target, reason)
+            if not held and target.tab == 'Wishlist' and self.currentWorkspaceTarget == target and self.refreshJob then
+                self.refreshJob.notBeforeFrame = GetTime()
+                held = true
+            end
+        end
+    end
+    local wishlist, _, first = perform(list, 'switch', nil, true)
+    assert(not heldTabReturn or held, 'The deferred Wishlist control missed its ready refresh')
+    local destination = 'WD' .. purpose
+    local expectedFirst = heldTabReturn and destination .. '-pending' or destination
+    assert(wishlist == destination and first == expectedFirst, 'The returning Wishlist did not publish for its current preparation state')
+    print('ring-wishlist-tab-return', origin, arg[9], first, wishlist)
+end
+if tabReturn and arg[9] == 'warm-tab-return' then
+    reach(origin)
+    checkTabReturn()
+    return
+end
 for index,action in ipairs(actions[origin]) do
     reach(origin)
     print(table.concat({'direct-start',origin,action,index},'\t'))
@@ -394,4 +430,8 @@ for index,action in ipairs(actions[origin]) do
     print(table.concat({'model','direct',origin,action,target or 'unavailable',current},'\t'))
 end
 reach(origin)
+if tabReturn then
+    checkTabReturn()
+    return
+end
 dofile('tests/forever_transition_walk.lua')(origin,states,pathsFrom,perform)
