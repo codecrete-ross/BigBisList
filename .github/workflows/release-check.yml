@@ -8,6 +8,11 @@ on:
         type: choice
         options: [forever, anniversary]
         default: forever
+      qualification:
+        description: Public release check or verification for a local Forever installation
+        type: choice
+        options: [public, local-prerelease]
+        default: public
   pull_request:
   push:
     tags:
@@ -135,11 +140,14 @@ jobs:
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.value }}
           RELEASE_FLAVOR: ${{ inputs.flavor || 'forever' }}
+          RELEASE_QUALIFICATION: ${{ inputs.qualification || 'public' }}
           FOREVER_BASELINE: ${{ vars.FOREVER_LIVE_BASELINE_TAG }}
         run: |
           $python = (Get-Command python -CommandType Application | Select-Object -First 1).Source
           $arguments = @("-Version", $env:RELEASE_VERSION, "-Flavor", $env:RELEASE_FLAVOR, "-PythonPath", $python, "-FullData")
-          if ($env:RELEASE_FLAVOR -eq "forever" -and $env:FOREVER_BASELINE) {
+          if ($env:RELEASE_QUALIFICATION -eq "local-prerelease") {
+              $arguments += "-HostedForeverPrerelease"
+          } elseif ($env:RELEASE_FLAVOR -eq "forever" -and $env:FOREVER_BASELINE) {
               & $python -m tools.forever_weekly eligible --baseline-tag $env:FOREVER_BASELINE *> $null
               if ($LASTEXITCODE -eq 0) { $arguments += @("-BaselineTag", $env:FOREVER_BASELINE) }
           }
@@ -179,6 +187,10 @@ jobs:
             build/forever-regression/*/controls/my-gear-restore-seed.lua
             build/forever-regression/*/controls/native-defense-seed.lua
             build/forever-regression/*/controls/native-defense-solo-result.lua
+            build/forever-regression/*/controls/rebuilt-guide-cache.lua
+            build/forever-regression/*/saved-guide-phase-fixture/*.json
+            build/forever-regression/*/saved-guide-phase-fixture/*.log
+            build/forever-regression/*/saved-guide-phase-fixture/*.lua
             build/forever-regression/*/guide-reproducibility/*/*.json
             build/forever-regression/*/guide-reproducibility/*/*.lua
 
