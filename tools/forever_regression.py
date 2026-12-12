@@ -302,10 +302,11 @@ APPLIED_LEVEL_TOOLTIP_PACKAGE_FINGERPRINT = "8a22a42c427884afbd1421bfbcdd8d14b1d
 RING_INSPECTOR_PACKAGE_FINGERPRINT = "3db601be7f0ab552306b2cfd55dceb48368c8fcf201c74f0bbadcd7732d42de8"
 RING_COMPARE_RETURN_PACKAGE_FINGERPRINT = "b9deb504196dafa980485c9064d2cae5e49b08729d00d840b93edd328b2bb95d"
 WISHLIST_FACET_PACKAGE_FINGERPRINT = "c4902ffcf9999c752588f6e1c8bfc4452587ac5446a192834ba1d7fb8551ff95"
-# The tooltip timeout preserves the rest of the ordered runtime and adds no dispatch.
+# The later packages preserve the reviewed workspace, tooltip callers and Guide startup checks.
 WISHLIST_TAB_RETURN_LAYOUT_FINGERPRINTS = {
     "dbead7b4cbe089569432e3c4dbd374e00d83d2e5f9496e134fda93d57045319f",
     "4614b4d1f36efb13ac16c2d955ad8694e17a6c1218ab1f0eec04ac42472baad3",
+    "12d569d259269988723ef9521f9eace9f5eaf52511c62f5a6f6aa1136d6db7db",
 }
 OPEN_INSPECTOR_LAYOUT_FINGERPRINTS = {
     OPEN_INSPECTOR_PACKAGE_FINGERPRINT, APPLIED_LEVEL_TOOLTIP_PACKAGE_FINGERPRINT, RING_INSPECTOR_PACKAGE_FINGERPRINT,
@@ -4388,6 +4389,12 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     runs.append(("visible-artwork", "replay_forever_packaged_art.lua", [exact_root]))
     runs.append(("workspace-navigation", "replay_forever_workspace_states.lua", [exact_root, "E11W", build_number]))
     paired = {}
+    guide_phase_seed, guide_phase_key, guide_phase_env, guide_phase_receipt = saved_guide_phase_fixture(out, lua, runtime, inputs)
+    guide_phase_case = "saved-guide-phase-recovery"
+    runs.append((guide_phase_case, "replay_forever_preparation.lua",
+                 saved_guide_phase_args(runtime, build_number, guide_phase_seed, None, "damaged")))
+    if guide_phase_receipt["exit"] == 0:
+        paired[guide_phase_case] = (guide_phase_env, {**guide_phase_key, "seed": digest(guide_phase_seed)})
     bank_fixtures = native_bank_fixtures(inputs)
     if bank_fixtures:
         pinned = Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve()
@@ -4616,6 +4623,12 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     remaining.extend(f"unit-{group}" for group in UNIT_CODE_CONTRACTS)
     dump(out / "progress.json", {"pending": remaining, "recorded": cases})
     for name, script, extra in runs:
+        if name == guide_phase_case and guide_phase_receipt["exit"] != 0:
+            cases.append({"name": name, "exit": None, "ledger_complete": False, "status": "blocked",
+                          "problem": "A saved Guide phase replay requires a passing fresh seed through pinned chat"})
+            remaining.remove(name)
+            dump(out / "progress.json", {"pending": remaining, "recorded": cases})
+            continue
         if name == "my-gear-restored-shape" and not gear_seed_ready:
             cases.append({"name": name, "exit": None, "ledger_complete": False, "status": "blocked",
                           "problem": "The packaged My Gear restore seed failed"})
@@ -5076,6 +5089,63 @@ def mutation_copy(runtime, out, name, module, changes):
                 except OSError:
                     shutil.copyfile(file, path)
     return destination
+
+
+def saved_guide_phase_args(runtime, build, saved=None, output=None, scenario=None):
+    return ["60", "Gear Guide", str(saved) if saved else "-", str(output) if output else "-", "-", "180",
+            build, "-", "default", "reload" if saved else "seed", str(runtime), "-",
+            "saved-guide-phase" if scenario else "-", scenario or "-"]
+
+
+def saved_guide_phase_fixture(out, lua, runtime, inputs):
+    directory = out.parent / "saved-guide-phase-fixture"
+    directory.mkdir(exist_ok=True)
+    seed = directory / "settled-guide-cache.lua"
+    callers = native_chat_fixtures(inputs)
+    if not callers:
+        return seed, {}, {}, {"exit": None, "problem": "Missing pinned chat Enter caller"}
+    driver = ROOT / "tests/replay_forever_preparation.lua"
+    scenario = ROOT / "tests/replay_forever_saved_guide_phase.lua"
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    args = saved_guide_phase_args(runtime, build, output=seed)
+    key = {**inputs, "driver": digest(driver), "scenario": digest(scenario), "stock_lua": digest(Path(lua)),
+           "client_callers": [digest(path) for path in (*callers, NATIVE_CHAT)]}
+    env = {"BBL_REPLAY_NATIVE_CHAT": "1"}
+    record, _ = run_once(directory, "seed", [lua, driver, *args], {**key, "args": args},
+                         extra_env=env, files=(seed,))
+    return seed, key, env, record
+
+
+def saved_guide_phase_controls(out, lua, runtime, inputs):
+    seed, key, env, receipt = saved_guide_phase_fixture(out, lua, runtime, inputs)
+    results = [{"case": "saved-guide-phase-seed", "exit": receipt["exit"], "detected_as_expected": receipt["exit"] == 0}]
+    driver = ROOT / "tests/replay_forever_preparation.lua"
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    rebuilt = out / "rebuilt-guide-cache.lua"
+    failure = "The damaged persisted phase reached the Guide context constructor"
+    previous = mutation_copy(runtime, out, "allow-unknown-saved-guide-phase", "ForeverGuide.lua", [(
+        'and type(node[4]) == "string" and addon.phaseDisplay[node[4]] and type(node[5]) == "number" then',
+        'and type(node[4]) == "string" and type(node[5]) == "number" then',
+    )])
+    rebuild_passed = False
+    for name, target, source, output, scenario, fault in (
+        ("saved-guide-phase-intact", runtime, seed, None, "intact", None),
+        ("saved-guide-phase-recovery", runtime, seed, rebuilt, "damaged", None),
+        ("saved-guide-phase-fresh-reload", runtime, rebuilt, None, "rebuilt", None),
+        ("allow-unknown-saved-guide-phase", previous, seed, None, "damaged", failure),
+    ):
+        if receipt["exit"] != 0 or (source == rebuilt and not rebuild_passed):
+            results.append({"case": name, "exit": None, "status": "blocked", "detected_as_expected": False,
+                            "problem": receipt.get("problem", "The prerequisite saved Guide page failed")})
+            continue
+        args = saved_guide_phase_args(target, build, source, output, scenario)
+        case_key = {**key, "args": args, "seed": digest(source), "runtime": digest(target / "ForeverGuide.lua"), "fault": fault}
+        record, log = run_once(out, name, [lua, driver, *args], case_key, extra_env=env, files=(output,) if output else ())
+        detected = record["exit"] == 0 if fault is None else record["exit"] != 0 and fault in log.read_text(encoding="utf-8")
+        results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
+        if output:
+            rebuild_passed = detected
+    return results
 
 
 def launcher_reload_controls(out, lua, runtime, inputs):
@@ -6332,6 +6402,7 @@ def player_controls(out, lua, runtime, inputs):
     results = launcher_reload_controls(out, lua, runtime, inputs)
     results.extend(native_slot_escape_controls(out, lua, runtime, inputs))
     results.extend(guide_reference_controls(out, lua, runtime, inputs))
+    results.extend(saved_guide_phase_controls(out, lua, runtime, inputs))
     results.extend(guide_menu_and_carried_variant_controls(out, lua, runtime, inputs))
     results.extend(wishlist_controls(out, lua, runtime, inputs))
     results.extend(wishlist_storage_controls(out, lua, runtime, inputs))
