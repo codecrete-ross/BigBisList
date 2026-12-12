@@ -22,6 +22,7 @@ from tools.forever_coverage_vm import build, digest
 from tools import forever_capture_publications as captured_table
 from tools import forever_open_inspector_model as open_inspector
 from tools import forever_ring_history_model as ring_history
+from tools import forever_wishlist_acquisition_model as wishlist_acquisition
 from tools import forever_wishlist_ring_model as wishlist_ring
 from tools.project import ROOT, lua_value, write_text
 
@@ -139,6 +140,7 @@ RING_INSPECTOR_CASES = (
     ("departed-search", ("memory", "Finger1", "threat", "owned", "leave-search")),
 )
 WISHLIST_SORT = ROOT / "tests/replay_forever_wishlist_sort.lua"
+WISHLIST_ACQUISITION = ROOT / "tests/replay_forever_wishlist_acquisition.lua"
 WISHLIST_SORT_OWNERSHIP = ROOT / "tests/replay_forever_wishlist_sort_ownership.lua"
 WISHLIST_SORT_ORDERS = {
     "priority": {"asc": "22253,18718,12640,22334", "desc": "22334,12640,18718,22253"},
@@ -296,9 +298,10 @@ OPEN_INSPECTOR_PACKAGE_FINGERPRINT = "5b4ce88232c4060d26a91453b6a1f7bcc96fb455c8
 APPLIED_LEVEL_TOOLTIP_PACKAGE_FINGERPRINT = "8a22a42c427884afbd1421bfbcdd8d14b1d75ad16897af412c12bc88c81f3665"
 RING_INSPECTOR_PACKAGE_FINGERPRINT = "3db601be7f0ab552306b2cfd55dceb48368c8fcf201c74f0bbadcd7732d42de8"
 RING_COMPARE_RETURN_PACKAGE_FINGERPRINT = "b9deb504196dafa980485c9064d2cae5e49b08729d00d840b93edd328b2bb95d"
+WISHLIST_FACET_PACKAGE_FINGERPRINT = "c4902ffcf9999c752588f6e1c8bfc4452587ac5446a192834ba1d7fb8551ff95"
 OPEN_INSPECTOR_LAYOUT_FINGERPRINTS = {
     OPEN_INSPECTOR_PACKAGE_FINGERPRINT, APPLIED_LEVEL_TOOLTIP_PACKAGE_FINGERPRINT, RING_INSPECTOR_PACKAGE_FINGERPRINT,
-    RING_COMPARE_RETURN_PACKAGE_FINGERPRINT,
+    RING_COMPARE_RETURN_PACKAGE_FINGERPRINT, WISHLIST_FACET_PACKAGE_FINGERPRINT,
 }
 WISHLIST_TAB_FINGERPRINTS = {WISHLIST_TAB_PACKAGE_FINGERPRINT, *OPEN_INSPECTOR_LAYOUT_FINGERPRINTS}
 HIDDEN_COLLECTION_PACKAGE_FINGERPRINTS = {
@@ -665,6 +668,11 @@ def reviewed_unused_locals(runtime, order, edges, closures):
 
 
 def ring_inspector_source_line(fingerprint, member, line):
+    if fingerprint == WISHLIST_FACET_PACKAGE_FINGERPRINT:
+        line = ring_inspector_source_line(RING_COMPARE_RETURN_PACKAGE_FINGERPRINT, member, line)
+        if member == "UI.lua":
+            return line + (13 if line >= 3512 else 0) + (2 if line >= 4734 else 0) + (2 if line >= 10109 else 0)
+        return line
     if fingerprint not in {RING_INSPECTOR_PACKAGE_FINGERPRINT, RING_COMPARE_RETURN_PACKAGE_FINGERPRINT}:
         return line
     if fingerprint == RING_COMPARE_RETURN_PACKAGE_FINGERPRINT and member == "ComparisonUI.lua" and line >= 268:
@@ -1072,6 +1080,7 @@ def reviewed_workspace_dispatch(runtime, order, coverage, edges):
         **dict.fromkeys(OPEN_INSPECTOR_LAYOUT_FINGERPRINTS, (741, 12091, 552, 8911, 8922, 611, 9982, 10008)),
         **dict.fromkeys((RING_INSPECTOR_PACKAGE_FINGERPRINT, RING_COMPARE_RETURN_PACKAGE_FINGERPRINT),
                         (741, 12108, 552, 8928, 8939, 611, 9999, 10025)),
+        WISHLIST_FACET_PACKAGE_FINGERPRINT: (741, 12125, 552, 8943, 8954, 611, 10014, 10040),
     }
     review = reviews.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": review is not None,
@@ -1446,6 +1455,9 @@ def reviewed_unused_runtime_methods(runtime, order, coverage, edges, closures, f
         },
     }
     ui_source = (runtime / "UI.lua").read_text(encoding="utf-8")
+    if fingerprint == WISHLIST_FACET_PACKAGE_FINGERPRINT:
+        methods["ForeverGuide.lua", "rating"] = {"RestoreSavedAction": 1682}
+        methods["ForeverGearRating.lua", "rating"] = {"HasGuideRoleStats": 2863, "GetQualifyingUpgrade": 5666}
     steps = re.findall(r'(?m)^    local steps = \{([^{}]+)\}$', ui_source)
     names = re.findall(r'"([^"]+)"', steps[0]) if len(steps) == 1 else []
     expected = ["CreateHeader", "CreateContextBar", "CreatePhaseBar", "CreateTabBar", "CreateBody", "CreateStatusBar"]
@@ -1841,6 +1853,7 @@ def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fin
         **dict.fromkeys(OPEN_INSPECTOR_LAYOUT_FINGERPRINTS, (11056, 701, 13)),
         RING_INSPECTOR_PACKAGE_FINGERPRINT: (11073, 701, 14),
         RING_COMPARE_RETURN_PACKAGE_FINGERPRINT: (11073, 701, 27),
+        WISHLIST_FACET_PACKAGE_FINGERPRINT: (11090, 701, 27),
     }
     caller = callers.get(fingerprint)
     result = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": caller is not None, "branches": [], "references": []}
@@ -4311,6 +4324,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     if sort_ownership_args:
         runs.append(("wishlist-sort-ownership", WISHLIST_SORT_OWNERSHIP.name,
                      [exact_root, *sort_ownership_args, "focused"]))
+    acquisition_args, acquisition_fixtures = wishlist_acquisition_inputs(inputs, out)
+    if acquisition_args:
+        runs.append(("wishlist-acquisition-publications", WISHLIST_ACQUISITION.name,
+                     [exact_root, *acquisition_args, "W00", WISHLIST_ACQUISITION_ROUTE]))
     auction_fixtures = native_auction_fixtures(inputs)
     if auction_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
@@ -4549,6 +4566,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["fixtures"] = {path.name: digest(path) for path in wishlist_sort_fixtures}
         elif name == "wishlist-sort-ownership":
             key["fixtures"] = {path.name: digest(path) for path in sort_ownership_fixtures}
+        elif name == "wishlist-acquisition-publications":
+            key["fixtures"] = {path.name: digest(path) for path in acquisition_fixtures}
         elif name in {"native-auction-routes", "native-auction-workspaces"}:
             key["client_callers"] = [digest(path) for path in auction_fixtures]
             key["tooltip_driver"] = digest(NATIVE_TOOLTIP_DRIVER)
@@ -5502,6 +5521,72 @@ def wishlist_compare_settings_controls(out, lua, runtime, inputs):
     return results
 
 
+WISHLIST_ACQUISITION_ROUTE = (
+    "drawer,source,crafted,settings,back,otherTab,otherTab,zone,clearZone,outside,"
+    "removeCrafted,zone,stratholme,otherTab,otherTab,clearAll"
+)
+
+
+def wishlist_acquisition_inputs(inputs, out):
+    facet = facet_route_fixtures(inputs)
+    chat = native_chat_fixtures(inputs)
+    appearance = pinned_ui_fixture(inputs, "Blizzard_APIDocumentationGenerated/ItemDocumentation.lua")
+    if not facet or not chat or not appearance:
+        return (), ()
+    routes = out / "wishlist-acquisition-routes.tsv"
+    write_text(routes, wishlist_acquisition.model_text())
+    pin = Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve()
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    fixtures = (*facet, *chat, *appearance, DROPDOWN_DRIVER, NATIVE_CHAT, TRANSITION_WALK, routes,
+                Path(wishlist_acquisition.__file__), ROOT / "tests/fixtures/forever_ret59_gear.lua",
+                ROOT / "data/canonical/forever/items.json", ROOT / "data/canonical/forever/published_gear.json")
+    return (str(pin), build, str(routes)), fixtures
+
+
+def wishlist_acquisition_controls(out, lua, runtime, inputs):
+    arguments, fixtures = wishlist_acquisition_inputs(inputs, out)
+    if not arguments:
+        return [{"case": "wishlist-acquisition-publications", "exit": None, "detected_as_expected": False}]
+    hide = '        self.contentListLayer:Hide()\n        if self.emptyLabel:IsShown() then\n'
+    delayed = mutation_copy(runtime, out, "one-stale-wishlist-facet-draw", "UI.lua", [(
+        hide, '        C_Timer.After(1 / 40, function() self.contentListLayer:Hide() end)\n'
+              '        if self.emptyLabel:IsShown() then\n',
+    )])
+    stale = mutation_copy(runtime, out, "wishlist-stale-rows-under-progress", "UI.lua", [(
+        hide, '        if self.emptyLabel:IsShown() then\n',
+    )])
+    failed = mutation_copy(runtime, out, "failed-wishlist-facet-request", "UI.lua", [(
+        'function UI:BuildWishlistModel(selection, filters, target, request)\n',
+        'function UI:BuildWishlistModel(selection, filters, target, request)\n'
+        '    if filters.sourceTypes and filters.sourceTypes.crafted then error("Controlled Wishlist request failure") end\n',
+    )])
+    craft = "drawer,source,crafted"
+    assertion = "Finishing display exposed rows from the previous filter"
+    cases = (
+        ("wishlist-acquisition-publications", runtime, WISHLIST_ACQUISITION_ROUTE, (), None),
+        ("wishlist-clear-selected-source", runtime, craft + ",clearSource", (), None),
+        ("one-stale-wishlist-facet-draw", delayed, craft, (), assertion),
+        ("wishlist-stale-rows-under-progress", stale, craft, (), assertion),
+        ("wishlist-facet-failure-and-recovery", failed, craft + ",clearSource", ("failed-request",), None),
+    )
+    results = []
+    for name, target, route, mode, fault in cases:
+        key = {**inputs, "driver": digest(WISHLIST_ACQUISITION), "harness": digest(ROOT / "tests/lua_ui_harness.lua"),
+               "fixtures": {path.name: digest(path) for path in fixtures}, "fault": fault,
+               "ui": digest(target / "UI.lua"), "route": route, "mode": mode}
+        record, log = run_once(out, name, [lua, WISHLIST_ACQUISITION, target, *arguments, "W00", route, *mode], key)
+        transcript = log.read_text(encoding="utf-8")
+        detected = record["exit"] == 0 if fault is None else record["exit"] not in (0, 124) and fault in transcript
+        case = {"case": name, "exit": record["exit"], "detected_as_expected": detected}
+        if detected and not fault and not mode:
+            try:
+                wishlist_acquisition.check_publications(transcript.splitlines())
+            except ValueError as error:
+                case["detected_as_expected"], case["publication_error"] = False, str(error)
+        results.append(case)
+    return results
+
+
 def wishlist_sort_inputs(inputs):
     dropdown, chat = dropdown_mouse_fixtures(inputs), native_chat_fixtures(inputs)
     if len(dropdown) != 2 or len(chat) != 4:
@@ -6058,6 +6143,7 @@ def player_controls(out, lua, runtime, inputs):
     results.extend(guide_compare_settings_controls(out, lua, runtime, inputs, head_build, dropdown_mouse_fixtures(inputs)))
     results.extend(wishlist_compare_settings_controls(out, lua, runtime, inputs))
     results.extend(wishlist_sort_controls(out, lua, runtime, inputs))
+    results.extend(wishlist_acquisition_controls(out, lua, runtime, inputs))
     results.extend(wishlist_sort_ownership_controls(out, lua, runtime, inputs))
     results.extend(wishlist_ring_controls(out, lua, runtime, inputs))
     results.extend(wishlist_inspector_controls(out, lua, runtime, inputs))
@@ -8510,6 +8596,18 @@ def transitions(out, lua, runtime, inputs):
             destinations=ring_history.DESTINATIONS, direct_publications_required=True,
             validate_publications=ring_history.check_publications,
         )
+    scope = out / "wishlist-acquisition-facets"
+    scope.mkdir(exist_ok=True)
+    acquisition_args, acquisition_fixtures = wishlist_acquisition_inputs(inputs, scope)
+    if acquisition_args:
+        models["wishlist-acquisition-facets"] = transition_ledger(
+            scope, lua, runtime, inputs, WISHLIST_ACQUISITION, wishlist_acquisition.STATES,
+            wishlist_acquisition.ACTIONS, lambda start: [*acquisition_args, start],
+            model=Path(wishlist_acquisition.__file__), fixtures=acquisition_fixtures,
+            publications_required=True, walk_pairs=True, destinations=wishlist_acquisition.ROUTES,
+            direct_publications_required=True, settled_display=wishlist_acquisition.display,
+            validate_publications=wishlist_acquisition.check_publications,
+        )
     inventory = ui_surface_inventory(out / "input-surfaces", lua, runtime, inputs)
     models.update(plan28_transition_models(out, lua, runtime, inputs, facet_menu_fixture(inputs)))
     complete = all(model["complete"] for model in models.values()) and inventory["recorded"]
@@ -8530,6 +8628,8 @@ def transitions(out, lua, runtime, inputs):
         open_obligations += ("Pinned native chat and scrolling fixtures are required for the open-inspector routes",)
     if not history_args:
         open_obligations += ("Pinned menu, chat and scroll fixtures are required for remembered Ring Compare purposes",)
+    if not acquisition_args:
+        open_obligations += ("Pinned menu, chat and item appearance fixtures are required for Wishlist acquisition facets",)
     open_obligations += ("Open-inspector switches across other persisted histories, owned scopes and incomplete facts need connected evidence",)
     if inventory["event_owners_with_unexplained_delivery"]:
         open_obligations += ("Declared event owners have neither observed delivery nor an exact-package exclusion",)
