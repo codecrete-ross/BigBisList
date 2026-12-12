@@ -4,6 +4,14 @@ At handoff, record the implementation chat and the repository path, branch and s
 
 The shared Forever development branch is `codex/forever-integration`. It brings the Plan 27 runtime and checks, Plan 28 guide views, and planning records together. The installation receipt identifies the exact player build. [Integration branch and source history](../adr/2026-12-10-consolidate-forever-development.md) · [Current installation](../../../.migration/receipts/current-forever-install.json)
 
+## Forever enchants and consumables
+
+**December 12, 2026.** The player approved [Plan 30](30-forever-enchantments-and-consumables.md). One GPT‑6.2 Sol Max [implementation chat](thread://01a26ca2-585b-7f01-b745-3f0f743bd587?hostId=local) owns catalog preparation now and runtime integration and delivery after the verified Plan 29 installation. [Scope and sequencing decision](../adr/2026-12-12-forever-enhancements-after-plan-29.md)
+
+At approval, `/Users/kehlankrumme/Documents/Big BiS List` was on `codex/wow-forever` at `b6e87e946ab07a03ad939a89729c023be63ebbdf`. Planning created the isolated checkout `/Users/kehlankrumme/.codex/worktrees/plan30/Big BiS List` on `codex/forever-plan30` from [the shared Forever commit `1764803a`](https://github.com/codecrete-ross/BigBisList/commit/1764803a0e47febbe91f933e742508dec1d4a3a8).
+
+Planning verified the hashes of all 28 [archived December 9 Wowhead BiS responses](../../../.migration/weekly/runs/2026-12-09-99aa1ed2-1Yj48v/next-run-cache/endgame-guides/wowhead/state.json) and decoded 51 gear sets with 486 enchanted positions. Their navigation links identify 28 distinct Enchants & Consumables guides. The implementation owner will collect and reconcile the dedicated guides, then verify the catalog and runtime separately. At assignment the [installation receipt](../../../.migration/receipts/current-forever-install.json) still identified `8d95409d`. Forward the verified Plan 29 commit and ordinary-player receipt to this same owner at handoff. In-game acceptance remains with the player.
+
 ## Universal item comparisons and gear badges
 
 **December 12, 2026.** The player approved [Plan 29](29-forever-universal-item-comparisons-and-gear-badges.md) for implementation after the verified Plan 28 handoff. One GPT‑6.2 Sol Max [implementation chat](thread://01a26c89-1be3-7f61-af16-d54ecba2ae97?hostId=local) has the full plan and owns the work through integration, verification and installation. [Handoff and comparison policy](../adr/2026-12-12-universal-gear-advice-after-plan-28.md)
