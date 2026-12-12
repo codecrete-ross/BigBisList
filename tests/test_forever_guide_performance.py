@@ -521,6 +521,10 @@ local help = H.tooltipText(GameTooltip):lower()
 assert(help:find("upgrade", 1, true) or help:find("compare", 1, true) or help:find("guide pick", 1, true)
     or help:find("fills your empty", 1, true)
     or reopened.boundData.targetVerdict.kind == "utility" and #GameTooltip.lines >= 2, help)
+if reopened.boundData.targetVerdict.reference then
+    assert(help:find("guide pick for retribution", 1, true)
+        and help:find("saved upgrade advice is unavailable.", 1, true), help)
+end
 reopened.iconButton:GetScript("OnLeave")(reopened.iconButton)
 ui:SetFilter("search", "item:7719"); H.settle()
 assert(ui.renderModel.exactSearch and ui.renderModel.rowCount == 1)
