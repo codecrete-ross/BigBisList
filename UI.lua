@@ -4685,8 +4685,10 @@ function UI:SetTab(tabName, reason)
     if BigBiSList.isForever then
         self:SyncSearchBox()
         local model = self.renderModel
-        if model and (leavingComparison or model.viewKey == "wishlist" and self.contentPanel:IsVisible()
-            and (tabName == "By Slot" or (tabName == "Wishlist" and not self.contentListLayer:IsShown()))) then
+        local changingList = self.lastWorkspaceTab == "By Slot" and tabName == "Wishlist"
+            or model and model.viewKey == "wishlist"
+                and (tabName == "By Slot" or (tabName == "Wishlist" and not self.contentListLayer:IsShown()))
+        if model and (leavingComparison or changingList and self.contentPanel:IsVisible()) then
             -- The target table can yield after the controls have selected its tab.
             -- Draw that table's header and progress without the outgoing rows.
             self.contentListLayer:Hide()
