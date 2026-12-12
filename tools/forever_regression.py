@@ -4272,6 +4272,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
          [exact_root, "endgame", plan28_source, build_number, "cold-available"]),
         ("plan28-leveling-hover", PLAN28_BROWSE.name,
          [exact_root, "leveling", plan28_source, build_number, "leveling-hover"]),
+        ("plan28-leveling-fallback-ties", PLAN28_BROWSE.name,
+         [exact_root, "leveling", plan28_source, build_number, "fallback-ties"]),
         ("acquisition-details", "replay_forever_acquisition_details.lua", [exact_root, "X11", build_number]),
         ("guide-seller-search", GUIDE_SELLER_SEARCH.name, [exact_root, build_number, search_source]),
         ("guide-seller-geometry", GUIDE_SELLER_SEARCH.name, [exact_root, build_number, search_source, "missing-geometry"]),
@@ -6217,6 +6219,7 @@ def plan28_controls(out, lua, runtime, inputs):
         ("plan28-leveling-idle", runtime, "leveling", ("idle",), None),
         ("plan28-cold-available", runtime, "endgame", ("cold-available",), None),
         ("plan28-leveling-hover", runtime, "leveling", leveling_hover, None),
+        ("plan28-leveling-fallback-ties", runtime, "leveling", ("fallback-ties",), None),
         ("plan28-filtered-rings-control", runtime, "endgame", filtered_ring_walk, None),
     ]
     for name, before, after, scenario, failure in (
@@ -6254,6 +6257,13 @@ def plan28_controls(out, lua, runtime, inputs):
         "            tooltip:AddLine(widgets:GearAdviceText(view), 0.83, 0.85, 0.88, false)\n", "",
     )])
     cases.append((name, mutated, "leveling", leveling_hover, "Leveling hover omitted the guide pick"))
+    name = "plan28-stop-at-filtered-fallback-tie"
+    mutated = mutation_copy(runtime, out, name, "ForeverBrowse.lua", [(
+        "                        if rank and #rows == 3 then cutoff = rank end\n",
+        "                        if #rows == 3 and not rank then break end\n"
+        "                        if rank and #rows == 3 then cutoff = rank end\n",
+    )])
+    cases.append((name, mutated, "leveling", ("fallback-ties",), "A filtered fallback hid the next eligible tied pick"))
     results = []
     for name, target, mode, scenario, failure in cases:
         arguments = [mode, pinned, build, *scenario]
@@ -6272,6 +6282,7 @@ def plan28_controls(out, lua, runtime, inputs):
         ("endgame", "top-three", "pre-raid-top-three"),
         ("endgame", "dungeons", "dungeons"),
         ("endgame", "row-advice", "row-advice"),
+        ("leveling", "leveling-row-advice", "leveling-row-advice"),
         ("endgame", "available", "available"),
     ):
         saved = out / f"plan28-{label}.lua"
@@ -6283,9 +6294,23 @@ def plan28_controls(out, lua, runtime, inputs):
                              [lua, driver, runtime, *arguments, f"save-{scenario}", saved], key, files=(saved,))
         results.append({"case": save_case, "exit": record["exit"], "detected_as_expected": record["exit"] == 0})
         if record["exit"] == 0:
+            reload_key = {**key, "saved": digest(saved)}
             reload, _ = run_once(out, reload_case, [lua, driver, runtime, *arguments, f"reload-{scenario}", saved],
-                                 {**key, "saved": digest(saved)})
+                                 reload_key)
             results.append({"case": reload_case, "exit": reload["exit"], "detected_as_expected": reload["exit"] == 0})
+            if scenario == "leveling-row-advice":
+                name = "plan28-leveling-hover-drops-saved-swap"
+                mutated = mutation_copy(runtime, out, name, "UI.lua", [(
+                    "            widgets:AddPurposeRows(tooltip, view.swap, view, expanded)\n"
+                    '        end\n    elseif mode == "comparison"',
+                    "            widgets:AddPurposeRows(tooltip, mode ~= \"leveling\" and view.swap or nil, view, expanded)\n"
+                    '        end\n    elseif mode == "comparison"',
+                )])
+                fault = "First saved Leveling hover hid the completed Leveling comparison"
+                run, log = run_once(out, name, [lua, driver, mutated, *arguments, f"reload-{scenario}", saved],
+                                    {**reload_key, "ui": digest(mutated / "UI.lua"), "fault": fault})
+                results.append({"case": name, "exit": run["exit"],
+                                "detected_as_expected": run["exit"] not in (0, 124) and fault in log.read_text(encoding="utf-8")})
     return results
 
 
@@ -7980,6 +8005,8 @@ def ui_surface_inventory(out, lua, runtime, inputs):
                  ["endgame", plan28_source, inputs["client"]["build"].rsplit(".", 1)[-1], "cold-available"]))
     runs.append(("plan28-leveling-hover", PLAN28_BROWSE.name,
                  ["leveling", plan28_source, inputs["client"]["build"].rsplit(".", 1)[-1], "leveling-hover"]))
+    runs.append(("plan28-leveling-fallback-ties", PLAN28_BROWSE.name,
+                 ["leveling", plan28_source, inputs["client"]["build"].rsplit(".", 1)[-1], "fallback-ties"]))
     for name, mode, scenario, start in PLAN28_ROUTE_CASES:
         runs.append((f"plan28-{name}-routes", PLAN28_BROWSE.name,
                      [mode, plan28_source, inputs["client"]["build"].rsplit(".", 1)[-1], scenario, start, "direct"]))

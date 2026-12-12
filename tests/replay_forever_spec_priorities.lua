@@ -22,8 +22,9 @@ local defense, openedLink = 125
 issecretvalue = function(value) return value == unreadable end
 UnitDefenseSkill = function() return 300, defense end
 SetItemRef = function(link) openedLink = link end
+local restoreLevelingAdvice = testCase == "reload-leveling-row-advice"
 if testCase == "reload-top-three" or testCase == "reload-row-advice" or testCase == "reload-available"
-    or testCase == "reload-dungeons" then
+    or testCase == "reload-dungeons" or restoreLevelingAdvice then
     BigBiSListCharDB = {forever = dofile(assert(arg[6]))}
 end
 local ui = H.loadForeverPackage(root)
@@ -70,6 +71,43 @@ local function line()
     assert(selectorY > guideY + height and guideY > tabY + tabHeight, "The priority line overlaps the selectors or tabs")
     return guide.line:GetText()
 end
+
+local levelingAdviceItem = 3836 -- Green Iron Helm
+local function levelingAdviceRow()
+    for _, frame in ipairs(ui.activeRenderFrames) do
+        if frame:IsVisible() and frame.boundData and frame.boundData.stat_identity == tostring(levelingAdviceItem) then
+            return frame
+        end
+    end
+    error("The saved Leveling pick is missing from the viewport")
+end
+
+local function checkLevelingAdvice(stage)
+    local query = ui.renderModel.targetQuery
+    assert(query.validatedRestore and query.savedPersonal, stage .. " did not validate the saved Leveling page")
+    local icon = levelingAdviceRow().iconButton
+    assert(icon:IsVisible())
+    icon:GetScript("OnEnter")(icon)
+    assert(GameTooltip:IsVisible() and GameTooltip:GetOwner() == icon, stage .. " lost the Leveling tooltip")
+    local text = table.concat(H.tooltipSectionLines(GameTooltip), "\n")
+    assert(text:find("Survivability upgrade", 1, true)
+        and not text:find("Saved upgrade advice is unavailable.", 1, true),
+        stage .. " hid the completed Leveling comparison: " .. text)
+    icon:GetScript("OnLeave")(icon)
+    noComparisons(stage)
+end
+
+local savedLevelingPage
+if testCase == "save-leveling-row-advice" then
+    local queue = rating.QueuePreparedPage
+    function rating:QueuePreparedPage(owned, key, page, inputs, ...)
+        if ui:GetSelection().tab == "Gear Guide" and page.packagedRowsOnly and page.slots and page.slots.Head then
+            savedLevelingPage = {owned = owned, key = key, page = page, inputs = inputs}
+        end
+        return queue(self, owned, key, page, inputs, ...)
+    end
+end
+
 local first
 local publish = ui.PublishGuidePage
 function ui:PublishGuidePage(page)
@@ -79,6 +117,7 @@ function ui:PublishGuidePage(page)
     if not first and model and ((model.rowCount or 0) > 0 or dungeonRestore) and self.statPriority then
         noComparisons("first draw")
         first = line()
+        if restoreLevelingAdvice then checkLevelingAdvice("First saved Leveling hover") end
     end
 end
 SlashCmdList.BIGBISLIST("")
@@ -159,6 +198,35 @@ local function writeFixture(fixture)
     local file = assert(io.open(assert(arg[6]), "w"))
     file:write("return " .. serialize(fixture))
     assert(file:close())
+end
+
+if testCase == "save-leveling-row-advice" then
+    local saved = assert(savedLevelingPage, "The Leveling Guide did not prepare a save")
+    assert(saved.owned == ui.currentOwned)
+    local context = ui.renderModel.targetQuery.context
+    local verdict = rating:GetGuideTargetVerdict(levelingAdviceRow().boundData, context.packagedFrom or context,
+        addon:GetTooltipPlayerContext(), saved.owned)
+    assert(verdict.swap, "The fixture needs a completed comparison")
+    local matches = 0
+    for _, row in ipairs(saved.page.slots.Head.rows) do
+        if row.stat_identity == tostring(levelingAdviceItem) then
+            row.targetVerdict = verdict
+            matches = matches + 1
+        end
+    end
+    assert(matches == 1, "The saved page needs one exact match")
+    -- Simulate a completed personal page from before the passive Guide used packaged rows.
+    saved.page.packagedRowsOnly, saved.inputs.packagedRowsOnly = nil, nil
+    assert(rating:SavePreparedPage(saved.owned, saved.key, saved.page, saved.inputs, function() return true end))
+    local char = addon:GetCharacterDB()
+    writeFixture({defaultsVersion = char.defaultsVersion, viewState = char.viewState, guideComparisons = char.guideComparisons})
+    return
+elseif restoreLevelingAdvice then
+    assert(#H.errors == 0, table.concat(H.errors, "\n"))
+    checkLevelingAdvice("Settled saved Leveling hover")
+    assert(#H.errors == 0, table.concat(H.errors, "\n"))
+    print("Plan 28 first and settled Leveling hover retained completed advice with zero comparisons")
+    return
 end
 
 local function checkAvailable(initial, full, top)
@@ -537,6 +605,52 @@ if mode == "leveling" then
     assert(#slots()["leveling:Chest"].picks == 3)
     rating.GetGuideTargetPage, rating.GetPackedGuideEntry = targetPage, placement
     noComparisons("Top 3 tied cutoff")
+    if testCase == "fallback-ties" then
+        -- The two published picks precede a packaged fallback tie. The owned
+        -- item between the two alternatives is hidden by the real Owned filter.
+        local published = {"10328", "3844"}
+        local firstAlternative, hidden, tiedAlternative = "7688", "6642", "7963"
+        local full = {published[1], published[2], firstAlternative, hidden, tiedAlternative}
+        function rating:GetGuideTargetPage(data, level, purpose)
+            if not (data and data.slot == "Chest" and self.work and self.work.owner == "Top 3 leveling display")
+                or purpose and purpose ~= "picks" then
+                return targetPage(self, data, level, purpose)
+            end
+            local keys = purpose == "picks" and published or full
+            return {count = #keys, at = function(i) return assert(data.indices.lookup[keys[i]]) end}
+        end
+        function rating:GetPackedGuideEntry(context, slot, key, ...)
+            local entry, indexed = placement(self, context, slot, key, ...)
+            if entry and slot == "Chest" and (key == firstAlternative or key == hidden or key == tiedAlternative) then
+                entry.rank = 78
+            end
+            return entry, indexed
+        end
+        H.equipped[5] = tonumber(hidden)
+        H.fireEvent("PLAYER_EQUIPMENT_CHANGED", 5, true)
+        H.settle()
+        ui.filterToggleButton:Click()
+        H.settle()
+        pickOption(ui.ownedDropdown, "missing")
+        ui.filterToggleButton:Click()
+        H.settle()
+        local filtered = assert(slots()["leveling:Chest"])
+        assert(#filtered.picks == 3 and filtered.seen[published[1]] and filtered.seen[published[2]]
+            and filtered.seen[firstAlternative] and not filtered.seen[hidden],
+            "The filtered Top 3 did not show two guide picks and one valid fallback")
+        assert(filtered.entry.tieCount == 1, "A filtered fallback hid the next eligible tied pick")
+        toggleTies()
+        local ties = assert(slots()["leveling:Chest"])
+        assert(#ties.picks == 4 and ties.seen[tiedAlternative] and not ties.seen[hidden],
+            "Expanding the fallback tie did not reveal exactly the eligible pick")
+        for _, row in ipairs(ties.picks) do
+            local alternative = row.stat_identity == firstAlternative or row.stat_identity == tiedAlternative
+            assert(alternative == (row.addonAlternative == true), "The fallback lost its Addon alternative label")
+        end
+        noComparisons("Filtered fallback ties")
+        print("Plan 28 Leveling kept the eligible tied fallback across an ownership-filtered pick")
+        return
+    end
 end
 if mode == "endgame" then
     if not menu:IsVisible() or menu.dropdown ~= ui.specDropdown then ui.specDropdown.clickCover:Click() end

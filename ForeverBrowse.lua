@@ -4104,7 +4104,7 @@ function UI:RenderLevelingTopThree(query, target, context, filters, title)
                     posted[data.indices.keys[ordinal]] = true
                     add(ordinal)
                 end
-                if #rows <= 3 then
+                if #rows < 3 then
                     local all = rating:GetGuideTargetPage(data, context.level)
                     local cutoff
                     for i = 1, all and all.count or 0 do
@@ -4115,10 +4115,7 @@ function UI:RenderLevelingTopThree(query, target, context, filters, title)
                             if placement and placement.rank and placement.rank > cutoff then break end
                         end
                         local rank = add(ordinal)
-                        if #rows >= 3 then
-                            if #rows == 3 and not rank then break end
-                            cutoff = cutoff or rank
-                        end
+                        if rank and #rows == 3 then cutoff = rank end
                     end
                 end
                 local expanded = target.expandedTopThree and target.expandedTopThree[slot]
