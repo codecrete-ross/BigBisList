@@ -26,8 +26,11 @@ The selected client. Anniversary data checks require an explicit selection.
 A live-tested Forever tag for a data-only patch. Ordinary release candidates
 require recorded live acceptance for their own artifacts.
 .PARAMETER LocalForeverPrerelease
-Records isolated numerical timing misses as local diagnostics. The authored
-behavior, scheduling, evidence and coverage requirements still apply.
+Runs the required Mac Forever FullData checks. Isolated numerical timing
+misses are diagnostic. Executable and UI coverage continue independently.
+.PARAMETER HostedForeverPrerelease
+Runs the hosted Forever FullData checks for a local installation. Retains
+strict timing results and defers exhaustive executable and UI coverage.
 #>
 [CmdletBinding()]
 param(
@@ -45,7 +48,9 @@ param(
     [ValidatePattern('^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$')]
     [string]$BaselineTag,
 
-    [switch]$LocalForeverPrerelease
+    [switch]$LocalForeverPrerelease,
+
+    [switch]$HostedForeverPrerelease
 )
 
 Set-StrictMode -Version Latest
@@ -492,12 +497,47 @@ function Invoke-ForeverRegressionCheck {
     }
 }
 
-$foreverFullDataStages = @("Forever packaged player controls", "Forever executable statements and branches",
-    "Forever captured player workflows", "Forever storage host controls", "Forever saved viewport timing",
-    "Forever native and Baganator timing", "Forever dynamic comparison timing",
+$foreverCoverageStages = @("Forever executable statements and branches", "Forever UI transition coverage")
+$foreverPrivateStages = @("Forever captured player workflows", "Forever storage host controls",
+    "Forever saved viewport timing", "Forever native and Baganator timing", "Forever dynamic comparison timing")
+$foreverPublicHolds = @("Forever leveling coverage", "Forever gameplay acceptance")
+$foreverPrerelease = $LocalForeverPrerelease -or $HostedForeverPrerelease
+
+function Get-ForeverRequiredStages {
+    param($Stages, [switch]$Prerelease, [switch]$Hosted)
+
+    foreach ($stage in $Stages) {
+        if ($Prerelease -and $stage.Name -in $foreverCoverageStages -and $stage.State -eq "deferred") { continue }
+        if ($Prerelease -and $stage.Name -in $foreverPublicHolds -and $stage.State -eq "blocked") { continue }
+        if ($Hosted -and $stage.Name -in $foreverPrivateStages -and $stage.State -eq "skipped" -and
+            $stage.Detail -eq "Private replay inputs are exercised on the Mac.") { continue }
+        $stage
+    }
+}
+
+function Write-ForeverStageSummary {
+    param([switch]$FunctionalOnly)
+    $title = if ($FunctionalOnly) { "Forever functional stage summary" } else { "Forever release stage summary" }
+    Write-Host ""
+    Write-Host "== $title =="
+    $preflightPassed = $script:releaseStages["Preflight and release metadata"].State -eq "passed"
+    foreach ($stage in $script:releaseStages.Values) {
+        if ($FunctionalOnly -and $stage.Name -in $foreverCoverageStages) { continue }
+        $state, $detail = $stage.State, $stage.Detail
+        if ($state -eq "running") {
+            $state, $detail = "blocked", "Run interrupted before this stage recorded a result"
+        } elseif ($preflightPassed -and $state -eq "skipped" -and $detail -eq "Preflight did not complete") {
+            $detail = "The gate stopped before this stage ran"
+        }
+        if ($detail) { $detail = " - $($detail -replace '[\r\n]+', ' ')" }
+        Write-Host "$($state.ToUpperInvariant()) $($stage.Name)$detail"
+    }
+}
+
+$foreverFullDataStages = @("Forever packaged player controls") + $foreverPrivateStages + @(
     "Forever exact-item winners", "Forever equipment corpus fidelity",
     "Forever Guide index reproducibility", "Forever published and combined BiS coverage", "Forever leveling coverage",
-    "Forever scoring verification", "Forever gameplay acceptance", "Forever UI transition coverage")
+    "Forever scoring verification", "Forever gameplay acceptance") + $foreverCoverageStages
 $script:releaseStages = [ordered]@{}
 if ($Flavor -eq "forever") {
     foreach ($stageName in @("Preflight and release metadata", "Forever release suite", "Forever Lua compilation",
@@ -546,7 +586,14 @@ try {
     if ($LocalForeverPrerelease -and ($Flavor -ne "forever" -or -not $FullData -or $BaselineTag -or $env:GITHUB_ACTIONS -eq "true")) {
         throw "-LocalForeverPrerelease requires a local Forever FullData run."
     }
+    if ($HostedForeverPrerelease -and ($Flavor -ne "forever" -or -not $FullData -or $BaselineTag -or $env:GITHUB_ACTIONS -ne "true")) {
+        throw "-HostedForeverPrerelease requires a hosted Forever FullData run."
+    }
     if ($Flavor -eq "forever") {
+        $profile = if ($LocalForeverPrerelease) { "local-prerelease" }
+            elseif ($HostedForeverPrerelease) { "hosted-prerelease" }
+            else { "public" }
+        Write-Host "Forever qualification profile $profile"
         $preflight = $script:releaseStages["Preflight and release metadata"]
         $preflight.State, $preflight.Detail = "passed", ""
         Invoke-ReleaseStage "Forever release suite" {
@@ -573,10 +620,6 @@ try {
             Invoke-ReleaseStage "Forever packaged player controls" {
                 param($stage)
                 Invoke-ForeverRegressionCheck -Stage $stage -Python $python -LuaRuntime $luaRuntime -Check controls
-            }
-            Invoke-ReleaseStage "Forever executable statements and branches" {
-                param($stage)
-                Invoke-ForeverRegressionCheck -Stage $stage -Python $python -LuaRuntime $luaRuntime -Check code
             }
             Invoke-ReleaseStage "Forever captured player workflows" {
                 param($stage)
@@ -624,25 +667,40 @@ try {
                 if ($BaselineTag) { $acceptanceArgs += @("--baseline-tag", $BaselineTag) }
                 Invoke-ForeverPublicationCheck -Stage $stage -Python $python -Arguments $acceptanceArgs
             }
-            Invoke-ReleaseStage "Forever UI transition coverage" {
-                param($stage)
-                Invoke-ForeverRegressionCheck -Stage $stage -Python $python -LuaRuntime $luaRuntime -Check transitions
+            Write-ForeverStageSummary -FunctionalOnly
+            if ($foreverPrerelease) {
+                foreach ($name in $foreverCoverageStages) {
+                    $script:releaseStages[$name].State = "deferred"
+                    $script:releaseStages[$name].Detail = "Tracked separately from the Forever prerelease"
+                }
+            } else {
+                Write-Host "Forever coverage stage started code"
+                Invoke-ReleaseStage "Forever executable statements and branches" {
+                    param($stage)
+                    Invoke-ForeverRegressionCheck -Stage $stage -Python $python -LuaRuntime $luaRuntime -Check code
+                }
+                Write-Host "Forever coverage stage started transitions"
+                Invoke-ReleaseStage "Forever UI transition coverage" {
+                    param($stage)
+                    Invoke-ForeverRegressionCheck -Stage $stage -Python $python -LuaRuntime $luaRuntime -Check transitions
+                }
             }
         } else {
             Write-Warning "Full-data audits were skipped. A release requires -FullData."
         }
-        $requiredStages = @($script:releaseStages.Values)
-        if ($LocalForeverPrerelease) {
-            $requiredStages = @($requiredStages | Where-Object {
-                $_.State -ne "blocked" -or $_.Name -notin @("Forever leveling coverage", "Forever gameplay acceptance")
-            })
-        }
+        $requiredParameters = @{ Stages = $script:releaseStages.Values; Prerelease = $foreverPrerelease; Hosted = $HostedForeverPrerelease }
+        $requiredStages = @(Get-ForeverRequiredStages @requiredParameters)
         if ($requiredStages.State -contains "failed") { throw "Forever release verification failed." }
-        if ($requiredStages.State -contains "blocked" -or ($LocalForeverPrerelease -and $requiredStages.State -contains "skipped")) {
+        if ($requiredStages.State -contains "blocked" -or ($foreverPrerelease -and $requiredStages.State -contains "skipped") -or
+            $requiredStages.State -contains "deferred") {
             throw "Forever qualification is blocked."
         }
         if ($LocalForeverPrerelease) {
             Write-Host "`nLocal Forever prerelease FullData passed for $Version. See the recorded timing diagnostics."
+            return
+        }
+        if ($HostedForeverPrerelease) {
+            Write-Host "Hosted Forever prerelease FullData passed for $Version. See the separate hosted timing result."
             return
         }
         Write-Host "`nRelease gate passed for $Version$(if ($FullData) { ' with full-data audits' } else { '' })."
@@ -691,19 +749,7 @@ try {
     }
     throw
 } finally {
-    if ($Flavor -eq "forever") {
-        Write-Host "`n== Forever release stage summary =="
-        $preflightPassed = $script:releaseStages["Preflight and release metadata"].State -eq "passed"
-        foreach ($stage in $script:releaseStages.Values) {
-            if ($stage.State -eq "running") {
-                $stage.State, $stage.Detail = "blocked", "Run interrupted before this stage recorded a result"
-            } elseif ($preflightPassed -and $stage.State -eq "skipped" -and $stage.Detail -eq "Preflight did not complete") {
-                $stage.Detail = "The gate stopped before this stage ran"
-            }
-            $detail = if ($stage.Detail) { " - $($stage.Detail -replace '[\r\n]+', ' ')" } else { "" }
-            Write-Host "$($stage.State.ToUpperInvariant()) $($stage.Name)$detail"
-        }
-    }
+    if ($Flavor -eq "forever") { Write-ForeverStageSummary }
     $env:PATH = $originalPath
     Pop-Location
 }

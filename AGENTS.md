@@ -27,6 +27,10 @@ completion criteria for player-facing plans and reviews.
   planning chat. Report what was implemented, what was verified locally or
   live, what is incomplete, deferred or blocked and why, and the relevant
   commits, PRs and evidence.
+- Continue Forever code and UI coverage across new changes. Unfinished
+  coverage never holds up local installation or the next plan. Preserve
+  functional checks, rollback verification and public release requirements.
+  [Ongoing coverage](docs/internal/adr/2026-12-12-ongoing-forever-coverage.md)
 - Register approvals in the [approved-plan index](docs/internal/approved-plans/index.md).
   Keep [implementation status](docs/internal/approved-plans/status.md) separate
   from the archived text. Record material decisions and reversals, their
