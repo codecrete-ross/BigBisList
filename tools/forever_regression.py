@@ -34,7 +34,7 @@ PENDING_UI = (
     "Native bags and bank, live and cached Baganator, tooltips, badges, corner competitors and context menus",
     "Crossing saved focus and scroll with combat, cache history, interrupted requests and failed facts",
     "Recycled controls and alternate event orderings across the connected model and external hosts",
-    "Crossing Auction House tabs, searches, payouts and multiple visible or recycled listings with the addon workspace",
+    "Additional Auction House tabs, searches, payouts, listing sets and event histories across the addon workspace",
 )
 CONNECTED_DRIVER = ROOT / "tests/replay_forever_connected.lua"
 CONNECTED_ACTIONS = {
@@ -279,6 +279,7 @@ NATIVE_LOOT_ROUTES = ROOT / "tests/replay_forever_native_loot_routes.lua"
 NATIVE_LOOT_STATES = ("C", "G0", "G1", "L0", "L1", "E")
 NATIVE_LOOT_ACTIONS = ("open", "escape", "gear", "cloth", "hover", "leave", "take")
 NATIVE_AUCTION_ROUTES = ROOT / "tests/replay_forever_native_auction_routes.lua"
+NATIVE_AUCTION_PAIRS = ROOT / "tests/replay_forever_native_auction_pairs.lua"
 AUCTION_WORKSPACES = ROOT / "tests/replay_forever_auction_workspaces.lua"
 NATIVE_AUCTION_STATES = ("C", "B", "P", "E", "A0", "A1", "S0", "S1", "U0", "U1")
 NATIVE_AUCTION_ACTIONS = ("open", "close", "browse", "back", "pending", "empty", "add", "owned", "unreadable",
@@ -1838,6 +1839,44 @@ def reviewed_endgame_prepared_target(runtime, order, coverage, edges, workspace,
             report["branches"].append({"member": browse, "prototype": 104, "pc": pc,
                                        "line": line, "excluded": 1, "proof": reason})
     return outcomes, report
+
+
+def reviewed_guide_purpose_arguments(runtime, order, coverage, edges, fingerprint):
+    """Certify the packaged Guide's omitted comparison arguments."""
+    reviewed = fingerprint == WISHLIST_TAB_RETURN_PACKAGE_FINGERPRINT
+    report = {"ordered_lua_sha256": fingerprint, "reviewed_lua_matches": reviewed, "references": [], "branches": []}
+    if not reviewed:
+        return {}, report
+    member = "ForeverGearRating.lua"
+    terms = re.compile(r"\b(?:GetGearPurpose|statPurpose)\b")
+    references = [(name, number, line.strip()) for name in order
+                  for number, line in enumerate((runtime / name).read_text(encoding="utf-8").splitlines(), 1)
+                  for _ in terms.finditer(line)]
+    expected = [
+        (member, 6050, "local function statPurpose(context, item, swap)"),
+        (member, 6081, "function rating:GetGearPurpose(context, item, swap, note)"),
+        (member, 6089, "return purpose or reviewedPurpose(context, note) or statPurpose(context, item, swap), effect"),
+        ("UI.lua", 6320, 'view.today = service:GetGearPurpose(context, item) or target.purpose or "Special use"'),
+    ]
+    if sorted(references) != sorted(expected):
+        raise ValueError("The reviewed Guide purpose call sites changed")
+    report["references"] = [{"member": name, "line": number, "source": source} for name, number, source in references]
+    # The exact packed order and source fingerprint bind the reviewed method
+    # dispatch. The one caller omits swap and note. Lua initializes them to
+    # nil, and the method forwards the same swap to the private fallback.
+    reason = "The only shipped Guide purpose caller omits swap, and the method forwards that nil to the private fallback."
+    fixed = {}
+    for ordinal, pc, line, successors in ((325, 3, 6051, (5, 13)), (327, 1, 6082, (3, 10))):
+        site = (member, ordinal, pc, line, "TEST", -1)
+        if site not in coverage or edges[member, ordinal].get(pc) != ("TEST", *successors):
+            raise ValueError(f"The reviewed Guide purpose nil guard changed at {member}:{line}")
+        if coverage[site] & 1:
+            report["counterexample"] = {"prototype": ordinal, "pc": pc, "line": line, "hit_mask": coverage[site]}
+            report["branches"] = []
+            return {}, report
+        fixed[site] = 0, reason
+        report["branches"].append({"prototype": ordinal, "pc": pc, "line": line, "excluded": 0, "proof": reason})
+    return fixed, report
 
 
 def reviewed_comparison_arguments(runtime, order, coverage, edges, excluded, fingerprint):
@@ -3964,6 +4003,33 @@ UNIT_CODE_CONTRACTS = {
 }
 
 
+def core_guide_constructor(runtime, inventory, closures):
+    member = "ForeverGuide.lua"
+    source = (runtime / member).read_text(encoding="utf-8").splitlines()
+    start = source.index("local function coreSlots(context)")
+    stop = source.index("function rating:GetPackedGuide(context)", start)
+    line = source.index("    local slots = {}", start, stop) + 1
+    owners = [function for function, (_, definition, name) in closures.items()
+              if function[0] == member and name == "coreSlots" and definition == start + 1]
+    if len(owners) != 1:
+        raise ValueError("The core Guide constructor has no unique compiled owner")
+    matches = [site for site in inventory if site[:2] == owners[0] and site[3:5] == (line, "BBLSTATEMENT")]
+    if len(matches) != 1:
+        raise ValueError("The core Guide constructor has no unique compiled entry")
+    return matches[0]
+
+
+def unit_guide_fixture_origin(static, covered, entry, core_constructor):
+    fault = entry.get("guide_pack_fault")
+    if fault is not None:
+        if fault not in {"missing", "incompatible", "partial"}:
+            raise ValueError("Unrecognized Guide pack fault scope")
+        return f"Injected Guide pack fault ({fault})"
+    if not {"GuideDataForever.lua", "GuideRanksForever.lua"} <= static and covered.get(core_constructor, 0):
+        return "Unit fixture constructed core Guide rows after omitting the signed Guide pack"
+    return None
+
+
 def unit_coverage_context(static, site, replaced_catalog):
     if replaced_catalog:
         return "Unit fixture replaces the packaged item and use tables"
@@ -3977,7 +4043,7 @@ def unit_coverage_context(static, site, replaced_catalog):
 
 
 def code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_sites, remaining, cases,
-                      indexed_masks, widget_masks):
+                      indexed_masks, widget_masks, core_constructor):
     tests = ROOT / "tests"
     suite = files_digest(tests, (path for path in tests.rglob("*") if path.suffix in {".lua", ".py", ".json"}))
     assets = {**inputs, "runner": digest(binary), "test_inputs": suite}
@@ -4022,6 +4088,14 @@ def code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_site
                     site for site in inventory if site[0] in static
                 }:
                     raise ValueError(f"{path.name} inventory differs from the archived runtime")
+                reason = unit_guide_fixture_origin(static, covered, entry, core_constructor)
+                if reason:
+                    case.setdefault("fixture_only_observations", []).append({
+                        "method": entry["method"], "ledger": path.name, "ledger_sha256": entry["sha256"],
+                        "observations": {reason: sum(mask.bit_count() for mask in covered.values())},
+                    })
+                    case["processes"] += 1
+                    continue
                 withheld = {}
                 omitted_packs = not {"GuideDataForever.lua", "GuideRanksForever.lua"} <= static
                 fixture_masks = indexed_masks if omitted_packs else {}
@@ -4706,8 +4780,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 "driver_sha256": digest(driver), "ledger_sha256": digest(out / f"{name}.tsv"), "outcomes": withheld,
             }]
 
+    core_constructor = core_guide_constructor(runtime, inventory, closures)
     code_unit_ledgers(out, binary, runtime, inputs, modules, inventory, all_sites, remaining, cases,
-                      index_masks, widget_masks)
+                      index_masks, widget_masks, core_constructor)
 
     fixed_outcomes = locked_forever_outcomes(runtime, order, all_sites, verified_flag_reads(edges, reads))
     fixed_outcomes.update(index_outcomes)
@@ -4766,6 +4841,10 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         runtime, order, all_sites, edges, workspace_review, guide_load_order)
     fixed_outcomes.update(bundle_outcomes)
     dump(out / "guide-bundle-startup.json", guide_bundle)
+    gear_purpose_outcomes, gear_purpose = reviewed_guide_purpose_arguments(
+        runtime, order, all_sites, edges, workspace_review["ordered_lua_sha256"])
+    fixed_outcomes.update(gear_purpose_outcomes)
+    dump(out / "guide-purpose-arguments.json", gear_purpose)
     unreachable = unreachable_instructions(edges, fixed_outcomes)
     comparison_outcomes, comparison_review = reviewed_comparison_arguments(
         runtime, order, all_sites, edges, unreachable, workspace_review["ordered_lua_sha256"])
@@ -4864,7 +4943,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             "endgame_prepared_target": endgame_target,
             "compact_data_index": compact_index,
             "compact_use_rank_variants": rank_variant_review,
-            "comparison_arguments": comparison_review, "unused_local_functions": local_review,
+            "comparison_arguments": comparison_review, "guide_purpose_arguments": gear_purpose, "unused_local_functions": local_review,
             "detached_widget_advice": widget_review, "detached_local_helpers": detached_local_review,
             "unused_runtime_methods": method_review,
             "compiler_boolean_tests": len(constant_tests)}
@@ -6902,6 +6981,7 @@ def player_controls(out, lua, runtime, inputs):
             detected = record["exit"] == 0 if not failure else record["exit"] != 0 and failure in output.read_text()
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
         results.extend(auction_workspace_controls(out, lua, runtime, inputs, pin, build, auction_fixtures))
+        results.extend(auction_pair_controls(out, lua, runtime, inputs, pin, build, auction_fixtures, show_owned))
     professions_fixtures = native_profession_fixtures(inputs)
     if professions_fixtures:
         missing_show = mutation_copy(runtime, out, "lose-trade-skill-show", "AcquisitionHighlights.lua", [(
@@ -7172,6 +7252,68 @@ def auction_workspace_transitions(out, lua, runtime, inputs, pin, build, callers
                              lambda start: [pin, build, start, "workspaces", str(AUCTION_WORKSPACES)],
                              model=AUCTION_WORKSPACES, fixtures=(*callers, NATIVE_TOOLTIP_DRIVER, TRANSITION_WALK),
                              publications_required=True, walk_pairs=True)
+
+
+def auction_pair_model(out):
+    from tools import forever_native_auction_pairs as model
+
+    out.mkdir(exist_ok=True)
+    path = out / "auction-paired-model.tsv"
+    write_text(path, model.model_text())
+    return model, path
+
+
+def verify_auction_pair_publications(lines, model):
+    for number, line in enumerate(lines, 1):
+        fields = line.rstrip("\r\n").split("\t")
+        if fields[0] != "publication":
+            continue
+        if len(fields) not in {6, 7} or fields[1] not in model.ROUTES or fields[2] not in model.ACTIONS:
+            raise ValueError(f"Malformed auction publication at line {number}")
+        _, start, action, stage, expected, observed, *_ = fields
+        wanted = model.display(model.ROUTES[start][action] or start)
+        if stage not in {"first", "intervening", "settled"} or expected != wanted or observed != wanted:
+            raise ValueError(f"Auction publication disagrees with its independent display at line {number}")
+
+
+def auction_pair_inputs(inputs, pin, callers, model_file):
+    relative = {Path(path).relative_to(pin).as_posix(): digest(path) for path in callers}
+    return {**inputs, "auction_callers": relative, "auction_paired_driver": digest(NATIVE_AUCTION_PAIRS),
+            "auction_paired_model": digest(model_file), "native_tooltip_driver": digest(NATIVE_TOOLTIP_DRIVER)}
+
+
+def auction_pair_transitions(out, lua, runtime, inputs, pin, build, callers):
+    model, path = auction_pair_model(out)
+    evidence = auction_pair_inputs(inputs, pin, callers, path)
+    args = lambda start: [pin, build, start, "paired-walk", str(NATIVE_AUCTION_PAIRS), str(path)]
+    return transition_ledger(out, lua, runtime, evidence, NATIVE_AUCTION_ROUTES, model.STATES, model.ACTIONS, args,
+                             model=path, fixtures=(TRANSITION_WALK, NATIVE_TOOLTIP_DRIVER), publications_required=True,
+                             walk_pairs=True, settled_display=model.display, destinations=model.ROUTES,
+                             direct_publications_required=True,
+                             validate_publications=lambda lines: verify_auction_pair_publications(lines, model))
+
+
+def auction_pair_controls(out, lua, runtime, inputs, pin, build, callers, owned):
+    _, model = auction_pair_model(out)
+    skip_second = mutation_copy(runtime, out, "skip-second-native-auction", "AcquisitionHighlights.lua", [(
+        '    visitScroll(box, only, function(row)\n        local data = shown(row) and read(row.rowData, "table")',
+        '    local inspected = 0\n    visitScroll(box, only, function(row)\n        inspected = inspected + 1\n'
+        '        if inspected > 1 then return end\n        local data = shown(row) and read(row.rowData, "table")',
+    )])
+    args = [pin, build, "S/O2", "paired-direct", str(NATIVE_AUCTION_PAIRS), str(model)]
+    key = {**auction_pair_inputs(inputs, pin, callers, model), "script": digest(NATIVE_AUCTION_ROUTES), "args": args}
+    outcomes = []
+    for label, target, fault in (
+        ("native-auction-two-rows", runtime, None),
+        ("skip-second-native-auction", skip_second,
+         "S/O2 available first expected S/A2/11/Tess and observed S/A2/10/Tess"),
+        ("show-owned-second-auction", owned, "L/P owned first expected L/O0/10/- and observed L/O0/11/-"),
+    ):
+        record, log = run_once(out, label, [lua, NATIVE_AUCTION_ROUTES, target, *args],
+                               {**key, "fault": fault, "runtime": digest(target / "AcquisitionHighlights.lua")})
+        detected = record["exit"] == 0 if not fault else record["exit"] != 0 and fault in log.read_text(encoding="utf-8")
+        outcomes.append({"case": label, "exit": record["exit"], "detected_as_expected": detected})
+    return outcomes
 
 
 def verify_direct_publications(lines, origin, outcomes, settled_display=str):
@@ -8577,7 +8719,10 @@ def transitions(out, lua, runtime, inputs):
                                                   pin, build, auction_fixtures)
         models["native-auction-routes"] = auction
         models["native-auction-workspaces"] = workspace
-        auction_status = "passed" if auction["complete"] and workspace["complete"] else "failed"
+        paired = auction_pair_transitions(out / "native-auction-paired-listings", lua, runtime, inputs,
+                                         pin, build, auction_fixtures)
+        models["native-auction-paired-listings"] = paired
+        auction_status = "passed" if all(result["complete"] for result in (auction, workspace, paired)) else "failed"
     wishlist_storage_inputs = wishlist_storage_fixtures(inputs)
     if wishlist_storage_inputs:
         models["wishlist-storage"] = wishlist_storage_transitions(

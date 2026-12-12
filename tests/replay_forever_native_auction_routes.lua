@@ -78,7 +78,8 @@ assert(loadfile(source .. "Blizzard_UIPanels_Game/Shared/PlayerInteractionFrameM
 assert(loadfile(shared .. "Blizzard_AuctionHouseUI_Bootstrap.lua"))("Blizzard_AuctionHouseUI")
 
 local results, full, loads = {}, false, 0
-local row, listing, buy, browseButton, mouseOnRow
+local row, otherRow, listing, buy, browseButton, mouseOnRow
+local function pointerRow() return mouseOnRow == 2 and otherRow or row end
 local closeCount, releasedCount = 0, 0
 local refreshes = 0
 local requiredEvents = {AUCTION_HOUSE_SHOW=true, AUCTION_HOUSE_CLOSED=true,
@@ -191,8 +192,8 @@ local function loadNative()
         boxCallbacks[event] = callbacks
         callbacks[#callbacks + 1] = {callback, owner}
     end
-    local function emit(event, index)
-        for _, callback in ipairs(boxCallbacks[event] or {}) do callback[1](callback[2], row, index) end
+    local function emit(event, index, frame)
+        for _, callback in ipairs(boxCallbacks[event] or {}) do callback[1](callback[2], frame, index) end
     end
     ScrollBoxListMixin = {Event = {OnInitializedFrame="init",OnReleasedFrame="release"}}
     ScrollUtil = {}
@@ -210,45 +211,61 @@ local function loadNative()
     listing.tableBuilder = tableBuilder
     ScrollUtil.RegisterTableBuilder(box, tableBuilder, function(index) return index end)
     local holder = CreateFrame("Frame", nil, box)
-    row = mixin(CreateFrame("Button", nil, holder), AuctionHouseItemListLineMixin)
-    row.HighlightTexture = row:CreateTexture()
-    row.cells = {}
-    row:SetSize(360, 24)
     local rowXml = read(directory .. "Mainline/Blizzard_AuctionHouseItemList.xml")
-    local rowTemplate = assert(rowXml:match('(<Button name="AuctionHouseItemListLineTemplate".-</Scripts>)'))
-    assert(rowTemplate:find('<OnEnter method="OnEnter"/>', 1, true) and rowTemplate:find('<OnLeave method="OnLeave"/>',1,true)
-        and rowTemplate:find('<OnClick method="OnClick"/>',1,true))
-    row:SetScript("OnEnter", row.OnEnter)
-    row:SetScript("OnLeave", row.OnLeave)
-    row:Hide()
+    local template = assert(rowXml:match('(<Button name="AuctionHouseItemListLineTemplate".-</Scripts>)'))
+    assert(template:find('<OnEnter method="OnEnter"/>', 1, true) and template:find('<OnLeave method="OnLeave"/>', 1, true)
+        and template:find('<OnClick method="OnClick"/>', 1, true))
+    local function createRow()
+        local frame = mixin(CreateFrame("Button", nil, holder), AuctionHouseItemListLineMixin)
+        frame.HighlightTexture = frame:CreateTexture()
+        frame.cells = {}
+        frame:SetSize(360, 24)
+        frame:SetScript("OnEnter", frame.OnEnter)
+        frame:SetScript("OnLeave", frame.OnLeave)
+        frame:Hide()
+        return frame
+    end
+    row = createRow()
+    if arg[5] == "paired-walk" or arg[5] == "paired-direct" then otherRow = createRow() end
+    local frames = {row, otherRow}
     function box:RemoveDataProvider(keepPointer)
-        if row.rowData then
-            if mouseOnRow then row:GetScript("OnLeave")(row) end
-            emit("release",1)
-            releasedCount = releasedCount + 1
+        local pointed = pointerRow()
+        if mouseOnRow and pointed.rowData then pointed:GetScript("OnLeave")(pointed) end
+        for index, frame in ipairs(frames) do
+            if frame.rowData then
+                emit("release", index, frame)
+                releasedCount = releasedCount + 1
+            end
+            frame:Hide()
         end
-        row:Hide()
         if not keepPointer then mouseOnRow = false end
     end
     function box:SetDataProvider(count)
+        assert(count <= #frames, "The fixture model needs another visible native row")
         self:RemoveDataProvider(true)
         refreshes = refreshes + 1
-        if count > 0 then
-            row:Show()
-            emit("init",1)
-            if mouseOnRow then row:GetScript("OnEnter")(row) end
-        elseif mouseOnRow then
-            row:GetScript("OnLeave")(row)
-            mouseOnRow = false
+        for index = 1, count do
+            local frame = frames[index]
+            frame:Show()
+            emit("init", index, frame)
         end
+        local pointed = pointerRow()
+        if mouseOnRow and pointed:IsShown() then pointed:GetScript("OnEnter")(pointed)
+        elseif mouseOnRow then mouseOnRow = false end
     end
-    function box:ForEachFrame(fn) if row:IsShown() then fn(row) end end
+    function box:ForEachFrame(fn)
+        for _, frame in ipairs(frames) do if frame:IsShown() then fn(frame) end end
+    end
     function box:GetDataIndexEnd() return #results end
     CreateIndexRangeDataProvider = function(count) return count end
     ScrollBoxConstants = {RetainScrollPosition=1}
     listing:SetScript("OnUpdate", listing.OnUpdate)
     AuctionHouseFrame:HookScript("OnHide", function()
-        if mouseOnRow then row:GetScript("OnLeave")(row); mouseOnRow = false end
+        if mouseOnRow then
+            local pointed = pointerRow()
+            pointed:GetScript("OnLeave")(pointed)
+            mouseOnRow = false
+        end
         buy:Hide()
     end)
     buy:SetScript("OnShow", buy.OnShow)
@@ -312,9 +329,10 @@ addon:SetSelection("Paladin", "Retribution", "PR", "By Slot")
 H.fireEvent("PLAYER_LOGIN")
 H.fireEvent("PLAYER_ENTERING_WORLD", true, false)
 H.settle()
-local function shownGlyph()
-    if row then
-        for _, child in ipairs({row:GetChildren()}) do
+local function shownGlyph(frame)
+    frame = frame or row
+    if frame then
+        for _, child in ipairs({frame:GetChildren()}) do
             if child.corner and child.corner.symbol and child:IsVisible() then return child.corner.symbol:GetTexture() end
         end
     end
@@ -489,6 +507,27 @@ end
 
 reach("A1")
 reach("C")
+if mode == "paired-walk" or mode == "paired-direct" then
+    local function movePointer(position)
+        if mouseOnRow then
+            local frame = pointerRow()
+            frame:GetScript("OnLeave")(frame)
+        end
+        mouseOnRow = position
+        if mouseOnRow then
+            local frame = pointerRow()
+            frame:GetScript("OnEnter")(frame)
+        end
+    end
+    return dofile(assert(arg[6]))({
+        harness = H, addon = addon, ui = ui, row = row, otherRow = otherRow,
+        listing = listing, buy = buy, browseButton = browseButton, showEvent = showEvent, glyph = shownGlyph,
+        pointer = function() return mouseOnRow and pointerRow() end,
+        movePointer = movePointer,
+        results = function(values, complete) results, full = values, complete end,
+    }, start, assert(arg[7]), mode == "paired-direct")
+end
+
 if mode == "workspaces" or mode == "workspaces-direct" then
     local function leaveAuctionRow()
         if not mouseOnRow then return end
