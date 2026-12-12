@@ -39,7 +39,8 @@ class ForeverRecoveryTests(unittest.TestCase):
         worker = ("ForeverGuide.lua", 2, 6, 22, "BBLSTATEMENT", -1)
         indexed = ("ForeverGuide.lua", 2, 9, 23, "TEST", -1)
         use = ("DataIndex.lua", 5, 9, 52, "TEST", -1)
-        inventory = dict.fromkeys((ui, guide, worker, indexed, use), 0)
+        core = ("ForeverGuide.lua", 27, 46, 295, "BBLSTATEMENT", -1)
+        inventory = dict.fromkeys((ui, guide, worker, indexed, use, core), 0)
         modules = {"UI.lua", "ForeverGuide.lua", "ForeverGearRating.lua", "GuideDataForever.lua", "GuideRanksForever.lua",
                    "DataIndex.lua"}
         reduced = {"UI.lua", "ForeverGuide.lua", "DataIndex.lua"}
@@ -55,18 +56,20 @@ class ForeverRecoveryTests(unittest.TestCase):
                 directory.mkdir()
                 results = []
                 inputs = (
-                    (0, reduced, (2, 2, 1, 2, 0), False),
-                    (1, modules, (1, 1, 0, 1, 1), False),
-                    (1, modules, (0, 0, 0, 0, 2), True),
+                    (0, reduced, (2, 2, 1, 2, 0, 0), False, None),
+                    (1, modules, (1, 1, 0, 1, 1, 1), False, None),
+                    (1, modules, (0, 0, 0, 0, 2, 0), True, None),
+                    (0, reduced, (0, 0, 0, 0, 2, 1), False, None),
+                    (1, modules, (2, 0, 0, 0, 0, 1), False, "partial"),
                 )
-                for index, (method, members, bits, replaced_catalog) in enumerate(inputs, 1):
+                for index, (method, members, bits, replaced_catalog, guide_pack_fault) in enumerate(inputs, 1):
                     ledger = directory / f"lua-{index:03}.tsv"
                     rows = [f"module\t{member}" for member in sorted(members)]
                     rows.extend("\t".join(map(str, ("site", *site, hits)))
                                 for site, hits in zip(inventory, bits, strict=True))
                     ledger.write_text("\n".join((*rows, "end", "")), encoding="utf-8")
                     results.append({"method": key["methods"][method], "ledger": ledger.name, "sha256": digest(ledger),
-                                    "replaced_catalog": replaced_catalog})
+                                    "replaced_catalog": replaced_catalog, "guide_pack_fault": guide_pack_fault})
                 files[0].write_text(json.dumps({"traces": results}), encoding="utf-8")
                 return {"exit": 0}, None
 
@@ -75,11 +78,14 @@ class ForeverRecoveryTests(unittest.TestCase):
                   patch("tools.forever_regression.files_digest", return_value="fixture digest"),
                   patch("tools.forever_regression.run_once", side_effect=replay)):
                 code_unit_ledgers(root, Path(self.lua), root, {}, modules, inventory, published, pending, check,
-                                  indexed_masks={indexed: 2}, widget_masks={})
+                                  indexed_masks={indexed: 2}, widget_masks={}, core_constructor=core)
             self.assertEqual(pending, [])
             self.assertTrue(check[0]["ledger_complete"])
-            self.assertEqual(published, {ui: 1, guide: 1, worker: 1, indexed: 1, use: 1})
-            fixture, replaced = check[0]["fixture_only_observations"]
+            self.assertEqual(published, {ui: 1, guide: 1, worker: 1, indexed: 1, use: 1, core: 1})
+            fixture, replaced, omitted, injected = check[0]["fixture_only_observations"]
+            self.assertEqual(omitted["observations"], {
+                "Unit fixture constructed core Guide rows after omitting the signed Guide pack": 2})
+            self.assertEqual(injected["observations"], {"Injected Guide pack fault (partial)": 2})
             self.assertTrue(replaced["method"].endswith(methods[1]))
             self.assertEqual(replaced["observations"], {"Unit fixture replaces the packaged item and use tables": 1})
             self.assertTrue(fixture["method"].endswith(methods[0]))

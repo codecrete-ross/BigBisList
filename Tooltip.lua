@@ -902,7 +902,7 @@ local function capturePresentation(addon, prepared, settings, checkpoint)
     return {lines = lines, signature = signature}
 end
 
-local function publishHover(addon, tooltip, state, settings, immediate, checkpoint, defer)
+local function publishHover(addon, tooltip, state, settings, immediate, checkpoint, defer, terminalNotice)
     local expanded = tooltipExpanded(addon, settings)
     local mode = expanded and state.expandedAdvice or state.normalAdvice
     local expandedMode = expanded and state.expandedAdvice ~= nil
@@ -925,8 +925,11 @@ local function publishHover(addon, tooltip, state, settings, immediate, checkpoi
     local constrained = synchronous and not state.identityPending and C_Timer and C_Timer.After
         and rating:GetFrameSpent() + .25 > budget
     local largeExpansion = synchronous and expandedMode and normal and mode ~= normal and #mode.lines > #normal.lines
-        and C_Timer and C_Timer.After and (budget <= .5 or constrained)
-    if largeExpansion and state.defenseRecovering and firstDraw then
+        and C_Timer and C_Timer.After and (budget <= .5 or constrained) and not terminalNotice
+    if terminalNotice and constrained then
+        -- Retire an exhausted notice without laying out the expanded section again.
+        widgets:SetTooltipTextSection(tooltip, mode.lines, mode.signature, key)
+    elseif largeExpansion and state.defenseRecovering and firstDraw then
         widgets:SetTooltipTextSection(tooltip, mode.lines, mode.signature, key)
     elseif largeExpansion then
         if firstDraw then widgets:SetTooltipSection(tooltip, normal.lines, normal.signature, false, key) end
@@ -1020,11 +1023,35 @@ local function previewDefenseAdvice(addon, tooltip, state, info, data, settings,
     state.normalAdvice, state.expandedAdvice = mode, mode
 end
 
+local function gearNoticeIndex(advice, text)
+    if not (advice and advice.lines and text) then return end
+    for index, line in ipairs(advice.lines) do
+        if line.method == "AddLine" and line.values[1] == text then return index end
+    end
+end
+
+local function replaceWaitingNotice(advice, waiting, unavailable)
+    local index = unavailable and gearNoticeIndex(advice, waiting)
+    if not index then return end
+    local lines = {}
+    for key, line in ipairs(advice.lines) do lines[key] = line end
+    local line = lines[index]
+    lines[index] = {method = line.method, values = {unavailable, unpack(line.values, 2)}, style = line.style}
+    return {lines = lines, signature = advice.signature .. "\030" .. unavailable}
+end
+
 local function refreshForeverTooltip(addon, tooltip, state, info, data, settings, invalidated, rehover)
     local ui, rating, highlights = addon.UI, addon.ForeverGearRating, addon.AcquisitionHighlights
     local revision, ownership, player = addon.ForeverScoring.revision,
         ui.domainVersions and ui.domainVersions.ownership, addon:GetTooltipPlayerContext()
     local input = rating:SavedInputKey(settings, addon:GetEncounterSignature())
+    -- A failed dependency can invalidate the rating inventory before this
+    -- same hover paints again. Keep its verified terminal status during that rebuild.
+    local sameGearInputs = ownership == state.ownership and player == state.player
+        and input == state.input and not ui.ownershipUpdating
+    local failedLoad = invalidated and state.pending
+        and (state.pending[invalidated] or state.unavailableFacts and state.unavailableFacts[invalidated])
+        and sameGearInputs and ui.statLoadStates and ui.statLoadStates[invalidated]
     local offer, mark
     if highlights then offer, mark = highlights:GetTooltipOffer(state.owner, state.itemId, state.link) end
     local unverifiedBank
@@ -1037,6 +1064,16 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
     local defense = ui.defenseSignature
     local defenseChanged = state.defense ~= defense and (state.defense ~= nil or defense == "unavailable")
         and rating:UsesLiveDefenseReference(player) and tooltipSpecEnabled(settings, player.class, player.spec)
+    local oldNormal, oldExpanded = state.normalAdvice, state.expandedAdvice
+    local oldWaiting
+    if failedLoad and failedLoad.exhausted and state.pending[invalidated] and not defenseChanged then
+        oldWaiting = unresolvedGearLabel(addon, state.pending, "Waiting for item data: ")
+        local section = tooltip.__bigBisTextSection or tooltip.__bigBisSection
+        if section and section.identity == state.sectionKey and section.signature then
+            local published = {lines = section.lines, signature = section.signature}
+            if tooltipExpanded(addon, settings) then oldExpanded = published else oldNormal = published end
+        end
+    end
     local changed = revision ~= state.revision or ownership ~= state.ownership or player ~= state.player
         or state.input ~= input or state.offer ~= offer or state.mark ~= mark
         or state.updating ~= not not ui.ownershipUpdating or state.unverifiedBank ~= unverifiedBank
@@ -1128,15 +1165,35 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
     end
     if (not state.normalAdvice or invalidated) and (state.bag or state.managedBinding) then
         local pending, unavailable = rating:UnresolvedEquippedAdvice(ui.currentOwned)
+        if failedLoad and failedLoad.exhausted then
+            unavailable = unavailable or {}
+            unavailable[invalidated] = true
+        end
         local label = unresolvedGearLabel(addon, pending, "Waiting for item data: ")
             or unresolvedGearLabel(addon, unavailable, "Item data unavailable: ")
         if pending then ui:QueueStatLoads(pending) end
         if pending or unavailable then
             state.pending, state.unavailableFacts = pending or {}, unavailable
         end
-        if not state.normalAdvice or label then
-            previewStorageAdvice(addon, state, settings, player, false, label)
-            if state.normalAdvice then publishHover(addon, tooltip, state, settings, true) end
+        local section = tooltip.__bigBisTextSection or tooltip.__bigBisSection
+        local displayedNotice = section and section.identity == state.sectionKey and section.signature
+            and gearNoticeIndex(section, label)
+        if displayedNotice and not pending and sameGearInputs and not defenseChanged then
+            -- A host refresh can replace its offer while the same item still has this failed dependency.
+            -- Keep the complete visible section while the new offer's ordinary work runs.
+            local published = {lines = section.lines, signature = section.signature}
+            state.normalAdvice = state.normalAdvice or oldNormal or published
+            state.expandedAdvice = state.expandedAdvice or oldExpanded
+        elseif not state.normalAdvice or label and (changed or not displayedNotice) then
+            local unavailableLabel = not pending and label
+            local normal = replaceWaitingNotice(oldNormal, oldWaiting, unavailableLabel)
+            local expanded = replaceWaitingNotice(oldExpanded, oldWaiting, unavailableLabel)
+            if normal or expanded then
+                state.normalAdvice, state.expandedAdvice = normal or expanded, expanded
+            else
+                previewStorageAdvice(addon, state, settings, player, false, label)
+            end
+            if state.normalAdvice then publishHover(addon, tooltip, state, settings, true, nil, nil, failedLoad and failedLoad.exhausted) end
         end
     end
     if warming or state.job or state.settled then return end
