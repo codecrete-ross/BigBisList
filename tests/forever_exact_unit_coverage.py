@@ -62,8 +62,11 @@ def run(binary: Path, runtime: Path, out: Path, methods: list[str]) -> bool:
         for key in ("BBL_COVERAGE_FLOW", "BBL_REPLAY_CLOCK"):
             environment.pop(key, None)
         traced = {"method": current, "ledger": log.name}
-        if (kwargs.get("env") or {}).get("BBL_REPLAY_REPLACES_CATALOG") == "1":
+        fixture_env = kwargs.get("env") or {}
+        if fixture_env.get("BBL_REPLAY_REPLACES_CATALOG") == "1":
             traced["replaced_catalog"] = True
+        if guide_pack_fault := fixture_env.get("BBL_REPLAY_GUIDE_PACK_FAULT"):
+            traced["guide_pack_fault"] = guide_pack_fault
         traces.append(traced)
         try:
             return original(arguments, *args, **{**kwargs, "env": environment})

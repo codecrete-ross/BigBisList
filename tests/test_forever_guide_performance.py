@@ -1,5 +1,6 @@
 """Full-catalog acceptance for the packed Forever Gear Guide."""
 
+import os
 import subprocess
 import unittest
 
@@ -39,8 +40,9 @@ class ForeverGuidePerformanceTests(unittest.TestCase):
         if not cls.lua:
             raise unittest.SkipTest("Lua 5.1 is unavailable")
 
-    def lua_run(self, code: str, setup=SETUP):
-        result = subprocess.run([self.lua, "-"], cwd=ADDON_DIR, timeout=120, encoding="utf-8",
+    def lua_run(self, code: str, setup=SETUP, *, guide_pack_fault=None):
+        env = {**os.environ, "BBL_REPLAY_GUIDE_PACK_FAULT": guide_pack_fault} if guide_pack_fault else None
+        result = subprocess.run([self.lua, "-"], cwd=ADDON_DIR, timeout=120, encoding="utf-8", env=env,
                                 capture_output=True, input=setup + code + "\nassert(#H.errors == 0, table.concat(H.errors, '\\n'))")
         self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
 
@@ -449,16 +451,30 @@ assert(not ui.workspacePreparation and not rating.workScheduled)
             with self.subTest(build=build, index=index):
                 loader = f'GetBuildInfo = function() return "Forever", "{build}" end\n'
                 if index == "incompatible":
-                    loader += '''local load = dofile
-dofile = function(file)
-    local result = load(file)
-    if file == "GuideDataForever.lua" then BigBiSListData.guide_index.signature = "old data" end
-    return result
+                    loader += r"""local originalCompile = loadfile
+local injected = false
+loadfile = function(file)
+    local chunk, problem = originalCompile(file)
+    if not chunk or file:gsub("\\", "/"):match("[^/]+$") ~= "GuideDataForever.lua" then
+        return chunk, problem
+    end
+    return function(...)
+        chunk(...)
+        assert(BigBiSListData.guide_index.signature)
+        BigBiSListData.guide_index.signature = "old data"
+        injected = true
+    end
 end
-'''
+"""
                 loader += 'local ui = H.load("forever", ' + ("false" if index == "missing" else "true") + ')'
-                if index == "partial":
-                    loader += '\nBigBiSListData.guide_index.classes.Paladin = nil'
+                if index == "incompatible":
+                    loader += '\nloadfile = originalCompile\nassert(injected, "The incompatible Guide fixture did not reach the package loader")'
+                if index in {"incompatible", "missing"}:
+                    loader += '\nassert(not BigBiSListData.guide_index, "The Guide fault fixture retained a valid bundle")'
+                else:
+                    loader += '\nassert(BigBiSListData.guide_index.classes.Paladin, "The Guide fixture has no archived Paladin page")'
+                    if index == "partial":
+                        loader += '\nBigBiSListData.guide_index.classes.Paladin = nil'
                 setup = SETUP.replace('local ui = H.load("forever", true)', loader)
                 self.lua_run(r'''
 function addon:GetLevelingRows() error("Opened the entire catalog") end
@@ -512,7 +528,7 @@ ui:SetFilter("search", ""); level = 51
 ui:SetLevelingLevel(51); H.settle()
 assert(visible() > 0 and ui.renderModel.guideContext.level == 51)
 assert((rating.fullPoolRequests or 0) == 0 and (rating.unindexedSummaryRequests or 0) == 0)
-''', setup)
+''', setup, guide_pack_fault=index if index != "shipped" else None)
 
     def test_core_route_preparation_finishes_before_showing_click_targets(self):
         setup = SETUP.replace('H.load("forever", true)', 'H.load("forever", false)')
