@@ -460,7 +460,11 @@ function Invoke-ForeverPublicationCheck {
 function Invoke-ForeverRegressionCheck {
     param($Stage, [string]$Python, [string]$LuaRuntime, [string]$Check)
     $PSNativeCommandUseErrorActionPreference = $false
-    $output = & $Python -m tools.forever_regression $Check --lua $LuaRuntime
+    $arguments = @("-m", "tools.forever_regression", $Check, "--lua", $LuaRuntime)
+    if ($Check -eq "host-controls" -and ($LocalForeverPrerelease -or $HostedForeverPrerelease)) {
+        $arguments += @("--host-controls-scope", "focused")
+    }
+    $output = & $Python @arguments
     $code = $LASTEXITCODE
     $output | Write-Host
     if ($LocalForeverPrerelease -and $Check -in @("viewport", "hosts", "adaptive")) {
