@@ -313,7 +313,7 @@ level=60;addon:RefreshTooltipPlayerContext()
 addon:SetContentMode('endgame');addon:SetSelection('Paladin','Retribution','PR','Upgrades')
 addon:GetCharacterDB().wishlist['9479']=true
 ui:Open();H.settle()
-for _,entry in ipairs({{'By Slot','GetPhaseRows'},{'Wishlist','GetWishlistRows'},{'Upgrades','GetPlannerRows'}}) do
+for _,entry in ipairs({{'By Slot','GetPhaseRows'},{'Wishlist','GetWishlistRows'},{'Upgrades','GetPhaseRows'}}) do
  local tab,name=entry[1],entry[2]
  local build,broken=addon[name],true
  addon[name]=function(self,...)
@@ -331,7 +331,13 @@ for _,entry in ipairs({{'By Slot','GetPhaseRows'},{'Wishlist','GetWishlistRows'}
  assert(not rating.workScheduled,tab..' retried a failed job without input')
  H.errors={};broken=false
  ui:Close();ui:Open();H.settle()
- assert(not ui.gearWorkError and ui.renderModel.rowCount>0,tab..' did not recover')
+ assert(not ui.gearWorkError and ui.renderModel,tab..' did not recover')
+ if tab=='Upgrades' then
+  assert(ui:GetViewState('By Slot').availableNow and ui.renderModel.rowCount==0
+   and ui.renderModel.resultText=='Saved upgrade advice is unavailable.', 'Recovery showed an unverified upgrade')
+ else
+  assert(ui.renderModel.rowCount>0,tab..' lost its rows during recovery')
+ end
  assert(not rating.workScheduled)
  addon[name], rating.GetSavedPreparedPage = build, read
 end

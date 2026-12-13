@@ -4270,6 +4270,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("plan28-leveling", "replay_forever_spec_priorities.lua", [exact_root, "leveling", plan28_source, build_number]),
         ("plan28-cold-available", "replay_forever_spec_priorities.lua",
          [exact_root, "endgame", plan28_source, build_number, "cold-available"]),
+        ("plan28-cold-available-open", "replay_forever_spec_priorities.lua",
+         [exact_root, "endgame", plan28_source, build_number, "cold-available-open"]),
         ("plan28-leveling-hover", PLAN28_BROWSE.name,
          [exact_root, "leveling", plan28_source, build_number, "leveling-hover"]),
         ("plan28-leveling-fallback-ties", PLAN28_BROWSE.name,
@@ -6218,6 +6220,7 @@ def plan28_controls(out, lua, runtime, inputs):
         ("plan28-pre-raid-idle", runtime, "endgame", ("idle",), None),
         ("plan28-leveling-idle", runtime, "leveling", ("idle",), None),
         ("plan28-cold-available", runtime, "endgame", ("cold-available",), None),
+        ("plan28-cold-available-open", runtime, "endgame", ("cold-available-open",), None),
         ("plan28-leveling-hover", runtime, "leveling", leveling_hover, None),
         ("plan28-leveling-fallback-ties", runtime, "leveling", ("fallback-ties",), None),
         ("plan28-filtered-rings-control", runtime, "endgame", filtered_ring_walk, None),
@@ -8001,8 +8004,9 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     for mode in ("endgame", "leveling"):
         runs.append((f"plan28-{mode}", "replay_forever_spec_priorities.lua",
                      [mode, plan28_source, inputs["client"]["build"].rsplit(".", 1)[-1]]))
-    runs.append(("plan28-cold-available", PLAN28_BROWSE.name,
-                 ["endgame", plan28_source, inputs["client"]["build"].rsplit(".", 1)[-1], "cold-available"]))
+    for case in ("cold-available", "cold-available-open"):
+        runs.append((f"plan28-{case}", PLAN28_BROWSE.name,
+                     ["endgame", plan28_source, inputs["client"]["build"].rsplit(".", 1)[-1], case]))
     runs.append(("plan28-leveling-hover", PLAN28_BROWSE.name,
                  ["leveling", plan28_source, inputs["client"]["build"].rsplit(".", 1)[-1], "leveling-hover"]))
     runs.append(("plan28-leveling-fallback-ties", PLAN28_BROWSE.name,
@@ -9155,6 +9159,31 @@ def missing_captured_workflows():
             "open_obligations": ["The two private December 7 saves and their matching inventory have not been supplied."]}
 
 
+def inherited_prepared_seed(case, name, inputs, captured_inputs, field):
+    configured = os.getenv("BBL_FOREVER_INSTALLED_PREPARED_BASELINE")
+    if not configured:
+        return None
+    manifest = json.loads(Path(configured).read_text(encoding="utf-8"))
+    delivery_path = Path(manifest["delivery"]).resolve(strict=True)
+    if digest(delivery_path) != manifest["delivery_sha256"]:
+        raise ValueError("The prepared baseline installation receipt changed")
+    delivery = json.loads(delivery_path.read_text(encoding="utf-8"))
+    entry = manifest["cases"][case]
+    receipt_path = Path(entry["receipt"]).resolve(strict=True)
+    if digest(receipt_path) != entry["sha256"]:
+        raise ValueError(f"The archived {case} replay receipt changed")
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    prior = receipt["inputs"]
+    seed = receipt_path.with_name(name)
+    if (receipt["exit"] != 0 or prior["commit"] != delivery["source_commit"]
+            or prior["package"] != delivery["archive_sha256"] or prior["client"] != inputs["client"]
+            or prior[field] != captured_inputs or digest(seed) != receipt["files"][name]):
+        raise ValueError(f"The archived {case} save does not match the installed package and captured inputs")
+    provenance = {"commit": prior["commit"], "package": prior["package"], "seed": receipt["files"][name],
+                  "replay_receipt": entry["sha256"], "delivery_receipt": manifest["delivery_sha256"]}
+    return seed, provenance
+
+
 def captured_preparation(out, lua, runtime, inputs, capture, spec, suffix):
     out.mkdir(exist_ok=True)
     driver = ROOT / "tests" / "replay_forever_preparation.lua"
@@ -9170,6 +9199,10 @@ def captured_preparation(out, lua, runtime, inputs, capture, spec, suffix):
     common = ["-", "180", build_number, "-", "default"]
     seed_result, _ = run_once(out, spec.lower() + "-seed", [*case, "-", seed, *common, "seed", runtime.as_posix()],
                               evidence, extra_env=env, files=(seed,))
+    installed = inherited_prepared_seed(spec.lower() + "-seed", seed.name, inputs, fixtures, "fixtures")
+    if installed:
+        seed, provenance = installed
+        evidence["prepared_baseline"] = provenance
     return seed_result, seed, case, common, env, evidence
 
 
@@ -9267,12 +9300,20 @@ def captured_workflows(out, lua, runtime, inputs, capture):
                 result_key, extra_env=env)
             result["spec_cycle"] = {"exit": cycle["exit"], "unchanged_return_zero_scoring":
                                     "scores_after_restoring_original_spec=0" in cycle_log.read_text(encoding="utf-8")}
-            duplicate = mutation_copy(runtime, out, "duplicate-scoring", "ForeverGuide.lua", [
-                ('function rating:GetSavedPreparedPage(owned, key, checkpoint, options, page)\n',
-                 'function rating:GetSavedPreparedPage(owned, key, checkpoint, options, page)\n    if key then return end\n'),
+            uncached = mutation_copy(runtime, out, "ignore-saved-opportunities", "ForeverGuide.lua", [
                 ('function rating:ReadSavedOpportunity(context, item, key, missing, shared)\n',
                  'function rating:ReadSavedOpportunity(context, item, key, missing, shared)\n    if key then return end\n'),
             ])
+            duplicate = mutation_copy(uncached, out, "duplicate-scoring", "ForeverBrowse.lua", [(
+                "                    if not next(request.dirtySlots) then return restored end\n",
+                "                    if not next(request.dirtySlots) then\n"
+                "                        local rows = restored.readPreparedField and restored:readPreparedField('rows', checkpoint) or restored.rows\n"
+                "                        for index = 1, math.min(#rows, 4) do\n"
+                "                            rating:GetGuideTargetVerdict(rows[index], context, addon:GetTooltipPlayerContext(), owned)\n"
+                "                        end\n"
+                "                        return restored\n"
+                "                    end\n",
+            )])
             duplicate_run, duplicate_log = run_once(out, "duplicate-scoring-reload",
                 [*case, seed, "-", *common, "reload", duplicate.as_posix()], result_key, extra_env=env)
             contents = duplicate_log.read_text(encoding="utf-8")
@@ -9835,7 +9876,8 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
                                 ("native-startup-held-warmup", premature_workspace, "The unreadable worn slot started scoring")))
         if client == current:
             regular.extend((("reload", repeat, "The pinned host repeated scoring through settlement"),
-                            ("seed", flicker, "The recorded cold control dropped a current owned badge"),
+                            ("late-reference", runtime, None),
+                            ("late-reference", flicker, "The recorded cold control dropped a current owned badge"),
                             ("late-first-draw", late_draw, "The pinned host missed its first eligible saved draw")))
         return regular
 
@@ -9865,21 +9907,23 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
             for mode, package, reason in scenarios(client, host):
                 name = case_name(build, host, mode, reason)
                 info = {"case": name, "build": build, "host": host, "mode": mode}
-                if mode != "seed" and not seeded:
+                cold = mode in ("seed", "late-reference")
+                if not cold and not seeded:
                     checkpoint({**info, "status": "blocked by seed", "detected_as_expected": False})
                     continue
                 writes_seed = mode == "seed" and reason is None
-                cached = "-" if mode == "seed" else save
+                cached = "-" if cold else save
                 target = save if writes_seed else "-"
                 native_open = mode == "native-open-route"
                 native_startup = {"native-startup-route": "1", "native-startup-held": "held",
                                   "native-startup-held-warmup": "held"}.get(mode)
-                entry = "reload" if native_open or native_startup or mode == "late-first-draw" else mode
+                entry = "seed" if cold else "reload"
                 metrics = [lua, driver, "60", "Gear Guide", cached, target, "-", "180", build,
                            "-", "default", entry, package, "-", "bags", "-", "fixed", "-", host]
                 record, output = run_once(out, name, metrics, {**key, **info, "fault": reason,
-                    "seed": digest(save) if mode != "seed" else None},
+                    "seed": None if cold else digest(save)},
                     extra_env={**env, "BBL_FOREVER_UI_SOURCE": str(source),
+                               "BBL_BROAD_LATE_REFERENCE": "1" if mode == "late-reference" else None,
                                "BBL_BROAD_NATIVE_OPEN_ROUTE": "1" if native_open else None,
                                "BBL_BROAD_NATIVE_STARTUP_ROUTE": native_startup},
                     files=(save,) if writes_seed else ())
@@ -10352,6 +10396,8 @@ def host_controls(out, lua, runtime, inputs, saved_capture, *, exhaustive=True):
         )])
         if run("intact-band-seed", "baganator", {**band_flags, "BBL_HOVER_FIRST_SAVED": "seed",
                 "BBL_HOVER_FIRST_SAVE_PATH": str(band_seed)}, files=(band_seed,), capture=fixture):
+            installed = inherited_prepared_seed("intact-band-seed", band_seed.name, inputs, hashes, "captured_inputs")
+            connected_seed, baseline = installed if installed else (band_seed, None)
             connected_out = out / "storage-settings-workspaces"
             connected_out.mkdir(exist_ok=True)
             connected_states = [f"{pane}{flags:03b}" for pane in "LGCWSTUVlgcwstuv" for flags in range(8)]
@@ -10359,7 +10405,8 @@ def host_controls(out, lua, runtime, inputs, saved_capture, *, exhaustive=True):
                                  "matchingFact", "otherFact", "enableAndLeave", "availability", "wishlist", "browseWishlist")
             connected_model = ROOT / "tests/replay_forever_storage_settings_routes.lua"
             stuck_availability = stage_fault("keep-availability-filter", "ForeverBrowse.lua", [(
-                '    local availableNow = state.availableNow == true', '    local availableNow = true',
+                '    local availableNow = not dungeons and state.availableNow == true',
+                '    local availableNow = not dungeons',
             )])
             wrong_browse_tab = mutation_copy(runtime, out, "wrong-wishlist-browse-tab", "UI.lua", [(
                 'if tab == "Wishlist" then actions[#actions+1] = { "Browse items", function() self:SetTab(self:IsLevelingMode() and "Gear Guide" or "By Slot") end } end',
@@ -10390,8 +10437,8 @@ def host_controls(out, lua, runtime, inputs, saved_capture, *, exhaustive=True):
                 if exhaustive:
                     connected_settings_routes[host] = transition_ledger(
                         connected_out / host, lua, runtime,
-                        {**evidence, "host": host, "fixtures": hashes, "seed": digest(band_seed)}, driver,
-                        connected_states, connected_actions, lambda _: ["check", str(fixture), str(band_seed), "-", "60", "1"],
+                        {**evidence, "host": host, "fixtures": hashes, "seed": digest(connected_seed), "prepared_baseline": baseline}, driver,
+                        connected_states, connected_actions, lambda _: ["check", str(fixture), str(connected_seed), "-", "60", "1"],
                         model=connected_model, fixtures=(TRANSITION_WALK,),
                         publications_required=True, replay=run_connected, walk_pairs=True,
                         settled_display=storage_settings_settled_display)
@@ -10399,21 +10446,21 @@ def host_controls(out, lua, runtime, inputs, saved_capture, *, exhaustive=True):
                     for start in ("W111", "S111", "S011", "L111"):
                         run(f"{host}-storage-settings-witness-{start}", host,
                             {**reload_flags, "BBL_HOVER_STORAGE_SETTINGS_START": start,
-                             "BBL_HOVER_STORAGE_SETTINGS_DIRECT": "1"}, saved=band_seed, capture=fixture,
+                             "BBL_HOVER_STORAGE_SETTINGS_DIRECT": "1"}, saved=connected_seed, capture=fixture,
                             witness=f"connected storage Settings passed\t{host}\t{start}\t")
                 run(f"{host}-storage-settings-wishlist-fault", host,
                     {**reload_flags, "BBL_HOVER_STORAGE_SETTINGS_START": "W111", "BBL_HOVER_STORAGE_SETTINGS_DIRECT": "1"},
-                    saved=band_seed, capture=fixture, variant=wrong_browse_tab, fault="W111/browseWishlist reached G111 instead of L111")
+                    saved=connected_seed, capture=fixture, variant=wrong_browse_tab, fault="W111/browseWishlist reached G111 instead of L111")
                 run(f"{host}-storage-settings-close-fault", host,
                     {**reload_flags, "BBL_HOVER_STORAGE_SETTINGS_START": "S111", "BBL_HOVER_STORAGE_SETTINGS_DIRECT": "1"},
-                    saved=band_seed, capture=fixture, variant=lose_hidden_settings,
+                    saved=connected_seed, capture=fixture, variant=lose_hidden_settings,
                     fault="S111/close published the wrong remembered workspace")
                 run(f"{host}-storage-settings-workspaces-fault", host,
-                    {**reload_flags, "BBL_HOVER_STORAGE_SETTINGS_START": "S011"}, saved=band_seed, capture=fixture,
+                    {**reload_flags, "BBL_HOVER_STORAGE_SETTINGS_START": "S011"}, saved=connected_seed, capture=fixture,
                     variant=disabled_recovery, fault="A connected Settings publication omitted the selected tooltip advice")
                 if stuck_availability:
                     run(f"{host}-storage-settings-availability-fault", host,
-                        {**reload_flags, "BBL_HOVER_STORAGE_SETTINGS_START": "L111"}, saved=band_seed, capture=fixture,
+                        {**reload_flags, "BBL_HOVER_STORAGE_SETTINGS_START": "L111"}, saved=connected_seed, capture=fixture,
                         variant=stuck_availability, fault="A connected By Slot publication has the wrong ordered rows")
                 for state in (storage_states if exhaustive else ("L11", "C11")):
                     name = f"{host}-storage-route-{state.encode().hex()}"
@@ -10955,11 +11002,15 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
         name = f"{host}-60-partial-viewport"
         seed = viewport_seeds.get(host)
         if seed:
+            installed = inherited_prepared_seed(f"{host}-open-60-cold-candidate", seed.name, inputs, hashes, "capture")
+            baseline = None
+            if installed:
+                seed, baseline = installed
             case_env = {**env, **capture_env, "BBL_HOVER_HOST": host, "BBL_HOVER_WINDOW": "closed",
                         "BBL_ADAPTIVE_CASE": "partial-viewport", "BBL_HOVER_CONTROL": "adaptive-band",
                         "BBL_HOVER_CACHE": "cold", "BBL_ADAPTIVE_VIEWPORT_REPORT_ONLY": "1"}
             key = {**evidence, "capture": hashes, "host": host, "fps": 60, "seed": digest(seed), "viewport_only": True,
-                   "reports_timing_separately": True}
+                   "reports_timing_separately": True, "prepared_baseline": baseline}
             result, output = run_once(out, name, [lua, driver, "check", fixture, seed, "-", "60", "1"], key,
                                       extra_env=case_env, timeout=240)
             log = output.read_text(encoding="utf-8")
@@ -11195,13 +11246,25 @@ def local_timing_disposition(check, report):
                    None if row["ordinary_peak_ms"] is None else row["ordinary_over_budget_samples"] == 0)
     elif check == "adaptive":
         numerical = ("Whole-addon time exceeded the frame allowance", "Ordinary addon work exceeded its own limit")
-        for row in complete_cohort("cases", 30):
+        cadence = "The cadence did not exercise the expected comparison allowance"
+        cases = complete_cohort("cases", 30)
+        extended_witnesses = {(row.get("host"), row.get("fps")) for row in cases
+                              if row["variant"] == "candidate" and row.get("window") == "closed" and row["exit"] == 0
+                              and row.get("spent_extended_frames") and not row["policy_violations"]}
+        for row in cases:
             case, failures = row["name"], row.get("failures", [])
             record(case, "Complete replay and dynamic frame evidence", "evidence",
                    True if row["exit"] == 0 and row["frames"] and row["timings"] else None)
             record(case, "Independent scheduling and attribution oracle", "policy", not row["policy_violations"])
             for reason in failures:
-                if reason not in numerical:
+                if reason in numerical:
+                    continue
+                if (reason == cadence and row.get("window") == "open" and row.get("fps") in (60, 144)
+                        and row.get("extended_frames") and not row.get("spent_extended_frames")
+                        and (row.get("host"), row.get("fps")) in extended_witnesses):
+                    record(case, "The open replay finished without consuming its extension, verified in the closed replay",
+                           "threshold", False)
+                else:
                     record(case, reason, "required", False)
             if row["variant"] == "candidate":
                 record(case, "Whole-addon frames within selected allowance", "threshold",

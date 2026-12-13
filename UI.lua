@@ -5466,7 +5466,16 @@ function UI:ObserveItemStats(itemId)
         return
     end
     local state = self.statLoadStates and self.statLoadStates[itemId]
-    if not state or not rating then return end
+    if not rating then return end
+    if not state then
+        local inventory = rating.inventory
+        if not (inventory and inventory.pending and inventory.pending[itemId]) then return end
+        -- The passive Guide can share a pending owned snapshot built by a storage host.
+        -- A later item event still needs to retire that snapshot after reading its facts.
+        self.statLoadStates = self.statLoadStates or {}
+        state = {attempts = 0}
+        self.statLoadStates[itemId] = state
+    end
     if rating.native then rating.native[itemId] = nil end
     -- ContinueOnItemLoad itself fires ITEM_DATA_LOAD_RESULT, including for
     -- cached items. Consume that evidence without requesting the item again.
@@ -12792,7 +12801,7 @@ function UI:LayoutPrimaryControls()
         optional[#optional + 1] = primary
     end
     if self.topThreeButton then
-        local showTopThree = not showingActions and self:OffersTopThree()
+        local showTopThree = not showingActions and self.OffersTopThree ~= nil and self:OffersTopThree()
         self.topThreeButton:SetShown(showTopThree)
         if showTopThree then
             self.topThreeButton:SetSelected(self:GetViewState().topThree == true)

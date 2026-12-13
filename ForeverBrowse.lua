@@ -1173,6 +1173,15 @@ local function visible(verdict, search)
         or (search or verdict.purposeImprovement) and verdict.kind == "situational"
 end
 
+local function guideSpecialty(row)
+    local item = row.stat_rank.item
+    for _, rule in ipairs(item and item.effect_rules or {}) do
+        if rule.bonus_targets and (rule.bonus_multiplier or 0) > 1 then
+            return "Bonus damage against " .. rule.bonus_targets
+        end
+    end
+end
+
 local function visitTargets(context, data, filters, search, player, owned, checkpoint, visit, progress, readOnly)
     local seen = {}
     -- The shipped page already applies slot, class, race, faction, level and phase.
@@ -1193,8 +1202,12 @@ local function visitTargets(context, data, filters, search, player, owned, check
                 if access and access.status == "ready" and access.source_match then
                     seen[ordinal] = true
                     checkpoint()
-                    row.targetVerdict = readOnly and {kind = "reference", reference = true}
-                        or rating:GetGuideTargetVerdict(row, context, player, owned)
+                    if readOnly then
+                        row.targetVerdict = {kind = "reference", reference = true}
+                        row.guideSpecialty = guideSpecialty(row)
+                    else
+                        row.targetVerdict = rating:GetGuideTargetVerdict(row, context, player, owned)
+                    end
                     visit(row, level)
                 end
             end
@@ -1248,13 +1261,7 @@ local function selectTargets(bucket, focused, context, checkpoint, search)
         local method = route and route.source_type or ""
         local approach = method .. "/" .. purpose
         if gain and (not approaches[approach] or gain > approaches[approach].targetVerdict.gain) then approaches[approach] = row end
-        local item = row.stat_rank.item
-        for _, rule in ipairs(item and item.effect_rules or {}) do
-            if rule.bonus_targets and (rule.bonus_multiplier or 0) > 1 then
-                row.guideSpecialty = "Bonus damage against " .. rule.bonus_targets
-                break
-            end
-        end
+        row.guideSpecialty = guideSpecialty(row)
         local specific = not gate or next(route and route.requirements or {}) or next(source.dependencies or {})
         local trip = table.concat({addon:GetActivityGroup(row) or "", method,
             route and route.cost_summary or "", table.concat(route and route.reputations or {}, ","),
@@ -2389,6 +2396,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                         prepareSlot(slot, scoped, checkpoint)
                         if not request.data and #request.buckets[slot].rows > 0 then
                             request.partial, request.items, request.waitingFor = endgameRows(request.buckets, checkpoint)
+                            request.partial.packagedRowsOnly = not savedActionPage
                             showPartial()
                         end
                     end
@@ -2515,15 +2523,19 @@ function UI:RenderPreparedEndgame(target, context, prepare)
         and not self.pendingNavigation and currentModel.contextKey == self:GetNavigationContextKey() then return true end
     local displayRevision = self.browseDisplayRevision or 0
     local state = self:GetViewState(target.tab)
-    local status
+    local status, hasPersonalContext
     local dungeons = self:IsDungeonView()
     if dungeons and not complete then return true end
     local availableNow = not dungeons and state.availableNow == true
     if availableNow then
+        local player = addon:GetTooltipPlayerContext()
+        hasPersonalContext = player and player.class == context.class and player.level == context.level
         if request.error then
             status = "Availability could not be checked."
         elseif not complete or request.repairing then
             status = "Checking available upgrades…"
+        elseif not hasPersonalContext then
+            status = "Availability is unavailable for this character."
         elseif data.packagedRowsOnly then
             status = "Saved upgrade advice is unavailable."
         else
@@ -2536,7 +2548,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
             end
         end
     end
-    local availability = availableNow and (not status or data.packagedRowsOnly)
+    local availability = availableNow and (not status or hasPersonalContext and data.packagedRowsOnly)
     local previous = request.displayProjection
     local revision = request.factsRevision
     local staged = self.guideStage and self.guideStage.model
@@ -2612,17 +2624,20 @@ function UI:RenderPreparedEndgame(target, context, prepare)
         local presentation = {selection = target.selection, filters = filters, state = state, density = self:GetDensityMetrics(),
             opportunities = opportunities, displayOnly = true, slotHeadings = headings,
             owned = target.owned, level = target.level, phase = target.phase, availableActions = available}
-        local model = self:BuildGroupedModel(rows, "phase", state.groupBy or "slot", "BiS List", nil, presentation, checkpoint, data.visited)
+        local coldNotice = available and data.packagedRowsOnly and #rows == 0 and status
+        local model = self:BuildGroupedModel(rows, "phase", state.groupBy or "slot", "BiS List",
+            coldNotice and {coldNotice} or nil, presentation, checkpoint, data.visited)
         model.columnMode, model.resultText = "phase", status
+        model.revealAvailableRow = available ~= nil
         if #rows == 0 then
             local searchNotice = searchState == "failed" and "Gear could not be refreshed."
                 or searchState == "pending" and (status or "Finishing display")
-            local message = searchNotice or available and "No available upgrades match your filters."
+            local message = searchNotice or available and (status or "No available upgrades match your filters.")
                 or complete and search ~= "" and "No matching equipment."
                 or status or not complete and "Preparing recommendations…"
                 or "No recommendations match your filters."
             model.resultText = searchNotice or model.resultText
-            self:AddListRenderEntry(model, {kind = "note", text = message, height = 28})
+            if not coldNotice then self:AddListRenderEntry(model, {kind = "note", text = message, height = 28}) end
         end
         model.workspaceKey, model.packed, model.endgame, model.complete, model.preparedOwned =
             target.key, true, true, complete, target.owned
@@ -3689,6 +3704,18 @@ function UI:QueueGuidePage(model, apply)
     if not display then self:SetStickyHeaderMode(model.columnMode) end
     local height, width = viewportHeight(self, model), self:GetTableViewportWidth(self.contentListLayer)
     local offset = self:GetNavigationOffset(model, nav, height)
+    if model.revealAvailableRow and model.rowCount > 0 and offset == 0 and (not display or pending) then
+        -- Empty slot headings still offer Compare. Keep the first matching row
+        -- reachable on the initial filtered viewport after the priority line takes its space.
+        self:VisitListEntries(model, 0, math.huge, function(entry)
+            if entry.kind == "row" then
+                if entry.top >= height then
+                    offset = self:GetNavigationOffset(model, {scroll = entry.bottom - height}, height)
+                end
+                return false
+            end
+        end)
+    end
     local layout = self:GetTableColumnLayout(width, model.columnMode or "phase")
     local page = {model = model, navigation = nav, offset = offset, nativeOffset = nativeOffset, height = height,
         width = width, layout = layout, intent = intent, entries = guideEntries(self, model, offset, offset + height),

@@ -228,6 +228,33 @@ class ForeverRecoveryTests(unittest.TestCase):
         self.assertEqual({row["category"] for row in local["blocking_assertions"]}, {"behavior", "policy"})
         self.assertEqual(len(local["numerical_diagnostics"]), 2)
 
+    def test_local_adaptive_timing_requires_a_matching_cadence_witness(self):
+        normal = {"name": "current", "variant": "candidate", "exit": 0, "frames": 8,
+                  "timings": {"visible_ms": "16.7"}, "policy_violations": [], "whole_overruns": [],
+                  "ordinary_overruns": [], "status": "passed"}
+        partial = {"host": "native", "viewport_ms": "100.0", "behavior_passed": True,
+                   "latency_within_target": True, "ordinary_frames_within_target": True,
+                   "restored": "1", "repeat_misses": "0", "nested_dispatches": "0", "synchronous_inputs": "0"}
+        report = {"status": "failed", "cases": [dict(normal) for _ in range(30)],
+                  "partial_viewports": [{**partial, "host": host} for host in ("native", "baganator")],
+                  **{key: [{"name": key, "status": "passed"} for _ in range(6)]
+                     for key in ("partial_reloads", "first_complete_advice", "hover_priority")},
+                  "cached_projection_fault": {"detected": True},
+                  **{key: {"status": "passed"} for key in ("synchronous_host_control", "synchronous_host_fault",
+                                                           "pending_host_copy", "pending_host_copy_fault", "badge_visual_fault")}}
+        report["cases"][0].update(name="native-open", host="native", fps=60, window="open", extended_frames=2,
+                                  spent_extended_frames=0,
+                                  failures=["The cadence did not exercise the expected comparison allowance"])
+        report["cases"][1].update(name="native-closed", host="native", fps=60, window="closed", spent_extended_frames=1)
+        self.assertEqual(local_timing_disposition("adaptive", report)["status"], "diagnostic")
+        self.assertEqual(report["status"], "failed")
+        for host, fps, spent in (("baganator", 60, 1), ("native", 144, 1), ("native", 60, 0)):
+            with self.subTest(host=host, fps=fps, spent=spent):
+                report["cases"][1].update(host=host, fps=fps, spent_extended_frames=spent)
+                local = local_timing_disposition("adaptive", report)
+                self.assertEqual([(row["case"], row["category"]) for row in local["blocking_assertions"]],
+                                 [("native-open", "required")])
+
     def test_local_release_suite_keeps_mixed_failures_blocking(self):
         class Replay(unittest.TestCase):
             def exercise(self):

@@ -27,6 +27,12 @@ local selection = ui:GetSelection()
 selection.class, selection.spec, selection.mode, selection.phase, selection.tab =
     "Paladin", "Retribution", "leveling", "LEVELING", "Gear Guide"
 addon:SetSelectedLevelingLevel(49, true)
+-- Exercise the comparison service explicitly, apart from reading the passive Guide.
+local function compareGuideRow(row)
+    local query = assert(ui.renderModel.targetQuery)
+    local guide = query.context.packagedFrom or query.context
+    return rating:GetGuideTargetVerdict(row, guide, addon:GetTooltipPlayerContext(), ui:GetOwnedSnapshot())
+end
 local function applyListUpdate()
     if ui.updateGuideButton and ui.updateGuideButton:IsVisible() then ui.updateGuideButton:Click(); H.settle() end
 end
@@ -597,7 +603,14 @@ for i=1,900 do
         ui:VisitListEntries(ui.renderModel, 0, viewport, function(entry)
             if entry.top < viewport and entry.bottom > 0 then wanted = wanted + 1 end
         end)
-        assert(#ui.activeRenderFrames == wanted)
+        local visibleFrames = 0
+        for _, frame in ipairs(ui.activeRenderFrames) do
+            local entry = frame.__bigBisBoundRenderEntry
+            if frame:IsVisible() and entry and entry.top < viewport and entry.bottom > 0 then
+                visibleFrames = visibleFrames + 1
+            end
+        end
+        assert(visibleFrames == wanted)
         if not first then
             first, visible, bindings = i, ui.guideDisplay, {}
             for index, f in ipairs(ui.activeRenderFrames) do
@@ -621,15 +634,19 @@ end
 local bank = addon:GetCharacterDB().bankCache
 bank.scanned, bank.links, bank.locations = true, {"item:9479"}, {"20:1"}
 H.fireEvent("BAG_UPDATE_DELAYED"); H.settle()
-assert(ui.pendingGuideModel and ui.updateGuideButton:IsVisible(), "An automatic swap displaced the pointer")
-assert(ui.guideDisplay == visible and picked:IsVisible() and picked.hovered and picked.bindToken == token)
-local held = picked.boundData.targetVerdict.swap
-assert(picked.boundData.stat_identity == key and key == "9479" and held.status == "best_owned" and held.ownership == "bank")
-assert(math.abs(held.ownedAlternative.delta - 17.06219) < .001)
+assert(picked:IsVisible() and picked.hovered and picked.bindToken == token and ui:IsCurrentRenderFrame(picked),
+    "An ownership update displaced the hovered reference row")
+assert(picked.boundData.stat_identity == key and picked.boundData.targetVerdict.reference
+    and not picked.boundData.targetVerdict.swap)
 picked.iconButton:Click()
 assert(ui.selectedItemData.stat_identity == key and ui:GetSourceNextStep(ui.selectedItemData))
 applyListUpdate()
-assert(not ui.updateGuideButton:IsShown() and ui.renderModel.targetQuery.done and ui.renderModel.rowCount == 0)
+assert(not ui.updateGuideButton:IsShown() and ui.renderModel.targetQuery.done and ui.renderModel.rowCount > 0)
+local head = ui.renderModel.guideSlots.Head
+local embrace = assert(head.rows[head.positions["9479"]])
+local held = compareGuideRow(embrace).swap
+assert(held.status == "best_owned" and held.ownership == "bank")
+assert(math.abs(held.ownedAlternative.delta - 17.06219) < .001)
 ''')
 
     def test_supported_client_uses_verified_gothic_roll_and_banked_upgrade(self):
@@ -671,25 +688,22 @@ local function bucket() return ui.renderModel.guideSlots.Head end
 local exact = rating:NormalizeLink(10090, gothic)
 local seen = assert(rating:GetPublishedFacts(exact))
 assert(seen.stats.strength == 13 and ui.renderModel.guideContext.catalog.rollBuildMatches)
-local expected = {["Embrace of the Lycan"]=true}
-assert(#bucket().rows < 12, "The purpose-aware list stopped being a shortlist")
+local embrace = assert(bucket().rows[bucket().positions["9479"]], "A packaged helm disappeared")
 for _, row in ipairs(bucket().rows) do
-    assert((row.targetVerdict.kind == "upgrade" and row.targetVerdict.gain > 0
-        or row.targetVerdict.kind == "situational" and row.targetVerdict.purposeImprovement)
-        and addon:IsGuideTargetRoute(row.matched_access_option), row.name)
-    expected[row.name] = nil
+    assert(row.targetVerdict.reference and not row.targetVerdict.swap and addon:IsGuideTargetRoute(row.matched_access_option), row.name)
 end
-assert(not next(expected), "A known obtainable helm upgrade disappeared")
+local verdict = compareGuideRow(embrace)
+assert(verdict.gain and verdict.gain > 0 or verdict.kind == "situational" and verdict.purposeImprovement)
 local bank = addon:GetCharacterDB().bankCache
 bank.scanned, bank.links, bank.locations = true, {"item:9479"}, {"bank:1"}
 local frame = addon.uiEventFrame
 frame:GetScript("OnEvent")(frame, "BAG_UPDATE_DELAYED"); H.settle()
-assert(ui.updateGuideButton:IsVisible() and bucket().positions["9479"])
 applyListUpdate()
-assert(not bucket().positions["9479"])
+local banked = assert(bucket().rows[bucket().positions["9479"]])
+assert(ui:GetRowOwnershipState(banked) == "bank" and banked.targetVerdict.reference)
 ui:SetFilter("search","item:7719"); H.settle()
 local row = assert(bucket().rows[1])
-assert(row.targetVerdict.swap.replacements[1].state == "bank" and row.lookupReason)
+assert(row.targetVerdict.reference and compareGuideRow(row).swap.replacements[1].state == "bank")
 C_ClassTalents, C_Traits = nil, nil
 -- This UI harness omits Core's talent event handler.
 addon.ForeverScoring:Invalidate()
@@ -697,8 +711,9 @@ addon:RefreshTooltipPlayerContext()
 addon:RefreshUI("query", "talents unavailable"); H.settle()
 applyListUpdate()
 row = assert(bucket().rows[1])
-assert(row.targetVerdict.swap.buildUnavailable == "talents" and row.targetVerdict.swap.conditional
-    and not row.targetVerdict.meaningful)
+verdict = compareGuideRow(row)
+assert(row.targetVerdict.reference and verdict.swap.buildUnavailable == "talents" and verdict.swap.conditional
+    and not verdict.meaningful)
 ''', setup)
 
     def test_packed_pre_raid_scope_matches_every_published_item(self):
@@ -970,7 +985,8 @@ local function row()
     error("The exact roll has no visible row")
 end
 local first = row()
-expect(first.subText.fullText, "Survivability upgrade")
+expect(first.subText.fullText, "Guide pick for Protection")
+assert(first.boundData.targetVerdict.reference and not first.boundData.targetVerdict.swap)
 local window = addon:GetAccountDB().profile.window
 for _, dimensions in ipairs({{900,500},{1020,790}}) do
     for _, density in ipairs({"comfortable","compact"}) do
@@ -980,14 +996,20 @@ for _, dimensions in ipairs({{900,500},{1020,790}}) do
         ui:Invalidate("layout", "test gear advice width")
         ui:ScheduleRefresh(nil, "test gear advice width"); H.settle(); applyListUpdate()
         first = row()
-        expect(first.subText.fullText, "Survivability upgrade")
+        expect(first.subText.fullText, "Guide pick for Protection")
         local readable = first.subText.displayedText
-        assert(readable:find("Survivability", 1, true), readable)
+        assert(readable:find("Guide pick", 1, true), readable)
         H.expectBounded(first.subText, first, "Gear advice")
     end
 end
 first.iconButton:GetScript("OnEnter")(first.iconButton)
 H.settle()
+assert(not H.tooltipText(GameTooltip):find("Survivability upgrade", 1, true))
+-- Publish the completed comparison into the same retained row.
+local compared = {}
+for key, value in pairs(first.boundData) do compared[key] = value end
+compared.targetVerdict, compared.preparedGearView = compareGuideRow(compared), nil
+ui:UpdateGuideRowAdvice(first, compared); H.settle()
 local hover = H.tooltipText(GameTooltip)
 expect(hover, "Survivability upgrade")
 expect(hover, "Threat possible downgrade")
@@ -1019,13 +1041,13 @@ for key, value in pairs(first.boundData) do refreshed[key] = value end
 local ctx = rating:GetContext("Paladin", "Protection", "LEVELING", level,
     {equippedSlots={Hands={item_id=vice.id,item_link=vice.variant_link}}})
 refreshed.targetVerdict = {kind="upgrade", swap=rating:GetOwnedOpportunity(ctx, templar, templar.variant_link, false)}
+refreshed.preparedGearView = nil
 ui:UpdateGuideRowAdvice(first, refreshed); H.settle()
 assert(first.bindToken == token and first:GetTop() == top and first.iconButton.itemId == templar.id)
 assert(GameTooltip:GetOwner() == first.iconButton)
 local refreshedHover = H.tooltipText(GameTooltip)
 expect(refreshedHover, "Survivability possible upgrade")
 expect(refreshedHover, "Leveling stat weights uncertain")
-expect(first.subText.fullText, "Survivability possible upgrade")
 first.iconButton:GetScript("OnLeave")(first.iconButton)
 first.iconButton:Click(); H.settle()
 assert(ui.selectedItemId == templar.id and ui:IsInspectorVisible())
@@ -1040,21 +1062,13 @@ local function visibleDetails()
     end
     return table.concat(lines, "\n")
 end
-expect(visibleDetails(), "Survivability possible upgrade")
-local section = "calculation:" .. templar.key
+assert(not visibleDetails():find("Survivability possible upgrade", 1, true), "Cold Details displayed unsaved advice")
+local section
 local getExpanded = ui.IsDetailsSectionExpanded
 function ui:IsDetailsSectionExpanded(key, default)
     if key == section then return true end
     return getExpanded(self, key, default)
 end
-ui.detailsRenderSignature = nil
-ui:RefreshDetails(templar.id, ui.selectedItemData, ui.selectedItemMode); H.settle()
-local calculation = visibleDetails()
-expect(calculation, "Vice Grips of the Defender")
-local selectedSwap = ui.selectedItemData.targetVerdict.swap
-selectedSwap = selectedSwap.forecast or selectedSwap
-local selectedExplanation = rating:GetSwapExplanation(selectedSwap.purposes[1].result)
-expect(calculation, (selectedExplanation.raw.armor > 0 and "+" or "") .. selectedExplanation.raw.armor .. " Armor")
 assert(ui:OpenSlotComparison(ui.selectedItemData, "leveling", true))
 H.settle()
 local selected
@@ -1071,8 +1085,12 @@ local original = rating.GetGuideSwap
 function rating:GetGuideSwap() error("Details must use the selected comparison's verdict") end
 ui:ShowComparisonDetails(selected); H.settle()
 rating.GetGuideSwap = original
-expect(visibleDetails(), "vs Equipped\nVice Grips of the Defender")
-expect(visibleDetails(), " points)")
+local details = visibleDetails()
+expect(details, "vs Equipped\nVice Grips of the Defender")
+expect(details, " points)")
+local explanation = rating:GetSwapExplanation(selected.stat_swap)
+local armor = explanation.raw.armor
+if armor and armor ~= 0 then expect(details, (armor > 0 and "+" or "") .. armor .. " Armor") end
 ''')
 
     def test_swap_explanations_identify_encounters_caps_sets_and_uncertain_effects(self):
@@ -1206,7 +1224,7 @@ H.load("forever", true)
 verify(BigBiSList)
 ''')
 
-    def test_rounded_zero_pick_stays_out_of_dungeon_and_partial_search(self):
+    def test_rounded_zero_comparison_leaves_the_packaged_pick_visible(self):
         self.lua_run(r'''
 level = 51; addon:RefreshTooltipPlayerContext(); addon:SetSelectedLevelingLevel(51, true)
 ui:GetFilters("Gear Guide").slots = {Head=true}
@@ -1215,13 +1233,17 @@ function rating:GetGuideTargetPage() return {count=1, at=function() return ordin
 function rating:GetOwnedOpportunity() return {delta=0.002} end
 ui:Open(); H.settle()
 local function head() return ui.renderModel.guideSlots.Head end
-assert(#head().rows == 0)
-ui:SetFilter("zones", {["Razorfen Kraul"]=true}); H.settle(); assert(#head().rows == 0)
+assert(#head().rows == 1 and head().rows[1].item_id == 6686)
+assert(head().rows[1].targetVerdict.reference and not head().rows[1].targetVerdict.gain)
+ui:SetFilter("zones", {["Razorfen Kraul"]=true}); H.settle()
+assert(#head().rows == 1 and head().rows[1].matched_access_option.zone == "Razorfen Kraul")
 ui:SetFilter("zones", {}); ui:SetFilter("search", "Tuske"); H.settle()
-assert(#head().rows == 1 and head().rows[1].catalogOnly and not head().rows[1].targetVerdict)
+assert(#head().rows == 1 and head().rows[1].item_id == 6686)
 ui:SetFilter("search", "item:6686"); H.settle()
 local helm = head().rows[1]
-assert(helm.exactLookup and helm.targetVerdict.gain == 0.002 and helm.lookupReason:find("too small", 1, true))
+assert(helm.exactLookup and helm.targetVerdict.reference and not helm.targetVerdict.gain)
+local verdict = compareGuideRow(helm)
+assert(verdict.gain == 0.002 and not verdict.meaningful)
 ''')
 
     def test_full_catalog_scroll_moves_visible_rows_with_a_spent_frame_budget(self):
@@ -1259,7 +1281,7 @@ ui.levelingActivityBar.back:Click(); H.settle()
 assert(not ui.levelingActivity and scroll:GetVerticalScroll() == offset)
 ''')
 
-    def test_forever_wishlist_and_upgrade_ranges_follow_content(self):
+    def test_forever_wishlist_and_gear_list_ranges_follow_content(self):
         self.lua_run(r'''
 level = 60
 addon:RefreshTooltipPlayerContext()
@@ -1329,10 +1351,14 @@ end
 
 ui:SetInspectorVisible(false); H.settle()
 ui:SetTab("Upgrades"); H.settle()
-assert(ui.renderModel and ui.renderModel.endgame)
+assert(ui.renderModel and ui.renderModel.endgame and ui.renderModel.rowCount == 0)
+assert(ui.renderModel.resultText == "Saved upgrade advice is unavailable.")
+checkRange()
+local filteredRange = scroll:GetVerticalScrollRange()
+ui.upgradesViewButton:Click(); H.settle()
 checkRange()
 local maximum = scroll:GetVerticalScrollRange()
-assert(maximum > 0)
+assert(maximum > filteredRange)
 scroll:SetVerticalScroll(maximum)
 assert(ui.guideDisplay.offset == maximum)
 local tail
@@ -1668,7 +1694,8 @@ local bucket = ui.renderModel.guideSlots["Two Hand"]
 ui:SetFilter("zones", {Uldaman=true}); H.settle()
 bucket = ui.renderModel.guideSlots["Two Hand"]
 local listed = assert(bucket.rows[bucket.positions["9418"]], "A useful pickup should appear when browsing its dungeon")
-assert(listed.targetVerdict.kind == verdict.kind and listed.matched_access_option.source.entity_name == "Archaedas")
+assert(listed.targetVerdict.reference and not listed.targetVerdict.swap)
+assert(compareGuideRow(listed).kind == verdict.kind and listed.matched_access_option.source.entity_name == "Archaedas")
 assert(listed.guideSpecialty:find("Earth Elementals", 1, true))
 local tunic = assert(rating:GetTooltipItem(60, "item:60"))
 assert(tunic.facts.stats.armor == 33)
@@ -1736,10 +1763,6 @@ for id, name in pairs(expected) do
     ui:AddLevelingGearTooltip(GameTooltip, row, "leveling"); GameTooltip:Show(); H.settle()
     GameTooltip.lines = {}; ui:AddLevelingGearTooltip(GameTooltip, row, "leveling")
     assert(H.tooltipText(GameTooltip):find("points", 1, true))
-    if swap.conditional and not row.targetVerdict.purposeImprovement then
-        local bucket = ui.renderModel.guideSlots["Two Hand"]
-        assert(not (bucket and bucket.positions[tostring(id)]), "Unconfirmed swap in default targets")
-    end
     ui:SetFilter("search", name); H.settle()
     local icon
     for _, frame in ipairs(ui.activeRenderFrames) do
@@ -1750,10 +1773,11 @@ for id, name in pairs(expected) do
     icon:GetScript("OnEnter")(icon)
     assert(GameTooltip:GetOwner() == icon and #GameTooltip.lines <= 4 and wrappedLines(GameTooltip.lines) <= 4,
         H.tooltipText(GameTooltip))
-    assert(H.tooltipText(GameTooltip):find("Damage " .. relation .. expectedVerdict:lower(), 1, true), H.tooltipText(GameTooltip))
+    local passive = H.tooltipText(GameTooltip)
+    assert(not passive:find("Damage " .. relation .. expectedVerdict:lower(), 1, true), passive)
     IsAltKeyDown = function() return true end
     H.fireEvent("MODIFIER_STATE_CHANGED", "LALT", 1); H.settle()
-    assert(H.tooltipText(GameTooltip):find("points", 1, true))
+    assert(not H.tooltipText(GameTooltip):find("points", 1, true))
     icon:GetScript("OnLeave")(icon)
     icon:Click(); H.settle()
     assert(ui.selectedItemData and ui.selectedItemData.item_id == id)
@@ -1761,7 +1785,7 @@ for id, name in pairs(expected) do
     for _, block in ipairs(ui.detailsWidgetPools.text or {}) do
         if block:IsVisible() then detail = detail .. block.body:GetText() end
     end
-    assert(detail:find("Damage " .. relation .. expectedVerdict:lower(), 1, true) and detail:find("points", 1, true), detail)
+    assert(not detail:find("Damage " .. relation .. expectedVerdict:lower(), 1, true), detail)
     assert(ui:OpenSlotComparison(ui.selectedItemData, "leveling", true)); H.settle()
     assert(ui.slotComparison.reference.name == reference and ui.slotComparison.reference.item_id == 9372,
         ui:GetComparisonReferenceLabel(ui.slotComparison.reference))
@@ -1854,8 +1878,7 @@ ui:VisitListEntries(ui.renderModel, 0, math.huge, function(entry)
     local row = entry.data
     if row then
         assert(addon:IsGuideTargetRoute(row.matched_access_option))
-        assert(row.targetVerdict.kind == "upgrade" or row.targetVerdict.kind == "utility"
-            or row.targetVerdict.kind == "situational")
+        assert(row.targetVerdict.reference and not row.targetVerdict.swap)
     end
 end)
 ui.contentScroll:SetVerticalScroll(1200)
@@ -1886,9 +1909,8 @@ ui:SetFilterDrawerOpen(false)
 worn = 7719
 frame:GetScript("OnEvent")(frame, "PLAYER_EQUIPMENT_CHANGED", 1)
 H.settle()
-assert(ui.renderModelSerial == serial and ui.updateGuideButton:IsVisible())
 applyListUpdate()
-assert(ui.renderModelSerial > serial and ui:CaptureNavigationState().anchorKey == position.anchorKey)
+assert(ui:CaptureNavigationState().anchorKey == position.anchorKey)
 assert(ui:CaptureNavigationState().anchorOffset == position.anchorOffset)
 ''')
 
@@ -2068,7 +2090,8 @@ addon:SetSelectedLevelingLevel(51, true)
 ui:Open(); H.settle()
 local query = ui.renderModel.targetQuery
 local ring = query.slots.Ring.rows[query.slots.Ring.positions["11824"]]
-assert(ring and ring.targetVerdict.gain > 0 and ring.matched_access_option.source.entity_id == 9030)
+assert(ring and ring.targetVerdict.reference and not ring.targetVerdict.swap)
+assert(compareGuideRow(ring).gain > 0 and ring.matched_access_option.source.entity_id == 9030)
 assert(ring.matched_access_option.zone == "Blackrock Depths")
 for _, exact in ipairs({{"Big Bad Pauldrons", "Shoulder", 9476}, {"Mograine's Might", "Two Hand", 7723}}) do
     ui:SetFilter("search", exact[1]); H.settle()
@@ -2218,7 +2241,8 @@ local function guise()
     return bucket and bucket.rows[bucket.positions["282049"]]
 end
 local row = assert(guise())
-assert(not head().positions["282049"] and row.targetVerdict.gain > 0)
+assert(not head().positions["282049"] and row.targetVerdict.reference and not row.targetVerdict.swap)
+assert(compareGuideRow(row).gain > 0)
 local shroud = assert(head().rows[head().positions["10574"]])
 assert(shroud.matched_access_option.source.zone == "Razorfen Downs")
 assert(not head().market.positions["10574"])
@@ -2309,19 +2333,29 @@ bank.scanned, bank.links, bank.locations = true, {"item:" .. id}, {"bank:1"}
 addon:InitUIEvents()
 ui:Open(); H.settle()
 local function head() return ui.renderModel.guideSlots.Head end
-assert(requested == 1 and head().pending[id] and head().comparisonDetail)
-assert(not head().positions["9479"], "An item compared against unreadable bank gear showed as an upgrade")
-ready = true; waiting(); H.settle()
+local function reference()
+    local row = assert(head().rows[head().positions["9479"]], "Waiting gear hid the packaged helm")
+    assert(row.targetVerdict.reference and not row.targetVerdict.swap)
+    return row
+end
+assert(requested == 1)
+local before = compareGuideRow(reference())
+assert(before.pending[id] and before.detail:find("Can't compare ", 1, true))
+ready = true; waiting(); H.fireEvent("ITEM_DATA_LOAD_RESULT", id, true); H.settle()
 applyListUpdate()
-assert(not head().pending and head().positions["9479"])
+local after = compareGuideRow(reference())
+assert(not (after.pending and after.pending[id]), "A completed item event left its comparison pending")
 bank.links, worn, id, ready = {}, 901078, 901078, false
 local events = addon.uiEventFrame
 events:GetScript("OnEvent")(events, "PLAYER_EQUIPMENT_CHANGED", 1); H.settle()
 applyListUpdate()
-assert(requested == 2 and head().pending[id] and head().comparisonDetail:find("Can't compare ", 1, true))
-ready = true; waiting(); H.settle()
+assert(requested == 2)
+before = compareGuideRow(reference())
+assert(before.pending[id] and before.detail:find("Can't compare ", 1, true))
+ready = true; waiting(); H.fireEvent("ITEM_DATA_LOAD_RESULT", id, true); H.settle()
 applyListUpdate()
-assert(not head().pending and head().positions["9479"])
+local after = compareGuideRow(reference())
+assert(not (after.pending and after.pending[id]), "A completed item event left its comparison pending")
 ''')
 
     def test_level_51_targets_and_exact_lookup_use_best_owned_helm(self):
@@ -2344,7 +2378,10 @@ local function find(id)
     return bucket.rows[bucket.positions[tostring(id)]]
 end
 local function advice(row)
-    return table.concat(rating:LevelingPresentationLines(ui:GetLevelingGearView(row, "leveling")), "\n")
+    local compared = {}
+    for key, value in pairs(row) do compared[key] = value end
+    compared.targetVerdict, compared.preparedGearView = compareGuideRow(row), nil
+    return table.concat(rating:LevelingPresentationLines(ui:GetLevelingGearView(compared, "leveling")), "\n")
 end
 local function lookup(value)
     ui:SetFilter("search", value); H.settle()
@@ -2354,12 +2391,12 @@ local function bagsChanged()
     f:GetScript("OnEvent")(f, "BAG_UPDATE_DELAYED"); H.settle()
     applyListUpdate()
 end
-assert(find(9479) and #head().rows < 20)
+assert(find(9479) and find(9479).targetVerdict.reference)
 for _, row in ipairs(head().rows) do assert(addon:IsGuideTargetRoute(row.matched_access_option)) end
-assert(not find(6686) and not find(10574))
+assert(find(6686) and find(10574))
 ui:SetFilter("zones", {["Scarlet Monastery"] = true}); H.settle()
 local herod = assert(find(7719))
-assert(herod.stat_rank.rank and math.abs(herod.targetVerdict.gain - 6.46219) < 0.001)
+assert(herod.stat_rank.rank and math.abs(compareGuideRow(herod).gain - 6.46219) < 0.001)
 assert(advice(herod):find("+6.5 points vs Gothic Plate Helmet of the Gorilla", 1, true))
 ui:SetFilter("zones", {}); H.settle()
 lookup("Tusken Helm")
@@ -2370,29 +2407,29 @@ lookup(gothic)
 assert(head().rows[1].stat_identity == "10090:0:0:0:1:12723")
 lookup("")
 bag = 9479; bagsChanged()
-assert(not find(7719) and not find(9479), "The better bag helm is already owned")
+assert(find(7719) and find(9479) and find(9479).targetVerdict.reference)
 lookup("item:7719")
-local swap = find(7719).targetVerdict.swap
+local swap = compareGuideRow(find(7719)).swap
 assert(swap.delta < 0 and swap.replacements[1].name == "Embrace of the Lycan" and swap.replacements[1].state == "bag")
 lookup("item:9479")
 local winner = advice(find(9479))
-assert(find(9479).targetVerdict.swap.status == "best_owned"
-    and winner:find("Already one of your best owned items", 1, true) and not winner:find("points vs", 1, true), winner)
+assert(compareGuideRow(find(9479)).swap.status == "best_owned" and ui:GetRowOwnershipState(find(9479)) == "bag")
+assert(not winner:find("points vs", 1, true), winner)
 lookup("item:7719")
 bag = nil
 local bank = addon:GetCharacterDB().bankCache
 bank.scanned, bank.links, bank.locations = true, {"item:9479"}, {"bank:1"}
 bagsChanged()
-swap = find(7719).targetVerdict.swap
+swap = compareGuideRow(find(7719)).swap
 assert(swap.delta < 0 and swap.replacements[1].name == "Embrace of the Lycan" and swap.replacements[1].state == "bank")
 lookup("")
-assert(not find(7719))
+assert(find(7719).targetVerdict.reference)
 ui:SetFilter("zones", {["Scarlet Monastery"] = true}); H.settle()
-assert(not find(7719))
+assert(find(7719).targetVerdict.reference)
 ui:SetFilter("zones", {}); H.settle()
 ui:GetViewState("Gear Guide").groupBy = "activity"
 lookup("Tusken Helm")
-swap = find(6686).targetVerdict.swap
+swap = compareGuideRow(find(6686)).swap
 assert(ui.renderModel.exactSearch and swap.delta < 0 and swap.replacements[1].name == "Embrace of the Lycan")
 ''')
 
@@ -2434,7 +2471,8 @@ ui:Open(); H.settle()
 local b = ui.renderModel.guideSlots.Head
 assert(#b.rows == 1)
 local row = b.rows[1]
-assert(row.targetRoll and row.name:find(row.targetRoll, 1, true) and row.targetVerdict.gain > 0)
+assert(row.targetRoll and row.name:find(row.targetRoll, 1, true) and row.targetVerdict.reference)
+assert(not row.targetVerdict.swap and compareGuideRow(row).gain > 0)
 local other = all.keys[keys[1]] == row.stat_identity and all.keys[keys[2]] or all.keys[keys[1]]
 ui:AddWishlist(row.item_id, row)
 assert(ui:IsWishlisted(row) and not ui:IsWishlisted({item_id=10090, variant_id=other}))
@@ -2452,10 +2490,10 @@ local helm = BigBiSListData.guide_index.slots.Head.lookup["6686"]
 function rating:GetGuideTargetPage() return {count = 1, at = function() return helm end} end
 ui:Open(); H.settle()
 local model, query = ui.renderModel, ui.renderModel.targetQuery
-assert(#query.slots.Head.rows == 0 and not query.unknown)
-assert(model.entries[2].text:find("No confirmed Head upgrade at level 51", 1, true))
-assert(model.entries[2].text:find("Gothic Plate Helmet of the Gorilla", 1, true))
-local guide, owned, player = model.guideContext, ui.currentOwned, addon:GetTooltipPlayerContext()
+local packed = assert(query.slots.Head.rows[1])
+assert(#query.slots.Head.rows == 1 and packed.item_id == 6686 and not query.unknown)
+assert(packed.targetVerdict.reference and not packed.targetVerdict.swap)
+local guide, owned, player = query.context.packagedFrom or query.context, ui.currentOwned, addon:GetTooltipPlayerContext()
 local row = addon:GetPackedGuideRow(guide, "Head", helm, {}, false, 51)
 local swap = {delta = 0.002}
 rating.GetOwnedOpportunity = function() return swap end
@@ -2481,7 +2519,7 @@ assert(view.today == "AoE" and view.comparisonDetail:find("On-use fire damage", 
 assert(view.evidence:find("-4.0 points vs Owned trinket", 1, true))
 ''')
 
-    def test_dungeon_keeps_an_earlier_pick_and_hides_a_weaker_later_one(self):
+    def test_leveling_routes_keep_packaged_membership_when_comparison_changes(self):
         self.lua_run(r'''
 level = 51; addon:RefreshTooltipPlayerContext()
 addon:SetSelectedLevelingLevel(51, true)
@@ -2514,17 +2552,24 @@ function rating:GetGuideTargetVerdict(row, ...)
     return value
 end
 ui:Open(); H.settle()
-local bucket = ui.renderModel.guideSlots.Head
-assert(bucket.positions["9479"] and bucket.positions["7719"] and not bucket.positions["10763"])
-assert(bucket.exclusions["10763"]:find("Embrace of the Lycan", 1, true))
+local function picks()
+    local bucket = ui.renderModel.guideSlots.Head
+    assert(#bucket.rows == #ids)
+    for _, id in ipairs(ids) do
+        local row = assert(bucket.rows[bucket.positions[tostring(id)]])
+        assert(row.targetVerdict.reference and not row.targetVerdict.swap
+            and row.acquisition_display.activity_zone == "Same dungeon"
+            and addon:GetLevelingSourceGate(row.acquisition_display) == examples[id].gate)
+    end
+    return bucket.rows[bucket.positions["10763"]]
+end
+assert(compareGuideRow(picks()).gain == 11)
 examples[10763].gain = 12
--- The synthetic verdict changes independently of the versioned model.
-function rating:GetSavedPreparedPage() return nil end
 ui:Invalidate("query", "equal dungeon rewards"); ui:Refresh(); H.settle()
-assert(ui.renderModel.targetQuery.slots.Head.exclusions["10763"] == "Same gain from this activity · Embrace of the Lycan")
+assert(compareGuideRow(picks()).gain == 12)
 ''')
 
-    def test_shortlist_keeps_a_secondary_purpose_winner(self):
+    def test_packaged_leveling_rows_keep_both_purpose_winners(self):
         self.lua_run(r'''
 level = 51; addon:RefreshTooltipPlayerContext()
 addon:SetSelectedLevelingLevel(51, true)
@@ -2558,9 +2603,14 @@ function rating:GetGuideTargetVerdict(row)
 end
 ui:Open();H.settle()
 local bucket = ui.renderModel.guideSlots.Head
-assert(bucket.positions["9479"],"lost the survival winner")
-assert(bucket.positions["7719"],"lost the threat winner because its survival gain was smaller")
-assert(not bucket.positions["10763"],"retained a reward dominated for both purposes from the same trip")
+for _, id in ipairs(ids) do
+    local row = assert(bucket.rows[bucket.positions[tostring(id)]])
+    assert(row.targetVerdict.reference and not row.targetVerdict.swap)
+    local comparison = compareGuideRow(row)
+    for index, purpose in ipairs(comparison.swap.purposes) do
+        assert(purpose.delta == examples[id][index])
+    end
+end
 ''')
 
     def test_pre_raid_shortlist_compares_bonebreaker_with_the_owned_weapon(self):
@@ -2619,7 +2669,7 @@ local waiting = ui:GetLevelingGearView(row, "phase")
 assert(waiting.swap.status == "loading" and not waiting.swap.delta, "Only equipped facts were available")
 ''', setup=setup)
 
-    def test_activity_counts_and_sorts_share_recommendations(self):
+    def test_leveling_activities_count_guide_candidates_without_personal_recommendations(self):
         self.lua_run(r'''
 level = 51; addon:RefreshTooltipPlayerContext()
 addon:SetSelectedLevelingLevel(level, true)
@@ -2631,50 +2681,32 @@ local function overview(sort)
     local actions = {}
     for _, e in ipairs(ui.renderModel.entries) do
         if e.activityName then
-            assert(e.activityName ~= "Razorfen Kraul" and e.activityName ~= "Trade / Auction House")
             actions[#actions + 1] = e
         end
     end
-    local confirmed = 0
+    assert(#actions > 0)
     for _, action in ipairs(actions) do
-        if action.detail:find("upgrade option", 1, true) then confirmed = confirmed + 1
-        else assert(action.detail:find("situational", 1, true) or action.detail:find("Stats unavailable", 1, true)
-            or action.detail:find("Check ", 1, true) or action.detail:find("Waiting for ", 1, true)) end
+        local route = assert(ui.renderModel.guideActivities.byName[action.activityName])
+        assert(route.itemCount > 0 and #route.rows > 0)
+        local total = ui.renderModel.guideActivities.batch.totals[route]
+        assert(total.upgrades == 0 and total.bestGain == 0 and total.unconfirmed)
+        assert(not action.detail:find("upgrade option", 1, true))
+        for _, row in ipairs(route.rows) do
+            assert(row.targetVerdict.reference and not row.targetVerdict.swap)
+        end
     end
-    local expected = 0
-    for _, total in pairs(ui.renderModel.guideActivities.batch.totals) do
-        if total.upgrades > 0 then expected = expected + 1 end
-    end
-    assert(confirmed == expected and confirmed > 0)
     return actions
 end
 local largest = overview("most_loot")[1]
 local byName = ui.renderModel.guideActivities.byName
 for _, activity in pairs(byName) do assert(activity.itemCount <= byName[largest.activityName].itemCount) end
-local best = overview("best_upgrade")[1]
-assert(best.title == "Scarlet Monastery" and best.detail:find("Raging Berserker's Helm (Damage · +6.5 points)", 1, true), best.detail)
-local zul = byName["Zul'Farrak"]
+local scarlet, zul = assert(byName["Scarlet Monastery"]), assert(byName["Zul'Farrak"])
+local herod = assert(scarlet.rows[scarlet.positions["7719"]])
+assert(math.abs(compareGuideRow(herod).gain - 6.46219) < .001)
 local embrace = assert(zul.rows[zul.positions["9479"]])
-assert(embrace.targetVerdict.kind == "situational" and embrace.targetVerdict.swap.delta > 0)
-assert(overview("most_upgrades")[1].title == "Scarlet Monastery")
-ui:SetFilter("slots", {}); H.settle()
-local data = ui.renderModel.guideActivities
-local oneLarge, smaller
-for _, a in ipairs(data.ordered) do
-    local x = data.batch.totals[a]
-    for _, b in ipairs(data.ordered) do
-        local y = data.batch.totals[b]
-        if x.bestGain > y.bestGain and y.upgrades > x.upgrades then oneLarge, smaller = a.name, b.name; break end
-    end
-    if oneLarge then break end
-end
-assert(oneLarge and smaller)
-local function position(sort, name)
-    ui:SelectSort(sort); H.settle()
-    for i, e in ipairs(ui.renderModel.entries) do if e.activityName == name then return i end end
-end
-assert(position("best_upgrade", oneLarge) < position("best_upgrade", smaller))
-assert(position("most_upgrades", smaller) < position("most_upgrades", oneLarge))
+local comparison = compareGuideRow(embrace)
+assert(comparison.kind == "situational" and comparison.swap.delta > 0)
+assert(#overview("best_upgrade") == #overview("most_upgrades"))
 ''')
 
     def test_preview_sources_and_conditional_outcomes(self):
@@ -2689,11 +2721,15 @@ end
 ui:SetLevelingLevel(55); H.settle()
 ui:SetFilter("search", "item:7719"); H.settle()
 local row = herod()
-local text = table.concat(rating:LevelingPresentationLines(ui:GetLevelingGearView(row, "leveling")), "\n")
-assert(row.targetVerdict.swap.forecast.level == 55 and text:find("Estimated at Level 55", 1, true))
+assert(row.stat_rank.level == 55 and row.targetVerdict.reference and not row.targetVerdict.swap)
+local evaluated = {}
+for field, value in pairs(row) do evaluated[field] = value end
+evaluated.targetVerdict, evaluated.preparedGearView = compareGuideRow(row), nil
+local text = table.concat(rating:LevelingPresentationLines(ui:GetLevelingGearView(evaluated, "leveling")), "\n")
+assert(evaluated.targetVerdict.swap.forecast.level == 55 and text:find("Estimated at Level 55", 1, true))
 assert(not text:find("Can equip at Level 55", 1, true))
 ui:SetLevelingLevel(45); H.settle()
-assert(herod().targetVerdict.level == 51 and herod().stat_rank.level == 45)
+assert(compareGuideRow(herod()).level == 51 and herod().stat_rank.level == 45)
 ui:SetFilter("search", "Earthen Silk Slippers"); H.settle()
 local craft = assert(ui.renderModel.guideSlots.Feet.rows[1])
 assert(craft.matched_access_option.source_type == "crafted" and ui:GetSourceNextStep(craft):find("Tailoring", 1, true))
@@ -2744,11 +2780,14 @@ assert(not ui.renderModel.guideSlots.Head.positions["16727"])
 ui:SetFilter("search", "Lightforge"); H.settle()
 local b = ui.renderModel.guideSlots.Head
 local helm = b.rows[b.positions["16727"]]
-assert(helm and helm.guide_route_level > level and helm.targetVerdict.swap.forecast.level == helm.guide_route_level)
+assert(helm and helm.guide_route_level > level and helm.targetVerdict.reference and not helm.targetVerdict.swap)
+assert(compareGuideRow(helm).swap.forecast.level == helm.guide_route_level)
 ui:SetFilter("slots", {Feet=true}); ui:SetFilter("search", ""); H.settle()
 b = ui.renderModel.guideSlots.Feet
 local suggested = assert(b.rows[b.positions["10658"]])
-assert(suggested.targetVerdict.swap.status == "empty" and suggested.targetVerdict.gain < 1)
+assert(suggested.targetVerdict.reference and not suggested.targetVerdict.swap)
+local comparison = compareGuideRow(suggested)
+assert(comparison.swap.status == "empty" and comparison.gain < 1)
 ui:SetFilter("search", "Quagmire Galoshes"); H.settle()
 local available = ui.renderModel.guideSlots.Feet.rows[1]
 assert(available.item_id == 10658 and not (available.lookupReason or ""):find("Quest already completed", 1, true))
