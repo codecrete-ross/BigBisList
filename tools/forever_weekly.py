@@ -404,6 +404,18 @@ def prepare(root: Path, state: Path, baseline: str, today: str, *, online: bool,
             **({"spell_effect_review": checked_effects} if checked_effects else {})}
     if winners and not winners["ok"]:
         return {**seed, "status": "blocked", "reason": "Forever item winner verification failed"}
+    if not comparison:
+        from tools.forever_enhancement_sources import SNAPSHOT as ENHANCEMENT_GUIDES, weekly_refresh
+
+        if (worktree / ENHANCEMENT_GUIDES).is_file():
+            try:
+                enhancement_report = weekly_refresh(worktree, state, online=online)
+            except (OSError, KeyError, ValueError) as exc:
+                return {**seed, "status": "blocked", "reason": "Enhancement guide verification failed",
+                        "detail": str(exc)[:420]}
+            seed["enhancement_intake"] = enhancement_report
+            if enhancement_report["changed"]:
+                return {**seed, "status": "blocked", "reason": "Enhancement guide changes require review"}
     guide_report = {}
     if (worktree / "tools/forever_published_bis.py").is_file() and not comparison:
         try:

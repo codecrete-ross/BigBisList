@@ -243,8 +243,10 @@ def weekly_refresh(root: Path, directory: Path, *, online: bool) -> dict:
     report = review_changes(verified, observed, gaps)
     write_json(directory / "enhancement-intake.json", report)
     if report["changed"]:
+        candidate = {(page["profile"], page["publisher"]): page for page in verified["guides"]}
+        candidate.update(observed)
         write_json(directory / "enhancement-candidate.json", {
-            "version": verified["version"], "guides": list(observed.values()), "gaps": gaps,
+            **verified, "guides": [candidate[key] for key in sorted(candidate)], "gaps": gaps,
         })
     return report
 

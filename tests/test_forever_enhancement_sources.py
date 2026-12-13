@@ -1,7 +1,12 @@
 from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
-from tools.forever_enhancement_sources import normalize_guide, review_changes
+from tools.forever_enhancement_sources import MANIFEST, SNAPSHOT, normalize_guide, review_changes, weekly_refresh
+from tools.forever_refresh_http import write_json
+from tools.project import load_json
 
 
 URL = "https://www.wowhead.com/forever/guide/classes/paladin/protection/enchants-consumables-pve-tank"
@@ -61,3 +66,26 @@ class EnhancementSourcesTest(unittest.TestCase):
         report = review_changes({"guides": [approved]}, {}, [gap])
         self.assertEqual(report["retained"], [{**gap, "verified_revision": "2026-12-04"}])
         self.assertEqual(report["changed"], [])
+
+    def test_weekly_candidate_keeps_previous_rows_for_a_failed_publisher(self):
+        approved = normalize(response("Earlier guidance."))
+        observed = normalize(response("Updated guidance."))
+        method = {**approved, "publisher": "Method", "url": "https://www.method.gg/example"}
+        gap = {"profile": "Paladin/Protection", "publisher": "Method", "url": method["url"],
+               "http_status": 503, "reason": "Unavailable"}
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            work = root / "repository"
+            (work / MANIFEST).parent.mkdir(parents=True)
+            (work / SNAPSHOT).parent.mkdir(parents=True)
+            write_json(work / MANIFEST, {"enhancement_guide_sources": {}})
+            snapshot = {"guides": [approved, method], "equipment_crosscheck": {"equipment": {}}}
+            write_json(work / SNAPSHOT, snapshot)
+            with patch("tools.forever_enhancement_sources.collection",
+                       return_value=({("Paladin/Protection", "Wowhead"): observed}, [gap])):
+                report = weekly_refresh(work, root, online=True)
+            candidate = load_json(root / "enhancement-candidate.json")
+            self.assertEqual(len(report["changed"]), 1)
+            self.assertEqual(candidate["guides"], [method, observed])
+            self.assertEqual(candidate["equipment_crosscheck"], snapshot["equipment_crosscheck"])
+            self.assertEqual(load_json(work / SNAPSHOT), snapshot)
