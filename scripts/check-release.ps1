@@ -31,6 +31,9 @@ misses are diagnostic. Executable and UI coverage continue independently.
 .PARAMETER HostedForeverPrerelease
 Runs the hosted Forever FullData checks for a local installation. Retains
 strict timing results and defers exhaustive executable and UI coverage.
+.PARAMETER ForeverWorker
+GitHub Actions only. Collect one disjoint portion of FullData or evaluate
+the verified aggregate. A worker never emits a release verdict.
 #>
 [CmdletBinding()]
 param(
@@ -50,7 +53,10 @@ param(
 
     [switch]$LocalForeverPrerelease,
 
-    [switch]$HostedForeverPrerelease
+    [switch]$HostedForeverPrerelease,
+
+    [ValidatePattern('^[a-z]+$')]
+    [string]$ForeverWorker
 )
 
 Set-StrictMode -Version Latest
@@ -418,6 +424,7 @@ function Invoke-LuaCompile {
 
 function Invoke-ReleaseStage {
     param([string]$Name, [scriptblock]$Check)
+    if ($ForeverWorker -and ($ForeverWorker -eq "aggregate" -or $Name -notin $script:workerNames)) { return }
     $stage = $script:releaseStages[$Name]
     $stage.State, $stage.Detail = "running", ""
     try {
@@ -593,6 +600,9 @@ try {
     if ($HostedForeverPrerelease -and ($Flavor -ne "forever" -or -not $FullData -or $BaselineTag -or $env:GITHUB_ACTIONS -ne "true")) {
         throw "-HostedForeverPrerelease requires a hosted Forever FullData run."
     }
+    if ($ForeverWorker -and ($Flavor -ne "forever" -or -not $FullData -or $env:GITHUB_ACTIONS -ne "true")) {
+        throw "-ForeverWorker requires a hosted Forever FullData run."
+    }
     if ($Flavor -eq "forever") {
         $profile = if ($LocalForeverPrerelease) { "local-prerelease" }
             elseif ($HostedForeverPrerelease) { "hosted-prerelease" }
@@ -600,9 +610,31 @@ try {
         Write-Host "Forever qualification profile $profile"
         $preflight = $script:releaseStages["Preflight and release metadata"]
         $preflight.State, $preflight.Detail = "passed", ""
+        if ($ForeverWorker) {
+            $groups = Get-Content -Raw (Join-Path $PSScriptRoot "forever-jobs.json") | ConvertFrom-Json -AsHashtable
+            $mapped = @($groups.Keys | ForEach-Object { $groups[$_] })
+            $expected = @($script:releaseStages.Keys | Where-Object { $_ -ne $preflight.Name })
+            if ($mapped.Count -ne $expected.Count -or (Compare-Object $expected $mapped)) {
+                throw "The Forever partition map must cover each release stage exactly once."
+            }
+            if ($ForeverWorker -eq "aggregate") {
+                $report = Get-Content -Raw build/verified-stages.json | ConvertFrom-Json -AsHashtable
+                foreach ($name in $expected) {
+                    if ($foreverPrerelease -and $name -in $foreverCoverageStages) { continue }
+                    if (-not $report.stages.Contains($name)) { throw "No verified result for $name" }
+                    $script:releaseStages[$name].State = $report.stages[$name].State
+                    $script:releaseStages[$name].Detail = $report.stages[$name].Detail
+                }
+                Write-Host ("Forever release suite timing disposition " + ($report.suite | ConvertTo-Json -Depth 20 -Compress))
+            } else {
+                if (-not $groups.Contains($ForeverWorker)) { throw "Unknown Forever worker." }
+                $script:workerNames = $groups[$ForeverWorker]
+            }
+        }
         Invoke-ReleaseStage "Forever release suite" {
             $suiteArgs = @("-m", "tests.forever_release_suite")
             if ($LocalForeverPrerelease) { $suiteArgs += "--local-prerelease" }
+            if ($ForeverWorker) { $suiteArgs += @("--receipt", "build/suite-timing.json") }
             Invoke-CheckedCommand -Label "Forever release suite" -Executable $python -Arguments $suiteArgs
         }
         Invoke-ReleaseStage "Forever Lua compilation" {
@@ -653,7 +685,12 @@ try {
             }
             Invoke-ReleaseStage "Forever Guide index reproducibility" {
                 $checkpoint = if ($env:BBL_FOREVER_REGRESSION_EVIDENCE) { $env:BBL_FOREVER_REGRESSION_EVIDENCE } else { "build/forever-regression" }
-                Invoke-CheckedCommand -Label "Forever Guide index reproducibility" -Executable $python -Arguments @("-m", "tools.forever_guide_index", "--verify", "--lua", $luaRuntime, "--checkpoint", $checkpoint)
+                $guideTool = "tools.forever_guide_index"
+                if ($foreverPrerelease -and ($env:BBL_GUIDE_IMPORT -or $env:BBL_GUIDE_EXPORT)) {
+                    $env:RELEASE_QUALIFICATION = $profile
+                    $guideTool = "tools.forever_guide_reuse"
+                }
+                Invoke-CheckedCommand -Label "Forever Guide index reproducibility" -Executable $python -Arguments @("-m", $guideTool, "--verify", "--lua", $luaRuntime, "--checkpoint", $checkpoint)
             }
             Invoke-ReleaseStage "Forever published and combined BiS coverage" {
                 Invoke-CheckedCommand -Label "Forever published and combined BiS coverage" -Executable $python -Arguments @("-m", "tools.forever_published_bis", "--lua", $luaRuntime)
@@ -671,7 +708,7 @@ try {
                 if ($BaselineTag) { $acceptanceArgs += @("--baseline-tag", $BaselineTag) }
                 Invoke-ForeverPublicationCheck -Stage $stage -Python $python -Arguments $acceptanceArgs
             }
-            Write-ForeverStageSummary -FunctionalOnly
+            if (-not $ForeverWorker -or $ForeverWorker -eq "aggregate") { Write-ForeverStageSummary -FunctionalOnly }
             if ($foreverPrerelease) {
                 foreach ($name in $foreverCoverageStages) {
                     $script:releaseStages[$name].State = "deferred"
@@ -691,6 +728,12 @@ try {
             }
         } else {
             Write-Warning "Full-data audits were skipped. A release requires -FullData."
+        }
+        if ($ForeverWorker -and $ForeverWorker -ne "aggregate") {
+            $rows = @($script:workerNames | ForEach-Object { $script:releaseStages[$_] })
+            ConvertTo-Json -InputObject $rows -Depth 6 | Set-Content -Encoding utf8 build/worker-stages.json
+            foreach ($stage in $rows) { Write-Host "$($stage.State) $($stage.Name) $($stage.Detail)" }
+            return
         }
         $requiredParameters = @{ Stages = $script:releaseStages.Values; Prerelease = $foreverPrerelease; Hosted = $HostedForeverPrerelease }
         $requiredStages = @(Get-ForeverRequiredStages @requiredParameters)
@@ -753,7 +796,7 @@ try {
     }
     throw
 } finally {
-    if ($Flavor -eq "forever") { Write-ForeverStageSummary }
+    if ($Flavor -eq "forever" -and (-not $ForeverWorker -or $ForeverWorker -eq "aggregate")) { Write-ForeverStageSummary }
     $env:PATH = $originalPath
     Pop-Location
 }

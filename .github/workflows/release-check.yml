@@ -13,6 +13,11 @@ on:
         type: choice
         options: [public, local-prerelease]
         default: public
+      execution:
+        description: Verification strategy
+        type: choice
+        options: [parallel, serial]
+        default: parallel
   pull_request:
   push:
     tags:
@@ -22,59 +27,186 @@ permissions:
   contents: read
   actions: read
 
-jobs:
-  release-check:
-    runs-on: windows-latest
-    # Reserve time to publish checkpoints after the FullData step stops.
-    timeout-minutes: ${{ (inputs.flavor || 'forever') == 'forever' && 300 || 90 }}
-    env:
-      BBL_GUIDE_WORKERS: '1'
+env:
+  RELEASE_FLAVOR: ${{ inputs.flavor || 'forever' }}
+  RELEASE_QUALIFICATION: ${{ inputs.qualification || 'public' }}
+  FOREVER_BASELINE: ${{ vars.FOREVER_LIVE_BASELINE_TAG }}
+  BBL_CHECKOUT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+  BBL_MODE: ${{ (inputs.flavor == 'anniversary' || inputs.execution == 'serial') && 'serial' || 'parallel' }}
 
+jobs:
+  preflight:
+    if: ${{ github.event.repository.visibility == 'public' && inputs.flavor != 'anniversary' && inputs.execution != 'serial' }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    outputs:
+      workers: ${{ steps.scope.outputs.workers }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: pyproject.toml
-
-      - name: Set up MSVC
-        uses: step-security/msvc-dev-cmd@v1
-
-      - name: Set up Lua 5.1
-        uses: leafo/gh-actions-lua@v13
+      - uses: ./.github/actions/forever-tools
         with:
           luaVersion: "5.1.5"
+          flavor: ${{ env.RELEASE_FLAVOR }}
 
-      - name: Build the Forever replay clock
-        if: ${{ (inputs.flavor || 'forever') == 'forever' }}
+      - name: Reject stale Guide data and repeat behavior failures early
+        id: scope
+        run: python -X utf8 -m tools.forever_ci prepare
+
+  verify:
+    if: ${{ github.event.repository.visibility == 'public' && needs.preflight.result == 'success' }}
+    needs: preflight
+    runs-on: windows-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 14
+      matrix:
+        worker: ${{ fromJSON(needs.preflight.outputs.workers) }}
+    env:
+      BBL_WORKER: ${{ matrix.worker }}
+      BBL_GUIDE_WORKERS: '4'
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - uses: ./.github/actions/forever-tools
+        with:
+          luaVersion: "5.1.5"
+          flavor: ${{ env.RELEASE_FLAVOR }}
+
+      - name: Verify pinned Forever client sources
+        if: contains(fromJSON('["suite","controls","code","transitions","timing"]'), matrix.worker)
+        run: |
+          python -m tools.forever_api hydrate
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "BBL_FOREVER_UI_SOURCE=$((Resolve-Path vendor/reference/forever-ui-source).Path)" >> $env:GITHUB_ENV
+
+      - name: Restore verified inputs
+        if: github.run_attempt != '1' || (matrix.worker == 'guide' && inputs.qualification == 'local-prerelease')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -X utf8 -m tools.forever_ci_artifacts restore
+
+      - name: Gather FullData evidence
+        timeout-minutes: 270
         shell: pwsh
         run: |
-          $lua = (Get-Command lua -CommandType Application).Source
-          $luaRoot = Split-Path (Split-Path $lua -Parent) -Parent
-          $clock = Join-Path $env:RUNNER_TEMP "bbl-replay-clock.dll"
-          $object = Join-Path $env:RUNNER_TEMP "bbl-replay-clock.obj"
-          $library = Join-Path $env:RUNNER_TEMP "bbl-replay-clock.lib"
-          & cl.exe /nologo /LD /O2 /W4 /MD /DLUA_BUILD_AS_DLL "/I$luaRoot\include" "/Fo$object" `
-              tests/replay_clock.c "$luaRoot\lib\lua51.lib" /link "/OUT:$clock" "/IMPLIB:$library"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $env:BBL_REPLAY_CLOCK = $clock
-          & $lua -e "local clock = assert(package.loadlib(os.getenv('BBL_REPLAY_CLOCK'), 'luaopen_bbl_replay_clock'))(); assert(clock() >= 0)"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          "BBL_REPLAY_CLOCK=$clock" >> $env:GITHUB_ENV
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $false
+          $version = [regex]::Match((Get-Content -Raw Config.lua), '(?m)^\s*version\s*=\s*"(?<value>\d+\.\d+\.\d+)"\s*$').Groups['value'].Value
+          if (!$version -or ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne $version)) {
+              throw "Invalid release version"
+          }
+          $arguments = @("-Version", $version, "-Flavor", "forever", "-FullData", "-PythonPath", (Get-Command python).Source, "-ForeverWorker", $env:BBL_WORKER)
+          if ($env:RELEASE_QUALIFICATION -eq "local-prerelease") {
+              $arguments += "-HostedForeverPrerelease"
+              if ($env:BBL_WORKER -eq "guide") {
+                  $env:BBL_GUIDE_IMPORT = "build/guide-import"
+                  $env:BBL_GUIDE_EXPORT = "build/forever-regression/$env:BBL_CHECKOUT_SHA/guide-export"
+              }
+          } elseif ($env:BBL_WORKER -eq "leveling" -and $env:FOREVER_BASELINE) {
+              python -m tools.forever_weekly eligible --baseline-tag $env:FOREVER_BASELINE *> $null
+              if ($LASTEXITCODE -eq 0) { $arguments += @("-BaselineTag", $env:FOREVER_BASELINE) }
+          }
+          New-Item -ItemType Directory -Force build | Out-Null
+          $timingExit = 0
+          if ($env:BBL_WORKER -eq "timing") {
+              python -X utf8 -m tools.forever_hosted_timing
+              $timingExit = $LASTEXITCODE
+          }
+          pwsh -NoProfile -File scripts/check-release.ps1 @arguments
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -X utf8 -m tools.forever_ci record --worker $env:BBL_WORKER --timing-exit $timingExit
 
-      - name: Install Python dependencies
-        shell: pwsh
-        run: python -m pip install .
+      - name: Publish worker evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: forever-part-${{ github.run_attempt }}-${{ matrix.worker }}
+          retention-days: 1
+          if-no-files-found: error
+          path: &evidence |
+            build/forever-regression/*/*/report.json
+            build/forever-regression/*/archive-members.json
+            build/forever-regression/*/timing/checkpoints/*.json
+            build/forever-regression/*/timing/checkpoints/*.log
+            build/forever-regression/*/timing/checkpoints/*.lua
+            build/forever-regression/*/code/*.tsv
+            build/forever-regression/*/code/*.json
+            build/forever-regression/*/code/*.log
+            build/forever-regression/*/code/badge-equipment-seed.lua
+            build/forever-regression/*/code/my-gear-restore-seed.lua
+            build/forever-regression/*/code/runner/lua-cover.exe
+            build/forever-regression/*/code/runner/build.sha256
+            build/forever-regression/*/code/unit-*/*.tsv
+            build/forever-regression/*/code/unit-*/ledgers.json
+            build/forever-regression/*/transitions/input-surfaces/*.json
+            build/forever-regression/*/transitions/input-surfaces/*.log
+            build/forever-regression/*/transitions/input-surfaces/*-sites.tsv
+            build/forever-regression/*/transitions/*/*.json
+            build/forever-regression/*/transitions/*/*.log
+            build/forever-regression/*/controls/*.json
+            build/forever-regression/*/controls/*.log
+            build/forever-regression/*/controls/launcher-*-saved.lua
+            build/forever-regression/*/controls/my-gear-restore-seed.lua
+            build/forever-regression/*/controls/native-defense-seed.lua
+            build/forever-regression/*/controls/native-defense-solo-result.lua
+            build/forever-regression/*/controls/rebuilt-guide-cache.lua
+            build/forever-regression/*/saved-guide-phase-fixture/*.json
+            build/forever-regression/*/saved-guide-phase-fixture/*.log
+            build/forever-regression/*/saved-guide-phase-fixture/*.lua
+            build/forever-regression/*/guide-reproducibility/*/*.json
+            build/forever-regression/*/guide-reproducibility/*/*.lua
+            build/forever-regression/*/partitions/*.json
+            build/forever-regression/*/guide-export/*.json
+            build/forever-regression/*/guide-export/*.lua
+
+  release-check:
+    needs: [preflight, verify]
+    if: ${{ !cancelled() && github.event.repository.visibility == 'public' }}
+    runs-on: windows-latest
+    timeout-minutes: ${{ (inputs.flavor || 'forever') == 'forever' && 300 || 90 }}
+    env:
+      BBL_GUIDE_WORKERS: '1'
+    steps:
+      - name: Require all workers
+        if: env.BBL_MODE == 'parallel' && (needs.preflight.result != 'success' || needs.verify.result != 'success')
+        run: throw "At least one required worker did not finish. Checkpoints are retained for retry."
+
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - uses: ./.github/actions/forever-tools
+        with:
+          luaVersion: "5.1.5"
+          flavor: ${{ env.RELEASE_FLAVOR }}
+
+      - name: Collect verified results for this attempt
+        if: env.BBL_MODE == 'parallel'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -X utf8 -m tools.forever_ci_artifacts collect
+
+      - name: Match every worker to the exact release archive
+        if: env.BBL_MODE == 'parallel'
+        run: python -X utf8 -m tools.forever_ci assemble
 
       - name: Restore the previous Forever regression checkpoint
-        if: ${{ (inputs.flavor || 'forever') == 'forever' && github.run_attempt != '1' }}
+        if: ${{ (inputs.flavor || 'forever') == 'forever' && env.BBL_MODE == 'serial' && github.run_attempt != '1' }}
         timeout-minutes: 10
         shell: pwsh
         env:
@@ -104,7 +236,10 @@ jobs:
         id: forever-timing
         if: ${{ (inputs.flavor || 'forever') == 'forever' }}
         shell: pwsh
-        run: python -X utf8 -m tools.forever_hosted_timing
+        run: |
+          if ($env:BBL_MODE -eq "parallel") { python -X utf8 -m tools.forever_ci timing }
+          else { python -X utf8 -m tools.forever_hosted_timing }
+          exit $LASTEXITCODE
 
       - name: Verify pinned Forever client sources
         id: forever-client-sources
@@ -151,6 +286,7 @@ jobs:
               & $python -m tools.forever_weekly eligible --baseline-tag $env:FOREVER_BASELINE *> $null
               if ($LASTEXITCODE -eq 0) { $arguments += @("-BaselineTag", $env:FOREVER_BASELINE) }
           }
+          if ($env:BBL_MODE -eq "parallel") { $arguments += @("-ForeverWorker", "aggregate") }
           pwsh -NoProfile -File scripts/check-release.ps1 @arguments
           exit $LASTEXITCODE
 
@@ -160,39 +296,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: forever-regression-${{ github.run_attempt }}
-          if-no-files-found: warn
-          path: |
-            build/forever-regression/*/*/report.json
-            build/forever-regression/*/archive-members.json
-            build/forever-regression/*/timing/checkpoints/*.json
-            build/forever-regression/*/timing/checkpoints/*.log
-            build/forever-regression/*/timing/checkpoints/*.lua
-            build/forever-regression/*/code/*.tsv
-            build/forever-regression/*/code/*.json
-            build/forever-regression/*/code/*.log
-            build/forever-regression/*/code/badge-equipment-seed.lua
-            build/forever-regression/*/code/my-gear-restore-seed.lua
-            build/forever-regression/*/code/runner/lua-cover.exe
-            build/forever-regression/*/code/runner/build.sha256
-            build/forever-regression/*/code/unit-*/*.tsv
-            build/forever-regression/*/code/unit-*/ledgers.json
-            build/forever-regression/*/transitions/input-surfaces/*.json
-            build/forever-regression/*/transitions/input-surfaces/*.log
-            build/forever-regression/*/transitions/input-surfaces/*-sites.tsv
-            build/forever-regression/*/transitions/*/*.json
-            build/forever-regression/*/transitions/*/*.log
-            build/forever-regression/*/controls/*.json
-            build/forever-regression/*/controls/*.log
-            build/forever-regression/*/controls/launcher-*-saved.lua
-            build/forever-regression/*/controls/my-gear-restore-seed.lua
-            build/forever-regression/*/controls/native-defense-seed.lua
-            build/forever-regression/*/controls/native-defense-solo-result.lua
-            build/forever-regression/*/controls/rebuilt-guide-cache.lua
-            build/forever-regression/*/saved-guide-phase-fixture/*.json
-            build/forever-regression/*/saved-guide-phase-fixture/*.log
-            build/forever-regression/*/saved-guide-phase-fixture/*.lua
-            build/forever-regression/*/guide-reproducibility/*/*.json
-            build/forever-regression/*/guide-reproducibility/*/*.lua
+          if-no-files-found: error
+          retention-days: 7
+          path: *evidence
 
       - name: Report missing pinned Forever client sources
         if: ${{ !cancelled() && steps.forever-client-sources.outcome == 'failure' }}
