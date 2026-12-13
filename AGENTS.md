@@ -12,8 +12,11 @@ completion criteria for player-facing plans and reviews.
 
 - When the user approves a new plan for implementation, the planning chat
   archives the complete approved text verbatim and creates exactly one new
-  BigBiSList project chat. At creation, explicitly select GPT‑6.2 Sol
-  (`gpt-6.2-sol`) with Max reasoning (`max`).
+  BigBiSList project chat. Use GPT‑6.3 Astra Medium (`gpt-6.3-astra`,
+  `medium`) at creation and on the next turn of existing implementation owners.
+  [Plan 27d](docs/internal/adr/2026-12-13-forever-verification.md) keeps
+  the project public and uses free standard runners only. Adopt the shared
+  verification workflow at safe checkpoints without cancelling active checks.
 - Give that chat the full approved plan, all constraints and acceptance
   criteria, the repository working directory, branch and starting commit, and
   a link back to the originating planning chat. The same implementation chat

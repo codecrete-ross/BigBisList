@@ -115,6 +115,7 @@ class ForeverReleaseResult(unittest.TextTestResult):
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--list", action="store_true", help="show the exact selected test IDs")
+    parser.add_argument("--receipt", type=Path, help="also emit the suite result for a partitioned run")
     parser.add_argument("--local-prerelease", action="store_true", help="report isolated numerical misses for local installation")
     args = parser.parse_args()
     os.environ["BBL_TEST_FLAVOR"] = "forever"
@@ -132,10 +133,13 @@ def main() -> int:
         return ForeverReleaseResult(*parameters, local_prerelease=args.local_prerelease)
     result = unittest.TextTestRunner(verbosity=2, resultclass=result_class).run(suite)
     blocking = len(result.errors) + len(result.failures) - (0 if args.local_prerelease else len(result.timing))
-    print("Forever release suite timing disposition " + json.dumps({
+    receipt = json.dumps({
         "tests": result.testsRun, "skipped": len(result.skipped), "blocking_failures": blocking,
         "timing": result.timing,
-    }, sort_keys=True))
+    }, sort_keys=True)
+    if args.receipt:
+        args.receipt.write_text(receipt + "\n", encoding="utf-8")
+    print("Forever release suite timing disposition " + receipt)
     return int(not result.wasSuccessful())
 
 

@@ -1,0 +1,51 @@
+{
+  "suite": [
+    "Forever release suite"
+  ],
+  "controls": [
+    "Forever packaged player controls"
+  ],
+  "canonical": [
+    "Forever canonical validation"
+  ],
+  "generated": [
+    "Forever generated Lua consistency"
+  ],
+  "sources": [
+    "Forever canonical scrape audit"
+  ],
+  "coverage": [
+    "Forever strict manifest coverage",
+    "Forever equipment corpus fidelity"
+  ],
+  "winners": [
+    "Forever exact-item winners"
+  ],
+  "guide": [
+    "Forever Guide index reproducibility"
+  ],
+  "published": [
+    "Forever published and combined BiS coverage"
+  ],
+  "leveling": [
+    "Forever leveling coverage",
+    "Forever gameplay acceptance"
+  ],
+  "scoring": [
+    "Forever scoring verification"
+  ],
+  "timing": [
+    "Forever Lua compilation",
+    "Forever captured player workflows",
+    "Forever storage host controls",
+    "Forever saved viewport timing",
+    "Forever native and Baganator timing",
+    "Forever dynamic comparison timing"
+  ],
+  "code": [
+    "Forever executable statements and branches"
+  ],
+  "transitions": [
+    "Forever UI transition coverage"
+  ]
+}

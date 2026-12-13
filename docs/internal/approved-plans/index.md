@@ -5,7 +5,7 @@ The [Mac planning chat](thread://01a22f0d-b3fb-7e13-8eb3-190c2582075f?hostId=loc
 ## From approval to completion
 
 1. On approval, archive the complete approved plan verbatim in this directory and add its entry below. Preserve the original text when a revision is approved. Give the revision its own archive entry and carry it to the same implementation chat.
-2. For each new plan, create exactly one new BigBiSList project chat. Select GPT‑6.2 Sol (`gpt-6.2-sol`) and Max reasoning (`max`) at creation.
+2. For each new plan, create exactly one new BigBiSList project chat. Use GPT‑6.3 Astra Medium (`model: "gpt-6.3-astra"`, `thinking: "medium"`) for creation and next-turn handoffs. Include the latest [Plan 27d verification workflow](../adr/2026-12-13-forever-verification.md).
 3. Send the full approved text, its constraints and acceptance criteria, the repository path, branch and starting commit SHA, and a link back to this planning chat. Include the user's instruction to send the completion report directly to that link. For Forever work, carry forward the standing delivery instruction to commit verified changes to `codex/wow-forever` and deploy that exact commit to the local Forever client.
 4. All implementation phases, follow-up fixes, tests, verification and CI follow-through belong to that same implementation chat. The planning chat does not monitor it.
 5. When execution ends, the implementation chat sends its report directly to the originating chat using `send_message_to_thread`. Include what landed, what was verified locally and live, anything incomplete, deferred or blocked and the reasons, plus relevant commits, PRs and evidence. Record pending player acceptance explicitly when applicable. The planning chat carries the report into the [implementation status record](status.md) and subsequent plans.
@@ -49,6 +49,7 @@ Approval dates use Pacific time. The two gear-advice versions share a chat at th
 | 2026-12-12 | [Plan 27 amendment — Continue coverage alongside installation and later plans](27c-forever-ongoing-coverage.md) | [Plan 27 owner](thread://01a252a7-b71f-70d1-9308-72f17a3dd734?hostId=local) · [Plan 28 owner](thread://01a25cd3-60f2-7a23-921a-d5d0d97ac18f?hostId=local) |
 | 2026-12-12 | [Plan 29 — Universal item comparisons and gear badges](29-forever-universal-item-comparisons-and-gear-badges.md) | [Implementation chat](thread://01a26c89-1be3-7f61-af16-d54ecba2ae97?hostId=local) |
 | 2026-12-12 | [Plan 30 — Restore Enchantments and Consumables for Forever](30-forever-enchantments-and-consumables.md) | [Implementation chat](thread://01a26ca2-585b-7f01-b745-3f0f743bd587?hostId=local) |
+| 2026-12-13 | [Plan 27d — Accelerate verification and implementation](27d-accelerate-verification-and-implementation.md) | [Implementation chat](thread://01a26ec2-be21-7792-8eea-1fc613d19a5b?hostId=local) |
 
 ### Approvals found during the November 29 reconciliation
 
