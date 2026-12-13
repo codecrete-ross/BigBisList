@@ -20,8 +20,14 @@ runs:
 
     - name: Set up Lua 5.1
       uses: leafo/gh-actions-lua@v13
+      # Branch-local MSVC builds can otherwise contain different timestamps
+      # under the same version key. Keep the exact interpreter and DLL hashes.
+      env:
+        CL: ${{ inputs.flavor == 'forever' && '/Brepro' || '' }}
+        LINK: ${{ inputs.flavor == 'forever' && '/Brepro' || '' }}
       with:
         luaVersion: ${{ inputs.luaVersion }}
+        buildCache: ${{ inputs.flavor == 'forever' && 'false' || 'true' }}
 
     - name: Build the Forever replay clock
       if: ${{ inputs.flavor == 'forever' }}

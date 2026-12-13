@@ -90,21 +90,23 @@ def guide_import(current, target):
                "tools/forever_ci.py", "tools/forever_ci_artifacts.py", "tools/forever_guide_reuse.py",
                "scripts/forever-jobs.json", "scripts/check-release.ps1"):
             continue
-        name = f"forever-regression-{run['run_attempt']}"
-        item = available(run_id).get(name)
+        inventory = available(run_id)
+        item = (inventory.get(f"forever-part-{run['run_attempt']}-guide")
+                or inventory.get(f"forever-regression-{run['run_attempt']}"))
         if not item:
             continue
         with archive(item, run_id, commit) as payload:
             prefix = f"{commit}/guide-export/"
-            proof = json.loads(payload.read(f"{commit}/partitions/guide.json"))
+            proof_name = f"{commit}/partitions/guide.json"
+            if proof_name not in payload.namelist() or prefix + "manifest.json" not in payload.namelist():
+                continue  # A serial or public run has no transferable Guide export.
+            proof = json.loads(payload.read(proof_name))
             source = proof["identity"]
             require(source["commit"] == commit and source["GITHUB_RUN_ID"] == str(run_id)
                     and source["GITHUB_RUN_ATTEMPT"] == str(run["run_attempt"])
                     and source["GITHUB_REPOSITORY"] == REPO and proof["worker"] == "guide",
                     "Guide producer identity mismatch")
             if source["RELEASE_QUALIFICATION"] != "local-prerelease" or proof["stages"][0]["State"] != "passed":
-                continue
-            if prefix + "manifest.json" not in payload.namelist():
                 continue
             require(json.loads(payload.read(prefix + "manifest.json"))["commit"] == commit, "Wrong Guide source")
             with TemporaryDirectory(dir=BUILD) as root:
