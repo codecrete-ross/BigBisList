@@ -159,6 +159,8 @@ For a Forever G-drive prerelease, run FullData on the Mac with `-LocalForeverPre
 
 Both prerelease runs record executable and UI transition coverage as deferred. Continue those checks with `tools.forever_regression code` and `tools.forever_regression transitions` against the combined package in the serialized lane. Retain exact checkpoints, raw totals and observed failures. A required check or an observed functional regression still needs resolution before installation, including a regression first discovered during coverage work. Public FullData still runs both exhaustive checks, strict timing, leveling qualification and gameplay acceptance. [Ongoing coverage decision](adr/2026-12-12-ongoing-forever-coverage.md)
 
+The prerelease storage checks run focused native and Baganator workflows and their deliberate runtime regressions. Continue the complete storage and host models with `python -m tools.forever_regression host-controls --host-controls-scope ongoing --lua <lua-5.1.5>` using the private fixtures and the same exact package. The ongoing run writes `host-controls/coverage-report.json` alongside the required host report and resumes the same per-origin checkpoints. Public FullData retains the complete host models.
+
 For 0.15.x only, the full gate compares outstanding leveling cells and their unresolved item IDs
 with the reviewed integration commit `5693519f0e32cd5090ba08b2b2325f5544b82e31`.
 It also checks each candidate’s evidence digest, outstanding facts, disclosure, and route evidence.
