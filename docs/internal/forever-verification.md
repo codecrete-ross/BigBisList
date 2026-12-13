@@ -102,7 +102,10 @@ additional provenance to authorize reuse across commits.
 
 For a hosted prerelease the worker looks for an earlier owner dispatch in
 the same repository with unchanged verification code. It verifies the GitHub
-run, archive digest and producer receipt. The producer independently checks
+run, archive digest and producer receipt. Fresh Windows builds use MSVC
+`/Brepro` for both compilation and linking to keep timestamps out of the
+binary identity. A different Lua executable or DLL invalidates reuse even
+if both report Lua 5.1.5. The producer independently checks
 the client, fixtures, generator dependencies, runtime, both index bodies and
 each part against the candidate. Interrupted generation can retain individual
 completed parts. Changed, corrupt or unavailable inputs cause regeneration.
