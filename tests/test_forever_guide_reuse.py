@@ -52,7 +52,9 @@ class GuideReuse(unittest.TestCase):
                            find_lua51=lambda value: value, pack_archive=lambda p, q: q.write_bytes(p.read_bytes())),
             patch.object(regression, "git", lambda *_: self.commit.encode()),
             patch.object(regression, "verified_package", lambda *_: (None, {"archive_sha256": self.archive})),
-            patch.object(guide.subprocess, "run", self.compile),
+            # Windows platform detection also calls subprocess.run. Replace
+            # only the producer's compiler binding, never the shared module.
+            patch.object(guide, "subprocess", SimpleNamespace(run=self.compile)),
             patch.object(sys, "argv", ["tools.forever_guide_reuse", "--verify", "--lua", str(self.lua),
                                        "--checkpoint", str(self.root / "evidence")]),
         ):
@@ -137,6 +139,8 @@ class GuideReuse(unittest.TestCase):
 
     def test_runtime_generator_fixture_client_and_both_indexes_invalidate(self):
         self.seed()
+        with patch.object(reuse.platform, "machine", return_value="different-architecture"):
+            self.verify(self.files)
         for i, path in enumerate((self.lua, self.root / "tools/generate_lua.py", self.root / "Config.lua",
                                   self.root / "docs/internal/forever-api-builds.json")):
             with self.subTest(path=path):
