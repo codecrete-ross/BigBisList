@@ -3,6 +3,10 @@ name: Release check
 on:
   workflow_dispatch:
     inputs:
+      guide_benchmark:
+        type: boolean
+        description: Compare isolated Guide worker counts on the validation branch only
+        default: false
       flavor:
         description: Client dataset to verify
         type: choice
@@ -23,7 +27,38 @@ permissions:
   actions: read
 
 jobs:
+  guide-benchmark:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.guide_benchmark && github.ref == 'refs/heads/codex/forever-plan27d-validation' && github.event.repository.visibility == 'public' }}
+    runs-on: windows-latest
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix:
+        workers: [1, 2, 4]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: step-security/msvc-dev-cmd@v1
+      - uses: leafo/gh-actions-lua@v13
+        with:
+          luaVersion: "5.1.5"
+      - run: python -m pip install .
+      - name: Cold reconstruction of both Guide indexes
+        shell: pwsh
+        env:
+          BBL_GUIDE_WORKERS: ${{ matrix.workers }}
+        run: |
+          $start = [Diagnostics.Stopwatch]::StartNew()
+          python -m tools.forever_guide_index --verify --lua (Get-Command lua).Source --checkpoint build/bench
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Write-Host "Verified Guide workers=$env:BBL_GUIDE_WORKERS seconds=$($start.Elapsed.TotalSeconds)"
+          Get-FileHash GuideDataForever.lua,GuideRanksForever.lua | Format-List
   release-check:
+    if: ${{ !inputs.guide_benchmark && github.event.repository.visibility == 'public' }}
     runs-on: windows-latest
     # Reserve time to publish checkpoints after the FullData step stops.
     timeout-minutes: ${{ (inputs.flavor || 'forever') == 'forever' && 300 || 90 }}
