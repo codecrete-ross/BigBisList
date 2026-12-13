@@ -49,6 +49,11 @@ into a live addon directory.
 | `rehearse.sh` | Use the official ZIP for an isolated Windows rehearsal, verify rollback and independently recheck the unchanged live installation under the ordinary player account. |
 
 After staging, the Mac sequence, hosted checks and Windows rehearsal run together.
+Invoke `scripts/verify-forever-mac.ps1` with `pwsh -File`, `-Version`,
+`-PythonPath` and `-LocalForeverPrerelease` for the Mac FullData step.
+Record its exit code and confirm the local pass line and final summary in the
+log. Reading `$LASTEXITCODE` after a nested script can return a native
+subcheck's exit code even after PowerShell accepted the complete run.
 Reserve the Mac for timing, including the release suite and matched checks. The
 coordinator serializes Mac owners with a per-user lock. Avoid competing local
 work while those tests run. Use `--serial` for recovery. The coordinator records

@@ -1,5 +1,9 @@
 """The coordinator never installs an addon or grants a release verdict."""
 from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 from threading import Barrier, Event
 import unittest
 from unittest.mock import patch
@@ -8,6 +12,23 @@ from tools import forever_qualify as q
 
 
 class ForeverSchedulingTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("pwsh"), "Requires the release PowerShell runtime")
+    def test_mac_runner_uses_the_gate_result_instead_of_a_native_subcheck(self):
+        with TemporaryDirectory() as temp:
+            entry = shutil.copy(q.ROOT / "scripts/verify-forever-mac.ps1", temp)
+            gate = Path(temp) / "check-release.ps1"
+            header = """param($Version,$PythonPath,$Flavor,[switch]$FullData,[switch]$LocalForeverPrerelease)
+if (-not ($FullData -and $LocalForeverPrerelease -and $Flavor -eq 'forever')) { throw 'wrong profile' }
+"""
+            for action, ok in (("& $PythonPath -c 'raise SystemExit(1)'\nWrite-Host 'Public hold recorded'", True),
+                               ("throw 'Blocking behavior failure'", False), ("exit 2", False)):
+                with self.subTest(action=action):
+                    gate.write_text(header + action + "\n", encoding="utf-8")
+                    result = subprocess.run([shutil.which("pwsh"), "-NoProfile", "-NonInteractive", "-File",
+                                             entry, "-Version", "0.15.0", "-PythonPath", sys.executable,
+                                             "-LocalForeverPrerelease"], capture_output=True, timeout=60)
+                    self.assertEqual(result.returncode == 0, ok, result.stderr)
+
     def test_residency_checks_files_and_ignores_gitlinks(self):
         index = "100644 a 0\tname with spaces\x00160000 b 0\tvendor/pin\x00"
         with patch.object(q, "output", return_value=index), patch.object(q, "resident") as check:
