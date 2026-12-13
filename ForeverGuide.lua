@@ -1390,6 +1390,7 @@ end
 local layoutFields = {gear = true, before = true, after = true}
 
 local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice, compactView, comparison)
+    local rootValue = value
     local nodes, indexes = {}, {}
     local bytes, invalid, hasCopies = fieldBytes(key) + 180, false, false
     local strings, stringIds
@@ -1499,7 +1500,14 @@ local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice
         local row = value.item_id and value.name
         nodes[id], indexes[value] = {row and "row" or "table", fields}, code
         if not compactView then bytes = bytes + 80 end
-        for field, data in pairs(value) do
+        local sourceFields = value
+        if value == rootValue and type(value.entries) == "table" then
+            -- Publishing a prepared list adds navigation fields. Keep its
+            -- fields stable across the encoder's yields.
+            sourceFields = {}
+            for field, data in pairs(value) do sourceFields[field] = data end
+        end
+        for field, data in pairs(sourceFields) do
             local encodedKey = encode(field)
             local encoded
             if (field == "gearAdvisory" or field == "referenceTooltip") and value.item_id then
@@ -2708,6 +2716,11 @@ function rating:GetSavedPreparedPage(owned, key, checkpoint, options, page)
         if entry.record.copies then self:ResolveOwnedInventory(owned) end
         local result = decode(entry.record.root, checkpoint)
         if type(result) == "table" and valid() then
+            if page == "wishlist" and (type(result.entries) ~= "table" or type(result.cursor) ~= "number"
+                or type(result.rowCount) ~= "number" or result.rowCount > #result.entries) then
+                leave(true)
+                return
+            end
             if job then job.restoringView = nil end
             if options and not options.current() then return end
             checkEffectEntry(cache, entry)

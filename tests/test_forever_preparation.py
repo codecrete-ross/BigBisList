@@ -1695,6 +1695,77 @@ assert(currentAdvice ~= priorAdvice and pageKey("wishlist") ~= priorWishlist)
 assert(pageKey("phase") == priorRanks, "A formatting revision invalidated the shortlist")
 ''')
 
+    def test_wishlist_can_publish_while_its_saved_page_is_encoding(self):
+        self.lua_run(r'''
+addon:GetCharacterDB().wishlist['9479'] = true
+addon:SetSelection('Paladin', 'Retribution', 'LEVELING', 'Wishlist')
+local model, owned, key, record, paused
+local save, readable = rating.SavePreparedPage, addon.IsReadableValue
+function rating:SavePreparedPage(snapshot, pageKey, value, inputs, current, checkpoint)
+    if model or value.workspaceKey ~= 'leveling/Wishlist' then
+        return save(self, snapshot, pageKey, value, inputs, current, checkpoint)
+    end
+    model, owned, key = value, snapshot, pageKey
+    assert(not model.contextKey and not model.viewKey, 'Wishlist already published')
+    local thread, job = coroutine.running(), self.work
+    local reachedOwned
+    function addon.IsReadableValue(field)
+        if coroutine.running() == thread and field == snapshot then reachedOwned = true end
+        return readable(field)
+    end
+    record = save(self, snapshot, pageKey, value, inputs, current, function()
+        if reachedOwned and not paused then
+            paused = true
+            while not model.contextKey do
+                job.notBeforeFrame = GetTime()
+                coroutine.yield()
+            end
+        end
+        checkpoint()
+    end)
+    addon.IsReadableValue = readable
+    return record
+end
+local function advanceUntil(predicate, message)
+    for _ = 1, 600 do
+        if predicate() then return end
+        H.now = H.now + 1/60
+        H.tick()
+    end
+    error(message)
+end
+addon:InitUIEvents()
+ui:PrepareRememberedWorkspace()
+advanceUntil(function() return paused end, 'The hidden Wishlist save did not pause during encoding')
+assert(not model.contextKey, 'The hidden Wishlist published before opening')
+ui:Open()
+advanceUntil(function() return record end, 'The interleaved save did not finish')
+assert(model.contextKey and model.viewKey == 'wishlist', 'The Wishlist did not publish before the save resumed')
+local restored = assert(rating:GetSavedPreparedPage(owned, key, nil, nil, 'wishlist'),
+    'The interleaved save lost its Wishlist entries')
+assert(type(restored.entries) == 'table', 'The interleaved save lost its Wishlist entries')
+assert(restored.rowCount == 1 and restored.entries[1].data.item_id == 9479)
+
+local function republish()
+    ui:Invalidate('query', 'Wishlist fixture reload')
+    ui:Refresh()
+    H.settle()
+    local request = assert(ui.currentWorkspaceTarget.request)
+    assert(request.state == 'ready' and request.result.entries[1].data.item_id == 9479,
+        'Wishlist recovery failed to prepare the saved item')
+    for _, frame in ipairs(ui.activeRenderFrames) do
+        if frame:IsVisible() and frame.boundData and frame.boundData.item_id == 9479 then return request end
+    end
+    error('The prepared Wishlist row did not appear')
+end
+assert(republish().validatedRestore, 'A complete saved Wishlist was rebuilt')
+local records = addon:GetCharacterDB().guideComparisons.views
+local damaged = assert(records[key])
+damaged.nodes[tonumber(damaged.root:sub(2))][2].entries = nil
+assert(not republish().validatedRestore, 'A saved Wishlist without entries was treated as complete')
+assert(records[key] and records[key] ~= damaged, 'The unreadable saved page was not replaced')
+''')
+
     def test_fresh_process_restores_each_remembered_view(self):
         build = ADDON_DIR / "build"
         build.mkdir(exist_ok=True)
