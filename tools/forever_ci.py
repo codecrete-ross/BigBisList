@@ -51,6 +51,10 @@ def prepare():
     selected, _ = select(ROOT / "tests")
     subset = [case for case in cases(selected) if case.id().rsplit(".", 1)[-1] in SMOKE]
     require({case.id().rsplit(".", 1)[-1] for case in subset} == SMOKE, "Review focused tests")
+    # These small controls already caught a Windows-only dependency on
+    # subprocess during platform detection. Run them before starting the matrix.
+    from tests.test_forever_guide_reuse import GuideReuse
+    subset.extend(unittest.defaultTestLoader.loadTestsFromTestCase(GuideReuse))
     # The authoritative suite still runs every test strictly on its own VM.
     result = unittest.TextTestRunner(verbosity=2, resultclass=lambda *args:
         ForeverReleaseResult(*args, local_prerelease=True)).run(unittest.TestSuite(subset))

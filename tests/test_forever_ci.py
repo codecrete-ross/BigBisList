@@ -120,3 +120,6 @@ class ForeverCITests(unittest.TestCase):
         self.assertIn("name: forever-regression-" + "$" + "{{ github.run_attempt }}", workflow)
         self.assertLessEqual(len(ci.JOBS), 20)
         self.assertIn("fail-fast: false", workflow)
+        tools = (ci.ROOT / ".github/actions/forever-tools/action.yml").read_text()
+        self.assertEqual(tools.count("'/Brepro'"), 2)
+        self.assertIn("buildCache: " + "$" + "{{ inputs.flavor == 'forever' && 'false' || 'true' }}", tools)
