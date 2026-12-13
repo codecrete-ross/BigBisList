@@ -263,6 +263,11 @@ return function(H, addon, fixture, mode, host)
         if reopen then assert(present == 0, "The unreadable startup painted a verified badge") end
         local firstDrawScores, firstDrawComparisons = scores, comparisons
         local settled, restrictedComparisons, restrictedScores, prematureBadge
+        local lateWeapon, lateAt
+        if mode == "seed" and os.getenv("BBL_BROAD_LATE_REFERENCE") == "1" then
+            lateWeapon = assert(rating:GetPublishedFacts("12602"))
+            assert(not ui:GetOwnedSnapshot()[lateWeapon.id], "The late reference shield must be unowned")
+        end
         for frame = 1, fps * seconds do
             H.now = H.now + 1 / fps
             H.tick()
@@ -275,8 +280,15 @@ return function(H, addon, fixture, mode, host)
                 reopen = nil
             end
             observe()
+            if lateWeapon and not lateAt and visibleBefore["0:2"] and visibleBefore["0:15"] then
+                -- Supply a late exact item observation without changing any owned copy.
+                rating:SetCatalogObservation(rating.catalog, lateWeapon.key, lateWeapon)
+                H.fireEvent("ITEM_DATA_LOAD_RESULT", lateWeapon.id, true)
+                lateAt = frame
+            end
             if reopen and present > 0 then prematureBadge = prematureBadge or frame end
-            if not rating.workScheduled and #H.timers == 0 and highlights.warm and highlights.warm.settled and present == expectedCount then
+            if (not lateWeapon or lateAt and frame > lateAt) and not rating.workScheduled and #H.timers == 0
+                and highlights.warm and highlights.warm.settled and present == expectedCount then
                 settled = frame
                 break
             end
@@ -307,6 +319,7 @@ return function(H, addon, fixture, mode, host)
             assert(comparisons == 0 and scores == 0 and losses == 0, "The native control did not settle its saved badges")
             verifyNativeRefresh(findBadge)
         elseif mode == "seed" then
+            assert(not lateWeapon or lateAt, "The recorded cold control never received late reference facts")
             assert(losses == 0, "The recorded cold control dropped a current owned badge")
         elseif mode == "reload" then
             assert(firstDrawComparisons == 0 and firstDrawScores == 0, "The pinned host rescored the initial draw")

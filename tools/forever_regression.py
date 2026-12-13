@@ -4270,6 +4270,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("plan28-leveling", "replay_forever_spec_priorities.lua", [exact_root, "leveling", plan28_source, build_number]),
         ("plan28-cold-available", "replay_forever_spec_priorities.lua",
          [exact_root, "endgame", plan28_source, build_number, "cold-available"]),
+        ("plan28-cold-available-open", "replay_forever_spec_priorities.lua",
+         [exact_root, "endgame", plan28_source, build_number, "cold-available-open"]),
         ("plan28-leveling-hover", PLAN28_BROWSE.name,
          [exact_root, "leveling", plan28_source, build_number, "leveling-hover"]),
         ("plan28-leveling-fallback-ties", PLAN28_BROWSE.name,
@@ -6218,6 +6220,7 @@ def plan28_controls(out, lua, runtime, inputs):
         ("plan28-pre-raid-idle", runtime, "endgame", ("idle",), None),
         ("plan28-leveling-idle", runtime, "leveling", ("idle",), None),
         ("plan28-cold-available", runtime, "endgame", ("cold-available",), None),
+        ("plan28-cold-available-open", runtime, "endgame", ("cold-available-open",), None),
         ("plan28-leveling-hover", runtime, "leveling", leveling_hover, None),
         ("plan28-leveling-fallback-ties", runtime, "leveling", ("fallback-ties",), None),
         ("plan28-filtered-rings-control", runtime, "endgame", filtered_ring_walk, None),
@@ -8001,8 +8004,9 @@ def ui_surface_inventory(out, lua, runtime, inputs):
     for mode in ("endgame", "leveling"):
         runs.append((f"plan28-{mode}", "replay_forever_spec_priorities.lua",
                      [mode, plan28_source, inputs["client"]["build"].rsplit(".", 1)[-1]]))
-    runs.append(("plan28-cold-available", PLAN28_BROWSE.name,
-                 ["endgame", plan28_source, inputs["client"]["build"].rsplit(".", 1)[-1], "cold-available"]))
+    for case in ("cold-available", "cold-available-open"):
+        runs.append((f"plan28-{case}", PLAN28_BROWSE.name,
+                     ["endgame", plan28_source, inputs["client"]["build"].rsplit(".", 1)[-1], case]))
     runs.append(("plan28-leveling-hover", PLAN28_BROWSE.name,
                  ["leveling", plan28_source, inputs["client"]["build"].rsplit(".", 1)[-1], "leveling-hover"]))
     runs.append(("plan28-leveling-fallback-ties", PLAN28_BROWSE.name,
@@ -9155,6 +9159,31 @@ def missing_captured_workflows():
             "open_obligations": ["The two private December 7 saves and their matching inventory have not been supplied."]}
 
 
+def inherited_prepared_seed(case, name, inputs, captured_inputs, field):
+    configured = os.getenv("BBL_FOREVER_INSTALLED_PREPARED_BASELINE")
+    if not configured:
+        return None
+    manifest = json.loads(Path(configured).read_text(encoding="utf-8"))
+    delivery_path = Path(manifest["delivery"]).resolve(strict=True)
+    if digest(delivery_path) != manifest["delivery_sha256"]:
+        raise ValueError("The prepared baseline installation receipt changed")
+    delivery = json.loads(delivery_path.read_text(encoding="utf-8"))
+    entry = manifest["cases"][case]
+    receipt_path = Path(entry["receipt"]).resolve(strict=True)
+    if digest(receipt_path) != entry["sha256"]:
+        raise ValueError(f"The archived {case} replay receipt changed")
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    prior = receipt["inputs"]
+    seed = receipt_path.with_name(name)
+    if (receipt["exit"] != 0 or prior["commit"] != delivery["source_commit"]
+            or prior["package"] != delivery["archive_sha256"] or prior["client"] != inputs["client"]
+            or prior[field] != captured_inputs or digest(seed) != receipt["files"][name]):
+        raise ValueError(f"The archived {case} save does not match the installed package and captured inputs")
+    provenance = {"commit": prior["commit"], "package": prior["package"], "seed": receipt["files"][name],
+                  "replay_receipt": entry["sha256"], "delivery_receipt": manifest["delivery_sha256"]}
+    return seed, provenance
+
+
 def captured_preparation(out, lua, runtime, inputs, capture, spec, suffix):
     out.mkdir(exist_ok=True)
     driver = ROOT / "tests" / "replay_forever_preparation.lua"
@@ -9170,6 +9199,10 @@ def captured_preparation(out, lua, runtime, inputs, capture, spec, suffix):
     common = ["-", "180", build_number, "-", "default"]
     seed_result, _ = run_once(out, spec.lower() + "-seed", [*case, "-", seed, *common, "seed", runtime.as_posix()],
                               evidence, extra_env=env, files=(seed,))
+    installed = inherited_prepared_seed(spec.lower() + "-seed", seed.name, inputs, fixtures, "fixtures")
+    if installed:
+        seed, provenance = installed
+        evidence["prepared_baseline"] = provenance
     return seed_result, seed, case, common, env, evidence
 
 
@@ -9267,12 +9300,20 @@ def captured_workflows(out, lua, runtime, inputs, capture):
                 result_key, extra_env=env)
             result["spec_cycle"] = {"exit": cycle["exit"], "unchanged_return_zero_scoring":
                                     "scores_after_restoring_original_spec=0" in cycle_log.read_text(encoding="utf-8")}
-            duplicate = mutation_copy(runtime, out, "duplicate-scoring", "ForeverGuide.lua", [
-                ('function rating:GetSavedPreparedPage(owned, key, checkpoint, options, page)\n',
-                 'function rating:GetSavedPreparedPage(owned, key, checkpoint, options, page)\n    if key then return end\n'),
+            uncached = mutation_copy(runtime, out, "ignore-saved-opportunities", "ForeverGuide.lua", [
                 ('function rating:ReadSavedOpportunity(context, item, key, missing, shared)\n',
                  'function rating:ReadSavedOpportunity(context, item, key, missing, shared)\n    if key then return end\n'),
             ])
+            duplicate = mutation_copy(uncached, out, "duplicate-scoring", "ForeverBrowse.lua", [(
+                "                    if not next(request.dirtySlots) then return restored end\n",
+                "                    if not next(request.dirtySlots) then\n"
+                "                        local rows = restored.readPreparedField and restored:readPreparedField('rows', checkpoint) or restored.rows\n"
+                "                        for index = 1, math.min(#rows, 4) do\n"
+                "                            rating:GetGuideTargetVerdict(rows[index], context, addon:GetTooltipPlayerContext(), owned)\n"
+                "                        end\n"
+                "                        return restored\n"
+                "                    end\n",
+            )])
             duplicate_run, duplicate_log = run_once(out, "duplicate-scoring-reload",
                 [*case, seed, "-", *common, "reload", duplicate.as_posix()], result_key, extra_env=env)
             contents = duplicate_log.read_text(encoding="utf-8")
@@ -9835,7 +9876,8 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
                                 ("native-startup-held-warmup", premature_workspace, "The unreadable worn slot started scoring")))
         if client == current:
             regular.extend((("reload", repeat, "The pinned host repeated scoring through settlement"),
-                            ("seed", flicker, "The recorded cold control dropped a current owned badge"),
+                            ("late-reference", runtime, None),
+                            ("late-reference", flicker, "The recorded cold control dropped a current owned badge"),
                             ("late-first-draw", late_draw, "The pinned host missed its first eligible saved draw")))
         return regular
 
@@ -9865,21 +9907,23 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
             for mode, package, reason in scenarios(client, host):
                 name = case_name(build, host, mode, reason)
                 info = {"case": name, "build": build, "host": host, "mode": mode}
-                if mode != "seed" and not seeded:
+                cold = mode in ("seed", "late-reference")
+                if not cold and not seeded:
                     checkpoint({**info, "status": "blocked by seed", "detected_as_expected": False})
                     continue
                 writes_seed = mode == "seed" and reason is None
-                cached = "-" if mode == "seed" else save
+                cached = "-" if cold else save
                 target = save if writes_seed else "-"
                 native_open = mode == "native-open-route"
                 native_startup = {"native-startup-route": "1", "native-startup-held": "held",
                                   "native-startup-held-warmup": "held"}.get(mode)
-                entry = "reload" if native_open or native_startup or mode == "late-first-draw" else mode
+                entry = "seed" if cold else "reload"
                 metrics = [lua, driver, "60", "Gear Guide", cached, target, "-", "180", build,
                            "-", "default", entry, package, "-", "bags", "-", "fixed", "-", host]
                 record, output = run_once(out, name, metrics, {**key, **info, "fault": reason,
-                    "seed": digest(save) if mode != "seed" else None},
+                    "seed": None if cold else digest(save)},
                     extra_env={**env, "BBL_FOREVER_UI_SOURCE": str(source),
+                               "BBL_BROAD_LATE_REFERENCE": "1" if mode == "late-reference" else None,
                                "BBL_BROAD_NATIVE_OPEN_ROUTE": "1" if native_open else None,
                                "BBL_BROAD_NATIVE_STARTUP_ROUTE": native_startup},
                     files=(save,) if writes_seed else ())
@@ -9915,7 +9959,7 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
     return cases, pending
 
 
-def baganator_defense_controls(out, lua, runtime, evidence, env, fixtures):
+def baganator_defense_controls(out, lua, runtime, evidence, env, fixtures, *, exhaustive):
     out.mkdir(exist_ok=True)
     pin, build = env["BBL_FOREVER_UI_SOURCE"], env["BBL_REPLAY_BUILD"]
     environment = {**env, "BBL_BAGANATOR_DEFENSE_HOST": env["BBL_HOST_ADDONS"]}
@@ -9968,24 +10012,34 @@ def baganator_defense_controls(out, lua, runtime, evidence, env, fixtures):
                             "recovery_publication": publication})
         dump(out / "controls-progress.json", {"recorded": results, "pending": [entry[0] for entry in plan[len(results):]]})
 
-    model_path = out / "transitions"
-    model = defense_ledger(model_path, lua, runtime, evidence, pin, build, fixtures, environment=environment)
-    results.extend({**case, "host": "baganator"} for case in defense_walk_publication_controls(
-        out / "publication-controls", model_path, model, lua, runtime, evidence, pin, build, fixtures))
-    workspace = defense_ledger(out / "workspace-transitions", lua, runtime, evidence, pin, build, fixtures,
-                               workspace=True, environment=environment)
+    model = workspace = None
+    if exhaustive:
+        model_path = out / "transitions"
+        model = defense_ledger(model_path, lua, runtime, evidence, pin, build, fixtures, environment=environment)
+        results.extend({**case, "host": "baganator"} for case in defense_walk_publication_controls(
+            out / "publication-controls", model_path, model, lua, runtime, evidence, pin, build, fixtures))
+        workspace = defense_ledger(out / "workspace-transitions", lua, runtime, evidence, pin, build, fixtures,
+                                   workspace=True, environment=environment)
+    else:
+        name, origin = "defense-workspace-close", "sUH"
+        record, output = run_once(out, name, [lua, NATIVE_DEFENSE, runtime, pin, build, "workspace-model", origin],
+                                  {**evidence, "origin": origin, "driver": digest(NATIVE_DEFENSE)},
+                                  extra_env=environment)
+        results.append({"case": name, "host": "baganator", "exit": record["exit"],
+                        "detected_as_expected": record["exit"] == 0
+                        and f"model\tdirect\t{origin}\twindow\t" in output.read_text(encoding="utf-8")})
     results.append({**defense_workspace_close_control(out, lua, runtime, evidence, pin, build, environment), "host": "baganator"})
     return results, model, workspace
 
 
-def host_controls(out, lua, runtime, inputs, saved_capture):
+def host_controls(out, lua, runtime, inputs, saved_capture, *, exhaustive=True):
     setup = host_replay_inputs(runtime, inputs, "host-controls")
     if isinstance(setup, dict):
         return setup
     driver, fixture, evidence, env, host_versions = setup
     defense_fixtures = native_defense_fixtures(inputs)
     defense_cases, defense_routes, defense_workspace = baganator_defense_controls(
-        out / "baganator-defense", lua, runtime, evidence, env, defense_fixtures)
+        out / "baganator-defense", lua, runtime, evidence, env, defense_fixtures, exhaustive=exhaustive)
     broad_cases, broad_pending = broad_pinned_badge_cases(out, lua, runtime, evidence, env)
     cases = defense_cases + category_badge_cases(out, lua, runtime, evidence, env) + broad_cases
     settings_routes, tooltip_settings_routes = {}, {}
@@ -10006,14 +10060,16 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             host: {state: finished.get(state, "pending") for state in storage_states}
             for host, finished in storage_routes.items()
         })
-    checkpoint_storage()
+    if exhaustive:
+        checkpoint_storage()
 
     capture_env, hashes = captured_files(saved_capture, {
         "BBL_CAPTURE_ACCOUNT": "account.lua", "BBL_CAPTURE_CHARACTER": "character.lua",
         "BBL_CAPTURE_SYNDICATOR": "syndicator.lua",
     }) if fixture and saved_capture else ({}, {})
 
-    def run(name, host, extra_env, *, saved=None, fps=60, fault=None, variant=None, files=(), capture=None):
+    def run(name, host, extra_env, *, saved=None, fps=60, fault=None, variant=None, files=(), capture=None,
+            witness=None):
         case_env = {**env, "BBL_HOVER_HOST": host, **extra_env}
         if variant:
             case_env["BBL_FOREVER_EXACT_HOST_PACKAGE"] = variant.as_posix()
@@ -10025,9 +10081,12 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             key["model"] = digest(ROOT / "tests/replay_forever_storage_routes.lua")
         result, output = run_once(out, name, [lua, driver, "check", capture or "-", saved or "-", "-", str(fps), "1"],
                                   key, extra_env=case_env, files=files)
-        detected = result["exit"] == 0 if fault is None else result["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        if fault is not None:
+            detected = result["exit"] != 0 and fault in output.read_text(encoding="utf-8")
+        else:
+            detected = result["exit"] == 0 and (witness is None or witness in output.read_text(encoding="utf-8"))
         cases.append({"case": name, "host": host, "exit": result["exit"], "detected_as_expected": detected})
-        return result["exit"] == 0
+        return detected if witness is not None else result["exit"] == 0
 
     seed = out / "saved-advice.lua"
     seeded = run("seed", "baganator", {"BBL_HOVER_FIRST_SAVED": "seed", "BBL_HOVER_FIRST_SAVE_PATH": str(seed)}, files=(seed,))
@@ -10092,8 +10151,13 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
         "                if not mark and redraw and redraw.bag == bag and redraw.slot == slot",
         "                if false and not mark and redraw and redraw.bag == bag and redraw.slot == slot",
     )])
-    def corner_model(control, states, actions, *, name=None, settled_display=None):
+    def corner_model(control, states, actions, *, witnesses, name=None, settled_display=None):
         flags = {"BBL_HOVER_CONTROL": control, "BBL_HOVER_CACHE": "cached"}
+        if not exhaustive:
+            for start in witnesses:
+                run(f"{name or control}-witness-{start}", "baganator",
+                    {**flags, "BBL_HOVER_CORNER_START": start}, witness=f"model\tdirect\t{start}\t")
+            return None
 
         def replay(directory, receipt, start, arguments, key):
             replay_env = {**env, **flags, "BBL_HOVER_HOST": "baganator", "BBL_HOVER_CORNER_START": start}
@@ -10107,7 +10171,8 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
                                  walk_pairs=settled_display is not None, settled_display=settled_display)
 
     corners = corner_model("baganator-corners", ["C00", "C10", "O00", "O01", "O10", "O11"],
-                           ("open", "close", "compete", "release", "hover", "leave", "redraw", "matchingFact", "otherFact"))
+                           ("open", "close", "compete", "release", "hover", "leave", "redraw", "matchingFact", "otherFact"),
+                           witnesses=("O11",))
     recycled_corner = {"BBL_HOVER_CONTROL": "baganator-corners", "BBL_HOVER_CACHE": "cached",
                        "BBL_HOVER_CORNER_START": "O00", "BBL_HOVER_CORNER_RECYCLE": "1"}
     run("baganator-recycled-competing-corner", "baganator", recycled_corner)
@@ -10124,11 +10189,12 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
     corner_settings_actions = ("settings", "back", "toggle", "compete", "release", "hover", "leave", "redraw",
                                "matchingFact", "otherFact", "disableAndFact")
     corner_settings = corner_model("baganator-corner-settings", corner_settings_states, corner_settings_actions,
-                                   settled_display=corner_settings_settled_display)
+                                   witnesses=("L100",), settled_display=corner_settings_settled_display)
     corner_settings_combat = corner_model(
         "baganator-corner-settings", [f"{source}{combat}" for source in corner_settings_states for combat in "01"],
         (*corner_settings_actions, "enterCombat", "leaveCombat", "enterThenFact", "factThenEnter"),
-        name="baganator-corner-settings-combat", settled_display=corner_settings_settled_display)
+        witnesses=("L1011", "L1010"), name="baganator-corner-settings-combat",
+        settled_display=corner_settings_settled_display)
     missing_combat_corner = stage_fault("hide-verified-combat-corner", "AcquisitionHighlights.lua", [(
         "        state.pendingDraw = nil\n        local result = bindButton(row, state, details, true)",
         "        state.pendingDraw = nil\n        if InCombatLockdown() then return false end\n"
@@ -10157,20 +10223,35 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             fault="The storage checkbox displaced the Bracers tooltip advice")
     bank_driver = cached_bank_replay(out / "cached-bank-driver.lua")
     bank_key = {**evidence, "fixture_driver": digest(bank_driver)}
-    cached_bank_routes = cached_bank_route_matrix(out / "cached-bank-routes", lua, runtime, bank_key, env, bank_driver)
     def replay_bank_event(directory, receipt, _, arguments, key):
         return run_once(directory, receipt, [lua, bank_driver, *arguments], key, extra_env=env)
 
-    bank_events = transition_ledger(
-        out / "baganator-bank-events", lua, runtime, bank_key, bank_driver,
-        ["C0", "C1", "W0", "W1"], ("character", "warband", "confirm", "withhold"),
-        lambda start: ["host-events", start], model=BAGANATOR_BANK_EVENTS,
-        publications_required=True, replay=replay_bank_event)
     skin_menu, skin_args = baganator_skin_fixtures(inputs, env)
-    skins = transition_ledger(
-        out / "baganator-skin-routes", lua, runtime, evidence, BAGANATOR_SKIN_ROUTES,
-        BAGANATOR_SKIN_STATES, BAGANATOR_SKIN_ACTIONS, lambda start: [*skin_args, start],
-        fixtures=(skin_menu,), publications_required=True)
+    cached_bank_routes = bank_events = skins = None
+    if exhaustive:
+        cached_bank_routes = cached_bank_route_matrix(out / "cached-bank-routes", lua, runtime, bank_key, env, bank_driver)
+        bank_events = transition_ledger(
+            out / "baganator-bank-events", lua, runtime, bank_key, bank_driver,
+            ["C0", "C1", "W0", "W1"], ("character", "warband", "confirm", "withhold"),
+            lambda start: ["host-events", start], model=BAGANATOR_BANK_EVENTS,
+            publications_required=True, replay=replay_bank_event)
+        skins = transition_ledger(
+            out / "baganator-skin-routes", lua, runtime, evidence, BAGANATOR_SKIN_ROUTES,
+            BAGANATOR_SKIN_STATES, BAGANATOR_SKIN_ACTIONS, lambda start: [*skin_args, start],
+            fixtures=(skin_menu,), publications_required=True)
+    else:
+        for name, driver_path, arguments, key, replay_env, witness in (
+            ("baganator-cached-bank-witness", bank_driver, ("routes", "witness"),
+             {**bank_key, "model": digest(ROOT / "tests/replay_forever_cached_bank_routes.lua")}, env, "publication\t"),
+            ("baganator-bank-events-witness", bank_driver, ("host-events", "C1"),
+             {**bank_key, "model": digest(BAGANATOR_BANK_EVENTS)}, env, "model\tdirect\tC1\t"),
+            ("baganator-skin-witness", BAGANATOR_SKIN_ROUTES, (runtime, *skin_args, "B10", "direct"),
+             {**evidence, "skin_menu": digest(skin_menu), "driver": digest(BAGANATOR_SKIN_ROUTES)}, None,
+             "model\tdirect\tB10\t"),
+        ):
+            record, output = run_once(out, name, [lua, driver_path, *arguments], key, extra_env=replay_env)
+            cases.append({"case": name, "host": "baganator", "exit": record["exit"],
+                          "detected_as_expected": record["exit"] == 0 and witness in output.read_text(encoding="utf-8")})
     missing_skin_listener = stage_fault("baganator-no-skin-listener", "AcquisitionHighlights.lua", [(
         '{"ViewComplete", "BankViewChanged", "FrameGroupSwapped"}', '{"ViewComplete", "BankViewChanged"}',
     )])
@@ -10315,6 +10396,8 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
         )])
         if run("intact-band-seed", "baganator", {**band_flags, "BBL_HOVER_FIRST_SAVED": "seed",
                 "BBL_HOVER_FIRST_SAVE_PATH": str(band_seed)}, files=(band_seed,), capture=fixture):
+            installed = inherited_prepared_seed("intact-band-seed", band_seed.name, inputs, hashes, "captured_inputs")
+            connected_seed, baseline = installed if installed else (band_seed, None)
             connected_out = out / "storage-settings-workspaces"
             connected_out.mkdir(exist_ok=True)
             connected_states = [f"{pane}{flags:03b}" for pane in "LGCWSTUVlgcwstuv" for flags in range(8)]
@@ -10322,7 +10405,8 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
                                  "matchingFact", "otherFact", "enableAndLeave", "availability", "wishlist", "browseWishlist")
             connected_model = ROOT / "tests/replay_forever_storage_settings_routes.lua"
             stuck_availability = stage_fault("keep-availability-filter", "ForeverBrowse.lua", [(
-                '    local availableNow = state.availableNow == true', '    local availableNow = true',
+                '    local availableNow = not dungeons and state.availableNow == true',
+                '    local availableNow = not dungeons',
             )])
             wrong_browse_tab = mutation_copy(runtime, out, "wrong-wishlist-browse-tab", "UI.lua", [(
                 'if tab == "Wishlist" then actions[#actions+1] = { "Browse items", function() self:SetTab(self:IsLevelingMode() and "Gear Guide" or "By Slot") end } end',
@@ -10340,7 +10424,8 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
                 flags = {**reload_flags, "BBL_HOVER_TOOLTIP_SETTINGS": "1"}
                 passed = run(name, host, flags, saved=band_seed, capture=fixture)
                 tooltip_settings_routes[host] = tooltip_settings_transitions((out / f"{name}.log").read_text(encoding="utf-8"))
-                cases[-1]["detected_as_expected"] = passed and tooltip_settings_routes[host]["complete"]
+                cases[-1]["detected_as_expected"] = passed and (
+                    not exhaustive or tooltip_settings_routes[host]["complete"])
                 run(f"{name}-fault", host, flags, saved=band_seed, capture=fixture, variant=disabled_recovery,
                     fault="Re-enabling tooltip advice left the stationary native item unannotated")
 
@@ -10349,30 +10434,38 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
                                   "BBL_HOVER_STORAGE_SETTINGS_DIRECT": None}
                     return run_once(directory, receipt, [lua, driver, *arguments], key, extra_env=replay_env)
 
-                connected_settings_routes[host] = transition_ledger(
-                    connected_out / host, lua, runtime,
-                    {**evidence, "host": host, "fixtures": hashes, "seed": digest(band_seed)}, driver,
-                    connected_states, connected_actions, lambda _: ["check", str(fixture), str(band_seed), "-", "60", "1"],
-                    model=connected_model, fixtures=(TRANSITION_WALK,),
-                    publications_required=True, replay=run_connected, walk_pairs=True, settled_display=storage_settings_settled_display)
+                if exhaustive:
+                    connected_settings_routes[host] = transition_ledger(
+                        connected_out / host, lua, runtime,
+                        {**evidence, "host": host, "fixtures": hashes, "seed": digest(connected_seed), "prepared_baseline": baseline}, driver,
+                        connected_states, connected_actions, lambda _: ["check", str(fixture), str(connected_seed), "-", "60", "1"],
+                        model=connected_model, fixtures=(TRANSITION_WALK,),
+                        publications_required=True, replay=run_connected, walk_pairs=True,
+                        settled_display=storage_settings_settled_display)
+                else:
+                    for start in ("W111", "S111", "S011", "L111"):
+                        run(f"{host}-storage-settings-witness-{start}", host,
+                            {**reload_flags, "BBL_HOVER_STORAGE_SETTINGS_START": start,
+                             "BBL_HOVER_STORAGE_SETTINGS_DIRECT": "1"}, saved=connected_seed, capture=fixture,
+                            witness=f"connected storage Settings passed\t{host}\t{start}\t")
                 run(f"{host}-storage-settings-wishlist-fault", host,
                     {**reload_flags, "BBL_HOVER_STORAGE_SETTINGS_START": "W111", "BBL_HOVER_STORAGE_SETTINGS_DIRECT": "1"},
-                    saved=band_seed, capture=fixture, variant=wrong_browse_tab, fault="W111/browseWishlist reached G111 instead of L111")
+                    saved=connected_seed, capture=fixture, variant=wrong_browse_tab, fault="W111/browseWishlist reached G111 instead of L111")
                 run(f"{host}-storage-settings-close-fault", host,
                     {**reload_flags, "BBL_HOVER_STORAGE_SETTINGS_START": "S111", "BBL_HOVER_STORAGE_SETTINGS_DIRECT": "1"},
-                    saved=band_seed, capture=fixture, variant=lose_hidden_settings,
+                    saved=connected_seed, capture=fixture, variant=lose_hidden_settings,
                     fault="S111/close published the wrong remembered workspace")
                 run(f"{host}-storage-settings-workspaces-fault", host,
-                    {**reload_flags, "BBL_HOVER_STORAGE_SETTINGS_START": "S011"}, saved=band_seed, capture=fixture,
+                    {**reload_flags, "BBL_HOVER_STORAGE_SETTINGS_START": "S011"}, saved=connected_seed, capture=fixture,
                     variant=disabled_recovery, fault="A connected Settings publication omitted the selected tooltip advice")
                 if stuck_availability:
                     run(f"{host}-storage-settings-availability-fault", host,
-                        {**reload_flags, "BBL_HOVER_STORAGE_SETTINGS_START": "L111"}, saved=band_seed, capture=fixture,
+                        {**reload_flags, "BBL_HOVER_STORAGE_SETTINGS_START": "L111"}, saved=connected_seed, capture=fixture,
                         variant=stuck_availability, fault="A connected By Slot publication has the wrong ordered rows")
-                for state in storage_states:
+                for state in (storage_states if exhaustive else ("L11", "C11")):
                     name = f"{host}-storage-route-{state.encode().hex()}"
                     passed = run(name, host, {**reload_flags, "BBL_HOVER_SURFACE_START": state},
-                                 saved=band_seed, capture=fixture)
+                                 saved=band_seed, capture=fixture, witness=f"storage routes passed\t{host}\t{state}\t")
                     records = []
                     for line in (out / f"{name}.log").read_text(encoding="utf-8").splitlines():
                         if line.startswith("model\t"):
@@ -10385,12 +10478,13 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
                     pairs = {row["expected"] for row in records if row["kind"] == "pair"}
                     complete = (passed and len(records) == len(storage_actions) + len(storage_states)
                                 and direct == {(action,) for action in storage_actions} and pairs == set(storage_states))
-                    cases[-1]["detected_as_expected"] = complete
+                    cases[-1]["detected_as_expected"] = complete if exhaustive else passed
                     checked_actions = {action[0] for action in direct if len(action) == 1}
                     storage_routes[host][state] = {"complete": complete, "receipt": f"{name}.json", "records": records,
                                                    "outstanding_actions": sorted(set(storage_actions) - checked_actions),
                                                    "outstanding_destinations": sorted(set(storage_states) - pairs)}
-                    checkpoint_storage()
+                    if exhaustive:
+                        checkpoint_storage()
         wrong_ring_verdict = stage_fault("unverified-ring-compare-upgrade", "ComparisonUI.lua", [(
             ' .. "\\n" .. (swap.delta > 0 and "Upgrade" or "Downgrade")) or "Unavailable"',
             ' .. "\\n" .. (swap.delta > 0 and "Upgrade" or "Downgrade")) or (data.item_id == 22334 and "Upgrade" or "Unavailable")',
@@ -10498,7 +10592,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
                 result["exit"] == 0 and ("band-workflow-passed" in log or "storage-settings-passed" in log))
             if control == "storage-settings" and not fault:
                 settings_routes[host] = storage_settings_transitions(log)
-                detected = detected and settings_routes[host]["complete"]
+                detected = detected and (not exhaustive or settings_routes[host]["complete"])
             cases.append({"case": name, "host": host, "exit": result["exit"], "detected_as_expected": detected})
     else:
         open_cases.append("Band of Mending and storage Settings require the saved Protection inventory and host fixture")
@@ -10532,11 +10626,10 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             fault="A temporary host redraw broke the stationary tooltip timeout")
     else:
         open_cases.append("Cold Baganator binding requires the captured host inventory")
-    success = (corners["complete"] and corner_settings["complete"] and corner_settings_combat["complete"]
-               and cached_bank_routes["complete"]
-               and bank_events["complete"] and skins["complete"] and defense_routes["complete"] and defense_workspace["complete"]
-               and all(case["detected_as_expected"] for case in cases)
-               and all(graph["complete"] for graph in connected_settings_routes.values()))
+    models = (corners, corner_settings, corner_settings_combat, cached_bank_routes, bank_events, skins,
+              defense_routes, defense_workspace, *connected_settings_routes.values())
+    success = all(case["detected_as_expected"] for case in cases) and (
+        not exhaustive or all(graph["complete"] for graph in models))
     storage_counts = {}
     for host, finished in storage_routes.items():
         records = [row for start in finished.values() for row in start["records"]]
@@ -10548,6 +10641,7 @@ def host_controls(out, lua, runtime, inputs, saved_capture):
             "ordered_pairs_total": len(storage_states) ** 2}
     return {"status": ("blocked" if open_cases else "passed") if success else "failed",
             "cases": cases, "host_versions": host_versions, "open_obligations": open_cases,
+            "host_model_scope": "full" if exhaustive else "focused",
             "storage_route_models": storage_routes, "storage_route_coverage": storage_counts,
             "storage_settings_models": settings_routes, "tooltip_settings_models": tooltip_settings_routes,
             "connected_settings_models": connected_settings_routes,
@@ -10908,11 +11002,15 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
         name = f"{host}-60-partial-viewport"
         seed = viewport_seeds.get(host)
         if seed:
+            installed = inherited_prepared_seed(f"{host}-open-60-cold-candidate", seed.name, inputs, hashes, "capture")
+            baseline = None
+            if installed:
+                seed, baseline = installed
             case_env = {**env, **capture_env, "BBL_HOVER_HOST": host, "BBL_HOVER_WINDOW": "closed",
                         "BBL_ADAPTIVE_CASE": "partial-viewport", "BBL_HOVER_CONTROL": "adaptive-band",
                         "BBL_HOVER_CACHE": "cold", "BBL_ADAPTIVE_VIEWPORT_REPORT_ONLY": "1"}
             key = {**evidence, "capture": hashes, "host": host, "fps": 60, "seed": digest(seed), "viewport_only": True,
-                   "reports_timing_separately": True}
+                   "reports_timing_separately": True, "prepared_baseline": baseline}
             result, output = run_once(out, name, [lua, driver, "check", fixture, seed, "-", "60", "1"], key,
                                       extra_env=case_env, timeout=240)
             log = output.read_text(encoding="utf-8")
@@ -11148,13 +11246,25 @@ def local_timing_disposition(check, report):
                    None if row["ordinary_peak_ms"] is None else row["ordinary_over_budget_samples"] == 0)
     elif check == "adaptive":
         numerical = ("Whole-addon time exceeded the frame allowance", "Ordinary addon work exceeded its own limit")
-        for row in complete_cohort("cases", 30):
+        cadence = "The cadence did not exercise the expected comparison allowance"
+        cases = complete_cohort("cases", 30)
+        extended_witnesses = {(row.get("host"), row.get("fps")) for row in cases
+                              if row["variant"] == "candidate" and row.get("window") == "closed" and row["exit"] == 0
+                              and row.get("spent_extended_frames") and not row["policy_violations"]}
+        for row in cases:
             case, failures = row["name"], row.get("failures", [])
             record(case, "Complete replay and dynamic frame evidence", "evidence",
                    True if row["exit"] == 0 and row["frames"] and row["timings"] else None)
             record(case, "Independent scheduling and attribution oracle", "policy", not row["policy_violations"])
             for reason in failures:
-                if reason not in numerical:
+                if reason in numerical:
+                    continue
+                if (reason == cadence and row.get("window") == "open" and row.get("fps") in (60, 144)
+                        and row.get("extended_frames") and not row.get("spent_extended_frames")
+                        and (row.get("host"), row.get("fps")) in extended_witnesses):
+                    record(case, "The open replay finished without consuming its extension, verified in the closed replay",
+                           "threshold", False)
+                else:
                     record(case, reason, "required", False)
             if row["variant"] == "candidate":
                 record(case, "Whole-addon frames within selected allowance", "threshold",
@@ -11216,7 +11326,11 @@ def main() -> int:
     parser.add_argument("--archive", type=Path, default=os.getenv("BBL_FOREVER_REGRESSION_ARCHIVE"))
     parser.add_argument("--out", type=Path, default=os.getenv("BBL_FOREVER_REGRESSION_EVIDENCE"))
     parser.add_argument("--capture", type=Path, default=os.getenv("BBL_FOREVER_CAPTURED_WORKFLOWS"))
+    parser.add_argument("--host-controls-scope", choices=("full", "focused", "ongoing"), default="full",
+                        help="Run focused prerelease controls or publish the full host models separately")
     args = parser.parse_args()
+    if args.host_controls_scope != "full" and args.check != "host-controls":
+        parser.error("--host-controls-scope applies only to host-controls")
     commit = git("rev-parse", "HEAD").decode().strip()
     out = (args.out or ROOT / "build" / "forever-regression").resolve() / commit
     out.mkdir(parents=True, exist_ok=True)
@@ -11239,7 +11353,8 @@ def main() -> int:
         capture = args.capture.resolve() if args.capture else None
         result = captured_workflows(check, args.lua, runtime, inputs, capture)
     elif args.check == "host-controls":
-        result = host_controls(check, args.lua, runtime, inputs, args.capture.resolve() if args.capture else None)
+        result = host_controls(check, args.lua, runtime, inputs, args.capture.resolve() if args.capture else None,
+                               exhaustive=args.host_controls_scope != "focused")
     elif args.check == "viewport":
         result = saved_viewport_performance(check, args.lua, runtime, inputs, args.capture.resolve() if args.capture else None)
     elif args.check == "adaptive":
@@ -11248,8 +11363,9 @@ def main() -> int:
         result = host_performance(check, args.lua, runtime, inputs, args.capture.resolve() if args.capture else None)
     if args.check in {"viewport", "hosts", "adaptive"}:
         result["local_prerelease"] = local_timing_disposition(args.check, result)
-    result |= {"inputs": inputs, "report": str(check / "report.json")}
-    dump(check / "report.json", result)
+    report = check / ("coverage-report.json" if args.host_controls_scope == "ongoing" else "report.json")
+    result |= {"inputs": inputs, "report": str(report)}
+    dump(report, result)
     print(json.dumps({key: value for key, value in result.items() if key != "modules"}, sort_keys=True))
     return {"passed": 0, "failed": 1, "blocked": 2, "skipped": 3}[result["status"]]
 

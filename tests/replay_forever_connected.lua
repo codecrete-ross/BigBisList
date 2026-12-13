@@ -62,10 +62,23 @@ return function(H, addon, ui, publications, columnNames, requested)
             assert(not comparison.poolJob and #comparison.entries > 0, "The warmed Head Compare did not publish its rows")
             surface = "C"
         elseif tab == "Gear Guide" then
+            local identities = {}
+            ui:VisitListEntries(ui.renderModel, 0, math.huge, function(entry)
+                if entry.kind == "row" then
+                    local row = entry.data
+                    identities[#identities + 1] = row.slot .. "/" .. (row.stat_identity or tostring(row.item_id))
+                end
+            end)
+            local ordered, first, second = table.concat(identities, ","), 0, 0
+            for index = 1, #ordered do
+                local byte = ordered:byte(index)
+                first, second = (first * 131 + byte) % 2147483647, (second * 257 + byte) % 2147483629
+            end
             assert((ui:GetSelection().mode == "leveling" or addon:GetCharacterDB().selection.mode == "leveling")
                 and ui.contentPanel:IsVisible() and ui.contentScroll:IsVisible() and ui.renderModel.viewKey == "gearGuide"
-                and ui.resultCountText:GetText() == "317 results" and not rowButton(),
-                "Gear Guide did not draw its independent leveling results")
+                and ui.stickyHeaderMode == "leveling" and ui.resultCountText:GetText() == "401 results" and not rowButton()
+                and #identities == 401 and first == 38655490 and second == 138561021,
+                "Gear Guide did not draw its independent packaged leveling results")
             surface = "D"
         elseif tab == tabs.G then
             assert(ui.gearFrame:IsVisible() and ui.gearFrame.slots.Head:IsVisible() and not ui.contentScroll:IsVisible(),

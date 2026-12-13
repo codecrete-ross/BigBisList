@@ -259,6 +259,10 @@ for _,event in ipairs({'ADDON_LOADED','PLAYER_LOGIN','PLAYER_ENTERING_WORLD'}) d
   if variant=='empty' then ui:GetFilters().search='unmatchable replay filter' end
   if workspace or view=='Wishlist' and variant~='empty' then addon:GetCharacterDB().wishlist['9479']=true end
  end
+ if event=='ADDON_LOADED' and clientBuild=='71346' and os.getenv('BBL_BROAD_NATIVE_STARTUP_ROUTE')=='held' then
+  -- The hidden personal workspace still needs the unreadable equipment guard.
+  addon:SetSelection('Paladin',playerSpec,'LEVELING','Equipped')
+ end
  print(event..'_ms='..((os.clock()-before)*1000))
 end
 local char=addon:GetCharacterDB()
@@ -282,7 +286,7 @@ if not viewportTimingOnly then
  end
 end
 local cacheHits,cacheReads,pageHits,pageReads=0,0,0,0
-local inherited, inheritedHits = {}, 0
+local inherited, inheritedHits, inheritedPersonalHits = {}, 0, 0
 local firstGuideRestore
 local viewMisses = {}
 for _, record in pairs(original and original.guideComparisons and original.guideComparisons.views or {}) do
@@ -315,7 +319,12 @@ function rating:GetSavedPreparedPage(owned,key,checkpoint,options,purpose)
  pageReads=pageReads+1
  if result then
   pageHits=pageHits+1
-  if inherited[record] then inheritedHits=inheritedHits+1 end
+  if inherited[record] then
+   inheritedHits=inheritedHits+1
+   if not (result.packagedRowsOnly or dependencies and dependencies.packagedRowsOnly) then
+    inheritedPersonalHits=inheritedPersonalHits+1
+   end
+  end
  elseif variantReviewUpgrade then
   kind=kind or 'unknown'
   viewMisses[kind]=(viewMisses[kind] or 0)+1
@@ -763,9 +772,21 @@ for frame=1,fps*replaySeconds do
     and slots[slot] and query.completedSlots[slot] then firstGroup=frame end
   end)
   local endgameRequest = model and model.endgameRequest
-  if captureWorkflow and not viewportVisible and model and model.complete and model.columnMode == "phase"
-   and model.rowCount == 0 and ui.resultCountText:GetText() == "0 results" then
-   viewportVisible, firstViewport = true, firstViewport or frame
+  if not viewportVisible and model and model.complete and model.columnMode == "phase" and model.rowCount == 0 then
+   local displayed = ui.resultCountText:GetText()
+   if captureWorkflow and displayed == "0 results" then
+    viewportVisible, firstViewport = true, firstViewport or frame
+   elseif (view == 'Upgrades' or captureWorkflow and mode == 'seed')
+    and displayed == "Saved upgrade advice is unavailable." then
+    for _, row in ipairs(ui.activeRenderFrames or {}) do
+     local entry = row.__bigBisBoundRenderEntry
+     if row:IsVisible() and ui:IsCurrentRenderFrame(row) and entry and entry.kind == 'note'
+      and entry.text == displayed and row.label and row.label:GetText() == displayed then
+      viewportVisible, firstViewport = true, firstViewport or frame
+      break
+     end
+    end
+   end
   end
   if viewportVisible and (model and model.validatedSearchRestore
    or query and query.validatedRestore and query.done and model.guideSlots
@@ -986,7 +1007,12 @@ if expectsHit then
   end
  end
 elseif expectsMiss then
- assert(inheritedHits==0 and scans>0,'Changed inputs reused an inherited page: '..inheritedHits)
+ if mode=='native' and view=='Gear Guide' then
+  assert(inheritedPersonalHits==0 and scans>0 and not scoreWork['BiS List leveling rows'],
+   'Changed native data restored personal Guide advice or scored the packaged Guide')
+ else
+  assert(inheritedHits==0 and scans>0,'Changed inputs reused an inherited page: '..inheritedHits)
+ end
 elseif mode=='recover' then
  assert((counters.comparisonRestored or 0)>0,'An interrupted session restored no completed comparisons')
 end

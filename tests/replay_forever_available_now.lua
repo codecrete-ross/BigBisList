@@ -174,6 +174,15 @@ GetItemInfo = function(query)
     return name, link, (id == band or id == helm) and 4 or quality, itemLevel, required, kind, subtype, count, slot,
         100000 + id, price
 end
+if lifecycle or case == "hidden-filters" then
+    C_Item = C_Item or {}
+    function C_Item.GetItemIconByID(item)
+        return select(10, GetItemInfo(item))
+    end
+    function C_Item.GetItemQualityByID(item)
+        return select(3, GetItemInfo(item))
+    end
+end
 
 local events = {}
 local function ids(rows)

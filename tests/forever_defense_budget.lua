@@ -109,7 +109,7 @@ return function(H, addon, mode)
         debugprofilestop = raw
         assert(not ui:IsWindowRequested(), "The pacing control must use the closed-window budget")
         local counts = {affected = 0, independent = 0}
-        local borrowed = false
+        local borrowed, qualified = false, true
         for _, request in ipairs(requests) do
             local scope, key = request.key:match("/(result/3/%d+)/(.+)$")
             local durable = scope and savedRecords()[scope] and savedRecords()[scope][key] ~= nil or false
@@ -145,8 +145,8 @@ return function(H, addon, mode)
                 healthy, extra, nested, nestedExtra, max, wholePeak, ordinaryPeak, extendedScore, extendedWrite, tostring(durable))
             if request.kind == "affected" then
                 borrowed = borrowed or extra > 0 or max > .5 or nestedExtra > 0
-                assert(healthy > 0 and nested > 0 and request.result and request.result.defenseUnconfirmed and not durable,
-                    "The restricted trace must show nested work, available headroom, a qualified answer and no durable result")
+                qualified = qualified and healthy > 0 and nested > 0 and request.result
+                    and request.result.defenseUnconfirmed and not durable
             else
                 assert(mode == "cold" and request.purpose == "solo" and scope == soloScope and key == soloKey
                     and (extra > 0 or real and soloSave and soloSave.frame.save > 0) and durable and soloSave,
@@ -156,6 +156,7 @@ return function(H, addon, mode)
             end
         end
         assert(not borrowed, "Restricted Defense work borrowed fresh comparison time")
+        assert(qualified, "The restricted trace must show nested work, available headroom, a qualified answer and no durable result")
         assert(counts.affected == 2 and counts.independent == (mode == "cold" and 1 or 0),
             "The native Defense budget replay did not reach exactly the planned scores")
         if mode ~= "cold" then assert(soloHits > 0, "The independent exact Solo answer was not read from the saved result") end

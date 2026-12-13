@@ -1,0 +1,51 @@
+name: Big BiS List release tools
+description: Install the stock release toolchain on a standard Windows runner
+inputs:
+  luaVersion:
+    description: Required Lua version
+    required: true
+  flavor:
+    description: Dataset selected for verification
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: "3.12"
+
+    - name: Set up MSVC
+      uses: step-security/msvc-dev-cmd@v1
+
+    - name: Set up Lua 5.1
+      uses: leafo/gh-actions-lua@v13
+      # Branch-local MSVC builds can otherwise contain different timestamps
+      # under the same version key. Keep the exact interpreter and DLL hashes.
+      env:
+        CL: ${{ inputs.flavor == 'forever' && '/Brepro' || '' }}
+        LINK: ${{ inputs.flavor == 'forever' && '/Brepro' || '' }}
+      with:
+        luaVersion: ${{ inputs.luaVersion }}
+        buildCache: ${{ inputs.flavor == 'forever' && 'false' || 'true' }}
+
+    - name: Build the Forever replay clock
+      if: ${{ inputs.flavor == 'forever' }}
+      shell: pwsh
+      run: |
+        $lua = (Get-Command lua -CommandType Application).Source
+        $luaRoot = Split-Path (Split-Path $lua -Parent) -Parent
+        $clock = Join-Path $env:RUNNER_TEMP "bbl-replay-clock.dll"
+        $object = Join-Path $env:RUNNER_TEMP "bbl-replay-clock.obj"
+        $library = Join-Path $env:RUNNER_TEMP "bbl-replay-clock.lib"
+        & cl.exe /nologo /LD /O2 /W4 /MD /DLUA_BUILD_AS_DLL "/I$luaRoot\include" "/Fo$object" `
+            tests/replay_clock.c "$luaRoot\lib\lua51.lib" /link "/OUT:$clock" "/IMPLIB:$library"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        $env:BBL_REPLAY_CLOCK = $clock
+        & $lua -e "local clock = assert(package.loadlib(os.getenv('BBL_REPLAY_CLOCK'), 'luaopen_bbl_replay_clock'))(); assert(clock() >= 0)"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        "BBL_REPLAY_CLOCK=$clock" >> $env:GITHUB_ENV
+
+    - name: Install Python dependencies
+      shell: pwsh
+      run: python -m pip install .

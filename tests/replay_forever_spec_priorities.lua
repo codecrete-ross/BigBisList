@@ -23,6 +23,7 @@ issecretvalue = function(value) return value == unreadable end
 UnitDefenseSkill = function() return 300, defense end
 SetItemRef = function(link) openedLink = link end
 local restoreLevelingAdvice = testCase == "reload-leveling-row-advice"
+local coldAvailableOpen = testCase == "cold-available-open"
 if testCase == "reload-top-three" or testCase == "reload-row-advice" or testCase == "reload-available"
     or testCase == "reload-dungeons" or restoreLevelingAdvice then
     BigBiSListCharDB = {forever = dofile(assert(arg[6]))}
@@ -34,6 +35,10 @@ H.fireEvent("ADDON_LOADED", "BigBiSList")
 H.fireEvent("PLAYER_LOGIN")
 addon:SetContentMode(mode)
 addon:SetSelection("Paladin", "Protection", "PR", mode == "leveling" and "Gear Guide" or "By Slot")
+if coldAvailableOpen then
+    local view = ui:GetViewState("By Slot")
+    view.availableNow, view.topThree = true, true
+end
 local window = addon:GetAccountDB().profile.window
 window.width, window.height, window.inspectorVisible = 960, 700, false
 local counts = {requests = 0, jobs = 0, scores = 0, writes = 0}
@@ -114,7 +119,14 @@ function ui:PublishGuidePage(page)
     publish(self, page)
     local model = self.renderModel
     local dungeonRestore = testCase == "reload-dungeons" and self:IsDungeonView() and model and model.complete
-    if not first and model and ((model.rowCount or 0) > 0 or dungeonRestore) and self.statPriority then
+    local availableTable = coldAvailableOpen and model and model.endgameDisplay
+    if availableTable then
+        assert(model.rowCount == 0 and self.stickyHeaderMode == "phase", "Cold Available now published unverified gear")
+        assert(self.resultCountText:GetText() == (model.complete and "Saved upgrade advice is unavailable."
+            or "Checking available upgrades…"), "Cold Available now lost its visible status")
+        noComparisons("Available now cold draw")
+    end
+    if not first and model and ((model.rowCount or 0) > 0 or dungeonRestore or availableTable) and self.statPriority then
         noComparisons("first draw")
         first = line()
         if restoreLevelingAdvice then checkLevelingAdvice("First saved Leveling hover") end
@@ -124,6 +136,21 @@ SlashCmdList.BIGBISLIST("")
 H.settle()
 noComparisons("cold open")
 assert(first and first:find("Protection", 1, true), "First visible gear draw lacked the selected spec guidance")
+if coldAvailableOpen then
+    local model = assert(ui.renderModel)
+    assert(model.complete and model.rowCount == 0 and ui.topThreeButton:IsVisible()
+        and ui:GetViewState().topThree and ui:GetViewState().availableNow, "Cold Available now did not retain its saved controls")
+    local notice
+    for _, row in ipairs(ui.activeRenderFrames) do
+        local entry = row.__bigBisBoundRenderEntry
+        if row:IsVisible() and ui:IsCurrentRenderFrame(row) and entry and entry.kind == "note" then
+            notice = row.label:GetText()
+        end
+    end
+    assert(notice == "Saved upgrade advice is unavailable.", "Cold Available now hid its settled explanation")
+    print("Plan 28 Available now cold open and Top 3 retained zero passive comparisons")
+    return
+end
 if displayFixture then
     return dofile("tests/replay_forever_plan28_routes.lua")({
         harness = H, ui = ui, mode = mode, menu = menu, options = options,

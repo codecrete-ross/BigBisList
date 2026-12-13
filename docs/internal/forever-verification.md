@@ -1,0 +1,122 @@
+# Running Forever verification
+
+[Plan 27d](approved-plans/27d-accelerate-verification-and-implementation.md)
+keeps one FullData decision for each frozen candidate. The target is 30–60 minutes
+for a routine qualification. Report cold generation, verified reuse and overall
+wall time separately. Measure from dispatch through the final check, including
+setup and artifact collection. A target is never evidence that a run finished.
+
+## Handoff
+
+Use one GPT‑6.3 Astra Medium implementation chat per approved plan. Start from
+the verified predecessor, merge the latest `codex/forever-integration` tools
+at the next safe checkpoint, and keep in-flight checks tied to their original
+commits. Batch related changes before freezing a new revision. Keep unfinished
+code and UI coverage running independently under Plan 27c. A reproduced
+functional problem still needs a disposition.
+
+Record the plan, source branch, full commit, predecessor installation receipt,
+private evidence location, assigned resources, prior checkpoints, required
+controls and handoff destination. Confirm both Guide indexes match the candidate
+before qualification. Regenerate stale data from the matching producer.
+Keep private captures, host fixtures, machine credentials and player data on
+the Mac. Push only reviewed development files.
+
+## Mac and Windows
+
+Use a resident checkout and private scratch space outside synced folders.
+The Mac coordinator accepts reviewed, private Bash adapters. A typical command
+from the candidate checkout is
+
+```sh
+python -m tools.forever_qualify --commit "$(git rev-parse HEAD)" \
+    --scratch "$LOCAL_EVIDENCE" --hooks "$DELIVERY_TOOLS" --guide-workers 4
+```
+
+The coordinator verifies the public remote branch, clean commit and resident
+inputs. Each adapter receives the full commit as its only argument, starts
+in that checkout and must return nonzero on a missing or failed check. Use
+`BBL_QUALIFICATION_RUN` for private working files. Keep the verified delivery
+paths and receipts the installation verifier needs. No adapter may install
+into a live addon directory.
+
+| Adapter | Work and evidence |
+|---|---|
+| `stage.sh` | Build the official Mac prerelease and verify the package, manifest, current installation and Guide continuity. |
+| `local.sh` | Run `scripts/check-release.ps1 -FullData -LocalForeverPrerelease` against the verified ZIP and private fixtures. Save the exit record and complete logs. |
+| `after-mac.sh` | Finish plan-specific controls and matched measurements on the same Mac after a successful local result. |
+| `hosted.sh` | Find or dispatch the exact hosted prerelease once. Pass `BBL_CI_EXECUTION` to the execution input. Wait in the script, verify the hosted artifact and evaluate the hosted local disposition. |
+| `rehearse.sh` | Use the official ZIP for an isolated Windows rehearsal, verify rollback and independently recheck the unchanged live installation under the ordinary player account. |
+
+After staging, the Mac sequence, hosted checks and Windows rehearsal run together.
+Invoke `scripts/verify-forever-mac.ps1` with `pwsh -File`, `-Version`,
+`-PythonPath` and `-LocalForeverPrerelease` for the Mac FullData step.
+Record its exit code and confirm the local pass line and final summary in the
+log. Reading `$LASTEXITCODE` after a nested script can return a native
+subcheck's exit code even after PowerShell accepted the complete run.
+Reserve the Mac for timing, including the release suite and matched checks. The
+coordinator serializes Mac owners with a per-user lock. Avoid competing local
+work while those tests run. Use `--serial` for recovery. The coordinator records
+per-adapter exit codes, durations and overall time. The delivery verifier still
+checks the independent Mac, Windows and hosted receipts before any cutover.
+The [Windows delivery procedure](forever-client-installation.md) still governs
+the live install, rollback copy and independent ordinary-player readback.
+
+## GitHub
+
+Use the **Release check** workflow with `flavor=forever`,
+`qualification=local-prerelease`, and `execution=parallel`. Public release
+uses the default public profile. The workflow runs only in a public repository
+on [standard GitHub-hosted runners](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+Do not select larger runners or raise spending limits. Keep at most fourteen
+parallel workers, under the [standard twenty-job limit](https://docs.github.com/en/actions/reference/limits).
+Jobs queue when other workflows occupy capacity.
+
+Preflight checks Guide consistency and recent behavioral failures. The
+[stage map](../../scripts/forever-jobs.json) distributes FullData across
+twelve prerelease workers. Two additional public workers run exhaustive
+executable and UI checks. Timing and the unit suite each have a dedicated
+runner. Worker success means the worker recorded evidence. The
+`release-check` job verifies the complete set and applies the existing
+PowerShell gate, including strict timing. A strict failure remains visible
+when the [local disposition](adr/2026-12-09-forever-local-prerelease-timing.md)
+accepts a verified numerical miss. Consult the complete stage summary and
+the exact `forever-regression-<attempt>` archive.
+
+Keep the same workflow run for recovery. On provider interruption, allow
+the current attempt to finish publishing its checkpoints and rerun the
+**whole** workflow with `gh run rerun "$RUN_ID"`. A partial job rerun
+cannot supply the complete set of current-attempt receipts. Restore only
+verified checkpoint inputs. A specific behavior failure needs investigation.
+Use `execution=serial` to run the original gate if the parallel machinery
+requires repair. Leave release, publication and unrelated weekly automation
+settings unchanged.
+
+## Guide parts
+
+New local checks export verified parts to the private run directory.
+Use `--guide-import "$TRUSTED_EXPORT"` only for a prior local export
+from a verified owner. Use `--legacy-guide` to resume existing exact Mac
+checkpoints through the original producer. The legacy format lacks the
+additional provenance to authorize reuse across commits.
+
+For a hosted prerelease the worker looks for an earlier owner dispatch in
+the same repository with unchanged verification code. It verifies the GitHub
+run, archive digest and producer receipt. Fresh Windows builds use MSVC
+`/Brepro` for both compilation and linking to keep timestamps out of the
+binary identity. A different Lua executable or DLL invalidates reuse even
+if both report Lua 5.1.5. The producer independently checks
+the client, fixtures, generator dependencies, runtime, both index bodies and
+each part against the candidate. Interrupted generation can retain individual
+completed parts. Changed, corrupt or unavailable inputs cause regeneration.
+The worker assembles and compares both final indexes and emits
+`guide-reuse.json` with per-part decisions, sizes and elapsed time. Public
+checks always run the original producer with exact-run checkpoints.
+
+Use the same source and platform for worker comparisons. Set
+`BBL_GUIDE_WORKERS` to 1, 2 and 4 separately, point each run at a new
+checkpoint directory, then run
+`python -m tools.forever_guide_index --verify --lua "$LUA" --checkpoint "$NEW_ROOT"`.
+Compare the verified payloads and elapsed times. A cache trial must identify
+the source run and counts of imported, resumed and rebuilt parts. Never carry
+a release verdict between commits.

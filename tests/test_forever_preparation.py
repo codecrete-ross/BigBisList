@@ -313,7 +313,7 @@ level=60;addon:RefreshTooltipPlayerContext()
 addon:SetContentMode('endgame');addon:SetSelection('Paladin','Retribution','PR','Upgrades')
 addon:GetCharacterDB().wishlist['9479']=true
 ui:Open();H.settle()
-for _,entry in ipairs({{'By Slot','GetPhaseRows'},{'Wishlist','GetWishlistRows'},{'Upgrades','GetPlannerRows'}}) do
+for _,entry in ipairs({{'By Slot','GetPhaseRows'},{'Wishlist','GetWishlistRows'},{'Upgrades','GetPhaseRows'}}) do
  local tab,name=entry[1],entry[2]
  local build,broken=addon[name],true
  addon[name]=function(self,...)
@@ -331,7 +331,13 @@ for _,entry in ipairs({{'By Slot','GetPhaseRows'},{'Wishlist','GetWishlistRows'}
  assert(not rating.workScheduled,tab..' retried a failed job without input')
  H.errors={};broken=false
  ui:Close();ui:Open();H.settle()
- assert(not ui.gearWorkError and ui.renderModel.rowCount>0,tab..' did not recover')
+ assert(not ui.gearWorkError and ui.renderModel,tab..' did not recover')
+ if tab=='Upgrades' then
+  assert(ui:GetViewState('By Slot').availableNow and ui.renderModel.rowCount==0
+   and ui.renderModel.resultText=='Saved upgrade advice is unavailable.', 'Recovery showed an unverified upgrade')
+ else
+  assert(ui.renderModel.rowCount>0,tab..' lost its rows during recovery')
+ end
  assert(not rating.workScheduled)
  addon[name], rating.GetSavedPreparedPage = build, read
 end
@@ -1345,12 +1351,14 @@ rating:SaveAdvice(owned, "item-advice", "band", {notice="saved comparison"}, inp
 local retained = addon:GetCharacterDB().guideComparisons
 assert(rating:ReadAdvice(owned, "item-advice", "band", current).notice == "saved comparison")
 
-bundle.generation = rebuilt
-rating.savedResults, rating.savedGeneration = nil, nil
-local page = rating:GetSavedPreparedPage(owned, "scheduler-producer-rebuild")
-assert(page and page.rows[1].item_id == 12640, "The equivalent scheduler Guide rebuild discarded the saved page")
-assert(rating:ReadAdvice(owned, "item-advice", "band", current).notice == "saved comparison")
-assert(addon:GetCharacterDB().guideComparisons == retained, "The equivalent scheduler Guide rebuild replaced valid saved advice")
+for _, generation in ipairs({rebuilt, "3bafdd3c76c9785fe4c656848c413e0bd6281ca12734c1c118b237a5e9453b2f"}) do
+    bundle.generation = generation
+    rating.savedResults, rating.savedGeneration = nil, nil
+    local page = rating:GetSavedPreparedPage(owned, "scheduler-producer-rebuild")
+    assert(page and page.rows[1].item_id == 12640, "The equivalent Guide rebuild discarded the saved page")
+    assert(rating:ReadAdvice(owned, "item-advice", "band", current).notice == "saved comparison")
+    assert(addon:GetCharacterDB().guideComparisons == retained, "The equivalent Guide rebuild replaced valid saved advice")
+end
 ''')
 
     def test_build_scoped_guide_generation_preserves_historical_advice(self):
@@ -1961,7 +1969,12 @@ ui:SetFilter("slots", {Legs=true}); H.settle()
 assert(checkSlots(ui.renderModel, leaders, "Legs").Legs)
 ui:SetTab("Upgrades"); H.settle()
 assert(ui:GetSelection().tab == "By Slot" and ui:GetViewState().availableNow and ui.renderModel.complete)
-assert(ui.renderModel.rowCount == 0 and ui.renderModel.resultText == "Saved upgrade advice is unavailable.")
+if level == 60 then
+    assert(ui.renderModel.rowCount == 0 and ui.renderModel.resultText == "Saved upgrade advice is unavailable.")
+else
+    assert(ui.renderModel.resultText == "Availability is unavailable for this character.")
+    assert(checkSlots(ui.renderModel, leaders, "Legs").Legs)
+end
 assert(next(addon:GetCharacterDB().guideComparisons.views), "The completed views were not saved")
 addon:GetCharacterDB().viewState.bisList.groupBy = "invalid save"
 ''' + SERIALIZE.replace("addon:GetCharacterDB().guideComparisons", "BigBiSListCharDB"))
