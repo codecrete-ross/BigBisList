@@ -1345,12 +1345,14 @@ rating:SaveAdvice(owned, "item-advice", "band", {notice="saved comparison"}, inp
 local retained = addon:GetCharacterDB().guideComparisons
 assert(rating:ReadAdvice(owned, "item-advice", "band", current).notice == "saved comparison")
 
-bundle.generation = rebuilt
-rating.savedResults, rating.savedGeneration = nil, nil
-local page = rating:GetSavedPreparedPage(owned, "scheduler-producer-rebuild")
-assert(page and page.rows[1].item_id == 12640, "The equivalent scheduler Guide rebuild discarded the saved page")
-assert(rating:ReadAdvice(owned, "item-advice", "band", current).notice == "saved comparison")
-assert(addon:GetCharacterDB().guideComparisons == retained, "The equivalent scheduler Guide rebuild replaced valid saved advice")
+for _, generation in ipairs({rebuilt, "3bafdd3c76c9785fe4c656848c413e0bd6281ca12734c1c118b237a5e9453b2f"}) do
+    bundle.generation = generation
+    rating.savedResults, rating.savedGeneration = nil, nil
+    local page = rating:GetSavedPreparedPage(owned, "scheduler-producer-rebuild")
+    assert(page and page.rows[1].item_id == 12640, "The equivalent Guide rebuild discarded the saved page")
+    assert(rating:ReadAdvice(owned, "item-advice", "band", current).notice == "saved comparison")
+    assert(addon:GetCharacterDB().guideComparisons == retained, "The equivalent Guide rebuild replaced valid saved advice")
+end
 ''')
 
     def test_build_scoped_guide_generation_preserves_historical_advice(self):
