@@ -1969,7 +1969,12 @@ ui:SetFilter("slots", {Legs=true}); H.settle()
 assert(checkSlots(ui.renderModel, leaders, "Legs").Legs)
 ui:SetTab("Upgrades"); H.settle()
 assert(ui:GetSelection().tab == "By Slot" and ui:GetViewState().availableNow and ui.renderModel.complete)
-assert(ui.renderModel.rowCount == 0 and ui.renderModel.resultText == "Saved upgrade advice is unavailable.")
+if level == 60 then
+    assert(ui.renderModel.rowCount == 0 and ui.renderModel.resultText == "Saved upgrade advice is unavailable.")
+else
+    assert(ui.renderModel.resultText == "Availability is unavailable for this character.")
+    assert(checkSlots(ui.renderModel, leaders, "Legs").Legs)
+end
 assert(next(addon:GetCharacterDB().guideComparisons.views), "The completed views were not saved")
 addon:GetCharacterDB().viewState.bisList.groupBy = "invalid save"
 ''' + SERIALIZE.replace("addon:GetCharacterDB().guideComparisons", "BigBiSListCharDB"))

@@ -869,7 +869,7 @@ assert(ui:GetViewKey() == "myGear" and addon:GetCharacterDB().selection.tab == "
     def test_endgame_first_page_keeps_its_hovered_click_target_during_updates(self):
         self.lua_run(r"""
 level = 60
-addon:SetContentMode("endgame"); addon:SetSelection("Paladin", "Retribution", "PR", "Upgrades")
+addon:SetContentMode("endgame"); addon:SetSelection("Paladin", "Retribution", "PR", "By Slot")
 addon:RefreshTooltipPlayerContext()
 ui:Open()
 local pointed

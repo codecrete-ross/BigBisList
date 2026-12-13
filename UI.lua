@@ -5468,6 +5468,8 @@ function UI:ObserveItemStats(itemId)
     local state = self.statLoadStates and self.statLoadStates[itemId]
     if not rating then return end
     if not state then
+        local mode = self:IsLevelingMode() and "leveling" or "phase"
+        if not self:IsWindowRequested() or not self:IsPassiveGearList(mode) then return end
         local inventory = rating.inventory
         if not (inventory and inventory.pending and inventory.pending[itemId]) then return end
         -- The passive Guide can share a pending owned snapshot built by a storage host.

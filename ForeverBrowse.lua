@@ -2632,7 +2632,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
         if #rows == 0 then
             local searchNotice = searchState == "failed" and "Gear could not be refreshed."
                 or searchState == "pending" and (status or "Finishing display")
-            local message = searchNotice or available and (status or "No available upgrades match your filters.")
+            local message = searchNotice or available and "No available upgrades match your filters."
                 or complete and search ~= "" and "No matching equipment."
                 or status or not complete and "Preparing recommendations…"
                 or "No recommendations match your filters."
