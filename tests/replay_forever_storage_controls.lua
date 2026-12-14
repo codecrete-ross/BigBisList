@@ -65,27 +65,28 @@ assert(max==8192 and not next(root.pending))
 local x,y,z = root.comparisons[a]["1"],root.comparisons[b]["2"],root.comparisons[b]["3"]
 assert(x.nodes==y.nodes and x.nodes~=z.nodes and x.packed and y.packed)
 local id = x.nodes:match("^[^,]+")
-assert(root.blocks[id]:sub(1,1)=="z" and root.references[id]==2)
+local blocks, counts = root.blocks[tonumber(id)%256], root.references[tonumber(id)%256]
+assert(blocks[id]:sub(1,1)=="z" and counts[id]==2)
 assert(read(a,"1")==text and read(b,"2")==text)
 local old = z.nodes
 z.nodes = x.nodes
 assert(not read(b,"3"),"invalid reference accepted")
 z.nodes = old
-root.blocks[id] = "z-1"
+blocks[id] = "z-1"
 assert(not read(a,"1") and not read(b,"2") and read(b,"3")=="unrelated")
 write(a,"1",text)
 settle()
 assert(read(a,"1")==text and read(b,"3")=="unrelated")
 write(b,"2","changed")
 settle()
-assert(not root.blocks[id] and read(b,"2")=="changed" and read(a,"1")==text)
+assert(not blocks[id] and read(b,"2")=="changed" and read(a,"1")==text)
 for i,fn in ipairs({function() error("unavailable") end, function() end, function() return "bogus" end}) do
     C_EncodingUtil.CompressString = fn
     local key = "fallback" .. i
     write(a,key,key)
     settle()
     local record = root.comparisons[a][key]
-    assert(root.blocks[record.nodes]:sub(1,1)=="r" and read(a,key)==key)
+    assert(root.blocks[tonumber(record.nodes)%256][record.nodes]:sub(1,1)=="r" and read(a,key)==key)
 end
 write(a,"race","obsolete")
 write(a,"race","new")

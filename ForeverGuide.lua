@@ -851,7 +851,7 @@ do
     -- Preserve sparse arrays, embedded separators, false and exact doubles.
     -- Only the flat node graph goes through this codec, never executable Lua.
     local function pack(value, step)
-        local parts = {}
+        local parts, numbers = {}, {}
         local function put(v)
             local kind = type(v)
             if kind == "table" then
@@ -869,7 +869,14 @@ do
                 table.sort(keys, function(a,b) return stableValue(a) < stableValue(b) end)
                 for _, k in ipairs(keys) do put(k); put(v[k]) end
                 parts[#parts + 1] = "}"
-            elseif kind == "number" then parts[#parts + 1] = ("n%.17g;"):format(v)
+            elseif kind == "number" then
+                local encoded = numbers[v]
+                if not encoded then
+                    local short = tostring(v)
+                    encoded = "n" .. (tonumber(short) == v and short or ("%.17g"):format(v)) .. ";"
+                    numbers[v] = encoded
+                end
+                parts[#parts + 1] = encoded
             elseif kind == "boolean" then parts[#parts + 1] = v and "t" or "f"
             else parts[#parts + 1] = #v .. ":" .. v end
             if #parts % 64 == 0 then step() end
@@ -936,21 +943,50 @@ do
         return "r" .. s
     end
 
+    -- Grow a small part of the directory at a time. A single hash table
+    -- forced a multi-megabyte resize inside one uninterruptible assignment.
+    local function bucket(root, id, create)
+        local hash = tonumber(id:match("^%d+"))
+        if not hash then return end
+        local slot = hash % 256
+        local blocks = type(root.blocks) == "table" and root.blocks[slot]
+        if type(blocks) ~= "table" then
+            if not create then return end
+            blocks = {}
+            root.blocks[slot] = blocks
+        end
+        local counts = type(root.references) == "table" and root.references[slot]
+        if type(counts) ~= "table" then
+            if not create then return blocks end
+            counts = {}
+            root.references[slot] = counts
+        end
+        return blocks, counts
+    end
+
     local function readBlock(root, id)
-        local data = type(root.blocks) == "table" and root.blocks[id]
+        local blocks = bucket(root, id)
+        local data = blocks and blocks[id]
         if type(data) ~= "string" or #data > blockSize + 1 then return end
         local tag = data:sub(1,1)
         local s = tag == "r" and data:sub(2) or tag == "z" and inflate(data:sub(2))
         if s and #s <= blockSize and fingerprint(s) == tonumber(id:match("^%d+")) then return s end
     end
 
-    local function prepare(s, step)
+    local function prepare(root, s, step)
         local chunks = {}
         for i = 1, #s, blockSize do
             step(.22)
             local raw = s:sub(i,i+blockSize-1)
             local id = tostring(fingerprint(raw, step))
-            chunks[#chunks+1] = {id, raw, compress(raw)}
+            local blocks = bucket(root, id)
+            local existing = blocks and blocks[id]
+            if existing and readBlock(root, id) == raw then
+                chunks[#chunks+1] = {id, raw, existing}
+            else
+                step(.16)
+                chunks[#chunks+1] = {id, raw, compress(raw)}
+            end
         end
         return chunks
     end
@@ -959,26 +995,36 @@ do
         local ids = {}
         for i, chunk in ipairs(chunks) do
             local id, collision = chunk[1], 0
-            while root.blocks[id] and readBlock(root,id) ~= chunk[2] do
+            local blocks, counts = bucket(root, id, true)
+            while blocks[id] and blocks[id] ~= chunk[3] and readBlock(root, id) ~= chunk[2] do
                 collision = collision + 1
                 id = chunk[1] .. "." .. collision
             end
-            root.blocks[id] = root.blocks[id] or chunk[3]
-            root.references[id] = (root.references[id] or 0) + 1
+            blocks[id] = blocks[id] or chunk[3]
+            counts[id] = (tonumber(counts[id]) or 0) + 1
             ids[i] = id
         end
         return table.concat(ids,",")
     end
 
-    function storage.release(root, record)
-        if not record.packed or not root.references or not root.blocks then return end
+    local function intact(record, key)
+        return type(record.nodes) == "string" and (record.strings == nil or type(record.strings) == "string")
+            and type(record.root) == "string" and (not record.dependencies or type(record.dependencies) == "string")
+            and record.packed == fingerprint(key .. "/" .. record.root .. "/" .. (record.dependencies or "")
+                .. "/" .. record.nodes .. "/" .. (record.strings or ""))
+    end
+
+    function storage.release(root, record, key)
+        if not record.packed or not intact(record, key) or type(root.references) ~= "table"
+            or type(root.blocks) ~= "table" then return end
         for _, ids in ipairs({record.nodes, record.strings}) do
             if type(ids) == "string" then
                 for id in ids:gmatch("[^,]+") do
-                    local count = root.references[id]
+                    local blocks, counts = bucket(root, id)
+                    local count = counts and counts[id]
                     if type(count) == "number" then
-                        root.references[id] = count - 1
-                        if count == 1 then root.blocks[id], root.references[id] = nil, nil end
+                        counts[id] = count - 1
+                        if count == 1 then blocks[id], counts[id] = nil, nil end
                     end
                 end
             end
@@ -998,16 +1044,15 @@ do
         if ok and type(value) == "table" then return value end
     end
 
-    function storage.open(root, record, step)
-        if not record.packed then
-            local snapshot = {}
-            for k, v in pairs(record) do snapshot[k] = v end
-            return snapshot
-        end
-        if type(record.nodes) ~= "string" or record.strings and type(record.strings) ~= "string"
-            or fingerprint(record.nodes .. "/" .. (record.strings or "")) ~= record.packed then return end
+    function storage.open(root, record, key, step)
+        -- The packer may publish while a consumer yields in the decoder.
         local copy = {}
         for k, v in pairs(record) do copy[k] = v end
+        if not record.packed then
+            if type(record.nodes) == "table" then return copy end
+            return
+        end
+        if not intact(record, key) then return end
         copy.nodes = expand(root, record.nodes, step)
         if record.strings then copy.strings = expand(root, record.strings, step) end
         if copy.nodes and (not record.strings or copy.strings) then return copy end
@@ -1022,21 +1067,28 @@ do
             while current() and next(pending) do
                 step()
                 local scope, keys = next(pending)
+                if not scope then return end
+                if type(keys) ~= "table" or not next(keys) then
+                    pending[scope] = nil
+                    keys = {}
+                end
                 local key = next(keys)
-                local store = root.comparisons[scope]
+                local store = key and root.comparisons[scope]
                 local record = store and store[key]
-                if record and not record.packed and type(record.nodes) == "table" then
-                    local nodes = prepare(pack(record.nodes, step), step)
-                    local strings = record.strings and prepare(pack(record.strings, step), step)
+                if type(record) == "table" and not record.packed and type(record.nodes) == "table" and type(record.root) == "string" then
+                    local nodes = prepare(root, pack(record.nodes, step), step)
+                    local strings = record.strings and prepare(root, pack(record.strings, step), step)
                     step(.25)
                     if current() and store == root.comparisons[scope] and record == store[key] and not record.packed then
-                        root.blocks, root.references = root.blocks or {}, root.references or {}
-                        record.nodes = publish(root,nodes)
-                        record.strings = strings and publish(root,strings)
-                        record.packed = fingerprint(record.nodes .. "/" .. (record.strings or ""))
+                        if type(root.blocks) ~= "table" then root.blocks = {} end
+                        if type(root.references) ~= "table" then root.references = {} end
+                        record.nodes = publish(root, nodes)
+                        record.strings = strings and publish(root, strings)
+                        record.packed = fingerprint(key .. "/" .. record.root .. "/" .. (record.dependencies or "")
+                            .. "/" .. record.nodes .. "/" .. (record.strings or ""))
                     end
                 end
-                if root.comparisons[scope] == store and (not store or store[key] == record) then
+                if key and root.comparisons[scope] == store and (not store or store[key] == record) then
                     keys[key] = nil
                     if not next(keys) then pending[scope] = nil end
                 end
@@ -1069,7 +1121,14 @@ do
     end
 
     function storage.intern(values, value, step, lookup)
-        local id = fingerprint(value, step)
+        -- Native signatures can exceed 64 KiB. Sample only to locate a
+        -- bucket, then compare the entire string before accepting its ID.
+        local bucket = value
+        if #value > 1024 then
+            local middle = math.floor(#value / 2)
+            bucket = #value .. value:sub(1,256) .. value:sub(middle,middle+255) .. value:sub(-256)
+        end
+        local id = fingerprint(bucket, step)
         while values[id] and values[id] ~= value do id = id + 1 end
         if not values[id] then
             if lookup then return end
@@ -1332,7 +1391,7 @@ end
 
 local function removeEntry(cache, entry, moving)
     indexBadgeCopy(cache, entry, true)
-    if not moving then storage.release(cache.root, entry.record) end
+    if not moving then storage.release(cache.root, entry.record, entry.key) end
     entry.index[entry.key] = nil
     entry.store[entry.key] = nil
     cache.counts[entry.kind] = cache.counts[entry.kind] - 1
@@ -3235,7 +3294,7 @@ function rating:ReadAdvice(owned, scope, key, current, checkpoint)
         local reason = usesOldEffects(cache, entry) and not previouslyCheckedEffects(cache, entry, owned)
             and encounterEffectReason()
         if reason then checkEffectEntry(cache, entry, reason); return end
-        local record = storage.open(cache.root, entry.record, checkpoint)
+        local record = storage.open(cache.root, entry.record, entry.key, checkpoint)
         if not record then return end
         local decode, valid = decodeRecord(record, owned)
         local inputs = decode and decode(entry.record.dependencies, checkpoint)
@@ -3326,7 +3385,7 @@ function rating:ReadSavedOpportunity(context, item, key, missing, shared)
         local reason = usesOldEffects(cache, entry) and not previouslyCheckedEffects(cache, entry, context.owned)
             and encounterEffectReason()
         if reason then checkEffectEntry(cache, entry, reason); return nil, true end
-        local record = storage.open(cache.root, entry.record, self:GetWorkCheckpoint())
+        local record = storage.open(cache.root, entry.record, entry.key, self:GetWorkCheckpoint())
         if not record then return nil, true end
         local decode, valid = decodeRecord(record, context.owned, nil, shared)
         local result = decode and decode(entry.record.root, self:GetWorkCheckpoint())
@@ -3347,7 +3406,7 @@ function rating:ReadSavedOpportunity(context, item, key, missing, shared)
         local reason = encounterEffectReason() or (self:SavedEffectKey(item) or ownedEffectKey(context.owned, checkpoint)) and "gear effect"
         if reason then checkEffectEntry(cache, entry, reason); return end
     end
-    local record = storage.open(cache.root, entry.record, checkpoint)
+    local record = storage.open(cache.root, entry.record, entry.key, checkpoint)
     if not record then return nil, true end
     local decode, valid = decodeRecord(record, context.owned)
     local result = decode and decode(entry.record.root, checkpoint)

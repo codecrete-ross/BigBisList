@@ -149,9 +149,11 @@ if mode ~= "interrupt" then
     metric("idle_dispatches",0)
 end
 local blocks, compressed = 0, 0
-for _, data in pairs(cache.blocks or {}) do
-    blocks = blocks+1
-    if data:sub(1,1)=="z" then compressed = compressed+1 end
+for _, bucket in pairs(cache.blocks or {}) do
+    for _, data in pairs(bucket) do
+        blocks = blocks+1
+        if data:sub(1,1)=="z" then compressed = compressed+1 end
+    end
 end
 metric("blocks",blocks)
 metric("compressed",compressed)
