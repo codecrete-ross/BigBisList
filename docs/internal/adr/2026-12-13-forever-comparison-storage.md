@@ -37,3 +37,27 @@ across item sources. Follow the [verification workflow](../forever-verification.
 at the next safe integration checkpoint. Preserve frozen candidates and verify
 the combined build before installation. Player acceptance and Plan 31 public
 release conditions remain separate.
+
+## Implementation and replay boundaries
+
+On Forever 1.60.1.71346, the pinned [EncodingUtil declarations](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_APIDocumentationGenerated/EncodingUtilDocumentation.lua#L11-L43)
+and lines 64–79, 107–121 and 194–217 describe string-view input, string
+output, optional returns and the AllowedWhenUntainted restriction.
+`ForeverGuide.lua` lines 922–944 use CompressString with Deflate and
+OptimizeForSpeed, standard EncodeBase64 and DecodeBase64, and the default
+Deflate method for DecompressString. Protected calls, readable strings
+and a byte-for-byte round trip are required before storing compressed data.
+The local proxy measures a different implementation. Only the player can
+confirm native timings.
+
+Core resumes the pending journal after database initialization, independently
+of view requests. Plan 28's cold Available now filter can show unavailable
+advice after reset. Opening a page must never score to recreate that history.
+
+The private suite still verifies the archived installation and replay hashes.
+For the candidate, `tests/replay_forever_repopulate.lua` checks the actual
+reset and re-encodes the verified test writer's completed graphs through
+the candidate's interning and journal code before a separate replay process.
+This supplies the previous row and advice oracle for a populated history.
+It is neither a live migration nor evidence of regeneration on cold browse.
+Cold seeds, interrupted writes and fresh-process reuse run separately.

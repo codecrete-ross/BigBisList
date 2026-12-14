@@ -10,7 +10,7 @@ The shared Forever development branch is `codex/forever-integration`. It brings 
 
 The December 13 inspection matched all 29 installed files to [Plan 28](https://github.com/codecrete-ross/BigBisList/commit/72ee1f87639a4ba7645a7723154b283a9f8142d7) on Forever 1.60.1.71346. Three client log intervals were 33.5–33.9 seconds. The earlier character save contained 150,310 comparison records. The [migration decision](../adr/2026-12-13-forever-comparison-storage.md) limits the one-time reset to the old comparison cache. Compare fully populated histories before reporting savings. The 90% reduction is a target. The first delivery can proceed with a substantial measured improvement and the required functional checks.
 
-The new runtime, matched measurements, exact local and hosted qualification, rollback rehearsal and ordinary-player installation are pending. The player owns in-game acceptance. Public release automation remains dormant.
+The version 12 journal and compact storage are integrated with Plan 29. The first candidate at `8e0c4136` passed isolated Windows rehearsal but failed full qualification. Journal recovery now starts independently of browsing. Verified historical replay fixtures exercise the reset and repopulated histories separately. Combined qualification, matched measurements and installation remain pending. The player owns in-game acceptance. Public release automation remains dormant.
 
 ## Daily Forever discovery and data releases
 

@@ -9186,6 +9186,19 @@ def inherited_prepared_seed(case, name, inputs, captured_inputs, field):
     return seed, provenance
 
 
+def repopulated_fixture(out, lua, runtime, inputs, seed, provenance, build):
+    """Retain the verified historical oracle across the one-time format reset."""
+    driver = ROOT / "tests/replay_forever_repopulate.lua"
+    name = seed.stem + "-repopulated"
+    target = out / (name + ".lua")
+    key = {**inputs, "archive_source": provenance, "fixture_driver": digest(driver), "replay_build": build}
+    receipt, log = run_once(out, name, [lua, driver, runtime, seed, target, build], key, files=(target,))
+    if receipt["exit"] or "legacy reset and fixture repopulation passed" not in log.read_text(encoding="utf-8"):
+        raise ValueError(f"Failed to repopulate the verified {seed.name} replay fixture")
+    return target, {**provenance, "repopulated": digest(target), "fixture_driver": digest(driver),
+                    "reset_log": receipt["output"]}
+
+
 def captured_preparation(out, lua, runtime, inputs, capture, spec, suffix):
     out.mkdir(exist_ok=True)
     driver = ROOT / "tests" / "replay_forever_preparation.lua"
@@ -9203,7 +9216,7 @@ def captured_preparation(out, lua, runtime, inputs, capture, spec, suffix):
                               evidence, extra_env=env, files=(seed,))
     installed = inherited_prepared_seed(spec.lower() + "-seed", seed.name, inputs, fixtures, "fixtures")
     if installed:
-        seed, provenance = installed
+        seed, provenance = repopulated_fixture(out, lua, runtime, inputs, *installed, build_number)
         evidence["prepared_baseline"] = provenance
     return seed_result, seed, case, common, env, evidence
 
@@ -9446,8 +9459,13 @@ def inherited_viewport_performance(out, lua, runtime, inputs):
                                      ("candidate", runtime, inputs["commit"], inputs["package"])):
         ledger = out / f"inherited-{role}.csv"
         key = {**evidence, "measured_commit": name, "measured_archive": sha}
+        seed = paths["save"]
+        if role == "candidate":
+            seed, key["prepared_baseline"] = repopulated_fixture(
+                out, lua, runtime, inputs, seed, {"seed": hashes["save"]}, numeric_build)
+            evidence["prepared_baseline"] = key["prepared_baseline"]
         result, log = run_once(out, f"inherited-{role}",
-                               [lua, driver, "60", "By Slot", paths["save"], "-", ledger, "180",
+                               [lua, driver, "60", "By Slot", seed, "-", ledger, "180",
                                 numeric_build, "-", "default", "reload", package], key,
                                extra_env=env, files=(ledger,))
         text = log.read_text(encoding="utf-8")
@@ -10399,7 +10417,9 @@ def host_controls(out, lua, runtime, inputs, saved_capture, *, exhaustive=True):
         if run("intact-band-seed", "baganator", {**band_flags, "BBL_HOVER_FIRST_SAVED": "seed",
                 "BBL_HOVER_FIRST_SAVE_PATH": str(band_seed)}, files=(band_seed,), capture=fixture):
             installed = inherited_prepared_seed("intact-band-seed", band_seed.name, inputs, hashes, "captured_inputs")
-            connected_seed, baseline = installed if installed else (band_seed, None)
+            connected_seed, baseline = (repopulated_fixture(
+                out, lua, runtime, inputs, *installed, inputs["client"]["build"].rsplit(".", 1)[1])
+                if installed else (band_seed, None))
             connected_out = out / "storage-settings-workspaces"
             connected_out.mkdir(exist_ok=True)
             connected_states = [f"{pane}{flags:03b}" for pane in "LGCWSTUVlgcwstuv" for flags in range(8)]
@@ -11007,7 +11027,8 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
             installed = inherited_prepared_seed(f"{host}-open-60-cold-candidate", seed.name, inputs, hashes, "capture")
             baseline = None
             if installed:
-                seed, baseline = installed
+                seed, baseline = repopulated_fixture(
+                    out, lua, runtime, inputs, *installed, inputs["client"]["build"].rsplit(".", 1)[1])
             case_env = {**env, **capture_env, "BBL_HOVER_HOST": host, "BBL_HOVER_WINDOW": "closed",
                         "BBL_ADAPTIVE_CASE": "partial-viewport", "BBL_HOVER_CONTROL": "adaptive-band",
                         "BBL_HOVER_CACHE": "cold", "BBL_ADAPTIVE_VIEWPORT_REPORT_ONLY": "1"}

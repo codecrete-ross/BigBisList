@@ -1058,12 +1058,12 @@ do
         if copy.nodes and (not record.strings or copy.strings) then return copy end
     end
 
-    function storage.resume(cache)
-        local root = cache.root
+    function storage.resume(root)
         local pending = root.pending
-        if cache.packer or type(pending) ~= "table" or not next(pending) then return end
+        if rating.storageJobRoot == root or type(pending) ~= "table" or not next(pending) then return end
         local function current() return addon:GetCharacterDB().guideComparisons == root end
-        local job = rating:QueueWork(6, function(step)
+        local job
+        job = rating:QueueWork(6, function(step)
             while current() and next(pending) do
                 step()
                 local scope, keys = next(pending)
@@ -1093,9 +1093,20 @@ do
                     if not next(keys) then pending[scope] = nil end
                 end
             end
-        end, current, nil, false, function() cache.packer = nil end)
+        end, current, nil, false, function()
+            if rating.storageJob == job then rating.storageJob, rating.storageJobRoot = nil, nil end
+        end)
         job.adviceBackground, job.stepReserveMs = true, .12
-        cache.packer = rating:TagWork(job, "saved comparison", "compact", "completed records")
+        rating.storageJobRoot = root
+        rating.storageJob = rating:TagWork(job, "saved record maintenance", "compact", "completed records")
+    end
+
+    -- Resume interrupted writes once at load, independently of passive reads.
+    function rating:ResumeSavedRecords()
+        local root = addon:GetCharacterDB().guideComparisons
+        if type(root) == "table" and root.version == CACHE_VERSION and type(root.comparisons) == "table" then
+            storage.resume(root)
+        end
     end
 
     function storage.queue(cache, scope, key)
@@ -1103,7 +1114,7 @@ do
         root.pending = root.pending or {}
         local keys = root.pending[scope] or {}
         root.pending[scope], keys[key] = keys, true
-        storage.resume(cache)
+        storage.resume(root)
     end
 
     -- Intern large validation fields separately. Numeric slots are probed
@@ -1446,7 +1457,6 @@ local function indexSavedCache(builder, saved, current, priorEffects, effectBase
     local shared = type(saved.shared) == "table" and saved.shared.inputs
     local cache = {root = saved, views = {}, comparisons = {}, counts = {views = 0, comparisons = 0, badges = 0},
         bytes = {views = 0, comparisons = 256 + 4 * #current, badges = 0}}
-    storage.resume(cache)
     if priorEffects and saved.effectUpgrade == priorEffects then
         cache.effectEpoch = saved.effectEpoch or 1
         if effectBaseline then

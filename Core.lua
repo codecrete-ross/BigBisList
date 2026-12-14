@@ -250,6 +250,9 @@ local function onEvent(_, event, loadedAddon, newLevel, realLevel)
     end
 
     BigBiSList:EnsureDatabase()
+    if BigBiSList.isForever and BigBiSList.ForeverGearRating then
+        BigBiSList.ForeverGearRating:ResumeSavedRecords()
+    end
     BigBiSList:ResetClassSpecAutoSelection()
     BigBiSList:InitUIEvents()
     BigBiSList:InitTooltip()
