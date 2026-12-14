@@ -259,7 +259,7 @@ for _,event in ipairs({'ADDON_LOADED','PLAYER_LOGIN','PLAYER_ENTERING_WORLD'}) d
   if variant=='empty' then ui:GetFilters().search='unmatchable replay filter' end
   if workspace or view=='Wishlist' and variant~='empty' then addon:GetCharacterDB().wishlist['9479']=true end
  end
- if event=='ADDON_LOADED' and clientBuild=='71346' and os.getenv('BBL_BROAD_NATIVE_STARTUP_ROUTE')=='held' then
+ if event=='ADDON_LOADED' and clientBuild~='71139' and os.getenv('BBL_BROAD_NATIVE_STARTUP_ROUTE')=='held' then
   -- The hidden personal workspace still needs the unreadable equipment guard.
   addon:SetSelection('Paladin',playerSpec,'LEVELING','Equipped')
  end
