@@ -92,6 +92,48 @@ write(a,"race","obsolete")
 write(a,"race","new")
 settle()
 assert(read(a,"race")=="new")
+-- Faults must trip the specific invariant, including failures in the
+-- verifier itself that might otherwise make an empty history look cheap.
+local function verify()
+    local seen, counts = {}, {}
+    for _, rows in pairs(root.comparisons) do
+        for _, record in pairs(rows) do
+            assert(not seen[record], "duplicate record")
+            seen[record] = true
+            for block in record.nodes:gmatch("[^,]+") do
+                counts[block] = (counts[block] or 0)+1
+            end
+        end
+    end
+    assert(root.comparisons[a].race, "lost write")
+    for _, bucket in pairs(root.references) do
+        for key, count in pairs(bucket) do
+            assert(counts[key]==count, "invalid reference count")
+            counts[key] = nil
+        end
+    end
+    assert(not next(counts), "missing reference")
+end
+local function reject(reason,check)
+    local ok,err = pcall(check)
+    assert(not ok and tostring(err):find(reason,1,true),reason)
+end
+verify()
+local store = root.comparisons[a]
+store.duplicate = store.race
+reject("duplicate record",verify)
+store.duplicate = nil
+local retained = store.race
+store.race = nil
+reject("lost write",verify)
+store.race = retained
+local original = retained.nodes
+retained.nodes = store["1"].nodes
+reject("invalid reference count",verify)
+assert(not read(a,"race"),"stale result reached a reader")
+retained.nodes = original
+assert(read(a,"race")=="new")
+verify()
 addon:EnsureDatabase()
 assert(char.guideComparisons==root)
 print("migration, journal, shared blocks, damaged reference, local repair, fallback, supersession passed")

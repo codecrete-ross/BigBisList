@@ -13544,7 +13544,10 @@ function UI:CreateMainFrame(hidden, deferred)
         self:ClearGuideOpen()
         self.refreshDebounceSerial = (self.refreshDebounceSerial or 0) + 1
         self:UpdateStatusBar()
-        self.resumeGuideRefresh = self.pendingGuideModel or self.guideStage or self.renderModel
+        -- The base page may be complete while its search is still running.
+        -- A hidden search cancels itself, so request it again on reopen.
+        local search = BigBiSList.isForever and self.currentWorkspaceTarget and self.currentWorkspaceTarget.search
+        self.resumeGuideRefresh = search and search.job ~= nil or self.pendingGuideModel or self.guideStage or self.renderModel
             and (self.renderModel.targetQuery and not self.renderModel.targetQuery.done
                 or self.renderModel.endgame and not self.renderModel.complete)
         self:SaveWindow()

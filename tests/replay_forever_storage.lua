@@ -61,7 +61,7 @@ local context = rating:GetContext("Paladin", "Retribution", "LEVELING", 49, owne
 local item = context.catalog.items["9479"]
 local inputs = {native={}, quests={}, recipes={}, standings={}, progression=ui:GetProgressionCacheKey()}
 local function current() return true end
-local calls, peak, frames = 0, 0, 0
+local calls, peak, frames, requestPeak = 0, 0, 0, 0
 debugprofilestop = ms
 local function drain()
     while rating.workScheduled do
@@ -127,13 +127,16 @@ else
     end
 end
 for i=1,results do
+    local first = ms()
     result(i)
+    requestPeak = math.max(requestPeak,ms()-first)
     if mode == "seed" and i%128 == 0 then drain() end
 end
 if mode ~= "interrupt" then drain() end
 metric("work_ms", ms()-start)
 metric("scores",calls)
 metric("peak_dispatch_ms",peak)
+metric("peak_request_ms",requestPeak)
 metric("frames",frames)
 assert(calls == (reading and 0 or results), "unexpected scoring")
 local cache = count > 0 and db.guideComparisons or {comparisons={}}
@@ -159,25 +162,55 @@ metric("blocks",blocks)
 metric("compressed",compressed)
 metric("memory_kib",collectgarbage("count"))
 if reading then return end
-local function literal(v)
-    if type(v) == "string" then return ("%q"):format(v):gsub("\\\n","\\n") end
-    if type(v) ~= "table" then return tostring(v) end
-    local parts = {}
-    for k,value in pairs(v) do parts[#parts+1] = "[" .. literal(k) .. "]=" .. literal(value) end
-    return "{" .. table.concat(parts,",") .. "}"
-end
 start = ms()
 H.fireEvent("PLAYER_LOGOUT")
 metric("logout_ms",ms()-start)
 start = ms()
 local f = assert(io.open(path,"wb"))
 f:write("-- synthetic comparison history ",count,"\n")
+-- Emit table fields in order without materializing every nested
+-- subtable as a separate Lua string in the benchmark process.
+local parts = {}
+local function put(token)
+    parts[#parts+1] = token
+    if #parts == 4096 then
+        f:write(table.concat(parts))
+        parts = {}
+    end
+end
+local function literal(v)
+    if type(v) == "string" then put((("%q"):format(v):gsub("\\\n","\\n")))
+    elseif type(v) ~= "table" then put(tostring(v))
+    else
+        put("{")
+        local first = true
+        for k,value in pairs(v) do
+            if not first then put(",") end
+            first = false
+            put("[")
+            literal(k)
+            put("]=")
+            literal(value)
+        end
+        put("}")
+    end
+end
+local function row(key,scope,value)
+    put("return ")
+    literal(key)
+    put(",")
+    literal(scope)
+    put(",")
+    literal(value)
+    put("\n")
+end
 for k,v in pairs(cache) do
     if k == "blocks" or k == "references" or k == "shared" then
-        for id, data in pairs(v) do f:write("return ",literal(id),",",literal(k),",",literal(data),"\n") end
-    elseif k ~= "comparisons" then f:write("return ",literal(k),",false,",literal(v),"\n") end
+        for id, data in pairs(v) do row(id,k,data) end
+    elseif k ~= "comparisons" then row(k,false,v) end
 end
-for k,v in pairs(cache.comparisons) do f:write("return ",literal(k),",true,",literal(v),"\n") end
+for k,v in pairs(cache.comparisons) do row(k,true,v) end
+f:write(table.concat(parts))
 metric("bytes",f:seek())
 assert(f:close())
 metric("write_ms",ms()-start)

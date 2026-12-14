@@ -509,10 +509,24 @@ dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
         GameTooltip:Show()
         addon:AddTooltipInfo(GameTooltip)
         drain()
+        -- The harness delivers the size change on the next layout pass.
+        -- Charge this one event to tooltip display, then require the entire
+        -- stationary sample to remain quiet, including the following frame.
+        if GameTooltip.lastWidth ~= GameTooltip:GetWidth() or GameTooltip.lastHeight ~= GameTooltip:GetHeight() then
+            local before = tally()
+            tick(fps or 60)
+            local after = printDelta("stationary-tooltip-layout", before)
+            if not baseline then
+                for key, prior in pairs(before) do assert(after[key] == prior, "Tooltip layout repeated " .. key) end
+            end
+        end
         for _, rate in ipairs(rates) do idle("stationary-tooltip", duration, rate) end
         GameTooltip:Hide()
         ui:SetContentMode("leveling")
         ui:SetTab("Gear Guide")
+        -- Mode changes also start keepBackground row preparation. Finish
+        -- that separate request before interrupting the search itself.
+        drain()
         ui:SetFilter("search", "a")
         tick(60)
         tick(60)
