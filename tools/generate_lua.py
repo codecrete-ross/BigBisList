@@ -732,11 +732,7 @@ def build_data(flavor: str) -> dict:
                 by_spec.setdefault(class_name, {}).setdefault(spec, []).append(offset)
                 by_list.setdefault(class_name, {}).setdefault(spec, {}).setdefault(list_key, []).append(offset)
             uses_by_phase[phase_key] = [all_uses, tooltip_uses, by_spec, by_list]
-        from tools.forever_discovery import CATALOG, search_index
-        discovery = search_index(json.loads((ROOT / CATALOG).read_text(encoding="utf8")))
         data["runtime_indexes"] = {
-            "discovery": discovery,
-            "discovery_revision": sha256(compact_lua(discovery).encode()).hexdigest(),
             "guide_core": core_guide_pages(leveling_recommendations, comparisons, character_scoring),
             "items": {row["id"]: offset for offset, row in enumerate(items, 1)},
             "item_fallbacks": {row["id"]: offset for offset, row in enumerate(item_fallbacks, 1)},
@@ -882,7 +878,14 @@ def render_published_gear(gear: dict) -> str:
         else:
             lines.append(f"    [{compact_lua(key)}] = {compact_lua(value)},")
     lines.extend(("}", ""))
-    return "\n".join(lines) + render_spec_guides()
+    # Discovery affects search pages only. Keep Guide compiler inputs and published
+    # recommendation signatures stable across independent catalog refreshes.
+    from tools.forever_discovery import CATALOG, search_index
+    discovery = compact_lua(search_index(json.loads((ROOT / CATALOG).read_text(encoding="utf8"))))
+    revision = sha256(discovery.encode()).hexdigest()
+    return ("\n".join(lines) + render_spec_guides()
+            + f"BigBiSListData.runtime_indexes.discovery = {discovery}\n"
+            + f'BigBiSListData.runtime_indexes.discovery_revision = "{revision}"\n')
 
 
 def render_lua(flavor: str, data: dict | None = None) -> str:
