@@ -983,7 +983,7 @@ local item = context.catalog.items['9479']
 local result = rating:GetOwnedOpportunity(context,item,'item:9479',true)
 assert(result and result.conditional and result.buildUnavailable)
 local cache = addon:GetCharacterDB().guideComparisons
-assert(cache and cache.version == 11 and next(cache.comparisons))
+assert(cache and cache.version == 12 and next(cache.comparisons))
 '''
         first = subprocess.run([self.lua, '-'], cwd=ADDON_DIR, input=setup + common + SERIALIZE,
                                capture_output=True, encoding='utf-8', timeout=120)
@@ -1012,7 +1012,7 @@ end
         for name, (mutation, body) in variants.items():
             with self.subTest(changed=name):
                 body = body.replace('assert(result and result.conditional and result.buildUnavailable)', 'assert(result and result.conditional)')
-                body = body.replace('assert(cache and cache.version == 11 and next(cache.comparisons))', 'assert(cache and cache.version == 11)')
+                body = body.replace('assert(cache and cache.version == 12 and next(cache.comparisons))', 'assert(cache and cache.version == 12)')
                 expected = int(name == "unrelated_observation")
                 changed = subprocess.run([self.lua, '-'], cwd=ADDON_DIR,
                     input=setup + restore + mutation + body + f"\nassert(calls == {expected}, 'Incorrect comparison reuse')\n",

@@ -1366,6 +1366,12 @@ function BigBiSList:EnsureDatabase()
     end
     accountDB = activeAccountDB()
     local characterDB = activeCharacterDB()
+    -- Plan 32 permits one reset of the legacy comparison ledger only.
+    local comparisons = characterDB.guideComparisons
+    if self.isForever and type(comparisons) == "table" and type(comparisons.version) == "number"
+        and comparisons.version < 12 then
+        characterDB.guideComparisons = nil
+    end
     accountDB.profile = accountDB.profile or {}
     accountDB.char = nil
 

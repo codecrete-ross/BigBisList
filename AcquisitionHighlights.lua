@@ -2718,6 +2718,11 @@ function highlights:WarmOwnedAdvice(owned, retained)
             if previous then
                 saved, dependencies = previous, previous.dependencies
                 entry.adviceNeedsSave = previous.adviceNeedsSave
+            elseif not early and not entryScope and warm.waiting and rating:HasSavedAdvice() then
+                -- ResumeOwnedAdvice retries when the missing facts arrive or
+                -- exhaust. Avoid scoring a provisional replacement for a
+                -- saved answer before its scope can be checked.
+                return {pending = {}}
             elseif early then
                 saved, dependencies = early.saved, early.dependencies
                 warm.earlyAdvice[key] = nil

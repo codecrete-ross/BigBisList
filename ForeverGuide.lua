@@ -815,7 +815,7 @@ end
 
 -- Publish a saved record only after its graph has been encoded and checked.
 -- References are plain records. Runtime contexts and rows are rebuilt on demand.
-local CACHE_VERSION = 11
+local CACHE_VERSION = 12
 
 local function stableValue(value)
     local kind = type(value)
@@ -830,6 +830,255 @@ local function stableValue(value)
     table.sort(fields)
     return "{" .. table.concat(fields, ";") .. "}"
 end
+
+-- The ordinary record doubles as the write journal. Until the last
+-- checkpoint it is immediately readable, including after PLAYER_LOGOUT.
+local storage = {}
+do
+    local blockSize = 8192
+
+    -- A bucket selector and corruption check, never a proof of equality.
+    local function fingerprint(s, step)
+        local hash, byte = #s, string.byte
+        for i = 1, #s, 4 do
+            local a, b, c, d = byte(s, i, i + 3)
+            hash = (hash * 65599 + a + (b or 0) * 256 + (c or 0) * 65536 + (d or 0) * 16777216) % 4294967291
+            if step and i % 4096 == 1 then step() end
+        end
+        return hash
+    end
+
+    -- Preserve sparse arrays, embedded separators, false and exact doubles.
+    -- Only the flat node graph goes through this codec, never executable Lua.
+    local function pack(value, step)
+        local parts = {}
+        local function put(v)
+            local kind = type(v)
+            if kind == "table" then
+                parts[#parts + 1] = "{"
+                local n = 0
+                for i, child in ipairs(v) do
+                    n = i
+                    put(child)
+                end
+                parts[#parts + 1] = "|"
+                local keys = {}
+                for k in pairs(v) do
+                    if type(k) ~= "number" or k < 1 or k > n or k % 1 ~= 0 then keys[#keys + 1] = k end
+                end
+                table.sort(keys, function(a,b) return stableValue(a) < stableValue(b) end)
+                for _, k in ipairs(keys) do put(k); put(v[k]) end
+                parts[#parts + 1] = "}"
+            elseif kind == "number" then parts[#parts + 1] = ("n%.17g;"):format(v)
+            elseif kind == "boolean" then parts[#parts + 1] = v and "t" or "f"
+            else parts[#parts + 1] = #v .. ":" .. v end
+            if #parts % 64 == 0 then step() end
+        end
+        put(value)
+        return table.concat(parts)
+    end
+
+    local function unpackData(s)
+        local pos = 1
+        local function get()
+            local tag = s:sub(pos,pos)
+            pos = pos + 1
+            if tag == "{" then
+                local t = {}
+                while s:sub(pos,pos) ~= "|" do t[#t + 1] = get() end
+                pos = pos + 1
+                while s:sub(pos,pos) ~= "}" do
+                    local k = get()
+                    t[k] = get()
+                end
+                pos = pos + 1
+                return t
+            elseif tag == "t" then return true
+            elseif tag == "f" then return false
+            elseif tag == "n" then
+                local last = assert(s:find(";", pos, true))
+                local n = assert(tonumber(s:sub(pos,last-1)))
+                pos = last + 1
+                return n
+            end
+            local start = assert(s:find(":",pos-1,true))
+            local length = assert(tonumber(s:sub(pos-1,start-1)))
+            assert(length >= 0 and length <= #s and length % 1 == 0)
+            pos = start + length + 1
+            return s:sub(start+1,pos-1)
+        end
+        local value = get()
+        assert(pos == #s + 1)
+        return value
+    end
+
+    local function call(fn, ...)
+        if type(fn) ~= "function" then return end
+        local ok, value = pcall(fn, ...)
+        if ok and addon.IsReadableValue(value) and type(value) == "string" then return value end
+    end
+
+    local function inflate(data)
+        local api = C_EncodingUtil
+        local compressed = api and call(api.DecodeBase64, data)
+        if compressed then return call(api.DecompressString, compressed) end
+    end
+
+    local function compress(s)
+        local api = C_EncodingUtil
+        local method = Enum and Enum.CompressionMethod and Enum.CompressionMethod.Deflate
+        local speed = Enum and Enum.CompressionLevel and Enum.CompressionLevel.OptimizeForSpeed
+        if api and method and speed then
+            local raw = call(api.CompressString, s, method, speed)
+            local encoded = raw and call(api.EncodeBase64, raw)
+            if encoded and #encoded < #s and inflate(encoded) == s then return "z" .. encoded end
+        end
+        return "r" .. s
+    end
+
+    local function readBlock(root, id)
+        local data = type(root.blocks) == "table" and root.blocks[id]
+        if type(data) ~= "string" or #data > blockSize + 1 then return end
+        local tag = data:sub(1,1)
+        local s = tag == "r" and data:sub(2) or tag == "z" and inflate(data:sub(2))
+        if s and #s <= blockSize and fingerprint(s) == tonumber(id:match("^%d+")) then return s end
+    end
+
+    local function prepare(s, step)
+        local chunks = {}
+        for i = 1, #s, blockSize do
+            step(.22)
+            local raw = s:sub(i,i+blockSize-1)
+            local id = tostring(fingerprint(raw, step))
+            chunks[#chunks+1] = {id, raw, compress(raw)}
+        end
+        return chunks
+    end
+
+    local function publish(root, chunks)
+        local ids = {}
+        for i, chunk in ipairs(chunks) do
+            local id, collision = chunk[1], 0
+            while root.blocks[id] and readBlock(root,id) ~= chunk[2] do
+                collision = collision + 1
+                id = chunk[1] .. "." .. collision
+            end
+            root.blocks[id] = root.blocks[id] or chunk[3]
+            root.references[id] = (root.references[id] or 0) + 1
+            ids[i] = id
+        end
+        return table.concat(ids,",")
+    end
+
+    function storage.release(root, record)
+        if not record.packed or not root.references or not root.blocks then return end
+        for _, ids in ipairs({record.nodes, record.strings}) do
+            if type(ids) == "string" then
+                for id in ids:gmatch("[^,]+") do
+                    local count = root.references[id]
+                    if type(count) == "number" then
+                        root.references[id] = count - 1
+                        if count == 1 then root.blocks[id], root.references[id] = nil, nil end
+                    end
+                end
+            end
+        end
+    end
+
+    local function expand(root, ids, step)
+        if type(ids) ~= "string" then return end
+        local parts = {}
+        for id in ids:gmatch("[^,]+") do
+            if step then step(.18) end
+            local s = readBlock(root, id)
+            if not s then return end
+            parts[#parts+1] = s
+        end
+        local ok, value = pcall(unpackData, table.concat(parts))
+        if ok and type(value) == "table" then return value end
+    end
+
+    function storage.open(root, record, step)
+        if not record.packed then
+            local snapshot = {}
+            for k, v in pairs(record) do snapshot[k] = v end
+            return snapshot
+        end
+        if type(record.nodes) ~= "string" or record.strings and type(record.strings) ~= "string"
+            or fingerprint(record.nodes .. "/" .. (record.strings or "")) ~= record.packed then return end
+        local copy = {}
+        for k, v in pairs(record) do copy[k] = v end
+        copy.nodes = expand(root, record.nodes, step)
+        if record.strings then copy.strings = expand(root, record.strings, step) end
+        if copy.nodes and (not record.strings or copy.strings) then return copy end
+    end
+
+    function storage.resume(cache)
+        local root = cache.root
+        local pending = root.pending
+        if cache.packer or type(pending) ~= "table" or not next(pending) then return end
+        local function current() return addon:GetCharacterDB().guideComparisons == root end
+        local job = rating:QueueWork(6, function(step)
+            while current() and next(pending) do
+                step()
+                local scope, keys = next(pending)
+                local key = next(keys)
+                local store = root.comparisons[scope]
+                local record = store and store[key]
+                if record and not record.packed and type(record.nodes) == "table" then
+                    local nodes = prepare(pack(record.nodes, step), step)
+                    local strings = record.strings and prepare(pack(record.strings, step), step)
+                    step(.25)
+                    if current() and store == root.comparisons[scope] and record == store[key] and not record.packed then
+                        root.blocks, root.references = root.blocks or {}, root.references or {}
+                        record.nodes = publish(root,nodes)
+                        record.strings = strings and publish(root,strings)
+                        record.packed = fingerprint(record.nodes .. "/" .. (record.strings or ""))
+                    end
+                end
+                if root.comparisons[scope] == store and (not store or store[key] == record) then
+                    keys[key] = nil
+                    if not next(keys) then pending[scope] = nil end
+                end
+            end
+        end, current, nil, false, function() cache.packer = nil end)
+        job.adviceBackground, job.stepReserveMs = true, .12
+        cache.packer = rating:TagWork(job, "saved comparison", "compact", "completed records")
+    end
+
+    function storage.queue(cache, scope, key)
+        local root = cache.root
+        root.pending = root.pending or {}
+        local keys = root.pending[scope] or {}
+        root.pending[scope], keys[key] = keys, true
+        storage.resume(cache)
+    end
+
+    -- Intern large validation fields separately. Numeric slots are probed
+    -- against exact bytes, so a hash collision cannot change the scope.
+    function storage.shared(values, value, step, lookup)
+        local key = stableValue(value)
+        local id = fingerprint(key, step)
+        while values[id] ~= nil do
+            if type(values[id]) == "table" and stableValue(values[id]) == key then return id end
+            id = id + 1
+        end
+        if lookup then return end
+        values[id] = value
+        return id, #key
+    end
+
+    function storage.intern(values, value, step, lookup)
+        local id = fingerprint(value, step)
+        while values[id] and values[id] ~= value do id = id + 1 end
+        if not values[id] then
+            if lookup then return end
+            values[id] = value
+        end
+        return id
+    end
+end
+
 
 -- Positional keys keep the same text ordering as stableValue's numeric
 -- table keys, including holes and indexes with more than one digit.
@@ -1081,8 +1330,9 @@ local function indexBadgeCopy(cache, entry, remove)
     end
 end
 
-local function removeEntry(cache, entry)
+local function removeEntry(cache, entry, moving)
     indexBadgeCopy(cache, entry, true)
+    if not moving then storage.release(cache.root, entry.record) end
     entry.index[entry.key] = nil
     entry.store[entry.key] = nil
     cache.counts[entry.kind] = cache.counts[entry.kind] - 1
@@ -1128,7 +1378,8 @@ local function checkEffectEntry(cache, entry, reason, witness, replacementScope,
 end
 
 local function validSavedRecord(key, record)
-    return type(key) == "string" and type(record) == "table" and type(record.nodes) == "table"
+    return type(key) == "string" and type(record) == "table"
+        and (type(record.nodes) == "table" or type(record.packed) == "number" and type(record.nodes) == "string")
         and type(record.bytes) == "number" and record.bytes > #key and record.bytes < math.huge
 end
 
@@ -1136,6 +1387,7 @@ local function indexSavedCache(builder, saved, current, priorEffects, effectBase
     local shared = type(saved.shared) == "table" and saved.shared.inputs
     local cache = {root = saved, views = {}, comparisons = {}, counts = {views = 0, comparisons = 0, badges = 0},
         bytes = {views = 0, comparisons = 256 + 4 * #current, badges = 0}}
+    storage.resume(cache)
     if priorEffects and saved.effectUpgrade == priorEffects then
         cache.effectEpoch = saved.effectEpoch or 1
         if effectBaseline then
@@ -1182,6 +1434,40 @@ local function indexSavedCache(builder, saved, current, priorEffects, effectBase
             cache.bytes[kind] = cache.bytes[kind] + 4 * #scope + 32
         else saved.comparisons[scope] = nil end
     end
+    -- The saved scope/key tables already form an exact index. Bind only
+    -- requested records. Badge aliases need the siblings in that one scope.
+    -- Keep the full checkpointed reconciliation for effect migrations.
+    local totals = saved.totals
+    if not cache.effectStats and type(totals) == "table" and type(totals.comparisons) == "number"
+        and type(totals.badges) == "number" then
+        cache.counts = totals
+        cache.counts.views = 0
+        for _ in pairs(cache.views) do cache.counts.views = cache.counts.views + 1 end
+        cache.legacyComparisons, cache.oldBadgeScopes = saved.legacyComparisons, saved.oldBadgeScopes
+        setmetatable(cache.comparisons, {__index = function(scopes, scope)
+            local store = saved.comparisons[scope]
+            if type(store) ~= "table" then return end
+            local index = {}
+            local badge = scope:sub(1,6) == "badge/"
+            local function bind(_, key)
+                local record = store[key]
+                if not validSavedRecord(key, record) then return end
+                local entry = {kind = badge and "badges" or "comparisons", key = key,
+                    store = store, index = index, record = record, scope = scope}
+                index[key] = entry
+                if badge then indexBadgeCopy(cache, entry) end
+                return entry
+            end
+            if badge then
+                for key in pairs(store) do bind(index, key) end
+            else setmetatable(index, {__index = bind}) end
+            scopes[scope] = index
+            return index
+        end})
+        builder.badges = cache
+        coroutine.yield()
+        return cache
+    end
     local adviceScopes = {}
     for scope, store in pairs(saved.comparisons) do
         coroutine.yield()
@@ -1201,6 +1487,7 @@ local function indexSavedCache(builder, saved, current, priorEffects, effectBase
     for _, scope in ipairs(adviceScopes) do
         loadScope("comparisons", scope, saved.comparisons[scope])
     end
+    saved.totals, saved.legacyComparisons = cache.counts, cache.legacyComparisons
     saved.bytes, saved.clock = cache.bytes.views + cache.bytes.comparisons + cache.bytes.badges, nil
     return cache
 end
@@ -1260,6 +1547,8 @@ end
 
 local function storeRecord(cache, kind, key, record, scope, retained)
     local root = cache.root
+    if scope and scope:sub(1,8) == "badge/1/" then root.oldBadgeScopes = true end
+    if scope and scope:sub(1,1) == "{" then root.legacyComparisons = true end
     local stats = cache.effectStats
     if stats then
         record.effectsRechecked = cache.effectEpoch
@@ -1289,6 +1578,7 @@ local function storeRecord(cache, kind, key, record, scope, retained)
     local entry = {key = key, kind = kind, index = index, store = store, record = record, scope = scope}
     store[key], index[key] = record, entry
     indexBadgeCopy(cache, entry)
+    if kind == "comparisons" and not record.packed then storage.queue(cache, scope, key) end
     root.bytes = root.bytes + bytes
     cache.bytes[kind] = cache.bytes[kind] + bytes
     cache.counts[kind] = cache.counts[kind] + 1
@@ -1359,32 +1649,34 @@ local function sharedValue(cache, kind, value, checkpoint, lookupOnly)
     if type(root.shared) ~= "table" then root.shared = {} end
     local values = root.shared[kind]
     if type(values) ~= "table" then values = {}; root.shared[kind] = values end
-    cache.sharedIndex = cache.sharedIndex or {}
-    local index = cache.sharedIndex[kind]
-    if not index then
-        index = {}
-        local last = 0
-        for id, saved in pairs(values) do
-            if checkpoint then checkpoint() end
-            if type(id) == "number" and id > 0 and id == math.floor(id) then
-                last = math.max(last, id)
-                if type(saved) == "table" then index[stableValue(saved)] = id end
+    if kind == "inputs" then
+        local pool = root.shared.fields or {}
+        root.shared.fields = pool
+        local compact = {}
+        for name, field in pairs(value) do
+            if name ~= "purpose" and name ~= "defense" and type(field) == "string" and #field > 32 then
+                field = storage.intern(pool, field, checkpoint, lookupOnly)
+                if not field then return end
             end
+            compact[name] = field
         end
-        if cache.sharedIndex[kind] then index = cache.sharedIndex[kind]
-        else
-            index.last = last
-            cache.sharedIndex[kind] = index
-        end
+        value = compact
     end
-    local key = stableValue(value)
-    local id = index[key]
-    if not id and not lookupOnly then
-        id = index.last + 1
-        values[id], index[key], index.last = value, id, id
-        root.bytes = root.bytes + fieldBytes(key)
-    end
+    local id, added = storage.shared(values, value, checkpoint, lookupOnly)
+    if added then root.bytes = root.bytes + added end
     return id
+end
+
+local function readInputs(cache, id)
+    local shared = cache.root.shared
+    local saved = shared.inputs[id]
+    if type(saved) ~= "table" then return end
+    local value = {}
+    for name, field in pairs(saved) do
+        if type(field) == "number" then field = shared.fields and shared.fields[field] end
+        value[name] = field
+    end
+    return value
 end
 
 local layoutFields = {gear = true, before = true, after = true}
@@ -2925,8 +3217,8 @@ end
 
 function rating:HasSavedRewardSet(scope, id)
     local cache = scope and savedCache()
-    for _, entry in pairs(cache and cache.comparisons[scope] or {}) do
-        if entry.record.questId == id then return true end
+    for _, record in pairs(cache and cache.root.comparisons[scope] or {}) do
+        if type(record) == "table" and record.questId == id then return true end
     end
 end
 
@@ -2943,7 +3235,9 @@ function rating:ReadAdvice(owned, scope, key, current, checkpoint)
         local reason = usesOldEffects(cache, entry) and not previouslyCheckedEffects(cache, entry, owned)
             and encounterEffectReason()
         if reason then checkEffectEntry(cache, entry, reason); return end
-        local decode, valid = decodeRecord(entry.record, owned)
+        local record = storage.open(cache.root, entry.record, checkpoint)
+        if not record then return end
+        local decode, valid = decodeRecord(record, owned)
         local inputs = decode and decode(entry.record.dependencies, checkpoint)
         local options = {current = current, usesObservation = function(_, item)
             local ownedInputs = self.snapshot == owned and self.inventory and self.inventory.nativeInputs
@@ -3032,7 +3326,9 @@ function rating:ReadSavedOpportunity(context, item, key, missing, shared)
         local reason = usesOldEffects(cache, entry) and not previouslyCheckedEffects(cache, entry, context.owned)
             and encounterEffectReason()
         if reason then checkEffectEntry(cache, entry, reason); return nil, true end
-        local decode, valid = decodeRecord(entry.record, context.owned, nil, shared)
+        local record = storage.open(cache.root, entry.record, self:GetWorkCheckpoint())
+        if not record then return nil, true end
+        local decode, valid = decodeRecord(record, context.owned, nil, shared)
         local result = decode and decode(entry.record.root, self:GetWorkCheckpoint())
         if type(result) == "table" and valid() then checkEffectEntry(cache, entry, nil, shared.effectWitness); return result end
         if cache.comparisons[scope] and cache.comparisons[scope][key] == entry then removeEntry(cache, entry) end
@@ -3051,7 +3347,9 @@ function rating:ReadSavedOpportunity(context, item, key, missing, shared)
         local reason = encounterEffectReason() or (self:SavedEffectKey(item) or ownedEffectKey(context.owned, checkpoint)) and "gear effect"
         if reason then checkEffectEntry(cache, entry, reason); return end
     end
-    local decode, valid = decodeRecord(entry.record, context.owned)
+    local record = storage.open(cache.root, entry.record, checkpoint)
+    if not record then return nil, true end
+    local decode, valid = decodeRecord(record, context.owned)
     local result = decode and decode(entry.record.root, checkpoint)
     if type(result) == "table" and valid() then checkEffectEntry(cache, entry); return result end
     removeEntry(cache, entry)
@@ -3296,7 +3594,7 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
                         effectWitness = "ordinary worn Hand of Justice"}
                     local equivalent = self:ReadSavedOpportunity(context, item, oldKey, nil, prior)
                     if equivalent then
-                        removeEntry(cache, oldEntry)
+                        removeEntry(cache, oldEntry, true)
                         storeRecord(cache, "comparisons", key, oldEntry.record, scope, true)
                         previous[family] = {tonumber(scope:match("%d+$")), exact}
                         addon.UI:CountPerformance("comparisonRestored")
@@ -3310,7 +3608,7 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
                 -- A new native observation can change the old scope even
                 -- after projecting out reviewed rules. Use an exact candidate
                 -- and otherwise identical scope to attribute the rebuild.
-                local old = cache.root.shared.inputs[witness[1]]
+                local old = readInputs(cache, witness[1])
                 if type(old) == "table" and old.effects == nil and old.native ~= stamp.previousNative then
                     local matched = true
                     for _, field in ipairs(comparisonFields) do
@@ -3327,7 +3625,7 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
         end
         local reason = damage and "damaged" or "new"
         if not damage and type(witness) == "table" then
-            local old = cache.root.shared.inputs[witness[1]]
+            local old = readInputs(cache, witness[1])
             if type(old) == "table" then
                 for _, field in ipairs(comparisonFields) do
                     if old[field] ~= inputs[field] then reason = field; break end
