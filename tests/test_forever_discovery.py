@@ -1,0 +1,182 @@
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from tools import forever_discovery as discovery
+from tools.forever_refresh_http import workspace_lock
+from tests import test_forever_guide_performance as guide_tests
+
+
+class ObservationTests(unittest.TestCase):
+    def test_independent_routes_and_missing_evidence(self):
+        route = dict(method="drop", activity="Hyjal", encounter="A", phase="raid-1", source="tracker", family="wowhead")
+        copies = [route, dict(route, source="wowhead")]
+        self.assertEqual(discovery.resolve_routes(copies)[0]["status"], "provisional")
+        more = copies + [dict(route, family="observed", source="log")]
+        self.assertEqual(discovery.resolve_routes(more)[0]["status"], "verified")
+        self.assertEqual(len(discovery.resolve_routes(more + [dict(route, encounter="B")])), 2)
+        old = dict(name="Token", status="verified", evidence={"sha256": "a"})
+        self.assertEqual(discovery.reconcile(old, None, [], None), (old, "missing"))
+        self.assertEqual(discovery.reconcile(old, {"name": "Other"}, [], None), (old, "conflicting"))
+        changed = dict(name="Token", inventory_slot=None, quality="rare", evidence={"sha256": "b"})
+        self.assertEqual(discovery.reconcile(old, changed, [], None), (old, "review"))
+
+    def test_untrusted_input_and_lock(self):
+        for name in ("|Hitem:1", "X\nY", "", "<tag>"):
+            with self.assertRaises(ValueError):
+                discovery.safe_name(name)
+        self.assertEqual(discovery.relationships("/classic/item=1 /forever/item=2 /forever/spell=3"),
+                         ["item/2", "spell/3"])
+        with TemporaryDirectory() as tmp, workspace_lock(Path(tmp)):
+            with self.assertRaises(RuntimeError), workspace_lock(Path(tmp)):
+                self.fail()
+
+    def test_pagination_and_retry(self):
+        class Cache:
+            def get(self, key, url):
+                return b'/forever/item=456 <a href="?page=2">', {"url": url}
+        pages = list(discovery.follow_pages(Cache(), "a", "https://example.test", limit=1))
+        self.assertEqual(pages[0][0], {"item/456"})
+        self.assertEqual(pages[-1][2], 1)
+        resumed = list(discovery.follow_pages(Cache(), "a", "https://example.test", start=2))
+        self.assertEqual(resumed[-1][2], 0)
+
+    def test_missed_wednesday(self):
+        from tools.forever_collector import cycle
+        self.assertEqual(cycle("2026-12-17", {"day": "2026-12-15"}), {"missed": 1, "full": True})
+        self.assertFalse(cycle("2026-12-18", {"day": "2026-12-17"})["full"])
+        self.assertTrue(cycle("2026-12-18", {"day": "2026-12-17", "audit_due": True})["full"])
+        with self.assertRaises(ValueError):
+            cycle("2026-12-16", {"day": "2026-12-17"})
+
+    def test_exact_promotion(self):
+        row = dict(identity="verified", recommendation=False, name="Token", phase="raid-1", status="provisional", slot="Acquisition", quality="rare", routes=[])
+        row["item_link"] = "item:123::::::1"
+        catalog = {"items": {"123:1": row}}
+        self.assertTrue(discovery.search_index(catalog)["123:1"][3])
+        row["status"] = "verified"
+        with self.assertRaises(ValueError):
+            discovery.search_index(catalog)
+        row["routes"].append({"status": "verified", "activity": "Test", "encounter": "Boss"})
+        self.assertFalse(discovery.search_index(catalog)["123:1"][3])
+
+
+class SearchTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        guide_tests.ForeverGuidePerformanceTests.setUpClass()
+        cls.lua = guide_tests.ForeverGuidePerformanceTests.lua
+
+    lua_run = guide_tests.ForeverGuidePerformanceTests.lua_run
+
+    def test_native_tooltip(self):
+        from tests.test_forever_tooltips import ForeverTooltipTests
+        ForeverTooltipTests.setUpClass()
+        ForeverTooltipTests().lua_run("""
+showNative(GameTooltip, "item:279034"); H.settle()
+includes(GameTooltip, "Provisional"); oneSection(GameTooltip)
+includes(GameTooltip, "unconfirmed")
+showNative(GameTooltip, "item:10090"); H.settle()
+excludes(GameTooltip, "Provisional")
+""", full_catalog=True)
+
+    def test_search(self):
+        setup = guide_tests.SETUP.replace("local level, worn = 49", "local level, worn = 60", 1)
+        self.lua_run(r"""
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin", "Retribution", "PR", "By Slot")
+ui:Open(); H.settle()
+local function lookup(text, id)
+    local input = ui.searchBox
+    input:SetFocus()
+    input:SetText(text)
+    input:GetScript("OnTextChanged")(input, true)
+    input:GetScript("OnEnterPressed")(input)
+    H.settle()
+    assert(#H.errors == 0, table.concat(H.errors, "\n"))
+    local result
+    for _,entry in ipairs(ui.renderModel.entries) do
+        local row = entry.data
+        if row and row.item_id == id then
+            assert(not result, "duplicate discovery")
+            assert(row.catalogOnly and not row.published_pick and not row.stat_rank and not row.slotRank)
+            assert(row.discoveryPending, "missing provisional label")
+            result = row
+        end
+    end
+    assert(result, "missing " .. text)
+    return result
+end
+lookup("279034", 279034)
+lookup("Corrupted Gloves of the Warden", 279034)
+lookup("item:279034", 279034)
+local records = BigBiSListData.runtime_indexes.discovery
+records["279034:1"] = {"Variant test", "Head", "rare", true, "item:279034::::::1"}
+assert(lookup("item:279034::::::1", 279034).stat_identity == "279034:1")
+records["279034:1"] = nil
+lookup("272403", 272403)
+local item = lookup("278253", 278253)
+ui:ShowInspectorFor(278253, item, "phase"); H.settle()
+local block = ui.detailsWidgetPools.text[1]
+assert(block:IsShown() and block.title:GetText() == "Provisional")
+assert(block.body:GetText():find("unconfirmed", 1, true))
+local model = ui.renderModel
+for _ = 1, 30 do H.tick() end
+assert(ui.renderModel == model and not rating.work)
+
+""", setup)
+
+
+class IntegrationTests(unittest.TestCase):
+    def test_unchanged_and_moving_destination(self):
+        from unittest.mock import patch
+        from tools import forever_collector as collector
+        from tools.project import ROOT, load_json
+        catalog = load_json(ROOT / discovery.CATALOG)
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            sha = collector.release.commit_id(ROOT, "HEAD")
+            self.assertEqual(collector.candidate(ROOT, folder, folder, sha, catalog)["status"], "unchanged")
+            new = "1" * 40
+            with (patch.object(collector, "destination", side_effect=[sha, new]),
+                  patch.object(collector, "candidate", side_effect=[{"status": "advanced"},
+                               {"status": "integrated", "base": new}]) as check,
+                  patch.object(collector.release, "git"),
+                  patch.object(collector.release, "is_ancestor", return_value=True),
+                  patch.object(collector.release, "commit_id", return_value=sha),
+                  patch.object(collector.release, "changed_paths", return_value=set()),
+                  patch.object(collector.weekly, "checkout", return_value=ROOT),
+                  patch.object(collector, "collect", return_value=(catalog, {})) as collect):
+                result = collector.integrate(folder, folder, sha, catalog, "2026-12-13")
+                self.assertEqual(result["base"], new)
+                self.assertEqual(check.call_count, 2)
+                self.assertFalse(collect.call_args.args[3])
+
+    def test_effect_failure_cannot_skip_guides_or_winners(self):
+        from unittest.mock import patch
+        from tools import forever_collector as collector
+        with TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            with (patch.object(collector.weekly, "effect_review", side_effect=ValueError("offline")),
+                  patch.object(collector.weekly, "guide_intake", return_value={"changed": []}) as guides,
+                  patch.object(collector.weekly, "winner_gate", return_value={"ok": True}) as winners,
+                  patch.object(collector.weekly, "command", side_effect=OSError("interrupted"))):
+                results = collector.independent(state, state, state, "2026-12-16", True, True)
+                self.assertTrue(results["effects"]["failed"] and results["availability"]["failed"])
+                winners.assert_called_once()
+                guides.assert_called_once()
+
+    def test_malformed_cached_response_and_hotfix(self):
+        with TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            cache = discovery.Capture(state, False)
+            (state / "1").write_bytes(b"stale")
+            (state / "1.meta").write_text('{"url":"test","sha256":"bad"}')
+            with self.assertRaises(FileNotFoundError):
+                cache.get("1", "test")
+            url = discovery.TOOLTIP + "item/1"
+            def observe(stat):
+                raw = ('{"name":"Test","tooltip":"<b>Test</b><br>+' + str(stat) + ' Strength"}').encode()
+                return discovery.observe("item/1", raw, dict(url=url, sha256=discovery.digest(raw), build="same"))
+            self.assertNotEqual(observe(5)["detail_digest"], observe(6)["detail_digest"])
+            self.assertNotIn("phase", observe(5)["item_stats"])

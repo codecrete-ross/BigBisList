@@ -1300,7 +1300,7 @@ local endgameRowKeys = {"item_id", "item_link", "stat_identity", "variant_id", "
     "slot_label", "slots", "for_label", "enhancement_slot", "kind_label", "leveling", "catalogOnly", "exactLookup",
     "entity_type", "entity_id", "spell_id", "slot_key", "copyIdentity", "variant_label", "rank_label",
     "class", "spec", "guide_bis", "slotRank", "slotRankTie", "purposeLabel", "ownership_label", "preparedLoss",
-    "gearEffectCondition", "gearEffectDetail"}
+    "gearEffectCondition", "gearEffectDetail", "discoveryOnly", "discoveryPending", "discoveryRoute"}
 local endgameOnDemand = {access_options = true, acquisition_display = true, bestUse = true, _access_context = true,
     item = true, guide_source_unknown = true, source = true, published_claims = true, future_phase = true,
     matched_access_option = true}

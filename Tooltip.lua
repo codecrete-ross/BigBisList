@@ -683,6 +683,11 @@ local function tooltipExpanded(addon, settings)
     return (addon.isForever and settings.compact == false) or not not (settings.showAllOnAlt and IsAltKeyDown and IsAltKeyDown())
 end
 
+function BigBiSList:DiscoveryExplanation(slot)
+    if slot == "Acquisition" then return "Item identified. Acquisition and unlock requirements remain unconfirmed." end
+    return "Item identified. Acquisition and unlock requirements remain unconfirmed. A comparison requires verified stats and effects."
+end
+
 local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, settings, tooltipData, source)
     local showExpanded = source and source.expanded
     if showExpanded == nil then showExpanded = tooltipExpanded(self, settings) end
@@ -746,7 +751,14 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
             if evidence and evidence.recommendation then guidePreview = {class = class, spec = spec, evidence = evidence} end
         end
     end
-    if #rawMatches == 0 and not statBlock and not guidePreview and not mark then return end
+    local index = self.isForever and BigBiSListData.runtime_indexes
+    local key
+    if index and self.ForeverGearRating then
+        if itemLink then key = self.ForeverGearRating:NormalizeLink(itemId, itemLink) else key = tostring(itemId) end
+    end
+    local discovery = index and index.discovery and index.discovery[key]
+    local pendingDiscovery = discovery and discovery[4] and discovery[2]
+    if #rawMatches == 0 and not statBlock and not guidePreview and not mark and not pendingDiscovery then return end
     if #rawMatches > 0 then
         if step then step(.12) end
         groupedMatches = levelingMode
@@ -758,7 +770,7 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
     return {
         offer = offer, statBlock = statBlock, mark = mark, live = live, selection = selection,
         itemId = itemId, itemLink = itemLink, phase = effectivePhaseKey,
-        guidePreview = guidePreview, preview = preview,
+        guidePreview = guidePreview, preview = preview, discoverySlot = pendingDiscovery,
         matches = matches, rawCount = #rawMatches, maxRows = maxRows, expanded = not not showExpanded,
     }
 end
@@ -788,6 +800,10 @@ local function tooltipPresentation(self, prepared, settings, checkpoint)
         tooltip:AddDoubleLine("Big BiS List", ownership, 1, 0.82, 0.28, 0.72, 0.77, 0.84)
     else
         tooltip:AddLine("Big BiS List", 1.0, 0.82, 0.28)
+    end
+    if prepared.discoverySlot then
+        tooltip:AddLine("Provisional", 1, 0.82, 0.28)
+        tooltip:AddLine(self:DiscoveryExplanation(prepared.discoverySlot), 0.86, 0.88, 0.91, true)
     end
     if prepared.updating then
         tooltip:AddLine("Updating", 0.83, 0.85, 0.88, false)

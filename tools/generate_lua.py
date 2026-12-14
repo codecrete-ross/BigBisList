@@ -732,7 +732,11 @@ def build_data(flavor: str) -> dict:
                 by_spec.setdefault(class_name, {}).setdefault(spec, []).append(offset)
                 by_list.setdefault(class_name, {}).setdefault(spec, {}).setdefault(list_key, []).append(offset)
             uses_by_phase[phase_key] = [all_uses, tooltip_uses, by_spec, by_list]
+        from tools.forever_discovery import CATALOG, search_index
+        discovery = search_index(json.loads((ROOT / CATALOG).read_text(encoding="utf8")))
         data["runtime_indexes"] = {
+            "discovery": discovery,
+            "discovery_revision": sha256(compact_lua(discovery).encode()).hexdigest(),
             "guide_core": core_guide_pages(leveling_recommendations, comparisons, character_scoring),
             "items": {row["id"]: offset for offset, row in enumerate(items, 1)},
             "item_fallbacks": {row["id"]: offset for offset, row in enumerate(item_fallbacks, 1)},
