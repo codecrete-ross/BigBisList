@@ -353,11 +353,13 @@ local function check(state, allowUnbadged)
     local actual = stateNow()
     assert(actual == state, "Expected native Auction House display " .. state .. ", saw " .. actual)
     local tag = state:sub(1,1)
-    if tag == "A" then
+    if tag == "A" or tag == "S" then
         local glyph = shownGlyph()
-        assert(glyph == 135873 or allowUnbadged and glyph == nil, "The available Lionheart Helm has no correct badge")
+        local description = tag == "S" and "The self-owned Lionheart Helm has no correct badge"
+            or "The available Lionheart Helm has no correct badge"
+        assert(glyph == 135873 or allowUnbadged and glyph == nil, description)
     else
-        assert(not shownGlyph(), "An unavailable or self-owned auction kept a badge")
+        assert(not shownGlyph(), "An auction with no verified link kept a badge")
     end
     if state:sub(2) == "1" then
         local info, text = assert(GameTooltip:GetPrimaryTooltipInfo()), H.tooltipText(GameTooltip)

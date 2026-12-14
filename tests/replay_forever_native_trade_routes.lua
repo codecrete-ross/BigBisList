@@ -255,7 +255,7 @@ local function step(action)
         local wantedAdvice
         if expectedTitle ~= items.G then wantedAdvice = false
         elseif final or sameItem and (oldTitle == items.G or from == "G2") then wantedAdvice = true
-        elseif first and replaced then wantedAdvice = oldAdvice
+        elseif first and replaced then wantedAdvice = false
         elseif first or phase == "first" then wantedAdvice = false end
         local expectedBadge = wantsGear
         if not warmed and wantsGear and not final then

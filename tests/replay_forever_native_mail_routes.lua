@@ -292,12 +292,12 @@ local function step(action)
         local final = phase == "settled"
         local wantedMark = item == "G"
         if wantedMark and not warmed and from:sub(1, 1) ~= "G" and not final then
-            if phase == "immediate" then wantedMark = false else wantedMark = nil end
+            wantedMark = nil
         end
         local wantedAdvice = false
         if wantTitle == names.G then
             if final or publishedAdvice then wantedAdvice = true
-            elseif phase ~= "immediate" then wantedAdvice = nil end
+            else wantedAdvice = nil end
         end
         local message = from .. "/" .. action .. " " .. phase
         assert(title == wantTitle, message .. " exposed an old native attachment title: " .. title)

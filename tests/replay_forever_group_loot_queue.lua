@@ -105,7 +105,14 @@ return function(evidence, start, exercise)
             local gear = pane == "P" or pane == "Q" or pane == "W"
             local title = hovered and (gear and "Mark of Fordring" or "Linen Cloth") or "-"
             local actualTitle = tooltip:IsShown() and H.tooltipText(tooltip):match("^[^\n]+") or "-"
-            for index = 2, #cards do assert(not mark(cards[index]), "A filler roll drew a personal upgrade badge") end
+            for index = 2, #cards do
+                local card = cards[index]
+                if card:IsVisible() and active()[card.rollID] == offers.D then
+                    if settled then assert(mark(card), "Identifiable ineligible equipment lost its preview badge") end
+                else
+                    assert(not mark(card), "A non-equipment filler drew a personal upgrade badge")
+                end
+            end
             local marked, advice = mark(row), advise()
             local expectedBadge = gear and (settled or sawBadge)
             local expectedAdvice = gear and hovered and (settled or sawAdvice)

@@ -6989,7 +6989,7 @@ def player_controls(out, lua, runtime, inputs):
     trade_fixtures = native_trade_fixtures(inputs)
     if trade_fixtures:
         unbound_trade = mutation_copy(runtime, out, "lose-trade-update-hook", "AcquisitionHighlights.lua", [(
-            '    hookGlobal("TradeFrame_UpdateTargetItem", onUpdated("trade"))\n', "",
+            '    hookGlobal("TradeFrame_UpdateTargetItem", onUpdated("trade", "tradeEnchant"))\n', "",
         )])
         missing_advice = mutation_copy(runtime, out, "ignore-native-trade-tooltip", "Tooltip.lua", [(
             '    if info and readable(info.append) then return end',
@@ -7058,10 +7058,10 @@ def player_controls(out, lua, runtime, inputs):
     merchant_fixtures = native_merchant_fixtures(inputs)
     if merchant_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
-        stale_merchant = mutation_copy(runtime, out, "keep-sold-out-advice", "AcquisitionHighlights.lua", [(
-            '        if entry.kind == kind and not present[row] then\n'
-            '            if kind == "vendor" then addon:InvalidateOfferTooltip(entry) end\n',
-            '        if entry.kind == kind and not present[row] then\n',
+        sold_out = mutation_copy(runtime, out, "lose-sold-out-comparison", "AcquisitionHighlights.lua", [(
+            '        local currency = info and read(info.currencyID, "number")\n',
+            '        if info and read(info.numAvailable, "number") == 0 then return end\n'
+            '        local currency = info and read(info.currencyID, "number")\n',
         )])
         missing_update = mutation_copy(runtime, out, "lose-merchant-update-hook", "AcquisitionHighlights.lua", [(
             '    hookGlobal("MerchantFrame_Update", onUpdated("vendor"))\n', "",
@@ -7069,7 +7069,7 @@ def player_controls(out, lua, runtime, inputs):
         for name, target, mode, failure in (
             ("native-merchant-stock", runtime, "stock", None),
             ("native-merchant-pages", runtime, "direct", None),
-            ("keep-sold-out-advice", stale_merchant, "stock", "P1c/soldOut first expected"),
+            ("lose-sold-out-comparison", sold_out, "stock", "P1c/soldOut first expected"),
             ("lose-merchant-update-hook", missing_update, "direct", "P1o/next first expected"),
         ):
             args = [pin, "P1o", build, mode]
@@ -7173,9 +7173,10 @@ def player_controls(out, lua, runtime, inputs):
     auction_fixtures = native_auction_fixtures(inputs)
     if auction_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
-        show_owned = mutation_copy(runtime, out, "show-owned-auction-badge", "AcquisitionHighlights.lua", [(
-            'if id and id > 0 and read(data.containsOwnerItem, "boolean") == false then',
-            'if id and id > 0 then',
+        hide_owned = mutation_copy(runtime, out, "hide-owned-auction-badge", "AcquisitionHighlights.lua", [(
+            '        if id and id > 0 then\n            local key = read(data.itemKey, "table")',
+            '        if id and id > 0 and not read(data.containsOwnerItem, "boolean") then\n'
+            '            local key = read(data.itemKey, "table")',
         )])
         omit_bids = mutation_copy(runtime, out, "omit-native-auction-bids", "AcquisitionHighlights.lua", [(
             '"ITEM_SEARCH_RESULTS_ADDED", "BIDS_UPDATED",',
@@ -7184,7 +7185,7 @@ def player_controls(out, lua, runtime, inputs):
         arguments = [pin, build, "A1", "direct"]
         for name, target, failure in (
             ("native-auction-routes", runtime, None),
-            ("show-owned-auction-badge", show_owned, "An unavailable or self-owned auction kept a badge"),
+            ("hide-owned-auction-badge", hide_owned, "The self-owned Lionheart Helm has no correct badge"),
             ("omit-native-auction-bids", omit_bids, "The addon did not receive BIDS_UPDATED"),
         ):
             key = {**inputs, "driver": digest(NATIVE_AUCTION_ROUTES), "tooltip_driver": digest(NATIVE_TOOLTIP_DRIVER),
@@ -7194,7 +7195,7 @@ def player_controls(out, lua, runtime, inputs):
             detected = record["exit"] == 0 if not failure else record["exit"] != 0 and failure in output.read_text()
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
         results.extend(auction_workspace_controls(out, lua, runtime, inputs, pin, build, auction_fixtures))
-        results.extend(auction_pair_controls(out, lua, runtime, inputs, pin, build, auction_fixtures, show_owned))
+        results.extend(auction_pair_controls(out, lua, runtime, inputs, pin, build, auction_fixtures, hide_owned))
         results.extend(auction_tab_controls(out, lua, runtime, inputs, pin, build, auction_fixtures))
     professions_fixtures = native_profession_fixtures(inputs)
     if professions_fixtures:
@@ -7512,7 +7513,8 @@ def auction_pair_controls(out, lua, runtime, inputs, pin, build, callers, owned)
     skip_second = mutation_copy(runtime, out, "skip-second-native-auction", "AcquisitionHighlights.lua", [(
         '    visitScroll(box, only, function(row)\n        local data = shown(row) and read(row.rowData, "table")',
         '    local inspected = 0\n    visitScroll(box, only, function(row)\n        inspected = inspected + 1\n'
-        '        if inspected > 1 then return end\n        local data = shown(row) and read(row.rowData, "table")',
+        '        local data = shown(row) and read(row.rowData, "table")\n'
+        '        if inspected > 1 and data and read(data.containsOwnerItem, "boolean") == false then return end',
     )])
     args = [pin, build, "S/O2", "paired-direct", str(NATIVE_AUCTION_PAIRS), str(model)]
     key = {**auction_pair_inputs(inputs, pin, callers, model), "script": digest(NATIVE_AUCTION_ROUTES), "args": args}
@@ -7521,7 +7523,7 @@ def auction_pair_controls(out, lua, runtime, inputs, pin, build, callers, owned)
         ("native-auction-two-rows", runtime, None),
         ("skip-second-native-auction", skip_second,
          "S/O2 available first expected S/A2/11/Tess and observed S/A2/10/Tess"),
-        ("show-owned-second-auction", owned, "L/P owned first expected L/O0/10/- and observed L/O0/11/-"),
+        ("hide-owned-second-auction", owned, "L/P owned first expected L/O0/11/- and observed L/O0/10/-"),
     ):
         record, log = run_once(out, label, [lua, NATIVE_AUCTION_ROUTES, target, *args],
                                {**key, "fault": fault, "runtime": digest(target / "AcquisitionHighlights.lua")})

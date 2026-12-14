@@ -39,6 +39,7 @@ local lootSlotsCleared = {}
 local hooked = {}
 local offerBindings = setmetatable({}, {__mode = "k"})
 local offerItemRequests = {}
+local combatDisplayRows = setmetatable({}, {__mode = "k"})
 local bindOffers, checkOffer, releaseStoragePanel
 local NEUTRAL = { 0.72, 0.77, 0.84 }
 local GOLD_COIN = "Interface\\MoneyFrame\\UI-GoldIcon"
@@ -1360,7 +1361,10 @@ local function display(mark, animate, immediate)
     if entry.owned then displayStorage(mark, r, g, b, immediate, futureLevel); return end
     local overlay = overlays[row]
     if not overlay then
-        if InCombatLockdown and InCombatLockdown() and read(call(row.IsProtected, row), "boolean") then return end
+        if InCombatLockdown and InCombatLockdown() and read(call(row.IsProtected, row), "boolean") then
+            combatDisplayRows[row] = true
+            return
+        end
         overlay = newOverlay(row)
         overlays[row] = overlay
     end
@@ -4392,7 +4396,12 @@ function highlights:Initialize()
             if deferred and deferred.owned == ui.currentOwned then
                 self:WarmOwnedAdvice(deferred.owned, deferred.retained)
             end
-            if self:HasVisibleBindings() then refreshDecisionBindings() end
+            for row in pairs(combatDisplayRows) do
+                combatDisplayRows[row] = nil
+                local binding = offerBindings[row]
+                if binding and shown(row) then bindOffers(binding.kind, binding) end
+            end
+            -- The pending binding retry and deferred advice own combat recovery.
             return
         end
         if (event == "BAG_UPDATE_DELAYED" or event == "BAG_CONTAINER_UPDATE") and not self:HasVisibleBindings() then return end
