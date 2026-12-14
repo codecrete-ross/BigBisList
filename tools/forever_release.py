@@ -23,6 +23,8 @@ METADATA = {"CHANGELOG.md", "Config.lua", "README.md", "RELEASE_NOTES.md"}
 POLICY = {CANONICAL + name + ".json" for name in (
     "classes", "phases", "leveling_rules", "leveling_scoring_profiles", "racial_modifiers",
     "scoring_model", "scoring_profiles", "reviewed_builds", "effect_benchmarks",
+    "published_build_scoring", "guide_item_reviews", "guide_source_reviews", "bis_variant_reviews",
+    "overrides", "scrape_manifest", "school_damage_review", "stat_advice_review", "stat_arithmetic_review",
     "stat_weight_review", "purpose_review", "runtime_compatibility", "spell_effect_review", "gear_effect_index", "gear_effect_rules",
 )} | {LIVE_ACCEPTANCE}
 

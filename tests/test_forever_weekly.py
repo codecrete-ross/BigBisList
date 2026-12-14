@@ -454,3 +454,76 @@ class WeeklyReleaseTests(unittest.TestCase):
         self.assertEqual(same, accepted["artifact_digest"])
         self.write("assets/icon.tga", "changed icon")
         self.assertNotEqual(forever.release_artifact_digest(self.root), accepted["artifact_digest"])
+
+    def test_daily_activation_isolated_and_disable_is_sticky(self):
+        from unittest.mock import patch
+        from tools import forever_publication as daily
+        state = self.root / ".git" / "publication"
+        switches = {}
+        def create(root, *args):
+            self.assertIn("POST", args)
+            switches[args[-3].split("=")[1]] = args[-1].split("=")[1]
+        with (patch.object(daily, "controls", side_effect=lambda root: dict(switches)),
+              patch.object(weekly, "fetch_main", return_value=self.base),
+              patch.object(weekly, "published", return_value={"tagName": "0.15.0", "isDraft": False,
+                                                             "body": "Initial notes"}),
+              patch.object(weekly, "gh_json", return_value=[]) as runs,
+              patch.object(weekly, "command", side_effect=create) as writer):
+            self.assertIsNone(daily.baseline(self.root, state, self.base))
+            writer.assert_not_called()
+            runs.return_value = [dict(headSha=self.base, headBranch="0.15.0", conclusion="success")]
+            self.assertEqual(daily.baseline(self.root, state, self.base), "0.15.0")
+            self.assertEqual(switches[daily.SWITCH], "true")
+            switches[daily.SWITCH] = "false"
+            self.assertIsNone(daily.baseline(self.root, state, self.base))
+            switches.clear()
+            self.assertIsNone(daily.baseline(self.root, state, self.base))
+            self.assertEqual(writer.call_count, 2)
+
+    def test_daily_consecutive_patches_and_unchanged_projection(self):
+        from tools.forever_publication import change_notes
+        first = self.data_patch()
+        release.git(self.root, "tag", "0.15.1")
+        second = self.data_patch("0.15.1", parent=first)
+        self.assertEqual(weekly.validate_candidate(self.root, second, "0.15.0")["version"], "0.15.2")
+        catalog = {"items": {}}
+        self.assertFalse(change_notes(catalog, catalog))
+        row = dict(identity="verified", recommendation=False, name="Token", phase="raid-1",
+                   status="provisional", slot="Acquisition", quality="rare", routes=[])
+        self.assertIn("provisional", change_notes(catalog, {"items": {"123": row}})[0])
+
+    def test_daily_release_recovery_verifies_merge_before_tagging(self):
+        from unittest.mock import patch
+        from tools import forever_publication as daily
+        from tools.forever_discovery import save
+        state = self.root / ".git" / "collector"
+        directory = state / "publication"
+        active = directory / "active.json"
+        commit = self.data_patch()
+        receipt = dict(status="submitted", number=4, commit=commit,
+                       tree=weekly.git_text(self.root, "rev-parse", "HEAD^{tree}"))
+        save(active, receipt)
+        merge = {"state": "MERGED", "headRefOid": commit, "mergeCommit": {"oid": commit}}
+        with (patch.object(weekly, "fetch_main", return_value=commit),
+              patch.object(daily, "baseline", return_value="0.15.0"),
+              patch.object(daily, "controls", return_value={daily.BASELINE: "0.15.0", daily.SWITCH: "true"}),
+              patch.object(weekly, "gh_json", side_effect=lambda root, *args: {"login": "tester"} if args[0]=="api" else merge),
+              patch.object(weekly, "verify_merge", return_value=dict(status="verified", commit=commit)) as verify,
+              patch.object(weekly, "publish", side_effect=[ValueError("interruption"),
+                           dict(status="published", version="0.15.1")]) as publish,
+              patch.object(daily.Capture, "get", return_value=(b"BigBiSList-0.15.1.zip", {"sha256": "proof"}))):
+            with self.assertRaisesRegex(ValueError, "interruption"):
+                daily.run(self.root, state, {}, "2026-12-13")
+            self.assertEqual(json.loads(active.read_text())["status"], "verified")
+            result = daily.run(self.root, state, {}, "2026-12-14")
+            self.assertEqual(result["status"], "ingested")
+            verify.assert_called_once()
+            self.assertEqual(publish.call_count, 2)
+
+    def test_publication_control_query_uses_supported_arguments(self):
+        from unittest.mock import patch
+        from tools import forever_publication as daily
+        with patch.object(weekly, "gh_json", return_value=[{"name": "OTHER", "value": "ignored"},
+                                                          {"name": daily.SWITCH, "value": "false"}]) as read:
+            self.assertEqual(daily.controls(self.root), {daily.SWITCH: "false"})
+            read.assert_called_once_with(self.root, "variable", "list", "--repo", daily.REPO, "--json", "name,value")

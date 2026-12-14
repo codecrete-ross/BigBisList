@@ -247,13 +247,31 @@ once that entry point reaches the shared branch. During rollout it runs
 work open for backfill. The older read-only **Forever weekly data** workflow
 is supplementary and requires an eligible workflow ref.
 
-For targeted preparation use the clean pinned checkout, a dedicated run
-directory and the verified remote SHA. Preserve the previous cache and receipts.
+## Operating the Forever collector
 
-```powershell
-$source = git rev-parse HEAD
-python -m tools.forever_weekly prepare --state-dir $state --date $pacificDate --source-commit $source --online
+Use a clean detached checkout at the current remote integration commit. The dispatcher handles this for the scheduled run. The private state directory must be outside the repository and synced storage. Use the pinned Mac toolchain and four Guide workers.
+
+```bash
+export BBL_CHECKOUT="$PWD" BBL_GUIDE_WORKERS=4
+bbl="$HOME/Documents/Big BiS List/.migration/bin/bbl"
+collector_state="$HOME/Library/Application Support/BigBiSList/collector"
+sha="$(git rev-parse HEAD)"
+day="$(TZ=America/Los_Angeles date +%F)"
+common=(--state-dir "$collector_state" --date "$day" --source-commit "$sha")
+"$bbl" python -B -m tools.forever_collector full "${common[@]}" --online
+"$bbl" python -B -m tools.forever_collector targeted "${common[@]}" --item 279034 --item 228166 --online
+"$bbl" python -B -m tools.forever_collector recover "${common[@]}"
 ```
+
+Choose one command per run. Full performs the independent winner replay and all sources. Targeted restricts the initial queue to the supplied IDs and their relationships. Recovery replays retained responses for the supplied Pacific day. Add `--online` for missing or corrupt downloads. These modes write private proposals only. Scheduled runs alone can advance a development branch and evaluate public eligibility. A first run or a missed Wednesday requests a full audit. A duplicate successful date returns immediately. Missed dates share the current observation and never receive invented historical evidence.
+
+The collector locks its state directory. Daily bodies live under `captures`, normalized observations under `observations`, and per-attempt summaries under `runs/<date>/<commit>/<mode>`. Inspect `discovery.json` there for per-ID dispositions and empty encounters, and `result.json` for independent stage failures. The previous verified winner and the last published facts survive a failed request. The availability audit owns its separate `cache`. Never copy the private state into Git. The local qualification hooks use the five adapters described in [Forever verification](forever-verification.md) and only rehearse the Windows operation.
+
+New raid leads have no Pre-Raid default. A [community listing](https://wowforeverraid.com/raid-loot) derived from Wowhead counts as the same observation family. The [December opening](https://worldofwarcraft.blizzard.com/en-gb/news/24320506/world-of-warcraft-forever-raids-go-live-9-december) establishes raid access separately from boss loot. The [item update announcement](https://us.forums.blizzard.com/en/wow/t/wow-forever-raid-items-update-incoming/2447823/1) has an expected date of December 14 and supplies no applied stats. Verify the hotfix export separately even when the build is unchanged.
+
+The accepted main tag owns release generation. The collector requires matching gameplay and artifact evidence, a successful public tag check and published release before one-time initialization. An explicit disable or interrupted activation needs review. Recovery uses the saved publication state to check the same PR, actual merge tree, tag, release and CurseForge file. Missing ingestion evidence stays pending. Never rerun the former weekly publisher alongside the collector.
+
+### Source review and historical recovery
 
 Each run records Wowhead, Icy Veins, and Method responses and revisions.
 Wowhead defines the packaged BiS List. The other sources remain in the
