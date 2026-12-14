@@ -761,7 +761,9 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
     local live, statBlock = source and source.player
     local comparisonContext = comparisonTooltipContext(tooltip)
     local rowVerdict = row and row.item_id == itemId and (row.targetVerdict or row.stat_swap or row.gearSwap)
-    if self.ForeverGearRating and itemLink and self.UI and self.UI.GetOwnedSnapshot and not comparisonContext and not rowVerdict then
+    local pendingDiscovery = self.ForeverItemDisplays and self.ForeverItemDisplays:PendingDiscoverySlot(itemId, itemLink)
+    if self.ForeverGearRating and itemLink and self.UI and self.UI.GetOwnedSnapshot
+        and not comparisonContext and not rowVerdict and not pendingDiscovery then
         live = self:GetTooltipPlayerContext()
         if live and addonTooltip(tooltip) and self.UI:GetSelection().class ~= live.class then live = nil end
         local exactLink = offer and offer.owned and offer.link or itemLink
@@ -813,13 +815,6 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
             if evidence and evidence.recommendation then guidePreview = {class = class, spec = spec, evidence = evidence} end
         end
     end
-    local index = self.isForever and BigBiSListData.runtime_indexes
-    local key
-    if index and self.ForeverGearRating then
-        if itemLink then key = self.ForeverGearRating:NormalizeLink(itemId, itemLink) else key = tostring(itemId) end
-    end
-    local discovery = index and index.discovery and index.discovery[key]
-    local pendingDiscovery = discovery and discovery[4] and discovery[2]
     if #rawMatches == 0 and not statBlock and not guidePreview and not mark and not pendingDiscovery then return end
     if #rawMatches > 0 then
         if step then step(.12) end
@@ -1210,7 +1205,8 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
             and player == addon:GetTooltipPlayerContext() and state.updating == not not ui.ownershipUpdating
     end
     local warm, warming
-    if highlights and highlights.GetWarmTooltip and not comparisonTooltipContext(tooltip) then
+    if highlights and highlights.GetWarmTooltip and not comparisonTooltipContext(tooltip)
+        and not addon.ForeverItemDisplays:PendingDiscoverySlot(state.itemId, state.link) then
         warm, warming = highlights:GetWarmTooltip(state.itemId, state.link, state.owner, info, offer)
     end
     if warm and state.defenseRecovering and tooltipExpanded(addon, settings) and not warm.expanded then

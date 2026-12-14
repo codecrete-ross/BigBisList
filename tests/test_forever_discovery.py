@@ -78,6 +78,17 @@ includes(GameTooltip, "Provisional"); oneSection(GameTooltip)
 includes(GameTooltip, "unconfirmed")
 showNative(GameTooltip, "item:10090"); H.settle()
 excludes(GameTooltip, "Provisional")
+local display = addon.ForeverItemDisplays
+local compare = display.CompareItem
+local calls = 0
+function display:CompareItem(...)
+    calls = calls + 1
+    return compare(self, ...)
+end
+BigBiSListData.runtime_indexes.discovery["272409"] = {"Ring of Awareness", "Ring", "rare", true}
+showNative(GameTooltip, "item:272409"); H.settle()
+includes(GameTooltip, "Provisional"); oneSection(GameTooltip)
+assert(calls == 0, "An exact link enabled personal comparison of a provisional discovery")
 """, full_catalog=True)
 
     def test_search(self):

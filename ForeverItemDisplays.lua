@@ -418,6 +418,14 @@ function displays:CreateCollectors(api)
     return collectors
 end
 
+function displays:PendingDiscoverySlot(itemId, link)
+    local index = BigBiSListData and BigBiSListData.runtime_indexes
+    if not index or not index.discovery or not itemId then return end
+    local key = link and addon.ForeverGearRating:NormalizeLink(itemId, link) or tostring(itemId)
+    local record = index.discovery[key]
+    return record and record[4] and record[2] or nil
+end
+
 function displays:CompareItem(context, candidate, extraCopy, quantity, source, guid, equippedKey)
     local rating = addon.ForeverGearRating
     if source then

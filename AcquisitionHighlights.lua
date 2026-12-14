@@ -805,6 +805,7 @@ end
 
 local function rewardItem(batch, entry)
     local id = entry.itemId
+    if displays:PendingDiscoverySlot(id, entry.link) then return nil, true end
     if not entry.link then
         if id and not (rating.loadedItems and rating.loadedItems[id]) then batch.pending[id] = true end
         return nil, false
@@ -1355,6 +1356,7 @@ end
 local function display(mark, animate, immediate)
     local entry, result = mark.entry, mark.result
     local row, spec = entry.row, mark.spec
+    if displays:PendingDiscoverySlot(entry.itemId, entry.link) then clearMark(row, true); return end
     local appearance = prepareAppearance(mark)
     local r, g, b, futureLevel = appearance.r, appearance.g, appearance.b, appearance.futureLevel
     local bis = result and result.bis == true and (entry.kind ~= "quest" or mark.bestChoice)
@@ -1719,6 +1721,7 @@ local function prepareInputs(firstSavedDraw)
 end
 
 local function decisionFor(entry, previousInputs)
+    if displays:PendingDiscoverySlot(entry.itemId, entry.link) then return end
     local inputs = previousInputs or badgeInputs
     if (not previousInputs and not inputsCurrent(inputs)) or inputs.cachePending then return end
     local group, exact, native, ordinal, guid, key, provisionalKey
