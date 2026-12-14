@@ -519,3 +519,11 @@ class WeeklyReleaseTests(unittest.TestCase):
             self.assertEqual(result["status"], "ingested")
             verify.assert_called_once()
             self.assertEqual(publish.call_count, 2)
+
+    def test_publication_control_query_uses_supported_arguments(self):
+        from unittest.mock import patch
+        from tools import forever_publication as daily
+        with patch.object(weekly, "gh_json", return_value=[{"name": "OTHER", "value": "ignored"},
+                                                          {"name": daily.SWITCH, "value": "false"}]) as read:
+            self.assertEqual(daily.controls(self.root), {daily.SWITCH: "false"})
+            read.assert_called_once_with(self.root, "variable", "list", "--repo", daily.REPO, "--json", "name,value")

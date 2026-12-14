@@ -17,7 +17,7 @@ FILES = "https://www.curseforge.com/wow/addons/big-bis-list/files/all"
 
 
 def controls(root):
-    rows = weekly.gh_json(root, "variable", "list", "--repo", REPO, "--limit", "1000", "--json", "name,value")
+    rows = weekly.gh_json(root, "variable", "list", "--repo", REPO, "--json", "name,value")
     return {r["name"]: r["value"] for r in rows if r["name"] in {BASELINE, SWITCH}}
 
 
