@@ -7,17 +7,10 @@ local highlights = {
         { "roll", "Group loot rolls" }, { "auction", "Auction House" }, { "trade", "Incoming trades" },
         { "mail", "Mail attachments" }, { "crafting", "Crafting outputs" },
         { "bags", "Gear in bags" }, { "bank", "Gear in your bank" },
-        { "auctionBrowse", "Auction browse results" }, { "auctionBids", "Auction bids" },
-        { "auctionOwned", "Your auctions" }, { "auctionSell", "Auction selling" },
-        { "tradeOutgoing", "Outgoing trades" }, { "tradeEnchant", "Trade enchant slots" },
-        { "mailPreview", "Inbox previews" }, { "mailOutgoing", "Outgoing mail" },
-        { "recipes", "Recipe lists" }, { "equipment", "Character equipment" },
-        { "flyouts", "Equipment flyouts" }, { "inspect", "Inspected equipment" },
-        { "guildBank", "Guild bank" }, { "notifications", "Loot notifications" },
-        { "actions", "Item action buttons" }, { "dressing", "Dressing room" },
-        { "animate", "Animate gear highlights" },
     },
 }
+for _, setting in ipairs(displays.settings) do highlights.settings[#highlights.settings + 1] = setting end
+highlights.settings[#highlights.settings + 1] = { "animate", "Animate gear highlights" }
 addon.AcquisitionHighlights = highlights
 
 highlights.visibleBudgetMs = 1.5

@@ -1,6 +1,22 @@
 local addon = BigBiSList
-local displays = {}
+local displays = {
+    settings = {
+        { "auctionBrowse", "Auction browse results" }, { "auctionBids", "Auction bids" },
+        { "auctionOwned", "Your auctions" }, { "auctionSell", "Auction selling" },
+        { "tradeOutgoing", "Outgoing trades" }, { "tradeEnchant", "Trade enchant slots" },
+        { "mailPreview", "Inbox previews" }, { "mailOutgoing", "Outgoing mail" },
+        { "recipes", "Recipe lists" }, { "equipment", "Character equipment" },
+        { "flyouts", "Equipment flyouts" }, { "inspect", "Inspected equipment" },
+        { "guildBank", "Guild bank" }, { "notifications", "Loot notifications" },
+        { "actions", "Item action buttons" }, { "dressing", "Dressing room" },
+    },
+}
 addon.ForeverItemDisplays = displays
+
+local defaults = addon.defaults and addon.defaults.profile.gearHighlights
+if defaults then
+    for _, setting in ipairs(displays.settings) do defaults[setting[1]] = true end
+end
 
 local function checked(ok, ...)
     if ok then return ... end
