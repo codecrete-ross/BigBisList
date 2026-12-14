@@ -180,4 +180,3 @@ local id, link = displays:ReadTooltip("GetSendMailItem", {1})
 assert(id == 272409 and link == enchanted)
 assert(displays:ReadTooltip("GetSendMailItem", {"SECRET"}) == nil)
 print("Passed 16 native equipment adapters, missing exact links, recycling, copy identities and control hooks")
-

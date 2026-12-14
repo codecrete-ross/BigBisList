@@ -546,4 +546,3 @@ function displays:IsOpen()
         if read(call(frame.IsVisible or frame.IsShown, frame), "boolean") then return true end
     end
 end
-
