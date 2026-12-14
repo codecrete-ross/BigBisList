@@ -4219,6 +4219,9 @@ function UI:RenderPackedGuide(context, filters, title, prepare, target)
         catalog, exact = self:GetBrowseSearchRows(target, context, filters.search or "")
         if filters.search and filters.search ~= "" then activity = false end
         local search = target.search
+        -- A Guide bucket can finish before the exact lookup. Its generic
+        -- row lacks the requested item link. Search completion redraws it.
+        if search and search.exactLookup and search.job and not exact then return end
         savedSearch = search and search.exactLookup and search.validatedRestore and exact and #exact > 0
     end
     if unified and self:TopThreeActive(filters) then

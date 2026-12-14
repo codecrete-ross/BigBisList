@@ -1773,12 +1773,13 @@ assert(records[key] and records[key] ~= damaged, 'The unreadable saved page was 
         build = ADDON_DIR / "build"
         build.mkdir(exist_ok=True)
         with TemporaryDirectory(dir=build) as directory:
-            def replay(view, source, target, variant="default", mode="seed", fps=60):
+            def replay(view, source, target, variant="default", mode="seed", fps=60, delay_search=False):
                 result = subprocess.run(
                     [self.lua, "tests/replay_forever_preparation.lua", str(fps), view,
                      str(source), str(target), "-", "300", "71139", "-", variant, mode],
                     cwd=ADDON_DIR, capture_output=True, encoding="utf-8", timeout=150,
-                    env={**os.environ, "BBL_REMEMBER_SCROLL": "1", "BBL_SAVED_VIEWPORT_REPORT_ONLY": "1"},
+                    env={**os.environ, "BBL_REMEMBER_SCROLL": "1", "BBL_SAVED_VIEWPORT_REPORT_ONLY": "1",
+                         "BBL_DELAY_EXACT_SEARCH": "1" if delay_search else "0"},
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 return result.stdout
@@ -1800,6 +1801,10 @@ assert(records[key] and records[key] ~= damaged, 'The unreadable saved page was 
                                     timings = [line for line in output.splitlines() if "validated_cached_viewport_ms="
                                                in line or line.startswith("active_addon_p95_ms=")]
                                     raise TimingThresholdMiss("Cached BiS List missed the 100 ms viewport target. " + " ".join(timings))
+                    if view == "Gear Guide" and variant == "search":
+                        delayed = replay(view, cache, "-", variant, "relog", delay_search=True)
+                        self.assertIn("delayed_exact_search=true", delayed)
+                        self.assertIn("candidate_scans=0 score_calls=0", delayed)
                     if view == "Gear Guide" and variant == "default":
                         replay(view, cache, "-", variant, "reload", fps=20)
                         for change in ("gear", "bank", "native", "character", "damaged"):
