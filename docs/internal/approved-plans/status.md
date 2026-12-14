@@ -4,6 +4,14 @@ At handoff, record the implementation chat and the repository path, branch and s
 
 The shared Forever development branch is `codex/forever-integration`. It brings the Plan 27 runtime and checks, Plan 28 guide views, and planning records together. The installation receipt identifies the exact player build. [Integration branch and source history](../adr/2026-12-10-consolidate-forever-development.md) · [Current installation](../../../.migration/receipts/current-forever-install.json)
 
+## Faster Forever reloads
+
+**December 13, 2026.** The player approved [Plan 32](32-fast-reloads-through-efficient-comparison-storage.md). The [implementation chat](thread://01a272c4-ed42-7390-912f-b452de9b154c?hostId=local) received the full plan on GPT‑6.3 Astra Medium. Its clean checkout is `/Users/kehlankrumme/.codex/worktrees/plan32/Big BiS List` on `codex/forever-plan32`, starting from [995bcb10](https://github.com/codecrete-ross/BigBisList/commit/995bcb1032a88036b8b49961fe5c6af1c25000e1) on `codex/forever-integration`. Storage work starts alongside Plan 29. Reconcile changes to shared comparisons and badges at the next safe integration point, preserve any frozen candidates and serialize installation.
+
+The December 13 inspection matched all 29 installed files to [Plan 28](https://github.com/codecrete-ross/BigBisList/commit/72ee1f87639a4ba7645a7723154b283a9f8142d7) on Forever 1.60.1.71346. Three client log intervals were 33.5–33.9 seconds. The earlier character save contained 150,310 comparison records. The [migration decision](../adr/2026-12-13-forever-comparison-storage.md) limits the one-time reset to the old comparison cache. Compare fully populated histories before reporting savings. The 90% reduction is a target. The first delivery can proceed with a substantial measured improvement and the required functional checks.
+
+The new runtime, matched measurements, exact local and hosted qualification, rollback rehearsal and ordinary-player installation are pending. The player owns in-game acceptance. Public release automation remains dormant.
+
 ## Daily Forever discovery and data releases
 
 **December 13, 2026.** The player approved [Plan 31](31-automated-forever-item-discovery-integration-and-publication.md). The [implementation chat](thread://01a271d5-5fc4-7691-a3bd-7dbad7c44f56?hostId=local) received the complete plan on GPT‑6.3 Astra Medium. Its checkout is `/Users/kehlankrumme/.codex/worktrees/plan31/Big BiS List` on `codex/forever-plan31`. The starting point was [72ee1f87](https://github.com/codecrete-ross/BigBisList/commit/72ee1f87639a4ba7645a7723154b283a9f8142d7), verified against the remote `codex/forever-integration` branch. Work on discovery and the backfill can proceed alongside Plans 28–30. The search changes follow the coordinated installation order.
