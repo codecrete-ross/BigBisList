@@ -4332,14 +4332,15 @@ function highlights:Initialize()
         end
         if event == "ADDON_LOADED" or event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
             if event ~= "ADDON_LOADED" and BigBiSListData.guide_index
-                and (not inputsCurrent(badgeInputs) or badgeInputs.cachePending) then
-                -- The full ownership and saved-input check can span several frames.
+                and (event == "PLAYER_ENTERING_WORLD" or not inputsCurrent(badgeInputs) or badgeInputs.cachePending) then
+                -- The dispatcher binds action buttons with the other displays after it has valid
+                -- inputs. Keep the login frame available for host callbacks restoring saved badges.
                 refreshDecisionBindings()
             end
             local baganatorLoaded = event == "ADDON_LOADED" and read(id, "string") == "Baganator"
             hookPanels(event == "PLAYER_ENTERING_WORLD" or baganatorLoaded,
                 event == "ADDON_LOADED" and read(id, "string") == "Blizzard_ContainerUI")
-            if event == "PLAYER_ENTERING_WORLD" then bindOffers("actions") end
+            if event == "PLAYER_ENTERING_WORLD" and not BigBiSListData.guide_index then bindOffers("actions") end
         elseif event == "ACTIONBAR_SLOT_CHANGED" or event == "ACTIONBAR_PAGE_CHANGED" then
             bindOffers("actions")
             return
