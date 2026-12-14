@@ -125,6 +125,8 @@ local function itemLinkFromTooltip(tooltip, data, itemId, info)
         link = call(GetLootRollItemLink, readable(args[1]))
     elseif getter == "GetMerchantItem" then
         link = call(GetMerchantItemLink, readable(args[1]))
+    elseif getter == "GetBuybackItem" then
+        link = call(GetBuybackItemLink, readable(args[1]))
     elseif getter == "GetTradeTargetItem" then
         link = call(GetTradeTargetItemLink, readable(args[1]))
     elseif getter == "GetInboxItem" then
@@ -145,7 +147,21 @@ local function storagePosition(info)
     if type(bag) == "number" and type(slot) == "number" then return bag, slot end
 end
 
+local function merchantPosition(info)
+    local getter = info and readable(info.getterName)
+    if getter ~= "GetMerchantItem" and getter ~= "GetBuybackItem" then return end
+    local args = readable(info.getterArgs)
+    local index = type(args) == "table" and readable(args[1])
+    if type(index) == "number" and index > 0 then return index, getter == "GetBuybackItem" end
+end
+
 local function tooltipIdentity(tooltip, data, info, bag, slot)
+    local merchant, buyback = merchantPosition(info)
+    local highlights = BigBiSList.isForever and BigBiSList.AcquisitionHighlights
+    if merchant and highlights then
+        local id, link = highlights:ReadMerchantItem(merchant, buyback)
+        if id then return id, link, true end
+    end
     local id = itemIdFromTooltip(tooltip, data)
     local link = itemLinkFromTooltip(tooltip, data, id, info)
     id = id or itemIdFromLink(link)
@@ -154,7 +170,7 @@ local function tooltipIdentity(tooltip, data, info, bag, slot)
         id = readable(call(readId, bag, slot))
         if type(id) ~= "number" then id = nil end
     end
-    return id, link
+    return id, link, merchant ~= nil
 end
 
 local function clearTooltipRenderGuard(tooltip)
@@ -277,7 +293,8 @@ local function comparisonTooltipContext(tooltip)
 end
 
 local EXTRA_COPY_GETTERS = {
-    GetLootItem = true, GetLootRollItem = true, GetMerchantItem = true, GetQuestItem = true, GetQuestLogItem = true,
+    GetLootItem = true, GetLootRollItem = true, GetMerchantItem = true, GetBuybackItem = true,
+    GetQuestItem = true, GetQuestLogItem = true,
     GetAuctionItem = true, GetTradeTargetItem = true, GetInboxItem = true, GetRecipeResultItem = true,
 }
 local OWNED_LABELS = { equipped = "Equipped", bag = "In bags", bank = "In bank (last visit)" }
@@ -294,6 +311,9 @@ local function offerQuantity(tooltip, getter, args, offer, candidate)
     elseif getter == "GetMerchantItem" then
         local info = readable(call(C_MerchantFrame and C_MerchantFrame.GetItemInfo, first))
         quantity = type(info) == "table" and info.stackCount or nil
+    elseif getter == "GetBuybackItem" then
+        local _, _, _, count = call(GetBuybackItemInfo, first)
+        quantity = count
     elseif getter == "GetQuestItem" then
         _, ignored, quantity = call(GetQuestItemInfo, first, second)
     elseif getter == "GetQuestLogItem" then
@@ -691,7 +711,7 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
         return {updating = true, matches = {}, selection = {}, rawCount = 0, maxRows = 0, expanded = showExpanded}
     end
     local offer, mark = source and source.offer, source and source.mark
-    local live, statBlock
+    local live, statBlock = source and source.player
     local comparisonContext = comparisonTooltipContext(tooltip)
     local rowVerdict = row and row.item_id == itemId and (row.targetVerdict or row.stat_swap or row.gearSwap)
     if self.ForeverGearRating and itemLink and self.UI and self.UI.GetOwnedSnapshot and not comparisonContext and not rowVerdict then
@@ -961,12 +981,17 @@ local function retireHover(tooltip, state, reason)
     end
 end
 
-function BigBiSList:InvalidateOfferTooltip(offer)
+function BigBiSList:InvalidateOfferTooltip(offer, replacement)
     local tooltip = GameTooltip
     if not tooltip then return end
     local state = tooltip.__bigBisListState or tooltip.__bigBisPreviousState
-    if not state or state.offer ~= offer then return end
-    stopTooltipWork(state, offer.kind .. " offer changed")
+    if not state or state.offer ~= offer and not (state.displayIdentity and state.owner == offer.row
+        and state.itemId == offer.itemId) then return end
+    -- A still-visible offer gained its exact link. The item event can
+    -- promote its pending tooltip without dropping the guide preview.
+    if replacement and not offer.link and state.identityPending
+        and replacement.sourceId == offer.sourceId and replacement.itemId == offer.itemId then return end
+    retireHover(tooltip, state, offer.kind .. " offer changed")
     if tooltip.__bigBisLastReady == state then tooltip.__bigBisLastReady = nil end
     tooltip.__bigBisListState, tooltip.__bigBisPreviousState = nil, nil
     self.Widgets:ClearTooltipSection(tooltip)
@@ -1310,6 +1335,25 @@ local function pendingIdentityCurrent(tooltip, state)
     return info
 end
 
+local function previewDisplayIdentity(addon, tooltip, state, info, settings)
+    local player = addon:GetTooltipPlayerContext()
+    local source = {compared = true, player = player}
+    local notice = state.identityUnavailable and "Exact item details unavailable."
+        or "Waiting for exact item details…"
+    local function mode(expanded)
+        source.expanded = expanded
+        local prepared = prepareItemTooltip(addon, tooltip, state.itemId, nil, state.owner, info, settings, nil, source)
+        prepared = prepared or {selection = player or {}, matches = {}, rawCount = 0, maxRows = 0, expanded = expanded}
+        prepared.pending = notice
+        local lines, signature = tooltipPresentation(addon, prepared, settings)
+        return {lines = lines, signature = signature}
+    end
+    state.normalAdvice = mode(settings.compact == false)
+    state.expandedAdvice = settings.showAllOnAlt and mode(true) or nil
+    state.adviceStage = state.identityUnavailable and "item link unavailable" or "item link pending"
+    publishHover(addon, tooltip, state, settings, true)
+end
+
 local function hoverWake(tooltip, state, itemId)
     local info = pendingIdentityCurrent(tooltip, state)
     if not info then return end
@@ -1318,18 +1362,24 @@ local function hoverWake(tooltip, state, itemId)
     if state.bag and not state.nativeGUID and not itemLinkFromTooltip(tooltip, nil, id) then return end
     local addon = BigBiSList
     local highlights = addon.AcquisitionHighlights
-    if highlights and not highlights:IsStorageTooltipCurrent(state.owner, id, link,
+    if highlights and not state.displayIdentity and not highlights:IsStorageTooltipCurrent(state.owner, id, link,
         readable(info.getterName), readable(info.getterArgs)) then return end
     addTooltipInfoSafely(tooltip)
 end
 
 local function itemIdentityEvent(itemId, success)
     itemId, success = readable(itemId), readable(success)
-    if type(itemId) ~= "number" or success ~= true then return end
+    if type(itemId) ~= "number" or type(success) ~= "boolean" then return end
     for _, tooltip in pairs({GameTooltip, ItemRefTooltip}) do
         local state = tooltip.__bigBisListState
         if state and state.identityPending and (not state.itemId or state.itemId == itemId) then
-            hoverWake(tooltip, state, itemId)
+            if success then
+                hoverWake(tooltip, state, itemId)
+            elseif state.displayIdentity and not state.identityUnavailable and pendingIdentityCurrent(tooltip, state) then
+                state.identityUnavailable = true
+                local settings = BigBiSList:GetAccountDB().profile.tooltips
+                if settings.enabled ~= false then previewDisplayIdentity(BigBiSList, tooltip, state, state.identityInfo, settings) end
+            end
         end
     end
 end
@@ -1451,9 +1501,11 @@ function BigBiSList:AddTooltipInfo(tooltip, tooltipData)
     if info and readable(info.append) then return end
     local bag, bagSlot
     if self.isForever then bag, bagSlot = storagePosition(info) end
-    local itemId, itemLink = tooltipIdentity(tooltip, tooltipData, info, bag, bagSlot)
+    local itemId, itemLink, displayIdentity = tooltipIdentity(tooltip, tooltipData, info, bag, bagSlot)
     local managed = self.isForever and managedBinding(owner)
-    local identityPending = (bag ~= nil or managed) and not itemLink
+    displayIdentity = self.isForever and self.AcquisitionHighlights and displayIdentity and itemId and not itemLink
+        and self.ForeverGearRating:MayCompareDisplayItem(itemId) or nil
+    local identityPending = (bag ~= nil or managed or displayIdentity) and not itemLink
     if not (itemId or identityPending) then return end
     local observer = self.BadgeDiagnostics
     if observer then
@@ -1525,19 +1577,33 @@ function BigBiSList:AddTooltipInfo(tooltip, tooltipData)
         source = source, pending = {}, expanded = tooltipExpanded(self, settings), bag = bag, bagSlot = bagSlot,
         nativeStorageRow = not inventoryBagSlot and owner and (bagButton or type(owner.GetBankTabID) == "function"),
         inventoryBagSlot = inventoryBagSlot,
-        nativeGUID = guid, identityPending = identityPending, identityInfo = identityPending and info or nil}
-    state.sectionKey = table.concat({tostring(owner), tostring(itemLink), tostring(generation), tostring(source),
+        nativeGUID = guid, identityPending = identityPending, identityInfo = identityPending and info or nil,
+        displayIdentity = displayIdentity}
+    state.sectionKey = table.concat({tostring(owner), tostring(itemId), tostring(itemLink), tostring(generation), tostring(source),
         tostring(managed), tostring(guid)}, "/")
     tooltip.__bigBisListState = state
     if identityPending then
-        previewStorageAdvice(self, state, settings)
-        publishHover(self, tooltip, state, settings, true)
+        if displayIdentity then
+            previewDisplayIdentity(self, tooltip, state, info, settings)
+            self.AcquisitionHighlights:RequestOfferIdentity(itemId)
+        else
+            previewStorageAdvice(self, state, settings)
+            publishHover(self, tooltip, state, settings, true)
+        end
         local function expire()
             state.identityTimeout = nil
             if not pendingIdentityCurrent(tooltip, state) then return end
-            state.normalAdvice, state.expandedAdvice = nil, nil
-            state.adviceStage = "item link unavailable"
-            self.Widgets:ClearTooltipSection(tooltip)
+            if state.displayIdentity then
+                if not state.identityUnavailable then
+                    state.identityUnavailable = true
+                    local currentSettings = self:GetAccountDB().profile.tooltips
+                    if currentSettings.enabled ~= false then previewDisplayIdentity(self, tooltip, state, info, currentSettings) end
+                end
+            else
+                state.normalAdvice, state.expandedAdvice = nil, nil
+                state.adviceStage = "item link unavailable"
+                self.Widgets:ClearTooltipSection(tooltip)
+            end
         end
         if C_Timer and C_Timer.NewTimer then state.identityTimeout = C_Timer.NewTimer(5, expire)
         elseif C_Timer and C_Timer.After then C_Timer.After(5, expire) end

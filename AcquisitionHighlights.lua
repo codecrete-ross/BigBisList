@@ -35,6 +35,7 @@ local BAGANATOR_WIDGET_ID = "big_bis_list"
 local lootSlotsCleared = {}
 local hooked = {}
 local offerBindings = setmetatable({}, {__mode = "k"})
+local offerItemRequests = {}
 local bindOffers, checkOffer, releaseStoragePanel
 local NEUTRAL = { 0.72, 0.77, 0.84 }
 local GOLD_COIN = "Interface\\MoneyFrame\\UI-GoldIcon"
@@ -155,6 +156,7 @@ local function watchFrame(frame, kind)
         if observer then observer:Close(frame) end
         for row, binding in pairs(offerBindings) do
             if binding.kind == kind and (binding.panel == frame or not shown(row)) then
+                addon:InvalidateOfferTooltip(binding)
                 unsubscribe(binding)
                 offerBindings[row] = nil
             end
@@ -245,22 +247,69 @@ local function collectQuest(items)
         panel = panel, log = questLog}
 end
 
+-- Offer links are source-specific. A link synthesized from the catalog ID
+-- cannot identify the enchant or random suffix on a buyback item.
+function highlights:ReadMerchantItem(index, buyback)
+    if not index or index < 1 then return end
+    local id, link, quantity
+    if buyback then
+        id = read(call(C_MerchantFrame and C_MerchantFrame.GetBuybackItemID, index), "number")
+        link = read(call(GetBuybackItemLink, index), "string")
+        local _, _, _, count = call(GetBuybackItemInfo, index)
+        quantity = count
+    else
+        local info = read(call(C_MerchantFrame and C_MerchantFrame.GetItemInfo, index), "table")
+        local currency = info and read(info.currencyID, "number")
+        if currency and currency > 0 then return end
+        id = read(call(GetMerchantItemID, index), "number")
+        link = read(call(GetMerchantItemLink, index), "string")
+        quantity = info and info.stackCount
+    end
+    if id and id <= 0 then id = nil end
+    local linkedId = itemIdFromLink(link)
+    if not linkedId or id and linkedId ~= id then link = nil end
+    return id or linkedId, link, read(quantity, "number")
+end
+
+function highlights:RequestOfferIdentity(itemId)
+    if not itemId or offerItemRequests[itemId] then return end
+    offerItemRequests[itemId] = true
+    ui:CountPerformance("offerIdentityRequests")
+    if C_Item and C_Item.RequestLoadItemDataByID then
+        pcall(C_Item.RequestLoadItemDataByID, itemId)
+    else
+        ui:QueueStatLoads({[itemId] = true})
+    end
+end
+
 local function collectVendor(items, only)
     local panel = MerchantFrame
     watchFrame(panel, "vendor")
-    if not shown(panel) or read(panel.selectedTab, "number") ~= 1 then return end
-    for index = only and only.index or 1, only and only.index or read(MERCHANT_ITEMS_PER_PAGE, "number") or 0 do
-        local row = _G["MerchantItem" .. index .. "ItemButton"]
-        if shown(row) and read(row.hasItem, "boolean") == true then
-            local id = read(call(row.GetID, row), "number")
-            local info = id and read(call(C_MerchantFrame and C_MerchantFrame.GetItemInfo, id), "table")
-            local link = id and call(GetMerchantItemLink, id)
-            present(panel, "vendor", row, id, link, only)
-            if info and read(info.isPurchasable, "boolean") == true and read(info.numAvailable, "number") ~= 0
-                and read(info.isUsable, "boolean") ~= false and not read(info.currencyID, "number") then
-                addItem(items, { kind = "vendor", panel = panel, index = index, row = row, sourceId = id, quantity = read(info.stackCount, "number") }, link, info.itemID)
+    if not shown(panel) then return end
+    local tab = read(panel.selectedTab, "number")
+    if tab ~= 1 and tab ~= 2 then return end
+    local totalBuyback = (tab == 2 or not only or only.index == 0)
+        and read(call(GetNumBuybackItems), "number") or 0
+    local function collect(row, index, slot, buyback)
+        if not shown(row) or not slot or slot < 1 then return end
+        local id, link, quantity = highlights:ReadMerchantItem(slot, buyback)
+        local source = buyback and ("buyback:" .. slot) or slot
+        present(panel, "vendor", row, source, link, only)
+        addItem(items, {kind = "vendor", panel = panel, index = index, row = row,
+            sourceId = source, quantity = quantity}, link, id)
+    end
+    local visible = tab == 2 and math.min(totalBuyback, read(BUYBACK_ITEMS_PER_PAGE, "number") or 0)
+        or tab == 1 and read(MERCHANT_ITEMS_PER_PAGE, "number") or 0
+    if not only or only.index > 0 then
+        for index = only and only.index or 1, only and math.min(only.index, visible) or visible do
+            local row = _G["MerchantItem" .. index .. "ItemButton"]
+            if shown(row) and (tab == 2 or read(row.hasItem, "boolean") == true) then
+                collect(row, index, read(call(row.GetID, row), "number"), tab == 2)
             end
         end
+    end
+    if tab == 1 and (not only or only.index == 0) then
+        collect(MerchantBuyBackItemItemButton, 0, totalBuyback, true)
     end
 end
 
@@ -2352,19 +2401,19 @@ refreshDecisionBindings = function(inputsChanged)
     highlights:ConfigureBadgeJob(highlights.inputJob, "inputs")
 end
 
-bindOffers = function(kind)
+bindOffers = function(kind, only)
     local collect = collectors[kind]
     if not collect then return end
     local rows, present = {}, {}
     local settings = addon:GetAccountDB().profile.gearHighlights
-    if settings[kind] ~= false then collect(rows) end
+    if settings[kind] ~= false then collect(rows, only) end
     for _, item in ipairs(rows) do
         local row = item.row
         present[row] = true
         local entry = offerBindings[row]
         if not entry or not sameOffer(item, entry) then
             if entry then
-                if kind == "vendor" then addon:InvalidateOfferTooltip(entry) end
+                addon:InvalidateOfferTooltip(entry, item)
                 unsubscribe(entry)
             end
             clearMark(row, true)
@@ -2385,11 +2434,13 @@ bindOffers = function(kind)
             if record and record.mark ~= nil then paint()
             elseif not inputsCurrent(badgeInputs) then refreshDecisionBindings() end
             if entry.decision and entry.decision.mark == nil then clearMark(row, true) end
+        elseif entry.itemId and rating:MayCompareDisplayItem(entry.itemId) then
+            highlights:RequestOfferIdentity(entry.itemId)
         end
     end
     for row, entry in pairs(offerBindings) do
-        if entry.kind == kind and not present[row] then
-            if kind == "vendor" then addon:InvalidateOfferTooltip(entry) end
+        if entry.kind == kind and not present[row] and (not only or row == only.row) then
+            addon:InvalidateOfferTooltip(entry)
             unsubscribe(entry)
             offerBindings[row] = nil
             clearMark(row, true)
@@ -3373,7 +3424,7 @@ local function refresh()
         if collectors[kind] then
             bindOffers(kind)
             for _, binding in pairs(offerBindings) do
-                if binding.kind == kind and not binding.decision then items[#items + 1] = binding end
+                if binding.kind == kind and binding.link and not binding.decision then items[#items + 1] = binding end
             end
         end
     end
@@ -4243,6 +4294,13 @@ function highlights:Initialize()
         elseif event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
             local itemId = read(id, "number")
             if not itemId or not addon.IsReadableValue(success) or success == false then return end
+            -- The native tooltip can repaint without a merchant or list update.
+            -- Rebind only visible rows that were waiting on this item.
+            local waiting = {}
+            for _, entry in pairs(offerBindings) do
+                if entry.itemId == itemId and not entry.link then waiting[#waiting + 1] = entry end
+            end
+            for _, entry in ipairs(waiting) do bindOffers(entry.kind, entry) end
             self:QuestItemReady(itemId)
             if event == "ITEM_DATA_LOAD_RESULT" or not ((self.pendingItems and self.pendingItems[itemId])
                 or (storageContext and storageContext.pending[itemId])) then return end
