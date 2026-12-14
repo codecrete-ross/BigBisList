@@ -10,7 +10,14 @@ The shared Forever development branch is `codex/forever-integration`. It brings 
 
 The December 13 inspection matched all 29 installed files to [Plan 28](https://github.com/codecrete-ross/BigBisList/commit/72ee1f87639a4ba7645a7723154b283a9f8142d7) on Forever 1.60.1.71346. Three client log intervals were 33.5–33.9 seconds. The earlier character save contained 150,310 comparison records. The [migration decision](../adr/2026-12-13-forever-comparison-storage.md) limits the one-time reset to the old comparison cache. Compare fully populated histories before reporting savings. The 90% reduction is a target. The first delivery can proceed with a substantial measured improvement and the required functional checks.
 
-The version 12 journal and compact storage are integrated with Plan 29. The first candidate at `8e0c4136` passed isolated Windows rehearsal but failed full qualification. Journal recovery now starts independently of browsing. Verified historical replay fixtures exercise the reset and repopulated histories separately. Combined qualification, matched measurements and installation remain pending. The player owns in-game acceptance. Public release automation remains dormant.
+The version 12 journal and compact storage are integrated with Plan 29. The first candidate at `8e0c4136` passed isolated Windows rehearsal but failed full qualification. Journal recovery now starts independently of browsing. Verified historical replay fixtures exercise the reset and repopulated histories separately. **December 14.** [Candidate b123ee8a](https://github.com/codecrete-ross/BigBisList/commit/b123ee8aca6f6082789158cc2f428abfd61dd323) passed Mac local prerelease FullData, the [hosted local disposition](https://github.com/codecrete-ross/BigBisList/actions/runs/49238670116) and the isolated Windows install, ordinary-player readback and rollback. The strict hosted result failed on timing. Windows became unreachable before live preflight. Plan 29 remains the last verified installation. Recheck the integration tip, build and prior receipt before retrying.
+
+| Synthetic history | Installed Plan 29 | Compact fallback | Deflate proxy |
+| --- | ---: | ---: | ---: |
+| 150,310 records | 859,426,347 bytes | 247,151,815 bytes | 186,835,407 bytes |
+| 300,620 records | 1,718,967,804 bytes | 370,756,652 bytes | 310,440,244 bytes |
+
+The 150,310-record replays parsed in 9.99, 2.80 and 1.10 seconds respectively and restored without scoring. The proxy used raw Deflate and Base64 outside WoW. The 90% target remains open. Initial population took more CPU and synthetic dispatch spikes reached 78 ms at double scale. Eight ten-minute settled scenarios had zero recurring callbacks. Both packages took 23 frames to restore the historical viewport against a six-frame target. Measure actual native behavior and later natural reloads separately. The player owns in-game acceptance. Public release automation remains dormant.
 
 ## Daily Forever discovery and data releases
 
