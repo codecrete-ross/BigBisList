@@ -27,9 +27,8 @@ UnitLevel = function() return 60 end
 NUM_TOTAL_BAG_FRAMES = 5
 
 local function saved(name, override)
-    local values = {}
-    setfenv(assert(loadfile(override or private .. "/" .. name)), values)()
-    return values
+    local read = dofile(suite .. "/forever_saved_literals.lua")
+    return read(override or private .. "/" .. name)
 end
 
 local fixture = dofile(suite .. "/fixtures/forever_ret59_gear.lua")

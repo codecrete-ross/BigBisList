@@ -1,8 +1,8 @@
 -- Read the trusted private SavedVariables pair and a time-matched Syndicator
 -- inventory. Keep the inputs and any generated copies outside Git.
+local read = dofile("tests/forever_saved_literals.lua")
 local function saved(variable, path)
-    local values = {}
-    setfenv(assert(loadfile(assert(path, "Missing " .. variable .. " input"))), values)()
+    local values = read(assert(path, "Missing " .. variable .. " input"))
     return assert(values[variable])
 end
 

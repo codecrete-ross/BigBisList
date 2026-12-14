@@ -40,3 +40,22 @@ class ComparisonStorageTests(unittest.TestCase):
 
     def test_scoped_migration_and_repair(self):
         self.assertIn("local repair", self.replay("_controls"))
+
+    def test_capture_is_data_only(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "example.lua"
+            path.write_text(r'''Saved = {
+                ["a"] = {"line\n\001", false, -- [2]
+                    [4] = -1.5e-3, [false] = 12},
+            }''', encoding="utf-8")
+            code = r'''
+local read = dofile("tests/forever_saved_literals.lua")
+local t = read(arg[1]).Saved.a
+assert(t[1]=="line\n\001" and t[2]==false and t[3]==nil and t[4]==-.0015 and t[false]==12)
+local bad = assert(io.open(arg[1],"wb"))
+bad:write("Saved = {}\n_SAVED_EXECUTED = (function() return true end)()")
+bad:close()
+assert(not pcall(read,arg[1]) and not _SAVED_EXECUTED)
+'''
+            subprocess.run([self.lua, "-", path], cwd=ADDON_DIR, text=True, input=code,
+                           capture_output=True, timeout=15, check=True)
