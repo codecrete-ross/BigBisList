@@ -44,6 +44,15 @@ assert(widget:IsVisible() == (expectStorageBadge ~= false), "Unexpected storage 
 
 
 class BadgeLifecycleTests(unittest.TestCase):
+    def test_native_equipment_display_controls(self):
+        runtime = Path(os.environ.get("BBL_FOREVER_RUNTIME_ROOT", acquisition.ADDON_DIR))
+        result = subprocess.run(
+            [self.lua, "tests/replay_forever_item_displays.lua", str(runtime / "ForeverItemDisplays.lua")],
+            cwd=acquisition.ADDON_DIR, capture_output=True, text=True, timeout=15,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("Passed 16 native equipment adapters", result.stdout)
+
     setUpClass = classmethod(acquisition.AcquisitionHighlightTests.setUpClass.__func__)
     run_lua = acquisition.AcquisitionHighlightTests.run_lua
 

@@ -334,7 +334,7 @@ local function check(source, action)
         local expectedTitle = hovered and offers[page].name or "-"
         local title = GameTooltip:IsShown() and H.tooltipText(GameTooltip):match("^[^\n]+") or "-"
         assert(title == expectedTitle, "The native group loot tooltip showed a different item")
-        local badgeRequired = page == "G" or page == "F"
+        local badgeRequired = page == "G" or page == "F" or page == "D"
         local adviceRequired = hovered and page ~= "L"
         local badge, advice = mark(), advise()
         local expectedBadge = badgeRequired and (settled or alreadyMarked)

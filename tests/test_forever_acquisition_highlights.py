@@ -1688,6 +1688,28 @@ LootFrame:Hide(); H.settle()
 assert(not mark(lootRow, 901004))
 ''')
 
+    def test_action_buttons_share_the_dispatched_startup_binding(self):
+        self.run_lua(r'''
+BigBiSListData.guide_index = {}
+local bar = CreateFrame("Frame", nil, UIParent)
+ActionButton1 = row(bar, 1, "ActionButton1")
+ActionButton1.action = 25
+local reads = 0
+GetActionInfo = function(slot)
+    assert(slot == 25)
+    reads = reads + 1
+    return "item", 901004
+end
+highlights:Initialize()
+H.fireEvent("PLAYER_LOGIN")
+H.fireEvent("PLAYER_ENTERING_WORLD", false, true)
+assert(reads == 0, "Action discovery used the login frame before saved badges could draw")
+H.settle()
+local offer = assert(highlights:GetDisplayOffer(ActionButton1, 901004, link(901004)), "Missing startup action binding")
+assert(offer.kind == "actions" and offer.sourceId == 25 and offer.copy == "preview")
+assert(reads > 0, "The dispatched binding never read the action")
+''')
+
     def test_purchases_trade_mail_crafting_and_late_bank_scores(self):
         self.run_lua(r'''
 MerchantFrame = CreateFrame("Frame", nil, UIParent)
@@ -1739,7 +1761,7 @@ for _, tile in ipairs({vendor, auction, incoming, attachment, form.OutputIcon}) 
     local recommendation = assert(mark(tile, 901004))
     assert(recommendation.result.delta == 2)
 end
-assert(not mark(service, 901004))
+assert(mark(service, 901004), "Identifiable equipment in the enchant slot should earn a preview badge")
 
 local oldOverlay = assert(vendor:GetChildren())
 vendor.slotIndex = 2
@@ -1776,7 +1798,8 @@ assert(not mark(auction, 901004))
 tradeItem, InboxFrame.openMailID, learned = 901003, 2, false
 TradeFrame_UpdateTargetItem(1); OpenMailFrame:Update(); form:UpdateOutputItem(); H.settle()
 assert(not mark(incoming, 901004) and not mark(incoming, 901003))
-assert(not mark(attachment, 901004) and not mark(form.OutputIcon, 901004))
+assert(not mark(attachment, 901004) and mark(form.OutputIcon, 901004),
+    "The unopened recipe should still expose its equipment output")
 
 local bank = addon:GetCharacterDB().bankCache
 bank.scanned, bank.links = true, {link(901020)}

@@ -309,16 +309,14 @@ end
 local function assertPublication(from, action, phase, current, keepBadge, keepAdvice)
     local page, hover = current:sub(1, 1), current:sub(2, 2) == "1"
     local item = page == "P" and gear or page == "Q" and cloth or page ~= "C" and wool
-    local eligible = page == "P" and not exhausted
+    local eligible = page == "P"
     local title = hover and item[2] or "-"
     local stock = page == "P" and (exhausted and 0 or -1) or page == "Q" and -1 or page ~= "C" and 1 or "-"
     local observedBadge = mark()
     local observedAdvice = GameTooltip:IsVisible() and H.tooltipText(GameTooltip):find("Pre%-Raid upgrade") ~= nil
     local mustBadge = eligible and (keepBadge or phase == "settled")
-    -- The retired offer is absent on the first draw. A later generic
-    -- comparison can describe the same item with no available offer.
-    local comparesItem = page == "P" and hover and not (action == "soldOut" and phase == "first")
-    local mustAdvice = comparesItem and (keepAdvice and action ~= "restocked" or phase == "settled")
+    local comparesItem = page == "P" and hover
+    local mustAdvice = comparesItem and (keepAdvice or phase == "settled")
     -- First publication may show unscored equipment. Once visible, its
     -- badge and verdict are stable while the offer and inputs stay fixed.
     local badge = eligible and (mustBadge or observedBadge ~= "-") and 135873 or "-"
@@ -403,12 +401,12 @@ if mode == "stock" then
     visit("P1c")
     exhausted = true
     updateOffer()
-    finish("P1c", "soldOut", "P1c", false, false)
+    finish("P1c", "soldOut", "P1c", true, true)
     local advice = GameTooltip.__bigBisListState
-    assert(advice and advice.settled and not advice.offer, "Sold-out advice retained the merchant offer")
+    assert(advice and advice.settled and advice.offer, "Sold-out equipment lost the merchant comparison")
     exhausted = false
     updateOffer()
-    finish("P1c", "restocked", "P1c", false, false)
+    finish("P1c", "restocked", "P1c", true, true)
     return
 end
 for _, action in ipairs(actions) do

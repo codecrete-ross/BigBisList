@@ -1,14 +1,16 @@
 local addon = BigBiSList
 local rating, ui, widgets = addon.ForeverGearRating, addon.UI, addon.Widgets
-local observer = addon.BadgeDiagnostics
+local observer, displays = addon.BadgeDiagnostics, addon.ForeverItemDisplays
 local highlights = {
     settings = {
         { "quest", "Quest rewards" }, { "vendor", "Vendors" }, { "loot", "Loot windows" },
         { "roll", "Group loot rolls" }, { "auction", "Auction House" }, { "trade", "Incoming trades" },
         { "mail", "Mail attachments" }, { "crafting", "Crafting outputs" },
-        { "bags", "Gear in bags" }, { "bank", "Gear in your bank" }, { "animate", "Animate gear highlights" },
+        { "bags", "Gear in bags" }, { "bank", "Gear in your bank" },
     },
 }
+for _, setting in ipairs(displays.settings) do highlights.settings[#highlights.settings + 1] = setting end
+highlights.settings[#highlights.settings + 1] = { "animate", "Animate gear highlights" }
 addon.AcquisitionHighlights = highlights
 
 highlights.visibleBudgetMs = 1.5
@@ -26,6 +28,7 @@ local rollCards = setmetatable({}, { __mode = "k" })
 local storagePanels = setmetatable({}, { __mode = "k" })
 local baganatorItems = setmetatable({}, { __mode = "k" })
 local watchedCachedTooltips = setmetatable({}, { __mode = "k" })
+local watchedPreviewRows = setmetatable({}, { __mode = "k" })
 local nativeItems = setmetatable({}, { __mode = "k" })
 local nativeBindingsPending = setmetatable({}, { __mode = "k" })
 local visibleSources, pendingButtons = {}, {}
@@ -35,6 +38,8 @@ local BAGANATOR_WIDGET_ID = "big_bis_list"
 local lootSlotsCleared = {}
 local hooked = {}
 local offerBindings = setmetatable({}, {__mode = "k"})
+local offerItemRequests = {}
+local combatDisplayRows = setmetatable({}, {__mode = "k"})
 local bindOffers, checkOffer, releaseStoragePanel
 local NEUTRAL = { 0.72, 0.77, 0.84 }
 local GOLD_COIN = "Interface\\MoneyFrame\\UI-GoldIcon"
@@ -144,8 +149,11 @@ local function unsubscribe(binding)
 end
 
 local function watchFrame(frame, kind)
-    if not frame or not frame.HookScript or watchedFrames[frame] then return end
-    watchedFrames[frame] = true
+    if not frame or not frame.HookScript then return end
+    local kinds = watchedFrames[frame]
+    if not kinds then kinds = {}; watchedFrames[frame] = kinds end
+    if kinds[kind] then return end
+    kinds[kind] = true
     local function onShow()
         if observer then observer:Open(frame, kind); observer:Schedule() end
         if bindOffers then bindOffers(kind) end
@@ -155,6 +163,7 @@ local function watchFrame(frame, kind)
         if observer then observer:Close(frame) end
         for row, binding in pairs(offerBindings) do
             if binding.kind == kind and (binding.panel == frame or not shown(row)) then
+                addon:InvalidateOfferTooltip(binding)
                 unsubscribe(binding)
                 offerBindings[row] = nil
             end
@@ -172,24 +181,34 @@ local function watchFrame(frame, kind)
     frame:HookScript("OnHide", function() runTimed("acquisition panel hide", onHide) end)
 end
 
-local function watchScrollBox(scrollBox, kind)
-    if not scrollBox or not ScrollUtil or watchedScrollBoxes[scrollBox] then return end
+local function watchScrollBox(scrollBox, kind, panel)
+    if not scrollBox or not ScrollUtil then return end
     if not ScrollUtil.AddInitializedFrameCallback or not ScrollUtil.AddReleasedFrameCallback then return end
-    watchedScrollBoxes[scrollBox] = true
-    local function onReuse(_, frame)
-        unsubscribe(offerBindings[frame])
+    local kinds = watchedScrollBoxes[scrollBox]
+    if kinds then kinds[kind] = panel or true; return end
+    kinds = {[kind] = panel or true}
+    watchedScrollBoxes[scrollBox] = kinds
+    local function release(frame)
+        local binding = offerBindings[frame]
+        if binding then addon:InvalidateOfferTooltip(binding) end
+        unsubscribe(binding)
         offerBindings[frame] = nil
         clearMark(frame, true)
-        if bindOffers then bindOffers(kind) end
+    end
+    local function onReuse(_, frame)
+        release(frame)
+        if bindOffers then
+            for current, container in pairs(kinds) do
+                bindOffers(current, {row = frame, panel = container ~= true and container or nil, viewport = scrollBox})
+            end
+        end
         highlights:ScheduleRefresh()
     end
     ScrollUtil.AddInitializedFrameCallback(scrollBox, onReuse, highlights)
     ScrollUtil.AddReleasedFrameCallback(scrollBox, function(owner, frame)
         if observer then observer:Release(frame, "released") end
         rollCards[frame] = nil
-        unsubscribe(offerBindings[frame])
-        offerBindings[frame] = nil
-        clearMark(frame, true)
+        release(frame)
     end, highlights)
 end
 
@@ -245,22 +264,69 @@ local function collectQuest(items)
         panel = panel, log = questLog}
 end
 
+-- Offer links are source-specific. A link synthesized from the catalog ID
+-- cannot identify the enchant or random suffix on a buyback item.
+function highlights:ReadMerchantItem(index, buyback)
+    if not index or index < 1 then return end
+    local id, link, quantity
+    if buyback then
+        id = read(call(C_MerchantFrame and C_MerchantFrame.GetBuybackItemID, index), "number")
+        link = read(call(GetBuybackItemLink, index), "string")
+        local _, _, _, count = call(GetBuybackItemInfo, index)
+        quantity = count
+    else
+        local info = read(call(C_MerchantFrame and C_MerchantFrame.GetItemInfo, index), "table")
+        local currency = info and read(info.currencyID, "number")
+        if currency and currency > 0 then return end
+        id = read(call(GetMerchantItemID, index), "number")
+        link = read(call(GetMerchantItemLink, index), "string")
+        quantity = info and info.stackCount
+    end
+    if id and id <= 0 then id = nil end
+    local linkedId = itemIdFromLink(link)
+    if not linkedId or id and linkedId ~= id then link = nil end
+    return id or linkedId, link, read(quantity, "number")
+end
+
+function highlights:RequestOfferIdentity(itemId)
+    if not itemId or offerItemRequests[itemId] then return end
+    offerItemRequests[itemId] = true
+    ui:CountPerformance("offerIdentityRequests")
+    if C_Item and C_Item.RequestLoadItemDataByID then
+        pcall(C_Item.RequestLoadItemDataByID, itemId)
+    else
+        ui:QueueStatLoads({[itemId] = true})
+    end
+end
+
 local function collectVendor(items, only)
     local panel = MerchantFrame
     watchFrame(panel, "vendor")
-    if not shown(panel) or read(panel.selectedTab, "number") ~= 1 then return end
-    for index = only and only.index or 1, only and only.index or read(MERCHANT_ITEMS_PER_PAGE, "number") or 0 do
-        local row = _G["MerchantItem" .. index .. "ItemButton"]
-        if shown(row) and read(row.hasItem, "boolean") == true then
-            local id = read(call(row.GetID, row), "number")
-            local info = id and read(call(C_MerchantFrame and C_MerchantFrame.GetItemInfo, id), "table")
-            local link = id and call(GetMerchantItemLink, id)
-            present(panel, "vendor", row, id, link, only)
-            if info and read(info.isPurchasable, "boolean") == true and read(info.numAvailable, "number") ~= 0
-                and read(info.isUsable, "boolean") ~= false and not read(info.currencyID, "number") then
-                addItem(items, { kind = "vendor", panel = panel, index = index, row = row, sourceId = id, quantity = read(info.stackCount, "number") }, link, info.itemID)
+    if not shown(panel) then return end
+    local tab = read(panel.selectedTab, "number")
+    if tab ~= 1 and tab ~= 2 then return end
+    local totalBuyback = (tab == 2 or not only or only.index == 0)
+        and read(call(GetNumBuybackItems), "number") or 0
+    local function collect(row, index, slot, buyback)
+        if not shown(row) or not slot or slot < 1 then return end
+        local id, link, quantity = highlights:ReadMerchantItem(slot, buyback)
+        local source = buyback and ("buyback:" .. slot) or slot
+        present(panel, "vendor", row, source, link, only)
+        addItem(items, {kind = "vendor", panel = panel, index = index, row = row,
+            sourceId = source, quantity = quantity}, link, id)
+    end
+    local visible = tab == 2 and math.min(totalBuyback, read(BUYBACK_ITEMS_PER_PAGE, "number") or 0)
+        or tab == 1 and read(MERCHANT_ITEMS_PER_PAGE, "number") or 0
+    if not only or only.index > 0 then
+        for index = only and only.index or 1, only and math.min(only.index, visible) or visible do
+            local row = _G["MerchantItem" .. index .. "ItemButton"]
+            if shown(row) and (tab == 2 or read(row.hasItem, "boolean") == true) then
+                collect(row, index, read(call(row.GetID, row), "number"), tab == 2)
             end
         end
+    end
+    if tab == 1 and (not only or only.index == 0) then
+        collect(MerchantBuyBackItemItemButton, 0, totalBuyback, true)
     end
 end
 
@@ -280,10 +346,12 @@ local function collectLoot(items, only)
         if shown(row) then present(panel, "loot", row, slot, slot and call(GetLootSlotLink, slot), only) end
         if slot and slot > 0 and not lootSlotsCleared[slot]
             and read(call(GetLootSlotType, slot), "number") == Enum.LootSlotType.Item then
-            local _, _, quantity, _, _, locked = call(GetLootSlotInfo, slot)
-            if addon.IsReadableValue(locked) and not locked then
-                addItem(items, { kind = "loot", panel = panel, row = row, icon = row.Item, sourceId = slot, quantity = read(quantity, "number") }, call(GetLootSlotLink, slot))
-            end
+            local _, _, quantity = call(GetLootSlotInfo, slot)
+            local link = read(call(GetLootSlotLink, slot), "string")
+            local id
+            if not itemIdFromLink(link) then link, id = getInfoLink(call(C_TooltipInfo and C_TooltipInfo.GetLootItem, slot)) end
+            addItem(items, {kind = "loot", panel = panel, row = row, icon = row.Item,
+                sourceId = slot, quantity = read(quantity, "number")}, link, id)
         end
     end)
 end
@@ -302,9 +370,7 @@ local function collectRolls(items, only)
         local id = shown(row) and read(row.rollID, "number")
         if shown(row) then present(call(row.GetParent, row) or row, "roll", row, id, id and call(GetLootRollItemLink, id), only) end
         local remaining = id and read(call(GetLootRollTimeLeft, id), "number")
-        local available = read(row.canNeed, "boolean") == true or read(row.canGreed, "boolean") == true
-            or read(row.canTransmog, "boolean") == true
-        if rollCards[row] and remaining and remaining > 0 and available and (not active or byId[id]) then
+        if rollCards[row] and remaining and remaining > 0 and (not active or byId[id]) then
             local link = read(call(GetLootRollItemLink, id), "string")
             local itemId
             if not itemIdFromLink(link) then
@@ -326,8 +392,11 @@ local function collectAuctions(items, only)
         local data = shown(row) and read(row.rowData, "table")
         local id = data and read(data.auctionID, "number")
         if shown(row) then present(panel, "auction", row, id, data and data.itemLink, only) end
-        if id and id > 0 and read(data.containsOwnerItem, "boolean") == false then
-            addItem(items, { kind = "auction", panel = panel, row = row, sourceId = id, quantity = read(data.quantity, "number") }, data.itemLink)
+        if id and id > 0 then
+            local key = read(data.itemKey, "table")
+            addItem(items, {kind = "auction", panel = panel, row = row, sourceId = id,
+                copy = read(data.containsOwnerItem, "boolean") and "listed" or "incoming",
+                quantity = read(data.quantity, "number")}, data.itemLink, key and read(key.itemID, "number"))
         end
     end)
 end
@@ -339,9 +408,10 @@ local function collectTrade(items, only)
         local row = _G["TradeRecipientItem" .. index .. "ItemButton"]
         if shown(row) then
             local link = call(GetTradeTargetItemLink, index)
-            if link then present(TradeFrame, "trade", row, index, link, only) end
-            local _, _, quantity = call(GetTradeTargetItemInfo, index)
-            addItem(items, { kind = "trade", panel = TradeFrame, row = row, sourceId = index, quantity = read(quantity, "number") }, link)
+            present(TradeFrame, "trade", row, index, link, only)
+            local _, _, quantity, _, _, _, _, id = call(GetTradeTargetItemInfo, index)
+            addItem(items, {kind = "trade", panel = TradeFrame, row = row, sourceId = index,
+                quantity = read(quantity, "number")}, link, id)
         end
     end
 end
@@ -359,7 +429,9 @@ local function collectMail(items, only)
             if not itemIdFromLink(link) then
                 link, itemId = getInfoLink(call(C_TooltipInfo and C_TooltipInfo.GetInboxItem, id, index))
             end
-            local _, _, _, quantity = call(GetInboxItem, id, index)
+            local _, attachmentID, _, quantity, _, _, currency = call(GetInboxItem, id, index)
+            if read(currency, "boolean") == true then link, itemId, attachmentID = nil, nil, nil end
+            itemId = itemId or read(attachmentID, "number")
             present(panel, "mail", row, id .. ":" .. index, link, only)
             addItem(items, { kind = "mail", panel = panel, index = index, row = row, sourceId = id .. ":" .. index, quantity = read(quantity, "number") }, link, itemId)
         end
@@ -379,19 +451,16 @@ local function collectCrafting(items, only)
     local id = read(call(transaction.GetRecipeID, transaction), "number")
     local info = id and read(call(C_TradeSkillUI.GetRecipeInfo, id), "table")
     local schematic = read(form.recipeSchematic, "table")
-    if not info or read(info.learned, "boolean") ~= true or not schematic
-        or read(schematic.isRecraft, "boolean") == true or read(info.supportsQualities, "boolean") == true
-        or read(schematic.hasCraftingOperationInfo, "boolean") == true or read(form.isInspection, "boolean") == true
-        or read(call(C_TradeSkillUI.IsTradeSkillLinked), "boolean") == true then return end
+    if not info or not schematic then return end
     local reagents = read(call(transaction.CreateCraftingReagentInfoTbl, transaction), "table")
     local allocatedItem = call(transaction.GetAllocationItemGUID, transaction)
-    if not reagents or not addon.IsReadableValue(allocatedItem) or allocatedItem then return end
-    local link = getInfoLink(call(C_TradeSkillUI.GetRecipeOutputItemData, id, reagents))
-    present(form, "crafting", form.OutputIcon, id, link, only)
-    local itemId = itemIdFromLink(link)
-    if itemId then
-        addItem(items, { kind = "crafting", panel = form, row = form.OutputIcon, sourceId = id }, link)
-    end
+    if not addon.IsReadableValue(allocatedItem) then return end
+    local quality = read(call(form.GetOutputOverrideQualityID, form), "number")
+    local itemId, link, quantity = displays:RecipeOutput(info, reagents, allocatedItem, quality, id)
+    local row = form.OutputIcon
+    present(form, "crafting", row, id, link, only)
+    addItem(items, {kind = "crafting", panel = form, row = row, sourceId = id,
+        copy = "preview", quantity = quantity}, link, itemId)
 end
 
 local function storageLink(bag, slot)
@@ -600,13 +669,24 @@ end
 local collectors = { vendor = collectVendor, loot = collectLoot, roll = collectRolls,
     auction = collectAuctions, trade = collectTrade, mail = collectMail, crafting = collectCrafting }
 
+local function watchPreviewRow(row)
+    if watchedPreviewRows[row] or not row.HookScript then return end
+    watchedPreviewRows[row] = true
+    row:HookScript("OnEnter", function() addon:RefreshDisplayHover(row) end)
+    row:HookScript("OnLeave", function() addon:ClearDisplayHover(row) end)
+end
+
+for kind, collector in pairs(displays:CreateCollectors({shown = shown, watch = watchFrame, watchList = watchScrollBox,
+    present = present, add = addItem, hover = watchPreviewRow})) do collectors[kind] = collector end
+
 local function sameOffer(a, b)
     return b and a.row == b.row and a.kind == b.kind and a.sourceId == b.sourceId and a.panel == b.panel
-        and a.itemId == b.itemId and a.link == b.link and a.quantity == b.quantity
+        and a.itemId == b.itemId and a.link == b.link and a.quantity == b.quantity and a.copy == b.copy
+        and a.copySource == b.copySource and a.copyGUID == b.copyGUID and a.equippedKey == b.equippedKey
 end
 
 checkOffer = function(entry)
-    if offerBindings[entry.row] ~= entry or addon:GetAccountDB().profile.gearHighlights[entry.kind] == false then return false end
+    if offerBindings[entry.row] ~= entry then return false end
     local live = {}
     collectors[entry.kind](live, entry)
     return sameOffer(entry, live[1])
@@ -725,6 +805,7 @@ end
 
 local function rewardItem(batch, entry)
     local id = entry.itemId
+    if displays:PendingDiscoverySlot(id, entry.link) then return nil, true end
     if not entry.link then
         if id and not (rating.loadedItems and rating.loadedItems[id]) then batch.pending[id] = true end
         return nil, false
@@ -769,11 +850,11 @@ local function assess(batch, entry, evaluation, verdictOnly)
     local candidate, exact = rewardItem(batch, entry)
     if not candidate then return nil, exact end
     local id, spec, context = entry.itemId, evaluation.spec, evaluation.context
-    if entry.kind == "crafting" and rating:IsUnresolvedVariant(id, candidate.key) then return nil, false end
+    if entry.copy == "preview" and rating:IsUnresolvedVariant(id, candidate.key) then return nil, false end
     if context.owned.variantUnknownItems and context.owned.variantUnknownItems[id] then return nil, false end
     local quest = entry.kind == "quest"
-    local key = not quest and (spec.name .. "\031" .. entry.link .. "/" .. tostring(entry.quantity or 1)
-        .. (verdictOnly and "/badge" or ""))
+    local key = not quest and rating:SavedInputKey(spec.name, entry.link, entry.quantity,
+        entry.copySource, entry.copyGUID, entry.equippedKey, entry.copy == "received")
     local cached = key and batch.swaps[key]
     if cached then return cached.assessment, cached.ready end
     local hints = quest and batch.questHints and batch.questHints[questHintContext(context)]
@@ -784,13 +865,19 @@ local function assess(batch, entry, evaluation, verdictOnly)
             situation = hint.situation, situationOnly = hint.situationOnly, publishedGearUse = hint.publishedGearUse}, true
     end
 
-    local result = rating:CompareTooltipItem(context, candidate, false, nil, true,
-        { live = true, lookahead = true, quantity = entry.quantity, quest = quest, skipPlacement = verdictOnly })
+    local result
+    if quest then
+        result = rating:CompareTooltipItem(context, candidate, false, nil, true,
+            {live = true, lookahead = true, quantity = entry.quantity, quest = true, skipPlacement = verdictOnly})
+    else
+        result = displays:CompareItem(context, candidate, entry.copy ~= "received", entry.quantity,
+            entry.copySource, entry.copyGUID, entry.equippedKey)
+    end
     local ready = assessmentReady(result)
     awaitComparison(batch, result)
     awaitComparison(batch, result.forecast)
-    local assessment = { spec = spec, result = result, guaranteed = evaluation.guaranteed, badgeOnly = verdictOnly,
-        badgeAction = strongestGain(result) }
+    local assessment = {spec = spec, result = result, guaranteed = evaluation.guaranteed, badgeOnly = quest and verdictOnly,
+        badgeAction = strongestGain(result, entry.copy == "held" or entry.copy == "received")}
     local advice = rating:GetPublishedSituations(context.class, spec.name, context.phase, id, entry.link, result)
     if advice then
         assessment.situation, assessment.publishedGearUse = advice.cue, advice.plausible
@@ -1269,12 +1356,20 @@ end
 local function display(mark, animate, immediate)
     local entry, result = mark.entry, mark.result
     local row, spec = entry.row, mark.spec
+    if displays:PendingDiscoverySlot(entry.itemId, entry.link) then clearMark(row, true); return end
     local appearance = prepareAppearance(mark)
     local r, g, b, futureLevel = appearance.r, appearance.g, appearance.b, appearance.futureLevel
     local bis = result and result.bis == true and (entry.kind ~= "quest" or mark.bestChoice)
     if entry.owned then displayStorage(mark, r, g, b, immediate, futureLevel); return end
     local overlay = overlays[row]
-    if not overlay then overlay = newOverlay(row); overlays[row] = overlay end
+    if not overlay then
+        if InCombatLockdown and InCombatLockdown() and read(call(row.IsProtected, row), "boolean") then
+            combatDisplayRows[row] = true
+            return
+        end
+        overlay = newOverlay(row)
+        overlays[row] = overlay
+    end
     overlay:SetFrameLevel((row:GetFrameLevel() or 0) + 3)
     local corner = overlay.corner
     overlay:ClearAllPoints()
@@ -1626,6 +1721,7 @@ local function prepareInputs(firstSavedDraw)
 end
 
 local function decisionFor(entry, previousInputs)
+    if displays:PendingDiscoverySlot(entry.itemId, entry.link) then return end
     local inputs = previousInputs or badgeInputs
     if (not previousInputs and not inputsCurrent(inputs)) or inputs.cachePending then return end
     local group, exact, native, ordinal, guid, key, provisionalKey
@@ -1654,6 +1750,9 @@ local function decisionFor(entry, previousInputs)
     if effects then oldOffer = rating:SavedInputKey("offer", exact, guid or false, ordinal, entry.quantity or 1, native) end
     key = key or rating:SavedInputKey(entry.owned and entry.kind or "offer", exact,
         guid or false, ordinal, entry.quantity or 1, native, effects)
+    if entry.equippedKey or entry.copySource or entry.copy == "received" then
+        key = rating:SavedInputKey(key, entry.equippedKey, entry.copySource, entry.copyGUID, entry.copy == "received")
+    end
     local cache = entry.owned and heldDecisions or decisions
     local entries = cache[scope]
     if not entries then
@@ -1671,7 +1770,7 @@ local function decisionFor(entry, previousInputs)
             or group == "Weapons" or group == "Ranged" or group == "Trinket")
         local waiting = inputs.waiting.all or inputs.waiting[group]
         if inputs.directBadgeStore then
-            if waiting or not entry.owned then return end
+            if waiting then return end
             local mark, witness = rating:ReadBadgeFromStore(inputs.directBadgeStore, scope, key, singleton, checkStorageEffects)
             if mark == nil then return end
             record = {scope = scope, key = key, bindings = {}, inputs = inputs, group = group, itemId = entry.itemId,
@@ -2352,26 +2451,30 @@ refreshDecisionBindings = function(inputsChanged)
     highlights:ConfigureBadgeJob(highlights.inputJob, "inputs")
 end
 
-bindOffers = function(kind)
+bindOffers = function(kind, only)
     local collect = collectors[kind]
     if not collect then return end
     local rows, present = {}, {}
     local settings = addon:GetAccountDB().profile.gearHighlights
-    if settings[kind] ~= false then collect(rows) end
+    collect(rows, only)
     for _, item in ipairs(rows) do
         local row = item.row
         present[row] = true
         local entry = offerBindings[row]
         if not entry or not sameOffer(item, entry) then
             if entry then
-                if kind == "vendor" then addon:InvalidateOfferTooltip(entry) end
+                addon:InvalidateOfferTooltip(entry, item)
                 unsubscribe(entry)
             end
             clearMark(row, true)
             entry = item
             offerBindings[row] = entry
+            if GameTooltip and GameTooltip.__bigBisDisplayOwner == row then addon:RefreshDisplayHover(row) end
         end
-        if entry.link then
+        if settings[kind] == false then
+            if entry.decision then unsubscribe(entry) end
+            clearMark(row, true)
+        elseif entry.link then
             local function paint()
                 local record = entry.decision
                 if record and record.mark ~= nil and checkOffer(entry) and decisionFor(entry) == record then
@@ -2385,11 +2488,13 @@ bindOffers = function(kind)
             if record and record.mark ~= nil then paint()
             elseif not inputsCurrent(badgeInputs) then refreshDecisionBindings() end
             if entry.decision and entry.decision.mark == nil then clearMark(row, true) end
+        elseif entry.itemId and rating:IsPotentialGear(entry.itemId) then
+            highlights:RequestOfferIdentity(entry.itemId)
         end
     end
     for row, entry in pairs(offerBindings) do
-        if entry.kind == kind and not present[row] then
-            if kind == "vendor" then addon:InvalidateOfferTooltip(entry) end
+        if entry.kind == kind and not present[row] and (not only or row == only.row) then
+            addon:InvalidateOfferTooltip(entry)
             unsubscribe(entry)
             offerBindings[row] = nil
             clearMark(row, true)
@@ -3378,7 +3483,9 @@ local function refresh()
         if collectors[kind] then
             bindOffers(kind)
             for _, binding in pairs(offerBindings) do
-                if binding.kind == kind and not binding.decision then items[#items + 1] = binding end
+                if binding.kind == kind and settings[kind] ~= false and binding.link and not binding.decision then
+                    items[#items + 1] = binding
+                end
             end
         end
     end
@@ -3528,6 +3635,7 @@ function highlights:ScheduleRefresh(restart, skipQuest, trigger)
 end
 
 function highlights:SettingsChanged(key)
+    if collectors[key] then bindOffers(key) end
     if (key == "bags" or key == "bank") and self.eventFrame and self:HasRefreshConsumer() then
         refreshDecisionBindings(true)
     end
@@ -3545,7 +3653,7 @@ function highlights:HasVisibleBindings()
 end
 
 function highlights:HasRefreshConsumer()
-    if self:HasVisibleBindings() or ui.pendingPersonalBankScan and ui.personalBankOpen then return true end
+    if self:HasVisibleBindings() or ui.pendingPersonalBankScan and ui.personalBankOpen or displays:IsOpen() then return true end
     -- Offer and bank frames may be created just before their first update event.
     if shown(MerchantFrame) or shown(LootFrame) or shown(TradeFrame) or shown(OpenMailFrame)
         or shown(AuctionHouseFrame and AuctionHouseFrame.ItemBuyFrame) or shown(craftingForm())
@@ -3732,6 +3840,14 @@ function highlights:IsStorageTooltipCurrent(owner, itemId, link, getter, args)
     return true, bag .. ":" .. slot, guid
 end
 
+function highlights:GetDisplayOffer(owner, itemId, link)
+    local entry = owner and offerBindings[owner]
+    if not entry or not shown(owner) or not checkOffer(entry) then return end
+    if itemId and entry.itemId ~= itemId then return end
+    if link and not rating:SameExactItemLink(entry.itemId, link, entry.link) then return end
+    return entry
+end
+
 function highlights:GetTooltipOffer(owner, itemId, link)
     while owner do
         local entry = offers[owner]
@@ -3765,6 +3881,10 @@ function highlights:GetTooltipOffer(owner, itemId, link)
                 end
             end
         end
+        local bound = link and self:GetDisplayOffer(owner, itemId, link)
+        if bound then
+            return bound, bound.decision and decisionFor(bound) == bound.decision and marks[owner] or nil
+        end
         owner = call(owner.GetParent, owner)
     end
 end
@@ -3776,9 +3896,10 @@ local function hookGlobal(name, callback)
     end
 end
 
-local function onUpdated(kind)
+local function onUpdated(...)
+    local kinds = {...}
     return function()
-        bindOffers(kind)
+        for _, kind in ipairs(kinds) do bindOffers(kind) end
         highlights:ScheduleRefresh()
     end
 end
@@ -4155,7 +4276,7 @@ local function hookPanels(integrationReady, containersReady)
     hookGlobal("QuestInfo_ShowRewards", questUpdated)
     hookGlobal("QuestInfoItem_OnClick", questUpdated)
     hookGlobal("MerchantFrame_Update", onUpdated("vendor"))
-    hookGlobal("TradeFrame_UpdateTargetItem", onUpdated("trade"))
+    hookGlobal("TradeFrame_UpdateTargetItem", onUpdated("trade", "tradeEnchant"))
     hookGlobal("GroupLootFrame_SetupItemDisplay", function(row)
         rollCards[row] = true
         clearMark(row)
@@ -4167,6 +4288,14 @@ local function hookPanels(integrationReady, containersReady)
     local list = buy and buy.ItemList
     if list then hookPanelUpdate(list, "RefreshScrollFrame", list, "auction") end
     hookPanelUpdate(craftingForm(), "UpdateOutputItem", "crafting", "crafting")
+    displays:AttachHooks(hookGlobal, function(panel, method, ...)
+        if not panel or type(panel[method]) ~= "function" then return end
+        local key = tostring(panel) .. "/" .. method
+        if hooked[key] then return end
+        local updated = onUpdated(...)
+        hooksecurefunc(panel, method, function() return runTimed("equipment display update", updated) end)
+        hooked[key] = true
+    end, onUpdated)
 end
 
 function highlights:Initialize()
@@ -4179,7 +4308,10 @@ function highlights:Initialize()
         "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "ITEM_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_ADDED", "BIDS_UPDATED",
         "TRADE_SHOW", "TRADE_CLOSED", "MAIL_SHOW", "MAIL_CLOSED", "MAIL_INBOX_UPDATE",
         "BAG_UPDATE_DELAYED", "BAG_CONTAINER_UPDATE", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "BANK_TABS_CHANGED",
-        "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT", "PLAYER_REGEN_ENABLED" }) do
+        "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT", "PLAYER_REGEN_ENABLED",
+        "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "INSPECT_READY", "INSPECT_CLOSED",
+        "GUILDBANKFRAME_OPENED", "GUILDBANKFRAME_CLOSED", "GUILDBANKBAGSLOTS_CHANGED",
+        "OWNED_AUCTIONS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "MAIL_SEND_INFO_UPDATE" }) do
         pcall(frame.RegisterEvent, frame, event)
     end
     local function onEvent(_, event, id, success)
@@ -4205,13 +4337,18 @@ function highlights:Initialize()
         end
         if event == "ADDON_LOADED" or event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
             if event ~= "ADDON_LOADED" and BigBiSListData.guide_index
-                and (not inputsCurrent(badgeInputs) or badgeInputs.cachePending) then
-                -- The full ownership and saved-input check can span several frames.
+                and (event == "PLAYER_ENTERING_WORLD" or not inputsCurrent(badgeInputs) or badgeInputs.cachePending) then
+                -- The dispatcher binds action buttons with the other displays after it has valid
+                -- inputs. Keep the login frame available for host callbacks restoring saved badges.
                 refreshDecisionBindings()
             end
             local baganatorLoaded = event == "ADDON_LOADED" and read(id, "string") == "Baganator"
             hookPanels(event == "PLAYER_ENTERING_WORLD" or baganatorLoaded,
                 event == "ADDON_LOADED" and read(id, "string") == "Blizzard_ContainerUI")
+            if event == "PLAYER_ENTERING_WORLD" and not BigBiSListData.guide_index then bindOffers("actions") end
+        elseif event == "ACTIONBAR_SLOT_CHANGED" or event == "ACTIONBAR_PAGE_CHANGED" then
+            bindOffers("actions")
+            return
         elseif event == "QUEST_DATA_LOAD_RESULT" then
             local warm, questId = self.warm, read(id, "number")
             if read(success, "boolean") == true and questId and adviceCurrent(warm) and warm.questLoads
@@ -4248,6 +4385,13 @@ function highlights:Initialize()
         elseif event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
             local itemId = read(id, "number")
             if not itemId or not addon.IsReadableValue(success) or success == false then return end
+            -- The native tooltip can repaint without a merchant or list update.
+            -- Rebind only visible rows that were waiting on this item.
+            local waiting = {}
+            for _, entry in pairs(offerBindings) do
+                if entry.itemId == itemId and not entry.link then waiting[#waiting + 1] = entry end
+            end
+            for _, entry in ipairs(waiting) do bindOffers(entry.kind, entry) end
             self:QuestItemReady(itemId)
             if event == "ITEM_DATA_LOAD_RESULT" or not ((self.pendingItems and self.pendingItems[itemId])
                 or (storageContext and storageContext.pending[itemId])) then return end
@@ -4260,6 +4404,11 @@ function highlights:Initialize()
             self.warmAfterCombat = nil
             if deferred and deferred.owned == ui.currentOwned then
                 self:WarmOwnedAdvice(deferred.owned, deferred.retained)
+            end
+            for row in pairs(combatDisplayRows) do
+                combatDisplayRows[row] = nil
+                local binding = offerBindings[row]
+                if binding and shown(row) then bindOffers(binding.kind, binding) end
             end
             -- The pending binding retry and deferred advice own combat recovery.
             return
