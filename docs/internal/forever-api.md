@@ -70,6 +70,14 @@ The December 9 preview check held `forever_ptr` because its build `1.60.1.71091`
 
 The bag, bank, item, tooltip, mail, trade and talent paths used in the Plan 27 pin checks have identical exported source across 71309 and 71346. The prior scoring payload has no direct personal profiles or temporary weapon rules eligible on 71346. With the same December 7 Protection input, the older client fixture can save and reuse the Band of Mending comparison. The 71346 fixture cannot produce the portable answer with that payload. The 71309 source remains the reference for the December 7 observations. [71346 source](https://github.com/Gethe/wow-ui-source/tree/733304ddcbc8d5253be566457fd2e95f59985d76) · [Exact 71309 to 71346 source diff](https://github.com/Gethe/wow-ui-source/compare/e52e9b10ac9a55e7e3a7956f407da0872bf8a922...733304ddcbc8d5253be566457fd2e95f59985d76)
 
+On December 14, 2026, Plan 32 live preflight found active Forever 1.60.1.71427.
+The [export diff](https://github.com/Gethe/wow-ui-source/compare/733304ddcbc8d5253be566457fd2e95f59985d76...28a0b3411eda620d36866662e04400b8d27cdd2f)
+changes only `version.txt`. The frozen `b123ee8a` package still fails
+`ForeverScoring:IsBuildSupported` for 71427, including Paladin Protection,
+and omits 71427 from `effect_client_builds`. The same checks passed on
+71346. Hold live installation until the scoring and effect evidence and
+the qualified package match the installed build.
+
 ### Spec guide stat reads
 
 The 71346 Camelot character panel sums the combat-rating bonus and corresponding melee, ranged, or spell modifier on the player. The declarations mark those reads and the three Expertise percentage returns secret while unit stats are restricted. The guide checks readability before using the values and labels the hit values as character-panel totals. Main-hand weapon skill uses the equipped weapon's skill-line ID and checks both the returned rank and modifier. The client Skills panel adds the same fields. [Hit consumer](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_UIPanels_Game/Camelot/PaperDollFrameStats.lua#L519-L531) · [Expertise declaration](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_APIDocumentationGenerated/PlayerScriptDocumentation.lua#L455) · [Skill lookup declaration](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_APIDocumentationGenerated/SkillInfoDocumentation.lua#L74) · [Skill mapping and consumer](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_UIPanels_Game/Camelot/SkillsFrame.lua#L262) · [Addon reads](../../ForeverBrowse.lua)
