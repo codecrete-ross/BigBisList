@@ -9177,12 +9177,28 @@ def inherited_prepared_seed(case, name, inputs, captured_inputs, field):
     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
     prior = receipt["inputs"]
     seed = receipt_path.with_name(name)
+    # The two exported Interface trees are identical. Only these historical
+    # Paladin fixtures have separately verified mechanics on the new build.
+    prior_client = prior["client"]
+    same_client = prior_client == inputs["client"]
+    if not same_client:
+        if (prior_client != {"branch": "forever", "build": "1.60.1.71346",
+                             "commit": "733304ddcbc8d5253be566457fd2e95f59985d76"}
+                or inputs["client"] != {"branch": "forever", "build": "1.60.1.71427",
+                                        "commit": "28a0b3411eda620d36866662e04400b8d27cdd2f"}):
+            raise ValueError("No reviewed cross-build comparison fixture")
+        proofs = [json.loads((ROOT / f"data/raw/client/forever/runtime-compatibility-{build}.json").read_text())
+                  for build in (71346, 71427)]
+        for field_name in ("profile_traits", "shared_mechanics_digest", "roll_scope_digest", "tuning", "client_item_updates"):
+            if proofs[0][field_name] != proofs[1][field_name]:
+                raise ValueError(f"Prepared replay inputs differ for {field_name}")
     if (receipt["exit"] != 0 or prior["commit"] != delivery["source_commit"]
-            or prior["package"] != delivery["archive_sha256"] or prior["client"] != inputs["client"]
+            or prior["package"] != delivery["archive_sha256"]
             or prior[field] != captured_inputs or digest(seed) != receipt["files"][name]):
         raise ValueError(f"The archived {case} save does not match the installed package and captured inputs")
     provenance = {"commit": prior["commit"], "package": prior["package"], "seed": receipt["files"][name],
                   "replay_receipt": entry["sha256"], "delivery_receipt": manifest["delivery_sha256"]}
+    provenance["source_client"] = prior_client
     return seed, provenance
 
 
@@ -9192,7 +9208,8 @@ def repopulated_fixture(out, lua, runtime, inputs, seed, provenance, build):
     name = seed.stem + "-repopulated"
     target = out / (name + ".lua")
     key = {**inputs, "archive_source": provenance, "fixture_driver": digest(driver), "replay_build": build}
-    receipt, log = run_once(out, name, [lua, driver, runtime, seed, target, build], key, files=(target,))
+    previous = provenance.get("source_client", {}).get("build", build).rsplit(".", 1)[-1]
+    receipt, log = run_once(out, name, [lua, driver, runtime, seed, target, build, previous], key, files=(target,))
     if receipt["exit"] or "legacy reset and fixture repopulation passed" not in log.read_text(encoding="utf-8"):
         raise ValueError(f"Failed to repopulate the verified {seed.name} replay fixture")
     return target, {**provenance, "repopulated": digest(target), "fixture_driver": digest(driver),
@@ -9392,6 +9409,21 @@ def installed_viewport_delay(installed, candidate, fps):
             "delta_frames": new_frames - old_frames, "stalled": new_frames > max(target_frames, old_frames) + 1}
 
 
+def inspected_viewport_installation(receipt, inspection):
+    """A client patch can leave a verified installation in place between releases."""
+    files = receipt["files"]
+    inventory = hashlib.sha256(json.dumps(files, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    player = inspection["player_access"]
+    if (inspection.get("matches_verified_install") is not True
+            or inspection["prior_source_commit"] != receipt["source_commit"]
+            or inspection["files"] != files or inspection["file_count"] != len(files)
+            or inspection["target"] != receipt["target"] or not player["sid"]
+            or player != receipt["player_access"] or player["inventory_sha256"] != inventory
+            or any(inspection[field] for field in ("extra_files", "missing_files", "mismatched_files"))):
+        raise ValueError("Live viewport inspection differs from the verified ordinary-player installation")
+    return inspection["client_build"]
+
+
 def inherited_viewport_performance(out, lua, runtime, inputs):
     """Replay the inherited save on the verified installation and the candidate."""
     configured = os.getenv("BBL_FOREVER_INHERITED_VIEWPORT_FIXTURE")
@@ -9412,7 +9444,13 @@ def inherited_viewport_performance(out, lua, runtime, inputs):
     receipt_path = Path(installed["receipt"]).resolve(strict=True)
     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
     build = inputs["client"]["build"]
-    active_builds = {row["Version"] for row in receipt["client_build"]["forever_rows"]
+    client_build = receipt["client_build"]
+    inspection_digest = None
+    if installed.get("inspection"):
+        inspection_path = Path(installed["inspection"]).resolve(strict=True)
+        inspection_digest = digest(inspection_path)
+        client_build = inspected_viewport_installation(receipt, json.loads(inspection_path.read_bytes()))
+    active_builds = {row["Version"] for row in client_build["forever_rows"]
                      if row["Active"] == "1" and row["Product"] == "wowf"}
     player = receipt["player_access"]
     commit = receipt["source_commit"]
@@ -9444,6 +9482,7 @@ def inherited_viewport_performance(out, lua, runtime, inputs):
     env.update({f"BBL_SESSION_{role.upper()}": str(paths[role]) for role in roles if role != "save"})
     evidence = {key: value for key, value in inputs.items() if key not in {"commit", "package"}}
     evidence.update(replay_client=replay_client, client_callers=callers, fixtures=hashes, driver=digest(driver), fps=60,
+                    live_inspection_sha256=inspection_digest,
                     native_chat_driver=digest(NATIVE_CHAT))
     episodes = {}
     metrics = {

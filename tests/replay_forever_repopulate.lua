@@ -30,7 +30,23 @@ local function up(fn, wanted)
 end
 local share = up(rating.CompareOnce, "sharedValue")
 local storage = up(share, "storage")
-local root = {version=12, generation=old.generation, bytes=0, views=old.views, comparisons={},
+local identity = old.generation
+if arg[5] and arg[5] ~= arg[4] then
+    -- The original must validate under its own contract first. Build a new
+    -- test history for the same character without touching the source file.
+    assert(arg[5] == "71346" and arg[4] == "71427")
+    local size, guid = identity:match(";number:8=(%d+):([^}]+)}$")
+    assert(guid and #guid == tonumber(size))
+    UnitGUID = function() return guid end
+    local generation = up(up(rating.GetSavedPreparedPage, "savedCache"), "generation")
+    local getBuild = GetBuildInfo
+    GetBuildInfo = function() return "1.60.1", arg[5], nil, 16001 end
+    assert(generation() == identity, "Unrecognized historical replay generation")
+    GetBuildInfo = getBuild
+    identity = assert(generation())
+    assert(identity ~= old.generation)
+end
+local root = {version=12, generation=identity, bytes=0, views=old.views, comparisons={},
     comparisonHistory=old.comparisonHistory}
 db.guideComparisons = root
 local cache, ids = {root=root}, {}

@@ -1,6 +1,6 @@
 -- Exercise the real comparison journal and advice readers without a player save.
 local H = dofile("tests/lua_ui_harness.lua")
-GetBuildInfo = function() return "1.60.1", "71346", nil, 16001 end
+GetBuildInfo = function() return "1.60.1", os.getenv("BBL_REPLAY_BUILD") or "71427", nil, 16001 end
 UnitClass = function() return "Paladin", "PALADIN" end
 UnitClassBase = function() return "PALADIN" end
 UnitRace = function() return "Human", "Human", 1 end

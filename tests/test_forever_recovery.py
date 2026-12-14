@@ -1,4 +1,5 @@
 """Failure and recovery contracts for the shared Forever worker and item loader."""
+import hashlib
 import io
 import json
 import os
@@ -15,7 +16,7 @@ from tests.test_forever_tooltips import FIXTURE
 from tests.test_forever_guide_performance import SETUP
 from tools.forever_regression import (
     TimingThresholdMiss, adaptive_frame_report, code_unit_ledgers, digest, host_replay_inputs, installed_viewport_delay,
-    local_timing_disposition,
+    inspected_viewport_installation, local_timing_disposition,
     reviewed_event_owner_exclusions, run_once, transition_ledger,
 )
 from tools.project import ADDON_DIR
@@ -27,6 +28,22 @@ class ForeverRecoveryTests(unittest.TestCase):
         cls.lua = find_lua51()
         if not cls.lua:
             raise RuntimeError("Forever recovery checks require Lua 5.1")
+
+    def test_patched_viewport_requires_matching_installed_inventory(self):
+        files = {"sample": {"bytes": 123}}
+        inventory = hashlib.sha256(json.dumps(files, separators=(",", ":")).encode()).hexdigest()
+        player = {"sid": "player", "inventory_sha256": inventory, "standard_user": True,
+                  "toc": "BigBiSList_Camelot.toc", "file_count": 1}
+        installed = {"files": files, "player_access": player, "target": "original", "source_commit": "prior"}
+        inspection = {**installed, "prior_source_commit": "prior", "matches_verified_install": True,
+                      "file_count": 1, "client_build": {"build": "patched"}, "extra_files": [],
+                      "mismatched_files": [], "missing_files": []}
+        self.assertEqual(inspected_viewport_installation(installed, inspection), inspection["client_build"])
+        for change in ({"prior_source_commit": "wrong"}, {"target": "elsewhere"}, {"files": {}},
+                       {"player_access": {**player, "sid": "other"}}, {"extra_files": ["unexpected"]},
+                       {"matches_verified_install": False}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                inspected_viewport_installation(installed, {**inspection, **change})
 
     def run_lua(self, code):
         result = subprocess.run([self.lua, "-"], cwd=ADDON_DIR, input=FIXTURE + code,

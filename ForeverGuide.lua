@@ -1348,6 +1348,14 @@ local function generation(saved)
     local cacheSource = source.guide_signature
     local cacheCompiler = compatibleCacheGenerations[compilerGeneration] or compilerGeneration
     local buildNumber = tonumber(build)
+    -- The 71427 rebuild has identical packed catalog and ranks. Only the
+    -- three older clients retain the previous profile and effect identities.
+    if (buildNumber == 71139 or buildNumber == 71309 or buildNumber == 71346)
+        and cacheSource == "254a31db4b54cda91e6306688f9cacd871109d015e7991970ad20369f0750b3f"
+        and (cacheCompiler == "2fc9c547d40ff0221d3984e4a97a6abc69be371fbccac4b3424b471383d1a474"
+            or cacheCompiler == historicalGuide.compiler) then
+        cacheSource, cacheCompiler = historicalGuide.source, historicalGuide.compiler
+    end
     if (buildNumber == 71139 or buildNumber == 71309) and cacheSource == historicalGuide.source
         and cacheCompiler == historicalGuide.compiler then
         cacheSource, cacheCompiler = historicalGuide.previousSource, historicalGuide.previousCompiler

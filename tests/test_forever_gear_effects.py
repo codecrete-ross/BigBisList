@@ -75,17 +75,17 @@ assert(unchanged == 26 and next(unchangedDetails) == nil)
 ''')
 
     def test_packaged_quiver_swaps(self):
-        for build in ("71139", "71309"):
+        for build in ("71139", "71309", "71346", "71427"):
             with self.subTest(build=build):
                 self.lua_run(f'arg = {{"", "{build}"}}; dofile("tests/replay_forever_quivers.lua")')
 
     def test_packaged_temporary_weapon_enchants(self):
-        for build in ("71139", "71309"):
+        for build in ("71139", "71309", "71346", "71427"):
             with self.subTest(build=build):
                 self.lua_run(f'arg = {{"", "{build}"}}; dofile("tests/replay_forever_temporary_enchants.lua")')
 
     def test_packaged_applied_weapon_stats(self):
-        for build in ("71139", "71309"):
+        for build in ("71139", "71309", "71346", "71427"):
             for spec in ("fire", "holy", "combat"):
                 with self.subTest(build=build, spec=spec):
                     self.lua_run(f'arg = {{"{spec}", "", "{build}"}}; dofile("tests/replay_forever_applied_weapon_stats.lua")')
@@ -95,12 +95,20 @@ assert(unchanged == 26 and next(unchangedDetails) == nil)
         build = int(version.rsplit(".", 1)[-1])
         self.lua_run(f'assert(loadfile("tests/replay_forever_client_compatibility.lua"))({build})')
 
+    def test_live_set_binding_cannot_be_replaced_by_historical_spell(self):
+        original = self.ledger["sets"]["1667"]
+        wrong = {**original["previous_binding"], "builds": [71427]}
+        sets = {**self.ledger["sets"], "1667": {**original, "previous_binding": wrong}}
+        with self.assertRaisesRegex(ValueError, "historical set compatibility"):
+            validate(self.index, {**self.ledger, "sets": sets}, self.ledger["build"])
+
     def test_older_effect_build_requires_the_unchanged_review_scope(self):
         older = "1.60.1.71139"
         compatibility = self.ledger["compatible_builds"]
         bad_proof = {**compatibility[older], "scope_sha256": "0" * 64}
         with self.assertRaisesRegex(ValueError, "compatibility for Forever"):
-            validate(self.index, {**self.ledger, "compatible_builds": {older: bad_proof}}, self.ledger["build"])
+            validate(self.index, {**self.ledger, "compatible_builds": {**compatibility, older: bad_proof}},
+                     self.ledger["build"])
 
     def test_temporary_stat_enchants_reject_other_amounts_masks_and_items(self):
         entries = reviewed_enchants()

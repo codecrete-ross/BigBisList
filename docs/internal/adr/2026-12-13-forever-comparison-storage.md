@@ -61,3 +61,31 @@ the candidate's interning and journal code before a separate replay process.
 This supplies the previous row and advice oracle for a populated history.
 It is neither a live migration nor evidence of regeneration on cold browse.
 Cold seeds, interrupted writes and fresh-process reuse run separately.
+
+## December 14 client patch
+
+The live installation check stopped the frozen 71346 archive before replacing
+any files. Build 71427 has the same exported UI sources, but the previous
+payload correctly denies direct scoring and temporary effects on that build.
+
+The [71427 review](../../../data/raw/client/forever/runtime-compatibility-71427.json)
+uses the [published export](https://github.com/wowsims/gamedata/tree/c6dce0cb936f17792a468ef878fc1de63424b3ce)
+and its exact 6,949 hotfix pushes. The comparison checked all previously
+supported profiles and authored selectors, including Protection. Hunter
+entry 129646 remains absent. Balance stays unverified. Random-property
+inputs and modeled abilities matched. The changed stat allocations on
+273902 are outside its recorded armor-only stats. No new stats are inferred.
+
+All 65 reviewed item and 23 enchant bindings matched. Six-piece thresholds
+on sets 1667 and 1669 now use spell 30772. Both attack power auras remain
+40. The normalized graph comparison excluded the changed name and row
+identifiers and checked every remaining field. Earlier builds retain their
+spell 14049, original ordering and review digest. The prior package and
+regenerated Guide had identical catalog and rank bodies.
+
+The archived Paladin replays keep their previous hashes. The fixture writer
+checks the original generation against its original build and prepares a
+new history under the current generation only for the verified build pair.
+Real cache generations remain distinct across the patch. Fresh player
+inspection verifies the prior installation on the new build separately
+from its original installation receipt.

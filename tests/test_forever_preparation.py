@@ -1376,7 +1376,7 @@ local function use(build, signature, compiler)
     source.guide_signature, bundle.signature, bundle.generation = signature, signature, compiler
     rating.savedResults, rating.savedGeneration, rating.savedResultsBuild = nil, nil, nil
 end
-for _, build in ipairs({"71139", "71309", "71346", "999999"}) do
+for _, build in ipairs({"71139", "71309", "71346", "71427", "999999"}) do
     addon:GetCharacterDB().guideComparisons = nil
     use(build, oldSource, oldCompiler)
     assert(rating:SaveAdvice(owned, "advice/transition", "band", {notice=build}, inputs, current))
@@ -1390,11 +1390,14 @@ for _, build in ipairs({"71139", "71309", "71346", "999999"}) do
 end
 
 addon:GetCharacterDB().guideComparisons = nil
-use("71346", newSource, "e708de0faace6d7627cfc2ad109ed0cbaca4fb18c360b3997f9265e36b1b4760")
+use("71346", "3365c4bedb3cbaeeb1dde76c18168d96c2df56081480fb1b855881d09b59fdae",
+    "3bafdd3c76c9785fe4c656848c413e0bd6281ca12734c1c118b237a5e9453b2f")
 assert(rating:SaveAdvice(owned, "advice/transition", "band", {notice="active Guide"}, inputs, current))
 use("71346", newSource, newCompiler)
 local restored = rating:ReadAdvice(owned, "advice/transition", "band", current)
 assert(restored and restored.notice == "active Guide", "A byte-identical active Guide rebuild discarded advice")
+use("71427", newSource, newCompiler)
+assert(not rating:ReadAdvice(owned, "advice/transition", "band", current), "New client reused an old build identity")
 ''')
 
     def test_saved_table_can_restore_before_the_advice_index_finishes(self):

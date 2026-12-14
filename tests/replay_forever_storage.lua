@@ -25,7 +25,7 @@ else
         runtimeDiagnostics = {probe = true}, wishlist = {["9479"] = true}}}
 end
 metric("parse_ms", ms()-start)
-GetBuildInfo = function() return "1.60.1", "71346", nil, 16001 end
+GetBuildInfo = function() return "1.60.1", os.getenv("BBL_REPLAY_BUILD") or "71427", nil, 16001 end
 UnitClass = function() return "Paladin", "PALADIN" end
 UnitClassBase = function() return "PALADIN" end
 UnitRace = function() return "Human", "Human", 1 end
