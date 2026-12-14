@@ -587,7 +587,9 @@ function H.load(flavor, fullGuide)
             GetBuildInfo = nil
         end
     end
-    for _, file in ipairs({ "DataIndex.lua", "Widgets.lua", "UI.lua", "DetailsSources.lua", "ComparisonUI.lua", "Tooltip.lua" }) do assert(chunk(file))("BigBiSList") end
+    for _, file in ipairs({ "DataIndex.lua", "Widgets.lua", "UI.lua", "DetailsSources.lua", "ComparisonUI.lua" }) do assert(chunk(file))("BigBiSList") end
+    if forever then assert(chunk("ForeverItemDisplays.lua"))("BigBiSList") end
+    assert(chunk("Tooltip.lua"))("BigBiSList")
     if forever then
         for _, file in ipairs({"ForeverGuide.lua", "ForeverBrowse.lua", "BadgeDiagnostics.lua", "BadgeDependencies.lua", "BaganatorBank.lua", "AcquisitionHighlights.lua"}) do
             assert(chunk(file))("BigBiSList")

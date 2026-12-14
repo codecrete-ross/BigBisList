@@ -981,6 +981,10 @@ if BigBiSList.isForever then
     BigBiSList.defaults.profile.gearHighlights = {
         quest = true, vendor = true, loot = true, roll = true, auction = true,
         trade = true, mail = true, crafting = true, bags = true, bank = true, animate = true,
+        auctionBrowse = true, auctionOwned = true, auctionBids = true, auctionSell = true,
+        tradeOutgoing = true, tradeEnchant = true, mailPreview = true, mailOutgoing = true, recipes = true,
+        equipment = true, flyouts = true, inspect = true, guildBank = true, notifications = true,
+        actions = true, dressing = true,
     }
 end
 

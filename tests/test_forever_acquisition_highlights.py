@@ -1739,7 +1739,7 @@ for _, tile in ipairs({vendor, auction, incoming, attachment, form.OutputIcon}) 
     local recommendation = assert(mark(tile, 901004))
     assert(recommendation.result.delta == 2)
 end
-assert(not mark(service, 901004))
+assert(mark(service, 901004), "Identifiable equipment in the enchant slot should earn a preview badge")
 
 local oldOverlay = assert(vendor:GetChildren())
 vendor.slotIndex = 2
@@ -1776,7 +1776,8 @@ assert(not mark(auction, 901004))
 tradeItem, InboxFrame.openMailID, learned = 901003, 2, false
 TradeFrame_UpdateTargetItem(1); OpenMailFrame:Update(); form:UpdateOutputItem(); H.settle()
 assert(not mark(incoming, 901004) and not mark(incoming, 901003))
-assert(not mark(attachment, 901004) and not mark(form.OutputIcon, 901004))
+assert(not mark(attachment, 901004) and mark(form.OutputIcon, 901004),
+    "The unopened recipe should still expose its equipment output")
 
 local bank = addon:GetCharacterDB().bankCache
 bank.scanned, bank.links = true, {link(901020)}

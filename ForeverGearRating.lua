@@ -3805,13 +3805,6 @@ function rating:GetTooltipItem(itemId, link)
     return candidate
 end
 
-function rating:MayCompareDisplayItem(itemId)
-    if self:GetPublishedFacts(tostring(itemId)) then return true end
-    local instant = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
-    local _, _, _, location = call(instant, itemId)
-    return not readable(location) or type(location) ~= "string" or SLOT_BY_LOCATION[location] ~= nil
-end
-
 function rating:IsUnresolvedVariant(itemId, key)
     local base = self:GetPublishedFacts(tostring(itemId))
     return base and base.has_random_stats and (not key or key == tostring(itemId))
