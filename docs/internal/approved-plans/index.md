@@ -50,6 +50,7 @@ Approval dates use Pacific time. The two gear-advice versions share a chat at th
 | 2026-12-12 | [Plan 29 — Universal item comparisons and gear badges](29-forever-universal-item-comparisons-and-gear-badges.md) | [Implementation chat](thread://01a26c89-1be3-7f61-af16-d54ecba2ae97?hostId=local) |
 | 2026-12-12 | [Plan 30 — Restore Enchantments and Consumables for Forever](30-forever-enchantments-and-consumables.md) | [Implementation chat](thread://01a26ca2-585b-7f01-b745-3f0f743bd587?hostId=local) |
 | 2026-12-13 | [Plan 27d — Accelerate verification and implementation](27d-accelerate-verification-and-implementation.md) | [Implementation chat](thread://01a26ec2-be21-7792-8eea-1fc613d19a5b?hostId=local) |
+| 2026-12-13 | [Plan 31 — Automated Forever item discovery, integration and publication](31-automated-forever-item-discovery-integration-and-publication.md) | [Implementation chat](thread://01a271d5-5fc4-7691-a3bd-7dbad7c44f56?hostId=local) |
 
 ### Approvals found during the November 29 reconciliation
 

@@ -176,7 +176,7 @@ Forever manifest, its listed runtime files, and the packaged assets. All keys in
 `tools.forever.LIVE_ACCEPTANCE_CHECKS` must be true, and `performance` must
 include measured `startup_ms` and `first_open_ms`. A later runtime or data
 change invalidates that artifact-specific acceptance. Leave this document
-pending until the user supplies the actual gameplay results. The weekly
+pending until the user supplies the actual gameplay results. The automated
 data-only path uses the baseline described below and records its own
 scripted verification receipt.
 
@@ -222,18 +222,36 @@ minor line's sections and no older minor line; report ingestion as unverified
 if the new file is not yet available. This check does not introduce a manual
 publishing or correction step.
 
-## Weekly Forever data releases
+<a id="weekly-forever-data-releases"></a>
+## Forever collection and data releases
 
-A fresh **Weekly Forever data refresh** chat runs in the BigBisList workspace every Wednesday
-at 9:25 a.m. Pacific using Sol 6.2 with Max reasoning. Resolve the exact
-`refs/heads/codex/wow-forever` commit from the Forever checkout, including during
-prerelease. The preparation command makes a detached checkout of that SHA.
-When the revision is hosted, the read-only **Forever weekly data** workflow can
-run on that revision and retain request checkpoints and the
-**forever-weekly-report** artifact for 30 days.
+The **Forever daily discovery and Wednesday audit** automation runs at 9:25 a.m.
+Pacific on GPT‑6.3 Astra Medium. Wednesday runs the full audit in place of the
+daily incremental check. Use the [Plan 31 decision](adr/2026-12-13-forever-item-discovery.md)
+for discovery scope, provisional search and publication eligibility.
+
+The Mac dispatcher checks the dedicated checkout, fetches the remote
+`codex/forever-integration` commit and verifies its identity before launch.
+It holds a single lock for the child process and records the command and result
+under `~/Library/Application Support/BigBiSList/collector/dispatch`. Use
+`--check` to verify the source and CLI without starting collection.
+
+```bash
+"$HOME/Documents/Big BiS List/.migration/tools/venv/bin/python" -I -B \
+  "$HOME/Library/Application Support/BigBiSList/run-scheduled-collector.py" --check
+```
+
+The scheduled invocation uses `--run`. It selects `tools.forever_collector scheduled`
+once that entry point reaches the shared branch. During rollout it runs
+`tools.forever_weekly prepare` for evidence only. Keep any missed discovery
+work open for backfill. The older read-only **Forever weekly data** workflow
+is supplementary and requires an eligible workflow ref.
+
+For targeted preparation use the clean pinned checkout, a dedicated run
+directory and the verified remote SHA. Preserve the previous cache and receipts.
 
 ```powershell
-$source = git rev-parse refs/heads/codex/wow-forever
+$source = git rev-parse HEAD
 python -m tools.forever_weekly prepare --state-dir $state --date $pacificDate --source-commit $source --online
 ```
 
@@ -275,11 +293,14 @@ python -m tools.forever_weekly prepare --state-dir $state --date $pacificDate --
 
 The optional comparison build stages its equipment evidence separately.
 
-The initial hosted run can emit a verified patch before a published Forever baseline exists.
-For the first release, apply verified changes in the release-preparation PR. Repeat gameplay
-acceptance when the packaged digest changes. Once that release is accepted and published,
-set the repository variables `FOREVER_LIVE_BASELINE_TAG=0.15.0` and
-`FOREVER_DATA_AUTO_RELEASE=true`. Keep the required release check and auto-merge enabled.
+The first release uses the release-preparation PR and requires gameplay
+acceptance for the final packaged digest. Keep automatic publication dormant
+until the release from `main`, its tag, strict qualification, package and
+gameplay receipt agree. Only then may the publisher initialize
+`FOREVER_LIVE_BASELINE_TAG` and `FOREVER_DATA_AUTO_RELEASE`. Respect later
+disablement. Any day with verified shipped changes can produce one data-only
+patch per cycle from the published baseline. Require branch checks and keep
+unfinished integration work out of the release.
 
 For later data patches, verify that the receipt's source SHA is the publishing
 baseline on main. Download the hosted
