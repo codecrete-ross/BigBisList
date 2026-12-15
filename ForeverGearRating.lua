@@ -4336,15 +4336,25 @@ local EMPTY_CHOICES = { EMPTY_CHOICE }
 -- One copy in a higher priority wins a tie against two lower-priority copies.
 local OWNED_PREFERENCE = { equipped = 9, bag = 3, bank = 1 }
 
-local function ownedOption(context, outside, definition, instance)
+local function ownedOption(context, outside, definition, instance, standalone)
     local item = instance.facts
     local slot = targetSlot(item, definition)
     if not slot or not (recommended(context, item, slot) or context.threatMail == instance and usable(context, item, slot)) then return nil end
     if slot == "Quiver" and instance.state == "equipped" and instance ~= context.equipmentFacts.Quiver then return nil end
     local capacity = swapCapacity(item, definition.key, slot, outside)
     if capacity < 1 then return nil end
-    local stats, uncertain = swapStats(item, instance.item_link)
-    local points, conditional = score(context, item, nil, nil, stats, slot)
+    -- Two interchangeable positions use the same isolated item score.
+    -- Capacity, movement preference and legal pairing remain positional.
+    local known = standalone and standalone[instance]
+    local points, conditional, uncertain
+    if known and known.slot == slot then
+        points, conditional, uncertain = known[1], known[2], known[3]
+    else
+        local stats
+        stats, uncertain = swapStats(item, instance.item_link)
+        points, conditional = score(context, item, nil, nil, stats, slot)
+        if standalone then standalone[instance] = {points, conditional, uncertain, slot=slot} end
+    end
     return { instance = instance, slot = slot, score = points, capacity = capacity,
         preference = instance == context.equipmentFacts[definition.key] and 27 or OWNED_PREFERENCE[instance.state],
         conditional = uncertain or conditional or (conditional == nil and hasUnscoredEffect(item)) }
@@ -4567,11 +4577,12 @@ local function buildOwnedLoadout(context, group, revision, checkpoint, offered, 
     for _, partner in ipairs(partners) do
         for _, definition in ipairs(partner.definitions) do outside[definition.key] = nil end
     end
+    local standalone = group.definitions[2] and {}
     for index, definition in ipairs(group.definitions) do
         local choices = {}
         for order, instance in ipairs(context.ownedCopies) do
             if checkpoint then checkpoint() end
-            local option = ownedOption(context, outside, definition, instance)
+            local option = ownedOption(context, outside, definition, instance, standalone)
             if not option and instance.facts and targetSlot(instance.facts, definition)
                 and armorRecommended(context, instance.facts, instance.facts.slot) == nil then
                 markUnresolved(instance.status, instance.entry, instance.facts, "armor type")
@@ -4683,7 +4694,8 @@ local function buildOwnedLoadout(context, group, revision, checkpoint, offered, 
         -- the total and the combined uncertainty inside this loadout.
         mirrored = group.key == "Ring" and {}
         local function plain(instance)
-            local ref = instance and instance.referenceItem
+            if instance == EMPTY_CHOICE then return true end
+            local ref = instance.referenceItem
             local item = ref and ref.item
             return item and not (item.effect_rules and next(item.effect_rules) or item.set_id or item.effect_set
                 or item.set_bonuses and next(item.set_bonuses) or item.unreadable_effects or item.missing_effects)
@@ -4692,6 +4704,7 @@ local function buildOwnedLoadout(context, group, revision, checkpoint, offered, 
             local left, right = first.instance, second.instance
             gear[group.definitions[1].key] = left
             if group.definitions[2] then gear[group.definitions[2].key] = right end
+            left, right = left or EMPTY_CHOICE, right or EMPTY_CHOICE
             local known = mirrored and mirrored[left] and mirrored[left][right]
             local total, conditional
             if known then
