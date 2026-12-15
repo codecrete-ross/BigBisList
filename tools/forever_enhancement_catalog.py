@@ -250,6 +250,17 @@ def consumable_definition(identifier: int, facts: dict, review: dict) -> dict | 
     uses = item["uses"]
     applied = item_applications(identifier, facts)
     applications = [entry for entry in applied if entry["kind"] in {"temporary", "imbue"}]
+    for application in applications:
+        applied_effect = facts["applied"][str(application["applied"])]
+        benefits = []
+        for kind, spell, amount, scale in applied_effect["effects"]:
+            if kind == 3:
+                for row in facts["spells"].get(str(spell), {}).get("effects", []):
+                    stat = stat_for(row, int_array(row.get("selectors")))
+                    if stat and row.get("amount"):
+                        benefits.append({"stat": stat, "amount": row["amount"]})
+        application["benefits"] = benefits
+        application["label"] = applied_effect.get("name_template")
     if applied and not applications:
         return None
     category = consumable_category(item, applications, review, identifier)
@@ -596,6 +607,13 @@ def render(root: Path, facts_path: Path, review_path: Path) -> dict:
 def runtime_payload(catalog: dict) -> dict:
     keys = ("version", "client_build", "source_hotfix", "profiles", "guides", "enchants", "consumables", "materials", "rules")
     payload = {key: catalog[key] for key in keys}
+    from tools.forever_guide_catalog import STATS
+    flat = {}
+    for enchant in catalog["enchants"].values():
+        effects = [parts for parts in enchant["effect"]["effects"] if parts[0]]
+        if effects and all(kind == 5 and stat in STATS and not scale for kind, stat, _, scale in effects):
+            flat[str(enchant["applied"])] = {STATS[stat]: amount for _, stat, amount, _ in effects}
+    payload["flat"] = flat
     slots, groups = {}, {}
     applied, auras, weapon_effects = defaultdict(list), defaultdict(list), defaultdict(list)
     for profile, rows in catalog["profiles"].items():

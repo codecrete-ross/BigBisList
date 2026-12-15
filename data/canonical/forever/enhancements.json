@@ -1,5 +1,5 @@
 {
-  "client_build": "1.60.1.71346",
+  "client_build": "1.60.1.71427",
   "consumables": {
     "10305": {
       "auras": [
@@ -576,6 +576,7 @@
       "weapon_effects": [
         {
           "applied": 1643,
+          "benefits": [],
           "effect_row": 693690,
           "equipment": [
             {
@@ -586,6 +587,7 @@
             }
           ],
           "kind": "temporary",
+          "label": "Sharpened +8",
           "seconds": 1800.0,
           "spell": 16138
         }
@@ -789,6 +791,7 @@
       "weapon_effects": [
         {
           "applied": 1703,
+          "benefits": [],
           "effect_row": 694083,
           "equipment": [
             {
@@ -799,6 +802,7 @@
             }
           ],
           "kind": "temporary",
+          "label": "Weighted +8",
           "seconds": 1800.0,
           "spell": 16622
         }
@@ -3369,6 +3373,12 @@
       "weapon_effects": [
         {
           "applied": 8061,
+          "benefits": [
+            {
+              "amount": 21.0,
+              "stat": "shadow_damage"
+            }
+          ],
           "effect_row": 1233762,
           "equipment": [
             {
@@ -3379,6 +3389,7 @@
             }
           ],
           "kind": "imbue",
+          "label": "Spellstone 3",
           "spell": 1237159
         }
       ],
@@ -3453,6 +3464,16 @@
       "weapon_effects": [
         {
           "applied": 1825,
+          "benefits": [
+            {
+              "amount": 21.0,
+              "stat": "fire_damage"
+            },
+            {
+              "amount": 2.0,
+              "stat": "spell_crit"
+            }
+          ],
           "effect_row": 696329,
           "equipment": [
             {
@@ -3463,6 +3484,7 @@
             }
           ],
           "kind": "imbue",
+          "label": "Firestone 4",
           "spell": 17949
         }
       ],
@@ -5215,6 +5237,12 @@
       "weapon_effects": [
         {
           "applied": 2506,
+          "benefits": [
+            {
+              "amount": 2.0,
+              "stat": "weapon_crit"
+            }
+          ],
           "effect_row": 700528,
           "equipment": [
             {
@@ -5225,6 +5253,7 @@
             }
           ],
           "kind": "temporary",
+          "label": "Critical +2%",
           "seconds": 1800.0,
           "spell": 22756
         }
@@ -6274,6 +6303,16 @@
       "weapon_effects": [
         {
           "applied": 2623,
+          "benefits": [
+            {
+              "amount": 8.0,
+              "stat": "spell_damage"
+            },
+            {
+              "amount": 8.0,
+              "stat": "healing_power"
+            }
+          ],
           "effect_row": 702198,
           "equipment": [
             {
@@ -6284,6 +6323,7 @@
             }
           ],
           "kind": "temporary",
+          "label": "Minor Wizard Oil",
           "seconds": 1800.0,
           "spell": 25117
         }
@@ -6390,6 +6430,16 @@
       "weapon_effects": [
         {
           "applied": 2626,
+          "benefits": [
+            {
+              "amount": 16.0,
+              "stat": "spell_damage"
+            },
+            {
+              "amount": 16.0,
+              "stat": "healing_power"
+            }
+          ],
           "effect_row": 702200,
           "equipment": [
             {
@@ -6400,6 +6450,7 @@
             }
           ],
           "kind": "temporary",
+          "label": "Lesser Wizard Oil",
           "seconds": 1800.0,
           "spell": 25119
         }
@@ -6510,6 +6561,16 @@
       "weapon_effects": [
         {
           "applied": 2625,
+          "benefits": [
+            {
+              "amount": 10.0,
+              "stat": "mana_regen"
+            },
+            {
+              "amount": 20.0,
+              "stat": "healing_power"
+            }
+          ],
           "effect_row": 702217,
           "equipment": [
             {
@@ -6520,6 +6581,7 @@
             }
           ],
           "kind": "temporary",
+          "label": "Lesser Mana Oil",
           "seconds": 1800.0,
           "spell": 25120
         }
@@ -6626,6 +6688,20 @@
       "weapon_effects": [
         {
           "applied": 2628,
+          "benefits": [
+            {
+              "amount": 36.0,
+              "stat": "spell_damage"
+            },
+            {
+              "amount": 36.0,
+              "stat": "healing_power"
+            },
+            {
+              "amount": 1.0,
+              "stat": "spell_crit"
+            }
+          ],
           "effect_row": 702930,
           "equipment": [
             {
@@ -6636,6 +6712,7 @@
             }
           ],
           "kind": "temporary",
+          "label": "Brilliant Wizard Oil",
           "seconds": 1800.0,
           "spell": 25122
         }
@@ -6746,6 +6823,16 @@
       "weapon_effects": [
         {
           "applied": 2627,
+          "benefits": [
+            {
+              "amount": 24.0,
+              "stat": "spell_damage"
+            },
+            {
+              "amount": 24.0,
+              "stat": "healing_power"
+            }
+          ],
           "effect_row": 702903,
           "equipment": [
             {
@@ -6756,6 +6843,7 @@
             }
           ],
           "kind": "temporary",
+          "label": "Wizard Oil",
           "seconds": 1800.0,
           "spell": 25121
         }
@@ -12872,7 +12960,7 @@
           ],
           "reagents": [
             {
-              "basis": "client_build",
+              "basis": "client_hotfix",
               "reagents": [
                 [
                   249431,
@@ -12888,7 +12976,7 @@
                 ],
                 [
                   12359,
-                  8
+                  6
                 ]
               ],
               "row": 38184
@@ -12913,7 +13001,7 @@
           "profession": "Engineering",
           "reagents": [
             {
-              "basis": "client_build",
+              "basis": "client_hotfix",
               "reagents": [
                 [
                   249431,
@@ -12929,7 +13017,7 @@
                 ],
                 [
                   12359,
-                  8
+                  6
                 ]
               ],
               "row": 38184
@@ -14042,6 +14130,12 @@
       "weapon_effects": [
         {
           "applied": 8716,
+          "benefits": [
+            {
+              "amount": 20.0,
+              "stat": "fire_damage"
+            }
+          ],
           "effect_row": 1327866,
           "equipment": [
             {
@@ -14052,6 +14146,7 @@
             }
           ],
           "kind": "imbue",
+          "label": "Greater Flame",
           "spell": 1302311
         }
       ],
@@ -14095,6 +14190,7 @@
       "weapon_effects": [
         {
           "applied": 8718,
+          "benefits": [],
           "effect_row": 1327865,
           "equipment": [
             {
@@ -14105,6 +14201,7 @@
             }
           ],
           "kind": "imbue",
+          "label": "Precision",
           "spell": 1302310
         }
       ],
@@ -14218,6 +14315,7 @@
       "weapon_effects": [
         {
           "applied": 7,
+          "benefits": [],
           "effect_row": 681003,
           "equipment": [
             {
@@ -14228,6 +14326,7 @@
             }
           ],
           "kind": "imbue",
+          "label": "Deadly Poison",
           "spell": 2823
         }
       ],
@@ -14600,6 +14699,7 @@
       "weapon_effects": [
         {
           "applied": 25,
+          "benefits": [],
           "effect_row": 680530,
           "equipment": [
             {
@@ -14610,6 +14710,7 @@
             }
           ],
           "kind": "temporary",
+          "label": "Shadow Oil",
           "spell": 3594
         }
       ],
@@ -14962,6 +15063,7 @@
       "weapon_effects": [
         {
           "applied": 26,
+          "benefits": [],
           "effect_row": 680531,
           "equipment": [
             {
@@ -14972,6 +15074,7 @@
             }
           ],
           "kind": "temporary",
+          "label": "Frost Oil",
           "seconds": 1800.0,
           "spell": 3595
         }
@@ -15760,6 +15863,7 @@
       "weapon_effects": [
         {
           "applied": 323,
+          "benefits": [],
           "effect_row": 686682,
           "equipment": [
             {
@@ -15770,6 +15874,7 @@
             }
           ],
           "kind": "imbue",
+          "label": "Instant Poison",
           "spell": 8679
         }
       ],
@@ -16404,6 +16509,7 @@
       "weapon_effects": [
         {
           "applied": 625,
+          "benefits": [],
           "effect_row": 689913,
           "equipment": [
             {
@@ -16414,6 +16520,7 @@
             }
           ],
           "kind": "imbue",
+          "label": "Instant Poison VI",
           "spell": 11340
         }
       ],
@@ -16498,6 +16605,7 @@
       "weapon_effects": [
         {
           "applied": 627,
+          "benefits": [],
           "effect_row": 688523,
           "equipment": [
             {
@@ -16508,6 +16616,7 @@
             }
           ],
           "kind": "imbue",
+          "label": "Deadly Poison IV",
           "spell": 11356
         }
       ],
@@ -17500,7 +17609,7 @@
       "notes": null,
       "reagents": [
         {
-          "basis": "client_build",
+          "basis": "client_hotfix",
           "reagents": [
             [
               20725,
@@ -17512,11 +17621,11 @@
             ],
             [
               13180,
-              5
+              2
             ],
             [
               12735,
-              2
+              1
             ]
           ],
           "row": 34684
@@ -17602,7 +17711,7 @@
       "notes": null,
       "reagents": [
         {
-          "basis": "client_build",
+          "basis": "client_hotfix",
           "reagents": [
             [
               20725,
@@ -17614,7 +17723,7 @@
             ],
             [
               12753,
-              2
+              1
             ]
           ],
           "row": 34685
@@ -18669,11 +18778,11 @@
       "notes": null,
       "reagents": [
         {
-          "basis": "client_build",
+          "basis": "client_hotfix",
           "reagents": [
             [
               248819,
-              4
+              2
             ],
             [
               16203,
@@ -18689,7 +18798,7 @@
             ],
             [
               20725,
-              4
+              2
             ],
             [
               248820,
@@ -18878,7 +18987,7 @@
       "notes": null,
       "reagents": [
         {
-          "basis": "client_build",
+          "basis": "client_hotfix",
           "reagents": [
             [
               20725,
@@ -18890,7 +18999,7 @@
             ],
             [
               7076,
-              4
+              2
             ]
           ],
           "row": 36310
@@ -19425,7 +19534,7 @@
       "notes": null,
       "reagents": [
         {
-          "basis": "client_build",
+          "basis": "client_hotfix",
           "reagents": [
             [
               11083,
@@ -19441,7 +19550,7 @@
             ],
             [
               249409,
-              4
+              2
             ],
             [
               249410,
@@ -19525,7 +19634,7 @@
       "notes": null,
       "reagents": [
         {
-          "basis": "client_build",
+          "basis": "client_hotfix",
           "reagents": [
             [
               11175,
@@ -19533,7 +19642,7 @@
             ],
             [
               11178,
-              4
+              2
             ],
             [
               11176,
@@ -19625,7 +19734,7 @@
       "notes": null,
       "reagents": [
         {
-          "basis": "client_build",
+          "basis": "client_hotfix",
           "reagents": [
             [
               11175,
@@ -19633,7 +19742,7 @@
             ],
             [
               11178,
-              3
+              2
             ],
             [
               11176,
@@ -19641,11 +19750,11 @@
             ],
             [
               249409,
-              4
+              2
             ],
             [
               249430,
-              4
+              2
             ]
           ],
           "row": 36352
@@ -19725,7 +19834,7 @@
       "notes": null,
       "reagents": [
         {
-          "basis": "client_build",
+          "basis": "client_hotfix",
           "reagents": [
             [
               11175,
@@ -19733,7 +19842,7 @@
             ],
             [
               11178,
-              5
+              2
             ],
             [
               11176,
@@ -19825,7 +19934,7 @@
       "notes": null,
       "reagents": [
         {
-          "basis": "client_build",
+          "basis": "client_hotfix",
           "reagents": [
             [
               11175,
@@ -19833,7 +19942,7 @@
             ],
             [
               11178,
-              8
+              2
             ],
             [
               11176,
@@ -19845,7 +19954,7 @@
             ],
             [
               249430,
-              4
+              2
             ]
           ],
           "row": 36354
@@ -19925,7 +20034,7 @@
       "notes": null,
       "reagents": [
         {
-          "basis": "client_build",
+          "basis": "client_hotfix",
           "reagents": [
             [
               11175,
@@ -19941,11 +20050,11 @@
             ],
             [
               249409,
-              4
+              2
             ],
             [
               249430,
-              4
+              2
             ]
           ],
           "row": 36355
@@ -20511,7 +20620,7 @@
       },
       "reagents": [
         {
-          "basis": "client_build",
+          "basis": "client_hotfix",
           "reagents": [
             [
               11178,
@@ -50633,7 +50742,7 @@
       "source": "stacking"
     }
   },
-  "source_hotfix": 115019,
+  "source_hotfix": 115062,
   "unresolved_claims": [],
   "unresolved_routes": {
     "consumables": [

@@ -207,7 +207,9 @@ def apply_latest_cache(db: sqlite3.Connection, capture: Path, layouts: dict, sou
         changes = {}
         affected = []
         for identifier, (version, state, raw) in sorted(rows[table].items()):
-            if not source["highest_push"] < version[0] < ON_DEMAND_PUSH:
+            # The reagent CSV is a base table, outside the hotfixed SQLite export.
+            floor = 0 if name == "SpellReagents" else source["highest_push"]
+            if not floor < version[0] < ON_DEMAND_PUSH:
                 continue
             affected.append([identifier, version[0], state])
             if state == 1 and raw:

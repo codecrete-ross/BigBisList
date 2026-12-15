@@ -15,6 +15,7 @@ lib\LibDataBroker-1.1\LibDataBroker-1.1.lua
 lib\LibDBIcon-1.0\LibDBIcon-1.0.lua
 DataForever.lua
 PublishedGearForever.lua
+EnhancementsForever.lua
 GuideDataForever.lua
 GuideRanksForever.lua
 Config.lua
@@ -28,6 +29,7 @@ ForeverBrowse.lua
 DetailsSources.lua
 ComparisonUI.lua
 ForeverItemDisplays.lua
+ForeverEnhancements.lua
 Tooltip.lua
 BadgeDiagnostics.lua
 BadgeDependencies.lua

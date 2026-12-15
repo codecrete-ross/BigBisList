@@ -1,5 +1,11 @@
 from copy import deepcopy
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
 import unittest
+
+from tools.forever_scoring_checks import find_lua51
 
 from tools.forever_enhancement_catalog import (
     CANONICAL, OUTPUT, compatible, render_lua, resolve_enchant, runtime_payload, verify_catalog,
@@ -16,6 +22,19 @@ class ForeverEnhancementCatalogTest(unittest.TestCase):
         cls.facts = load_json(ROOT / FACTS)
         cls.roster = load_json(ROOT / MANIFEST)["enhancement_guide_sources"]
         cls.guides = load_json(ROOT / SNAPSHOT)
+
+    def test_packaged_runtime_and_saved_enchant_choices(self):
+        lua = find_lua51(None)
+        if not lua:
+            self.skipTest("Lua 5.1 executable unavailable")
+        runtime = os.environ.get("BBL_FOREVER_RUNTIME_ROOT") or str(ROOT)
+        with TemporaryDirectory() as directory:
+            for mode in ("seed", "reload", "relog", "controls"):
+                run = subprocess.run(
+                    [lua, "tests/replay_forever_enhancements.lua", runtime, mode, str(Path(directory) / "saved.lua")],
+                    cwd=ROOT, capture_output=True, encoding="utf-8", timeout=180,
+                )
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
     def test_exact_roster_and_equipment_crosscheck(self):
         self.assertEqual(len(self.roster), 28)
@@ -54,8 +73,8 @@ class ForeverEnhancementCatalogTest(unittest.TestCase):
         self.assertFalse(compatible(staff, {"class": 2, "subclass": 7, "inventory_type": 21}))
 
     def test_newer_same_build_hotfix_updates_duration_and_reagents(self):
-        self.assertEqual(self.catalog["client_build"], "1.60.1.71346")
-        self.assertEqual(self.catalog["source_hotfix"], 115019)
+        self.assertEqual(self.catalog["client_build"], "1.60.1.71427")
+        self.assertEqual(self.catalog["source_hotfix"], 115062)
         items = self.catalog["consumables"]
         self.assertEqual(items["13452"]["auras"][0]["seconds"], 3600)
         self.assertEqual(items["12820"]["auras"][0]["seconds"], 1800)

@@ -1,8 +1,7 @@
 # Forever enhancement catalog
 
 The independent catalog work for [Plan 30](approved-plans/30-forever-enchantments-and-consumables.md)
-provides the Pre-Raid recommendation data. The verified Plan 29 installation is
-the handoff for wiring the catalog into the game.
+provides the Pre-Raid recommendation data. Plan 29 was installed at `79427ec9`. Plan 30 builds on the subsequent verified Plan 32 installation at `6500562e`.
 
 ## Sources and compilation
 
@@ -19,15 +18,16 @@ the handoff for wiring the catalog into the game.
   resolve to exactly one applied effect and agree with the declared equipment
   restrictions. Outfit choices and dedicated recommendations differ at some
   positions. The catalog preserves those differences as review evidence.
-- The source API export is build 71346 at
-  `733304ddcbc8d5253be566457fd2e95f59985d76`. The client fact extractor
-  reads the archived, SHA-verified DB2 export and applies the selected tables'
-  newer records from a verified cache in memory. The latest captured upstream
-  revision is `752387f7d61f5b97f2f747273add63f929da13fa`, through push
-  `115019`. The data records the base export, hotfix, layout and reagent
-  hashes. The December 11 changes are visible in the client records for
-  elixir duration and the smaller flask and potion recipes.
-  [Blizzard's hotfix notes](https://worldofwarcraft.blizzard.com/en-us/news/24315281/wow-forever-hotfixes-november-16-2026)
+- The installation baseline is Forever 1.60.1.71427. The interface pin is
+  `28a0b3411eda620d36866662e04400b8d27cdd2f`. The verified DB2 export
+  through 115033 has SHA-256 `22001573647b690d796c66827aa1968dc3e582d61224a69f424ff457367db083`.
+  The matching [hotfix capture](https://github.com/wowsims/gamedata/tree/8788efccaf65504394d5f8bb5f28d6f7c589dd3c)
+  through 115062 was checked against the export. SpellMisc changed outside
+  the selected spells. SpellReagents comes from the base CSV and needs every
+  applicable cache row, including changes older than the SQLite export.
+  The applied name for 1503 now says HP +150. The selected item, spell and
+  outfit identities are unchanged. The 71427 acquisition feed returned 404.
+  Keep the separately attributed 71346 observations until refreshed.
 - A linked formula teaches a spell, a service casts it, and a purchased
   enhancement item has its own use binding. All three can point to the same
   applied enchant. Acquirable products require a published or observed route.
@@ -52,8 +52,7 @@ leaves a changed candidate for review without writing it into the release
 worktree.
 
 `python -m tools.forever_enhancement_facts --help` describes the inputs for
-rebuilding the scoped client facts. The December 9 weekly run holds the base
-export and receipt. A subsequent matching client capture supplies the
+rebuilding the scoped client facts. Use the verified 71427 export and its matching receipt. A subsequent matching client capture supplies the
 validated hotfix cache and build-pinned DB2 layouts. The same inputs yield the
 same scoped facts. The acquisition intake reads build-matched vendor, loot,
 quest and trainer observations through the existing Efficient Games importer.
@@ -74,3 +73,36 @@ outfit uses Lesser Block, along with a spell power necklace. These differences
 stay visible in the catalog audit. The Life Steal link refers to the proc
 `20004`. The independent spell record establishes that service `20032`
 applies Lifestealing `1898`. [Dedicated guide](https://www.wowhead.com/forever/guide/classes/paladin/protection/enchants-consumables-pve-tank) · [Lifestealing spell](https://www.wowhead.com/forever/spell%3D20032/enchant-weapon-lifestealing)
+
+
+## Runtime and verification
+
+The Camelot TOC loads the generated catalog after PublishedGear and the
+runtime after the existing item display module. The workspace warms only
+the existing six personal gear views. Enhancements draws the selected
+reference page on demand. Only an eligible equipped slot in the matching
+player profile can request personal scoring. The delta replaces the second
+item-link field and preserves the original variant and temporary enchant.
+The character comparison generation owns saved differences. Equipment,
+talents, build, purpose, encounter and defense inputs distinguish records.
+Unknown effects suppress automatic improvements. A bag count or aura change
+can redraw supply rows without requesting another score.
+
+The following paths are relative to the pinned
+`Interface/AddOns/Blizzard_APIDocumentationGenerated` directory.
+
+| Source | Consumer and guard |
+| --- | --- |
+| ContainerDocumentation.lua 192 and 771 | UI.SupplyCount validates a matching readable ID and positive stackCount. UI.ScanBankItems records counts only on completed scans. A legacy snapshot without quantities cannot prove absence. |
+| ItemDocumentation.lua 659 | ForeverEnhancements.equipped checks the optional item lookup, class, subclass and inventory type before applying masks. |
+| ItemDocumentation.lua 1141 and ItemConstantsDocumentation.lua 382–393 | ForeverEnhancements.weaponChannels distinguishes Temporary and Imbue per hand. ForeverGearRating.ReadTemporaryWeaponEnchants retains its scoring window. |
+| UnitAuraDocumentation.lua 397 and 645 | UI.InitUIEvents listens for player UNIT_AURA. ForeverEnhancements.auraState protects the optional query and rejects secret values or a mismatched spell. A one-shot expiry can redraw an open view. |
+
+Run `lua tests/replay_forever_enhancements.lua <runtime> controls` for the
+UI, all profiles and purposes, equipment, bank and effect cases. Use
+`seed`, `reload` and `relog` in separate processes with a private synthetic
+file as the third argument. The controls accept the fourth argument
+`identity`, `stale`, `missing`, `stacking` or `repeat` for negative checks.
+The workspace transition ledger includes the new tab and retains the three
+Leveling tabs. Player verification covers real effect stacking, restricted
+aura responses, purchase and bank events, and the equipped character.

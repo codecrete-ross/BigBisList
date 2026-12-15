@@ -82,7 +82,7 @@ local MODE_TABS = {
         Upgrades = not BigBiSList.isForever,
         ["By Slot"] = true,
         Equipped = true,
-        Enhance = not BigBiSList.isForever,
+        Enhance = true,
         Wishlist = true,
         Settings = not BigBiSList.isForever,
     },
