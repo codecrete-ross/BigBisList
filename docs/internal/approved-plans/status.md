@@ -34,6 +34,8 @@ The shared Forever development branch is `codex/forever-integration`. It gathers
 
 **Combined Pre-Raid delivery, December 14.** The Plan 30 owner reported one stale tab-list assertion in 817 tests on `d062c94e`. The isolated one-line correction passed without an addon change. Planning confirmed that [fe5fce76](https://github.com/codecrete-ross/BigBisList/commit/fe5fce76d8026383ee39e94f25a2718812fc4ac1) already includes the panel and Buyback repair. Both owners received the updated assignment. Plan 30 owns the corrected combined qualification and installation. Plan 28 retains feature-specific verification and the separate second deployment is unnecessary if all changes are included. The earlier rehearsal does not qualify the new package. Use the verified live receipt for the raid handoff.
 
+**Background coverage.** [821222ac](https://github.com/codecrete-ross/BigBisList/commit/821222acb38e918defca5430cfb4b84d9627cb66) added test and measurement changes only. The [hosted probe](https://github.com/codecrete-ross/BigBisList/actions/runs/49451538318) checked 20 Mongoose supply actions, 16 ordered paths and 96 publications. The missing Active fault failed on its first eligible draw. Relative to the enhancement control in those four replays, the supply route and both priority rosters added 4,973 statement hits and 6,334 branch outcomes. Overlap with the full suite is unknown. The independent Mac follow-up can wait for the timing reservation without delaying installation.
+
 Previously reported Escape errors, the December 7 missing tooltip, Pix Xizzix and reload behavior need player confirmation. Strict public checks and the first accepted public release remain open. Automatic public publication stays dormant.
 
 ## Faster Forever reloads
