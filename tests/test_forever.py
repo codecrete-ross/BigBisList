@@ -534,7 +534,7 @@ assert(not char.wishlist[123] and #addon:GetPhaseOrder() == 1 and addon:GetPhase
 assert(addon:SetContentMode("leveling"))
 assert(addon:GetContentMode() == "leveling")
 addon:SetContentMode("endgame")
-assert(table.concat(ui:GetActiveTabNames(), "/") == "By Slot/Equipped/Wishlist")
+assert(table.concat(ui:GetActiveTabNames(), "/") == "By Slot/Equipped/Enhance/Wishlist")
 assert(ui:GetWorkspaceLabel() == "BiS List")
 assert(addon:GetCurrentPhaseKey() == "PR")
 local talentPoints = { {traitNodeGroupID = 11670, currencyInfos = {{spent = 16}}} }

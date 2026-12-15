@@ -19,7 +19,7 @@ H.fireEvent("PLAYER_ENTERING_WORLD", true, false)
 SlashCmdList.BIGBISLIST("")
 H.settle()
 
-local tabs = {E = {"By Slot", "Equipped", "Wishlist"}, L = {"Gear Guide", "Equipped", "Wishlist"}}
+local tabs = {E = {"By Slot", "Equipped", "Enhance", "Wishlist"}, L = {"Gear Guide", "Equipped", "Wishlist"}}
 local states, byKey = {}, {}
 local function key(mode, endgame, leveling, settings)
     return ("%s%d%d%s"):format(mode, endgame, leveling, settings and "S" or "W")
@@ -68,6 +68,7 @@ local actions = {
     {name = "by-slot", tab = "By Slot", button = ui.tabButtons["By Slot"]},
     {name = "gear-guide", tab = "Gear Guide", button = ui.tabButtons["Gear Guide"]},
     {name = "my-gear", tab = "Equipped", button = ui.tabButtons.Equipped},
+    {name = "enhancements", tab = "Enhance", button = ui.tabButtons.Enhance},
     {name = "wishlist", tab = "Wishlist", button = ui.tabButtons.Wishlist},
     {name = "open-settings", settings = true, button = ui.settingsButton},
     {name = "back-to-workspace", settings = false, button = ui.settingsBackButton},
@@ -100,7 +101,7 @@ function ui:PublishGuidePage(page)
         published = published + 1
     end
 end
-local paneLabels = { ["By Slot"] = "BiS List", ["Gear Guide"] = "BiS List", Equipped = "My Gear", Wishlist = "Wishlist" }
+local paneLabels = { ["By Slot"] = "BiS List", ["Gear Guide"] = "BiS List", Equipped = "My Gear", Enhance = "Enhancements", Wishlist = "Wishlist" }
 local function paneMatches(goal, settled)
     local pane = tabs[goal.mode][goal[goal.mode]]
     if goal.settings then
@@ -125,7 +126,7 @@ local function paneMatches(goal, settled)
         return
     end
     local model = ui.renderModel
-    local view = ({["By Slot"] = "bisList", ["Gear Guide"] = "gearGuide", Wishlist = "wishlist"})[pane]
+    local view = ({["By Slot"] = "bisList", ["Gear Guide"] = "gearGuide", Enhance = "enhancements", Wishlist = "wishlist"})[pane]
     assert(model and model.viewKey == view, "The first visible " .. pane .. " frame retained another workspace's list")
     if pane == "By Slot" then
         assert(ui.stickyHeaderMode == "phase" and ui.stickyColumnHeader:IsVisible(), "The first visible BiS List frame lost its gear header")
