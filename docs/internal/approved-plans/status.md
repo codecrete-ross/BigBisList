@@ -4,6 +4,10 @@ At handoff, record the implementation chat and the repository path, branch and s
 
 The shared Forever development branch is `codex/forever-integration`. It gathers the ongoing Forever plans and their checks. The installation receipt identifies the exact player build. [Integration branch and source history](../adr/2026-12-10-consolidate-forever-development.md) · [Current installation](../../../.migration/receipts/current-forever-install.json)
 
+## Post-integration engineering audit
+
+**December 15, 2026.** [Plan 36](36-post-integration-engineering-audit.md) is queued with [one audit owner](thread://01a27b82-71bb-7210-85b5-03c6a94ebc55?hostId=local). Planning selected GPT‑6.3 Astra High for the cross-module review. The project is `/Users/kehlankrumme/Documents/Big BiS List`. At registration the shared branch was `9419be1cca33440a505629bbdeb3e7f76e45b365`. The report branch will be `codex/forever-plan36` from the exact shared source in [the audit notice](../forever-verification.md#plan-36-audit). The initial registration does not start a review. Plan 34 has the final integration instructions. No gameplay, installation or release dependency.
+
 ## Independent execution across Forever plans
 
 **December 15, 2026.** [The player's new direction](../adr/2026-12-15-independent-forever-development.md) supersedes earlier instructions to wait for installation or verification before starting other work. Planning delivered and acknowledged `P33-source-v1` using shared source `62eab113` while the last installed receipt remained `b72d3622`. Plan 34 queued its `bfd4fc79` checks and continues B and C in isolation. Plan 33 released its development reservation. Only actual Windows delivery remains serialized. Carry the [raid filter corrections](https://github.com/codecrete-ross/BigBisList/commit/230944aeb74756b3871008622ae98bbf085ddfbf) into the next unfrozen combined candidate.

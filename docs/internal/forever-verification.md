@@ -77,6 +77,24 @@ a one-time source handoff. Match each report to its own tested package before
 comparing measurements. Continue historical investigation without waiting for
 this notice. The notice never establishes qualification or triggers installation.
 
+## Plan 36 audit
+
+When the remaining approved work through Plan 34C has landed, the Plan 34
+owner records completion in `docs/internal/approved-plans/36-ready.json` on
+the shared branch. Use one JSON object with exactly the keys `34A`, `34B`
+and `34C`. Each value is the full lowercase Git SHA of its completed source
+commit. A single cumulative commit may cover multiple phases. Verify that
+applicable outstanding collector, storage, progression and investigation work
+is included before adding the file. Never create a placeholder on shared.
+
+Run the existing handoff check at that milestone. The first qualifying claim
+pins the shared commit for `P36-audit-v1`. Deliver it to the registered audit
+owner once. The owner checks the actual source before specialist review,
+preserves independent findings, then compares them to existing evidence.
+Keep a single baseline report keyed to the frozen SHA. If a milestone is
+missing or contradicted, correct the completion record before auditing.
+Daily recovery uses the same queue. No Windows or publication requirement.
+
 ## Mac and Windows
 
 Use a resident checkout and private scratch space outside synced folders.

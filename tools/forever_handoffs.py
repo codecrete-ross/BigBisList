@@ -29,6 +29,12 @@ RAID_RUNTIME = {"UI.lua", "PublishedGearForever.lua"}
 RAID_PATHS = RAID_RUNTIME | {"data/canonical/forever/raid_progression.json", "tools/forever_raid_progression.py"}
 HOVER_DRIVER = "tests/replay_forever_hover.lua"
 ADVICE_PROBES = ("tests/forever_publication_probe.lua", "tests/replay_forever_equipment_manager.lua")
+AUDIT_READY = "docs/internal/approved-plans/36-ready.json"
+AUDIT_TASK = "P36-audit-v1"
+AUDIT_BASES = (
+    "9419be1cca33440a505629bbdeb3e7f76e45b365",  # cumulative Plan 31–33 and 35 source
+    "230944aeb74756b3871008622ae98bbf085ddfbf",  # outstanding raid filter fixes
+)
 STATE = Path.home() / "Library/Application Support/BigBiSList/handoffs"
 RECEIPT = Path.home() / "Documents/Big BiS List/.migration/receipts/current-forever-install.json"
 INDEX = ROOT / "docs/internal/approved-plans/index.md"
@@ -36,6 +42,10 @@ LEASE = 1800
 
 # Evidence changes never choose the recipient or supply any instructions.
 ROUTES = {
+    AUDIT_TASK: ("36", "Freeze the cited shared commit for the approved one-time Plan 36 audit. "
+                 "Verify the completed phases and combined code before four independent read-only reviews. "
+                 "Compare with prior evidence only after collecting initial findings. Return one consolidated "
+                 "report to Planning. No installation, release or runtime changes."),
     "P33-30-v1": ("30", "Refresh the historical Plan 29 baseline for Enhancements. Keep any newer delivery intact."),
     "P30-endgame-pr-v1": ("33", "Reconcile the shared Enhancements tab. Preserve its PR-only placement, history and scoring."),
     "P30-installed-v1": ("28", "Refresh the prior-install receipt for the stat panel delivery. Keep any later installation intact."),
@@ -121,8 +131,16 @@ def changed_paths(commit):
     return set(git("diff", "--name-only", "-z", BASE, commit).decode().split("\0"))
 
 
-def source_events(tip):
+def source_events(tip, warnings=None):
     changed = changed_paths(tip)
+    if AUDIT_READY in changed:
+        try:
+            if audit_ready(tip):
+                yield AUDIT_TASK
+        except (ValueError, subprocess.CalledProcessError) as error:
+            if warnings is None:
+                raise
+            warnings.append(f"Audit withheld: {error}")
     if "ForeverEnhancements.lua" in git("show", f"{tip}:{TOC}").decode().splitlines():
         yield "P30-endgame-pr-v1"
     if {"tools/forever_spec_guides.py", "ForeverBrowse.lua",
@@ -164,9 +182,23 @@ def verified_receipt(db, raw, tip):
     return current
 
 
+def audit_ready(tip):
+    milestones = json.loads(git("show", f"{tip}:{AUDIT_READY}"))
+    if not isinstance(milestones, dict) or set(milestones) != {"34A", "34B", "34C"}:
+        raise ValueError("Expected completed Plan 34A, B and C commits")
+    for commit in (*AUDIT_BASES, *milestones.values()):
+        if not isinstance(commit, str) or commit == tip or not contains(commit, tip):
+            raise ValueError("Missing required source ancestry")
+    # Reject a marker that points at pre-redesign history for a phase.
+    for commit in set(milestones.values()):
+        if commit in AUDIT_BASES or not all(contains(base, commit) for base in AUDIT_BASES):
+            raise ValueError("Stale Plan 34 milestone")
+    return True
+
+
 def discover(db, tip, receipt):
-    events = dict.fromkeys(source_events(tip), tip)
     warnings = []
+    events = dict.fromkeys(source_events(tip, warnings), tip)
     try:
         current = verified_receipt(db, receipt.read_bytes(), tip)
         live = current["source_commit"]
@@ -205,6 +237,14 @@ def claim(db, events, now):
     with db:
         db.execute("BEGIN IMMEDIATE")
         for task, evidence in events.items():
+            if task == AUDIT_TASK:
+                prior = db.execute("SELECT evidence, delivered FROM notices WHERE task=?", (task,)).fetchone()
+                if prior:
+                    if prior["delivered"] is not None:
+                        continue
+                    if prior["evidence"] != evidence and contains(prior["evidence"], evidence):
+                        if git("show", f"{prior['evidence']}:{AUDIT_READY}") == git("show", f"{evidence}:{AUDIT_READY}"):
+                            evidence = prior["evidence"]
             plan, message = ROUTES[task]
             recipient = owner(plan)
             token = secrets.token_hex(16)
