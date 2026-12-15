@@ -1,7 +1,8 @@
 -- Measure visible, current advice separately from a native section that
 -- remains on screen through a change of equipment or tooltip ownership.
 return function(addon, tooltip, currentResult)
-    local probe = {seen={}, ready={}}
+    local probe = {seen={}, ready={}, decisions={}, primary={}}
+    local rating = addon.ForeverGearRating
     local function identity(state)
         return table.concat({state.sectionKey, state.itemId, state.link or "", tostring(state.revision),
             tostring(state.ownership), state.player.spec or ""}, "\031")
@@ -13,19 +14,38 @@ return function(addon, tooltip, currentResult)
             and state.ownership == (ui.domainVersions and ui.domainVersions.ownership)
             and (not currentResult or currentResult(state))
     end
-    function probe:comparison(state, context, facts, result, now)
+    function probe:comparison(state, context, candidate, result, now)
+        local facts = candidate and candidate.facts
         if not valid(state) or not facts or facts.id ~= state.itemId or context.spec ~= state.player.spec
-            or not result or result.blocker or result.status == "loading" or not (result.delta or result.status == "best_owned") then return end
+            or context.class ~= state.player.class or not rating:SameExactItemLink(state.itemId, state.link, candidate.item_link)
+            or not result or result.blocker or result.status == "loading" or result.status == "unavailable" then return end
+        local purpose = rating:GetEndgamePurpose(context.class, context.spec)
+        if context.purpose and context.purpose.id ~= purpose or result.purpose and result.purpose.id ~= purpose then return end
         local key = identity(state)
-        self.ready[key] = self.ready[key] or now
+        local prior = self.decisions[result]
+        if not prior or prior.key ~= key then self.decisions[result] = {key=key, at=now} end
+    end
+    function probe:rows(state, result, rows, primary)
+        local decision = result and self.decisions[result]
+        if not decision or not valid(state) or decision.key ~= identity(state) or not primary then return end
+        for index, row in ipairs(rows) do
+            if row == primary then
+                local key = table.concat({decision.key,state.player.spec,index,row.purpose,
+                    row.purpose .. " " .. row.verdict:lower()},"\031")
+                self.primary[decision.key] = key
+                self.ready[key] = self.ready[key] or decision.at
+                return
+            end
+        end
     end
     function probe:observe(elapsed)
         if not tooltip:IsShown() then return end
         self.native = self.native or elapsed
         local state = tooltip.__bigBisListState
+        local section = tooltip.__bigBisSection
+        if section and section:IsVisible() and section.signature then self.section = self.section or elapsed end
         if not valid(state) then return end
         local mode = state.expanded and state.expandedAdvice or state.normalAdvice
-        local section = tooltip.__bigBisSection
         if not mode or not section or not section:IsVisible() or not addon.Widgets:IsTooltipSectionCurrent(
             tooltip,state.sectionKey,mode.signature) then return end
         local spec, index = nil, 0
@@ -39,20 +59,25 @@ return function(addon, tooltip, currentResult)
                 if not row or not row:IsVisible() or row:GetText() ~= text then return end
                 local key = identity(state)
                 local result = table.concat({key,spec,index,style.purpose or "",text},"\031")
+                local verdict = text:sub(#(style.purpose or "") + 2)
+                if verdict == "loading" or verdict == "stats unavailable" or verdict == "unavailable"
+                    or verdict == "unconfirmed" or verdict == "" then return end
+                if (self.primary[key] and self.primary[key] == result) or (not self.primary[key] and index == 1) then
                 self.seen[result] = self.seen[result] or elapsed
                 if state.settled then
                     self.settled = self.final == result and self.settled or elapsed
                     self.final, self.key = result, key
                 end
                 return
+                end
             end
         end
     end
     function probe:report(label, start)
         local function ms(value) return value and ("%.2f"):format(value) or "-" end
-        local ready = self.ready[self.key]
-        print(("%s native_ms=%s primary_comparison_ms=%s final_primary_visible_ms=%s settled_visible_ms=%s"):format(
-            label, ms(self.native), ms(ready and (ready-start)*1000), ms(self.seen[self.final]), ms(self.settled)))
+        local ready = self.ready[self.final]
+        print(("%s native_ms=%s section_ms=%s primary_comparison_ms=%s final_primary_visible_ms=%s settled_visible_ms=%s"):format(
+            label, ms(self.native), ms(self.section), ms(ready and (ready-start)*1000), ms(self.seen[self.final]), ms(self.settled)))
     end
     return probe
 end

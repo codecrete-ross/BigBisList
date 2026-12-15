@@ -134,16 +134,7 @@ return function(evidence)
     local measured
     local probe = observeAdvice and dofile("tests/forever_publication_probe.lua")
     if observeAdvice then
-        for _, method in ipairs({"GetStorageComparison", "GetHeldComparison", "CompareTooltipItem"}) do
-            local original = assert(rating[method])
-            rating[method] = function(self, context, item, ...)
-                local result = original(self, context, item, ...)
-                local state = tooltip.__bigBisListState
-                local facts = item and item.facts
-                if measured then measured:comparison(state,context,facts,result,H.now) end
-                return result
-            end
-        end
+        dofile("tests/forever_publication_hooks.lua")(addon, tooltip, H, function() return measured end)
     end
     local function phase(label, input, settle, unchanged, currentResult)
         if pauseGC then

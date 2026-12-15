@@ -213,6 +213,11 @@ return function(evidence, item, owner, enter, window, leave)
     end
     assert((mode == "cold" or mode == "protected") and (window == "closed" or window == "open") and not evidence.reload)
     local start, frames, exact, observedKeys = H.now, {}, {}, {}
+    local publication
+    if os.getenv("BBL_MEASURE_PUBLICATION") == "1" then
+        publication = dofile("tests/forever_publication_probe.lua")(addon,tooltip)
+        dofile("tests/forever_publication_hooks.lua")(addon,tooltip,H,function() return publication end)
+    end
     local firstScore, firstSaved, lastSaved, firstBadge, firstVisible
     local badgeQueueWait, badgeOrigin, scorerQueueWait
     local badgeArt, badgeGlyph, badgeVisual
@@ -385,6 +390,7 @@ return function(evidence, item, owner, enter, window, leave)
             end
             peakHeap = heap
         end
+        if publication then publication:observe((H.now-start)*1000) end
         if not firstVisible then
             local state = tooltip.__bigBisListState
             if state and state.settled and state.itemId == item.itemID then
@@ -464,6 +470,7 @@ return function(evidence, item, owner, enter, window, leave)
             break
         end
     end
+    if publication then publication:report("captured-band",start) end
     if firstAdvicePath and firstAdviceSnapshot then evidence.drain(fps) end
     local output = assert(io.open(assert(os.getenv("BBL_HOVER_FRAME_LEDGER")), "w"))
     output:write("seconds,elapsed,signal,combat,viewport_pending,mouse_held,input_age,ordinary_cap,work_pending,dispatch,prior_ms,eligible_cap,allowance_ms,addon_ms,score_ms,save_ms,dispatch_frame_ms,ordinary_callback_ms\n")
