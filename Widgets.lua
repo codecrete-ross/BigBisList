@@ -1439,7 +1439,7 @@ function Widgets:AddSetThresholds(detail, decision, reverse)
     setThresholds(decision, function(gained, bonus)
         detail((gained and "Gains " or "Loses ") .. bonus, true)
     end, function(before, after, threshold, name)
-        detail(before .. " → " .. after .. " pieces · " .. threshold .. "-piece " .. name .. " bonus retained", true)
+        detail(before .. " to " .. after .. " pieces · " .. threshold .. "-piece " .. name .. " bonus retained", true)
     end, reverse)
 end
 

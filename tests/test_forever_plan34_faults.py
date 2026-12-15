@@ -41,7 +41,7 @@ function addon.Widgets:PurposeRows(...)
     return list,qualification,primary
 end
 """, "Expected Spike Crested Bracers may rate higher"),
-            ("threshold", "addon.Widgets.AddSetThresholds=function() end", "Expected 7 → 6 pieces"),
+            ("threshold", "addon.Widgets.AddSetThresholds=function() end", "Expected 7 to 6 pieces"),
             ("publication", """
 local paint=addon.Widgets.PaintTooltipSection
 function addon.Widgets:PaintTooltipSection(tip,lines,...)

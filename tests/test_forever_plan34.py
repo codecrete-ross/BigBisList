@@ -92,7 +92,7 @@ includes(GameTooltip,"Spike Crested Bracers may rate higher")
 includes(ItemRefTooltip,"Pre-Raid best owned")
 includes(ItemRefTooltip,"Possible improvement over Soulforge Bracers")
 for _, tip in ipairs({GameTooltip,ItemRefTooltip}) do
-    includes(tip,"7 → 6 pieces · 6-piece Soulforge Armor bonus retained")
+    includes(tip,"7 to 6 pieces · 6-piece Soulforge Armor bonus retained")
     oneSection(tip)
 end
 H.fireEvent("EQUIPMENT_SWAP_PENDING")
@@ -106,7 +106,7 @@ H.settle()
 includes(GameTooltip,"Pre-Raid best owned")
 includes(ItemRefTooltip,"Pre-Raid downgrade")
 includes(ItemRefTooltip,"Loses 6-piece Soulforge Armor bonus")
-excludes(GameTooltip,"7 → 6")
+excludes(GameTooltip,"7 to 6")
 local state=assert(GameTooltip.__bigBisListState)
 assert(not state.expandedAdvice and state.requestExpansion)
 H.modifiers.alt=true
