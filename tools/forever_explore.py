@@ -63,7 +63,7 @@ def validate_walk(lines, steps, fps):
 def inventory(runtime=ROOT):
     tests = "\n".join(p.read_text() for p in (ROOT/"tests").glob("*.lua"))
     patterns = {
-        "registration": r'Register(?:Unit)?Event\(\s*"([A-Z_]+)"',
+        "registration": r'(?:[Rr]egister(?:Unit)?Event(?:Safe)?\(\s*|Register(?:Unit)?Event,\s*frame,\s*)"([A-Z_]+)"',
         "deferred": r'C_Timer\.|OnUpdate|:Schedule|:Enqueue',
         "invalidation": r'Invalidat|ClearCache|ResetCache',
         "traversal": r'\b(?:i?pairs)\(',
@@ -76,7 +76,14 @@ def inventory(runtime=ROOT):
         if not name.endswith(".lua") or (runtime/name).stat().st_size > 1_000_000:
             continue
         owner = None
-        for n, line in enumerate((runtime/name).read_text().splitlines(),1):
+        source = (runtime/name).read_text()
+        array = r'for _, event in ipairs\(\{([^{}]*)\}\) do\s+pcall\(frame.RegisterEvent, frame, event\)'
+        for group in re.finditer(array,source):
+            for event in re.finditer(r'"([A-Z_]+)"',group[1]):
+                yield dict(file=name,kind="registration",event=event[1],
+                           line=source.count("\n",0,group.start(1)+event.start())+1,
+                           literal_replay_reference=event[1] in tests)
+        for n, line in enumerate(source.splitlines(),1):
             if line.strip().startswith("--"):
                 continue
             fn = re.search(r'function\s+([\w.:]+)',line)
@@ -89,6 +96,45 @@ def inventory(runtime=ROOT):
                     if kind == "registration":
                         row.update(event=hit[1], literal_replay_reference=hit[1] in tests)
                     yield row
+
+
+def read_probe(log):
+    """Keep terminal setup errors distinct from a verdict or timing sample."""
+    rows = []
+    from tools.forever_investigate import metrics
+    from tools.forever_observe import watch
+    for number,line in enumerate(log.read_text(errors="replace").splitlines(),1):
+        if line.startswith("swap="):
+            info = metrics(line)
+            issues = [issue for _,issue in watch([dict(type="swap",**info)])]
+            if info.get("event_peak_ms",0)>10:
+                issues.append("slow-event")
+        elif " native_ms=" in line and "final_primary_visible_ms=" in line:
+            info = metrics(line)
+            issues = []
+            visible, ready = info.get("final_primary_visible_ms"), info.get("primary_comparison_ms")
+            if visible is not None and visible>1000:
+                issues.append("slow-primary")
+            if visible is not None and ready is not None:
+                info["ready_to_visible_ms"] = visible-ready
+                if ready > visible:
+                    issues.append("clock-order")
+        else:
+            continue
+        rows.append(dict(line=number,label=line.split()[0],observed=info,issues=issues))
+    return rows
+
+
+def paired(directory):
+    """Read only attempts with exit receipts. Never infer package identity from a log name."""
+    result = {}
+    for line in (directory/"summary.tsv").read_text().splitlines():
+        name, code = line.split("\t")
+        if not re.fullmatch(r"[a-zA-Z0-9_-]+",name) or name in result:
+            raise ValueError("Invalid or duplicate attempt")
+        log = directory/(name+".log")
+        result[name] = dict(exit=int(code),sha256=digest(log),rows=read_probe(log))
+    return result
 
 
 def explore(out, seed, weekly, lua, candidate=None):
@@ -145,6 +191,9 @@ def explore(out, seed, weekly, lua, candidate=None):
                     print("reproduction",minimal,"shortest proved",proved)
             else:
                 print("verified",commit,seed,fps,count,span)
+    if weekly and not failed:
+        from tools.forever_history_probe import history
+        history(folder,runtime,lua,base)
     if subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip() != driver_commit:
         raise ValueError("Checkout changed mid-walk")
     return failed

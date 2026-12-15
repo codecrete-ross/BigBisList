@@ -7,9 +7,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from tools.forever_investigate import analyze, alerts, broad_draw, distribution, interactions, record, regression
-from tools.forever_explore import inventory, sequence, reduce_failure, validate_walk
+from tools.forever_explore import inventory, paired, sequence, reduce_failure, validate_walk
 from tools.forever_observe import best_pair, watch
 from tools.forever_recovery import due
+from tools.forever_history_probe import readings
 
 
 class Investigation(unittest.TestCase):
@@ -18,6 +19,19 @@ class Investigation(unittest.TestCase):
         self.assertTrue(any(row.get("event")=="PLAYER_LOGIN" for row in rows))
         self.assertTrue(any(row["file"]=="UI.lua" for row in rows))
         self.assertNotIn("Data.lua",{row["file"] for row in rows})
+
+    def test_paired(self):
+        with TemporaryDirectory() as temp:
+            path = Path(temp)
+            (path/"summary.tsv").write_text("baseline\t0\ncurrent\t1\n")
+            (path/"baseline.log").write_text("swap=1 host=native intermediate_scans=5 scans=6\n")
+            (path/"current.log").write_text("captured-band native_ms=0 section_ms=0 primary_comparison_ms=- final_primary_visible_ms=2400\n")
+            (path/"unfinished.log").write_text("swap=1")
+            parsed = paired(path)
+            self.assertEqual(parsed["baseline"]["rows"][0]["issues"],["swap-reconciliation"])
+            self.assertEqual(parsed["current"]["exit"],1)
+            self.assertNotIn("ready_to_visible_ms",parsed["current"]["rows"][0]["observed"])
+            self.assertNotIn("unfinished",parsed)
 
     def test_clocks(self):
         row, = interactions("""native/invalidated/combat/20fps held first_ms=0.00 callback_max_ms=10.001
@@ -92,6 +106,13 @@ held-work tooltip publication jobs=2 slices=4 cancelled=1""".splitlines())
                     [lines[0],lines[1].replace("Active","Missing"),*lines[2:]]):
             with self.assertRaises(ValueError):
                 validate_walk(bad,["apply burst"],60)
+
+    def test_storage(self):
+        for mode in ("reload","relog"):
+            self.assertEqual(readings("scores\t0\nidle_dispatches\t0",mode)["scores"],0)
+            for line in ("scores\t0","scores\t1\nidle_dispatches\t0","scores\t0\nidle_dispatches\t1"):
+                with self.assertRaises(ValueError):
+                    readings(line,mode)
 
     def test_missed_week(self):
         with TemporaryDirectory() as temp:
