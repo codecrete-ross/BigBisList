@@ -14244,8 +14244,20 @@ function UI:BeginEquipmentSwap(finished)
         if BigBiSList.RetireEquipmentTooltips then BigBiSList:RetireEquipmentTooltips() end
         if self.currentOwned then self:MarkOwnershipUpdating() end
     end
+    swap.lastChange = not finished and GetTime and GetTime() or nil
+    swap.retries = nil
     local function reconcile()
         if self.equipmentSwap ~= swap or swap.reconcile ~= reconcile then return end
+        -- Only infer a lost completion after a quiet interval. Keep one
+        -- watchdog even if the client delivers many changes per frame.
+        if swap.lastChange then
+            local remaining = swap.lastChange + 1 - GetTime()
+            if remaining > 0 then
+                C_Timer.After(remaining, reconcile)
+                return
+            end
+            swap.lastChange = nil
+        end
         local dirty = self.ownershipDirty
         local slots = dirty and dirty.equipment
         -- A missing link for a known item is not an empty slot. Wait for
@@ -14329,7 +14341,12 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
     else self.ownershipDirty.equipment, self.ownershipDirty.bags = true, true end
     self.ownershipCheckRevision = (self.ownershipCheckRevision or 0) + 1
     self.ownershipCheckReason = reason
-    if self.equipmentSwap then return end
+    if self.equipmentSwap then
+        if self.equipmentSwap.lastChange and reason == "PLAYER_EQUIPMENT_CHANGED" then
+            self.equipmentSwap.lastChange = GetTime()
+        end
+        return
+    end
     local highlights = BigBiSList.AcquisitionHighlights
     local presentedChange = reason == "equipment swap" or reason == "visible bag slot" or reason == "PLAYER_EQUIPMENT_CHANGED"
         or reason == "temporary weapon enchant"

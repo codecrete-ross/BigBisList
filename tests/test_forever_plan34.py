@@ -141,7 +141,9 @@ local function frame(fps) H.now=H.now+1/fps; H.tick() end
 local original={}
 for slot,id in pairs(gear) do original[slot]=id end
 local rounds=0
-for _,fps in ipairs({20,60,144}) do
+-- At four changes per second the burst outlasts the missing-finish
+-- timeout. The last two slots still belong to this same switch.
+for _,fps in ipairs({4,20,60,144}) do
     for _,combat in ipairs({false,true}) do
         InCombatLockdown=function() return combat end
         H.fireEvent("EQUIPMENT_SWAP_PENDING")
