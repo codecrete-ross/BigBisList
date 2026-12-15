@@ -1038,6 +1038,7 @@ local function publishHover(addon, tooltip, state, settings, immediate, checkpoi
 end
 
 local function stopTooltipWork(state, reason)
+    if state then state.requestExpansion = nil end
     if state and state.job then state.job:Cancel(reason) end
 end
 
@@ -1345,7 +1346,9 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
             publishHover(addon, tooltip, state, settings, false, checkpoint)
         end
         local expandedAdvice
-        if settings.showAllOnAlt or settings.compact == false then
+        local deferExpansion = ui.currentOwned and ui.currentOwned.fromSetSwitch
+            and settings.showAllOnAlt and not tooltipExpanded(addon, settings)
+        if not deferExpansion and (settings.showAllOnAlt or settings.compact == false) then
             for _, row in ipairs(block and block.rows or {}) do
                 checkpoint()
                 rating:GetSwapExplanation(row.result)
@@ -1359,7 +1362,7 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
             local expanded = prepareItemTooltip(addon, tooltip, state.itemId, state.link, state.owner, info, settings, data, source)
             expandedAdvice = capturePresentation(addon, expanded, settings, checkpoint)
         end
-        return {normal = normalAdvice, expanded = expandedAdvice, block = block}
+        return {normal = normalAdvice, expanded = expandedAdvice, block = block, deferExpansion = deferExpansion}
     end
     local function queue(block)
         local job = addon.Widgets:QueueTooltipWork(function(checkpoint)
@@ -1373,6 +1376,14 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
             state.adviceStage = result and (result.block and "personal advice" or "authored advice") or "no matching advice"
             if not result then addon.Widgets:ClearTooltipSection(tooltip); return end
             local statBlock = result.block
+            state.requestExpansion = nil
+            if result.deferExpansion then
+                state.requestExpansion = function()
+                    if not current() or state.job or not tooltipStillMatches(tooltip, state) then return end
+                    state.requestExpansion, state.settled = nil, nil
+                    queue(statBlock)
+                end
+            end
             state.pending = statBlock and statBlock.pending or {}
             state.waiting = statBlock and statBlock.waiting
             state.unavailableFacts = statBlock and statBlock.unavailableFacts
@@ -1488,6 +1499,7 @@ local function refreshTooltipForModifier(tooltip)
     if state and state.expanded ~= expanded then
         if addon.isForever then
             if state.identityPending and pendingIdentityCurrent(tooltip, state) or tooltipStillMatches(tooltip, state) then
+                if expanded and state.requestExpansion then state.requestExpansion() end
                 publishHover(addon, tooltip, state, settings, true)
             end
         elseif tooltip.RefreshData then

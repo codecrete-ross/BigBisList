@@ -107,6 +107,13 @@ includes(GameTooltip,"Pre-Raid best owned")
 includes(ItemRefTooltip,"Pre-Raid downgrade")
 includes(ItemRefTooltip,"Loses 6-piece Soulforge Armor bonus")
 excludes(GameTooltip,"7 → 6")
+local state=assert(GameTooltip.__bigBisListState)
+assert(not state.expandedAdvice and state.requestExpansion)
+H.modifiers.alt=true
+H.fireEvent("MODIFIER_STATE_CHANGED","LALT",1)
+H.settle()
+assert(state.expandedAdvice and state.expanded and not state.requestExpansion)
+includes(GameTooltip,"Pre-Raid best owned")
 """)
 
     def test_hypothetical_copy_is_not_the_worn_item(self):
