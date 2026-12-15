@@ -1359,6 +1359,14 @@ local function phaseExists(phaseKey)
     return false
 end
 
+-- Navigation lists all phases. Forever rankings use only the selected endgame phase.
+function UI:GetRankingPhases(phase)
+    if BigBiSList.isForever and phase and phase ~= LEVELING_PHASE_KEY and phaseExists(phase) then
+        return { phase }
+    end
+    return BigBiSList:GetPhaseOrder()
+end
+
 local function phaseIndex(phaseKey)
     for index, key in ipairs(BigBiSList:GetPhaseOrder()) do
         if key == phaseKey then
@@ -4474,10 +4482,11 @@ function UI:SavePreparedViewport()
         or not scroll or not scroll:IsShown() then return end
     local context = self:GetNavigationContextKey()
     if model.contextKey ~= context then return end
-    local char = BigBiSList:GetCharacterDB()
-    local saved = {context = context, scroll = scroll:GetVerticalScroll()}
-    if model.raid then char.raidViewport = saved; return end
-    char.preparedViewport = saved
+    if model.raid then
+        BigBiSList:GetCharacterDB().raidViewport = {context = context, scroll = scroll:GetVerticalScroll()}
+        return
+    end
+    BigBiSList:GetCharacterDB().preparedViewport = {context = context, scroll = scroll:GetVerticalScroll()}
     self.savedViewportApplied = true
 end
 
@@ -11392,7 +11401,7 @@ function UI:CreateDetailsPhaseMatrix(parent, anchor, itemId, data, defaultExpand
     block.body:Hide()
     local selection = self:GetItemContext()
     local livePhase = BigBiSList.GetCurrentPhaseKey and BigBiSList:GetCurrentPhaseKey()
-    local phases = BigBiSList:GetPhaseOrder()
+    local phases = self:GetRankingPhases(selection.phase)
     local allUses = BigBiSList.GetItemUses and BigBiSList:GetItemUses(itemId, selection.phase) or {}
     local width = math.max(180, (parent:GetWidth() or DETAILS_WIDTH) - 16)
     local specWidth = math.min(92, width * 0.3)
@@ -12603,7 +12612,7 @@ function UI:CreatePhaseBar(frame)
                 local lines = { BigBiSList:GetPhaseDisplayName(phase) }
                 if phase == "PR" then lines[#lines + 1] = "Pre-Raid recommendations follow live content." end
                 if phase == self:GetSelection().phase then lines[#lines + 1] = "Selected for browsing." end
-                if not BigBiSList.isForever and phase == BigBiSList:GetCurrentPhaseKey() then lines[#lines + 1] = "Live content." end
+                if phase == BigBiSList:GetCurrentPhaseKey() then lines[#lines + 1] = "Live content." end
                 return table.concat(lines, "\n")
             end,
         }
@@ -12621,7 +12630,7 @@ function UI:CreatePhaseBar(frame)
     self.phaseSelector.Refresh = function(control)
         control = control or self.phaseSelector
         control:SetSelectedValue(self:GetSelection().phase)
-        local livePhase = not BigBiSList.isForever and BigBiSList:GetCurrentPhaseKey()
+        local livePhase = BigBiSList:GetCurrentPhaseKey()
         for _, button in ipairs(control.buttons) do
             control:SetCaption(button.value, button.value == livePhase and "Live" or nil)
         end

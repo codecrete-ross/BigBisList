@@ -46,7 +46,9 @@ SlashCmdList.BIGBISLIST("")
 H.settle()
 
 local preRaid = assert(ui.phaseButtons.PR)
-assert(#ui.phaseSelector.buttons == 1 and preRaid:IsVisible() and preRaid.selected
+local tier = assert(ui.phaseButtons["raid-1"])
+assert(#ui.phaseSelector.buttons == 2 and tier:IsVisible() and not tier.selected
+    and tier.label:GetText() == "Raid Tier 1" and preRaid:IsVisible() and preRaid.selected
     and preRaid.label:GetText() == "Pre-Raid" and preRaid.caption:GetText() == "Live",
     "Forever showed an unsupported phase or lost the live Pre-Raid choice")
 preRaid:GetScript("OnEnter")(preRaid)
@@ -94,6 +96,8 @@ local function observe(expected)
         assert(labels[expected] and state.slot == "Ammo" and state.phase == "PR" and not state.statRank
             and state.origin.label == "Details" and ui.comparisonTitle:GetText() == "Compare Ammo"
             and ui.comparisonBackButton.label:GetText() == "Back to Details", "Ammo Compare lost its workspace or item")
+        assert(#ui.comparisonColumns.phases == 1 and ui.comparisonColumns.phases[1].phase == "PR",
+            "Ammo Compare mixed raid and Pre-Raid evidence")
         assert(ui.comparisonColumns.pages == 1 and state.page == 1
             and not ui.comparisonPrev:IsVisible() and not ui.comparisonNext:IsVisible()
             and not ui.comparisonPrev:IsEnabled() and not ui.comparisonNext:IsEnabled(),
