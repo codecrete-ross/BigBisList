@@ -98,6 +98,10 @@ elseif mode=="reload" or mode=="relog" then
     assert(requests==0 and jobs==0 and scores==0,"cached first draw rescored")
     return
 end
+if mode == "supply-routes" then
+    assert(arg[4] == select(2, GetBuildInfo()), "Review the enhancement replay client pin")
+    return dofile("tests/forever_supply_routes.lua")(H, ui, stacks, settle, path)
+end
 local before=scores
 click(ui.supplyButtons.missingEnchant)
 assert(ui.renderModel.rowCount==4 and ui:GetViewState().appliedState=="missingEnchant")
