@@ -214,7 +214,7 @@ H.now=first+.25; widgets:QueueTooltipSection(tip,lines("Latest"),"latest",false,
 for i=1,4 do
     H.now=first+.25+i*.1
     widgets:QueueTooltipSection(tip,lines("Latest"),"latest",false,"hover",current); H.tick()
-    assert(H.tooltipText(tip)=="Initial", "Automatic updates skipped the reading interval")
+    assert(H.tooltipText(tip)=="Latest", "Completed advice missed the first available frame")
 end
 H.now=first+.81; H.tick()
 assert(H.tooltipText(tip)=="Latest", "Duplicate events postponed publication")
@@ -925,9 +925,11 @@ includes(tip, "Only shield replaces Worn sword")
 H.modifiers.alt = false; showNative(tip, "item:900062", "GetLootItem", {1}); H.settle()
 includes(tip, "Protection\n  Damage similar"); excludes(tip, "your bank")
 visit(900063); showNative(tip, "item:900060"); H.settle()
-includes(tip, "Protection\n  Damage downgrade")
+includes(tip, "Protection\n  Damage equipped")
+includes(tip, "Stronger shield rates higher")
 visit(900064); showNative(tip, "item:900060"); H.settle()
-includes(tip, "Protection\n  Damage downgrade")
+includes(tip, "Protection\n  Damage equipped")
+includes(tip, "Bank greatsword rates higher")
 H.equipped[17] = nil
 visit(900060); showNative(tip, "item:900060"); H.settle()
 includes(tip, "Protection\n  Damage best owned")

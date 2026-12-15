@@ -1,0 +1,159 @@
+"""Visible Forever advice and Equipment Manager regressions."""
+
+import subprocess
+import unittest
+
+from tests.test_addon_runtime_lua import find_lua51
+from tests.test_forever_tooltips import FIXTURE
+from tools.project import ADDON_DIR
+
+
+class ForeverEquipmentAdviceTests(unittest.TestCase):
+    def replay(self, body):
+        result = subprocess.run(
+            [find_lua51(), "-"], cwd=ADDON_DIR, timeout=90, capture_output=True, text=True,
+            input="local fullCatalog=true\n" + FIXTURE + GEAR + body +
+            "\nassert(#H.errors==0, table.concat(H.errors,'\\n'))",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
+    def test_conditions_survive_other_situations(self):
+        self.replay(r"""
+local tested, specs = 0, {}
+for class, profiles in pairs(BigBiSListData.published_gear.profiles) do
+    for spec, phases in pairs(profiles) do
+        for _, claims in pairs(phases.PR or {}) do
+            for _, claim in ipairs(claims) do
+                if claim.guide_rank == "BiS" and claim.condition then
+                    tested = tested + 1
+                    specs[class .. "/" .. spec] = true
+                    for _, expanded in ipairs({false, true}) do
+                        local out = addon.Widgets:TooltipPresentation()
+                        addon.Widgets:AddGuideRecommendation(out, {recommendation=claim, rows={{label="Build"}}}, expanded)
+                        assert(out.lines[1].values[1]:find(claim.guide_rank,1,true))
+                        assert(out.lines[#out.lines].values[1]:find(claim.condition,1,true))
+                    end
+                end
+            end
+        end
+    end
+end
+local count=0
+for _ in pairs(specs) do count=count+1 end
+assert(tested>=143 and count>=15, tested.." conditions in "..count.." specs")
+""")
+
+    def test_two_stationary_tooltips_and_set_reversal(self):
+        self.replay(r"""
+gear[10]=nil
+ui.currentOwned=ui:BuildOwnedItems(false)
+local held, ready = rating.GetHeldComparison, {}
+function rating:GetHeldComparison(context, copy, ...)
+    local result=held(self,context,copy,...)
+    if context.spec=="Retribution" and result and result.delta then ready[copy.facts.id]=H.now end
+    return result
+end
+showNative(GameTooltip,"item:226970","GetInventoryItem",{"player",9})
+showNative(ItemRefTooltip,"item:280061","GetBagItem",{0,1})
+includes(GameTooltip,"Set bonus")
+includes(ItemRefTooltip,"When you need hit")
+local function frame() H.now=H.now+1/60; H.tick() end
+frame()
+assert(ready[226970] and ready[280061])
+includes(GameTooltip,"Pre-Raid equipped")
+includes(GameTooltip,"Spike Crested Bracers may rate higher")
+includes(ItemRefTooltip,"Pre-Raid best owned")
+includes(ItemRefTooltip,"Possible improvement over Soulforge Bracers")
+for _, tip in ipairs({GameTooltip,ItemRefTooltip}) do
+    includes(tip,"7 → 6 pieces · 6-piece Soulforge Armor bonus retained")
+    oneSection(tip)
+end
+H.fireEvent("EQUIPMENT_SWAP_PENDING")
+gear[1]=nil
+H.fireEvent("PLAYER_EQUIPMENT_CHANGED",1,false)
+frame()
+excludes(GameTooltip,"Spike Crested Bracers may rate higher")
+excludes(ItemRefTooltip,"Pre-Raid best owned")
+H.fireEvent("EQUIPMENT_SWAP_FINISHED",true,3)
+H.settle()
+includes(GameTooltip,"Pre-Raid best owned")
+includes(ItemRefTooltip,"Pre-Raid downgrade")
+includes(ItemRefTooltip,"Loses 6-piece Soulforge Armor bonus")
+excludes(GameTooltip,"7 → 6")
+""")
+
+    def test_six_frames_one_reconciliation_and_recovery(self):
+        self.replay(r"""
+local build, invalidate, warm = ui.BuildOwnedItems, addon.ForeverScoring.Invalidate, addon.AcquisitionHighlights.WarmOwnedAdvice
+ui.currentOwned=ui:BuildOwnedItems(false)
+H.settle()
+local builds, invalidations, requests=0,0,0
+function ui:BuildOwnedItems(...) builds=builds+1; return build(self,...) end
+function addon.ForeverScoring:Invalidate(...) invalidations=invalidations+1; return invalidate(self,...) end
+function addon.AcquisitionHighlights:WarmOwnedAdvice(...) requests=requests+1; return warm(self,...) end
+local function frame(fps) H.now=H.now+1/fps; H.tick() end
+local original={}
+for slot,id in pairs(gear) do original[slot]=id end
+local rounds=0
+for _,fps in ipairs({20,60,144}) do
+    for _,combat in ipairs({false,true}) do
+        InCombatLockdown=function() return combat end
+        H.fireEvent("EQUIPMENT_SWAP_PENDING")
+        for _,slot in ipairs({1,3,5,6,7,8}) do
+            gear[slot]=combat and original[slot] or nil
+            H.fireEvent("PLAYER_EQUIPMENT_CHANGED",slot,combat)
+            H.fireEvent("BAG_UPDATE",0)
+            H.fireEvent("BAG_UPDATE_DELAYED")
+            frame(fps)
+            assert(builds==rounds and invalidations==rounds and requests==rounds)
+        end
+        H.fireEvent("EQUIPMENT_SWAP_FINISHED",true,4)
+        H.settle()
+        rounds=rounds+1
+        assert(builds==rounds and invalidations==rounds and requests==rounds)
+        assert(not ui.ownershipUpdating and not ui.ownershipCheck)
+    end
+end
+InCombatLockdown=function() return false end
+H.fireEvent("EQUIPMENT_SWAP_PENDING")
+H.fireEvent("EQUIPMENT_SWAP_FINISHED",false)
+H.settle()
+assert(not ui.ownershipUpdating and builds==rounds)
+H.fireEvent("EQUIPMENT_SWAP_PENDING")
+gear[3]=nil
+H.fireEvent("PLAYER_EQUIPMENT_CHANGED",3,false)
+H.now=H.now+1.1; H.settle()
+assert(not ui.ownershipUpdating and builds==rounds+1)
+H.fireEvent("EQUIPMENT_SWAP_PENDING")
+gear[3]=original[3]
+local link=GetInventoryItemLink
+GetInventoryItemLink=function(_,slot) if slot~=3 then return link(_,slot) end end
+H.fireEvent("PLAYER_EQUIPMENT_CHANGED",3,true)
+H.fireEvent("EQUIPMENT_SWAP_FINISHED",true,5)
+frame(60)
+assert(ui.ownershipUpdating and builds==rounds+1)
+GetInventoryItemLink=link
+H.now=H.now+.1; H.settle()
+assert(not ui.ownershipUpdating and builds==rounds+2)
+gear[3]=nil
+H.fireEvent("PLAYER_EQUIPMENT_CHANGED",3,false)
+H.settle()
+assert(builds==rounds+3 and not ui.currentOwned.equippedSlots.Shoulder)
+""")
+
+
+GEAR = r"""
+level,detected=60,"Retribution"
+H.usePaladinReferenceTalents(detected)
+addon:GetAccountDB().profile.tooltips.compact=true
+addon:RefreshTooltipPlayerContext()
+addon:InitUIEvents()
+local gear={[1]=226976,[3]=226969,[5]=226973,[6]=226971,[7]=226972,[8]=226974,[9]=226970,[10]=226975}
+GetInventoryItemID=function(_,s) return gear[s] end
+GetInventoryItemLink=function(_,s) if gear[s] then return "item:"..gear[s] end end
+C_Container={
+    GetContainerNumSlots=function(b) return b==0 and 1 or 0 end,
+    GetContainerItemInfo=function() return {itemID=280061,hyperlink="item:280061",stackCount=1} end,
+    GetContainerItemLink=function(b,s) if b==0 and s==1 then return "item:280061" end end,
+}
+"""

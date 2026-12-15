@@ -446,7 +446,7 @@ for _,row in ipairs(tip.__bigBisSection.rows) do
 end
 ''')
 
-    def test_embedded_updates_preserve_other_addons_lines_and_quiet_period(self):
+    def test_embedded_updates_preserve_other_addons_lines_on_first_frame(self):
         self.lua_run(r'''
 H.settle()
 local widgets,tip=addon.Widgets,GameTooltip
@@ -462,7 +462,7 @@ local top,left=tip:GetTop(),tip:GetLeft()
 local changed=presentation("Protection\nSurvivability upgrade\nBeats an item")
 widgets:QueueTooltipSection(tip,changed.lines,changed:Signature(),false,"embedded",function() return true end)
 H.now=H.now+.1; H.tick()
-excludes(tip,"Beats an item")
+includes(tip,"Beats an item")
 H.settle()
 assert(tip.lines[1]=="Native rarity" and tip.lines[2]=="Auction price" and tip.lines[#tip.lines]=="Other addon footer")
 assert(tip:GetTop()==top and tip:GetLeft()==left,"Advice moved the native anchor")
@@ -473,7 +473,7 @@ for i=1,20 do widgets:QueueTooltipSection(tip,changed.lines,changed:Signature(),
 assert(tip:NumLines()==count and not tip.__bigBisSectionRefresh and (tip.rebuilds or 0)==0)
 ''')
 
-    def test_a_color_only_change_publishes_once_after_quiet_time(self):
+    def test_a_color_only_change_publishes_once_on_first_frame(self):
         self.lua_run(r'''
 local widgets,tip=addon.Widgets,GameTooltip
 local function advice(displaced)
@@ -493,10 +493,10 @@ local function enqueue()
 end
 enqueue()
 H.now=H.now+.1;H.tick()
-assert(section.publishedAt==publishedAt and section.groups[1].accent.colorTexture[1]>0)
+assert(section.publishedAt==H.now and section.groups[1].accent.colorTexture[1]==0)
 H.settle()
 local updatedAt=section.publishedAt
-assert(updatedAt>=publishedAt+.8 and section.groups[1].accent.colorTexture[1]==0)
+assert(updatedAt==publishedAt+.1 and section.groups[1].accent.colorTexture[1]==0)
 assert(text(tip)==textWhenPurple, "The upgrade sentence changed with the tier")
 for i=1,5 do enqueue();H.settle() end
 assert(section.publishedAt==updatedAt and (tip.rebuilds or 0)==0)

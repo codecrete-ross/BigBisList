@@ -3175,7 +3175,7 @@ function rating:QueueSavedBrowseProjection(record, pageKey, key, owned, rows, cu
 end
 
 -- Settled display records use the same graph format as personal comparisons.
-rating.adviceFormatVersion = 5
+rating.adviceFormatVersion = 6
 
 local function missingWornFacts(instance)
     local facts = instance.facts

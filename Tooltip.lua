@@ -479,6 +479,7 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
     end
     if linkedPreview or extraCopy == nil and (tooltip == ItemRefTooltip and getter == "GetHyperlink" and readable(call(tooltip.GetOwner, tooltip)) == UIParent
         or getter == "GetInventoryItem" and type(args) == "table" and readable(args[1]) ~= "player") then extraCopy = true end
+    block.extraCopy = extraCopy
     local quantity = extraCopy and offerQuantity(tooltip, getter, args, offer, candidate)
     local snapshot = ui:GetOwnedSnapshot()
     if equippedContainerPosition then
@@ -608,7 +609,7 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
         local spec = row.class == selection.class and row.spec or row.class .. " " .. row.spec
         widgets:AddTooltipSpec(tooltip, row.class, row.spec, spec)
         local phase = row.context and row.context.phase or prepared.phase
-        local evidence = row.guideEvidence or not prepared.discoverySlot and not prepared.preview
+        local evidence = row.guideEvidence or not prepared.discoverySlot and (not prepared.preview or row.result)
             and rating:GetPublishedSituations(row.class, row.spec, phase, prepared.itemId, prepared.itemLink, row.result)
         local guideRank = phase ~= LEVELING_PHASE_KEY and evidence and evidence.recommendation and evidence.recommendation.guide_rank
         if phase ~= LEVELING_PHASE_KEY then widgets:AddGuideRecommendation(tooltip, evidence, expanded)
@@ -621,6 +622,7 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
                     if projection.id ~= "pre_raid" then advisory[#advisory + 1] = projection end
                 end
             end
+            if guideRank or statBlock.extraCopy then tooltip:AddLine(statBlock.extraCopy and "  Additional copy" or "  Your gear", .86, .89, .95, false) end
             widgets:AddPurposeRows(tooltip, row.result, row.view, expanded, advisory, step)
             if row.view and row.view.requirement then tooltip:AddLine(row.view.requirement, 0.76, 0.8, 0.86, false) end
             local choice = row.assessment or row
@@ -1003,6 +1005,14 @@ local function publishHover(addon, tooltip, state, settings, immediate, checkpoi
             and state.ownership == (addon.UI.domainVersions and addon.UI.domainVersions.ownership)
             and state.updating == not not addon.UI.ownershipUpdating
     end
+    -- A scan alone is not a changed input. Give an unconfirmed scan one
+    -- frame to finish before replacing a settled section with a notice.
+    if state.updating and not addon.UI.equipmentSwap and not firstDraw and not immediate and C_Timer and C_Timer.After then
+        C_Timer.After(0, function()
+            if current() then widgets:QueueTooltipSection(tooltip, mode.lines, mode.signature, expandedMode, key, current, true) end
+        end)
+        return
+    end
     local normal = state.normalAdvice
     local synchronous = immediate or firstDraw and not (checkpoint or defer)
     local rating = addon.ForeverGearRating
@@ -1018,15 +1028,15 @@ local function publishHover(addon, tooltip, state, settings, immediate, checkpoi
         widgets:SetTooltipTextSection(tooltip, mode.lines, mode.signature, key)
     elseif largeExpansion then
         if firstDraw then widgets:SetTooltipSection(tooltip, normal.lines, normal.signature, false, key) end
-        widgets:QueueTooltipSection(tooltip, mode.lines, mode.signature, expanded, key, current, true, true)
+        widgets:QueueTooltipSection(tooltip, mode.lines, mode.signature, expanded, key, current, true)
     elseif constrained and not firstDraw then
-        widgets:QueueTooltipSection(tooltip, mode.lines, mode.signature, expandedMode, key, current, true, true)
+        widgets:QueueTooltipSection(tooltip, mode.lines, mode.signature, expandedMode, key, current, true)
     elseif synchronous then
         widgets:SetTooltipSection(tooltip, mode.lines, mode.signature, expandedMode, key)
     elseif firstDraw and checkpoint then
         widgets:PaintTooltipSection(tooltip, mode.lines, mode.signature, expandedMode, key, checkpoint, current)
     else
-        widgets:QueueTooltipSection(tooltip, mode.lines, mode.signature, expandedMode, key, current, checkpoint ~= nil or defer, firstDraw)
+        widgets:QueueTooltipSection(tooltip, mode.lines, mode.signature, expandedMode, key, current, checkpoint ~= nil or defer)
     end
 end
 
@@ -1287,12 +1297,17 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
             if state.normalAdvice then publishHover(addon, tooltip, state, settings, true, nil, nil, failedLoad and failedLoad.exhausted) end
         end
     end
-    if warming or state.job or state.settled then return end
+    if not state.normalAdvice and not state.settled and not ui.ownershipUpdating then
+        previewStorageAdvice(addon, state, settings, player)
+        if state.normalAdvice then publishHover(addon, tooltip, state, settings, true) end
+    end
+    -- A warm producer may still be formatting another source or spec.
+    -- The comparison service can already have this exact result.
+    if (warming and warm) or state.job or state.settled then return end
     local source = {offer = offer, mark = mark, expanded = false}
     local function prepare(checkpoint, block)
         source.rawMatches = nil
-        local section = tooltip.__bigBisTextSection or tooltip.__bigBisSection
-        if not block and not (section and section.identity == state.sectionKey and section.signature) then
+        if not block and not warm and not state.defenseRecovering and not oldNormal then
             source.firstSpec = function(first)
                 checkpoint()
                 local expanded = tooltipExpanded(addon, settings)
@@ -1328,7 +1343,7 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
         end
         checkpoint()
         local normalAdvice = capturePresentation(addon, normal, settings, checkpoint)
-        if not state.normalAdvice and not tooltipExpanded(addon, settings) and current() and tooltipStillMatches(tooltip, state) then
+        if not tooltipExpanded(addon, settings) and current() and tooltipStillMatches(tooltip, state) then
             state.normalAdvice = normalAdvice
             publishHover(addon, tooltip, state, settings, false, checkpoint)
         end
@@ -1488,6 +1503,16 @@ local function refreshTooltipForModifier(tooltip)
     if advice and advice.expanded ~= expanded and advice.owner and advice.owner == readable(call(tooltip.GetOwner, tooltip))
         and readable(call(tooltip.IsShown, tooltip)) then
         addon.Widgets:RefreshTooltipSection(tooltip, true)
+    end
+end
+
+function BigBiSList:RetireEquipmentTooltips()
+    for tooltip in pairs(itemTooltips) do
+        local state = tooltip.__bigBisListState
+        if state and not state.identityPending and shouldAnnotateTooltip(tooltip) then
+            stopTooltipWork(state, "equipment swap")
+            self.Widgets:InvalidateTooltipSection(tooltip)
+        end
     end
 end
 

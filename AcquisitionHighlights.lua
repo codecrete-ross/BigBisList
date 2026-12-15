@@ -2556,6 +2556,15 @@ function highlights:GetWarmTooltip(id, link, owner, info, offer)
     if entry and not stillBound(entry) then return end
     local tooltip = entry and entry.tooltip
     local bound = offer and offer.owned and offer.sourceId == sourceId and offer
+    if not tooltip and not bound and getter == "GetInventoryItem" and sourceId then
+        for key, copy in pairs(warm.owned.equippedSlots or {}) do
+            if copy.slotId == args[2] and copy.item_id == id then
+                bound = {kind = "equipment", sourceId = sourceId, equippedKey = key, slot = copy.slotId,
+                    link = copy.item_link, guid = copy.guid}
+                break
+            end
+        end
+    end
     if not tooltip and not bound and getter == "GetBagItem" and sourceId and args then
         local bag, slot = read(args[1], "number"), read(args[2], "number")
         local bags = warm.owned.carriedSlots
@@ -4418,6 +4427,8 @@ function highlights:Initialize()
             -- The pending binding retry and deferred advice own combat recovery.
             return
         end
+        if ui.equipmentSwap and (event == "PLAYER_EQUIPMENT_CHANGED" or event == "BAG_UPDATE_DELAYED"
+            or event == "BAG_CONTAINER_UPDATE") then return end
         if (event == "BAG_UPDATE_DELAYED" or event == "BAG_CONTAINER_UPDATE") and not self:HasVisibleBindings() then return end
         self:ScheduleRefresh(nil, nil, event)
     end

@@ -134,6 +134,9 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
             verdict, tone = possible and "Possible downgrade" or "Downgrade", possible and "uncertain" or "loss"
         elseif decision.delta == 0 then verdict, tone = "Similar", "neutral"
         else verdict, tone = "Stats unavailable", "uncertain" end
+        if decision.ownership == "equipped" and (tone == "loss" or verdict == "Possible downgrade") then
+            verdict, tone = "Equipped", conditional and "uncertain" or "neutral"
+        end
         if decision.defenseUnconfirmed then
             qualify("Current Defense unavailable", 1)
         elseif decision.defenseWarning then
@@ -247,11 +250,15 @@ function Widgets:AddGuideRecommendation(tooltip, decision, expanded, showAlterna
     local claim = decision and decision.recommendation
     if claim or showAlternative then
         local label, r, g, b = self:PublishedGuideRank(claim)
-        tooltip:AddLine("  " .. label, r, g, b, false)
+        tooltip:AddLine("  " .. (claim and claim.kind == "ranked" and "Guide " or "") .. label, r, g, b, false)
     end
     self:AddSituationRows(tooltip, decision, expanded)
     if claim then
-        if claim.condition and #decision.rows == 0 then
+        local condition = claim.condition
+        for _, row in ipairs(decision.rows or {}) do
+            if row.label == condition then condition = nil; break end
+        end
+        if condition then
             tooltip:AddLine("  " .. claim.condition, .86, .89, .95, true)
         end
         if claim.tabs then tooltip:AddLine("  Outfit · " .. table.concat(claim.tabs, " / "), .76, .80, .86, true) end
@@ -290,6 +297,30 @@ function Widgets:AddPurposeRows(tooltip, result, view, expanded, advisory, step)
         local function detail(text, wrap)
             tooltip:AddLine("    " .. text, .76, .80, .86, wrap)
             if tooltip.StyleLast then tooltip:StyleLast({kind = "detail", indent = 24, group = group}) end
+        end
+        local decision = row.result
+        if row.verdict == "Equipped" then
+            local names = {}
+            for _, item in ipairs(decision.replacements or {}) do names[#names + 1] = item.name end
+            if #names > 0 then
+                local subject = table.concat(names, " + ")
+                detail(subject .. (row.uncertain and " may rate higher" or #names > 1 and " rate higher" or " rates higher"), true)
+            end
+            self:AddSetThresholds(detail, decision, true)
+        elseif row.verdict == "Best owned" and decision.comparisonTrace and decision.comparisonTrace.context
+            and not decision.comparisonTrace.context.leveling and not row.projection then
+            local action = decision.equipSwap or decision.equippedComparison
+            if action and action.delta and action.delta > 0 and not action.blocker then
+                local names = {}
+                for _, item in ipairs(action.replacements or {}) do names[#names + 1] = item.name end
+                if #names > 0 then
+                    detail((action.conditional or row.uncertain) and "Possible improvement over " .. table.concat(names, " + ")
+                        or "Replaces " .. table.concat(names, " + "), true)
+                end
+                self:AddSetThresholds(detail, action)
+            end
+        elseif not expanded and not row.projection and decision.delta and decision.delta < 0 then
+            self:AddSetThresholds(detail, decision.equippedComparison or decision)
         end
         if expanded then
             if row.buildCondition then detail(row.buildCondition, true) end
@@ -881,30 +912,25 @@ function Widgets:QueueTooltipWork(build, current, ready, finished)
     return job
 end
 
-function Widgets:QueueTooltipSection(tooltip, lines, signature, expanded, identity, current, cooperative, firstDraw)
+function Widgets:QueueTooltipSection(tooltip, lines, signature, expanded, identity, current, cooperative)
     if lines.unreadable then return end
     if not C_Timer or not C_Timer.After or not GetTime then
         local ok, valid = pcall(current)
         if ok and BigBiSList.IsReadableValue(valid) and valid then self:SetTooltipSection(tooltip, lines, signature, expanded, identity) end
         return
     end
-    local section, queued, now = tooltip.__bigBisSection, tooltip.__bigBisSectionRefresh, GetTime()
-    local plain = tooltip.__bigBisTextSection
+    local queued = tooltip.__bigBisSectionRefresh
     if self:IsTooltipSectionCurrent(tooltip, identity, signature) then
         tooltip.__bigBisSectionRefresh = nil
         return
     end
     if queued and queued.identity == identity and queued.signature == signature then
-        -- Duplicate notifications must neither restart the quiet period nor keep
-        -- an old hover's validity callback alive.
+        -- Keep the latest owner check without duplicating the paint job.
         queued.current = current
         return
     end
-    if not queued or queued.identity ~= identity then queued = {first = now}; tooltip.__bigBisSectionRefresh = queued end
+    if not queued or queued.identity ~= identity then queued = {}; tooltip.__bigBisSectionRefresh = queued end
     queued.lines, queued.signature, queued.expanded, queued.identity, queued.current = lines, signature, expanded, identity, current
-    local published = plain or section
-    queued.due = firstDraw and now or math.max(math.min(now + .2, queued.first + 1.5),
-        published and published.identity == identity and (published.publishedAt or 0) + .8 or 0)
     if queued.scheduled then return end
     queued.scheduled = true
     local enqueue
@@ -920,14 +946,12 @@ function Widgets:QueueTooltipSection(tooltip, lines, signature, expanded, identi
             if tooltip.__bigBisSectionRefresh == queued then tooltip.__bigBisSectionRefresh = nil end
             return
         end
-        local remaining = queued.due - GetTime()
-        if remaining > .001 then C_Timer.After(remaining, enqueue); return end
         if not checkpoint then return self:SetTooltipSection(tooltip, queued.lines, queued.signature, queued.expanded, queued.identity) end
         local signature = queued.signature
         self:PaintTooltipSection(tooltip, queued.lines, signature, queued.expanded, queued.identity, checkpoint,
             function() return queued.signature == signature and stillQueued() end)
         if tooltip.__bigBisSectionRefresh == queued then
-            if queued.signature ~= signature then C_Timer.After(math.max(.001, queued.due - GetTime()), enqueue)
+            if queued.signature ~= signature then enqueue()
             else tooltip.__bigBisSectionRefresh = nil end
         end
     end
@@ -952,7 +976,7 @@ function Widgets:QueueTooltipSection(tooltip, lines, signature, expanded, identi
             runTooltipWork("tooltip publication", publish)
         end
     end
-    if firstDraw then enqueue() else C_Timer.After(math.max(.001, queued.due - now), enqueue) end
+    enqueue()
 end
 
 function Widgets:RefreshTooltipSection(tooltip, immediate)
@@ -1377,12 +1401,7 @@ function Widgets:PurposeExplanationLines(row, rarityColors)
     return lines
 end
 
-local function appendSetChanges(lines, decision, scored)
-    local seen = {}
-    local function add(gained, name)
-        if not seen[name] then lines[#lines + 1] = (gained and "Gains " or "Loses ") .. name; seen[name] = true end
-    end
-    for _, change in ipairs(scored or {}) do add(change.gained, change.name) end
+local function setThresholds(decision, add, keep, reverse)
     local trace = decision.comparisonTrace
     local published = BigBiSListData and BigBiSListData.published_gear
     if not (published and published.set_bonuses and trace and trace.before and trace.after) or decision.blocker
@@ -1401,13 +1420,36 @@ local function appendSetChanges(lines, decision, scored)
     end
     for name, set in pairs(published.set_bonuses) do
         local before, after = countPieces(trace.before, set.members), countPieces(trace.after, set.members)
-        if before and after then
+        if before and after and before ~= after then
+            if reverse then before, after = after, before end
+            local retained, changed
             for _, threshold in ipairs(set.thresholds) do
                 local old, new = before >= threshold, after >= threshold
-                if old ~= new then add(new, threshold .. "-piece " .. name .. " bonus") end
+                if old ~= new then
+                    changed = true
+                    add(new, threshold .. "-piece " .. name .. " bonus")
+                elseif old then retained = math.max(retained or 0, threshold) end
             end
+            if retained and keep and not changed then keep(before, after, retained, name) end
         end
     end
+end
+
+function Widgets:AddSetThresholds(detail, decision, reverse)
+    setThresholds(decision, function(gained, bonus)
+        detail((gained and "Gains " or "Loses ") .. bonus, true)
+    end, function(before, after, threshold, name)
+        detail(before .. " → " .. after .. " pieces · " .. threshold .. "-piece " .. name .. " bonus retained", true)
+    end, reverse)
+end
+
+local function appendSetChanges(lines, decision, scored)
+    local seen = {}
+    local function add(gained, name)
+        if not seen[name] then lines[#lines + 1] = (gained and "Gains " or "Loses ") .. name; seen[name] = true end
+    end
+    for _, change in ipairs(scored or {}) do add(change.gained, change.name) end
+    setThresholds(decision, add)
 end
 
 function Widgets:SwapExplanationLines(swap, basis, detail, baseline, rarityColors)

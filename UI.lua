@@ -6645,6 +6645,11 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, backg
         publish()
         return true
     end
+    if mode == "comparison" and view.comparisonBasis == "selected" then
+        tooltip:AddLine("  Selected reference", .86, .89, .95, false)
+    elseif evidence and evidence.recommendation and view.swap then
+        tooltip:AddLine("  Your gear", .86, .89, .95, false)
+    end
     if reference and reference.display then
         appendPurposeLines(tooltip, expanded and reference.display.expanded or reference.display.normal)
     elseif reference and not reference.view and (not readOnly or reference.job) then
@@ -14166,6 +14171,45 @@ function UI:CheckTemporaryWeaponEnchants()
     end
 end
 
+-- EquipmentManagerDocumentation.lua (71427): pending has no payload and
+-- finished can report failure after some slots have already changed. Always
+-- reconcile physical facts, including when a completion never arrives.
+function UI:BeginEquipmentSwap(finished)
+    local swap = self.equipmentSwap
+    if not swap then
+        swap = {}
+        self.equipmentSwap = swap
+        if self.ownershipCheck then self.ownershipCheck:Cancel("equipment swap") end
+        if BigBiSList.RetireEquipmentTooltips then BigBiSList:RetireEquipmentTooltips() end
+        if self.currentOwned then self:MarkOwnershipUpdating() end
+    end
+    local function reconcile()
+        if self.equipmentSwap ~= swap or swap.reconcile ~= reconcile then return end
+        local dirty = self.ownershipDirty
+        local slots = dirty and dirty.equipment
+        -- A missing link for a known item is not an empty slot. Wait for
+        -- the client briefly, then let the ordinary incomplete scan recover.
+        if GetInventoryItemID and GetInventoryItemLink and (swap.retries or 0) < 10 then
+            for _, definition in ipairs(BigBiSList:GetEquipmentSlotDefinitions()) do
+                local slot = getInventorySlotInfo(definition)
+                if slot and (not slots or slots == true or slots[slot]) then
+                    local ok, id = pcall(GetInventoryItemID, "player", slot)
+                    if not ok or not BigBiSList.IsReadableValue(id)
+                        or type(id) == "number" and id > 0 and not getInventoryItemLinkSafe(slot) then
+                        swap.retries = (swap.retries or 0) + 1
+                        C_Timer.After(.05, reconcile)
+                        return
+                    end
+                end
+            end
+        end
+        self.equipmentSwap = nil
+        self:QueueOwnershipCheck("equipment swap")
+    end
+    swap.reconcile = reconcile
+    C_Timer.After(finished and 0 or 1, reconcile)
+end
+
 function UI:QueueOwnershipCheck(reason, slot, bag)
     local rating = BigBiSList.ForeverGearRating
     if not rating or not (C_Timer and C_Timer.After) then
@@ -14217,11 +14261,15 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
         groups.Weapons = true
         self.ownershipDirty.badgeGroups = groups
     elseif reason == "BAG_UPDATE_DELAYED" then self.ownershipDirty.bags = self.ownershipDirty.bags or true
+    elseif reason == "equipment swap" then
+        self.ownershipDirty.equipment = self.ownershipDirty.equipment or true
+        self.ownershipDirty.bags = self.ownershipDirty.bags or true
     else self.ownershipDirty.equipment, self.ownershipDirty.bags = true, true end
     self.ownershipCheckRevision = (self.ownershipCheckRevision or 0) + 1
     self.ownershipCheckReason = reason
+    if self.equipmentSwap then return end
     local highlights = BigBiSList.AcquisitionHighlights
-    local presentedChange = reason == "visible bag slot" or reason == "PLAYER_EQUIPMENT_CHANGED"
+    local presentedChange = reason == "equipment swap" or reason == "visible bag slot" or reason == "PLAYER_EQUIPMENT_CHANGED"
         or reason == "temporary weapon enchant"
         or self.pendingPersonalBankScan and self.personalBankOpen
     local priority = presentedChange and highlights and highlights.HasVisibleBindings and highlights:HasVisibleBindings() and -5
@@ -14369,6 +14417,8 @@ function BigBiSList:InitUIEvents()
     registerEventSafe("SKILL_LINES_CHANGED")
     registerEventSafe("SPELLS_CHANGED")
     if self.isForever then
+        registerEventSafe("EQUIPMENT_SWAP_PENDING")
+        registerEventSafe("EQUIPMENT_SWAP_FINISHED")
         registerEventSafe("GLOBAL_MOUSE_DOWN")
         registerEventSafe("ITEM_DATA_LOAD_RESULT")
         registerEventSafe("GET_ITEM_INFO_RECEIVED")
@@ -14384,6 +14434,12 @@ function BigBiSList:InitUIEvents()
     end
     self.UI.defenseSignature = self.UI:GetDefenseSignature()
     local function onEvent(_, event, interaction, success)
+        if event == "EQUIPMENT_SWAP_PENDING" or event == "EQUIPMENT_SWAP_FINISHED" then
+            if self.isForever and self.UI:HasIndexedGear() and C_Timer and C_Timer.After then
+                self.UI:BeginEquipmentSwap(event == "EQUIPMENT_SWAP_FINISHED")
+            end
+            return
+        end
         if event == "GLOBAL_MOUSE_DOWN" then
             if self.ForeverGearRating then self.ForeverGearRating:NotePlayerInput() end
             return
