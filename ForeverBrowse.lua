@@ -92,7 +92,7 @@ local function specGuideLinks(selection, leveling, level, situation)
             if item then add(item.id, item.name, item.variant_link) end
         end
     else
-        local gear = addon:GetPublishedGear(selection.class, selection.spec, "PR") or {}
+        local gear = addon:GetPublishedGear(selection.class, selection.spec, selection.phase or "PR") or {}
         local faction = addon:GetPlayerFactionName()
         local function include(pick)
             return not pick.faction or pick.faction == "Both" or pick.faction == faction
@@ -148,12 +148,19 @@ end
 
 function UI:CreateStatPriorityLine(parent)
     local widgets = addon.Widgets
-    local guide = CreateFrame("Frame", nil, parent)
-    guide.line = widgets:CreateWrappedLabel(guide, "", "GameFontHighlightSmall")
-    guide.line:SetPoint("LEFT", guide)
-    guide.line:Show()
+    local guide = widgets:CreatePanel(nil, parent, {.038, .033, .028, .98}, {.36, .28, .15, .85})
+    guide.rows = {}
+    guide.icon = guide:CreateTexture(nil, "ARTWORK")
+    guide.icon:SetSize(24, 24)
+    guide.icon:SetPoint("TOPLEFT", guide, "TOPLEFT", 7, -5)
+    guide.icon:SetTexCoord(.07, .93, .07, .93)
+    guide.icon:Show()
+    guide.spec = widgets:CreateLabel(guide, "", "GameFontNormal")
+    guide.spec:SetPoint("TOPLEFT", guide, "TOPLEFT", 37, -8)
+    guide.spec:SetTextColor(1, .94, .81)
+    guide.spec:Show()
     guide.button = widgets:CreateTextButton(guide, "Spec guide", 90, 24, function() self:ToggleStatGuide() end)
-    guide.button:SetPoint("TOPRIGHT", guide, "TOPRIGHT")
+    guide.button:SetPoint("TOPRIGHT", guide, "TOPRIGHT", -6, -5)
     widgets:BindTooltip(guide.button, function(_, tooltip)
         local source = guide.source
         if source then
@@ -169,19 +176,25 @@ function UI:CreateStatPriorityLine(parent)
     self.statPriority = guide
 end
 
-function UI:LayoutExpandedStatGuide(guide, lineHeight, width, profile, selection, leveling, level, purpose, selected, situation)
+function UI:LayoutExpandedStatGuide(guide, lineHeight, width, profile, selection, leveling, level, rows, selected, situation)
     local widgets = addon.Widgets
     local player = addon:GetTooltipPlayerContext()
     local active = player and player.class == selection.class
     local details = guide.details
     if not details then
         details = widgets:CreatePanel(nil, guide)
-        details.body = widgets:CreateWrappedLabel(details, "", "GameFontHighlightSmall")
-        details.body:SetPoint("TOPLEFT", details, "TOPLEFT", 8, -6)
+        details.scroll, details.content = widgets:CreateScrollFrame(nil, details)
+        details.scroll:SetPoint("TOPLEFT", details, "TOPLEFT", 8, -6)
+        details.scroll:SetPoint("TOPRIGHT", details, "TOPRIGHT", -30, -6)
+        details.body = widgets:CreateWrappedLabel(details.content, "", "GameFontHighlightSmall")
+        details.body:SetPoint("TOPLEFT", details.content, "TOPLEFT")
+        details.body:Show()
+        details.content:Show()
+        details.scroll:Show()
         details.links = {}
         guide.details = details
     end
-    local key = table.concat({selection.class, selection.spec, leveling and level or 60,
+    local key = table.concat({selection.class, selection.spec, leveling and level or (selection.phase or "PR"),
         situation or "", addon:GetPlayerRaceName() or "", addon:GetPlayerFactionName() or ""}, "/")
     if details.key ~= key then
         details.targets, details.notes = specGuideLinks(selection, leveling, level, situation)
@@ -189,19 +202,22 @@ function UI:LayoutExpandedStatGuide(guide, lineHeight, width, profile, selection
     end
     local source = guide.source
     local lines = {("Wowhead · %s · %s"):format(source.author, source.revision)}
+    for _, row in ipairs(rows) do
+        lines[#lines + 1] = row.label .. " · " .. row.rule
+    end
     if leveling then
         local first, last = levelingBand(level)
         local checkpoints = profile.checkpoints[first .. "-" .. last]
         if checkpoints and #checkpoints > 0 then
             lines[#lines + 1] = "Leveling checkpoints · " .. table.concat(checkpoints, ", ")
         end
-        if profile.leveling_milestones[tostring(first)] then
+        if rows[1].rule ~= profile.leveling.default then
             lines[#lines + 1] = profile.leveling.default
         end
         lines[#lines + 1] = "Class leveling context from Method · " .. profile.leveling_context
     else
         for _, cap in ipairs(profile.caps) do
-            if not cap[3] or cap[3] == purpose or selected[cap[3]] then
+            if not cap[3] or selected[cap[3]] then
                 local stat = active and currentGuideStat(cap[1], self.currentOwned)
                 lines[#lines + 1] = cap[2] .. (stat and (" · Current " .. stat) or active and " · Current unavailable" or "")
             end
@@ -215,9 +231,18 @@ function UI:LayoutExpandedStatGuide(guide, lineHeight, width, profile, selection
     details:SetPoint("TOPRIGHT", guide, "TOPRIGHT", 0, -lineHeight)
     local text = table.concat(lines, "\n")
     if details.body:GetText() ~= text then details.body:SetText(text) end
+    local page = key .. "/" .. rows[1].label .. "/" .. #rows
+    if details.page ~= page then
+        details.scroll:SetVerticalScroll(0)
+        details.page = page
+    end
     local textWidth = math.max(1, width - 12)
-    if details.body:GetWidth() ~= textWidth then details.body:SetWidth(textWidth) end
-    local bodyHeight = widgets:MeasureTextHeight(details.body, 14)
+    details.body:SetWidth(math.max(1, width - 40))
+    local fullHeight = math.ceil(widgets:MeasureTextHeight(details.body, 14)) + 3
+    local bodyHeight = math.min(fullHeight, math.max(64, math.floor(self.frame:GetHeight() * .2)))
+    details.content:SetHeight(fullHeight)
+    details.scroll:SetHeight(bodyHeight)
+    widgets:UpdateScrollOverflow(details.scroll, fullHeight, bodyHeight)
     local linkWidth = math.floor(textWidth / math.max(1, #details.targets))
     for i, target in ipairs(details.targets) do
         local button = details.links[i]
@@ -242,14 +267,70 @@ function UI:LayoutExpandedStatGuide(guide, lineHeight, width, profile, selection
     return detailHeight
 end
 
+local function priorityText(panel)
+    local function highlight(value)
+        return "|cffffd36a" .. value .. "|r"
+    end
+    local parts = {}
+    for i, group in ipairs(panel.groups) do
+        if i > 1 then parts[#parts + 1] = panel.ordered and "  |cffe6b657›|r  " or "  |cffe6b657·|r  " end
+        parts[#parts + 1] = group:gsub("%d[%d.]*%%?", highlight)
+    end
+    for _, extra in ipairs(panel.extra or {}) do
+        parts[#parts + 1] = "   |cffe6b657·|r   " .. extra:gsub("%d[%d.]*%%?", highlight)
+    end
+    return table.concat(parts)
+end
+
+local function layoutPriorities(guide, width, selection, rows)
+    local widgets = addon.Widgets
+    guide.icon:SetTexture(addon:GetSpecIcon(selection.class, selection.spec))
+    guide.spec:SetText(selection.spec)
+    local left = math.ceil(guide.spec:GetStringWidth()) + 52
+    local purposeWidth = 0
+    for i, row in ipairs(rows) do
+        local cell = guide.rows[i]
+        if not cell then
+            cell = {purpose = widgets:CreateLabel(guide, "", "GameFontNormal"),
+                    stats = widgets:CreateWrappedLabel(guide, "", "GameFontHighlight")}
+            cell.purpose:SetTextColor(1, .81, .36)
+            cell.stats:SetTextColor(1, .94, .81)
+            guide.rows[i] = cell
+        end
+        cell.purpose:SetText(row.label)
+        purposeWidth = math.max(purposeWidth, math.ceil(cell.purpose:GetStringWidth()) + 16)
+    end
+    -- Below a full column of text, give the spec and disclosure their own header.
+    local narrow = width - left - purposeWidth - 104 < 265
+    if narrow then left = 9 end
+    local top = narrow and 36 or 8
+    for i, row in ipairs(rows) do
+        local cell = guide.rows[i]
+        cell.purpose:ClearAllPoints()
+        cell.purpose:SetPoint("TOPLEFT", guide, "TOPLEFT", left, -top)
+        cell.purpose:Show()
+        cell.stats:ClearAllPoints()
+        cell.stats:SetPoint("TOPLEFT", guide, "TOPLEFT", left + purposeWidth, -top)
+        cell.stats:SetWidth(math.max(1, width - left - purposeWidth - (narrow and 10 or 104)))
+        cell.stats:SetText(priorityText(row.panel))
+        cell.stats:Show()
+        top = top + math.ceil(widgets:MeasureTextHeight(cell.stats, 15)) + 5
+    end
+    for i = #rows + 1, #guide.rows do
+        guide.rows[i].purpose:Hide()
+        guide.rows[i].stats:Hide()
+    end
+    return math.max(34, top + 3)
+end
+
 function UI:LayoutStatPriorityLine(height)
     local guide = self.statPriority
     if not guide then return height end
     local selection = self:GetSelection()
     local leveling = selection.tab == "Gear Guide" and self:IsLevelingMode()
-    local preRaid = selection.tab == "By Slot" and not self:IsLevelingMode() and selection.phase == "PR"
+    local endgame = selection.tab == "By Slot" and not self:IsLevelingMode()
     local profiles = BigBiSListData.forever_spec_guides
-    local profile = (leveling or preRaid) and profiles and profiles[selection.class .. "/" .. selection.spec]
+    local profile = (leveling or endgame) and profiles and profiles[selection.class .. "/" .. selection.spec]
     if not profile or self.slotComparison then
         guide:Hide()
         return height
@@ -260,7 +341,7 @@ function UI:LayoutStatPriorityLine(height)
     local level = leveling and addon:GetSelectedLevelingLevel() or 60
     local first = levelingBand(level)
     local levelingRule = leveling and profile.leveling_milestones[tostring(first)]
-    local situation = preRaid and self:GetFilters().situation
+    local situation = endgame and self:GetFilters().situation
     if situation == "all" then situation = nil end
     local situationLabel
     if situation then
@@ -268,32 +349,31 @@ function UI:LayoutStatPriorityLine(height)
         situationLabel = labels[situation]
     end
     guide.source = leveling and profile.leveling_source or profile.pre_raid_source
-    local lines = {}
+    local rows, selected = {}, {}
+    local panels = leveling and profile.panel.leveling or profile.panel.pre_raid
+    local function addRow(key, name)
+        local rule = rules[key] or levelingRule or rules.default
+        local panel = panels[key] or (leveling and panels[tostring(first)]) or panels.default
+        rows[#rows + 1] = {label = name, panel = panel, rule = rule}
+        selected[key] = true
+    end
     for _, item in ipairs(self:GetPurposeMenuItems(selection)) do
-        if purposes[item.value] then
-            lines[#lines + 1] = selection.spec .. " · " .. item.text .. " · " .. (rules[item.value] or levelingRule or rules.default)
-        end
+        if purposes[item.value] then addRow(item.value, item.text) end
     end
-    if #lines == 0 then
-        if leveling then purpose, label = "default", "Leveling" end
-        lines[1] = selection.spec .. " · " .. (situationLabel or label) .. " · " .. (rules[purpose] or levelingRule or rules.default)
+    if #rows == 0 then
+        if leveling then purpose, label = "leveling", "Leveling" end
+        addRow(purpose, situationLabel or label)
     end
-    local text = table.concat(lines, "\n")
     local width = math.max(1, self.contextBar:GetWidth() - 12)
-    if guide.line:GetText() ~= text then guide.line:SetText(text) end
-    local lineWidth = math.max(1, width - 94)
-    if guide.line:GetWidth() ~= lineWidth then guide.line:SetWidth(lineWidth) end
-    local lineHeight = math.max(26, addon.Widgets:MeasureTextHeight(guide.line, 14) + 4)
     guide:ClearAllPoints()
     guide:SetPoint("TOPLEFT", self.contextBar, "TOPLEFT", 4, -height)
     guide:SetPoint("TOPRIGHT", self.contextBar, "TOPRIGHT", -4, -height)
-    guide.line:ClearAllPoints()
-    guide.line:SetPoint("TOPLEFT", guide, "TOPLEFT", 0, -4)
     guide.button:SetSelected(guide.expanded == true)
     guide:Show()
+    local lineHeight = layoutPriorities(guide, width, selection, rows)
     local details = 0
     if guide.expanded then
-        details = self:LayoutExpandedStatGuide(guide, lineHeight, width, profile, selection, leveling, level, purpose, purposes, situation)
+        details = self:LayoutExpandedStatGuide(guide, lineHeight, width, profile, selection, leveling, level, rows, selected, situation)
     else
         if guide.details then guide.details:Hide() end
         watchGuideStats(guide, false)

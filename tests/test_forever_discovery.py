@@ -41,6 +41,37 @@ class ObservationTests(unittest.TestCase):
         resumed = list(discovery.follow_pages(Cache(), "a", "https://example.test", start=2))
         self.assertEqual(resumed[-1][2], 0)
 
+    def test_retry_bound_to_qualified_destination(self):
+        from tools.forever_collector import settled
+        day = "2026-12-14"
+        prior = dict(day=day, development=dict(status="integrated", base="a", commit="b"))
+        self.assertTrue(settled(prior, day, "b"))
+        for base in ("a", "c"):
+            self.assertFalse(settled(prior, day, base))
+        for trigger in ("retry", "audit_due", "failures"):
+            self.assertFalse(settled({**prior, trigger: True}, day, "b"))
+        prior["development"] = dict(status="unchanged", base="c")
+        self.assertTrue(settled(prior, day, "c"))
+        self.assertFalse(settled(prior, "2026-12-15", "c"))
+
+    def test_guide_fallback_and_outfit_headings(self):
+        from tools.forever_published_gear import wowhead_outfits
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cache = root / "cache/endgame-guides"
+            raw = b"/forever/item=44 /forever/quest=12 /classic/item=1"
+            sha = discovery.digest(raw)
+            discovery.save(cache / "fetch.json", {"publishers": {"Wowhead": {"a": {"source_content_digest": sha}}}})
+            path = cache / "wowhead/responses" / sha
+            path.parent.mkdir(parents=True)
+            path.write_bytes(raw)
+            self.assertEqual(discovery.guide_leads(root), ["item/44", "quest/12"])
+            path.write_bytes(b"/forever/item=13")
+            self.assertEqual(discovery.guide_leads(root), [])
+        for label in ("Item", "Name", "Enchant"):
+            markup = f"[table][tr][td]Slot[/td][td]{label}[/td][/tr][/table]"
+            self.assertEqual(len(wowhead_outfits(markup, "")[1]), int(label != "Enchant"))
+
     def test_missed_wednesday(self):
         from tools.forever_collector import cycle
         self.assertEqual(cycle("2026-12-17", {"day": "2026-12-15"}), {"missed": 1, "full": True})
