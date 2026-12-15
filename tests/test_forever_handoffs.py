@@ -199,6 +199,35 @@ class HandoffTests(unittest.TestCase):
             self.assertEqual(["P30-endgame-pr-v1", "P28-priorities-v1", "P33-external-v1",
                               "P33-coverage-v1"], list(handoffs.source_events(TIP)))
 
+    def test_plan35_requires_both_controls_in_the_shared_driver(self):
+        paths = {"tests/replay_forever_hover.lua", "tests/forever_publication_probe.lua",
+                 "tests/replay_forever_equipment_manager.lua"}
+        listing = "\n".join(sorted(paths)).encode()
+        probe = b'dofile("tests/forever_publication_probe.lua")'
+        swaps = b'dofile("tests/replay_forever_equipment_manager.lua")'
+        for path in paths:
+            with self.subTest(missing=path), patch.object(handoffs, "changed_paths", return_value=paths - {path}), \
+                    patch.object(handoffs, "git", return_value=b"UI.lua"):
+                self.assertEqual([], list(handoffs.source_events(TIP)))
+        for ls, driver in ((b"", probe + swaps), (listing, probe), (listing, swaps),
+                           (listing, probe + b" -- " + swaps), (listing, b"-- " + probe + b"\n" + swaps)):
+            with self.subTest(driver=driver), patch.object(handoffs, "changed_paths", return_value=paths), \
+                    patch.object(handoffs, "git", side_effect=[b"UI.lua", ls, driver]):
+                self.assertEqual([], list(handoffs.source_events(TIP)))
+        with patch.object(handoffs, "changed_paths", return_value=paths), \
+                patch.object(handoffs, "git", side_effect=[b"UI.lua", listing, probe + b"\n" + swaps]):
+            events, warnings = handoffs.discover(self.db, TIP, self.root / "missing.json")
+        self.assertTrue(warnings)
+        self.assertEqual({"P34A-replay-v1": TIP}, events)
+        first, = handoffs.claim(self.db, events, 0)
+        self.assertEqual(handoffs.owner("35"), first["thread"])
+        self.assertEqual([], handoffs.claim(self.connect(), {}, 2000))
+        retry, = handoffs.claim(self.connect(), events, 2100)
+        self.assertNotEqual(first["token"], retry["token"])
+        self.assertEqual(first["thread"], retry["thread"])
+        handoffs.acknowledge(self.db, retry["token"], retry["thread"], 2101)
+        self.assertEqual([], handoffs.claim(self.connect(), {"P34A-replay-v1": "c" * 40}, 4400))
+
     def test_incomplete_raid_sources_do_not_dispatch(self):
         paths = {"UI.lua", "PublishedGearForever.lua", "data/canonical/forever/raid_progression.json",
                  "tools/forever_raid_progression.py"}

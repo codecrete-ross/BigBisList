@@ -27,6 +27,8 @@ PANEL_AND_BUYBACK = "f179fda53fe1fddb374c0303574321e7218d3abd"
 CATALOG = "data/canonical/forever/discovery.json"
 RAID_RUNTIME = {"UI.lua", "PublishedGearForever.lua"}
 RAID_PATHS = RAID_RUNTIME | {"data/canonical/forever/raid_progression.json", "tools/forever_raid_progression.py"}
+HOVER_DRIVER = "tests/replay_forever_hover.lua"
+ADVICE_PROBES = ("tests/forever_publication_probe.lua", "tests/replay_forever_equipment_manager.lua")
 STATE = Path.home() / "Library/Application Support/BigBiSList/handoffs"
 RECEIPT = Path.home() / "Documents/Big BiS List/.migration/receipts/current-forever-install.json"
 INDEX = ROOT / "docs/internal/approved-plans/index.md"
@@ -46,6 +48,9 @@ ROUTES = {
     "P33-installed-v1": ("34", "Refresh the live baseline for Plan 34 from the verified progression installation. "
                          "Reconcile shared work and coordinate the first eligible 34A delivery. "
                          "If already delivered, continue the remaining milestones without reinstalling."),
+    "P34A-replay-v1": ("35", "The shared hover driver now connects the publication and equipment swap replays. "
+                       "Use the matching controls in Plan 35 and distinguish first display, calculation readiness "
+                       "and current visible advice. Retain historical gaps. No install or extra FullData run."),
     "P33-external-v1": ("29", "Recheck external comparisons and provisional badge exclusions with the new phase inputs."),
     "P33-coverage-v1": ("27", "Include progression controls in the continuing nonblocking coverage work."),
 }
@@ -129,6 +134,16 @@ def source_events(tip):
     if RAID_PATHS <= changed:
         yield "P33-external-v1"
         yield "P33-coverage-v1"
+    # The first Plan 34A measurement handoff requires both probes in the same driver.
+    required = {HOVER_DRIVER, *ADVICE_PROBES}
+    if required <= changed:
+        present = git("ls-tree", "--name-only", tip, "--", *sorted(required)).decode().splitlines()
+        if required == set(present):
+            driver = git("show", f"{tip}:{HOVER_DRIVER}").decode()
+            code = "\n".join(line.split("--", 1)[0] for line in driver.splitlines())
+            calls = re.findall(r"""\bdofile\s*\(\s*["']([^"']+)["']\s*\)""", code)
+            if set(ADVICE_PROBES) <= set(calls):
+                yield "P34A-replay-v1"
 
 
 def verified_receipt(db, raw, tip):

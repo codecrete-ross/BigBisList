@@ -338,7 +338,16 @@ local function visible()
     return UI.frame and UI.frame:IsShown() and UI:GetSelection().tab == "Enhance" and not UI.settingsSelection
 end
 function UI:EnhancementEffectChanged()
-    if visible() then self:ScheduleRefresh(nil,"enhancement effects") end
+    if not visible() then return end
+    local previous = self.refreshJob
+    self:ScheduleRefresh(nil,"enhancement effects")
+    -- An aura event can precede a bank notification in the same frame.
+    -- Let the foreground inventory scan publish first. Never demote an
+    -- existing refresh requested by another control.
+    local job = self.refreshJob
+    if self.personalBankOpen and job and job ~= previous and job.priority == 0 then
+        job.priority = 1
+    end
 end
 function UI:ScheduleEnhancementExpiry(seconds)
     local previous = self.enhancementExpiry
