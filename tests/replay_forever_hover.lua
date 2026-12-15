@@ -186,7 +186,7 @@ return function(evidence)
                     and not tooltip.__bigBisSectionRefresh and (not currentResult or currentResult(state)) then
                     final = elapsed
                 end
-                if first and not (state and state.job or tooltip.__bigBisSectionRefresh or rating.workScheduled) then break end
+                if first and (not currentResult or final) and not (state and state.job or tooltip.__bigBisSectionRefresh or rating.workScheduled) then break end
             end
         end
         recordFrame()
@@ -323,7 +323,7 @@ return function(evidence)
         tooltip:SetHyperlink("item:" .. id)
     end
     if control == "equipment-manager" then
-        frames = {}
+        frames, queuePeak = {}, 0
         return dofile("tests/replay_forever_equipment_manager.lua")(evidence, bag, hosted and refreshBag, writeLedger)
     end
     if control == "storage-settings" then

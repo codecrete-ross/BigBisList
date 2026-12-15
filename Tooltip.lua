@@ -479,9 +479,10 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
     end
     if linkedPreview or extraCopy == nil and (tooltip == ItemRefTooltip and getter == "GetHyperlink" and readable(call(tooltip.GetOwner, tooltip)) == UIParent
         or getter == "GetInventoryItem" and type(args) == "table" and readable(args[1]) ~= "player") then extraCopy = true end
-    block.extraCopy = extraCopy
     local quantity = extraCopy and offerQuantity(tooltip, getter, args, offer, candidate)
     local snapshot = ui:GetOwnedSnapshot()
+    -- The first copy of an unowned reward is never an additional copy.
+    block.extraCopy = extraCopy and snapshot[candidate.entry.item_id] ~= nil
     if equippedContainerPosition then
         for key, entry in pairs(snapshot.equippedSlots or {}) do
             if entry.bagId and entry.slotId == equippedContainerPosition then equippedKey = key; break end
@@ -1303,7 +1304,7 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
     local source = {offer = offer, mark = mark, expanded = false}
     local function prepare(checkpoint, block)
         source.rawMatches = nil
-        if not block and not warm and not state.defenseRecovering and not oldNormal then
+        if not block and not warm and not state.defenseRecovering and (not oldNormal or not sameGearInputs) then
             source.firstSpec = function(first)
                 checkpoint()
                 local expanded = tooltipExpanded(addon, settings)

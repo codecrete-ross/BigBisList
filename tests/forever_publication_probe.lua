@@ -20,7 +20,10 @@ return function(addon, tooltip, currentResult)
             or context.class ~= state.player.class or not rating:SameExactItemLink(state.itemId, state.link, candidate.item_link)
             or not result or result.blocker or result.status == "loading" or result.status == "unavailable" then return end
         local purpose = rating:GetEndgamePurpose(context.class, context.spec)
-        if context.purpose and context.purpose.id ~= purpose or result.purpose and result.purpose.id ~= purpose then return end
+        -- Multi-purpose results select the primary by outcome. The actual
+        -- PurposeRows return below identifies that specific decision.
+        if not result.purposes and (context.purpose and context.purpose.id ~= purpose
+            or result.purpose and result.purpose.id ~= purpose) then return end
         local key = identity(state)
         local prior = self.decisions[result]
         if not prior or prior.key ~= key then self.decisions[result] = {key=key, at=now} end
@@ -63,12 +66,12 @@ return function(addon, tooltip, currentResult)
                 if verdict == "loading" or verdict == "stats unavailable" or verdict == "unavailable"
                     or verdict == "unconfirmed" or verdict == "" then return end
                 if (self.primary[key] and self.primary[key] == result) or (not self.primary[key] and index == 1) then
-                self.seen[result] = self.seen[result] or elapsed
-                if state.settled then
-                    self.settled = self.final == result and self.settled or elapsed
-                    self.final, self.key = result, key
-                end
-                return
+                    self.seen[result] = self.seen[result] or elapsed
+                    if state.settled then
+                        self.settled = self.final == result and self.settled or elapsed
+                        self.final, self.key = result, key
+                    end
+                    return
                 end
             end
         end
