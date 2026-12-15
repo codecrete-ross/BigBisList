@@ -418,6 +418,16 @@ function displays:CreateCollectors(api)
     return collectors
 end
 
+function displays:ReviewedComparisonFacts(itemId, link)
+    local rating = addon.ForeverGearRating
+    local key = rating:NormalizeLink(itemId, link)
+    local data = BigBiSListData.stat_rank
+    local facts = key and data and data.items[key] and rating:GetCatalog(data).items[key]
+    if facts and facts.level and facts.stats and next(facts.stats) and not facts.stats_unavailable
+        and not facts.has_random_stats and not rating:IsArmorMissing(facts)
+        and not facts.unreadable_effects and not next(facts.missing_effects or {}) then return facts end
+end
+
 function displays:PendingDiscoverySlot(itemId, link)
     local index = BigBiSListData and BigBiSListData.runtime_indexes
     if not index or not index.discovery or not itemId then return end

@@ -405,7 +405,7 @@ if os.getenv('BBL_TRACE_RESTORED_ADVICE') then
  end
  local function record(scope,key)
   local cache=char.guideComparisons
-  local group=scope and cache and cache.comparisons[scope]
+  local group=scope and cache and rating:SavedScopeRecords(cache, scope)
   return group and group[key]
  end
  local read,save,validate=rating.ReadAdvice,rating.SaveAdvice,rating.ValidateSavedNative

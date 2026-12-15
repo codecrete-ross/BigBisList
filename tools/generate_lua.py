@@ -878,12 +878,19 @@ def render_published_gear(gear: dict) -> str:
         else:
             lines.append(f"    [{compact_lua(key)}] = {compact_lua(value)},")
     lines.extend(("}", ""))
-    # Discovery affects search pages only. Keep Guide compiler inputs and published
+    # Discovery feeds search and raid browsing. Keep Guide compiler inputs and published
     # recommendation signatures stable across independent catalog refreshes.
     from tools.forever_discovery import CATALOG, search_index
-    discovery = compact_lua(search_index(json.loads((ROOT / CATALOG).read_text(encoding="utf8"))))
-    revision = sha256(discovery.encode()).hexdigest()
+    from tools.forever_raid_progression import compile_progression
+    catalog = json.loads((ROOT / CATALOG).read_text(encoding="utf8"))
+    review = json.loads((ROOT / CATALOG).with_name("raid_progression.json").read_text(encoding="utf8"))
+    records = search_index(catalog)
+    discovery = compact_lua({key: row for key, row in records.items()
+                             if key.split(":")[0] not in review.get("quarantine", {})})
+    progression = compact_lua(compile_progression(catalog, review))
+    revision = sha256((discovery + progression).encode()).hexdigest()
     return ("\n".join(lines) + render_spec_guides()
+            + f"BigBiSListData.runtime_indexes.raid = {progression}\n"
             + f"BigBiSListData.runtime_indexes.discovery = {discovery}\n"
             + f'BigBiSListData.runtime_indexes.discovery_revision = "{revision}"\n')
 

@@ -1913,7 +1913,7 @@ local function restoreUnavailableStorageAdvice(item, inputs, current, checkpoint
     local comparisons = type(store) == "table" and store.comparisons
     if type(comparisons) ~= "table" or not next(comparisons) then return end
     local scope = rating:AdviceScope(inputs.owned, inputs.player, item)
-    local records = scope and comparisons[scope]
+    local records = scope and rating:SavedScopeRecords(store, scope)
     if type(records) ~= "table" then return end
     local key = rating:SavedInputKey(item.kind, item.sourceId, item.link, item.guid)
     if type(records[key]) ~= "table" then return end
