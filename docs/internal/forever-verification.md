@@ -64,6 +64,12 @@ and the normal generated inputs without a new assignment per item.
 When approving a new dependency, add its named recipient and evidence rule
 to the reviewed routing table and test the interrupted and repeated paths.
 
+The first shared Plan 34A hover driver connecting the revision-aware publication
+probe and equipment swap replay triggers `P34A-replay-v1` for Plan 35. This is
+a one-time source handoff. Match each report to its own tested package before
+comparing measurements. Continue historical investigation without waiting for
+this notice. The notice never establishes qualification or triggers installation.
+
 ## Mac and Windows
 
 Use a resident checkout and private scratch space outside synced folders.
