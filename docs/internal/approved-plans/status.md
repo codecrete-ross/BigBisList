@@ -4,6 +4,14 @@ At handoff, record the implementation chat and the repository path, branch and s
 
 The shared Forever development branch is `codex/forever-integration`. It gathers the ongoing Forever plans and their checks. The installation receipt identifies the exact player build. [Integration branch and source history](../adr/2026-12-10-consolidate-forever-development.md) · [Current installation](../../../.migration/receipts/current-forever-install.json)
 
+## Independent execution across Forever plans
+
+**December 15, 2026.** [The player's new direction](../adr/2026-12-15-independent-forever-development.md) supersedes earlier instructions to wait for installation or verification before starting other work. Planning delivered and acknowledged `P33-source-v1` using shared source `62eab113` while the last installed receipt remained `b72d3622`. Plan 34 queued its `bfd4fc79` checks and continues B and C in isolation. Plan 33 released its development reservation. Only actual Windows delivery remains serialized. Carry the [raid filter corrections](https://github.com/codecrete-ross/BigBisList/commit/230944aeb74756b3871008622ae98bbf085ddfbf) into the next unfrozen combined candidate.
+
+Plan 35 reported a successful daily exploration on `62eab113` and independent confirmation of the badge timing repair in Plan 34A development. Real client measurements and acceptance remain open.
+
+**Verification tooling.** The handoff, qualification, discovery integration and observation suites passed 37 checks. Replaying the prior collector candidate `152debdb` against `62eab113` found 202 evidence updates among 298 items and identical search and raid projections. The revised collector kept this run out of qualification. The original run and receipts remain separate.
+
 ## Continuous proactive defect discovery and performance testing
 
 **December 15, 2026.** The player approved [Plan 35](35-continuous-proactive-defect-discovery-and-performance-testing.md). Planning sent the complete text to [one implementation owner](thread://01a278c1-0377-74a3-bc44-cf3271a64307?hostId=local) on GPT‑6.3 Astra Medium. The isolated checkout is `/Users/kehlankrumme/.codex/worktrees/plan35/Big BiS List` on `codex/forever-plan35` from [01859cec7d0fb45852831aa369a7b39f910ebb96](https://github.com/codecrete-ross/BigBisList/commit/01859cec7d0fb45852831aa369a7b39f910ebb96) on `codex/forever-integration`. [Operating decision](../adr/2026-12-15-proactive-forever-testing.md)

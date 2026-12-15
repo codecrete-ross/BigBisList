@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 from tools import forever_weekly as weekly, forever_release as release
 from tools.forever_discovery import CATALOG, collect, save
-from tools.forever_qualify import local_path
+from tools.forever_qualify import SOURCE_HOOKS, local_path
 from tools.forever_refresh_http import workspace_lock
 from tools.project import ROOT, load_json
 
@@ -86,14 +86,23 @@ def independent(root, state, run, day, online, full):
     return results
 
 
+def catalog_facts(catalog):
+    # The run archives the complete catalog before integration. A new provider
+    # receipt alone does not change discovery facts or the generated indexes.
+    facts = {key: value for key, value in catalog.items() if key != "source_revisions"}
+    facts["items"] = {identity: {key: value for key, value in row.items() if key != "evidence"}
+                      for identity, row in catalog["items"].items()}
+    return facts
+
+
 def candidate(root, state, run, base, catalog):
     old = load_json(root / CATALOG)
     patch = run / "verified.patch"
     apply_patch = patch.exists() and base == load_json(run / "started.json")["base"]
-    if old["items"] == catalog["items"] and not apply_patch:
+    if not apply_patch and catalog_facts(old) == catalog_facts(catalog):
         return {"status": "unchanged", "base": base}
     hooks = state / "hooks"
-    if not all((hooks / (name + ".sh")).is_file() for name in ("stage", "local", "after-mac", "hosted", "rehearse")):
+    if not all((hooks / (name + ".sh")).is_file() for name in SOURCE_HOOKS):
         return {"status": "qualification adapters required", "base": base}
     path = weekly.checkout(root, run, base)
     log = run / "candidate.log"
@@ -145,7 +154,8 @@ def candidate(root, state, run, base, catalog):
     reuse = ["--guide-import", str(exports[-1].parent)] if exports else []
     qualification = subprocess.run(
         [sys.executable, "-B", "-m", "tools.forever_qualify", "--commit", commit, *reuse,
-         "--integration-base", base, "--scratch", str(scratch), "--hooks", str(hooks), "--guide-workers", "4"],
+         "--defer-windows", "--integration-base", base, "--scratch", str(scratch),
+         "--hooks", str(hooks), "--guide-workers", "4"],
         cwd=path, env=dict(os.environ, BBL_CHECKOUT=str(path)))
     if destination(root) != base:
         return {"status": "advanced", "candidate": commit}

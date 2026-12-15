@@ -197,6 +197,65 @@ assert(ui.renderModel == model and not rating.work)
 
 
 class IntegrationTests(unittest.TestCase):
+    def test_only_source_receipts_can_be_ignored(self):
+        from tools import forever_collector as collector
+        from tools.project import ROOT, load_json
+        prior = load_json(ROOT / discovery.CATALOG)
+        identity, row = next(iter(prior["items"].items()))
+        updated = dict(row, evidence={"sha256": "b" * 64})
+        refresh = dict(prior, source_revisions={}, items={**prior["items"], identity: updated})
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+
+            def status(candidate):
+                return collector.candidate(ROOT, folder, folder, "current", candidate)["status"]
+
+            self.assertEqual(status(refresh), "unchanged")
+            self.assertEqual(updated["evidence"]["sha256"], "b" * 64)
+            for field, change in (("routes", [{"method": "drop"}]), ("effects", "revised"),
+                                  ("phase", "new-phase"), ("statistics", "updated")):
+                items = {**refresh["items"], identity: dict(updated, **{field: change})}
+                self.assertEqual(status(dict(refresh, items=items)), "qualification adapters required")
+            self.assertEqual(status(dict(refresh, progression={})), "qualification adapters required")
+            (folder / "verified.patch").write_text("verified change")
+            discovery.save(folder / "started.json", {"base": "current"})
+            self.assertEqual(status(refresh), "qualification adapters required")
+
+    def test_development_changes_require_source_success_without_windows(self):
+        import subprocess
+        from unittest.mock import patch
+        from tools import forever_collector as collector
+        from tools.project import ROOT, load_json
+        base, commit = "1" * 40, "2" * 40
+        catalog = load_json(ROOT / discovery.CATALOG)
+        catalog["items"].pop(next(iter(catalog["items"])))
+        for exit_code in (0, 1):
+            with self.subTest(exit_code=exit_code), TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                hooks = folder / "hooks"
+                hooks.mkdir()
+                for name in ("stage", "local", "after-mac", "hosted"):
+                    (hooks / (name + ".sh")).touch()
+                with (patch.object(collector.weekly, "checkout", return_value=folder),
+                      patch.object(collector.weekly, "command"),
+                      patch.object(collector.weekly, "git_text", side_effect=["tree", ""]),
+                      patch.object(collector.release, "git", return_value=b"changed") as git,
+                      patch.object(collector.release, "commit_id", return_value=commit),
+                      patch.object(collector.release, "changed_paths", return_value={"PublishedGearForever.lua"}),
+                      patch.object(collector, "destination", return_value=base),
+                      patch.object(collector.subprocess, "run",
+                                   return_value=subprocess.CompletedProcess(["test"], exit_code)) as run):
+                    if exit_code:
+                        with self.assertRaises(subprocess.CalledProcessError):
+                            collector.candidate(ROOT, folder, folder, base, catalog)
+                    else:
+                        result = collector.candidate(ROOT, folder, folder, base, catalog)
+                        self.assertEqual(result["status"], "integrated")
+                    self.assertIn("--defer-windows", run.call_args.args[0])
+                    self.assertIn(commit, run.call_args.args[0])
+                    pushed = [call for call in git.call_args_list if call.args[-1] == commit + ":" + collector.REF]
+                    self.assertEqual(len(pushed), int(exit_code == 0))
+
     def test_unchanged_and_moving_destination(self):
         from unittest.mock import patch
         from tools import forever_collector as collector

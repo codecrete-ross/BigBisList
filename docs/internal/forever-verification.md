@@ -8,14 +8,16 @@ setup and artifact collection. A target is never evidence that a run finished.
 
 ## Handoff
 
-Use one GPT‑6.3 Astra Medium implementation chat per approved plan. Start from
-the verified predecessor, merge the latest `codex/forever-integration` tools
-at the next safe checkpoint, and keep in-flight checks tied to their original
-commits. Batch related changes before freezing a new revision. Keep unfinished
+Use one GPT‑6.3 Astra Medium implementation chat per approved plan.
+[Start independent work immediately](adr/2026-12-15-independent-forever-development.md)
+from verified development source. While a frozen candidate is being tested,
+work on subsequent phases in isolation. Reconcile `codex/forever-integration`
+at safe checkpoints and keep checks tied to their original commits. Batch
+related changes before freezing a new revision. Keep unfinished
 code and UI coverage running independently under Plan 27c. A reproduced
 functional problem still needs a disposition.
 
-Record the plan, source branch, full commit, predecessor installation receipt,
+Record the plan, source branch, full commit, last known installation if available,
 private evidence location, assigned resources, prior checkpoints, required
 controls and handoff destination. Confirm both Guide indexes match the candidate
 before qualification. Regenerate stale data from the matching producer.
@@ -36,7 +38,12 @@ checks for missed handoffs after its run, even if collection fails. No extra
 model is scheduled. The tool reads the shared Git tip and checks the ordinary
 player's current receipt against its exact Git inventory. It caches a successful
 file check only for byte-identical receipt contents and rechecks ancestry.
-A missing Windows receipt leaves source handoffs independent.
+A missing Windows receipt leaves source handoffs independent. Plan 34 gets
+`P33-source-v1` from shared progression code even with an older installation or
+no receipt. A later `P33-installed-v1` refreshes only the installed baseline.
+The original installation-dependent handoffs below are historical. For new
+dependencies use the earliest available source or specific input. Start all
+independent tasks even before that notice.
 
 For each notice, use Codex `send_message_to_thread` with the returned local
 thread, exact message and GPT‑6.3 Astra Medium. Only the approved owners in
@@ -78,8 +85,16 @@ from the candidate checkout is
 
 ```sh
 python -m tools.forever_qualify --commit "$(git rev-parse HEAD)" \
-    --scratch "$LOCAL_EVIDENCE" --hooks "$DELIVERY_TOOLS" --guide-workers 4
+    --scratch "$LOCAL_EVIDENCE" --hooks "$DELIVERY_TOOLS" --guide-workers 4 \
+    --defer-windows
 ```
+
+Use `--defer-windows` for development. The command requires the first four
+adapters, omits `rehearse.sh` and exits zero only on source success. In
+`sequence.json`, `source_completed` records that decision, `windows_deferred`
+is true, and `completed` stays false. No rehearsal receipt is written. The
+collector uses this mode for shipped changes. It retains refreshed evidence
+privately when the catalog facts and other verified inputs have not changed.
 
 The coordinator verifies the public remote branch, clean commit and resident
 inputs. Each adapter receives the full commit as its only argument, starts
@@ -90,13 +105,21 @@ into a live addon directory.
 
 | Adapter | Work and evidence |
 |---|---|
-| `stage.sh` | Build the official Mac prerelease and verify the package, manifest, current installation and Guide continuity. |
+| `stage.sh` | Build the official Mac prerelease and verify the package, manifest and Guide continuity. Live inventory belongs to Windows delivery. |
 | `local.sh` | Run `scripts/check-release.ps1 -FullData -LocalForeverPrerelease` against the verified ZIP and private fixtures. Save the exit record and complete logs. |
 | `after-mac.sh` | Finish plan-specific controls and matched measurements on the same Mac after a successful local result. |
 | `hosted.sh` | Find or dispatch the exact hosted prerelease once. Pass `BBL_CI_EXECUTION` to the execution input. Wait in the script, verify the hosted artifact and evaluate the hosted local disposition. |
 | `rehearse.sh` | Use the official ZIP for an isolated Windows rehearsal, verify rollback and independently recheck the unchanged live installation under the ordinary player account. |
 
-After staging, the Mac sequence, hosted checks and Windows rehearsal run together.
+After staging, run Mac and hosted checks together. For a new run with an
+available PC, omit `--defer-windows` to include rehearsal. The Mac lock ends
+with the local measurements even if a peer is still running. For a deferred
+run, the single delivery owner later uses the reviewed Windows adapter with
+the exact archived commit, ZIP, manifest and source evidence. Refresh the
+client and installed baseline, then record the actual Windows results
+separately. Reuse exact valid checks and preserve the original sequence.
+A changed candidate or incompatible client requires new matching evidence.
+
 Invoke `scripts/verify-forever-mac.ps1` with `pwsh -File`, `-Version`,
 `-PythonPath` and `-LocalForeverPrerelease` for the Mac FullData step.
 Record its exit code and confirm the local pass line and final summary in the

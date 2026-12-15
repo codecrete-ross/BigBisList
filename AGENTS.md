@@ -30,6 +30,12 @@ completion criteria for player-facing plans and reviews.
   planning chat. Report what was implemented, what was verified locally or
   live, what is incomplete, deferred or blocked and why, and the relevant
   commits, PRs and evidence.
+- [Start approved Forever work immediately](docs/internal/adr/2026-12-15-independent-forever-development.md).
+  Develop, test and prepare later phases in parallel. A pending installation,
+  verification run, gameplay check or offline gaming PC cannot hold other
+  work. Only a step that consumes a missing result waits. Use the shared
+  source and offline pin, label unverified live facts and keep each exact
+  candidate intact. Defer Windows checks to delivery when necessary.
 - On a verified Forever integration or installation milestone, send Planning
   the commit and evidence so it can immediately [resume dependent work](docs/internal/forever-verification.md#resume-dependent-work).
   Use the existing assignment and preserve in-flight checks. The daily
@@ -161,7 +167,9 @@ code already does so.
   changes to client calls, events, templates, tooltip hooks and host integrations.
   Use `python -m tools.forever_api hydrate` in a fresh checkout. Run
   `python -m tools.forever_api check-client` before API-sensitive work or after
-  a client patch. Use `status` for offline verification of the recorded pin.
+  a client patch. If the PC is unreachable, record the live check as pending,
+  use `status` for the offline pin and proceed with independent work.
+  Recheck the actual build before installation.
   Cite the exact live source declaration or Blizzard UI consumer and the addon
   call site. Check return shapes, nil/secret values, restrictions and event
   timing. Exercise the actual failure path with native and applicable host

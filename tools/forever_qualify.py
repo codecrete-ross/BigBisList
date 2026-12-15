@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import json
 import os
 from pathlib import Path
@@ -15,7 +15,8 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "codecrete-ross/BigBisList"
-HOOKS = ("stage", "local", "after-mac", "hosted", "rehearse")
+SOURCE_HOOKS = ("stage", "local", "after-mac", "hosted")
+HOOKS = (*SOURCE_HOOKS, "rehearse")
 
 
 def check(condition, reason):
@@ -74,19 +75,18 @@ def mac_lane():
         yield
 
 
-def schedule(invoke, serial=False):
-    # Do not dispatch an unbuildable candidate. Only the Mac sequence runs local
-    # timing. Failing a peer never destroys another machine's usable checkpoints.
-    if invoke("stage"):
-        return False
-
-    def mac():
-        return invoke("local") or invoke("after-mac")
-
-    work = [mac, lambda: invoke("hosted"), lambda: invoke("rehearse")]
-    with ThreadPoolExecutor(max_workers=1 if serial else len(work)) as pool:
-        errors = list(pool.map(lambda fn: fn(), work))
-    return not any(errors)
+def schedule(invoke, serial=False, *, defer_windows=False, lane=nullcontext):
+    # Reserve the Mac through its final measurement only. Collect slower peer
+    # results outside the lock, including when a local check fails.
+    peers = ("hosted",) if defer_windows else ("hosted", "rehearse")
+    with ThreadPoolExecutor(max_workers=len(peers)) as pool:
+        with lane():
+            if invoke("stage"):
+                return False
+            jobs = [] if serial else [pool.submit(invoke, name) for name in peers]
+            mac_error = invoke("local") or invoke("after-mac")
+        results = [invoke(name) for name in peers] if serial else [job.result() for job in jobs]
+    return not mac_error and not any(results)
 
 
 def current_parent(base):
@@ -102,6 +102,8 @@ def main():
     parser.add_argument("--integration-base", help="Recheck the collection parent after waiting for the Mac")
     parser.add_argument("--hooks", type=Path, required=True, help="Private, reviewed delivery adapters")
     parser.add_argument("--scratch", type=Path, required=True)
+    parser.add_argument("--defer-windows", action="store_true",
+                        help="Qualify source only. Windows rehearsal remains pending for delivery.")
     parser.add_argument("--serial", action="store_true", help="Also request the serial hosted workflow")
     parser.add_argument("--guide-workers", type=int, choices=(1, 2, 4), default=4)
     parser.add_argument("--guide-import", type=Path, help="Trusted local producer export")
@@ -113,7 +115,8 @@ def main():
     check(not scratch.is_relative_to(ROOT) and not hooks.is_relative_to(ROOT),
           "Keep private inputs and outputs outside the checkout")
     check(not (args.legacy_guide and args.guide_import), "Legacy checkpoints cannot be imported")
-    for name in HOOKS:
+    required = SOURCE_HOOKS if args.defer_windows else HOOKS
+    for name in required:
         resident(hooks / (name + ".sh"))
     frozen(args.commit)
     public_branch(args.commit)
@@ -122,8 +125,15 @@ def main():
     started = time.monotonic()
     print(f"Private qualification evidence in {out}", flush=True)
 
+    exits = {}
+
     def invoke(name):
         frozen(args.commit)
+        if name == "stage":
+            if args.integration_base and not current_parent(args.integration_base):
+                print("Integration advanced while queued. Regenerate before dispatch.", flush=True)
+                return 75
+            check_inputs()
         env = dict(os.environ, BBL_CHECKOUT=str(ROOT), BBL_QUALIFICATION_RUN=str(out),
                    BBL_CI_EXECUTION="serial" if args.serial else "parallel",
                    BBL_GUIDE_WORKERS=str(args.guide_workers), GH_PROMPT_DISABLED="1")
@@ -143,18 +153,19 @@ def main():
                    "seconds": round(time.monotonic() - start, 3), "commit": args.commit}
         (out / (name + ".json")).write_text(json.dumps(receipt) + "\n")
         print(json.dumps(receipt), flush=True)
+        exits[name] = result.returncode
         return result.returncode
 
-    with mac_lane():
-        frozen(args.commit)
-        if args.integration_base and not current_parent(args.integration_base):
-            print("Integration advanced while queued. Regenerate before dispatch.", flush=True)
-            return 75
-        check_inputs()
-        success = schedule(invoke, args.serial)
-        frozen(args.commit)
+    success = schedule(invoke, args.serial, defer_windows=args.defer_windows, lane=mac_lane)
+    if "stage" not in exits:  # Parent moved while queued, before any adapter ran.
+        return 75
+    frozen(args.commit)
+    # The legacy completed field is reserved for the full sequence. Never
+    # synthesize a Windows receipt or pass it off as part of a source run.
     report = {"commit": args.commit, "mode": "serial" if args.serial else "parallel",
-              "completed": success, "seconds": round(time.monotonic() - started, 3),
+              "source_completed": all(exits.get(name) == 0 for name in SOURCE_HOOKS),
+              "windows_deferred": args.defer_windows,
+              "completed": success and not args.defer_windows, "seconds": round(time.monotonic() - started, 3),
               "guide_workers": args.guide_workers, "legacy_guide": args.legacy_guide}
     (out / "sequence.json").write_text(json.dumps(report) + "\n")
     return 0 if success else 1

@@ -4,6 +4,10 @@
 
 The verified Plan 29 installation did not reach Plan 30 when it became eligible. A human reminder was needed. Planning has now delivered the receipt. The player wants approved work to resume as soon as its prerequisites are met.
 
+The [December 15 decision](2026-12-15-independent-forever-development.md)
+supersedes installation and verification dependencies for starting or continuing
+work. Live receipts still establish the installed baseline.
+
 ## Decision
 
 Use the [approved-plan index](../approved-plans/index.md) for ownership and the [implementation record](../approved-plans/status.md#raid-progression-and-outstanding-delivery) for outstanding work. Reuse the original implementation chat. Use one new implementation chat only for a newly approved plan.

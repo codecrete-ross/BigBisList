@@ -1,4 +1,6 @@
 """The coordinator never installs an addon or grants a release verdict."""
+from contextlib import contextmanager, nullcontext
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -9,6 +11,8 @@ import unittest
 from unittest.mock import patch
 
 from tools import forever_qualify as q
+
+TIP = "a" * 40
 
 
 class ForeverSchedulingTests(unittest.TestCase):
@@ -67,6 +71,73 @@ if (-not ($FullData -and $LocalForeverPrerelease -and $Flavor -eq 'forever')) { 
         seen = []
         self.assertTrue(q.schedule(lambda name: seen.append(name) or 0, serial=True))
         self.assertEqual(seen, list(q.HOOKS))
+
+    def test_mac_is_released_before_slow_peers_finish(self):
+        released = Event()
+
+        @contextmanager
+        def reserve():
+            try:
+                yield
+            finally:
+                released.set()
+
+        def run(name):
+            if name in ("hosted", "rehearse"):
+                self.assertTrue(released.wait(5), name)
+            else:
+                self.assertFalse(released.is_set(), name)
+            return 0
+
+        self.assertTrue(q.schedule(run, lane=reserve))
+
+    def test_source_only_never_invokes_windows_and_keeps_required_failures(self):
+        for serial in (False, True):
+            for fail in (None, *q.SOURCE_HOOKS):
+                with self.subTest(fail=fail, serial=serial):
+                    seen = []
+                    ok = q.schedule(lambda name: seen.append(name) or int(name == fail),
+                                    serial=serial, defer_windows=True)
+                    self.assertEqual(fail is None, ok)
+                    self.assertNotIn("rehearse", seen)
+                    if fail == "stage":
+                        self.assertEqual(["stage"], seen)
+                    else:
+                        self.assertIn("hosted", seen)
+                        self.assertIn("local", seen)
+                        self.assertEqual(fail != "local", "after-mac" in seen)
+
+    def test_cli_receipts_distinguish_source_only_from_rehearsal(self):
+        for defer, failure in ((True, None), (True, "hosted"), (False, "rehearse"), (False, None)):
+            with self.subTest(defer=defer, failure=failure), TemporaryDirectory() as temp:
+                hooks = Path(temp) / "hooks"
+                hooks.mkdir()
+                scratch = Path(temp) / "runs"
+                for name in (q.SOURCE_HOOKS if defer else q.HOOKS):
+                    (hooks / (name + ".sh")).touch()
+
+                def run(cmd, **kwargs):
+                    name = Path(cmd[1]).stem
+                    self.assertEqual(cmd, ["bash", str(hooks.resolve() / (name + ".sh")), TIP])
+                    self.assertTrue(Path(cmd[1]).is_file())
+                    return subprocess.CompletedProcess(cmd, int(name == failure))
+
+                argv = ["qualify", "--commit", TIP, "--hooks", str(hooks), "--scratch", str(scratch)]
+                if defer:
+                    argv.append("--defer-windows")
+                with (patch.object(sys, "argv", argv), patch.object(q, "frozen"),
+                      patch.object(q, "public_branch"), patch.object(q, "check_inputs"),
+                      patch.object(q, "mac_lane", nullcontext), patch.object(q.os, "umask"),
+                      patch.object(q.subprocess, "run", side_effect=run), patch("builtins.print")):
+                    self.assertEqual(q.main(), int(failure is not None))
+                out, = scratch.iterdir()
+                report = json.loads((out / "sequence.json").read_text())
+                self.assertEqual(report["source_completed"], failure != "hosted")
+                self.assertEqual(report["completed"], not defer and failure is None)
+                self.assertEqual(report["windows_deferred"], defer)
+                self.assertEqual((out / "rehearse.json").exists(), not defer)
+                for name in q.SOURCE_HOOKS:
+                    self.assertEqual(json.loads((out / (name + ".json")).read_text())["commit"], TIP)
 
     def test_private_and_moved_candidates_refused_before_hosted_dispatch(self):
         for answers in (["codex/forever-new", "private"], ["codex/forever-new", "public", "moved"]):
