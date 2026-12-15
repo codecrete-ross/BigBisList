@@ -1939,6 +1939,7 @@ function highlights:PublishStorageComparison(source, context, spec, result, offe
         -- Finish the hovered copy's input check before secondary tooltip
         -- projections. The rest of the panel keeps its usual priority.
         if not self.inputJob.bindingRows then
+            self.inputJob.hoverSource = source
             self.inputJob.priority, self.inputJob.adviceBackground = -5.5, nil
         end
     end
@@ -2430,8 +2431,8 @@ refreshDecisionBindings = function(inputsChanged)
             local _, status = rating:PrepareBadgeCache()
             if badgeInputs == inputs then inputs.cachePending = status end
         end
-        rating.work.bindingRows = true
-        if rating.work.priority == -5.5 then rating.work.priority = -4 end
+        -- A cold native panel has no row subscriptions until this pass.
+        -- Keep the hover priority until its exact source has been bound.
         local deferred = {}
         for panel, pending in pairs(nativeBindingsPending) do deferred[panel] = pending end
         for panel, pending in pairs(deferred) do
@@ -2440,6 +2441,10 @@ refreshDecisionBindings = function(inputsChanged)
                 highlights:BindWarmStorage(panel, "bags", step)
                 if nativeBindingsPending[panel] == pending then nativeBindingsPending[panel] = nil end
             end
+        end
+        rating.work.bindingRows = true
+        if rating.work.hoverSource then
+            rating.work.hoverSource, rating.work.priority = nil, -4
         end
         local first = badgeInputs
         if first and first.directBadgeStore then
@@ -2705,6 +2710,10 @@ function highlights:BindWarmStorage(panel, kind, checkpoint)
             end
             state.panel = panel
             bindButton(row, state, nil, true)
+            local job = checkpoint and rating.work
+            if job and job.hoverSource and state.source == job.hoverSource then
+                job.hoverSource, job.priority = nil, -4
+            end
         end
     end
     if kind == "bank" then
