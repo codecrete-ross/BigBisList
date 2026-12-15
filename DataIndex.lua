@@ -4479,7 +4479,11 @@ function BigBiSList:GetPhaseDisplayName(phaseKey)
     return PHASE_DISPLAY[phaseKey] or tostring(phaseKey or "")
 end
 
-function BigBiSList:GetPhaseOrder()
+-- Navigation lists all phases. A Forever ranking or comparison belongs to one evidence scope.
+function BigBiSList:GetPhaseOrder(scope)
+    if self.isForever and scope and PHASE_DISPLAY[scope] and scope ~= LEVELING_PHASE_KEY then
+        return { scope }
+    end
     return PHASE_ORDER
 end
 

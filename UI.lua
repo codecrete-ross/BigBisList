@@ -11388,7 +11388,7 @@ function UI:CreateDetailsPhaseMatrix(parent, anchor, itemId, data, defaultExpand
     block.body:Hide()
     local selection = self:GetItemContext()
     local livePhase = BigBiSList.GetCurrentPhaseKey and BigBiSList:GetCurrentPhaseKey()
-    local phases = BigBiSList:GetPhaseOrder()
+    local phases = BigBiSList:GetPhaseOrder(selection.phase)
     local allUses = BigBiSList.GetItemUses and BigBiSList:GetItemUses(itemId, selection.phase) or {}
     local width = math.max(180, (parent:GetWidth() or DETAILS_WIDTH) - 16)
     local specWidth = math.min(92, width * 0.3)
