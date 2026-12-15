@@ -1653,6 +1653,10 @@ local function hasUnreadableEquipment(owned)
     return owned.unreadableEquipmentSlots and next(owned.unreadableEquipmentSlots) ~= nil
 end
 
+local function activeBadgeScope(scope)
+    return decisions[scope] and next(decisions[scope]) or heldDecisions[scope] and next(heldDecisions[scope])
+end
+
 local function prepareInputs(firstSavedDraw)
     local step = rating:GetWorkCheckpoint()
     local owned, inputs, current
@@ -1670,6 +1674,16 @@ local function prepareInputs(firstSavedDraw)
             local _, cacheStatus = rating:PrepareBadgeCache()
             inputs.cachePending = cacheStatus
             rating:GetGearSnapshotKey(owned)
+            -- Serialize active groups cooperatively before rebinding any
+            -- decisions. Recheck the snapshot after the final suspension.
+            if owned.fromSetSwitch and step and badgeInputs then
+                for group, scope in pairs(badgeInputs.scopes) do
+                    if activeBadgeScope(scope) then
+                        step(.12)
+                        rating:GetBadgeScope(inputs, group)
+                    end
+                end
+            end
         end
         if step then step() end
         -- Inventory or saved cache work can suspend before the binding commit.
@@ -1692,8 +1706,7 @@ local function prepareInputs(firstSavedDraw)
             end
             inputs.wornChangedGroups, inputs.wornChanged = wornChangedGroups, next(wornChangedGroups) ~= nil
             for group, oldScope in pairs(badgeInputs.scopes) do
-                local active = not owned.fromSetSwitch or decisions[oldScope] and next(decisions[oldScope])
-                    or heldDecisions[oldScope] and next(heldDecisions[oldScope])
+                local active = not owned.fromSetSwitch or activeBadgeScope(oldScope)
                 local scope = active and rating:GetBadgeScope(inputs, group)
                 if scope then currentScopes[scope] = true end
                 if scope and oldScope ~= scope and changes then
