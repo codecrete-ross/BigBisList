@@ -4387,6 +4387,18 @@ local function tierRow(key, selection, route, pending, description)
     local record = BigBiSListData.runtime_indexes.discovery[key]
     if not record then return end
     local id = tonumber(key:match("^%d+"))
+    local tier = BigBiSListData.runtime_indexes.raid
+    if tier.quarantine[tostring(id)] then return end
+    local rules = tier.restrictions[key]
+    if rules then
+        local notes = {description}
+        if rules.classes then notes[#notes + 1] = table.concat(rules.classes, ", ") end
+        if rules.RequiredLevel then notes[#notes + 1] = "Requires level " .. rules.RequiredLevel end
+        if rules.StartQuestID then notes[#notes + 1] = "Starts quest #" .. rules.StartQuestID end
+        if rules.RequiredSkill then notes[#notes + 1] = "Skill #" .. rules.RequiredSkill .. " · " .. (rules.RequiredSkillRank or "") end
+        if rules.MinFactionID then notes[#notes + 1] = "Faction #" .. rules.MinFactionID .. " · " .. (rules.MinReputation or "") end
+        description = table.concat(notes, "\n")
+    end
     return {class = selection.class, spec = selection.spec, phase = "raid-1", item_id = id,
         stat_identity = key, variant_id = key ~= tostring(id) and key or nil,
         name = record[1], slot = record[2], quality = record[3], item_link = record[5] or "item:" .. key,
@@ -4401,7 +4413,7 @@ local function applies(classes, class)
 end
 
 function UI:TierProgress(group, owned, class)
-    if not applies(group.classes, class) then return end
+    if group.classes and #group.classes > 0 and not applies(group.classes, class) then return end
     local indexes = BigBiSListData.runtime_indexes
     local progress = {owned = 0, equipped = 0, missing = 0, pieces = {}, bonuses = {}}
     local seen = {}
@@ -4545,7 +4557,7 @@ function UI:RenderRaidTier(selection, filters)
     if grouping == "sets" then
         for _, group in ipairs(tier.sets) do
             local progress = self:TierProgress(group, filters.ownedItems or {}, selection.class)
-            if progress then
+            if progress and #progress.pieces > 0 then
                 local parent = section(group.name, group.name)
                 note(progress.owned .. " owned · " .. progress.equipped .. " equipped · " .. progress.missing .. " missing"
                     .. (progress.nextCount and " · " .. progress.nextCount .. " to next bonus" or ""), parent)
@@ -4561,6 +4573,20 @@ function UI:RenderRaidTier(selection, filters)
             end
         end
         if #model.entries == 0 then note("Set pieces and bonuses are unverified. Tokens do not count toward set progress.") end
+        for _, group in ipairs(tier.sets) do
+            if #group.provisional > 0 then
+                local parent = section("Provisional · " .. group.name, group.name .. "/pending", nil, true)
+                note("Client set data · Acquisition unconfirmed · Excluded from progress", parent)
+                for _, bonus in ipairs(group.bonuses) do
+                    note(bonus.count .. " pieces · " .. bonus.text .. " · Effect unscored", parent)
+                end
+                for _, key in ipairs(group.provisional) do
+                    local route = tier.routes[key][1]
+                    local row = tierRow(key, selection, route, true, raidRoute(route))
+                    if row and matches(row) then add(row) end
+                end
+            end
+        end
         local parent = section("Provisional · Token exchanges", "tokens", nil, true)
         for _, key in ipairs(keys(tier.tokens)) do
             local token = tier.tokens[key]
@@ -4594,6 +4620,8 @@ function UI:RenderRaidTier(selection, filters)
             for _, route in ipairs(tier.routes[key]) do
                 local row = tierRow(key, selection, route, not route.verified, raidRoute(route))
                 local claim = claims[key]
+                local rules = tier.restrictions[key]
+                if rules and rules.classes and not applies(rules.classes, selection.class) then claim = nil end
                 if row and not row.discoveryPending and claim and claim.item == row.item_id and claim.slot == row.slot
                     and not tier.tokens[key] and row.slot ~= "Acquisition" then
                     row.published_pick, row.catalogOnly, row.discoveryOnly = claim, false, false

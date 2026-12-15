@@ -51,7 +51,14 @@ return function(H, ui, addon, rating)
     end
     assert(count > 0, "No provisional rows")
     ui:SelectGrouping("sets"); H.settle()
-    assert(ui.renderModel.rowCount == 6)
+    local tokens = 0
+    for _, entry in ipairs(ui.renderModel.sourceModel.entries) do
+        if entry.data and BigBiSListData.runtime_indexes.raid.tokens[entry.data.stat_identity] then
+            tokens = tokens + 1
+            assert(entry.data.discoveryPending)
+        end
+    end
+    assert(tokens == 6)
     local indexes = BigBiSListData.runtime_indexes
     local key = "17064"
     local owned = {variants = {[key] = "equipped", ["279025"] = "equipped"}}
