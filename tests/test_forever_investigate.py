@@ -1,3 +1,4 @@
+import datetime as dt
 import json
 import sqlite3
 import unittest
@@ -8,6 +9,7 @@ from tempfile import TemporaryDirectory
 from tools.forever_investigate import analyze, alerts, broad_draw, distribution, interactions, record, regression
 from tools.forever_explore import sequence, reduce_failure, validate_walk
 from tools.forever_observe import best_pair, watch
+from tools.forever_recovery import due
 
 
 class Investigation(unittest.TestCase):
@@ -84,6 +86,15 @@ held-work tooltip publication jobs=2 slices=4 cancelled=1""".splitlines())
                     [lines[0],lines[1].replace("Active","Missing"),*lines[2:]]):
             with self.assertRaises(ValueError):
                 validate_walk(bad,["apply burst"],60)
+
+    def test_missed_week(self):
+        with TemporaryDirectory() as temp:
+            store = Path(temp)
+            self.assertFalse(due(store,dt.date(2026,12,15)))
+            self.assertTrue(due(store,dt.date(2026,12,17)))
+            (store/"last-weekly.txt").write_text("2026-12-17")
+            self.assertFalse(due(store,dt.date(2026,12,18)))
+            self.assertTrue(due(store,dt.date(2026,12,23)))
 
     def test_reduction(self):
         self.assertEqual(sequence(5,20),sequence(5,20))

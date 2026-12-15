@@ -93,6 +93,31 @@ def recover(store, receipts):
     return failed
 
 
+def due(store, today):
+    last = store/"last-weekly.txt"
+    wednesday = today - dt.timedelta(days=(today.weekday()-2)%7)
+    if not last.exists():
+        first = store/"first-recovery.txt"
+        if not first.exists():
+            first.write_text(today.isoformat())
+        return dt.date.fromisoformat(first.read_text()) <= wednesday
+    return dt.date.fromisoformat(last.read_text()) < wednesday
+
+
+def shared():
+    ref = "refs/heads/codex/forever-integration"
+    repo = "https://github.com/codecrete-ross/BigBisList.git"
+    tip, branch = subprocess.check_output(["git","ls-remote","--exit-code",repo,ref],
+                                          cwd=ROOT,text=True,timeout=60).strip().split()
+    if not re.fullmatch("[0-9a-f]{40}",tip) or branch != ref:
+        raise ValueError("Unknown shared source")
+    if subprocess.call(["git","cat-file","-e",tip+"^{commit}"],cwd=ROOT):
+        subprocess.run(["git","fetch","--no-tags","--no-write-fetch-head",repo,ref],
+                       cwd=ROOT,check=True,timeout=120)
+    subprocess.run(["git","cat-file","-e",tip+"^{commit}"],cwd=ROOT,check=True)
+    return tip
+
+
 def main():
     import fcntl
     parser = argparse.ArgumentParser()
@@ -110,6 +135,10 @@ def main():
             lua = shutil.which("lua") or Path.home()/"Documents/Big BiS List/.migration/tools/lua-5.1.5/bin/lua"
             if subprocess.check_output(["git","status","--porcelain"],cwd=ROOT):
                 raise ValueError("Exploration deferred for a clean checkout")
+            tip = shared()
+            weekly = due(store,now) or (store/"weekly-pending").exists()
+            if weekly:
+                (store/"weekly-pending").write_text(now.isoformat())
             lane = Path.home()/"Library/Caches/BigBiSList/qualification.lock"
             lane.parent.mkdir(parents=True,exist_ok=True)
             with lane.open("a") as handle:
@@ -118,8 +147,14 @@ def main():
                 except BlockingIOError:
                     print("Deferred to qualification")
                     return 75
-                if explore(store/"walks",now.toordinal(),now.weekday()==2,str(lua)):
+                if explore(store/"walks",now.toordinal(),weekly,str(lua),tip):
                     return 1
+            if shared() != tip:
+                print("Integration advanced during the replay. Retaining the original evidence.")
+                return 75
+            if weekly:
+                (store/"last-weekly.txt").write_text(now.isoformat())
+                (store/"weekly-pending").unlink(missing_ok=True)
     return bool(failed)
 
 

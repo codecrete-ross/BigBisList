@@ -88,15 +88,17 @@ def inventory():
                     yield row
 
 
-def explore(out, seed, weekly, lua):
+def explore(out, seed, weekly, lua, candidate=None):
     commit = subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
     if not Path(lua).is_file():
         raise ValueError("A Lua 5.1 executable is required")
+    driver_commit = commit
+    commit = candidate or commit
     folder = out/commit
     folder.mkdir(parents=True,exist_ok=True)
     runtime, meta = verified_package(folder,commit,None)
     (folder/"inventory.json").write_text(json.dumps(list(inventory()),indent=2))
-    base = dict(commit=commit, package=meta["archive_sha256"], client="1.60.1.71427",
+    base = dict(commit=commit, driver_commit=driver_commit, package=meta["archive_sha256"], client="1.60.1.71427",
                 runner=digest(Path(lua)), driver=digest(DRIVER), generator=digest(Path(__file__)),
                 fixtures={p:digest(ROOT/"tests"/p) for p in
                           ("lua_ui_harness.lua","replay_forever_enhancements.lua","forever_supply_routes.lua")})
@@ -140,7 +142,7 @@ def explore(out, seed, weekly, lua):
                     print("reproduction",minimal,"shortest proved",proved)
             else:
                 print("verified",commit,seed,fps,count,span)
-    if subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip() != commit:
+    if subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip() != driver_commit:
         raise ValueError("Checkout changed mid-walk")
     return failed
 
