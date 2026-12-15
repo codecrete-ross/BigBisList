@@ -1,0 +1,170 @@
+{
+  "gap_source": {
+    "sha256": "2857e898b1735805260333f6cccfd516b700517d8fa92006373e8fb078138a3f",
+    "url": "https://wowforeverraid.com/raid-loot",
+    "utc": "2026-12-14T17:25:55.394718+00:00"
+  },
+  "gaps": [
+    [
+      "Barrow Deeps",
+      "Del'lynar Songwood"
+    ],
+    [
+      "Barrow Deeps",
+      "Ravus and Darlissa"
+    ],
+    [
+      "Barrow Deeps",
+      "Sonya Darkhallow"
+    ]
+  ],
+  "sets": [],
+  "sha256": "4491a5a83655a4b50c374dfe62452d32b7966dc57cd9ca9fb21e5269a44c78db",
+  "source": "https://wowforeverraid.com/tier-tokens",
+  "tokens": {
+    "279024": {
+      "classes": [
+        "Hunter",
+        "Mage",
+        "Druid"
+      ],
+      "quest": "Heart of Flesh, Heart of Stone"
+    },
+    "279025": {
+      "classes": [
+        "Paladin",
+        "Rogue",
+        "Priest"
+      ],
+      "quest": "Heart of Flesh, Heart of Stone"
+    },
+    "279026": {
+      "classes": [
+        "Warrior",
+        "Shaman",
+        "Warlock"
+      ],
+      "quest": "Heart of Flesh, Heart of Stone"
+    },
+    "279028": {
+      "classes": [
+        "Hunter",
+        "Mage",
+        "Druid"
+      ],
+      "quest": "The Weight of the World"
+    },
+    "279029": {
+      "classes": [
+        "Paladin",
+        "Rogue",
+        "Priest"
+      ],
+      "quest": "The Weight of the World"
+    },
+    "279030": {
+      "classes": [
+        "Warrior",
+        "Shaman",
+        "Warlock"
+      ],
+      "quest": "The Weight of the World"
+    },
+    "279031": {
+      "classes": [
+        "Hunter",
+        "Mage",
+        "Druid"
+      ],
+      "quest": "The Eyes of the Spire"
+    },
+    "279032": {
+      "classes": [
+        "Paladin",
+        "Rogue",
+        "Priest"
+      ],
+      "quest": "The Eyes of the Spire"
+    },
+    "279033": {
+      "classes": [
+        "Warrior",
+        "Shaman",
+        "Warlock"
+      ],
+      "quest": "The Eyes of the Spire"
+    },
+    "279034": {
+      "classes": [
+        "Hunter",
+        "Mage",
+        "Druid"
+      ],
+      "quest": "Blood Pact"
+    },
+    "279035": {
+      "classes": [
+        "Paladin",
+        "Rogue",
+        "Priest"
+      ],
+      "quest": "Blood Pact"
+    },
+    "279036": {
+      "classes": [
+        "Warrior",
+        "Shaman",
+        "Warlock"
+      ],
+      "quest": "Blood Pact"
+    },
+    "279037": {
+      "classes": [
+        "Hunter",
+        "Mage",
+        "Druid"
+      ],
+      "quest": "A Kingly Tribute"
+    },
+    "279038": {
+      "classes": [
+        "Paladin",
+        "Rogue",
+        "Priest"
+      ],
+      "quest": "A Kingly Tribute"
+    },
+    "279039": {
+      "classes": [
+        "Warrior",
+        "Shaman",
+        "Warlock"
+      ],
+      "quest": "A Kingly Tribute"
+    },
+    "279040": {
+      "classes": [
+        "Hunter",
+        "Mage",
+        "Druid"
+      ],
+      "quest": "The Path of Frost"
+    },
+    "279041": {
+      "classes": [
+        "Paladin",
+        "Rogue",
+        "Priest"
+      ],
+      "quest": "The Path of Frost"
+    },
+    "279042": {
+      "classes": [
+        "Warrior",
+        "Shaman",
+        "Warlock"
+      ],
+      "quest": "The Path of Frost"
+    }
+  }
+}

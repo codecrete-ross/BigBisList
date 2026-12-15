@@ -335,7 +335,7 @@ local function gearIdentity(row)
 end
 
 function UI:OffersTopThree()
-    return self:IsPreparedBisList() and (self:IsLevelingMode() or self:GetEffectivePhaseKey() == "PR")
+    return self:IsPreparedBisList() and (self:IsLevelingMode() or self:GetEffectivePhaseKey() == "PR" or self:IsRaidTier())
         and (self:GetViewState().groupBy or "slot") == "slot"
 end
 
@@ -4371,4 +4371,301 @@ function UI:GetPackedFilterAvailability(selection, phase, filters)
         end
     end, 2)
     return cached
+end
+
+-- Raid evidence is separate from the PR Guide. Never use an item's catalog
+-- position, a token or the existence of an encounter as a recommendation.
+local function raidRoute(route)
+    local parts = {}
+    for _, field in ipairs({"activity", "encounter", "method", "quest", "reputation", "recipe", "unlock", "requirement"}) do
+        if route[field] then parts[#parts + 1] = route[field] end
+    end
+    return table.concat(parts, " · ")
+end
+
+local function tierRow(key, selection, route, pending, description)
+    local record = BigBiSListData.runtime_indexes.discovery[key]
+    if not record then return end
+    local id = tonumber(key:match("^%d+"))
+    return {class = selection.class, spec = selection.spec, phase = "raid-1", item_id = id,
+        stat_identity = key, variant_id = key ~= tostring(id) and key or nil,
+        name = record[1], slot = record[2], quality = record[3], item_link = record[5] or "item:" .. key,
+        catalogOnly = true, discoveryOnly = true, discoveryPending = pending or record[4],
+        discoveryRoute = description, acquisition_display = {source_label = route and route.encounter or "Unknown loot",
+            location_label = route and route.activity or "Unconfirmed"}, source_summary = description}
+end
+
+local function applies(classes, class)
+    for _, name in ipairs(classes or {}) do if name == class then return true end end
+    return false
+end
+
+function UI:TierProgress(group, owned, class)
+    if not applies(group.classes, class) then return end
+    local indexes = BigBiSListData.runtime_indexes
+    local progress = {owned = 0, equipped = 0, missing = 0, pieces = {}, bonuses = {}}
+    local seen = {}
+    for _, piece in ipairs(group.pieces) do
+        local key = piece.key
+        local record = indexes.discovery[key]
+        local verified = false
+        for _, route in ipairs(indexes.raid.routes[key] or {}) do verified = verified or route.verified end
+        if verified and record and not record[4] and not seen[key] and not indexes.raid.tokens[key]
+            and piece.status == "verified" and (not piece.classes or applies(piece.classes, class)) then
+            seen[key] = true
+            local state = owned.variants and owned.variants[key]
+            local equipped = state == "equipped"
+            if equipped then progress.equipped = progress.equipped + 1 end
+            if state then progress.owned = progress.owned + 1 else progress.missing = progress.missing + 1 end
+            progress.pieces[#progress.pieces + 1] = {key = key, state = state or "missing", piece = piece}
+        end
+    end
+    for _, bonus in ipairs(group.bonuses) do
+        if bonus.status == "verified" then
+            local remaining = bonus.count - progress.equipped
+            if remaining > 0 then progress.nextCount = progress.nextCount or remaining end
+            progress.bonuses[#progress.bonuses + 1] = (remaining <= 0 and "Active" or "Potential")
+                .. " · " .. bonus.count .. " pieces · " .. bonus.text
+        end
+    end
+    return progress
+end
+
+function UI:ApplyRaidWishlist(rows, selection)
+    local indexes = BigBiSListData.runtime_indexes
+    for _, row in ipairs(rows) do
+        local key = row.variant_id or row.item_link and rating:NormalizeLink(row.item_id, row.item_link) or tostring(row.item_id)
+        local record = indexes.discovery[key]
+        row.spec_rankings, row.relevant_spec_rankings = {}, {}
+        row.selected_spec_ranking, row.best_use, row.published_pick = nil, nil, nil
+        if record then
+            local lines = {}
+            for _, route in ipairs(indexes.raid.routes[key] or {}) do
+                lines[#lines + 1] = (route.verified and "" or "Provisional · ") .. raidRoute(route)
+            end
+            local item = tierRow(key, selection, nil, record[4], table.concat(lines, "\n"))
+            for field, value in pairs(item) do row[field] = value end
+        end
+    end
+end
+
+-- Only explicit Compare may initiate a swap. Browsing can read the result
+-- for the same character, equipment, purpose and scoring revision.
+function UI:RaidSwap(row, owned, evaluate)
+    local player = addon:GetTooltipPlayerContext()
+    if not player or player.class ~= row.class or player.level ~= 60 or not owned or owned.equippedOnly
+        or row.slot == "Acquisition" or self.ownershipUpdating then return end
+    local purpose = self:GetBisPurpose(row)
+    local revision = addon.ForeverScoring.revision
+    local cache = self.raidSwaps
+    local key = table.concat({row.class, row.spec, purpose, row.stat_identity, addon:GetEncounterSignature()}, "/")
+    if cache and cache.owned == owned and cache.revision == revision and cache.player == player then
+        if cache[key] then return cache[key] end
+    else
+        cache = {owned = owned, revision = revision, player = player}
+        self.raidSwaps = cache
+    end
+    if not evaluate or not addon.ForeverItemDisplays:ReviewedComparisonFacts(row.item_id, row.item_link) then return end
+    local candidate = rating:GetTooltipItem(row.item_id, row.item_link)
+    if not candidate or candidate.key ~= row.stat_identity or not candidate.facts then return end
+    -- The level-60 personal model supplies deltas only, never a PR placement.
+    local context = rating:ForPurpose(rating:GetContext(row.class, row.spec, "PR", 60, owned), purpose, player)
+    if not context then return end
+    local result = rating:CompareTooltipItem(context, candidate, false, nil, false, {skipPlacement = true})
+    if result and result.status ~= "loading" and not result.conditional and not result.buildUnknownSplit
+        and type(result.delta) == "number" and not next(result.pending or {}) then
+        cache[key] = {delta = result.delta}
+        return cache[key]
+    end
+end
+
+function UI:RaidComparisonRows(state)
+    local model = state.origin.model
+    local rows = {contexts = addon:GetEquipmentComparisonContexts(state.class, state.spec, state.phase, self.currentOwned, state.slot),
+        target_phase = state.phase, slot = state.slot}
+    local seen = {}
+    for _, entry in ipairs(model and (model.sourceModel or model).entries or {}) do
+        local row = entry.data
+        if row and row.phase == state.phase and row.slot == state.slot and not seen[row.stat_identity] then
+            seen[row.stat_identity] = true
+            local copy = {}
+            for field, value in pairs(row) do copy[field] = value end
+            local swap = self:RaidSwap(row, self.currentOwned, true)
+            copy.comparison = {score_delta = swap and swap.delta}
+            rows[#rows + 1] = copy
+        end
+    end
+    return rows
+end
+
+function UI:RenderRaidTier(selection, filters)
+    local indexes = BigBiSListData.runtime_indexes
+    local tier, state = indexes.raid, self:GetViewState()
+    local model, grouping = self:NewListRenderModel(), state.groupBy
+    model.raid = true
+    local function note(text, parent)
+        self:AddListRenderEntry(model, {kind = "note", text = text, height = 32,
+            sectionKey = parent and parent.sectionKey})
+    end
+    local function section(label, key, parent, collapsed)
+        return self:AddListSection(model, label, "phase", collapsed, key, parent)
+    end
+    local function add(row)
+        if row then self:AddListRow(model, row, "phase") end
+    end
+    local function keys(map)
+        local result = {}
+        for key in pairs(map) do result[#result + 1] = key end
+        table.sort(result)
+        return result
+    end
+    local function matches(row)
+        local owned = filters.ownedItems and filters.ownedItems.variants
+        local location = owned and owned[row.stat_identity]
+        row.owned, row.ownership_state = location ~= nil, location
+        local wanted = filters.ownedState
+        if wanted and wanted ~= "all" and not (wanted == "owned" and location or wanted == "missing" and not location
+            or location == wanted) then return false end
+        if filters.hideIgnored and filters.ignoredItems and filters.ignoredItems[row.item_id] then return false end
+        local search = (filters.search or ""):lower()
+        if search ~= "" then
+            local link = search:match("(item:%d+[^|%s]*)")
+            if link then return rating:NormalizeLink(tonumber(link:match("%d+")), link) == row.stat_identity end
+            if tonumber(search) then return tonumber(search) == row.item_id end
+            if not (row.name .. " " .. row.discoveryRoute):lower():find(search, 1, true) then return false end
+        end
+        if any(filters.slots) and not filters.slots[row.slot] then
+            for _, choice in ipairs(addon:GetDisplaySlotFilters()) do
+                if filters.slots[choice.key] and applies(choice.slots, row.slot) then return true end
+            end
+            return false
+        end
+        return true
+    end
+    if grouping == "sets" then
+        for _, group in ipairs(tier.sets) do
+            local progress = self:TierProgress(group, filters.ownedItems or {}, selection.class)
+            if progress then
+                local parent = section(group.name, group.name)
+                note(progress.owned .. " owned · " .. progress.equipped .. " equipped · " .. progress.missing .. " missing"
+                    .. (progress.nextCount and " · " .. progress.nextCount .. " to next bonus" or ""), parent)
+                for _, text in ipairs(progress.bonuses) do note(text, parent) end
+                for _, member in ipairs(progress.pieces) do
+                    local routes = {member.state}
+                    for _, route in ipairs(tier.routes[member.key]) do
+                        if route.verified then routes[#routes + 1] = raidRoute(route) end
+                    end
+                    local row = tierRow(member.key, selection, nil, false, table.concat(routes, "\n"))
+                    if matches(row) then add(row) end
+                end
+            end
+        end
+        if #model.entries == 0 then note("Set pieces and bonuses are unverified. Tokens do not count toward set progress.") end
+        local parent = section("Provisional · Token exchanges", "tokens", nil, true)
+        for _, key in ipairs(keys(tier.tokens)) do
+            local token = tier.tokens[key]
+            if applies(token.classes, selection.class) then
+                local routes = {table.concat(token.classes, ", "), token.quest}
+                for _, route in ipairs(tier.routes[key] or {}) do routes[#routes + 1] = raidRoute(route) end
+                local row = tierRow(key, selection, (tier.routes[key] or {})[1], true, table.concat(routes, "\n"))
+                if row and matches(row) then note(token.quest, parent); add(row) end
+            end
+        end
+    else
+        local groups = {}
+        if grouping == "raids" then
+            for _, name in ipairs(tier.raids) do groups[name] = {} end
+        end
+        local top = self:TopThreeActive(filters)
+        local claims = {}
+        for slot, picks in pairs(addon:GetPublishedGear(selection.class, selection.spec, "raid-1") or {}) do
+            for _, claim in ipairs(picks) do
+                local source = BigBiSListData.published_gear.sources[claim.source]
+                if source and source.url and source.url:match("^https://www%.wowhead%.com/forever/")
+                    and claim.kind == "ranked" and claim.slot == slot and claim.identity
+                    and type(claim.order) == "number" and claim.order > 0 and claim.order == math.floor(claim.order)
+                    and not claim.condition and sameFaction(claim, filters.faction)
+                    and not claims[claim.identity] then
+                    claims[claim.identity] = claim
+                end
+            end
+        end
+        for _, key in ipairs(keys(tier.routes)) do
+            for _, route in ipairs(tier.routes[key]) do
+                local row = tierRow(key, selection, route, not route.verified, raidRoute(route))
+                local claim = claims[key]
+                if row and not row.discoveryPending and claim and claim.item == row.item_id and claim.slot == row.slot
+                    and not tier.tokens[key] and row.slot ~= "Acquisition" then
+                    row.published_pick, row.catalogOnly, row.discoveryOnly = claim, false, false
+                    row.source_url = BigBiSListData.published_gear.sources[claim.source].url
+                end
+                if row and matches(row) and (not state.newOnly or route.new)
+                    and (not top or row.published_pick and claim.order <= 3) then
+                    local name = grouping == "raids" and route.activity or grouping == "dungeons" and route.method == "dungeon" and route.activity
+                        or grouping ~= "dungeons" and row.slot
+                    if name and (grouping ~= "raids" or groups[name]) then
+                        groups[name] = groups[name] or {}
+                        local bucket = groups[name]
+                        local identity = grouping == "raids" and key .. "/" .. row.discoveryRoute or key
+                        local old = bucket[identity]
+                        if not old then bucket[identity] = row
+                        else
+                            if old.discoveryPending and not row.discoveryPending then
+                                bucket[identity], old, row = row, row, old
+                            end
+                            old.discoveryRoute = old.discoveryRoute .. "\n" .. (row.discoveryPending and "Provisional · " or "") .. row.discoveryRoute
+                        end
+                    end
+                end
+            end
+        end
+        note(top and "Top 3 includes only published Raid Tier 1 rankings."
+            or "Incomplete loot coverage · Check encounter access and requirements separately.")
+        if not next(groups) then note(top and "No supported rankings for this selection." or "No supported routes for this selection.") end
+        for _, name in ipairs(keys(groups)) do
+            local bucket = groups[name]
+            if next(bucket) or grouping == "raids" then
+                local parent = section(name, name, nil, grouping == "raids")
+                if grouping == "raids" then
+                    for _, gap in ipairs(tier.gaps) do
+                        if gap[1] == name then note(gap[2] .. " · Unknown loot", parent) end
+                    end
+                end
+                if grouping == "raids" then
+                    local targets = {}
+                    for _, row in pairs(bucket) do
+                        if not row.discoveryPending and not row.owned
+                            and rating:ReliableGain(self:RaidSwap(row, filters.ownedItems, false)) then
+                            targets[row.stat_identity] = true
+                        end
+                    end
+                    note(#keys(targets) .. " confirmed upgrade targets", parent)
+                elseif grouping == "slot" and name ~= "Acquisition" then parent.compareSlot = name end
+                for _, kind in ipairs({"Published", "Unranked", "Provisional"}) do
+                    local heading
+                    local ordered = keys(bucket)
+                    table.sort(ordered, function(a,b)
+                        local left, right = bucket[a], bucket[b]
+                        if left.published_pick and right.published_pick and left.published_pick.order ~= right.published_pick.order then
+                            return left.published_pick.order < right.published_pick.order
+                        end
+                        if not not left.published_pick ~= not not right.published_pick then return left.published_pick ~= nil end
+                        local x, y = left.discoveryRoute .. left.name, right.discoveryRoute .. right.name
+                        if x == y then return a < b end
+                        return x < y
+                    end)
+                    for _, id in ipairs(ordered) do
+                        local row = bucket[id]
+                        if (row.discoveryPending and "Provisional" or row.published_pick and "Published" or "Unranked") == kind then
+                            heading = heading or section(kind, name .. "/" .. kind, parent, kind == "Provisional" and (filters.search or "") == "")
+                            add(row)
+                            parent.count = parent.count + 1
+                        end
+                    end
+                end
+            end
+        end
+    end
+    model.resultText = "Raid Tier 1 · " .. model.rowCount .. " records"
+    self:RenderListModel(model)
 end
