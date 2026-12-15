@@ -143,11 +143,13 @@ def candidate(root, state, run, base, catalog):
     scratch = state / "qualification"
     exports = sorted(scratch.glob("*/guide-export/manifest.json"), key=lambda f: f.stat().st_mtime)
     reuse = ["--guide-import", str(exports[-1].parent)] if exports else []
-    subprocess.run([sys.executable, "-B", "-m", "tools.forever_qualify", "--commit", commit, *reuse,
-                    "--scratch", str(state / "qualification"), "--hooks", str(hooks), "--guide-workers", "4"],
-                   cwd=path, env=dict(os.environ, BBL_CHECKOUT=str(path)), check=True)
+    qualification = subprocess.run(
+        [sys.executable, "-B", "-m", "tools.forever_qualify", "--commit", commit, *reuse,
+         "--integration-base", base, "--scratch", str(scratch), "--hooks", str(hooks), "--guide-workers", "4"],
+        cwd=path, env=dict(os.environ, BBL_CHECKOUT=str(path)))
     if destination(root) != base:
         return {"status": "advanced", "candidate": commit}
+    qualification.check_returncode()
     # Ordinary fast-forward push also rejects a race after the remote check.
     try:
         release.git(path, "push", "origin", commit + ":" + REF)

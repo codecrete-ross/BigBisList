@@ -6062,8 +6062,9 @@ function UI:SetViewSort(sortKey)
     self:ScheduleRefresh(nil, "sort")
 end
 
+-- Probe only the local marker. Missing keys hydrate compact Guide rows and discard their saved presentation.
 function UI:GetRowAcquisitionDisplay(data)
-    if data and data.enhancementPlan then return data.source_summary end
+    if data and rawget(data, "enhancementPlan") then return data.source_summary end
     if data and data.acquisition_display then
         local display = data.acquisition_display
         local source = display.source_label or display.source or data.source_filter_label or data.source_type_label or "Unknown"
@@ -6094,7 +6095,7 @@ function UI:GetRowAcquisitionDisplay(data)
 end
 
 function UI:GetRowSlotDisplay(data)
-    if data and data.enhancementPlan then return data.benefit end
+    if data and rawget(data, "enhancementPlan") then return data.benefit end
     if data and data.slot_label and data.slot_label ~= "" then
         return data.slot_label
     end
@@ -6318,7 +6319,8 @@ function UI:RequestLevelingGuideSummary(class, spec, level, filters)
 end
 
 function UI:GetLevelingGearView(data, mode, nativeRequirement, referenceOnly, includeSummary, workspace, pendingItems)
-    if data and (data.enhancementPlan or data.phase == "raid-1" and not data.stat_swap) then return end
+    if data and (rawget(data, "enhancementPlan")
+        or rawget(data, "phase") == "raid-1" and not rawget(data, "stat_swap")) then return end
     local service = BigBiSList.ForeverGearRating
     if not service or not data then return end
     local evaluated = data.gearAction or data.gearSwap or data.stat_swap or data.targetVerdict and data.targetVerdict.swap
@@ -7009,7 +7011,7 @@ function UI:FillDataRow(row, preparedOnly, measurements)
         hover:ClearAllPoints(); hover:SetPoint("TOPLEFT", row, "TOPLEFT", column.x, 0)
         hover:SetSize(column.width, rowHeight); hover:Show()
     end
-    if data.enhancementPlan then
+    if rawget(data, "enhancementPlan") then
         bindCell("position", data.positionText)
         bindCell("application", data.applicationText)
         bindCell("readiness", data.statusText, data.personal and {0.35, 1, 0.55} or nil)
@@ -11710,7 +11712,7 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     end
 
     local ownershipState, ownershipText
-    if detailData and detailData.enhancementPlan then
+    if detailData and rawget(detailData, "enhancementPlan") then
         for _, line in ipairs(self:EnhancementDetails(detailData)) do appendText(recommendationLines, line) end
     elseif detailData and (detailData.enhancement_kind == "gem" or detailData.enhancement_kind == "enchant") then
         local appliedSummary = self:GetEnhancementAppliedSummary(detailData)

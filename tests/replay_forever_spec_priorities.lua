@@ -530,6 +530,17 @@ end
 -- and level controls. No personal comparison data is installed in this run.
 if testCase == "roster" then
     selectPurpose("__clear")
+    if mode == "endgame" then
+        local getPurpose = rating.GetEndgamePurpose
+        rating.GetEndgamePurpose = function() return "damage", "Damage" end
+        ui:LayoutStatPriorityLine(0)
+        local row = ui.statPriority.rows[1]
+        assert(row.purpose:GetText() == "General")
+        local text = row.stats:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+        assert(text == BigBiSListData.forever_spec_guides["Paladin/Protection"].pre_raid.default)
+        rating.GetEndgamePurpose = getPurpose
+        ui:LayoutStatPriorityLine(0)
+    end
     local checked = 0
     for _, class in ipairs(addon:GetClassSpecIndex().classNames) do
         if ui:GetSelection().class ~= class then pickOption(ui.classDropdown, class) end

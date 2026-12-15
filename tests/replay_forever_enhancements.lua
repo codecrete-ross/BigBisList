@@ -21,6 +21,10 @@ C_UnitAuras={GetPlayerAuraBySpellID=function(id) if id==17538 and H.now<90 then 
 local mode, path, fault = arg[2], arg[3], arg[4]
 if mode == "reload" or mode == "relog" then BigBiSListCharDB={forever={guideComparisons=dofile(path)}} end
 local ui=H.loadForeverPackage(arg[1] or ".")
+local compact = setmetatable({slot_label="Head"}, {__index=function(_, key)
+    error("Unexpected hydration of a saved Guide row while grouping by slot: " .. key)
+end})
+assert(ui:GetRowSlotDisplay(compact)=="Head")
 local addon, catalog = BigBiSList, BigBiSListData.foreverEnhancements
 local scorer, rating = addon.ForeverScoring, addon.ForeverGearRating
 local scores, jobs, requests, paints, peak = 0, 0, 0, 0, 0
@@ -97,6 +101,10 @@ if mode=="seed" then
 elseif mode=="reload" or mode=="relog" then
     assert(requests==0 and jobs==0 and scores==0,"cached first draw rescored")
     return
+end
+if mode == "supply-routes" then
+    assert(arg[4] == select(2, GetBuildInfo()), "Review the enhancement replay client pin")
+    return dofile("tests/forever_supply_routes.lua")(H, ui, stacks, settle, path)
 end
 local before=scores
 click(ui.supplyButtons.missingEnchant)

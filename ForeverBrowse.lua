@@ -354,6 +354,11 @@ function UI:LayoutStatPriorityLine(height)
     local function addRow(key, name)
         local rule = rules[key] or levelingRule or rules.default
         local panel = panels[key] or (leveling and panels[tostring(first)]) or panels.default
+        -- A partial scoring profile can suggest a purpose absent from the published guide.
+        if not panel then
+            key, name, rule = "default", "General", rules.default
+            panel = {groups = {rule}}
+        end
         rows[#rows + 1] = {label = name, panel = panel, rule = rule}
         selected[key] = true
     end

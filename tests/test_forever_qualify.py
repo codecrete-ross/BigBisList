@@ -73,6 +73,14 @@ if (-not ($FullData -and $LocalForeverPrerelease -and $Flavor -eq 'forever')) { 
             with patch.object(q, "output", side_effect=answers), self.assertRaises(ValueError):
                 q.public_branch("e" * 40)
 
+    def test_queued_collector_rechecks_remote_before_dispatch(self):
+        base, tip = "a" * 40, "b" * 40
+        for remote in (base, tip):
+            with patch.object(q, "output", side_effect=[base, remote + "\trefs/heads/codex/forever-integration"]):
+                self.assertEqual(q.current_parent(base), remote == base)
+        with patch.object(q, "output", return_value=tip), self.assertRaises(ValueError):
+            q.current_parent(base)
+
     def test_synced_checkout_and_evidence_rejected(self):
         for location in ("Documents", "Desktop", "Library/Mobile Documents", "Library/CloudStorage"):
             with self.assertRaises(ValueError):
