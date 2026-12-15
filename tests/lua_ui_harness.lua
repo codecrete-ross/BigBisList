@@ -190,6 +190,8 @@ function methods:SetAlpha(value) self.alpha = value end
 function methods:SetDesaturated(value) self.desaturated = value end
 function methods:SetTexCoord(...) self.texCoord = {...} end
 function methods:SetDrawLayer(layer) self.drawLayer = layer end
+function methods:SetBackdropColor(...) self.backdropColor = {...} end
+function methods:SetBackdropBorderColor(...) self.backdropBorderColor = {...} end
 function methods:SetTextColor(r, g, b, a) self.textColor = { r, g, b, a } end
 function methods:RegisterEvent(event)
     self.events = self.events or {}

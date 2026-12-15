@@ -2,6 +2,11 @@
 local root, mode, pinned, build, testCase = arg[1] or ".", arg[2] or "endgame", arg[3], arg[4] or "71346", arg[5]
 local H = dofile("tests/lua_ui_harness.lua")
 local menu, options = dofile("tests/lua_dropdown_client.lua")(pinned)
+if testCase == "roster" then
+    UIParent:SetSize(396, 900)
+    UIParent:SetScale(.8)
+    H.fontSizes = {GameFontHighlight = 14, GameFontNormal = 14}
+end
 local displayFixture
 if testCase == "ordered-routes" or testCase == "ordered-modes" then
     displayFixture = dofile("tests/fixtures/forever_plan28_display.lua")
@@ -74,7 +79,44 @@ local function line()
     local _, guideY = H.rect(guide)
     local _, tabY, _, tabHeight = H.rect(ui.tabBar)
     assert(selectorY > guideY + height and guideY > tabY + tabHeight, "The priority line overlaps the selectors or tabs")
-    return guide.line:GetText()
+    local spec = ui:GetSelection()
+    assert(guide.icon:IsVisible() and guide.icon.texture and guide.icon.texture == addon:GetSpecIcon(spec.class, spec.spec),
+        "Missing specialization artwork")
+    assert(guide.spec:IsVisible() and guide.spec:GetText() == spec.spec)
+    assert(guide.backdropColor[1] < .06 and guide.backdropBorderColor[1] > guide.backdropColor[1]
+        and guide.backdropBorderColor[1] < .5, "Missing inset or subtle border")
+    local values = {guide.spec:GetText()}
+    local buttonX, buttonY = H.rect(guide.button)
+    local guideX, _, guideWidth = H.rect(guide)
+    local specX, _, specWidth = H.rect(guide.spec)
+    local iconX, _, iconWidth = H.rect(guide.icon)
+    assert(iconX >= guideX and iconX + iconWidth <= specX and specX + specWidth <= buttonX)
+    if testCase == "roster" then assert(guideWidth < 396, "Narrow panel not exercised") end
+    local bottom = guideY + height
+    for _, row in ipairs(guide.rows) do
+        if row.purpose:IsVisible() then
+            local x, y, w, h = H.rect(row.purpose)
+            local sx, sy, sw, sh = H.rect(row.stats)
+            assert(row.stats:IsVisible() and row.stats:GetText() ~= "" and row.stats.fontTemplate == "GameFontHighlight")
+            assert(row.purpose.textColor[2] == .81 and row.stats.textColor[2] == .94, "Missing gold and ivory styling")
+            local stacked = y + h <= buttonY
+            assert((stacked or x >= specX + specWidth) and sx >= x + w
+                and sx + sw <= (stacked and guideX + guideWidth or buttonX) and y + h <= bottom + 1
+                and sy + sh <= bottom + 1 and sy + sh - row.stats:GetStringHeight() >= guideY,
+                "Overlapping stat panel for " .. spec.class .. "/" .. spec.spec)
+            bottom = sy + sh - row.stats:GetStringHeight()
+            values[#values + 1] = row.purpose:GetText()
+            values[#values + 1] = row.stats:GetText()
+        else
+            assert(not row.stats:IsVisible(), "Stale priority row")
+        end
+    end
+    assert(#values >= 3 and guide.button:IsVisible())
+    if guide.expanded then
+        local _, y, _, h = H.rect(guide.details)
+        assert(y + h <= bottom + 1, "Spec guide overlaps the priority rows")
+    end
+    return table.concat(values, " ")
 end
 
 local levelingAdviceItem = 3836 -- Green Iron Helm
@@ -393,6 +435,10 @@ if testCase == "save-row-advice" or testCase == "reload-row-advice" then
 end
 
 if testCase == "save-top-three" then
+    ui.bisPurposeDropdown.clickCover:Click()
+    options.threat:Click()
+    H.settle()
+    assert(line():find("Threat", 1, true))
     ui.topThreeButton:Click()
     H.settle()
     noComparisons("Saving Top 3")
@@ -400,6 +446,7 @@ if testCase == "save-top-three" then
     writeFixture({defaultsVersion = char.defaultsVersion, viewState = char.viewState})
     return
 elseif testCase == "reload-top-three" then
+    assert(first:find("Threat", 1, true) and line() == first, "Saved priority changed between first draw and settlement")
     assert(ui:GetViewState().topThree and ui.topThreeButton:IsVisible(), "Top 3 preference was lost across processes")
     local retained
     ui:VisitListEntries(ui.renderModel, 0, math.huge, function(entry)
@@ -429,6 +476,22 @@ selectPurpose("__clear")
 local survival = selectPurpose("survival")
 assert(survival:find("Survivability", 1, true) and survival:find(mode == "leveling" and "Armor" or "440", 1, true))
 assert(survival ~= threat and not survival:find("Spell Power", 1, true))
+local both = selectPurpose("threat")
+local rows = ui.statPriority.rows
+assert(rows[1].purpose:GetText() == "Survivability" and rows[2].purpose:GetText() == "Threat"
+    and rows[2].stats:IsVisible() and not rows[2].stats:GetText():find("440", 1, true))
+assert(not both:find("›", 1, true), "Invented a Protection priority order")
+if mode == "endgame" then
+    assert(rows[1].stats:GetText():find("|cffffd36a440|r for raid crit protection", 1, true))
+    assert(rows[2].stats:GetText() == "Hit and Expertise  |cffe6b657·|r  Spell Power and Crit")
+    ui.statPriority.button:Click()
+    H.settle()
+    local body = ui.statPriority.details.body:GetText()
+    assert(body:find("Current 425 Defense", 1, true) and body:find("reliable attacks", 1, true))
+    ui.statPriority.button:Click()
+    H.settle()
+end
+assert(selectPurpose("threat") == survival, "Purpose removal left a stale stat row")
 assert(#H.errors == 0, table.concat(H.errors, "\n"))
 print("Plan 28 " .. mode .. " priority cold open and purpose changes: 0 requests, 0 jobs, 0 scores, 0 writes")
 local function pickOption(control, value)
@@ -466,6 +529,7 @@ end
 -- Exercise the source-bound priorities in both modes through the class, spec
 -- and level controls. No personal comparison data is installed in this run.
 if testCase == "roster" then
+    selectPurpose("__clear")
     local checked = 0
     for _, class in ipairs(addon:GetClassSpecIndex().classNames) do
         if ui:GetSelection().class ~= class then pickOption(ui.classDropdown, class) end
@@ -479,7 +543,49 @@ if testCase == "roster" then
                 if mode == "leveling" and class == "Shaman" and spec == "Enhancement" then
                     assert(text:find("mana conversions", 1, true), "Canonical Enhancement rule disappeared")
                 end
+                local profile = BigBiSListData.forever_spec_guides[class .. "/" .. spec]
+                local purpose = ui:GetBisPurpose(ui:GetSelection())
+                local panel = profile.panel.pre_raid
+                local band = level < 10 and "1" or level < 20 and "10" or level < 40 and "20" or "40"
+                local expected = mode == "leveling" and (profile.panel.leveling[band] or profile.panel.leveling.default)
+                    or panel[purpose] or panel.default
+                local shown = ui.statPriority.rows[1].stats:GetText()
+                local plain = shown:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+                local last = 0
+                for _, group in ipairs(expected.groups) do
+                    local start, finish = plain:find(group, last + 1, true)
+                    assert(start, "Missing leading priority " .. group .. " in " .. plain)
+                    last = finish
+                end
+                for _, cap in ipairs(expected.extra or {}) do assert(plain:find(cap, 1, true), cap) end
+                assert(select(2, shown:gsub("|cffe6b657›|r", "")) == (expected.ordered and #expected.groups - 1 or 0))
+                if mode == "endgame" and spec == "Fury" then
+                    assert(shown == "Weapon Skill |cffffd36a305|r  |cffe6b657›|r  Hit |cffffd36a9%|r  |cffe6b657›|r  Crit",
+                        "Wrong visible Fury priorities")
+                end
+                ui.statPriority.button:Click()
+                H.settle()
+                assert(line() == text, "Expanding Spec guide changed the priorities")
+                local details = ui.statPriority.details
+                local body = details.body:GetText()
+                local rules = mode == "leveling" and profile.leveling or profile.pre_raid
+                local full = mode == "leveling" and (profile.leveling_milestones[band] or rules.default)
+                    or rules[purpose] or rules.default
+                assert(details.body:IsVisible() and body:find(full, 1, true) and body:find("Wowhead", 1, true))
+                assert(details.scroll:GetHeight() + details.scroll:GetVerticalScrollRange() >= details.body:GetStringHeight())
+                if class ~= "Paladin" then assert(not body:find(" · Current ", 1, true)) end
+                ui.statPriority.button:Click()
+                H.settle()
                 noComparisons(class .. "/" .. spec .. "/" .. level)
+                for _, item in ipairs(ui:GetPurposeMenuItems(ui:GetSelection())) do
+                    selectPurpose(item.value)
+                    local cell = ui.statPriority.rows[1]
+                    local purposePanel = mode == "leveling" and (profile.panel.leveling[item.value]
+                        or profile.panel.leveling[band] or profile.panel.leveling.default) or panel[item.value] or panel.default
+                    assert(cell.purpose:GetText() == item.text and cell.stats:GetText():gsub("|c%x%x%x%x%x%x%x%x", "")
+                        :gsub("|r", ""):find(purposePanel.groups[1], 1, true), "Incorrect purpose-specific leading stat")
+                    selectPurpose("__clear")
+                end
                 checked = checked + 1
             end
         end
@@ -519,8 +625,11 @@ if mode == "endgame" then
     H.fireEvent("SKILL_LINES_CHANGED")
     H.settle()
     assert(details.body:GetText():find("Current 450 Defense", 1, true))
+    defense = unreadable
     H.fireEvent("PLAYER_REGEN_DISABLED")
     H.settle()
+    assert(details.body:GetText():find("Current unavailable", 1, true) and line():find("440", 1, true))
+    defense = 150
     H.fireEvent("PLAYER_REGEN_ENABLED")
     H.settle()
 end

@@ -6227,6 +6227,10 @@ def plan28_controls(out, lua, runtime, inputs):
         ("plan28-filtered-rings-control", runtime, "endgame", filtered_ring_walk, None),
     ]
     for name, before, after, scenario, failure in (
+        ("plan28-missing-priority",
+         "        cell.stats:SetText(priorityText(row.panel))",
+         '        cell.stats:SetText(selection.spec == "Fury" and "Crit" or priorityText(row.panel))',
+         ("roster",), "Missing leading priority Weapon Skill 305"),
         ("plan28-score-on-cache-miss",
          '                            bucket.items[row.item_id] = true\n'
          '                            if row.published_pick then',
