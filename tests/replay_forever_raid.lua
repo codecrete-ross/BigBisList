@@ -52,6 +52,13 @@ return function(H, ui, addon, rating)
     end
     ui:ClearFacetFilter("zones", "zone"); H.settle()
     ui:SetFilter("search", "item:17064"); H.settle()
+    for _, query in ipairs({"17064", "item:17064"}) do
+        local filters = ui:BuildFilterPayload()
+        filters.search, filters.slots = query, {Head = true}
+        ui:RenderRaidTier(selection, filters)
+        assert(ui.renderModel.rowCount == 0, "Search bypassed slot filter: " .. query)
+    end
+    ui:RenderRaidTier(selection, ui:BuildFilterPayload())
     local ring
     for _, entry in ipairs(ui.renderModel.entries) do
         if entry.data and entry.data.item_id == 17064 then ring = entry.data end
@@ -99,8 +106,42 @@ return function(H, ui, addon, rating)
             assert(entry.data.discoveryPending)
         end
     end
-    assert(tokens == 6)
+    assert(tokens == 4, "New-only included tokens with no recorded tier route: " .. tokens)
+    ui.upgradesViewButton:Click(); H.settle()
+    local allTokens = 0
+    for _, entry in ipairs(ui.renderModel.sourceModel.entries) do
+        if entry.data and BigBiSListData.runtime_indexes.raid.tokens[entry.data.stat_identity] then
+            allTokens = allTokens + 1
+        end
+    end
+    assert(allTokens == 6, "All-tier view lost unresolved tokens")
+    ui.upgradesViewButton:Click(); H.settle()
     local indexes = BigBiSListData.runtime_indexes
+    local tier = indexes.raid
+    local originalRoutes = tier.routes["279025"]
+    tier.routes["279025"] = {{new = false, activity = "Earlier"}, {new = true, activity = "Alternate"}}
+    local pending = {name = "Test group", classes = {"Rogue"}, pieces = {}, provisional = {"17064"}, bonuses = {}}
+    table.insert(tier.sets, pending)
+    local function pendingMatches()
+        ui:RenderRaidTier(selection, ui:BuildFilterPayload())
+        local alternate, member = 0, 0
+        for _, entry in ipairs(ui.renderModel.sourceModel.entries) do
+            local row = entry.data
+            if row and row.stat_identity == "279025" then
+                assert(row.discoveryPending and row.raidRoute.activity == "Alternate")
+                alternate = alternate + 1
+            elseif row and row.stat_identity == "17064" then
+                member = member + 1
+            end
+        end
+        assert(alternate == 1, "Alternate source was lost or counted twice")
+        return member
+    end
+    local excluded = pendingMatches()
+    pending.classes = {"Paladin"}
+    assert(pendingMatches() == excluded + 1, "Provisional set ignored its class restriction")
+    table.remove(tier.sets)
+    tier.routes["279025"] = originalRoutes
     local key = "17064"
     local owned = {variants = {[key] = "equipped", ["279025"] = "equipped"}}
     local group = {classes = {"Paladin"}, pieces = {{key = key, status = "verified"},

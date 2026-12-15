@@ -75,6 +75,6 @@ end
 """ % (phase, expected, tab), setup)
 
     def test_phase_controls(self):
-        with patch.dict(os.environ, BBL_FOREVER_RUNTIME_ROOT=str(ROOT), BBL_TEST_EXACT_TOC="1"):
+        with patch.dict(os.environ, BBL_FOREVER_RUNTIME_ROOT=os.environ.get("BBL_FOREVER_RUNTIME_ROOT") or str(ROOT), BBL_TEST_EXACT_TOC="1"):
             self.lua_run('dofile("tests/replay_forever_raid.lua")(H, ui, addon, rating)',
                          guide.SETUP.replace("level, worn = 49", "level, worn = 60"))

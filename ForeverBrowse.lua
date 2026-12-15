@@ -4635,7 +4635,7 @@ function UI:RenderRaidTier(selection, filters)
         if not selected(filters.sourceTypes, filters.sourceType, route and route.method)
             or not selected(filters.zones, filters.zone, route and route.activity)
             or not selected(filters.reputations, filters.reputation, route and route.reputation)
-            or state.newOnly and route and not route.new then return false end
+            or state.newOnly and (not route or not route.new) then return false end
         local owned = filters.ownedItems and filters.ownedItems.variants
         local location = owned and owned[row.stat_identity]
         row.owned, row.ownership_state = location ~= nil, location
@@ -4646,9 +4646,13 @@ function UI:RenderRaidTier(selection, filters)
         local search = (filters.search or ""):lower()
         if search ~= "" then
             local link = search:match("(item:%d+[^|%s]*)")
-            if link then return rating:NormalizeLink(tonumber(link:match("%d+")), link) == row.stat_identity end
-            if tonumber(search) then return tonumber(search) == row.item_id end
-            if not (row.name .. " " .. row.discoveryRoute):lower():find(search, 1, true) then return false end
+            if link then
+                if rating:NormalizeLink(tonumber(link:match("%d+")), link) ~= row.stat_identity then return false end
+            elseif tonumber(search) then
+                if tonumber(search) ~= row.item_id then return false end
+            elseif not (row.name .. " " .. row.discoveryRoute):lower():find(search, 1, true) then
+                return false
+            end
         end
         if any(filters.slots) and not filters.slots[row.slot] then
             for _, choice in ipairs(addon:GetDisplaySlotFilters()) do
@@ -4657,6 +4661,18 @@ function UI:RenderRaidTier(selection, filters)
             return false
         end
         return true
+    end
+    local function pendingSetRow(key, description)
+        local routes = tier.routes[key]
+        if not routes or #routes == 0 then
+            local row = tierRow(key, selection, nil, true, description or "Unknown loot")
+            if row and matches(row) then return row end
+            return
+        end
+        for _, route in ipairs(routes) do
+            local row = tierRow(key, selection, route, true, description or raidRoute(route))
+            if row and matches(row) then return row end
+        end
     end
     if grouping == "sets" then
         for _, group in ipairs(tier.sets) do
@@ -4682,16 +4698,15 @@ function UI:RenderRaidTier(selection, filters)
         end
         if #model.entries == 0 then note("No confirmed set progress. Tokens and provisional pieces do not count.") end
         for _, group in ipairs(tier.sets) do
-            if #group.provisional > 0 then
+            if #group.provisional > 0 and (not group.classes or #group.classes == 0
+                or applies(group.classes, selection.class)) then
                 local parent = section("Provisional · " .. group.name, group.name .. "/pending", nil, true)
                 note("Client set data · Acquisition unconfirmed · Excluded from progress", parent)
                 for _, bonus in ipairs(group.bonuses) do
                     note(bonus.count .. " pieces · " .. bonus.text .. " · Effect unscored", parent)
                 end
                 for _, key in ipairs(group.provisional) do
-                    local route = tier.routes[key][1]
-                    local row = tierRow(key, selection, route, true, raidRoute(route))
-                    if row and matches(row) then add(row) end
+                    add(pendingSetRow(key))
                 end
             end
         end
@@ -4701,8 +4716,8 @@ function UI:RenderRaidTier(selection, filters)
             if applies(token.classes, selection.class) then
                 local routes = {table.concat(token.classes, ", "), token.quest}
                 for _, route in ipairs(tier.routes[key] or {}) do routes[#routes + 1] = raidRoute(route) end
-                local row = tierRow(key, selection, (tier.routes[key] or {})[1], true, table.concat(routes, "\n"))
-                if row and matches(row) then note(token.quest, parent); add(row) end
+                local row = pendingSetRow(key, table.concat(routes, "\n"))
+                if row then note(token.quest, parent); add(row) end
             end
         end
     else
