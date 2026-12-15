@@ -850,8 +850,11 @@ do
 
     -- Preserve sparse arrays, embedded separators, false and exact doubles.
     -- Only the flat node graph goes through this codec, never executable Lua.
-    local function pack(value, step)
+    local function pack(value, step, advice)
         local parts, numbers = {}, {}
+        -- Only advice lacks the comparison encoder's string dictionary.
+        -- Define a local symbol once, then refer to the same exact bytes.
+        local symbols, count = advice and {}, 0
         local function put(v)
             local kind = type(v)
             if kind == "table" then
@@ -883,6 +886,14 @@ do
                 end
                 parts[#parts + 1] = encoded
             elseif kind == "boolean" then parts[#parts + 1] = v and "t" or "f"
+            elseif symbols and #v >= 4 then
+                local ref = symbols[v]
+                if ref then parts[#parts+1] = ref
+                elseif count < 128 then
+                    count = count + 1
+                    symbols[v] = "@" .. count .. ";"
+                    parts[#parts+1] = "!" .. #v .. ":" .. v
+                else parts[#parts+1] = #v .. ":" .. v end
             else parts[#parts + 1] = #v .. ":" .. v end
             if #parts % 64 == 0 then step() end
         end
@@ -891,7 +902,7 @@ do
     end
 
     local function unpackData(s)
-        local pos = 1
+        local pos, symbols = 1
         local function get()
             local tag = s:sub(pos,pos)
             pos = pos + 1
@@ -907,17 +918,29 @@ do
                 return t
             elseif tag == "t" then return true
             elseif tag == "f" then return false
+            elseif tag == "@" then
+                local last = assert(s:find(";", pos, true))
+                local value = assert(symbols[tonumber(s:sub(pos,last-1))])
+                pos = last + 1
+                return value
             elseif tag == "n" then
                 local last = assert(s:find(";", pos, true))
                 local n = assert(tonumber(s:sub(pos,last-1)))
                 pos = last + 1
                 return n
             end
-            local start = assert(s:find(":",pos-1,true))
-            local length = assert(tonumber(s:sub(pos-1,start-1)))
-            assert(length >= 0 and length <= #s and length % 1 == 0)
+            local first = tag == "!" and pos or pos-1
+            local start = assert(s:find(":",first,true))
+            local length = assert(tonumber(s:sub(first,start-1)))
+            assert(length >= 0 and start + length <= #s and length % 1 == 0)
             pos = start + length + 1
-            return s:sub(start+1,pos-1)
+            local value = s:sub(start+1,pos-1)
+            if tag == "!" then
+                symbols = symbols or {}
+                assert(#symbols < 128)
+                symbols[#symbols+1] = value
+            end
+            return value
         end
         local value = get()
         assert(pos == #s + 1)
@@ -1099,7 +1122,7 @@ do
                 local store = key and root.comparisons[scope]
                 local record = store and store[key]
                 if type(record) == "table" and not record.packed and type(record.nodes) == "table" and type(record.root) == "string" then
-                    local nodes = prepare(root, pack(record.nodes, step), step)
+                    local nodes = prepare(root, pack(record.nodes, step, not record.strings), step)
                     local strings = record.strings and prepare(root, pack(record.strings, step), step)
                     step(.25)
                     if current() and store == root.comparisons[scope] and record == store[key] and not record.packed then
