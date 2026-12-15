@@ -74,7 +74,7 @@ def snapshot(receipt, store):
     return target/commit
 
 
-def recover(store, receipts):
+def recover(store, receipts, retry=None):
     failed = []
     with closing(sqlite3.connect(store/"defects.sqlite")) as db, db:
         for receipt in receipts:
@@ -89,7 +89,7 @@ def recover(store, receipts):
             except (ValueError,KeyError,TypeError,OSError,IndexError) as exc:
                 db.rollback()
                 failed.append((str(receipt),str(exc)))
-    (store/"retry.json").write_text(json.dumps(failed,indent=2))
+    (retry or store/"retry.json").write_text(json.dumps(failed,indent=2))
     return failed
 
 
@@ -122,11 +122,18 @@ def main():
     import fcntl
     parser = argparse.ArgumentParser()
     parser.add_argument("--collect-only",action="store_true")
+    parser.add_argument("--receipt",type=Path,help="Index one finished qualification without launching walks")
     args = parser.parse_args()
     os.umask(0o077)
     store = local_path(STORE)
     store.mkdir(parents=True,exist_ok=True)
     with (store/"recovery.lock").open("a") as lock:
+        if args.receipt:
+            receipt = local_path(args.receipt)
+            if receipt.name != "local.json" or receipt.stat().st_uid != os.getuid():
+                raise ValueError("Unknown local evidence")
+            fcntl.flock(lock,fcntl.LOCK_EX)
+            return bool(recover(store,[receipt],retry=store/f"retry-{digest(receipt)}.json"))
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         failed = recover(store,finished())
         if not args.collect_only:

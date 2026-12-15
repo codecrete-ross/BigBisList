@@ -3,6 +3,8 @@ import json
 import sqlite3
 import unittest
 from contextlib import closing
+from unittest.mock import patch
+from tools import forever_qualify as qualify
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -113,6 +115,20 @@ held-work tooltip publication jobs=2 slices=4 cancelled=1""".splitlines())
             for line in ("scores\t0","scores\t1\nidle_dispatches\t0","scores\t0\nidle_dispatches\t1"):
                 with self.assertRaises(ValueError):
                     readings(line,mode)
+
+    def test_post_qualification(self):
+        with TemporaryDirectory() as temp, patch.object(qualify.subprocess,"Popen") as start:
+            out = Path(temp)
+            qualify.investigate(out)
+            start.assert_not_called()
+            (out/"local.json").write_text("{}")
+            qualify.investigate(out)
+            self.assertEqual(start.call_args.args[0][-2:],["--receipt",str(out/"local.json")])
+            self.assertTrue(start.call_args.kwargs["start_new_session"])
+            start.side_effect = OSError("offline")
+            with patch("builtins.print") as message:
+                qualify.investigate(out)
+                self.assertIn("deferred",message.call_args.args[0])
 
     def test_missed_week(self):
         with TemporaryDirectory() as temp:
