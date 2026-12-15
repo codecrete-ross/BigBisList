@@ -1385,6 +1385,10 @@ end
 
 -- These compiler changes left every packed catalog and class byte-for-byte intact.
 local compatibleCacheGenerations = {
+    -- Plan 34 changed only the generated headers and guards. Tooltip
+    -- presentation is versioned separately from the numerical records.
+    ["00b40fbee31d0dda465e3eb8f57630219e149cbbb17000e22d58a58748d08efc"] =
+        "2fc9c547d40ff0221d3984e4a97a6abc69be371fbccac4b3424b471383d1a474",
     ["99bbf262c39705d4bdbf06c87f749fe916cc2662a95677a1c468008fdea784af"] =
         "2fc9c547d40ff0221d3984e4a97a6abc69be371fbccac4b3424b471383d1a474",
     ["b636171e96cc2d28aed69803a74a13281dd4ec0e4c290d31e1664c7adda33cd3"] =

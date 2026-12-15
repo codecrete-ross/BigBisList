@@ -1361,6 +1361,33 @@ for _, generation in ipairs({rebuilt, "3bafdd3c76c9785fe4c656848c413e0bd6281ca12
 end
 ''')
 
+    def test_equivalent_ring_rebuild_keeps_71427_comparisons(self):
+        self.lua_run(r"""
+GetBuildInfo = function() return "1.60.1", "71427" end
+local bundle = assert(BigBiSListData.guide_index)
+local current = bundle.generation
+bundle.generation = "99bbf262c39705d4bdbf06c87f749fe916cc2662a95677a1c468008fdea784af"
+local owned = ui:GetOwnedSnapshot()
+local context = rating:GetContext("Paladin", "Retribution", "LEVELING", 49, owned)
+local item = context.catalog.items["9479"]
+local calls = 0
+local function compare()
+    calls = calls + 1
+    return {delta = 34}
+end
+assert(rating:CompareOnce(context,item,"item:9479","ring-update",nil,compare).delta==34)
+H.settle()
+local stored = assert(addon:GetCharacterDB().guideComparisons)
+bundle.generation = current
+rating.savedResults, rating.savedGeneration, rating.savedResultsBuild = nil, nil, nil
+assert(rating:CompareOnce(context,item,"item:9479","ring-update",nil,compare).delta==34)
+assert(calls==1 and addon:GetCharacterDB().guideComparisons==stored, "Guide rebuild discarded valid numerical advice")
+bundle.generation = string.rep("0",64)
+rating.savedResults, rating.savedGeneration, rating.savedResultsBuild = nil, nil, nil
+assert(rating:CompareOnce(context,item,"item:9479","ring-update",nil,compare).delta==34)
+assert(calls==2, "An unknown generation reused a stale calculation")
+""")
+
     def test_build_scoped_guide_generation_preserves_historical_advice(self):
         self.lua_run(r'''
 local source = BigBiSListData.runtime_indexes
