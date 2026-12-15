@@ -31,8 +31,9 @@ return function(H, ui, stacks, settle, origin)
                 assert(not found and frame.boundData.item_id == 13452, "Unexpected filtered supply row")
                 local status = frame.cells.readiness:GetText()
                 local bank = status == "In bank" and 4 or 0
-                assert(frame.cells.application:GetText():match("^[^\n]+$") == nil or status ~= "Active")
-                assert(frame.cells.application:GetText():match("^[^\n]+") == "Bags 0 · Bank " .. bank,
+                local application = frame.cells.application:GetText()
+                assert((application:find("\n", 1, true) ~= nil) == (status == "Active"))
+                assert(application:match("^[^\n]+") == "Bags 0 · Bank " .. bank,
                     "Supply status and visible inventory disagree")
                 found = status
             end
@@ -50,17 +51,11 @@ return function(H, ui, stacks, settle, origin)
         if target == "restricted" then aura = {spellId=17538, expirationTime=secret} end
         if changedBank then H.fireEvent("PLAYERBANKSLOTS_CHANGED") end
         H.fireEvent("UNIT_AURA", "player")
-        local published = false
         local function sample(phase)
             local observed = read()
             local expected = labels[target]
-            if not published and phase ~= "settled" and source ~= target then
-                expected = "one of " .. labels[source] .. "|" .. labels[target]
-                assert(observed == labels[source] or observed == labels[target], "Unexpected supply publication")
-            else
-                assert(observed == expected, source .. "/" .. action .. " displayed " .. observed .. " instead of " .. expected)
-            end
-            published = published or observed == labels[target]
+            assert(observed == expected, source .. "/" .. action .. " " .. phase ..
+                " displayed " .. observed .. " instead of " .. expected)
             if not setup then
                 print(table.concat({"publication", source, action, phase, expected, observed, token}, "\t"))
             end
