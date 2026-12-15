@@ -320,8 +320,9 @@ def guide_intake(worktree: Path, state: Path, log: Path, *, online: bool, today:
     for page in candidate["sources"]:
         original = approved.get((page["publisher"], page["profile"]))
         stable = ("article_digest", "author", "revision", "claims", "outfits", "gap")
-        if not original or any(page.get(field) != original.get(field) for field in stable):
-            changed.append({"publisher": page["publisher"], "profile": page["profile"],
+        fields = [field for field in stable if not original or page.get(field) != original.get(field)]
+        if fields:
+            changed.append({"publisher": page["publisher"], "profile": page["profile"], "fields": fields,
                             "revision": page.get("revision"), "previous": original and original.get("revision")})
     if not errors:
         errors.extend(source_errors(candidate, review, worktree))

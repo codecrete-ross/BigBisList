@@ -239,8 +239,34 @@ def inventory(state, guide, dispositions):
             "acquisition": report.get("equipment", {}).get("after", {})}
 
 
+def guide_leads(state):
+    """Recover entity references independently of the seven general listings."""
+    pages = state / "cache/endgame-guides"
+    index = pages / "fetch.json"
+    found = set()
+    if index.exists():
+        for receipt in load_json(index)["publishers"].get("Wowhead", {}).values():
+            sha = receipt.get("source_content_digest", "")
+            if not re.fullmatch("[a-f0-9]{64}", sha):
+                continue
+            path = pages / "wowhead/responses" / sha
+            if path.is_file() and path.stat().st_size <= 10000000:
+                raw = path.read_bytes()
+                if digest(raw) == sha:
+                    found.update(relationships(raw.decode("utf8", "replace")))
+    return sorted(found)
+
+
 def collect(root, state, day, online, targets=(), budget=350):
     folder = state / "captures" / day
+    # Keep older captures immutable when a client patch lands mid-day.
+    pin = root / "docs/internal/forever-api-builds.json"
+    if pin.exists():
+        build = load_json(pin)["live"]["build"]
+        if not re.fullmatch(r"[0-9]+(?:[.][0-9]+){3}", build):
+            raise ValueError("Malformed client pin")
+        if online or (folder / build).exists() or not (folder / "builds").exists():
+            folder /= build
     cache = Capture(folder, online)
     prior = root / CATALOG
     baseline = load_json(prior) if prior.exists() else {}
@@ -267,7 +293,7 @@ def collect(root, state, day, online, targets=(), budget=350):
                         for key in links:
                             pending.setdefault(key, "")
                         save(queue, pending)
-                        report["sources"][label] = proof
+                        report["sources"][label] = proof[-1]
                         offsets[label] = page + 1
                         save(cursors, offsets)
                     continue
@@ -292,6 +318,14 @@ def collect(root, state, day, online, targets=(), budget=350):
                 report["sources"][label] = receipt
             except (OSError, ValueError, KeyError, AttributeError, IndexError, TypeError) as exc:
                 report["errors"][label] = str(exc)[:180]
+        try:
+            links = guide_leads(state)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            report["errors"]["guide_links"] = str(exc)[:180]
+            links = []
+        report["guide_links"] = dict(Counter(k.split("/")[0] for k in links))
+        for key in links:
+            pending.setdefault(key, "")
     seeds.update(sources["routes"])
     seeds.update(sources.get("tier", {}))
     report["tokens_without_route"] = sorted(set(sources.get("tier", {})) - set(sources["routes"]))
@@ -314,17 +348,26 @@ def collect(root, state, day, online, targets=(), budget=350):
     raid = sorted(("item/" + n for n in seeds if n.isdigit()), key=lambda k: (pending[k], k))
     work = (["item/" + str(n) for n in targets] if targets else
             list(dict.fromkeys(raid[:budget * 3 // 4] + work)))
+    # Reconcile every available raid observation before spending network budget.
+    # Missing introductions take priority over rechecking already shipped rows.
+    if not targets:
+        cached = [k for k in raid if (folder / k.split("/")[1]).is_file()]
+        new = [k for k in raid if k.split("/")[1] not in items]
+        work = list(dict.fromkeys(cached + new[:budget * 3 // 4] + work))
     seen = set(work)
     for key in work:
-        if budget <= 0:
-            break
         kind, number = key.split("/")
         if kind not in ENTITIES or not re.fullmatch("[1-9][0-9]{0,8}", number):
             raise ValueError("Invalid queued entity")
         name = number if kind == "item" else key.replace("/", "-")
         if not online and not (folder / name).exists() and not targets:
             continue
-        budget -= 1
+        if online and budget <= 0:
+            cache.online = False
+        if not (folder / name).is_file() or not (folder / (name + ".meta")).is_file():
+            if budget <= 0:
+                continue
+            budget -= 1
         try:
             raw, receipt = cache.get(name, TOOLTIP + key)
             observed = observe(key, raw, receipt)
@@ -342,7 +385,14 @@ def collect(root, state, day, online, targets=(), budget=350):
                 pending.setdefault(link, "")
             if kind == "item" and number in seeds:
                 row, status = reconcile(items.get(number), observed, sources["routes"].get(number, []), guide.get(number) or sources.get("tier", {}).get(number))
-                if row:
+                if row and status not in ("review", "conflicting"):
+                    # These are observations, never an independent second vote for
+                    # the community tracker or an input to ranking.
+                    edges = [k for k in observed["links"] if k.startswith(("quest/", "item-set/", "spell/"))]
+                    if edges:
+                        row["related"] = edges
+                    else:
+                        row.pop("related", None)
                     items[number] = row
             else:
                 status = "observed"
@@ -351,7 +401,7 @@ def collect(root, state, day, online, targets=(), budget=350):
             report["errors"][key] = str(exc)[:180]
             report["dispositions"][key] = "unresolved"
         pending[key] = day
-        if budget % 25 == 0:
+        if len(report["dispositions"]) % 25 == 0:
             save(queue, pending)
     save(queue, pending)
     for key in pending:

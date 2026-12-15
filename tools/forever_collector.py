@@ -12,7 +12,7 @@ import tempfile
 from zoneinfo import ZoneInfo
 
 from tools import forever_weekly as weekly, forever_release as release
-from tools.forever_discovery import CATALOG, collect, save, search_index
+from tools.forever_discovery import CATALOG, collect, save
 from tools.forever_qualify import local_path
 from tools.forever_refresh_http import workspace_lock
 from tools.project import ROOT, load_json
@@ -39,6 +39,13 @@ def cycle(day, prior):
     wednesday = today - timedelta(days=(today.weekday() - 2) % 7)
     return {"missed": max(0, (today - last).days - 1),
             "full": not prior or last < wednesday or bool(prior.get("audit_due"))}
+
+
+def settled(prior, day, base):
+    result = prior.get("development", {})
+    return (prior.get("day") == day and not prior.get("retry") and not prior.get("audit_due")
+            and not prior.get("failures") and result.get("status") in ("integrated", "unchanged")
+            and result.get("commit", result.get("base")) == base)
 
 
 def stage(run, name, action):
@@ -83,7 +90,7 @@ def candidate(root, state, run, base, catalog):
     old = load_json(root / CATALOG)
     patch = run / "verified.patch"
     apply_patch = patch.exists() and base == load_json(run / "started.json")["base"]
-    if search_index(old) == search_index(catalog) and not apply_patch:
+    if old["items"] == catalog["items"] and not apply_patch:
         return {"status": "unchanged", "base": base}
     hooks = state / "hooks"
     if not all((hooks / (name + ".sh")).is_file() for name in ("stage", "local", "after-mac", "hosted", "rehearse")):
@@ -97,18 +104,46 @@ def candidate(root, state, run, base, catalog):
                  ("tools.generate_lua", "--flavor", "forever", "--check"),
                  ("unittest", "tests.test_forever_discovery")):
         weekly.command(path, sys.executable, "-B", "-m", *args, log=log)
-    if not release.git(path, "diff", "--name-only", "HEAD", "--", *sorted(release.PAYLOADS)).strip():
+    if not release.git(path, "diff", "--name-only", "HEAD", "--").strip():
         return {"status": "unchanged", "base": base}
     release.git(path, "add", "--", CATALOG, *sorted(release.PAYLOADS))
-    release.git(path, *weekly.BOT, "commit", "-m", "Refresh Forever discovery search")
-    commit = release.commit_id(path, "HEAD")
+    # Recover the exact commit after an interrupted push or qualification. Never
+    # borrow a receipt for another parent or even a one-byte change to the tree.
+    tree = weekly.git_text(path, "write-tree")
+    checkpoint = state / "candidates" / base / (tree + ".json")
+    if checkpoint.exists():
+        commit = weekly.checked_sha(load_json(checkpoint)["commit"])
+        if (weekly.git_text(path, "show", "-s", "--format=%P %T", commit) != base + " " + tree):
+            raise ValueError("Candidate checkpoint mismatch")
+        release.git(path, "switch", "--detach", commit)
+    else:
+        release.git(path, *weekly.BOT, "commit", "-m", "Refresh Forever discovery search")
+        commit = release.commit_id(path, "HEAD")
+        save(checkpoint, {"commit": commit})
     if any(not release.allowed_data(name) for name in release.changed_paths(path, base, commit) - release.PAYLOADS):
         raise ValueError("Unexpected development delta")
     branch = "codex/forever-collection-" + commit[:16]
-    release.git(path, "switch", "-c", branch)
+    # Never reattach or move a branch owned by a retained worktree.
+    if not weekly.git_text(path, "branch", "--list", branch):
+        release.git(path, "switch", "-c", branch)
+    else:
+        if release.commit_id(path, "refs/heads/" + branch) != commit:
+            raise ValueError("Candidate branch changed")
+        owner = weekly.git_text(path, "for-each-ref", "--format=%(worktreepath)", "refs/heads/" + branch)
+        if not owner:
+            release.git(path, "switch", branch)
+        else:
+            path = Path(owner).resolve()
+            if (not path.is_relative_to(state / "runs") or release.commit_id(path, "HEAD") != commit
+                    or weekly.git_text(path, "status", "--porcelain")
+                    or weekly.git_text(path, "branch", "--show-current") != branch):
+                raise ValueError("Retained candidate is no longer clean and pinned")
     release.git(path, "push", "origin", commit + ":refs/heads/" + branch)
     save(run / "candidate.json", {"base": base, "commit": commit, "branch": branch})
-    subprocess.run([sys.executable, "-B", "-m", "tools.forever_qualify", "--commit", commit,
+    scratch = state / "qualification"
+    exports = sorted(scratch.glob("*/guide-export/manifest.json"), key=lambda f: f.stat().st_mtime)
+    reuse = ["--guide-import", str(exports[-1].parent)] if exports else []
+    subprocess.run([sys.executable, "-B", "-m", "tools.forever_qualify", "--commit", commit, *reuse,
                     "--scratch", str(state / "qualification"), "--hooks", str(hooks), "--guide-workers", "4"],
                    cwd=path, env=dict(os.environ, BBL_CHECKOUT=str(path)), check=True)
     if destination(root) != base:
@@ -134,6 +169,10 @@ def integrate(state, run, base, catalog, day):
             # Do not interpret evidence with a stale collector.
             if release.changed_paths(root, base, tip, "tools/forever_collector.py", "tools/forever_discovery.py"):
                 return {"status": "collector changed, repin required"}
+            if (run / "verified.patch").exists() or release.changed_paths(
+                    root, base, tip, "docs/internal/forever-api-builds.json",
+                    "data/canonical/forever/scrape_manifest.json"):
+                return {"status": "inputs changed, repin required"}
             catalog, report = collect(root, state, day, False, budget=10000)
             save(run / f"rebased-{attempt}.json", report)
             base = tip
@@ -162,7 +201,7 @@ def execute(args):
         marker = state / "scheduled.json"
         prior = load_json(marker) if marker.exists() else {}
         plan = cycle(day, prior)
-        if scheduled and prior.get("day") == day and not prior.get("retry"):
+        if scheduled and settled(prior, day, base):
             return {"status": "already collected", "day": day}
         parent = state / "runs" / day / base / args.mode
         parent.mkdir(parents=True, exist_ok=True)
@@ -170,6 +209,10 @@ def execute(args):
         full = args.mode == "full" or plan["full"] and args.mode != "targeted"
         report = {"day": day, "base": base, **plan, "full": full}
         save(run / "started.json", report)
+        if scheduled:
+            # A crash must never leave an older success suppressing this attempt.
+            save(marker, {**report, "retry": True, "audit_due": full,
+                          "source_failures": prior.get("source_failures", {})})
         stages = {} if args.mode == "targeted" else independent(ROOT, state, run, day, args.online, full)
         report["failures"] = [k for k, v in stages.items() if v.get("failed")]
         report["audit_due"] = full and not stages.get("winners", {}).get("ok")
