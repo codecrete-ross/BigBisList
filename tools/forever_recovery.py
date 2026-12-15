@@ -13,6 +13,7 @@ import tempfile
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from tools.forever_development import qualified
 from tools.forever_investigate import analyze, digest, record
 from tools.forever_qualify import ROOT, local_path
 
@@ -83,6 +84,8 @@ def recover(store, receipts, retry=None):
                 result = analyze(directory)
                 record(db,result)
                 (directory/"analysis.json").write_text(json.dumps(result,indent=2))
+                db.commit()  # An invalid supplemental log must not discard the primary observations.
+                qualified(receipt.parent,directory,result,db)
                 db.commit()
                 print(result["commit"],"local exit",json.loads(receipt.read_text())["exit"],
                       "alerts",len(result["issues"]),"missing",result["gaps"])

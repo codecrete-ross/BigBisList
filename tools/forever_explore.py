@@ -160,7 +160,7 @@ def read_probe(log):
     from tools.forever_observe import watch
     lines = log.read_text(errors="replace").splitlines()
     adaptive = [metrics(line) for line in lines if line.startswith("adaptive-band ")]
-    cadence = re.search(r"-adaptive-(20|60|144)$", log.stem)
+    cadence = re.match(r"^(20|60|144)-",log.stem) or re.search(r"-(20|60|144)$",log.stem)
     for number,line in enumerate(lines,1):
         if line.startswith("swap="):
             info = metrics(line)
@@ -213,7 +213,7 @@ def read_probe(log):
                 info["ready_to_visible_ms"] = visible-ready
                 if ready > visible:
                     issues.append("clock-order")
-                elif (fps := re.search(r"-(20|60|144)$",log.stem)) and visible-ready>1000/int(fps[1])+.011:
+                elif cadence and visible-ready>1000/int(cadence[1])+.011:
                     # Eligibility is unknown between the two clocks.
                     issues.append("publication-gap")
         else:

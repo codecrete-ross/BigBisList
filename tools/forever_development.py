@@ -76,3 +76,66 @@ def scan(store, root, db, extra=()):
             failures.append((str(path),str(exc)))
     (store/"development-retry.json").write_text(json.dumps(failures,indent=2))
     return failures
+
+
+def qualified(run, directory, result, db):
+    """Join the follow-up probes only after the source sequence closed."""
+    from tools.forever_explore import read_probe
+    commit = result["commit"]
+    sequence = run/"sequence.json"
+    after = run/"after-mac.json"
+    if not sequence.is_file() or not after.is_file():
+        return
+    probe = run/"evidence"/commit/"34a"
+    if not probe.is_dir():
+        return
+    end = json.loads(sequence.read_text())
+    receipt = json.loads(after.read_text())
+    if end.get("commit")!=commit or receipt.get("commit")!=commit or receipt.get("name")!="after-mac":
+        raise ValueError("Mismatched follow-up receipt")
+    expected = {f"{fps}-{host}-{mode}" for fps in (20,60,144)
+                for host in ("native","baganator","baganator-cached")
+                for mode in ("cold","invalidated","equipment-manager","adaptive")
+                if mode!="adaptive" or (fps!=144 and host!="baganator-cached")}
+    cases, reports, issues = {}, {}, []
+    for name in sorted(expected):
+        path = probe/(name+".log")
+        if not path.is_file() or path.is_symlink():
+            continue
+        sha = digest(path)
+        rows = read_probe(path)
+        if digest(path)!=sha:
+            raise ValueError("Follow-up log changed")
+        reports[name] = dict(source=str(path),sha256=sha,sequence=digest(sequence),receipt=digest(after))
+        cases[name] = dict(actions=rows)
+        labels = [row["label"] for row in rows]
+        if name.endswith("-equipment-manager"):
+            complete = [s for s in labels if s.startswith("swap=")]==[f"swap={i}" for i in range(1,5)]
+            complete &= sum(s.startswith("stationary-after-swaps/") for s in labels)==1
+        elif name.endswith("-adaptive"):
+            complete = labels.count("badge-clock")==labels.count("captured-band")==1
+        else:
+            label = "equipment-invalidates-held-hover" if name.endswith("-invalidated") else "band-link-first-hover"
+            selected = [r["observed"] for r in rows if r["label"]==label]
+            complete = len(selected)==1 and all(selected[0].get(k) is not None for k in
+                                               ("primary_comparison_ms","final_primary_visible_ms"))
+        if not complete:
+            issues.append(("development",name,"incomplete-follow-up",0))
+        for row in rows:
+            issues.extend(("development",name,kind,row["line"]) for kind in row["issues"])
+    missing = sorted(expected-cases.keys())
+    if missing or receipt["exit"]!=0:
+        cases["after-mac"] = dict(actions=[])
+        reports["after-mac"] = dict(source=str(after),sha256=digest(after),missing=missing,exit=receipt["exit"])
+        issues.append(("development","after-mac","incomplete-follow-up",0))
+    report = dict(commit=commit,package=result["package"],cases=cases,reports=reports,issues=issues,
+                  missing=missing,source_completed=end.get("source_completed"),after_exit=receipt["exit"])
+    body = json.dumps(report,sort_keys=True,indent=2)
+    target = directory/("follow-up-"+hashlib.sha256(body.encode()).hexdigest()+".json")
+    if not target.exists() or target.read_text()!=body:
+        temp = target.with_suffix(".partial")
+        temp.write_text(body)
+        temp.replace(target)
+    record(db,report)
+    print(commit,"follow-up",len(expected)-len(missing),"logs",len(issues),"alerts",len(missing),"missing")
+    return report
