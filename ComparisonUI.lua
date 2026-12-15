@@ -695,7 +695,7 @@ function UI:GetComparisonColumns(width)
         columns.source = {x = sourceX, width = math.max(1, columns.owned.x - gap - sourceX)}
         return columns
     end
-    local phases, others = addon:GetPhaseOrder(state.phase), {}
+    local phases, others = self:GetRankingPhases(state.phase), {}
     local available = width - itemWidth - evidenceWidth - sourceWidth - ownedWidth - actionWidth - gap * 5
     local capacity = math.max(2, math.min(#phases, math.floor(available / 42), narrow and 3 or 6))
     local visible, pages = {}, 1
@@ -1064,7 +1064,7 @@ function UI:CreateSlotComparisonFrame()
                 items[#items + 1] = { value = key, text = text, checked = state.sort == key }
             end
             if not state.statRank then
-                for _, phase in ipairs(addon:GetPhaseOrder(state.phase)) do
+                for _, phase in ipairs(self:GetRankingPhases(state.phase)) do
                     items[#items + 1] = { value = "phase:" .. phase, text = addon:GetPhaseDisplayName(phase) .. " rating", checked = state.sort == "phase:" .. phase }
                 end
             end

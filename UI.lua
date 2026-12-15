@@ -1359,6 +1359,14 @@ local function phaseExists(phaseKey)
     return false
 end
 
+-- Navigation lists all phases. Forever rankings use only the selected endgame phase.
+function UI:GetRankingPhases(phase)
+    if BigBiSList.isForever and phase and phase ~= LEVELING_PHASE_KEY and phaseExists(phase) then
+        return { phase }
+    end
+    return BigBiSList:GetPhaseOrder()
+end
+
 local function phaseIndex(phaseKey)
     for index, key in ipairs(BigBiSList:GetPhaseOrder()) do
         if key == phaseKey then
@@ -11388,7 +11396,7 @@ function UI:CreateDetailsPhaseMatrix(parent, anchor, itemId, data, defaultExpand
     block.body:Hide()
     local selection = self:GetItemContext()
     local livePhase = BigBiSList.GetCurrentPhaseKey and BigBiSList:GetCurrentPhaseKey()
-    local phases = BigBiSList:GetPhaseOrder(selection.phase)
+    local phases = self:GetRankingPhases(selection.phase)
     local allUses = BigBiSList.GetItemUses and BigBiSList:GetItemUses(itemId, selection.phase) or {}
     local width = math.max(180, (parent:GetWidth() or DETAILS_WIDTH) - 16)
     local specWidth = math.min(92, width * 0.3)
