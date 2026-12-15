@@ -75,8 +75,11 @@ The [export diff](https://github.com/Gethe/wow-ui-source/compare/733304ddcbc8d52
 changes only `version.txt`. The frozen `b123ee8a` package still fails
 `ForeverScoring:IsBuildSupported` for 71427, including Paladin Protection,
 and omits 71427 from `effect_client_builds`. The same checks passed on
-71346. Hold live installation until the scoring and effect evidence and
-the qualified package match the installed build.
+71346. The package stayed frozen. [Updated scoring and effect evidence](https://github.com/codecrete-ross/BigBisList/commit/60aed0d0)
+established 71427 eligibility, including Protection, using matching game
+data and hotfixes. The [qualified successor](https://github.com/codecrete-ross/BigBisList/commit/6500562e5a44f9ed281cce1b807c5f059bcfabbc)
+passed installation and independent player-account readback on 71427.
+In-game acceptance remains pending.
 
 ### Spec guide stat reads
 

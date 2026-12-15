@@ -22,6 +22,54 @@ before qualification. Regenerate stale data from the matching producer.
 Keep private captures, host fixtures, machine credentials and player data on
 the Mac. Push only reviewed development files.
 
+## Resume dependent work
+
+When an approved change lands on `codex/forever-integration` or a live install
+is verified, the implementation owner sends the exact milestone to
+[Planning](approved-plans/index.md) immediately. Preserve the source commit,
+installation receipt when applicable, test scope and remaining limitations.
+The recipient handles the event once. Do not poll implementation chats.
+
+Planning runs `python -B -m tools.forever_handoffs claim` from the resident,
+reviewed `codex/forever-plan33-records` checkout. The daily collector also
+checks for missed handoffs after its run, even if collection fails. No extra
+model is scheduled. The tool reads the shared Git tip and checks the ordinary
+player's current receipt against its exact Git inventory. It caches a successful
+file check only for byte-identical receipt contents and rechecks ancestry.
+A missing Windows receipt leaves source handoffs independent.
+
+For each notice, use Codex `send_message_to_thread` with the returned local
+thread, exact message and GPT‑6.3 Astra Medium. Only the approved owners in
+the [index](approved-plans/index.md) can receive work. After a successful app
+reply, run `python -B -m tools.forever_handoffs ack TOKEN RETURNED_THREAD_ID`.
+Never acknowledge a missing, failed or mismatched reply. Record a matching
+app reply already received for the same task instead of sending it again.
+
+The private SQLite file in `~/Library/Application Support/BigBiSList/handoffs`
+stores the task, recipient, evidence commit, claim and delivery timestamps.
+Run `python -B -m tools.forever_handoffs status` to read it. Claims expire
+after 30 minutes. The next pass rechecks current evidence before retrying.
+An interruption after sending but before acknowledgement can repeat a notice.
+The same task ID always resumes the existing assignment. Never create a chat,
+start a duplicate run or claim a delivery from a source notification.
+
+The one-time source notices connect the shared Enhancements tab, stat panel
+and first revised discovery catalog to the raid owner. The first additional
+raid phase goes to the external display and ongoing coverage owners. Live notices
+cover the original Plan 29 to 30 dependency, the stat panel after Enhancements
+and the raid owner's return after the panel and Buyback install. A single
+combined install skips the obsolete panel delivery notice. A branch push or a
+lab rehearsal cannot claim that live milestone. Later data updates use the collector
+and the normal generated inputs without a new assignment per item.
+When approving a new dependency, add its named recipient and evidence rule
+to the reviewed routing table and test the interrupted and repeated paths.
+
+The first shared Plan 34A hover driver connecting the revision-aware publication
+probe and equipment swap replay triggers `P34A-replay-v1` for Plan 35. This is
+a one-time source handoff. Match each report to its own tested package before
+comparing measurements. Continue historical investigation without waiting for
+this notice. The notice never establishes qualification or triggers installation.
+
 ## Mac and Windows
 
 Use a resident checkout and private scratch space outside synced folders.
