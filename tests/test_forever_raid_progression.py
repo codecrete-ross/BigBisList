@@ -57,6 +57,23 @@ class RaidReplay(unittest.TestCase):
         guide.ForeverGuidePerformanceTests.setUpClass()
         cls.lua = guide.ForeverGuidePerformanceTests.lua
 
+    def test_stale_phase_and_raid_restore(self):
+        setup = guide.SETUP.split('local ui = H.load("forever", true)')[0]
+        for phase, expected, tab in (("retired", "PR", "Enhance"), ("raid-1", "raid-1", "By Slot")):
+            with self.subTest(phase=phase):
+                self.lua_run("""
+BigBiSListCharDB = {forever = {defaultsVersion = 20, foreverLevelingMigrated = true,
+    selection = {class = "Paladin", spec = "Retribution", mode = "endgame", phase = "%s",
+        tab = "Enhance", lastTabs = {endgame = "Enhance", leveling = "Gear Guide"}},
+    raidViews = {bisList = {groupBy = "raids", newOnly = true}}}}
+local ui = H.load("forever", true)
+local selection = ui:GetSelection()
+assert(selection.phase == "%s" and selection.tab == "%s", selection.phase .. "/" .. selection.tab)
+if ui:IsRaidTier() then
+    assert(ui:GetViewState().newOnly and ui:GetViewState().groupBy == "raids")
+end
+""" % (phase, expected, tab), setup)
+
     def test_phase_controls(self):
         with patch.dict(os.environ, BBL_FOREVER_RUNTIME_ROOT=str(ROOT), BBL_TEST_EXACT_TOC="1"):
             self.lua_run('dofile("tests/replay_forever_raid.lua")(H, ui, addon, rating)',

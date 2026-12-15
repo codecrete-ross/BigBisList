@@ -16,11 +16,41 @@ return function(H, ui, addon, rating)
     assert(ui:GetFilters() ~= pre)
     addon:SetSelection(nil, nil, nil, "Enhance")
     assert(selection.tab == "By Slot")
+    ui:SetFilter("search", "279035"); H.settle()
+    assert(ui.renderModel.rowCount == 1, "Token without loot was hidden")
+    ui:SetFilter("search", ""); H.settle()
     ui.upgradesViewButton:Click(); H.settle()
     assert(ui:GetViewState().newOnly)
+    local published = BigBiSListData.published_gear
+    local profile = published.profiles.Paladin.Retribution
+    local original = profile["raid-1"]
+    published.sources.raidFixture = {url = "https://www.wowhead.com/forever/guide/test"}
+    local injected = {source = "raidFixture", identity = "17064", item = 17064, id = "injected",
+        kind = "ranked", order = 1, slot = "Trinket"}
+    profile["raid-1"] = {Trinket = {injected}}
     ui.topThreeButton:Click(); H.settle()
     assert(ui.renderModel.rowCount == 0, "Provisional top three")
+    local index = BigBiSListData.runtime_indexes
+    local item, route = index.discovery["17064"], index.raid.routes["17064"][1]
+    local priorStatus, priorRoute = item[4], route.verified
+    item[4], route.verified, injected.order = false, true, -1
+    ui:RenderRaidTier(selection, ui:BuildFilterPayload())
+    assert(ui.renderModel.rowCount == 0, "Invalid guide order accepted")
+    injected.order, route.new = 1, false
+    ui:RenderRaidTier(selection, ui:BuildFilterPayload())
+    assert(ui.renderModel.rowCount == 0, "Earlier gear bypassed New this tier")
+    injected.order, route.new = 4, true
+    ui:RenderRaidTier(selection, ui:BuildFilterPayload())
+    assert(ui.renderModel.rowCount == 0, "Fourth choice promoted into Top 3")
+    item[4], route.verified = priorStatus, priorRoute
+    profile["raid-1"], published.sources.raidFixture = original, nil
     ui.topThreeButton:Click(); H.settle()
+    ui:ToggleFacetFilter("zones", "Barrow Deeps", "zone"); H.settle()
+    assert(ui.renderModel.rowCount > 0)
+    for _, entry in ipairs(ui.renderModel.sourceModel.entries) do
+        if entry.data then assert(entry.data.raidRoute.activity == "Barrow Deeps") end
+    end
+    ui:ClearFacetFilter("zones", "zone"); H.settle()
     ui:SetFilter("search", "item:17064"); H.settle()
     local ring
     for _, entry in ipairs(ui.renderModel.entries) do
@@ -30,7 +60,7 @@ return function(H, ui, addon, rating)
     ui:ShowInspectorFor(17064, ring, "phase"); H.settle()
     assert(ui.detailsWidgetPools.text[1].title:GetText() == "Acquisition")
     assert(ui:OpenSlotComparison(ring, "phase")); H.settle()
-    assert(ui.slotComparison.phase == "raid-1")
+    assert(ui.slotComparison.phase == "raid-1" and #ui.slotComparison.rows == 1)
     for _, row in ipairs(ui.slotComparison.rows) do assert(not row.rank and not row.history) end
     ui:CloseSlotComparison(); H.settle()
     ui:AddWishlist(17064, ring); H.settle()
@@ -82,6 +112,15 @@ return function(H, ui, addon, rating)
     local progress = ui:TierProgress(group, owned, "Paladin")
     assert(progress.equipped == 1 and progress.nextCount == 1)
     assert(not ui:TierProgress(group, owned, "Rogue"))
+    owned.variants[key] = "missing"
+    assert(ui:TierProgress(group, owned, "Paladin").owned == 0)
+    local variant = key .. ":9"
+    indexes.discovery[variant] = {"Variant", "Trinket", "rare", true, "item:17064::::::9"}
+    indexes.raid.routes[variant] = indexes.raid.routes[key]
+    group.pieces[1].key = variant
+    owned.variants[variant] = "equipped"
+    assert(ui:TierProgress(group, owned, "Paladin").equipped == 0)
+    indexes.discovery[variant], indexes.raid.routes[variant] = nil, nil
     indexes.discovery[key][4] = true
     ui:SetPhase("PR"); H.settle()
     assert(selection.tab == "Enhance" and ui:GetFilters("By Slot") == pre)

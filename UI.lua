@@ -3248,6 +3248,19 @@ function UI:GetFilterAvailabilitySnapshot()
     end
 
     local selection = self:GetSelection()
+    if self:IsRaidTier() and selection.tab == "By Slot" then
+        local sources, zones, reputations = {}, {}, {}
+        for _, routes in pairs(BigBiSListData.runtime_indexes.raid.routes) do
+            for _, route in ipairs(routes) do
+                if route.method then sources[route.method] = true end
+                if route.activity then zones[route.activity] = true end
+                if route.reputation then reputations[route.reputation] = true end
+            end
+        end
+        self.currentAvailabilitySnapshot = {sourceTypes = sortedKeys(sources), zones = sortedKeys(zones),
+            reputations = sortedKeys(reputations), costs = {}, vendors = {}}
+        return self.currentAvailabilitySnapshot
+    end
     local filters = self:GetAvailabilityFilters()
     local phaseKey = normalizeTabName(selection.tab) == "Wishlist" and selection.phase or self:GetEffectivePhaseKey()
     if self.GetPackedFilterAvailability and selection.tab == "Gear Guide" and self:HasIndexedGear() then
@@ -4725,6 +4738,7 @@ function UI:SetPhase(phaseKey)
     BigBiSList:SetSelection(nil, nil, phaseKey, nil)
     if BigBiSList.isForever then
         self:SyncSearchBox()
+        self.currentAvailabilitySnapshot = nil
         self.workspacePlan, self.workspaceSettled = nil, nil
         self.currentWorkspaceTarget, self.preparedControls = nil, nil
     end
@@ -4874,6 +4888,7 @@ function UI:ToggleSlot(slotName)
 end
 
 function UI:ClearFilters()
+    if self:IsRaidTier() then self:GetViewState().newOnly = nil end
     self:BeginNavigationChange("filter")
     self.searchSerial = (self.searchSerial or 0) + 1
     local filters = self:GetFilters()
@@ -12860,7 +12875,7 @@ function UI:LayoutPrimaryControls()
         and self.hasNextUpgradeActions
     local showingActions = switchUpgradesView and (browse and self:GetViewState().availableNow == true
         or not browse and self.upgradesView ~= "list")
-    local sortVisible = not showingActions and not dungeons and not (BigBiSList.isForever and tab == "Enhance")
+    local sortVisible = not (self:IsRaidTier() and tab == "By Slot") and not showingActions and not dungeons and not (BigBiSList.isForever and tab == "Enhance")
     local groupVisible = not showingActions and (tab == "Upgrades" or tab == "By Slot" or tab == "Wishlist" or tab == "Gear Guide")
     local primary = tab == "Upgrades" and self.upgradeModeDropdown or (tab == "Wishlist" and self.wishlistRelevanceDropdown)
     if self.bisPurposeDropdown then
@@ -13109,6 +13124,11 @@ end
 
 function UI:GetVisibleFilterControlKeys()
     local tabName = normalizeTabName((self:GetSelection() or {}).tab)
+    if tabName == "By Slot" and self:IsRaidTier() then
+        local controls = {"owned", "slot", "source", "zone"}
+        if #(self:GetFilterAvailabilitySnapshot().reputations or {}) > 0 then controls[#controls + 1] = "reputation" end
+        return controls
+    end
     if tabName == "Upgrades" then
         return { "upgrade", "owned", "rank", "usefulness", "boe", "slot", "source", "cost", "vendor", "zone", "reputation" }
     elseif tabName == "By Slot" then
