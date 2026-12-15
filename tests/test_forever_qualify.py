@@ -128,7 +128,8 @@ if (-not ($FullData -and $LocalForeverPrerelease -and $Flavor -eq 'forever')) { 
                 with (patch.object(sys, "argv", argv), patch.object(q, "frozen"),
                       patch.object(q, "public_branch"), patch.object(q, "check_inputs"),
                       patch.object(q, "mac_lane", nullcontext), patch.object(q.os, "umask"),
-                      patch.object(q.subprocess, "run", side_effect=run), patch("builtins.print")):
+                      patch.object(q.subprocess, "run", side_effect=run),
+                      patch.object(q.subprocess, "Popen"), patch("builtins.print")):
                     self.assertEqual(q.main(), int(failure is not None))
                 out, = scratch.iterdir()
                 report = json.loads((out / "sequence.json").read_text())
