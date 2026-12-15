@@ -55,9 +55,11 @@ start a duplicate run or claim a delivery from a source notification.
 
 The one-time source notices connect the shared Enhancements tab, stat panel
 and first revised discovery catalog to the raid owner. The first additional
-raid phase goes to the external display and ongoing coverage owners. The two
-live notices cover the original Plan 29 to 30 dependency and the next
-stat-panel delivery after Enhancements. Later data updates use the collector
+raid phase goes to the external display and ongoing coverage owners. Live notices
+cover the original Plan 29 to 30 dependency, the stat panel after Enhancements
+and the raid owner's return after the panel and Buyback install. A single
+combined install skips the obsolete panel delivery notice. A branch push or a
+lab rehearsal cannot claim that live milestone. Later data updates use the collector
 and the normal generated inputs without a new assignment per item.
 When approving a new dependency, add its named recipient and evidence rule
 to the reviewed routing table and test the interrupted and repeated paths.

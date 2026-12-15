@@ -23,6 +23,7 @@ from tools.project import ROOT
 SHARED = "refs/heads/codex/forever-integration"
 BASE = "6500562e5a44f9ed281cce1b807c5f059bcfabbc"
 VENDORS = "79427ec90a7aba101980b8caa90e2142274164cb"
+PANEL_AND_BUYBACK = "f179fda53fe1fddb374c0303574321e7218d3abd"
 CATALOG = "data/canonical/forever/discovery.json"
 STATE = Path.home() / "Library/Application Support/BigBiSList/handoffs"
 RECEIPT = Path.home() / "Documents/Big BiS List/.migration/receipts/current-forever-install.json"
@@ -34,6 +35,10 @@ ROUTES = {
     "P33-30-v1": ("30", "The installed predecessor includes Plan 29. Resume the approved Enhancements work."),
     "P30-endgame-pr-v1": ("33", "Reconcile the shared Enhancements tab. Preserve its PR-only placement, history and scoring."),
     "P30-installed-v1": ("28", "Refresh the prior-install receipt for the stat panel delivery. Keep any later installation intact."),
+    "P28-installed-v1": ("33", "Enhancements, the stat panel and Buyback are installed. Resume the existing "
+                         "raid work from a56f4417 or its successor. Reconcile the latest collector facts, "
+                         "shared head and reviewed plan records, then own exact qualification and delivery. "
+                         "Never claim missing rankings or unverified acquisition."),
     "P28-priorities-v1": ("33", "Reconcile the updated stat component with the phase selector and endgame purposes."),
     "P31-discovery-v1": ("33", "Adopt the changed discovery catalog and verify ongoing automatic ingestion and provisional isolation."),
     "P33-external-v1": ("29", "Recheck external comparisons and provisional badge exclusions with the new phase inputs."),
@@ -141,7 +146,12 @@ def discover(db, tip, receipt):
         if contains(VENDORS, live):
             events["P33-30-v1"] = live
         if "ForeverEnhancements.lua" in current["files"]:
-            events["P30-installed-v1"] = live
+            # If a combined install arrived between passes, skip the obsolete
+            # instruction to deliver the panel. A shared source merge is insufficient.
+            if "ForeverBrowse.lua" in current["files"] and contains(PANEL_AND_BUYBACK, live):
+                events["P28-installed-v1"] = live
+            else:
+                events["P30-installed-v1"] = live
     except (ValueError, OSError, KeyError, TypeError, subprocess.CalledProcessError) as error:
         # Incomplete Windows evidence cannot stop independent source notifications.
         warnings.append(f"Live events withheld: {error}")

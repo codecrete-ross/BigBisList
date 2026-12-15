@@ -13,3 +13,13 @@ A reporting owner returns an integration or installation milestone directly to P
 An integration notice asks the recipient to reconcile code at its next safe checkpoint. It conveys no qualification, install, or player acceptance. A live notice requires the current verified ordinary-player receipt. A partial, stale or failed receipt cannot release a live prerequisite. The original owner remains responsible through verification and delivery. Use stable task IDs and the same recipient even if an interrupted delivery must be retried.
 
 Coordinate one live replacement at a time, preserving frozen candidates and earlier work. Deliver independent qualified changes incrementally without waiting for an unrelated plan number. This refines previous plan-order guidance. The free-runner, timing, coverage and public release rules remain in force. No automatic data publication before the verified first-release conditions.
+
+## Combined Pre-Raid candidate
+
+The initial sequence reserved the Enhancements install followed by a separate
+stat panel and Buyback install. The necessary tab expectation repair came
+after all three features reached the shared branch. Plan 30 owns one
+corrected candidate with the existing Plan 28 and Plan 29 controls. Plan 28
+retains the panel-specific checks. Recheck the exact candidate, rehearse
+rollback again and advance the raid owner only from a verified installation.
+This avoids qualifying and installing identical changes twice.

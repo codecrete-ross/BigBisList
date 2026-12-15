@@ -107,6 +107,32 @@ class HandoffTests(unittest.TestCase):
         with patch.object(handoffs, "git", return_value=b"bad"), self.assertRaisesRegex(ValueError, "differs"):
             handoffs.checked_live(original, TIP)
 
+    def test_panel_delivery_resumes_raid_owner_once_using_live_ancestry(self):
+        path = self.root / "private.json"
+        path.write_text("{}", encoding="utf-8")
+        current = receipt()
+        current["files"]["ForeverBrowse.lua"] = {}
+        with patch.object(handoffs, "source_events", return_value=[]), \
+                patch.object(handoffs, "verified_receipt", return_value=current), \
+                patch.object(handoffs, "contains", side_effect=lambda commit, tip: commit == handoffs.VENDORS):
+            events, warnings = handoffs.discover(self.db, TIP, path)
+            self.assertFalse(warnings)
+            self.assertIn("P30-installed-v1", events)
+            self.assertNotIn("P28-installed-v1", events)
+        with patch.object(handoffs, "source_events", return_value=[]), \
+                patch.object(handoffs, "verified_receipt", return_value=current), \
+                patch.object(handoffs, "contains", return_value=True) as contains:
+            events, warnings = handoffs.discover(self.db, TIP, path)
+            contains.assert_any_call(handoffs.PANEL_AND_BUYBACK, LIVE)
+            self.assertFalse(warnings)
+            self.assertNotIn("P30-installed-v1", events)
+            self.assertEqual(LIVE, events["P28-installed-v1"])
+            event = {"P28-installed-v1": LIVE}
+            job, = handoffs.claim(self.db, event, 0)
+            self.assertEqual(handoffs.owner("33"), job["thread"])
+            handoffs.acknowledge(self.db, job["token"], job["thread"], 1)
+            self.assertEqual([], handoffs.claim(self.connect(), event, 9000))
+
     @patch.object(handoffs, "source_events", return_value=["P30-endgame-pr-v1"])
     def test_source_progress_survives_missing_receipt(self, _):
         events, warnings = handoffs.discover(self.db, TIP, self.root / "absent.json")
