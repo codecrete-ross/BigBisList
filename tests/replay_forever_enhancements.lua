@@ -21,6 +21,10 @@ C_UnitAuras={GetPlayerAuraBySpellID=function(id) if id==17538 and H.now<90 then 
 local mode, path, fault = arg[2], arg[3], arg[4]
 if mode == "reload" or mode == "relog" then BigBiSListCharDB={forever={guideComparisons=dofile(path)}} end
 local ui=H.loadForeverPackage(arg[1] or ".")
+local compact = setmetatable({slot_label="Head"}, {__index=function(_, key)
+    error("Unexpected hydration of a saved Guide row while grouping by slot: " .. key)
+end})
+assert(ui:GetRowSlotDisplay(compact)=="Head")
 local addon, catalog = BigBiSList, BigBiSListData.foreverEnhancements
 local scorer, rating = addon.ForeverScoring, addon.ForeverGearRating
 local scores, jobs, requests, paints, peak = 0, 0, 0, 0, 0
