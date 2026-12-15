@@ -76,6 +76,110 @@ LEVELING_MILESTONES = {
 }
 
 
+# Keep the complete reviewed texts for the guide. Only explicit greater-than
+# chains imply an order. A tied group is one entry, even at the cutoff.
+def compact_priority(name, purpose, text, caps):
+    if purpose == "survival" and name != "Druid/Feral tank":
+        last = "Shield stats" if name == "Paladin/Protection" else "Avoidance"
+        return {"groups": [text.split(". ", 1)[0].replace("Defense to ", "Defense "), "Stamina", "Armor", last]}
+    if purpose == "threat" and name == "Paladin/Protection":
+        return {"groups": ["Hit and Expertise", "Spell Power and Crit"]}
+    if purpose == "threat" and name == "Warrior/Protection":
+        return {"ordered": True, "groups": ["Expertise 6.5% (dodge) and Hit 8%", "Crit, Haste and Attack Power"]}
+    if name == "Warlock/Demonology":
+        return {"groups": ["Spell Power and school bonuses before Crit for many builds", "Check pet and spell choice"]}
+    if " > " not in text:
+        return {"groups": [text]}
+    chain = text.removeprefix("Raid-buffed attack scale: ").split(". ", 1)[0]
+    groups = [group.replace(" = ", " + ") for group in chain.split(" > ")[:3]]
+    groups = [group[0].upper() + group[1:] for group in groups]
+    # Retain the context of each cap. Include caps below the cutoff separately.
+    labels = {
+        "skill": "Weapon Skill", "spell": "Spell Hit", "ranged": "Ranged Hit",
+        "melee": "Hit", "expertise": "Expertise", "defense": "Defense",
+    }
+    extra = []
+    for kind, target, *scope in caps:
+        if scope and purpose not in scope:
+            continue
+        label = labels[kind]
+        value = target.split()[0]
+        if kind == "spell" and "poison" in target:
+            label = "Poison Hit"
+        if "ability" in target:
+            label = "Ability Hit"
+        if name == "Paladin/Retribution" and kind == "melee":
+            label = "Melee Hit"
+        compact = f"{label} {value}"
+        if kind == "expertise":
+            compact += " dodge / 14% front parry" if "parries" in target else " (dodge)"
+        elif "Suppression" in target:
+            compact += " gear with full Suppression"
+        elif "talents" in target:
+            compact += " gear with 5–6% talents"
+        elif kind == "defense":
+            compact += " vs. boss crits"
+        for index, group in enumerate(groups):
+            stat = group.lower()
+            if kind in {"melee", "spell", "ranged"}:
+                if "hit" not in stat or ("poison" in target) != ("poison" in stat):
+                    continue
+                if name == "Paladin/Retribution" and kind == "spell":
+                    continue
+            elif kind not in stat:
+                continue
+            groups[index] = compact
+            break
+        else:
+            extra.append(compact)
+    if name == "Hunter/Survival":
+        extra.append("Weapon value varies with melee use")
+    return {"ordered": True, "groups": groups, "extra": extra}
+
+
+# These are short forms of the reviewed leveling rules above. Keep the
+# milestone and talent conditions visible without ranking unrelated stats.
+LEVELING_SUMMARIES = {
+    "Druid/Balance": "School damage · Intellect and Spirit for recovery",
+    "Druid/Feral dps": "Weapon DPS for forms · Bear at 10 · Cat at 20",
+    "Druid/Feral tank": "Weapon DPS for Bear threat from 10 · Mana for shifting",
+    "Druid/Restoration": "Healing and mana in dungeons · Spell Power for quests",
+    "Hunter/Beast mastery": "Ranged weapon and Agility · Pet from 10",
+    "Hunter/Marksmanship": "Ranged DPS and Agility · Supporting stats on melee weapons",
+    "Hunter/Survival": "Ranged damage · Both weapons for a mixed rotation",
+    "Mage/Arcane": "Wand and mana early · School damage as casting takes over",
+    "Mage/Fire": "Wand and mana early · Fire damage as casting takes over",
+    "Mage/Frost": "Wand and mana early · Frost damage and mana for longer pulls",
+    "Paladin/Holy": "Healing and mana in groups · Damage for quests",
+    "Paladin/Protection": "Shield for survival · Balance threat and mana",
+    "Paladin/Retribution": "Command favors slow weapons · Righteousness can favor speed and Spell Power",
+    "Priest/Discipline": "Wand solo · Intellect, Spirit and Healing Power in groups",
+    "Priest/Holy": "Wand solo · Healing Power and mana recovery in groups",
+    "Priest/Shadow": "Wand DPS early · Shadow damage and mana as casting takes over",
+    "Rogue/Assassination": "Weapon damage and talent-compatible weapons",
+    "Rogue/Combat": "Weapon DPS and weapon types that match your talents",
+    "Rogue/Subtlety": "Weapon damage · Main hand suited to opener and talents",
+    "Shaman/Elemental": "Weapon early · Spell damage and mana for casting",
+    "Shaman/Restoration": "Healing and mana recovery in groups · Spell Power solo",
+    "Warlock/Affliction": "Wand early · Shadow damage, mana and Spirit for Life Tap",
+    "Warlock/Demonology": "Match spell damage, health and mana to your pet · Spirit for Life Tap",
+    "Warlock/Destruction": "Wand early · School damage, mana and Spirit for Life Tap",
+    "Warrior/Arms": "Two-handed weapon damage and Stamina for steady pulls",
+    "Warrior/Fury": "Weapon DPS · Recheck weapons and Hit for dual wield at 20",
+    "Warrior/Protection": "Weapon damage for rage and threat · Shield and defenses for hard pulls",
+}
+
+
+def leveling_panel(name, key, text, published):
+    if key == "default":
+        if not published:
+            text = LEVELING_SUMMARIES.get(name, text)
+        elif text == ("Keep weapon damage current and account for imbue and mana costs. "
+                      "The leveling talent path adds damage and mana conversions over time."):
+            text = "Weapon damage and imbue costs · Talents add damage and mana conversions"
+    return {"groups": [text]}
+
+
 def compile_spec_guides() -> dict:
     review = dataset_json("forever", "stat_advice_review")
     purposes = dataset_json("forever", "purpose_review")["profiles"]
@@ -115,11 +219,19 @@ def compile_spec_guides() -> dict:
         elif role == "healer":
             level_rules.update({"sustained": "Use Intellect and mana recovery for sustained healing.",
                                 "throughput": "Use healing power for stronger casts during short, demanding pulls."})
+        caps = ROGUE_CAPS if name.startswith("Rogue/") else CAPS.get(name, [])
+        milestones = {str(level): text for level, text in LEVELING_MILESTONES.get(name, {}).items()}
         guides[name] = {
+            "panel": {
+                "leveling": {key: leveling_panel(name, key, text, leveling.get("priority"))
+                             for key, text in (level_rules | milestones).items()},
+                "pre_raid": {key: compact_priority(name, key, text, caps)
+                             for key, text in pre_raid.items() if role != "tank" or key != "default"},
+            },
             "leveling": level_rules,
             "pre_raid": pre_raid,
-            "caps": [list(cap) for cap in (ROGUE_CAPS if name.startswith("Rogue/") else CAPS.get(name, []))],
-            "leveling_milestones": {str(level): text for level, text in LEVELING_MILESTONES.get(name, {}).items()},
+            "caps": [list(cap) for cap in caps],
+            "leveling_milestones": milestones,
             "checkpoints": profile["leveling_checkpoints"],
             "leveling_context": review["class_leveling_guides"][name.split("/")[0].lower()]["priority"],
             "leveling_context_source": review["class_leveling_guides"][name.split("/")[0].lower()]["url"],
