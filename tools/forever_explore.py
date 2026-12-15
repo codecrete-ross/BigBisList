@@ -9,7 +9,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from tools.forever_regression import ROOT, digest, run_once, verified_package
+from tools.forever_regression import ROOT, digest, run_once, safe_path, verified_package
 
 ACTIONS = ("apply", "remove", "restrict", "deposit", "duplicate")
 DRIVER = ROOT/"tests/forever_explore.lua"
@@ -60,7 +60,7 @@ def validate_walk(lines, steps, fps):
         raise ValueError("Incomplete walk")
 
 
-def inventory():
+def inventory(runtime=ROOT):
     tests = "\n".join(p.read_text() for p in (ROOT/"tests").glob("*.lua"))
     patterns = {
         "registration": r'Register(?:Unit)?Event\(\s*"([A-Z_]+)"',
@@ -69,11 +69,14 @@ def inventory():
         "traversal": r'\b(?:i?pairs)\(',
         "cancellation": r'Cancel|[Ss]tale|[Rr]evision',
     }
-    for name in (ROOT/"BigBiSList_Camelot.toc").read_text().splitlines():
-        if not name.endswith(".lua") or (ROOT/name).stat().st_size > 1_000_000:
+    for line in (runtime/"BigBiSList_Camelot.toc").read_text().splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        name = safe_path(line.strip())
+        if not name.endswith(".lua") or (runtime/name).stat().st_size > 1_000_000:
             continue
         owner = None
-        for n, line in enumerate((ROOT/name).read_text().splitlines(),1):
+        for n, line in enumerate((runtime/name).read_text().splitlines(),1):
             if line.strip().startswith("--"):
                 continue
             fn = re.search(r'function\s+([\w.:]+)',line)
@@ -97,7 +100,7 @@ def explore(out, seed, weekly, lua, candidate=None):
     folder = out/commit
     folder.mkdir(parents=True,exist_ok=True)
     runtime, meta = verified_package(folder,commit,None)
-    (folder/"inventory.json").write_text(json.dumps(list(inventory()),indent=2))
+    (folder/"inventory.json").write_text(json.dumps(list(inventory(runtime)),indent=2))
     base = dict(commit=commit, driver_commit=driver_commit, package=meta["archive_sha256"], client="1.60.1.71427",
                 runner=digest(Path(lua)), driver=digest(DRIVER), generator=digest(Path(__file__)),
                 fixtures={p:digest(ROOT/"tests"/p) for p in

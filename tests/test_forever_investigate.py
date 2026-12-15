@@ -7,12 +7,18 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from tools.forever_investigate import analyze, alerts, broad_draw, distribution, interactions, record, regression
-from tools.forever_explore import sequence, reduce_failure, validate_walk
+from tools.forever_explore import inventory, sequence, reduce_failure, validate_walk
 from tools.forever_observe import best_pair, watch
 from tools.forever_recovery import due
 
 
 class Investigation(unittest.TestCase):
+    def test_inventory(self):
+        rows = list(inventory())
+        self.assertTrue(any(row.get("event")=="PLAYER_LOGIN" for row in rows))
+        self.assertTrue(any(row["file"]=="UI.lua" for row in rows))
+        self.assertNotIn("Data.lua",{row["file"] for row in rows})
+
     def test_clocks(self):
         row, = interactions("""native/invalidated/combat/20fps held first_ms=0.00 callback_max_ms=10.001
 held final_ms=2400.00 frame_max_ms=1.50
