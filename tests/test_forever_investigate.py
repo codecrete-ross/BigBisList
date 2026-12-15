@@ -99,6 +99,23 @@ class Investigation(unittest.TestCase):
             self.assertIn("badge-draw-mismatch",sample(500,43)["issues"])
             self.assertIn("missing-badge-clock",sample("-",42)["issues"])
 
+    def test_publication_queue(self):
+        from tools.forever_explore import read_probe
+        with TemporaryDirectory() as temp:
+            path = Path(temp)/"20-native.log"
+            def read(label, queued, paint):
+                path.write_text(f"{label} primary_queued_ms={queued} primary_paint_start_ms={paint}\n"
+                                "held native_ms=0 primary_comparison_ms=1100 final_primary_visible_ms=1350\n")
+                return read_probe(path)[0]
+            slow = read("held",1100,1250)
+            self.assertEqual(slow["observed"]["queue_to_paint_ms"],150)
+            self.assertEqual(slow["observed"]["paint_to_visible_ms"],100)
+            self.assertIn("queue-over-frame",slow["issues"])
+            self.assertNotIn("queue_to_paint_ms",read("held","-",1100)["observed"])
+            self.assertNotIn("primary_queued_ms",read("other",1100,1250)["observed"])
+            self.assertIn("paint-before-queue",read("held",1200,1100)["issues"])
+            self.assertIn("visible-before-paint",read("held",1200,1400)["issues"])
+
     def test_paired(self):
         with TemporaryDirectory() as temp:
             path = Path(temp)
