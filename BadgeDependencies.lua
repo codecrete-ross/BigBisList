@@ -243,12 +243,13 @@ function deps:Retains(changes, before, after, group, mark, itemId)
             and before.owned == after.owned and before.outside == after.outside
             and before.ownedObservationKey and before.ownedObservationKey == after.ownedObservationKey) then return false end
     end
+    if before.player and after.player and before.player.guidePhase ~= after.player.guidePhase then return false end
     if before.encounter ~= after.encounter or mark and mark.situation then return false end
     if itemId and BigBiSListData.published_gear then
         local player = after.player
         for _, spec in ipairs(player.specs) do
             if spec.role == "active" or spec.role == "dual" then
-                local evidence = rating:GetPublishedSituations(player.class, spec.name, player.phase, itemId)
+                local evidence = rating:GetPublishedSituations(player.class, spec.name, player.guidePhase or player.phase, itemId)
                 if evidence and #evidence.rows > 0 then return false end
             end
         end

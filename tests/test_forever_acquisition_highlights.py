@@ -1710,6 +1710,33 @@ assert(offer.kind == "actions" and offer.sourceId == 25 and offer.copy == "previ
 assert(reads > 0, "The dispatched binding never read the action")
 ''')
 
+    def test_buyback_badge_tracks_guide_phase_and_rejects_provisional_evidence(self):
+        self.run_lua(r'''
+level = 60
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin", "Protection", "PR")
+addon:RefreshTooltipPlayerContext()
+MerchantFrame = CreateFrame("Frame", nil, UIParent)
+MerchantFrame.selectedTab, MERCHANT_ITEMS_PER_PAGE, BUYBACK_ITEMS_PER_PAGE = 2, 1, 1
+local vendor = row(MerchantFrame, 1, "MerchantItem1ItemButton")
+GetNumBuybackItems = function() return 1 end
+GetBuybackItemLink = function() return link(901004) end
+local published = rating.GetPublishedSituations
+function rating:GetPublishedSituations(class, spec, phase, id, ...)
+    if id == 901004 then return phase == "PR" and {cue = "build"} or nil end
+    return published(self, class, spec, phase, id, ...)
+end
+highlights:Initialize(); H.settle()
+assert(mark(vendor, 901004).situation == "build")
+addon:SetSelection(nil, nil, "raid-1"); H.settle()
+assert(not mark(vendor, 901004).situation, "Reused an earlier situation")
+addon:SetSelection(nil, nil, "PR"); H.settle()
+assert(mark(vendor, 901004).situation == "build")
+BigBiSListData.runtime_indexes.discovery["901004"] = {"Fixture gear", "Head", "rare", true}
+addon:SetSelection(nil, nil, "raid-1"); H.settle()
+assert(not mark(vendor, 901004), "Provisional badge survived a phase transition")
+''')
+
     def test_failed_buyback_reopens_and_provisional_discoveries_never_earn_badges(self):
         self.run_lua(r'''
 MerchantFrame = CreateFrame("Frame", nil, UIParent)
