@@ -5507,9 +5507,15 @@ function rating:CompareTooltipItem(context, candidate, useWorn, wornSlot, extraC
         result = assessTooltipItem(context, candidate, useWorn, wornSlot, extraCopy, scope)
         local step = self.work and self.work.stepReserveMs and self:GetWorkCheckpoint()
         if step then step(.14) end
-        local owned = scope.ownedCopy or context.ownedFacts[candidate.key]
+        local owned = scope.ownedCopy or not extraCopy and not useWorn and findOwnedCopy(context, candidate)
         result.ownership = result.ownership or (owned and owned.state)
         result.bis = approvedBiS(context, candidate, result.slot)
+    end
+    -- Historical opportunity records could inherit the equipped state of
+    -- another copy. Keep their score and correct only this display projection.
+    if extraCopy and result.ownership then
+        result = copy(result)
+        result.ownership = nil
     end
     context.lastTooltip = { candidate = candidate, useWorn = useWorn, wornSlot = wornSlot, extraCopy = extraCopy,
         result = result, revision = revision, live = scope.live, physical = scope.physical, slot = scope.slot,

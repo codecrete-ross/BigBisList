@@ -82,6 +82,18 @@ includes(ItemRefTooltip,"Loses 6-piece Soulforge Armor bonus")
 excludes(GameTooltip,"7 → 6")
 """)
 
+    def test_hypothetical_copy_is_not_the_worn_item(self):
+        self.replay(r"""
+gear[10]=nil
+ui.currentOwned=ui:BuildOwnedItems(false)
+showNative(GameTooltip,"item:226970","GetLootItem",{1})
+H.settle()
+includes(GameTooltip,"Additional copy")
+excludes(GameTooltip,"Big BiS List Equipped")
+excludes(GameTooltip,"Pre-Raid equipped")
+includes(GameTooltip,"Set bonus")
+""")
+
     def test_six_frames_one_reconciliation_and_recovery(self):
         self.replay(r"""
 local build, invalidate, warm = ui.BuildOwnedItems, addon.ForeverScoring.Invalidate, addon.AcquisitionHighlights.WarmOwnedAdvice

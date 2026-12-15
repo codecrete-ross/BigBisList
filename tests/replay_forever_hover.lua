@@ -128,6 +128,26 @@ return function(evidence)
         end
         assert(ledger:close())
     end
+    -- Optional matched replay. Record the first actual purpose line that
+    -- survives settlement, independently of authored text and model readiness.
+    local observeAdvice = os.getenv("BBL_MEASURE_PUBLICATION") == "1"
+    local measured
+    if observeAdvice then
+        for _, method in ipairs({"GetStorageComparison", "GetHeldComparison", "CompareTooltipItem"}) do
+            local original = assert(rating[method])
+            rating[method] = function(self, context, item, ...)
+                local result = original(self, context, item, ...)
+                local state = tooltip.__bigBisListState
+                local facts = item and item.facts
+                if measured and state and state.player and context.spec == state.player.spec and facts
+                    and facts.id == state.itemId and result and result.status ~= "loading" and not result.blocker
+                    and (result.delta or result.status == "best_owned") then
+                    measured.ready = measured.ready or H.now
+                end
+                return result
+            end
+        end
+    end
     local function phase(label, input, settle, unchanged, currentResult)
         if pauseGC then
             collectgarbage("collect")
@@ -142,12 +162,29 @@ return function(evidence)
         if os.getenv("BBL_HOVER_TRACE") == "1" then
             frameDetails, heapDelta, heapStart = {}, {}, collectgarbage("count")
         end
+        measured = observeAdvice and {seen={}} or nil
         input()
         local first = visible() and 0
-        local firstSection, firstAuthored, firstCurrent, final
+        local firstSection, firstAuthored, firstCurrent, final, settledVisible
         local measureBracers = label == "late-item-identity" or label == "storage-first-hover"
         local function observeSection(elapsed)
             local state = tooltip.__bigBisListState
+            if measured and tooltip:IsShown() then
+                local mode = state and (state.expanded and state.expandedAdvice or state.normalAdvice)
+                if state and state.settled and mode and addon.Widgets:IsTooltipSectionCurrent(tooltip,state.sectionKey,mode.signature) then
+                    settledVisible = settledVisible or elapsed
+                end
+                measured.native = measured.native or elapsed
+                local section = tooltip.__bigBisSection
+                if state and section and section.identity == state.sectionKey and section:IsVisible() then
+                    for _, row in ipairs(section.rows or {}) do
+                        if row:IsVisible() and row:GetText() then
+                            local line = row:GetText()
+                            measured.seen[line] = measured.seen[line] or elapsed
+                        end
+                    end
+                end
+            end
             local checkAuthored = measureBracers and not firstAuthored and state and state.itemId == 280061
             if firstSection and not checkAuthored then return end
             local lines = H.tooltipSectionLines(tooltip)
@@ -200,6 +237,20 @@ return function(evidence)
             firstSection and ("%.2f"):format(firstSection) or "-",
             firstAuthored and ("%.2f"):format(firstAuthored) or "-",
             firstCurrent and ("%.2f"):format(firstCurrent) or "-", queuePeak))
+        if measured then
+            local state = tooltip.__bigBisListState
+            local mode = state and (state.expanded and state.expandedAdvice or state.normalAdvice)
+            local published = mode and addon.Widgets:IsTooltipSectionCurrent(tooltip, state.sectionKey, mode.signature)
+            local purpose
+            for _, line in ipairs(published and mode.lines or {}) do
+                if line.style and line.style.kind == "purpose" then purpose = line.values[1]:gsub("^ +", ""); break end
+            end
+            local function ms(value) return value and ("%.2f"):format(value) or "-" end
+            print(("%s native_ms=%s primary_comparison_ms=%s final_primary_visible_ms=%s settled_visible_ms=%s"):format(
+                label, ms(measured.native), ms(measured.ready and (measured.ready-start)*1000),
+                ms(purpose and measured.seen[purpose]), ms(published and settledVisible)))
+            measured = nil
+        end
         if frameDetails then
             local function describe(at)
                 local costs = {("lua heap delta KiB=%.1f"):format(heapDelta[at] or 0)}
@@ -310,6 +361,10 @@ return function(evidence)
         buttons:Leave()
         tooltip:SetOwner(linkOwner, "ANCHOR_RIGHT")
         tooltip:SetHyperlink("item:" .. id)
+    end
+    if control == "equipment-manager" then
+        frames = {}
+        return dofile("tests/replay_forever_equipment_manager.lua")(evidence, bag, hosted and refreshBag, writeLedger)
     end
     if control == "storage-settings" then
         local function getBadge()

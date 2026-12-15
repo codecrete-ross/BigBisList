@@ -70,6 +70,15 @@ else
     equipment = fixture.equipment
     for bag, contents in pairs(fixture.bags) do bags[bag] = contents; contents.size = #contents end
 end
+if os.getenv("BBL_HOVER_CONTROL") == "equipment-manager" then
+    -- Keep both loadouts in inventory. Use the same six bag positions in both directions.
+    local bag = assert(bags[0])
+    local target = {[1]=226976, [3]=226969, [5]=226973, [6]=226971, [7]=226972, [8]=226974}
+    for index, slot in ipairs({1,3,5,6,7,8}) do
+        assert(equipment[slot] and equipment[slot].id ~= target[slot])
+        bag[index] = {id=target[slot], link="item:"..target[slot], count=1, quality=3}
+    end
+end
 if os.getenv("BBL_HOVER_CONDITIONED_PICK") == "1" then
     assert(bags[0] and bags[0][13] and bags[0][13].id == 2901)
     bags[0][13] = nil
@@ -362,6 +371,11 @@ dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
             end
         end
         scene.sync()
+        function scene:EquipFromBackpack(slot, index)
+            local bag = bags[0]
+            equipment[slot], bag[index] = assert(bag[index]), assert(equipment[slot])
+            self.sync()
+        end
         function scene:ReplaceSlot(location, replacement)
             bags[location.bagID][location.slotID] = {id = replacement.itemID, link = replacement.itemLink,
                 count = replacement.itemCount, quality = replacement.quality, isBound = replacement.isBound}
