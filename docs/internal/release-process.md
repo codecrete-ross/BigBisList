@@ -269,6 +269,14 @@ The collector locks its state directory. Daily bodies live under `captures`, nor
 
 New raid leads have no Pre-Raid default. A [community listing](https://wowforeverraid.com/raid-loot) derived from Wowhead counts as the same observation family. The [December opening](https://worldofwarcraft.blizzard.com/en-gb/news/24320506/world-of-warcraft-forever-raids-go-live-9-december) establishes raid access separately from boss loot. The [item update announcement](https://us.forums.blizzard.com/en/wow/t/wow-forever-raid-items-update-incoming/2447823/1) has an expected date of December 14 and supplies no applied stats. Verify the hotfix export separately even when the build is unchanged.
 
+### Raid client evidence
+
+Use `python -B -m tools.forever_raid_evidence --capture <verified-directory> --output <private-review-file>` after replaying the exact hotfix export. The directory contains the receipt, manifest, cache, export.sqlite and export.log. The optional `--catalog` selects a pending discovery catalog. Compare every identity against the build-pinned export and retain the normalized projection under `data/raw/client/forever` for progression review. Require new evidence after either build or hotfix changes. The [upstream hotfix reader](https://github.com/wowsims/forever/blob/e52b44f22d984586386a595eb6a9f9f71d0ed0bb/tools/db2tool/wdc/hotfix.go) discards synthetic rows superseded by a later server record.
+
+The 71427 projection at push 115062 covers 298 identities, including two Head of Onyxia quest starters. The 245 changed ItemSparse records include 176 item level changes versus the prior export at push 115033. Keep base levels, set links and quest starters separate from actual drop evidence, exact variant stats and scoring eligibility. A client record for 228166 conflicts with the older Guide identity and is excluded.
+
+### Release controls
+
 The accepted main tag owns release generation. The collector requires matching gameplay and artifact evidence, a successful public tag check and published release before one-time initialization. An explicit disable or interrupted activation needs review. Recovery uses the saved publication state to check the same PR, actual merge tree, tag, release and CurseForge file. Missing ingestion evidence stays pending. Never rerun the former weekly publisher alongside the collector.
 
 ### Source review and historical recovery
