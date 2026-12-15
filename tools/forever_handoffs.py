@@ -36,18 +36,21 @@ LEASE = 1800
 
 # Evidence changes never choose the recipient or supply any instructions.
 ROUTES = {
-    "P33-30-v1": ("30", "The installed predecessor includes Plan 29. Resume the approved Enhancements work."),
+    "P33-30-v1": ("30", "Refresh the historical Plan 29 baseline for Enhancements. Keep any newer delivery intact."),
     "P30-endgame-pr-v1": ("33", "Reconcile the shared Enhancements tab. Preserve its PR-only placement, history and scoring."),
     "P30-installed-v1": ("28", "Refresh the prior-install receipt for the stat panel delivery. Keep any later installation intact."),
-    "P28-installed-v1": ("33", "Enhancements, the stat panel and Buyback are installed. Resume the existing "
-                         "raid work from a56f4417 or its successor. Reconcile the latest collector facts, "
-                         "shared head and reviewed plan records, then own exact qualification and delivery. "
-                         "Never claim missing rankings or unverified acquisition."),
+    "P28-installed-v1": ("33", "Refresh the installed baseline for the raid work with Enhancements, "
+                         "the stat panel and Buyback. Preserve newer qualified and installed changes."),
     "P28-priorities-v1": ("33", "Reconcile the updated stat component with the phase selector and endgame purposes."),
     "P31-discovery-v1": ("33", "Adopt the changed discovery catalog and verify ongoing automatic ingestion and provisional isolation."),
-    "P33-installed-v1": ("34", "Refresh the live baseline for Plan 34 from the verified progression installation. "
-                         "Reconcile shared work and coordinate the first eligible 34A delivery. "
-                         "If already delivered, continue the remaining milestones without reinstalling."),
+    "P33-source-v1": ("34", "Dec 15 user override. Proceed now with Plan 34A qualification and integration "
+                      "on the shared progression source. Advance B and C in parallel in isolation. Do not wait "
+                      "for installation, verification of a prior plan, player acceptance or PC availability. "
+                      "Use pinned inputs, label live checks pending and preserve exact delivery requirements. "
+                      "Use forever_qualify --defer-windows for source checks when available. "
+                      "Coordinate one cumulative install with Plan 33 using the latest compatible qualified build."),
+    "P33-installed-v1": ("34", "Refresh only the installed baseline for the next Windows delivery. "
+                         "This receipt has no effect on development scheduling. Do not reinstall or downgrade."),
     "P34A-replay-v1": ("35", "The shared hover driver now connects the publication and equipment swap replays. "
                        "Use the matching controls in Plan 35 and distinguish first display, calculation readiness "
                        "and current visible advice. Retain historical gaps. No install or extra FullData run."),
@@ -132,6 +135,7 @@ def source_events(tip):
     # The raid browser uses its own progression projection. The legacy
     # phase list stays PR-only so it cannot silently admit unverified ranks.
     if RAID_PATHS <= changed:
+        yield "P33-source-v1"
         yield "P33-external-v1"
         yield "P33-coverage-v1"
     # The first Plan 34A measurement handoff requires both probes in the same driver.
@@ -211,7 +215,8 @@ def claim(db, events, now):
                 (task, recipient, evidence, token, now, now - LEASE))
             if updated.rowcount:
                 notices.append({"task": task, "thread": recipient, "token": token,
-                                "message": f"{task} at {evidence}. {message} Continue at your next safe checkpoint. "
+                                "message": f"{task} at {evidence}. {message} Start independent work now and reconcile "
+                                           "in-flight checks at a safe checkpoint. "
                                            "Reuse this assignment if already received. Preserve frozen work and "
                                            "all qualification gates. No duplicate jobs."})
     return notices

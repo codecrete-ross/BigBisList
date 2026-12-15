@@ -136,6 +136,9 @@ def main():
             return bool(recover(store,[receipt],retry=store/f"retry-{digest(receipt)}.json"))
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         failed = recover(store,finished())
+        from tools.forever_development import scan
+        with closing(sqlite3.connect(store/"defects.sqlite")) as db, db:
+            failed.extend(scan(store, HOME/"plan34", db))
         if not args.collect_only:
             from tools.forever_explore import explore
             now = dt.datetime.now(ZoneInfo("America/Los_Angeles")).date()
@@ -154,7 +157,7 @@ def main():
                 except BlockingIOError:
                     print("Deferred to qualification")
                     return 75
-                if explore(store/"walks",now.toordinal(),weekly,str(lua),tip):
+                if explore(store/"walks",now.toordinal(),weekly,str(lua),tip,private=True):
                     return 1
             if shared() != tip:
                 print("Integration advanced during the replay. Retaining the original evidence.")

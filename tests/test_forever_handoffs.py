@@ -139,6 +139,20 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(events, self.events)
         self.assertEqual(len(warnings), 1)
 
+    def test_plan34_resumes_from_source_once_before_windows_is_available(self):
+        path = self.root / "absent.json"
+        with patch.object(handoffs, "changed_paths", return_value=handoffs.RAID_PATHS), \
+                patch.object(handoffs, "git", return_value=b"UI.lua"):
+            events, warnings = handoffs.discover(self.db, TIP, path)
+            self.assertTrue(warnings)
+            self.assertNotIn("P33-installed-v1", events)
+            task = "P33-source-v1"
+            self.assertEqual(TIP, events[task])
+            notice, = handoffs.claim(self.db, {task: events[task]}, 1)
+            self.assertEqual(handoffs.owner("34"), notice["thread"])
+            handoffs.acknowledge(self.db, notice["token"], notice["thread"], 2)
+            self.assertEqual([], handoffs.claim(self.connect(), {task: "d" * 40}, 9000))
+
     def test_plan34_receives_verified_raid_install_once(self):
         path = self.root / "receipt.json"
         current = receipt("UI.lua", "PublishedGearForever.lua")
@@ -196,7 +210,8 @@ class HandoffTests(unittest.TestCase):
                  "tools/forever_spec_guides.py", "tests/replay_forever_spec_priorities.lua"]
         with patch.object(handoffs, "git", side_effect=[
                 "\0".join(paths).encode(), b"ForeverEnhancements.lua"]):
-            self.assertEqual(["P30-endgame-pr-v1", "P28-priorities-v1", "P33-external-v1",
+            self.assertEqual(["P30-endgame-pr-v1", "P28-priorities-v1", "P33-source-v1",
+                              "P33-external-v1",
                               "P33-coverage-v1"], list(handoffs.source_events(TIP)))
 
     def test_plan35_requires_both_controls_in_the_shared_driver(self):

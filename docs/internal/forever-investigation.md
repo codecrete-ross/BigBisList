@@ -71,3 +71,17 @@ unit and schedules the effect notification without reading aura details.
 QueueOwnershipCheck runs ScanBankItems, and ForeverEnhancements.lua at
 EnhancementEffectChanged schedules the display. Test application counts
 against confirmed scans independently of the status text.
+
+## Development evidence
+
+Daily recovery also reads the Plan 34 private evidence archive and completed
+draft test logs. It stores each distinct analysis under `development/` and
+records read errors in `development-retry.json`. The attempt name distinguishes
+the candidate, predecessor and overlay trials. Neither the name nor its parent
+folder proves the package digest or source revision. Both remain unknown in
+the register until a verified handoff. Failed attempts retain their exit code.
+A gap over one frame between readiness and publication prompts review of
+eligibility. A recorded post-swap counter alone cannot establish ten minutes
+of recurring activity. Passive Guide checks cover open, Top 3 and search.
+Explicit slot browsing can read packed data. Upgrades and My Gear can request
+personal comparisons.
