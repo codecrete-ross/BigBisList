@@ -945,6 +945,22 @@ function BigBiSList:SetEncounterAssumption(key, value)
     if GameTooltip and GameTooltip.__bigBisGearAdvice then self.Widgets:RefreshTooltipSection(GameTooltip, true) end
 end
 
+-- Keep personal scoring on the character's actual level and model. Only
+-- published guidance and the presentation caches follow the endgame selector.
+local function externalGuidePhase(addon, selection, phase)
+    if addon.isForever and phase == "PR" and addon:GetEffectivePhaseKey(selection) == "raid-1" then
+        return "raid-1"
+    end
+end
+
+local function refreshExternalPhase(addon, selection)
+    local player = addon.tooltipPlayerContext
+    if player and player.guidePhase ~= externalGuidePhase(addon, selection, player.phase) then
+        addon:RefreshTooltipPlayerContext()
+        if addon.ScheduleItemTooltipRefresh then addon:ScheduleItemTooltipRefresh() end
+    end
+end
+
 function BigBiSList:GetTooltipPlayerContext()
     if not self.isForever then return nil end
     local character = self:GetCharacterDB()
@@ -984,6 +1000,7 @@ function BigBiSList:GetTooltipPlayerContext()
 
     cached = { character = character, class = class, spec = active, specs = specs, level = level,
         phase = level == cap and "PR" or LEVELING_PHASE_KEY }
+    cached.guidePhase = externalGuidePhase(self, character.selection, cached.phase)
     self.tooltipPlayerContext = cached
     return cached
 end
@@ -1237,6 +1254,7 @@ function BigBiSList:SetContentMode(mode)
     if self.isForever then activeCharacterDB().foreverModeSelected = true end
     syncSelectionAliases(activeCharacterDB())
 
+    refreshExternalPhase(self, selection)
     return selection.mode ~= previousMode or selection.tab ~= previousTab
 end
 
@@ -1333,6 +1351,8 @@ function BigBiSList:SetSelection(className, specName, phaseKey, tabName)
     if refreshFeral then
         self:RefreshTooltipPlayerContext()
         if self.ScheduleItemTooltipRefresh then self:ScheduleItemTooltipRefresh() end
+    elseif phaseKey then
+        refreshExternalPhase(self, selection)
     end
     if (className or specName) and self.classSpecAutoSelectionActive == false then
         reconcileClassSpecAutoSelection(activeCharacterDB(), self:GetDetectedPlayerSelection())

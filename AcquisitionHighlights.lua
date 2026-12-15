@@ -519,7 +519,7 @@ local function samePlayerContext(first, second)
     if first == second then return true end
     if not first or not second or first.character ~= second.character or first.class ~= second.class
         or first.spec ~= second.spec or first.level ~= second.level or first.phase ~= second.phase
-        or #first.specs ~= #second.specs then return false end
+        or first.guidePhase ~= second.guidePhase or #first.specs ~= #second.specs then return false end
     for index, spec in ipairs(first.specs) do
         local other = second.specs[index]
         if spec.name ~= other.name or spec.role ~= other.role or spec.icon ~= other.icon then return false end
@@ -878,7 +878,7 @@ local function assess(batch, entry, evaluation, verdictOnly)
     awaitComparison(batch, result.forecast)
     local assessment = {spec = spec, result = result, guaranteed = evaluation.guaranteed, badgeOnly = quest and verdictOnly,
         badgeAction = strongestGain(result, entry.copy == "held" or entry.copy == "received")}
-    local advice = rating:GetPublishedSituations(context.class, spec.name, context.phase, id, entry.link, result)
+    local advice = rating:GetPublishedSituations(context.class, spec.name, batch.guidePhase or context.phase, id, entry.link, result)
     if advice then
         assessment.situation, assessment.publishedGearUse = advice.cue, advice.plausible
         assessment.situationOnly = advice.cue ~= nil and not assessment.badgeAction
@@ -929,7 +929,7 @@ local function rankOffers(batch, entry, verdictOnly)
     return primary, primary ~= nil or ready
 end
 
-local function considerStorage(verdict, spec, result, verdictOnly, entry, context)
+local function considerStorage(verdict, spec, result, verdictOnly, entry, context, guidePhase)
     local resolved, earlierReady = assessmentReady(result), verdict.ready
     verdict.ready = earlierReady and resolved
     if not result then return end
@@ -937,7 +937,7 @@ local function considerStorage(verdict, spec, result, verdictOnly, entry, contex
     local assessment = {spec = spec, result = result, badgeOnly = verdictOnly, storageAction = gain,
         currentOwnedComparison = verdictOnly and gain ~= nil and not result.preview and not result.forecast
             and not result.rankScope and not (result.placement and result.placement.rank) or nil}
-    local advice = context and rating:GetPublishedSituations(context.class, spec.name, context.phase, entry.itemId, entry.link, result)
+    local advice = context and rating:GetPublishedSituations(context.class, spec.name, guidePhase or context.phase, entry.itemId, entry.link, result)
     local comparison = result.forecast or result
     if comparison.defenseUnconfirmed then entry.defenseUnconfirmed = true end
     assessment.situation = comparison.equipBuildCue and "build" or advice and advice.cue
@@ -978,7 +978,7 @@ local function rankStorage(batch, entry, checkpoint, verdictOnly, record)
         end
         awaitComparison(batch, result)
         awaitComparison(batch, result and result.forecast)
-        considerStorage(verdict, spec, result, verdictOnly, entry, context)
+        considerStorage(verdict, spec, result, verdictOnly, entry, context, batch.guidePhase)
         if verdict.current and verdictOnly then break end
     end
     return storageVerdict(verdict, entry, verdictOnly)
@@ -1418,6 +1418,7 @@ end
 
 local function newBatch(player, owned, batch)
     batch = batch or { contexts = {}, items = {}, swaps = {}, pending = {} }
+    batch.guidePhase = player and player.guidePhase
     if player and player.spec then
         for _, spec in ipairs(player.specs) do
             if spec.role == "active" or spec.role == "dual" then
@@ -1880,7 +1881,7 @@ applyTooltipEvidence = function(evidence)
     end
     for _, spec in ipairs(player.specs) do
         if isBadgeSpec(spec) then
-            considerStorage(verdict, spec, record.comparisons[spec.name], nil, entry, {class = player.class, phase = player.phase})
+            considerStorage(verdict, spec, record.comparisons[spec.name], nil, entry, player, player.guidePhase)
             if verdict.current then break end
         end
     end

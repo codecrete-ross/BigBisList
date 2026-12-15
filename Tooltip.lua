@@ -790,7 +790,9 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
     local selection = comparisonContext or live or self:GetCharacterDB().selection or {}
     local effectivePhaseKey = comparisonContext and comparisonContext.phase
         or (live and live.phase) or (self.GetEffectivePhaseKey and self:GetEffectivePhaseKey(selection) or selection.phase)
-    if raidRow then effectivePhaseKey = "raid-1" end
+    local external = self.isForever and not comparisonContext and not addonTooltip(tooltip) and (live or self:GetTooltipPlayerContext())
+    if raidRow then effectivePhaseKey = "raid-1"
+    elseif external then effectivePhaseKey = external.guidePhase or external.phase end
     local levelingMode = effectivePhaseKey == LEVELING_PHASE_KEY
     local selectedLevel = levelingMode and ((live and live.level)
         or (comparisonContext and comparisonContext.level) or (self.GetSelectedLevelingLevel and self:GetSelectedLevelingLevel())) or nil
@@ -807,7 +809,7 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
     local preview = source and source.preview
     local rawMatches = source and source.rawMatches
     local step = self.ForeverGearRating and self.ForeverGearRating:GetWorkCheckpoint()
-    if raidRow or pendingDiscovery or preview or levelingMode and first and first.summary and first.summary.packed then
+    if effectivePhaseKey == "raid-1" or pendingDiscovery or preview or levelingMode and first and first.summary and first.summary.packed then
         rawMatches = {}
     elseif not rawMatches then
         if step then step(.14) end
@@ -820,7 +822,7 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
     if not pendingDiscovery and self.ForeverGearRating and (not statBlock or #statBlock.rows == 0) then
         local context = comparisonContext or live or (not addonTooltip(tooltip) and self:GetTooltipPlayerContext()) or selection
         local class, spec = context.class, context.spec
-        local phase = raidRow and effectivePhaseKey or context.phase or effectivePhaseKey
+        local phase = effectivePhaseKey == "raid-1" and effectivePhaseKey or context.phase or effectivePhaseKey
         if phase ~= LEVELING_PHASE_KEY and class and spec
             and tooltipSpecEnabled(settings, class, spec) then
             local evidence = self.ForeverGearRating:GetPublishedSituations(class, spec, phase, itemId, itemLink)
@@ -1090,15 +1092,17 @@ end
 
 local function previewStorageAdvice(addon, state, settings, player, settled, pending)
     local evidence
-    if player and player.spec and state.link and player.phase ~= LEVELING_PHASE_KEY
+    local phase = player and (player.guidePhase or player.phase)
+    if player and player.spec and state.link and phase ~= LEVELING_PHASE_KEY
+        and not addon.ForeverItemDisplays:PendingDiscoverySlot(state.itemId, state.link)
         and tooltipSpecEnabled(settings, player.class, player.spec) then
-        evidence = addon.ForeverGearRating:GetPublishedSituations(player.class, player.spec, player.phase, state.itemId, state.link)
+        evidence = addon.ForeverGearRating:GetPublishedSituations(player.class, player.spec, phase, state.itemId, state.link)
     end
     if not (pending or state.identityPending and not settled or evidence and evidence.recommendation) then return end
     local preview = evidence and evidence.recommendation and {class = player.class, spec = player.spec, evidence = evidence}
     local function present(expanded)
         local lines, signature = tooltipPresentation(addon, {selection = player or {}, matches = {}, rawCount = 0,
-            maxRows = 0, phase = player and player.phase, guidePreview = preview, expanded = expanded,
+            maxRows = 0, phase = phase, guidePreview = preview, expanded = expanded,
             pending = pending or not settled and (state.identityPending and "Loading item data…" or "Comparing your gear…") or nil}, settings)
         return {lines = lines, signature = signature}
     end
@@ -1178,7 +1182,10 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
         or state.updating ~= not not ui.ownershipUpdating or state.unverifiedBank ~= unverifiedBank
     if changed then
         stopTooltipWork(state, "tooltip inputs changed")
-        if state.adviceStage == "authored advice" and state.player and player
+        if state.player and player and state.player.guidePhase ~= player.guidePhase then
+            addon.Widgets:InvalidateTooltipSection(tooltip)
+            oldNormal, oldExpanded = nil, nil
+        elseif state.adviceStage == "authored advice" and state.player and player
             and state.player.phase == LEVELING_PHASE_KEY and state.player.level ~= player.level then
             -- An applied level can expire an authored range on the same item.
             -- Retire it before the current section enters the ordinary paint queue.

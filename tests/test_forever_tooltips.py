@@ -149,6 +149,46 @@ class ForeverTooltipTests(unittest.TestCase):
         )
         self.assertEqual(process.returncode, 0, process.stderr or process.stdout)
 
+    def test_external_guide_phase_follows_selection_without_changing_personal_inputs(self):
+        self.lua_run(r'''
+level = 60
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin", "Protection", "PR", "By Slot")
+addon:RefreshTooltipPlayerContext()
+local profile = BigBiSListData.published_gear.profiles.Paladin.Protection
+local function claim(label)
+    return {Ring = {{identity = "272409", item = 272409, slot = "Ring", kind = "ranked",
+        order = 1, guide_rank = label}}}
+end
+profile.PR, profile["raid-1"] = claim("Earlier pick"), nil
+local function check(tooltip, expected, excluded)
+    oneSection(tooltip)
+    includes(tooltip, "vs Best owned")
+    if expected then includes(tooltip, expected) end
+    excludes(tooltip, excluded)
+    assert(addon:GetTooltipPlayerContext().phase == "PR", "Changed numerical model")
+end
+showNative(GameTooltip, "item:272409"); H.settle()
+check(GameTooltip, "Earlier pick", "Tier pick")
+addon:SetSelection(nil, nil, "raid-1"); H.settle()
+check(GameTooltip, nil, "Earlier pick")
+excludes(GameTooltip, "Guide rank")
+showNative(ItemRefTooltip, "item:272409"); H.settle()
+check(ItemRefTooltip, nil, "Earlier pick")
+profile["raid-1"] = claim("Tier pick")
+for _, phase in ipairs({"PR", "raid-1", "PR"}) do
+    addon:SetSelection(nil, nil, phase); H.settle()
+    for _, tooltip in ipairs({GameTooltip, ItemRefTooltip}) do
+        check(tooltip, phase == "PR" and "Earlier pick" or "Tier pick",
+            phase == "PR" and "Tier pick" or "Earlier pick")
+    end
+end
+BigBiSListData.runtime_indexes.discovery["272409"] = {"Ring of Awareness", "Ring", "rare", true}
+addon:SetSelection(nil, nil, "raid-1"); H.settle()
+check(GameTooltip, "Provisional", "Tier pick")
+excludes(GameTooltip, "Guide rank")
+''', full_catalog=True)
+
     def test_alt_names_the_displaced_ring_without_wide_columns(self):
         self.lua_run(r'''
 addon:GetAccountDB().profile.tooltips.compact = true
