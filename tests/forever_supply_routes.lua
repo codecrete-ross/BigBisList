@@ -23,10 +23,24 @@ return function(H, ui, stacks, settle, origin)
         if ok then confirmed, scans = count, scans+1 end
         return ok
     end
+    if arg[5] == "explore" then
+        assert(not ui.personalBankOpen and not ui.refreshJob, "Expected settled closed bank")
+        H.fireEvent("UNIT_AURA","player",{isFullUpdate=true})
+        assert(ui.refreshJob and ui.refreshJob.priority == 0, "Closed-bank aura priority changed")
+        settle()
+    end
     H.fireEvent("BANKFRAME_OPENED")
     H.fireEvent("BAG_UPDATE", 0)
     H.fireEvent("BAG_UPDATE_DELAYED")
     settle()
+    if arg[5] == "explore" then
+        ui:ScheduleRefresh(nil,"control")
+        local existing = assert(ui.refreshJob)
+        assert(existing.priority == 0)
+        H.fireEvent("UNIT_AURA","player",{isFullUpdate=true})
+        assert(ui.refreshJob == existing and existing.priority == 0,"Existing control refresh was demoted")
+        settle()
+    end
     ui.enhancementSwitchButtons[3]:Click()
     settle()
     ui.searchBox:SetText("Elixir of the Mongoose")
