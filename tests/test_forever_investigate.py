@@ -23,6 +23,21 @@ class Investigation(unittest.TestCase):
         self.assertTrue(any(row["file"]=="UI.lua" for row in rows))
         self.assertNotIn("Data.lua",{row["file"] for row in rows})
 
+    def test_badge_clock(self):
+        with TemporaryDirectory() as temp:
+            folder = Path(temp)
+            (folder/"summary.tsv").write_text("native-adaptive-60\t0\n")
+            log = folder/"native-adaptive-60.log"
+            def sample(decision, glyph):
+                log.write_text(f"badge-clock offered_ms=100 decision_ms={decision} visible_ms=516.67 glyph={glyph}\n"
+                               "adaptive-band badge_ms=850 badge_visual_ms=516.667 badge_visual_glyph=42\n")
+                return paired(folder)["native-adaptive-60"]["rows"][0]
+            self.assertEqual(sample(500,42)["issues"],[])
+            self.assertEqual(sample(500,42)["observed"]["offer_to_decision_ms"],400)
+            self.assertIn("late-badge-glyph",sample(450,42)["issues"])
+            self.assertIn("badge-draw-mismatch",sample(500,43)["issues"])
+            self.assertIn("missing-badge-clock",sample("-",42)["issues"])
+
     def test_paired(self):
         with TemporaryDirectory() as temp:
             path = Path(temp)

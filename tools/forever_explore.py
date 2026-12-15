@@ -117,12 +117,41 @@ def read_probe(log):
     rows = []
     from tools.forever_investigate import metrics
     from tools.forever_observe import watch
-    for number,line in enumerate(log.read_text(errors="replace").splitlines(),1):
+    lines = log.read_text(errors="replace").splitlines()
+    adaptive = [metrics(line) for line in lines if line.startswith("adaptive-band ")]
+    cadence = re.search(r"-adaptive-(20|60|144)$", log.stem)
+    for number,line in enumerate(lines,1):
         if line.startswith("swap="):
             info = metrics(line)
             issues = [issue for _,issue in watch([dict(type="swap",**info)])]
             if info.get("event_peak_ms",0)>10:
                 issues.append("slow-event")
+        elif line.startswith("badge-clock "):
+            info = dict(field.split("=",1) for field in line.split()[1:] if "=" in field)
+            info.update(metrics(line))
+            issues = []
+            offer, decision, visible = (info.get(key) for key in ("offered_ms","decision_ms","visible_ms"))
+            if decision is None or visible is None:
+                issues.append("missing-badge-clock")
+            else:
+                delay = visible-decision
+                info["decision_to_glyph_ms"] = round(delay, 3)
+                if delay < 0:
+                    issues.append("clock-order")
+                elif cadence and delay > 1000/int(cadence[1]) + .011:
+                    issues.append("late-badge-glyph")
+                if offer is not None:
+                    info["offer_to_decision_ms"] = round(decision-offer,3)
+            if len(adaptive)!=1:
+                issues.append("unverified-badge-draw")
+            else:
+                draw = adaptive[0]
+                paint = draw.get("badge_visual_ms")
+                if (paint is None or visible is None or abs(paint-visible)>.006
+                        or info.get("glyph") is None or draw.get("badge_visual_glyph")!=info["glyph"]):
+                    issues.append("badge-draw-mismatch")
+                if draw.get("badge_visual_lost_frames"):
+                    issues.append("badge-loss")
         elif " native_ms=" in line and "final_primary_visible_ms=" in line:
             info = metrics(line)
             issues = []
