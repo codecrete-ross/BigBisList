@@ -65,7 +65,7 @@ return function(H, addon, root, mode, path, withSituation)
                 return budgetChecks <= 2
             end
             function rating:ReadBadgeFromStore(root, scope, key, singleton, effects)
-                local store = root and root.comparisons[scope]
+                local store = root and rating:SavedScopeRecords(root, scope)
                 scan = singleton and store and store[key] == nil
                 local mark, guid = read(self, root, scope, key, singleton, effects)
                 scan = nil

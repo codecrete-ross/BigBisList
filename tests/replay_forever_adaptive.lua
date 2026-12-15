@@ -307,7 +307,7 @@ return function(evidence, item, owner, enter, window, leave)
         end
         local saved = saveAdvice(self, owned, scope, key, value, inputs, ...)
         if model and key == adviceKey and saved then
-            local store = addon:GetCharacterDB().guideComparisons.comparisons[scope]
+            local store = rating:SavedScopeRecords(addon:GetCharacterDB().guideComparisons, scope)
             local record = assert(store[key], "The reported completion has no durable exact advice")
             local settings = addon:GetAccountDB().profile.tooltips
             local complete = not value.unavailable and hasSelectedVerdicts(model.normal and model.normal.signature)

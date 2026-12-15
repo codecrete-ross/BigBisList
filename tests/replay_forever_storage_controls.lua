@@ -134,6 +134,40 @@ assert(not read(a,"race"),"stale result reached a reader")
 retained.nodes = original
 assert(read(a,"race")=="new")
 verify()
+-- Different first two little-endian words cancel in the 65599 hash.
+-- Both scopes must survive exact matching, a lost fragment and a repair.
+local suffix = string.rep("s", 4096)
+local prefix = "advice/" .. string.rep("x", 1017)
+local left = prefix .. string.char(0,0,0,0,63,0,1,0) .. string.rep("y", 1016) .. suffix
+local right = prefix .. string.char(1,0,0,0,0,0,0,0) .. string.rep("y", 1016) .. suffix
+write(left,"1","left")
+write(right,"1","right")
+settle()
+assert(not root.comparisons[left] and not root.comparisons[right])
+assert(read(left,"1")=="left" and read(right,"1")=="right")
+local collision, token
+for _, bucket in pairs(root.fragments) do
+    if next(bucket,next(bucket)) then
+        collision = bucket
+        for id, part in pairs(bucket) do if part:byte()==0 then token = id end end
+    end
+end
+assert(collision and token, "control did not exercise a fragment collision")
+local held = collision[token]
+collision[token] = nil
+assert(not read(left,"1"), "missing fragment retained a stale hit")
+assert(read(right,"1")=="right", "damaged sibling hid an intact fragment")
+collision[token] = held
+assert(read(left,"1")=="left")
+local badge = "badge/2/" .. prefix .. suffix
+rating:SaveBadge(badge, "item", false, true)
+assert(rating:ReadBadge(badge,"item")==false and rating:ReadBadgeFromStore(root,badge,"item")==false)
+assert(rating:ReadBadge(badge.."changed","item")==nil)
+-- A pre-existing raw version 12 scope is authoritative on upgrade.
+local raw = "advice/" .. suffix .. "/legacy"
+root.comparisons[raw] = root.comparisons[a]
+assert(rating:SavedScopeRecords(root,raw)==root.comparisons[a])
+root.comparisons[raw] = nil
 addon:EnsureDatabase()
 assert(char.guideComparisons==root)
 print("migration, journal, shared blocks, damaged reference, local repair, fallback, supersession passed")
