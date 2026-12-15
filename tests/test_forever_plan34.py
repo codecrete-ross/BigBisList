@@ -153,7 +153,7 @@ for _,fps in ipairs({4,20,60,144}) do
             H.fireEvent("BAG_UPDATE",0)
             H.fireEvent("BAG_UPDATE_DELAYED")
             frame(fps)
-            assert(builds==rounds and invalidations==rounds and requests==rounds)
+            assert(builds==rounds and invalidations==rounds and requests==rounds,"intermediate equipment work")
         end
         H.fireEvent("EQUIPMENT_SWAP_FINISHED",true,4)
         H.settle()
