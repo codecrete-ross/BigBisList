@@ -17,6 +17,24 @@ class ForeverEquipmentAdviceTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
+    def test_identical_text_does_not_validate_a_stale_revision(self):
+        self.replay(r"""
+gear[10]=nil
+ui.currentOwned=ui:BuildOwnedItems(false)
+showNative(GameTooltip,"item:226970","GetInventoryItem",{"player",9})
+H.settle()
+local state=assert(GameTooltip.__bigBisListState)
+local probe=dofile("tests/forever_publication_probe.lua")(addon,GameTooltip)
+probe:observe(0)
+local original=assert(probe.final)
+addon.ForeverScoring:Invalidate()
+probe:observe(50)
+assert(probe.final==original)
+state.revision=addon.ForeverScoring.revision
+probe:observe(200)
+assert(probe.final~=original and probe.seen[probe.final]==200 and probe.seen[original]==0)
+""")
+
     def test_conditions_survive_other_situations(self):
         self.replay(r"""
 local tested, specs = 0, {}
