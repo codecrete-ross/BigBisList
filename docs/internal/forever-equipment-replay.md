@@ -65,3 +65,37 @@ at 60 FPS. Full detail, actual badge, persistence and idle are independent
 clocks. The first native switch at 60 FPS reached a 5.476 ms frame peak.
 These are offline replay results only. FullData qualification, rollback,
 ordinary-player verification and player acceptance remain separate.
+
+### Combined 34A development replay
+
+The isolated `f2a1b3a1` runtime includes the shared `5aa24c60` baseline,
+the external phase fix at `48b835c6` and the saved numerical compatibility
+check at `e95d0840`. All 23 batch jobs passed. The phase, focused,
+preparation and acquisition, and tooltip and badge suites ran 2, 9, 92
+and 75 checks respectively, with some overlap. The phase replay separately
+covered stationary and clicked links, all 17 Pix rows, delayed and unavailable
+identities, Buyback and compact and expanded provisional items. The comparison
+of ready and delayed Pix rows ignores one extra native blank separator.
+
+| 60 FPS combat replay, milliseconds | Native | Live Baganator | Cached Baganator |
+| --- | ---: | ---: | ---: |
+| Continuous section first seen | 0 | 0 | 0 |
+| Revised held comparison ready | 367 | 417 | 267 |
+| Revised held verdict visible | 400 | 433 | 300 |
+| Separate Band link verdict visible | 683 | 217 | 1217 |
+
+In the separate cold captured Band case, the native and live Baganator
+verdicts took 4750 and 6150 ms at 20 FPS, and 483 and 600 ms at 60 FPS.
+At 20 FPS, 4650 and 6000 ms elapsed before the primary comparison completed.
+Protection compares multiple purposes and checks the actual worn equipment.
+The 20 FPS delay remains significant.
+
+Across 36 six-slot bursts, each final loadout had one scan, invalidation
+and warm request, with zero intermediate scans and zero scores on 27
+returns. Nine ten-minute idle windows recorded no recurring work. Splitting
+active badge scope construction across frames lowered the peak input slice
+from 5.034 to 1.490 ms and the peak frame from 5.048 to 3.811 ms in these
+runs. Aggregate replay CPU increased from 5.787 to 6.075 seconds. Both
+revisions scored 2211 times. A separate trial scored once more in the
+first live Baganator switch at 144 FPS. Timing limits remain unchanged,
+and observed budget overruns remain part of the qualification evidence.
