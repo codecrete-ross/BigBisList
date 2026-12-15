@@ -17,6 +17,232 @@
   },
   "stat_advice_sources": "stat_advice_review.json",
   "bis_variant_review_sources": "bis_variant_reviews.json",
+  "enhancement_guide_sources": {
+    "Druid/Balance": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/balance-druid-ranged-dps-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/balance-druid-ranged-dps-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/balance-druid/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/druid/balance/enchants-consumables-pve-dps"
+    },
+    "Druid/Feral dps": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/feral-druid-melee-dps-and-tank-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/feral-druid-melee-dps-and-tank-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/feral-dps-druid/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/druid/feral/enchants-consumables-pve-dps"
+    },
+    "Druid/Feral tank": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/feral-druid-melee-dps-and-tank-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/feral-druid-melee-dps-and-tank-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/feral-tank-druid/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/druid/feral/enchants-consumables-pve-tank"
+    },
+    "Druid/Restoration": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/restoration-druid-healer-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/restoration-druid-healer-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/restoration-druid/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/druid/restoration/enchants-consumables-pve-healer"
+    },
+    "Hunter/Beast mastery": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/beast-mastery-hunter-ranged-dps-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/beast-mastery-hunter-ranged-dps-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/beast-mastery-hunter/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/hunter/beast-mastery/enchants-consumables-pve-dps"
+    },
+    "Hunter/Marksmanship": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/marksmanship-hunter-ranged-dps-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/marksmanship-hunter-ranged-dps-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/marksmanship-hunter/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/hunter/marksmanship/enchants-consumables-pve-dps"
+    },
+    "Hunter/Survival": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/survival-hunter-melee-dps-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/survival-hunter-melee-dps-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/survival-hunter/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/hunter/survival/enchants-consumables-pve-dps"
+    },
+    "Mage/Arcane": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/arcane-mage-ranged-dps-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/arcane-mage-ranged-dps-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/arcane-mage/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/mage/arcane/enchants-consumables-pve-dps"
+    },
+    "Mage/Fire": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/fire-mage-ranged-dps-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/fire-mage-ranged-dps-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/fire-mage/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/mage/fire/enchants-consumables-pve-dps"
+    },
+    "Mage/Frost": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/frost-mage-ranged-dps-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/frost-mage-ranged-dps-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/frost-mage/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/mage/frost/enchants-consumables-pve-dps"
+    },
+    "Paladin/Holy": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/holy-paladin-healer-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/holy-paladin-healer-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/holy-paladin/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/paladin/holy/enchants-consumables-pve-healer"
+    },
+    "Paladin/Protection": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/protection-paladin-tank-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/protection-paladin-tank-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/protection-paladin/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/paladin/protection/enchants-consumables-pve-tank"
+    },
+    "Paladin/Retribution": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/retribution-paladin-melee-dps-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/retribution-paladin-melee-dps-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/retribution-paladin/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/paladin/retribution/enchants-consumables-pve-dps"
+    },
+    "Priest/Discipline": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/discipline-priest-healer-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/discipline-priest-healer-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/discipline-priest/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/priest/discipline/enchants-consumables-pve-healer"
+    },
+    "Priest/Holy": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/holy-priest-healer-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/holy-priest-healer-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/holy-priest/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/priest/holy/enchants-consumables-pve-healer"
+    },
+    "Priest/Shadow": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/shadow-priest-ranged-dps-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/shadow-priest-ranged-dps-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/shadow-priest/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/priest/shadow/enchants-consumables-pve-dps"
+    },
+    "Rogue/Assassination": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/assassination-rogue-melee-dps-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/assassination-rogue-melee-dps-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/assassination-rogue/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/rogue/assassination/enchants-consumables-pve-dps"
+    },
+    "Rogue/Combat": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/combat-rogue-melee-dps-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/combat-rogue-melee-dps-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/combat-rogue/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/rogue/combat/enchants-consumables-pve-dps"
+    },
+    "Rogue/Subtlety": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/subtlety-rogue-melee-dps-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/subtlety-rogue-melee-dps-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/subtlety-rogue/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/rogue/subtlety/enchants-consumables-pve-dps"
+    },
+    "Shaman/Elemental": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/elemental-shaman-ranged-dps-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/elemental-shaman-ranged-dps-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/elemental-shaman/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/shaman/elemental/enchants-consumables-pve-dps"
+    },
+    "Shaman/Enhancement": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/enhancement-shaman-melee-dps-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/enhancement-shaman-melee-dps-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/enhancement-shaman/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/shaman/enhancement/enchants-consumables-pve-dps"
+    },
+    "Shaman/Restoration": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/restoration-shaman-healer-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/restoration-shaman-healer-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/restoration-shaman/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/shaman/restoration/enchants-consumables-pve-healer"
+    },
+    "Warlock/Affliction": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/affliction-warlock-ranged-dps-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/affliction-warlock-ranged-dps-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/affliction-warlock/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/warlock/affliction/enchants-consumables-pve-dps"
+    },
+    "Warlock/Demonology": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/demonology-warlock-ranged-dps-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/demonology-warlock-ranged-dps-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/demonology-warlock/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/warlock/demonology/enchants-consumables-pve-dps"
+    },
+    "Warlock/Destruction": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/destruction-warlock-ranged-dps-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/destruction-warlock-ranged-dps-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/destruction-warlock/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/warlock/destruction/enchants-consumables-pve-dps"
+    },
+    "Warrior/Arms": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/arms-warrior-melee-dps-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/arms-warrior-melee-dps-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/arms-warrior/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/warrior/arms/enchants-consumables-pve-dps"
+    },
+    "Warrior/Fury": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/fury-warrior-melee-dps-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/fury-warrior-melee-dps-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/fury-warrior/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/warrior/fury/enchants-consumables-pve-dps"
+    },
+    "Warrior/Protection": {
+      "Icy Veins": {
+        "consumables": "https://www.icy-veins.com/wow-forever/protection-warrior-tank-pve-consumables-consumables",
+        "enchants": "https://www.icy-veins.com/wow-forever/protection-warrior-tank-pve-gear-best-in-slot"
+      },
+      "Method": "https://www.method.gg/wow-forever/class-guides/protection-warrior/enchants-and-consumables",
+      "Wowhead": "https://www.wowhead.com/forever/guide/classes/warrior/protection/enchants-consumables-pve-tank"
+    }
+  },
   "item_seeds": [
     "https://www.wowhead.com/forever/item=10003",
     "https://www.wowhead.com/forever/item=10008",

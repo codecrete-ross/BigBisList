@@ -14,6 +14,9 @@
       "phase": "raid-1",
       "quality": "uncommon",
       "recommendation": false,
+      "related": [
+        "spell/19801"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -44,6 +47,12 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "item-set/241",
+        "spell/1305424",
+        "spell/1308237",
+        "spell/18681"
+      ],
       "routes": [
         {
           "activity": "Onyxia's Lair",
@@ -74,6 +83,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/17490"
+      ],
       "routes": [
         {
           "activity": "Onyxia's Lair",
@@ -104,6 +116,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1305398"
+      ],
       "routes": [
         {
           "activity": "Onyxia's Lair",
@@ -134,6 +149,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1305394"
+      ],
       "routes": [
         {
           "activity": "Onyxia's Lair",
@@ -224,6 +242,13 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "item-set/261",
+        "spell/1298478",
+        "spell/1314828",
+        "spell/22639",
+        "spell/22648"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -254,6 +279,13 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "item-set/261",
+        "spell/1298478",
+        "spell/1314828",
+        "spell/22640",
+        "spell/22648"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -284,6 +316,12 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "item-set/261",
+        "spell/1298478",
+        "spell/1314828",
+        "spell/22648"
+      ],
       "routes": [
         {
           "activity": "Barrow Deeps",
@@ -314,6 +352,12 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "item-set/261",
+        "spell/1298478",
+        "spell/1314828",
+        "spell/22648"
+      ],
       "routes": [
         {
           "activity": "Onyxia's Lair",
@@ -344,6 +388,10 @@
       "phase": "raid-1",
       "quality": "rare",
       "recommendation": false,
+      "related": [
+        "spell/22618",
+        "spell/22797"
+      ],
       "routes": [
         {
           "activity": "Barrow Deeps",
@@ -374,6 +422,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "quest/7490"
+      ],
       "routes": [
         {
           "activity": "Onyxia's Lair",
@@ -404,6 +455,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "quest/7495"
+      ],
       "routes": [
         {
           "activity": "Onyxia's Lair",
@@ -494,6 +548,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1305416"
+      ],
       "routes": [
         {
           "activity": "Onyxia's Lair",
@@ -584,6 +641,9 @@
       "phase": "raid-1",
       "quality": "rare",
       "recommendation": false,
+      "related": [
+        "spell/1301752"
+      ],
       "routes": [
         {
           "activity": "Barrow Deeps",
@@ -614,6 +674,9 @@
       "phase": "raid-1",
       "quality": "rare",
       "recommendation": false,
+      "related": [
+        "spell/1301752"
+      ],
       "routes": [
         {
           "activity": "Barrow Deeps",
@@ -644,6 +707,9 @@
       "phase": "raid-1",
       "quality": "rare",
       "recommendation": false,
+      "related": [
+        "spell/1301752"
+      ],
       "routes": [
         {
           "activity": "Barrow Deeps",
@@ -674,6 +740,9 @@
       "phase": "raid-1",
       "quality": "rare",
       "recommendation": false,
+      "related": [
+        "spell/1301752"
+      ],
       "routes": [
         {
           "activity": "Barrow Deeps",
@@ -704,6 +773,9 @@
       "phase": "raid-1",
       "quality": "rare",
       "recommendation": false,
+      "related": [
+        "spell/1301752"
+      ],
       "routes": [
         {
           "activity": "Barrow Deeps",
@@ -734,6 +806,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/16908"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -764,6 +839,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1306158"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -914,6 +992,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1308118"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -1004,6 +1085,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1306076"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -1154,6 +1238,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1306676"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -1184,6 +1271,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1306622"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -1214,6 +1304,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1306682"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -1244,6 +1337,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1306765"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -1338,6 +1434,38 @@
         {
           "activity": "Hyjal Summit",
           "encounter": "Elder Minderel",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "One Hand",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
+    "278224": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "180d3eb3ac1db18e4d723b8cc2b95710b1c6c990d5e3e033fd4bf060ac51dd36",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/278224",
+        "utc": "2026-12-15T02:04:08.523232+00:00"
+      },
+      "identity": "verified",
+      "name": "Yjn'raathma, Sword of the Still Wind",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "related": [
+        "spell/1306933"
+      ],
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Tracker Stillwind",
           "method": "drop",
           "phase": "raid-1",
           "sources": [
@@ -1454,6 +1582,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1307315"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -1484,6 +1615,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1306362"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -1514,6 +1648,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1306607"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -1544,6 +1681,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1306650"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -1694,6 +1834,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1306672"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -1754,6 +1897,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1306632"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -1904,6 +2050,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1306686"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -1934,6 +2083,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1306680"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -2024,6 +2176,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1306681"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -2114,6 +2269,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1306699"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -2384,6 +2542,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1306786"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -2564,6 +2725,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1306759"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -2594,6 +2758,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1298505"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -2744,6 +2911,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1308128"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -2847,6 +3017,35 @@
         }
       ],
       "slot": "Chest",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
+    "278308": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "a38b4bfb8182b116ba82f921ddaa6ed65cf3261f07da3c8419c4f113b9f5c2fb",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/278308",
+        "utc": "2026-12-15T02:04:47.351521+00:00"
+      },
+      "identity": "verified",
+      "name": "Moonsplitter Cord",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Anara Chillwind",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Waist",
       "statistics": "unreviewed",
       "status": "provisional"
     },
@@ -3060,6 +3259,38 @@
       "statistics": "unreviewed",
       "status": "provisional"
     },
+    "278316": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "0daba5f5d95e82b920667de1e9726d88db6a228434c4c55b07f223ec4b4cb2ea",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/278316",
+        "utc": "2026-12-15T02:04:53.403261+00:00"
+      },
+      "identity": "verified",
+      "name": "Froststride Sabatons",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "related": [
+        "spell/1306908"
+      ],
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Elder Minderel",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Feet",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
     "278317": {
       "availability": "unconfirmed",
       "effects": "unreviewed",
@@ -3240,6 +3471,35 @@
       "statistics": "unreviewed",
       "status": "provisional"
     },
+    "278323": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "5844b17bdc9bcb91323b4dea5a6c7f5c36018593a7ed5ae4c1b3fbbd3ca2fd53",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/278323",
+        "utc": "2026-12-15T02:04:58.671650+00:00"
+      },
+      "identity": "verified",
+      "name": "Great Bear's Mark",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Elder Minderel",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Neck",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
     "278389": {
       "availability": "unconfirmed",
       "effects": "unreviewed",
@@ -3330,6 +3590,35 @@
       "statistics": "unreviewed",
       "status": "provisional"
     },
+    "278395": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "23b00f5826301f1e8f971d82c57820c56ac16447b8bfe584830e42940a0f7997",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/278395",
+        "utc": "2026-12-15T02:05:01.709232+00:00"
+      },
+      "identity": "verified",
+      "name": "Band of the Bound Wyrm",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Nythus the Dreambound",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Ring",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
     "278405": {
       "availability": "unconfirmed",
       "effects": "unreviewed",
@@ -3390,6 +3679,35 @@
       "statistics": "unreviewed",
       "status": "provisional"
     },
+    "278408": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "422bd93d01cb7a08888b0775eb0536f501ee3208a4e7d76ffd1654c1b4ed39ad",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/278408",
+        "utc": "2026-12-15T02:05:03.987412+00:00"
+      },
+      "identity": "verified",
+      "name": "Chaps of Faded Reverie",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Council of Thorns",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Legs",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
     "278409": {
       "availability": "unconfirmed",
       "effects": "unreviewed",
@@ -3447,6 +3765,35 @@
         }
       ],
       "slot": "Shoulder",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
+    "278411": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "96ed01e7a868cb77fa97e356c1916f8100f61299d550db9f5d4c3ed0ecdbe4c6",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/278411",
+        "utc": "2026-12-15T02:05:06.288330+00:00"
+      },
+      "identity": "verified",
+      "name": "Legplates of Predatory Instinct",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Tracker Stillwind",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Legs",
       "statistics": "unreviewed",
       "status": "provisional"
     },
@@ -3644,6 +3991,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1307014"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -3840,6 +4190,35 @@
       "statistics": "unreviewed",
       "status": "provisional"
     },
+    "278427": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "119fff01ad931949e823f97de9b28411fc274a272714597b1831aef46ffc8bb7",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/278427",
+        "utc": "2026-12-15T02:05:17.066300+00:00"
+      },
+      "identity": "verified",
+      "name": "Worldspine Maul",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "The Wild King",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Two Hand",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
     "278428": {
       "availability": "unconfirmed",
       "effects": "unreviewed",
@@ -3994,16 +4373,18 @@
       "availability": "unconfirmed",
       "effects": "unreviewed",
       "evidence": {
-        "modified": null,
-        "sha256": "504ae9552218b4f8b5a902ae9cf9c9589806743453f5c2dcdef38bd9426153ca",
+        "sha256": "752f27832d817c6a706c2eb5562b74e9e120e48148da02ed0a09dfce53ed14ac",
         "url": "https://nether.wowhead.com/forever/tooltip/item/278433",
-        "utc": "2026-12-13T23:58:18.652712+00:00"
+        "utc": "2026-12-15T02:05:21.694904+00:00"
       },
       "identity": "verified",
       "name": "Loop of Lingering Echoes",
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1318328"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -4094,6 +4475,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1294786"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -4184,6 +4568,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1307208"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -4197,6 +4584,35 @@
         }
       ],
       "slot": "Totem",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
+    "278441": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "f09811614d96fe0c78245e5e3026bd972e29438e2bb2202efb3303faa0ce2448",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/278441",
+        "utc": "2026-12-15T02:05:27.034146+00:00"
+      },
+      "identity": "verified",
+      "name": "Dreamless Sky Epaulets",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Gharalis the Abyssal",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Shoulder",
       "statistics": "unreviewed",
       "status": "provisional"
     },
@@ -4364,10 +4780,42 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1307334"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
           "encounter": "Kathris the Haunted",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Head",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
+    "278451": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "9e38235d23fa1f55a9b81cded3e797128728bae0e3aadabaeaf92b9b79b5b192",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/278451",
+        "utc": "2026-12-15T02:05:32.375756+00:00"
+      },
+      "identity": "verified",
+      "name": "Crown of Vigilance",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Tracker Stillwind",
           "method": "drop",
           "phase": "raid-1",
           "sources": [
@@ -4440,6 +4888,35 @@
       "statistics": "unreviewed",
       "status": "provisional"
     },
+    "278455": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "847b08e9a76ff69d9b224e897ea6acf42881ccdcc23e4f232e204684db319cbc",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/278455",
+        "utc": "2026-12-15T02:05:34.656923+00:00"
+      },
+      "identity": "verified",
+      "name": "Footwraps of Serenity",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Council of Thorns",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Feet",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
     "278456": {
       "availability": "unconfirmed",
       "effects": "unreviewed",
@@ -4454,6 +4931,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1307519"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -4497,6 +4977,67 @@
         }
       ],
       "slot": "Head",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
+    "278461": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "e988cd3795d132029687539357274d759828c09a8175c21d9c5586623bf021a6",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/278461",
+        "utc": "2026-12-15T02:05:36.905910+00:00"
+      },
+      "identity": "verified",
+      "name": "Secare'alas, Edge of Shattering Skies",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "related": [
+        "spell/1307696"
+      ],
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Nythus the Dreambound",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "One Hand",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
+    "278463": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "5e9f5e0aa284f3ac9baa59c33f5ca2d5b7d1020d8d52356e36e4fec4b5581e98",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/278463",
+        "utc": "2026-12-15T02:05:37.659405+00:00"
+      },
+      "identity": "verified",
+      "name": "Shriekstep Slippers",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Kathris the Haunted",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Feet",
       "statistics": "unreviewed",
       "status": "provisional"
     },
@@ -4634,6 +5175,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1320726"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -4664,6 +5208,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1308022"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -4677,6 +5224,93 @@
         }
       ],
       "slot": "Feet",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
+    "278481": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "896cdbd98157132362921e01e6d7cf1c148acb5f84b2ade5322e3fd31c154230",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/278481",
+        "utc": "2026-12-15T02:05:42.990349+00:00"
+      },
+      "identity": "verified",
+      "name": "Final Bloom Spaulders",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "The Wild King",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Shoulder",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
+    "278487": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "2beb0b1c61df1546cd43382eed8efe67455e566cd1dab177e4354fb41fcd7dbc",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/278487",
+        "utc": "2026-12-15T02:05:43.744077+00:00"
+      },
+      "identity": "verified",
+      "name": "Wild God's Favor",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "The Wild King",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Trinket",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
+    "278488": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "5984de8a7c5266421f2af948360049e634103db3b6c837415c240c23bdda3348",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/278488",
+        "utc": "2026-12-15T02:05:44.496920+00:00"
+      },
+      "identity": "verified",
+      "name": "Thaloruun, Crown of the Wild King",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "The Wild King",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Head",
       "statistics": "unreviewed",
       "status": "provisional"
     },
@@ -4740,6 +5374,93 @@
       "statistics": "unreviewed",
       "status": "provisional"
     },
+    "278498": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "b8d6d73fcd58e3021ccce840d912f64284e9b89438d61c0a37c2a956faaae12a",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/278498",
+        "utc": "2026-12-15T02:05:46.757638+00:00"
+      },
+      "identity": "verified",
+      "name": "Astraea's Promise",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Time-Lost Battalion",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Ring",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
+    "278499": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "cf0cd628d52b5d93898585689c3388a1452f7729942ae7959e543606681c4ccf",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/278499",
+        "utc": "2026-12-15T02:05:47.503648+00:00"
+      },
+      "identity": "verified",
+      "name": "Kindred Bands",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Sylvestris Dusksong",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Wrist",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
+    "278500": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "3c9b8649e90117d9f3d7fc24e3afa8d876ae42b19e33a2d7e6a23ea4ae763bc1",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/278500",
+        "utc": "2026-12-15T02:05:48.257909+00:00"
+      },
+      "identity": "verified",
+      "name": "Convergence Plate",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Anara Chillwind",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Chest",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
     "278501": {
       "availability": "unconfirmed",
       "effects": "unreviewed",
@@ -4754,6 +5475,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1306900"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -4767,6 +5491,35 @@
         }
       ],
       "slot": "Feet",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
+    "278502": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "762b2c41d1c918b171e7506fac982c8c0d8fabe8e85473b7d416e4d736c5c72b",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/278502",
+        "utc": "2026-12-15T02:05:49.763646+00:00"
+      },
+      "identity": "verified",
+      "name": "Stillwind's Bindings",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Tracker Stillwind",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Wrist",
       "statistics": "unreviewed",
       "status": "provisional"
     },
@@ -4784,6 +5537,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1293069"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -4814,6 +5570,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1300925"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -4848,6 +5607,67 @@
         {
           "activity": "Hyjal Summit",
           "encounter": "Kathris the Haunted",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Wrist",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
+    "278506": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "552e22290ecc07dcf3c7c3b98ef52bcf4a4073af1fcb9c99f82b7a18188d7682",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/278506",
+        "utc": "2026-12-15T02:05:52.754755+00:00"
+      },
+      "identity": "verified",
+      "name": "Ring of Root and Star",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "related": [
+        "spell/1307508"
+      ],
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Council of Thorns",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Ring",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
+    "278507": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "492bd6d4934b17989322aa4075846a69466dff1255f5d58988a2b6d0813fa6ca",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/278507",
+        "utc": "2026-12-15T02:05:53.503730+00:00"
+      },
+      "identity": "verified",
+      "name": "Dream Prison Shackles",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Nythus the Dreambound",
           "method": "drop",
           "phase": "raid-1",
           "sources": [
@@ -5354,6 +6174,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1308023"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -5534,6 +6357,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1305732"
+      ],
       "routes": [
         {
           "activity": "Onyxia's Lair",
@@ -5684,6 +6510,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1308516"
+      ],
       "routes": [
         {
           "activity": "Barrow Deeps",
@@ -5804,6 +6633,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1308351"
+      ],
       "routes": [
         {
           "activity": "Barrow Deeps",
@@ -5954,6 +6786,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1308843"
+      ],
       "routes": [
         {
           "activity": "Barrow Deeps",
@@ -6284,6 +7119,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1308769"
+      ],
       "routes": [
         {
           "activity": "Barrow Deeps",
@@ -6404,6 +7242,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1298502"
+      ],
       "routes": [
         {
           "activity": "Barrow Deeps",
@@ -6434,6 +7275,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1308816"
+      ],
       "routes": [
         {
           "activity": "Barrow Deeps",
@@ -6614,6 +7458,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1294777"
+      ],
       "routes": [
         {
           "activity": "Barrow Deeps",
@@ -6644,6 +7491,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1308911"
+      ],
       "routes": [
         {
           "activity": "Barrow Deeps",
@@ -6674,6 +7524,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/17330"
+      ],
       "routes": [
         {
           "activity": "Barrow Deeps",
@@ -6914,6 +7767,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1308939"
+      ],
       "routes": [
         {
           "activity": "Barrow Deeps",
@@ -7592,6 +8448,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1308020"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -7635,6 +8494,35 @@
         }
       ],
       "slot": "Waist",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
+    "279490": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "1efc078992690358a9c4a2907205e48059b05f8bc62417d8079c1c74c46f85c3",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/279490",
+        "utc": "2026-12-15T02:07:06.920559+00:00"
+      },
+      "identity": "verified",
+      "name": "Vanguard Greathelm",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Council of Thorns",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Head",
       "statistics": "unreviewed",
       "status": "provisional"
     },
@@ -7712,6 +8600,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1292684"
+      ],
       "routes": [
         {
           "activity": "Barrow Deeps",
@@ -7908,6 +8799,180 @@
       "statistics": "unreviewed",
       "status": "provisional"
     },
+    "279513": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "4b88b2c9a4337c23f2db74dddc6e09cff4e37901128c0f3b4a94557cd65a2ae4",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/279513",
+        "utc": "2026-12-15T02:07:14.627524+00:00"
+      },
+      "identity": "verified",
+      "name": "Dream's Divide",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Trash mobs",
+          "method": "trash",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Main Hand",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
+    "279514": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "f700510cabe7024f0c0e3d5509b7bd6445b646f2499b8a898e375eef4b40dd5c",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/279514",
+        "utc": "2026-12-15T02:07:15.386953+00:00"
+      },
+      "identity": "verified",
+      "name": "Springtide Sash",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Trash mobs",
+          "method": "trash",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Waist",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
+    "279515": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "ad09af393577ee8e2a14cf2fd88d42d1b73d4b84d42dbf21a5ebf83052c3937f",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/279515",
+        "utc": "2026-12-15T02:07:16.135066+00:00"
+      },
+      "identity": "verified",
+      "name": "Howling Peak Helm",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Trash mobs",
+          "method": "trash",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Head",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
+    "279516": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "dabb9dde0c50ad3530b51cd1f97fd6ea6be09bce918d7c866526395927d5dbb3",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/279516",
+        "utc": "2026-12-15T02:07:16.879795+00:00"
+      },
+      "identity": "verified",
+      "name": "Overgrowth Leggings",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Trash mobs",
+          "method": "trash",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Legs",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
+    "279517": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "fe9be06faef24ec08f3c099d67cc91a55f9bbd7646523c63192ae5ca160a3118",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/279517",
+        "utc": "2026-12-15T02:07:17.641008+00:00"
+      },
+      "identity": "verified",
+      "name": "Frost Giant Belt",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Trash mobs",
+          "method": "trash",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Waist",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
+    "279518": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "e74281b44dc2a5bf0b36fcf473e1a0c8c13163156704d3e85a86f8fd10b4dd7f",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/279518",
+        "utc": "2026-12-15T02:07:18.395928+00:00"
+      },
+      "identity": "verified",
+      "name": "Nordrassil's Ward",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "Trash mobs",
+          "method": "trash",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Ring",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
     "280206": {
       "availability": "unconfirmed",
       "effects": "unreviewed",
@@ -7922,6 +8987,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1307940"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -7952,6 +9020,9 @@
       "phase": "raid-1",
       "quality": "epic",
       "recommendation": false,
+      "related": [
+        "spell/1306680"
+      ],
       "routes": [
         {
           "activity": "Hyjal Summit",
@@ -7965,6 +9036,35 @@
         }
       ],
       "slot": "Ring",
+      "statistics": "unreviewed",
+      "status": "provisional"
+    },
+    "291869": {
+      "availability": "unconfirmed",
+      "effects": "unreviewed",
+      "evidence": {
+        "sha256": "cbc8120a20cde7625f8bd8116f332142f5fabe0115b6f64000c207c9ba418a1f",
+        "url": "https://nether.wowhead.com/forever/tooltip/item/291869",
+        "utc": "2026-12-15T02:07:20.654083+00:00"
+      },
+      "identity": "verified",
+      "name": "Wild God's Blessing",
+      "phase": "raid-1",
+      "quality": "epic",
+      "recommendation": false,
+      "routes": [
+        {
+          "activity": "Hyjal Summit",
+          "encounter": "The Wild King",
+          "method": "drop",
+          "phase": "raid-1",
+          "sources": [
+            "https://wowforeverraid.com/raid-loot"
+          ],
+          "status": "provisional"
+        }
+      ],
+      "slot": "Trinket",
       "statistics": "unreviewed",
       "status": "provisional"
     }
@@ -7997,24 +9097,24 @@
   },
   "source_revisions": {
     "announcement": {
-      "sha256": "fdc1480299cd12b361a477b8c29b24842af7a11eef7030d9a993b0cd800b73c5",
+      "sha256": "2243507d36f01e09b64ca7b84ec681f7c53fa4155d313bcd09bb03f75eb8fb05",
       "url": "https://us.forums.blizzard.com/en/wow/t/wow-forever-raid-items-update-incoming/2447823/1",
-      "utc": "2026-12-14T00:00:47.290708+00:00"
+      "utc": "2026-12-15T02:03:27.222971+00:00"
     },
     "builds": {
-      "sha256": "dd954605c9b03092e5ab06fb12ed3f9240fd94517e9632b663bc651d8fd6d2ec",
+      "sha256": "965714316b04b5d1c900ded78d1f012bde42739ead9ffab7540c3d3e5a5e8ede",
       "url": "https://wago.tools/api/builds",
-      "utc": "2026-12-14T00:00:48.692270+00:00"
+      "utc": "2026-12-15T02:03:28.672462+00:00"
     },
     "raid": {
-      "sha256": "5d9feb9b700222a6fa8d71fbf6ad51fc5a9dcecb85db7fd78c6407ef318eee78",
+      "sha256": "ab642de9763393bb41493f8650f2c89ed3d726b2c766484f55568fae126bf4b2",
       "url": "https://wowforeverraid.com/raid-loot",
-      "utc": "2026-12-13T23:59:45.860693+00:00"
+      "utc": "2026-12-15T02:03:25.226952+00:00"
     },
     "tier": {
-      "sha256": "4491a5a83655a4b50c374dfe62452d32b7966dc57cd9ca9fb21e5269a44c78db",
+      "sha256": "374e4a84792a19bb4175f1f7f785b24eb62e00f66c1c557954be75fc7ea33437",
       "url": "https://wowforeverraid.com/tier-tokens",
-      "utc": "2026-12-14T00:00:46.790787+00:00"
+      "utc": "2026-12-15T02:03:26.658320+00:00"
     },
     "unlock": {
       "sha256": "cad31aa416f363762c0790086bcf118d832c2e062ab30b2c27d10555bb5a5a89",

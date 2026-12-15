@@ -3080,12 +3080,8 @@ def native_leveling_tooltip_fixtures(inputs, level_fixtures):
 
 def native_leveling_tooltip_controls(out, lua, runtime, inputs, fixtures, pin, build):
     stale = mutation_copy(runtime, out, "keep-expired-leveling-advice", "Tooltip.lua", [(
-        '        if state.adviceStage == "authored advice" and state.player and player\n'
-        '            and state.player.phase == LEVELING_PHASE_KEY and state.player.level ~= player.level then\n'
-        '            -- An applied level can expire an authored range on the same item.\n'
-        '            -- Retire it before the current section enters the ordinary paint queue.\n'
-        '            ui:RunTimed("tooltip publication", addon.Widgets.InvalidateTooltipSection, addon.Widgets, tooltip)\n'
-        '        end\n', "",
+        '            ui:RunTimed("tooltip publication", addon.Widgets.InvalidateTooltipSection, addon.Widgets, tooltip)\n',
+        '            -- Inject stale leveling advice without disturbing phase invalidation.\n',
     )])
     class_sort = (
         "        if a.class ~= b.class then\n"
@@ -4268,6 +4264,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("facet-routes", FACET_ROUTE_DRIVER.name, [exact_root, "S111", build_number, *menu_source_args(facet_callers, 4)]),
         ("plan28-pre-raid", "replay_forever_spec_priorities.lua", [exact_root, "endgame", plan28_source, build_number]),
         ("plan28-leveling", "replay_forever_spec_priorities.lua", [exact_root, "leveling", plan28_source, build_number]),
+        ("plan28-pre-raid-roster", PLAN28_BROWSE.name, [exact_root, "endgame", plan28_source, build_number, "roster"]),
+        ("plan28-leveling-roster", PLAN28_BROWSE.name, [exact_root, "leveling", plan28_source, build_number, "roster"]),
         ("plan28-cold-available", "replay_forever_spec_priorities.lua",
          [exact_root, "endgame", plan28_source, build_number, "cold-available"]),
         ("plan28-cold-available-open", "replay_forever_spec_priorities.lua",
@@ -4391,6 +4389,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 runs.append((f"adaptive-sort-{entry}-{phase}", ADAPTIVE_SORT.name,
                              [exact_root, facet_source, build_number, phase, entry]))
     runs.append(("visible-artwork", "replay_forever_packaged_art.lua", [exact_root]))
+    runs.append(("enhancements", "replay_forever_enhancements.lua", [exact_root, "controls"]))
+    runs.append(("supply-routes", "replay_forever_enhancements.lua",
+                 [exact_root, "supply-routes", "absent", build_number]))
     runs.append(("workspace-navigation", "replay_forever_workspace_states.lua", [exact_root, "E11W", build_number]))
     paired = {}
     guide_phase_seed, guide_phase_key, guide_phase_env, guide_phase_receipt = saved_guide_phase_fixture(out, lua, runtime, inputs)
@@ -4798,6 +4799,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 key["model"] = digest(AVAILABILITY_LIFECYCLE)
         elif name == "availability-overlays":
             key["fixtures"] = {path.name: digest(path) for path in (*availability_overlay_fixtures(inputs), AVAILABILITY_OVERLAYS)}
+        elif name == "supply-routes":
+            key["fixtures"] = {path.name: digest(path) for path in (SUPPLY_ROUTES, TRANSITION_WALK)}
         elif name == "yielding-controls":
             key["replay"] = digest(ROOT / "tests/replay_forever_refresh_controls.lua")
         elif name == "stat-advice":
@@ -6226,6 +6229,10 @@ def plan28_controls(out, lua, runtime, inputs):
         ("plan28-filtered-rings-control", runtime, "endgame", filtered_ring_walk, None),
     ]
     for name, before, after, scenario, failure in (
+        ("plan28-missing-priority",
+         "        cell.stats:SetText(priorityText(row.panel))",
+         '        cell.stats:SetText(selection.spec == "Fury" and "Crit" or priorityText(row.panel))',
+         ("roster",), "Missing leading priority Weapon Skill 305"),
         ("plan28-score-on-cache-miss",
          '                            bucket.items[row.item_id] = true\n'
          '                            if row.published_pick then',
@@ -8419,7 +8426,7 @@ def workspace_destinations(state, actions):
         visible["back-to-workspace"] = stored + "W"
     else:
         visible.update(endgame="E" + state[1:], leveling="L" + state[1:])
-        tabs = ("by-slot", "my-gear", "wishlist") if mode == "E" else ("gear-guide", "my-gear", "wishlist")
+        tabs = ("by-slot", "my-gear", "enhancements", "wishlist") if mode == "E" else ("gear-guide", "my-gear", "wishlist")
         for index, tab in enumerate(tabs, 1):
             visible[tab] = f"E{index}{leveling}W" if mode == "E" else f"L{endgame}{index}W"
     return {action: visible.get(action) for action in actions}
@@ -8706,6 +8713,21 @@ def search_transition_ledger(out, lua, runtime, inputs, build, callers, *, comba
                              walk_pairs=True, direct_publications_required=True, destinations=destinations)
 
 
+SUPPLY_ROUTES = ROOT / "tests/forever_supply_routes.lua"
+
+
+def supply_transitions(out, lua, runtime, inputs):
+    displays = {"absent": "Missing", "active": "Active", "restricted": "Unconfirmed", "bank": "In bank"}
+    actions = {"remove": "absent", "apply": "active", "restrict": "restricted", "deposit": "bank"}
+    destinations = {state: {**actions, "duplicate": state} for state in displays}
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    return transition_ledger(
+        out, lua, runtime, inputs, ROOT / "tests/replay_forever_enhancements.lua",
+        tuple(displays), tuple(destinations["absent"]), lambda start: ["supply-routes", start, build],
+        fixtures=(SUPPLY_ROUTES, TRANSITION_WALK), publications_required=True, walk_pairs=True,
+        destinations=destinations, direct_publications_required=True, settled_display=displays.get)
+
+
 def transitions(out, lua, runtime, inputs):
     tests = ROOT / "tests"
     build = inputs["client"]["build"].rsplit(".", 1)[-1]
@@ -8742,8 +8764,8 @@ def transitions(out, lua, runtime, inputs):
         ("available", "drawer", "worse", "clearWorse", "clearAll", "enterCombat", "leaveCombat"),
         lambda start: ["Retribution", "combat-transitions", start])
     workspace_states = [f"{mode}{endgame}{leveling}{settings}" for mode in "EL"
-                        for endgame in "123" for leveling in "123" for settings in "WS"]
-    workspace_actions = ("endgame", "leveling", "by-slot", "gear-guide", "my-gear", "wishlist", "open-settings", "back-to-workspace")
+                        for endgame in "1234" for leveling in "123" for settings in "WS"]
+    workspace_actions = ("endgame", "leveling", "by-slot", "gear-guide", "my-gear", "enhancements", "wishlist", "open-settings", "back-to-workspace")
     workspace = transition_ledger(
         out / "workspace", lua, runtime, inputs, tests / "replay_forever_workspace_states.lua",
         workspace_states, workspace_actions, lambda start: [start, build], fixtures=(TRANSITION_WALK,),
@@ -8846,6 +8868,7 @@ def transitions(out, lua, runtime, inputs):
         lambda start: native_talent_args(talent_fixtures, start, build),
         fixtures=(*talent_fixtures, NATIVE_TALENT_DRIVER), publications_required=True)
     models = {"by-slot": filters, "availability-lifecycle": lifecycle, "availability-overlays": overlays,
+              "supply-routes": supply_transitions(out / "supply-routes", lua, runtime, inputs),
               "filter-strip": filter_strip,
               "native-talent-routes": talent_routes,
               "combat": combat, "workspace": workspace,

@@ -67,6 +67,14 @@ local ENDGAME_PHASE_KEYS = {
 
 if BigBiSList.isForever then
     ENDGAME_PHASE_KEYS = {}
+    -- The raid browser consumes independent collection evidence. Register it
+    -- only when loaded, without changing the compiled PR Guide inputs.
+    if BigBiSListData.runtime_indexes and BigBiSListData.runtime_indexes.raid then
+        local phases = BigBiSListData.phases
+        if phases[#phases].key ~= "raid-1" then
+            phases[#phases + 1] = {key = "raid-1", name = "Raid Tier 1"}
+        end
+    end
     for _, phase in ipairs(BigBiSListData.phases or {}) do
         ENDGAME_PHASE_KEYS[phase.key] = true
     end
@@ -82,7 +90,7 @@ local MODE_TABS = {
         Upgrades = not BigBiSList.isForever,
         ["By Slot"] = true,
         Equipped = true,
-        Enhance = not BigBiSList.isForever,
+        Enhance = true,
         Wishlist = true,
         Settings = not BigBiSList.isForever,
     },
@@ -392,6 +400,9 @@ local function normalizeContentModeState(char)
     end
 
     selection.phase = recoverEndgamePhase(char)
+    if BigBiSList.isForever and selection.phase ~= "PR" and endgameTab == "Enhance" then
+        endgameTab = "By Slot"
+    end
     selection.endgamePhase = nil
     selection.mode = mode
     selection.lastTabs.endgame = endgameTab
@@ -934,6 +945,22 @@ function BigBiSList:SetEncounterAssumption(key, value)
     if GameTooltip and GameTooltip.__bigBisGearAdvice then self.Widgets:RefreshTooltipSection(GameTooltip, true) end
 end
 
+-- Keep personal scoring on the character's actual level and model. Only
+-- published guidance and the presentation caches follow the endgame selector.
+local function externalGuidePhase(addon, selection, phase)
+    if addon.isForever and phase == "PR" and addon:GetEffectivePhaseKey(selection) == "raid-1" then
+        return "raid-1"
+    end
+end
+
+local function refreshExternalPhase(addon, selection)
+    local player = addon.tooltipPlayerContext
+    if player and player.guidePhase ~= externalGuidePhase(addon, selection, player.phase) then
+        addon:RefreshTooltipPlayerContext()
+        if addon.ScheduleItemTooltipRefresh then addon:ScheduleItemTooltipRefresh() end
+    end
+end
+
 function BigBiSList:GetTooltipPlayerContext()
     if not self.isForever then return nil end
     local character = self:GetCharacterDB()
@@ -973,6 +1000,7 @@ function BigBiSList:GetTooltipPlayerContext()
 
     cached = { character = character, class = class, spec = active, specs = specs, level = level,
         phase = level == cap and "PR" or LEVELING_PHASE_KEY }
+    cached.guidePhase = externalGuidePhase(self, character.selection, cached.phase)
     self.tooltipPlayerContext = cached
     return cached
 end
@@ -1226,6 +1254,7 @@ function BigBiSList:SetContentMode(mode)
     if self.isForever then activeCharacterDB().foreverModeSelected = true end
     syncSelectionAliases(activeCharacterDB())
 
+    refreshExternalPhase(self, selection)
     return selection.mode ~= previousMode or selection.tab ~= previousTab
 end
 
@@ -1252,7 +1281,16 @@ function BigBiSList:GetViewState(viewName)
     end
     local viewKey = normalizeViewStateKey(viewName)
     if self.isForever and viewKey == "upgrades" then viewKey = "bisList" end
-    return viewKey and activeCharacterDB().viewState[viewKey] or nil
+    local char = activeCharacterDB()
+    if self.isForever and viewKey and self:GetEffectivePhaseKey() == "raid-1" then
+        if type(char.raidViews) ~= "table" then char.raidViews = {} end
+        if type(char.raidViews[viewKey]) ~= "table" then
+            char.raidViews[viewKey] = {}
+            applyDefaults(char.raidViews[viewKey], self.defaults.char.viewState[viewKey] or {})
+        end
+        return char.raidViews[viewKey]
+    end
+    return viewKey and char.viewState[viewKey] or nil
 end
 
 function BigBiSList:IsInspectorVisible()
@@ -1283,12 +1321,24 @@ function BigBiSList:SetSelection(className, specName, phaseKey, tabName)
         if phaseKey == LEVELING_PHASE_KEY then
             setContentModeOnChar(activeCharacterDB(), "leveling")
         elseif isEndgamePhaseKey(phaseKey) then
+            if self.isForever and selection.phase ~= phaseKey then
+                local tabs = type(selection.phaseTabs) == "table" and selection.phaseTabs or {}
+                selection.phaseTabs = tabs
+                tabs[selection.phase] = selection.lastTabs.endgame
+                local restored = tabs[phaseKey]
+                if not tabIsValidForMode(restored, "endgame") or restored == "Enhance" and phaseKey ~= "PR" then
+                    restored = "By Slot"
+                end
+                selection.lastTabs.endgame = restored
+                if selection.mode == "endgame" then selection.tab = restored end
+            end
             selection.phase = phaseKey
         end
     end
     if tabName then
         local normalizedTab = self:NormalizeWorkspaceTab(tabName, selection.mode)
-        if tabIsValidForMode(normalizedTab, selection.mode) then
+        if tabIsValidForMode(normalizedTab, selection.mode)
+            and not (self.isForever and normalizedTab == "Enhance" and selection.phase ~= "PR") then
             selection.tab = normalizedTab
             selection.lastTabs[selection.mode] = normalizedTab
             if self.isForever and selection.mode == "endgame" and normalizeTabName(tabName) == "Upgrades" then
@@ -1301,6 +1351,8 @@ function BigBiSList:SetSelection(className, specName, phaseKey, tabName)
     if refreshFeral then
         self:RefreshTooltipPlayerContext()
         if self.ScheduleItemTooltipRefresh then self:ScheduleItemTooltipRefresh() end
+    elseif phaseKey then
+        refreshExternalPhase(self, selection)
     end
     if (className or specName) and self.classSpecAutoSelectionActive == false then
         reconcileClassSpecAutoSelection(activeCharacterDB(), self:GetDetectedPlayerSelection())

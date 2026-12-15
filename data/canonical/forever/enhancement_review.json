@@ -1,0 +1,2287 @@
+{
+  "claim_corrections": {
+    "Paladin/Protection/spell/20004": {
+      "reason": "The linked Life Steal spell is the proc. The service spell applies enchant 1898.",
+      "replacement": [
+        "spell",
+        20032
+      ],
+      "reviewed_at": "2026-12-12",
+      "reviewer": "Plan 30 implementation",
+      "source_url": "https://www.wowhead.com/forever/spell=20032/enchant-weapon-lifestealing"
+    }
+  },
+  "consumable_categories": {
+    "11951": "utility",
+    "12217": "food",
+    "13603": "class",
+    "13701": "class",
+    "13724": "utility",
+    "13810": "utility",
+    "18269": "drink",
+    "18284": "drink",
+    "19301": "utility",
+    "21114": "drink",
+    "21151": "drink",
+    "21537": "utility",
+    "227286": "drink",
+    "5206": "elixir",
+    "5514": "class",
+    "7676": "class",
+    "8079": "utility"
+  },
+  "item_groups": {
+    "12217": {
+      "exclusive": false,
+      "group": "dragonbreath_chili",
+      "use": "maintenance"
+    },
+    "12451": {
+      "bonuses": [
+        "strength"
+      ],
+      "group": "elixir:strength",
+      "use": "maintenance"
+    },
+    "12460": {
+      "bonuses": [
+        "attack_power"
+      ],
+      "group": "elixir:attack_power",
+      "use": "maintenance"
+    },
+    "12662": {
+      "condition": "Consumes health to restore mana",
+      "group": "rune:mana",
+      "use": "resource"
+    },
+    "12820": {
+      "bonuses": [
+        "attack_power"
+      ],
+      "group": "elixir:attack_power",
+      "use": "maintenance"
+    },
+    "13442": {
+      "group": "potion:rage",
+      "use": "resource"
+    },
+    "13443": {
+      "group": "potion:mana",
+      "use": "resource"
+    },
+    "13444": {
+      "group": "potion:mana",
+      "use": "resource"
+    },
+    "13445": {
+      "bonuses": [
+        "armor"
+      ],
+      "group": "elixir:armor"
+    },
+    "13446": {
+      "group": "potion:health",
+      "use": "emergency"
+    },
+    "13447": {
+      "bonuses": [
+        "spirit"
+      ],
+      "group": "elixir:spirit"
+    },
+    "13452": {
+      "bonuses": [
+        "agility",
+        "elixir_crit"
+      ],
+      "group": "elixir:agility",
+      "use": "maintenance"
+    },
+    "13454": {
+      "bonuses": [
+        "spell_power"
+      ],
+      "group": "elixir:spell_power",
+      "use": "maintenance"
+    },
+    "13506": {
+      "group": "flask:petrification",
+      "use": "emergency"
+    },
+    "13510": {
+      "group": "flask:survival"
+    },
+    "13513": {
+      "condition": "Multiple schools of incoming magic damage",
+      "use": "encounter"
+    },
+    "13603": {
+      "group": "imbue:warlock",
+      "use": "maintenance"
+    },
+    "13701": {
+      "group": "imbue:warlock",
+      "use": "maintenance"
+    },
+    "18253": {
+      "group": "potion:rejuvenation",
+      "use": "emergency"
+    },
+    "20007": {
+      "bonuses": [
+        "mana_regen"
+      ],
+      "group": "elixir:mana_regen"
+    },
+    "20008": {
+      "use": "emergency"
+    },
+    "20520": {
+      "condition": "Consumes health to restore mana",
+      "group": "rune:mana",
+      "use": "resource"
+    },
+    "241650": {
+      "group": "potion:health",
+      "use": "emergency"
+    },
+    "2459": {
+      "use": "emergency"
+    },
+    "246948": {
+      "bonuses": [
+        "attack_power"
+      ],
+      "group": "elixir:attack_power",
+      "use": "maintenance"
+    },
+    "247754": {
+      "bonuses": [
+        "spell_power"
+      ],
+      "group": "elixir:spell_power",
+      "use": "maintenance"
+    },
+    "247755": {
+      "bonuses": [
+        "physical_damage"
+      ],
+      "group": "elixir:physical_damage"
+    },
+    "250328": {
+      "bonuses": [
+        "agility",
+        "intellect"
+      ],
+      "group": "elixir:agility",
+      "groups_by_label": {
+        "intellect": "elixir:intellect"
+      },
+      "use": "maintenance"
+    },
+    "250329": {
+      "bonuses": [
+        "health",
+        "armor"
+      ],
+      "group": "elixir:health",
+      "groups_by_label": {
+        "armor": "elixir:armor",
+        "health/armor": "elixir:health"
+      }
+    },
+    "250333": {
+      "bonuses": [
+        "healing_power"
+      ],
+      "group": "elixir:healing"
+    },
+    "250335": {
+      "bonuses": [
+        "health"
+      ],
+      "group": "elixir:health"
+    },
+    "250336": {
+      "bonuses": [
+        "mana_regen",
+        "health_regen"
+      ],
+      "group": "elixir:mana_regen",
+      "groups_by_label": {
+        "health regeneration": "elixir:health_regen"
+      }
+    },
+    "250337": {
+      "bonuses": [
+        "intellect",
+        "elixir_crit"
+      ],
+      "group": "elixir:intellect"
+    },
+    "250338": {
+      "bonuses": [
+        "spirit",
+        "elixir_crit"
+      ],
+      "group": "elixir:spirit"
+    },
+    "250339": {
+      "bonuses": [
+        "mana_regen"
+      ],
+      "group": "elixir:mana_regen"
+    },
+    "250340": {
+      "bonuses": [
+        "mana_regen"
+      ],
+      "group": "elixir:mana_regen"
+    },
+    "250341": {
+      "bonuses": [
+        "mana_regen"
+      ],
+      "group": "elixir:mana_regen"
+    },
+    "250342": {
+      "bonuses": [
+        "spell_power"
+      ],
+      "group": "elixir:spell_power",
+      "use": "maintenance"
+    },
+    "250347": {
+      "bonuses": [
+        "spirit"
+      ],
+      "group": "elixir:spirit"
+    },
+    "250348": {
+      "bonuses": [
+        "stamina",
+        "elixir_crit"
+      ]
+    },
+    "250351": {
+      "bonuses": [
+        "strength",
+        "elixir_crit"
+      ],
+      "group": "elixir:strength",
+      "use": "maintenance"
+    },
+    "250353": {
+      "bonuses": [
+        "intellect"
+      ],
+      "group": "elixir:intellect"
+    },
+    "250354": {
+      "bonuses": [
+        "intellect"
+      ],
+      "group": "elixir:intellect"
+    },
+    "250932": {
+      "group": "potion:spell_damage",
+      "use": "burst"
+    },
+    "250933": {
+      "group": "potion:spell_damage",
+      "use": "burst"
+    },
+    "250934": {
+      "group": "potion:spell_damage",
+      "use": "burst"
+    },
+    "250935": {
+      "group": "potion:spell_damage",
+      "use": "burst"
+    },
+    "250936": {
+      "group": "potion:spell_damage",
+      "use": "burst"
+    },
+    "250937": {
+      "group": "potion:spell_damage",
+      "use": "burst"
+    },
+    "250943": {
+      "group": "potion:attack_power",
+      "use": "burst"
+    },
+    "250951": {
+      "condition": "Area damage",
+      "use": "encounter"
+    },
+    "250953": {
+      "condition": "Area damage",
+      "use": "encounter"
+    },
+    "250954": {
+      "condition": "Elemental targets",
+      "use": "encounter"
+    },
+    "250955": {
+      "condition": "Beast targets",
+      "use": "encounter"
+    },
+    "274273": {
+      "condition": "Effect limited to Mount Hyjal, Hyjal Summit and Barrow Deeps"
+    },
+    "274274": {
+      "condition": "Effect limited to Mount Hyjal, Hyjal Summit and Barrow Deeps"
+    },
+    "274275": {
+      "condition": "Effect limited to Mount Hyjal, Hyjal Summit and Barrow Deeps",
+      "group": "flask:survival"
+    },
+    "274276": {
+      "condition": "Effect limited to Mount Hyjal, Hyjal Summit and Barrow Deeps"
+    },
+    "282013": {
+      "group": "potion:mana",
+      "use": "resource"
+    },
+    "2892": {
+      "group": "imbue:deadly_poison"
+    },
+    "3385": {
+      "group": "potion:mana",
+      "use": "resource"
+    },
+    "3387": {
+      "use": "emergency"
+    },
+    "3826": {
+      "bonuses": [
+        "health_regen"
+      ],
+      "group": "elixir:health_regen"
+    },
+    "3827": {
+      "group": "potion:mana",
+      "use": "resource"
+    },
+    "5206": {
+      "bonuses": [
+        "physical_damage"
+      ],
+      "group": "elixir:physical_damage"
+    },
+    "5513": {
+      "group": "mana_gem",
+      "use": "resource"
+    },
+    "5514": {
+      "group": "mana_gem",
+      "use": "resource"
+    },
+    "5633": {
+      "group": "potion:rage",
+      "use": "resource"
+    },
+    "5634": {
+      "use": "emergency"
+    },
+    "6149": {
+      "group": "potion:mana",
+      "use": "resource"
+    },
+    "6947": {
+      "group": "imbue:instant_poison"
+    },
+    "8007": {
+      "group": "mana_gem",
+      "use": "resource"
+    },
+    "8008": {
+      "group": "mana_gem",
+      "use": "resource"
+    },
+    "8410": {
+      "exclusive": "blasted_lands",
+      "group": "blasted_lands",
+      "use": "maintenance"
+    },
+    "8411": {
+      "exclusive": "blasted_lands",
+      "group": "blasted_lands",
+      "use": "maintenance"
+    },
+    "8412": {
+      "exclusive": "blasted_lands",
+      "group": "blasted_lands",
+      "use": "maintenance"
+    },
+    "8423": {
+      "exclusive": "blasted_lands",
+      "group": "blasted_lands",
+      "use": "maintenance"
+    },
+    "8424": {
+      "exclusive": "blasted_lands",
+      "group": "blasted_lands",
+      "use": "maintenance"
+    },
+    "8928": {
+      "group": "imbue:instant_poison"
+    },
+    "8985": {
+      "group": "imbue:deadly_poison"
+    },
+    "9155": {
+      "bonuses": [
+        "spell_power"
+      ],
+      "group": "elixir:spell_power",
+      "use": "maintenance"
+    },
+    "9179": {
+      "bonuses": [
+        "intellect"
+      ],
+      "group": "elixir:intellect"
+    },
+    "9187": {
+      "bonuses": [
+        "agility"
+      ],
+      "group": "elixir:agility",
+      "use": "maintenance"
+    },
+    "9206": {
+      "bonuses": [
+        "strength"
+      ],
+      "group": "elixir:strength",
+      "use": "maintenance"
+    },
+    "9224": {
+      "condition": "Demon targets",
+      "use": "encounter"
+    }
+  },
+  "item_routes": {
+    "11098": [
+      {
+        "confidence": "publisher",
+        "source_url": "https://www.wowhead.com/forever/item=11098/formula-enchant-cloak-lesser-shadow-resistance#dropped-by",
+        "type": "drop"
+      }
+    ],
+    "11167": [
+      {
+        "confidence": "publisher",
+        "source_url": "https://www.wowhead.com/forever/item=11167/formula-enchant-boots-lesser-spirit#dropped-by;mode:none",
+        "type": "drop"
+      }
+    ],
+    "11168": [
+      {
+        "confidence": "publisher",
+        "source_url": "https://www.wowhead.com/forever/item=11168/formula-enchant-shield-lesser-block#dropped-by",
+        "type": "drop"
+      }
+    ],
+    "11202": [
+      {
+        "confidence": "publisher",
+        "source_url": "https://www.wowhead.com/forever/item=11202/formula-enchant-shield-stamina#dropped-by",
+        "type": "drop"
+      }
+    ],
+    "11206": [
+      {
+        "confidence": "publisher",
+        "source_url": "https://www.wowhead.com/forever/item=11206/formula-enchant-cloak-lesser-agility#dropped-by",
+        "type": "drop"
+      }
+    ],
+    "11207": [
+      {
+        "confidence": "publisher",
+        "entity_id": 9024,
+        "entity_type": "npc",
+        "name": "Pyromancer Loregrain",
+        "source_url": "https://www.wowhead.com/forever/npc=9024/pyromancer-loregrain",
+        "type": "drop"
+      }
+    ],
+    "11225": [
+      {
+        "confidence": "publisher",
+        "source_url": "https://www.wowhead.com/forever/item=11225/formula-enchant-bracer-greater-stamina#dropped-by",
+        "type": "drop"
+      }
+    ],
+    "11645": [
+      {
+        "name": "Libram of Voracity",
+        "source_url": "https://www.wowhead.com/forever/quests=9.-430",
+        "type": "quest"
+      }
+    ],
+    "11646": [
+      {
+        "name": "Libram of Voracity",
+        "source_url": "https://www.wowhead.com/forever/quests=9.-430",
+        "type": "quest"
+      }
+    ],
+    "11647": [
+      {
+        "name": "Libram of Voracity",
+        "source_url": "https://www.wowhead.com/forever/quests=9.-430",
+        "type": "quest"
+      }
+    ],
+    "11648": [
+      {
+        "name": "Libram of Voracity",
+        "source_url": "https://www.wowhead.com/forever/quests=9.-430",
+        "type": "quest"
+      }
+    ],
+    "11649": [
+      {
+        "name": "Libram of Voracity",
+        "source_url": "https://www.wowhead.com/forever/quests=9.-430",
+        "type": "quest"
+      }
+    ],
+    "12451": [
+      {
+        "entity_id": 4802,
+        "entity_type": "quest",
+        "name": "Winterfall E'ko",
+        "source_url": "https://www.wowhead.com/forever/quest=4802/winterfall-eko",
+        "type": "quest"
+      }
+    ],
+    "12460": [
+      {
+        "name": "Frostmaul E'ko",
+        "source_url": "https://www.wowhead.com/forever/quests/kalimdor/winterspring",
+        "type": "quest"
+      }
+    ],
+    "12662": [
+      {
+        "name": "Jadefire satyrs and other demons",
+        "source_url": "https://www.wowhead.com/forever/item=12662/demonic-rune",
+        "type": "drop"
+      }
+    ],
+    "12820": [
+      {
+        "source_url": "https://www.wowhead.com/forever/item=12820/winterfall-firewater",
+        "type": "drop"
+      }
+    ],
+    "13180": [
+      {
+        "name": "Stratholme supply crates",
+        "source_url": "https://www.wowhead.com/forever/zone=2017/stratholme",
+        "type": "container"
+      }
+    ],
+    "13724": [
+      {
+        "name": "Argent Dawn provisions",
+        "source_url": "https://www.wowhead.com/forever/items/consumables/food-and-drinks",
+        "type": "vendor"
+      }
+    ],
+    "13810": [
+      {
+        "requirements": [
+          "Argent Dawn reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=13810/blessed-sunfruit",
+        "type": "vendor"
+      }
+    ],
+    "16215": [
+      {
+        "confidence": "publisher",
+        "source_url": "https://www.wowhead.com/forever/item=16215/formula-enchant-boots-greater-stamina#dropped-by",
+        "type": "drop"
+      }
+    ],
+    "16216": [
+      {
+        "confidence": "publisher",
+        "source_url": "https://www.wowhead.com/forever/item=16216/formula-enchant-cloak-greater-resistance#dropped-by",
+        "type": "drop"
+      }
+    ],
+    "16217": [
+      {
+        "confidence": "publisher",
+        "source_url": "https://www.wowhead.com/forever/item=16217/formula-enchant-shield-greater-stamina#sold-by",
+        "type": "vendor"
+      }
+    ],
+    "16218": [
+      {
+        "confidence": "publisher",
+        "source_url": "https://www.wowhead.com/forever/item=16218/formula-enchant-bracer-superior-spirit#dropped-by",
+        "type": "drop"
+      }
+    ],
+    "16219": [
+      {
+        "confidence": "publisher",
+        "entity_id": 6201,
+        "entity_type": "npc",
+        "name": "Legashi Rogue",
+        "source_url": "https://www.wowhead.com/forever/npc=6201/legashi-rogue",
+        "type": "drop"
+      }
+    ],
+    "16220": [
+      {
+        "confidence": "publisher",
+        "source_url": "https://www.wowhead.com/forever/item=16220/formula-enchant-boots-spirit#dropped-by",
+        "type": "drop"
+      }
+    ],
+    "16221": [
+      {
+        "confidence": "publisher",
+        "entity_id": 11189,
+        "entity_type": "npc",
+        "name": "Qia",
+        "source_url": "https://www.wowhead.com/forever/npc=11189/qia",
+        "type": "vendor"
+      }
+    ],
+    "16224": [
+      {
+        "confidence": "publisher",
+        "entity_id": 12022,
+        "entity_type": "npc",
+        "name": "Lorelae Wintersong",
+        "source_url": "https://www.wowhead.com/forever/npc=12022/lorelae-wintersong",
+        "type": "vendor"
+      }
+    ],
+    "16242": [
+      {
+        "confidence": "publisher",
+        "entity_id": 9452,
+        "entity_type": "npc",
+        "name": "Scarlet Enchanter",
+        "source_url": "https://www.wowhead.com/forever/npc=9452/scarlet-enchanter",
+        "type": "drop"
+      }
+    ],
+    "16244": [
+      {
+        "confidence": "publisher",
+        "entity_id": 9198,
+        "entity_type": "npc",
+        "name": "Spirestone Mystic",
+        "source_url": "https://www.wowhead.com/forever/npc=9198/spirestone-mystic",
+        "type": "drop"
+      }
+    ],
+    "16245": [
+      {
+        "confidence": "publisher",
+        "source_url": "https://www.wowhead.com/forever/item=16245/formula-enchant-boots-greater-agility#dropped-by",
+        "type": "drop"
+      }
+    ],
+    "16246": [
+      {
+        "confidence": "publisher",
+        "entity_id": 7372,
+        "entity_type": "npc",
+        "name": "Deadwind Warlock",
+        "source_url": "https://www.wowhead.com/forever/npc=7372/deadwind-warlock",
+        "type": "drop"
+      }
+    ],
+    "16247": [
+      {
+        "confidence": "publisher",
+        "entity_id": 10317,
+        "entity_type": "npc",
+        "name": "Blackhand Elite",
+        "source_url": "https://www.wowhead.com/forever/npc=10317/blackhand-elite",
+        "type": "drop"
+      }
+    ],
+    "16249": [
+      {
+        "confidence": "publisher",
+        "entity_id": 10422,
+        "entity_type": "npc",
+        "name": "Crimson Sorcerer",
+        "source_url": "https://www.wowhead.com/forever/npc=10422/crimson-sorcerer",
+        "type": "drop"
+      }
+    ],
+    "16251": [
+      {
+        "confidence": "publisher",
+        "source_url": "https://www.wowhead.com/forever/item=16251/formula-enchant-bracer-superior-stamina#dropped-by",
+        "type": "drop"
+      }
+    ],
+    "16252": [
+      {
+        "entity_id": 4494,
+        "entity_type": "npc",
+        "name": "Scarlet Spellbinder",
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "drop"
+      }
+    ],
+    "16253": [
+      {
+        "confidence": "publisher",
+        "source_url": "https://www.wowhead.com/forever/item=16253/formula-enchant-chest-greater-stats#dropped-by",
+        "type": "drop"
+      }
+    ],
+    "16254": [
+      {
+        "confidence": "publisher",
+        "entity_id": 10499,
+        "entity_type": "npc",
+        "name": "Spectral Researcher",
+        "source_url": "https://www.wowhead.com/forever/npc=10499/spectral-researcher",
+        "type": "drop"
+      }
+    ],
+    "18172": [
+      {
+        "requirements": [
+          "Argent Dawn reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=18172/nature-mantle-of-the-dawn",
+        "type": "vendor"
+      }
+    ],
+    "18173": [
+      {
+        "requirements": [
+          "Argent Dawn reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=18173/shadow-mantle-of-the-dawn",
+        "type": "vendor"
+      }
+    ],
+    "18182": [
+      {
+        "requirements": [
+          "Argent Dawn reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=18182/chromatic-mantle-of-the-dawn",
+        "type": "vendor"
+      }
+    ],
+    "18284": [
+      {
+        "entity_id": 14322,
+        "entity_type": "npc",
+        "name": "Stomper Kreeg",
+        "source_url": "https://www.wowhead.com/forever/npc=14322/stomper-kreeg",
+        "type": "vendor"
+      }
+    ],
+    "18329": [
+      {
+        "entity_id": 7483,
+        "entity_type": "quest",
+        "name": "Libram of Rapidity",
+        "source_url": "https://www.wowhead.com/forever/quest=7483/libram-of-rapidity",
+        "type": "quest"
+      }
+    ],
+    "18330": [
+      {
+        "entity_id": 7484,
+        "entity_type": "quest",
+        "name": "Libram of Focus",
+        "source_url": "https://www.wowhead.com/forever/quest=7484/libram-of-focus",
+        "type": "quest"
+      }
+    ],
+    "19301": [
+      {
+        "name": "Alterac Valley Supply Officers",
+        "requirements": [
+          "Honored with Stormpike Guard or Frostwolf Clan"
+        ],
+        "source_url": "https://www.wowhead.com/forever/guide/pvp/alterac-valley-overview-guide",
+        "type": "vendor"
+      }
+    ],
+    "19444": [
+      {
+        "confidence": "publisher",
+        "entity_id": 12944,
+        "entity_type": "npc",
+        "name": "Lokhtos Darkbargainer",
+        "requirements": [
+          "reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/npc=12944/lokhtos-darkbargainer",
+        "type": "vendor"
+      }
+    ],
+    "19445": [
+      {
+        "confidence": "publisher",
+        "entity_id": 11557,
+        "entity_type": "npc",
+        "name": "Meilosh",
+        "source_url": "https://www.wowhead.com/forever/npc=11557/meilosh",
+        "type": "vendor"
+      }
+    ],
+    "19446": [
+      {
+        "confidence": "publisher",
+        "requirements": [
+          "reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=19446/formula-enchant-bracer-mana-regeneration#sold-by",
+        "type": "vendor"
+      }
+    ],
+    "19447": [
+      {
+        "confidence": "publisher",
+        "requirements": [
+          "reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=19447/formula-enchant-bracer-healing#sold-by",
+        "type": "vendor"
+      }
+    ],
+    "19448": [
+      {
+        "confidence": "publisher",
+        "entity_id": 12944,
+        "entity_type": "npc",
+        "name": "Lokhtos Darkbargainer",
+        "requirements": [
+          "reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/npc=12944/lokhtos-darkbargainer",
+        "type": "vendor"
+      }
+    ],
+    "20754": [
+      {
+        "confidence": "publisher",
+        "source_url": "https://www.wowhead.com/forever/item=20754/formula-lesser-mana-oil#sold-by",
+        "type": "vendor"
+      }
+    ],
+    "20755": [
+      {
+        "confidence": "publisher",
+        "source_url": "https://www.wowhead.com/forever/item=20755/formula-wizard-oil#sold-by",
+        "type": "vendor"
+      }
+    ],
+    "21151": [
+      {
+        "source_url": "https://www.wowhead.com/forever/items/consumables/food-and-drinks",
+        "type": "fishing"
+      }
+    ],
+    "21537": [
+      {
+        "entity_id": 8863,
+        "entity_type": "quest",
+        "name": "Festival Dumplings",
+        "requirements": [
+          "Lunar Festival",
+          "Coin of Ancestry"
+        ],
+        "source_url": "https://www.wowhead.com/forever/quest=8863/festival-dumplings",
+        "type": "quest"
+      }
+    ],
+    "22261": [
+      {
+        "requirements": [
+          "Love is in the Air"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=22261/love-fool",
+        "type": "container"
+      }
+    ],
+    "22392": [
+      {
+        "confidence": "publisher",
+        "entity_id": 11557,
+        "entity_type": "npc",
+        "name": "Meilosh",
+        "source_url": "https://www.wowhead.com/forever/npc=11557/meilosh",
+        "type": "vendor"
+      }
+    ],
+    "249474": [
+      {
+        "confidence": "publisher",
+        "entity_id": 1768,
+        "entity_type": "npc",
+        "name": "Vile Fin Tidehunter",
+        "source_url": "https://www.wowhead.com/forever/npc=1768/vile-fin-tidehunter",
+        "type": "drop"
+      }
+    ],
+    "249475": [
+      {
+        "confidence": "publisher",
+        "entity_id": 3725,
+        "entity_type": "npc",
+        "name": "Dark Strand Cultist",
+        "source_url": "https://www.wowhead.com/forever/npc=3725/dark-strand-cultist",
+        "type": "drop"
+      }
+    ],
+    "249479": [
+      {
+        "confidence": "publisher",
+        "requirements": [
+          "reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=249479/formula-enchant-weapon-insight#sold-by",
+        "type": "vendor"
+      }
+    ],
+    "249480": [
+      {
+        "confidence": "publisher",
+        "requirements": [
+          "reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=249480/formula-enchant-weapon-recovery#sold-by",
+        "type": "vendor"
+      }
+    ],
+    "249481": [
+      {
+        "confidence": "publisher",
+        "requirements": [
+          "reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=249481/formula-enchant-weapon-revelation#sold-by",
+        "type": "vendor"
+      }
+    ],
+    "249489": [
+      {
+        "confidence": "publisher",
+        "entity_id": 92755,
+        "entity_type": "quest",
+        "name": "Mysterious Mysticism",
+        "source_url": "https://www.wowhead.com/forever/quest=92755/mysterious-mysticism",
+        "type": "quest"
+      },
+      {
+        "confidence": "publisher",
+        "source_url": "https://www.wowhead.com/forever/item=249489/formula-enchant-bracer-lesser-healing-power#sold-by",
+        "type": "quest"
+      }
+    ],
+    "249496": [
+      {
+        "confidence": "publisher",
+        "requirements": [
+          "reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=249496/formula-enchant-necklace-strength#sold-by",
+        "type": "vendor"
+      }
+    ],
+    "249502": [
+      {
+        "confidence": "publisher",
+        "requirements": [
+          "reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=249502/formula-enchant-necklace-spell-power#sold-by",
+        "type": "vendor"
+      }
+    ],
+    "249503": [
+      {
+        "confidence": "publisher",
+        "requirements": [
+          "reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=249503/formula-enchant-necklace-healing-power#sold-by",
+        "type": "vendor"
+      }
+    ],
+    "249504": [
+      {
+        "confidence": "publisher",
+        "requirements": [
+          "reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=249504/formula-enchant-necklace-agility#sold-by",
+        "type": "vendor"
+      }
+    ],
+    "249505": [
+      {
+        "confidence": "publisher",
+        "requirements": [
+          "reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=249505/formula-enchant-necklace-deflection#sold-by",
+        "type": "vendor"
+      }
+    ],
+    "249525": [
+      {
+        "confidence": "publisher",
+        "requirements": [
+          "reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=249525/formula-enchant-2h-weapon-mighty-spell-power#sold-by",
+        "type": "vendor"
+      }
+    ],
+    "249526": [
+      {
+        "confidence": "publisher",
+        "requirements": [
+          "reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=249526/formula-enchant-2h-weapon-mighty-healing-power#sold-by",
+        "type": "vendor"
+      }
+    ],
+    "249534": [
+      {
+        "confidence": "publisher",
+        "requirements": [
+          "reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=249534/formula-enchant-gloves-arcane-power#sold-by",
+        "type": "vendor"
+      }
+    ],
+    "249536": [
+      {
+        "confidence": "publisher",
+        "requirements": [
+          "reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=249536/formula-enchant-gloves-holy-power#sold-by",
+        "type": "vendor"
+      }
+    ],
+    "249538": [
+      {
+        "confidence": "publisher",
+        "requirements": [
+          "reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=249538/formula-enchant-bracer-superior-intellect#sold-by",
+        "type": "vendor"
+      }
+    ],
+    "249539": [
+      {
+        "requirements": [
+          "reputation"
+        ],
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "vendor"
+      }
+    ],
+    "274393": [
+      {
+        "confidence": "publisher",
+        "requirements": [
+          "reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=274393/formula-enchant-off-hand-wisdom#sold-by",
+        "type": "vendor"
+      }
+    ],
+    "274394": [
+      {
+        "confidence": "publisher",
+        "requirements": [
+          "reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=274394/formula-enchant-2h-weapon-spellblasting#sold-by",
+        "type": "vendor"
+      }
+    ],
+    "274398": [
+      {
+        "confidence": "publisher",
+        "requirements": [
+          "reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=274398/formula-enchant-gloves-superior-strength#sold-by",
+        "type": "vendor"
+      }
+    ],
+    "274399": [
+      {
+        "confidence": "publisher",
+        "requirements": [
+          "reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=274399/formula-enchant-cloak-agility#sold-by",
+        "type": "vendor"
+      }
+    ],
+    "274401": [
+      {
+        "confidence": "publisher",
+        "requirements": [
+          "reputation"
+        ],
+        "source_url": "https://www.wowhead.com/forever/item=274401/formula-enchant-bracer-greater-spellpower#sold-by",
+        "type": "vendor"
+      }
+    ],
+    "277499": [
+      {
+        "name": "Bundle of Scrolls",
+        "source_url": "https://www.wowhead.com/forever/guide/classes/mage/leveling-guide",
+        "type": "container"
+      }
+    ],
+    "277500": [
+      {
+        "name": "Bundle of Scrolls",
+        "source_url": "https://www.wowhead.com/forever/guide/classes/mage/leveling-guide",
+        "type": "container"
+      }
+    ],
+    "277502": [
+      {
+        "name": "Bundle of Scrolls",
+        "source_url": "https://www.wowhead.com/forever/guide/classes/mage/leveling-guide",
+        "type": "container"
+      }
+    ],
+    "6349": [
+      {
+        "confidence": "publisher",
+        "source_url": "https://www.wowhead.com/forever/item=6349/formula-enchant-2h-weapon-lesser-intellect#sold-by",
+        "type": "vendor"
+      }
+    ]
+  },
+  "notes_by_spell": {
+    "1328948": {
+      "does_not_stack_with_talents": [
+        26022,
+        26023
+      ],
+      "reason": "Movement speed for encounters with frequent repositioning.",
+      "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/enchants-consumables-pve-tank"
+    },
+    "6296": {
+      "reason": "Chance to damage nearby targets when using a melee weapon.",
+      "source_url": "https://www.wowhead.com/forever/guide/classes/paladin/protection/enchants-consumables-pve-tank"
+    }
+  },
+  "profiles": {
+    "Paladin/Protection": {
+      "reason": "Keep Wowhead's separate defensive, offensive and area-damage choices. Method and Icy Veins corroborate the major alternatives and use different default priorities.",
+      "review_urls": [
+        "https://www.icy-veins.com/wow-forever/protection-paladin-tank-pve-gear-best-in-slot",
+        "https://www.icy-veins.com/wow-forever/protection-paladin-tank-pve-consumables-consumables"
+      ]
+    },
+    "Paladin/Retribution": {
+      "reason": "Method explicitly distinguishes Deep Ret and Spell Shock enchants.",
+      "supplement": [
+        "Method"
+      ]
+    },
+    "Priest/Discipline": {
+      "qualify_leveling_heading": true,
+      "reason": "Wowhead lists level-cap equipment and preparations under leveling headings. Rainy's endgame guide independently confirms Insight, the two-handed healing enchant and mana oil.",
+      "supplement": [
+        "Icy Veins"
+      ]
+    },
+    "Rogue/Assassination": {
+      "qualify_leveling_heading": true,
+      "reason": "The Wowhead table includes the level-60 poison rank and top-tier elixirs. The endgame Method and Icy Veins guides confirm this weapon and consumable split.",
+      "review_urls": [
+        "https://www.icy-veins.com/wow-forever/assassination-rogue-melee-dps-pve-consumables-consumables"
+      ],
+      "supplement": [
+        "Method"
+      ]
+    },
+    "Rogue/Subtlety": {
+      "qualify_leveling_heading": true,
+      "reason": "Level-cap options in the Wowhead table overlap the published Method and Icy Veins endgame lists.",
+      "review_urls": [
+        "https://www.icy-veins.com/wow-forever/subtlety-rogue-melee-dps-pve-consumables-consumables"
+      ],
+      "supplement": [
+        "Method"
+      ]
+    },
+    "Shaman/Elemental": {
+      "qualify_leveling_heading": true,
+      "reason": "Method and Icy Veins independently corroborate caster weapon buffs, raid potions and elixirs.",
+      "review_urls": [
+        "https://www.icy-veins.com/wow-forever/elemental-shaman-ranged-dps-pve-consumables-consumables"
+      ],
+      "supplement": [
+        "Method"
+      ]
+    }
+  },
+  "published_ranks": {
+    "1213622": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "1213626": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "1219577": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "1219578": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "1219579": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "1219580": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "1219581": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "1219587": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "1220623": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "1220624": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "1248458": {
+      "rank": 70,
+      "source": "method_recipes"
+    },
+    "1248459": {
+      "rank": 90,
+      "source": "method_recipes"
+    },
+    "1248498": {
+      "rank": 205,
+      "source": "method_recipes"
+    },
+    "1248500": {
+      "rank": 240,
+      "source": "method_recipes"
+    },
+    "1248511": {
+      "rank": 220,
+      "source": "method_recipes"
+    },
+    "1248599": {
+      "rank": 295,
+      "source": "method_recipes"
+    },
+    "1248607": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "1248636": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "1248640": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "1248661": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "1248665": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "1248668": {
+      "rank": 290,
+      "source": "method_recipes"
+    },
+    "1248757": {
+      "rank": 140,
+      "source": "method_recipes"
+    },
+    "1248760": {
+      "rank": 140,
+      "source": "method_recipes"
+    },
+    "1248805": {
+      "rank": 140,
+      "source": "method_recipes"
+    },
+    "1249019": {
+      "rank": 210,
+      "source": "method_recipes"
+    },
+    "1249057": {
+      "rank": 210,
+      "source": "method_recipes"
+    },
+    "1249058": {
+      "rank": 210,
+      "source": "method_recipes"
+    },
+    "1249059": {
+      "rank": 210,
+      "source": "method_recipes"
+    },
+    "1249060": {
+      "rank": 210,
+      "source": "method_recipes"
+    },
+    "13378": {
+      "rank": 105,
+      "source": "method_recipes"
+    },
+    "13419": {
+      "rank": 110,
+      "source": "method_recipes"
+    },
+    "13522": {
+      "rank": 135,
+      "source": "method_recipes"
+    },
+    "13607": {
+      "rank": 145,
+      "source": "method_recipes"
+    },
+    "13626": {
+      "rank": 150,
+      "source": "method_recipes"
+    },
+    "13631": {
+      "rank": 155,
+      "source": "method_recipes"
+    },
+    "13637": {
+      "rank": 160,
+      "source": "method_recipes"
+    },
+    "13640": {
+      "rank": 160,
+      "source": "method_recipes"
+    },
+    "13642": {
+      "rank": 165,
+      "source": "method_recipes"
+    },
+    "13644": {
+      "rank": 170,
+      "source": "method_recipes"
+    },
+    "13661": {
+      "rank": 180,
+      "source": "method_recipes"
+    },
+    "13663": {
+      "rank": 185,
+      "source": "method_recipes"
+    },
+    "13687": {
+      "rank": 190,
+      "source": "method_recipes"
+    },
+    "13689": {
+      "rank": 195,
+      "source": "method_recipes"
+    },
+    "13700": {
+      "rank": 200,
+      "source": "method_recipes"
+    },
+    "13746": {
+      "rank": 205,
+      "source": "method_recipes"
+    },
+    "13815": {
+      "rank": 210,
+      "source": "method_recipes"
+    },
+    "13817": {
+      "rank": 210,
+      "source": "method_recipes"
+    },
+    "13858": {
+      "rank": 220,
+      "source": "method_recipes"
+    },
+    "13882": {
+      "rank": 225,
+      "source": "method_recipes"
+    },
+    "13890": {
+      "rank": 225,
+      "source": "method_recipes"
+    },
+    "13898": {
+      "rank": 265,
+      "source": "method_recipes"
+    },
+    "13917": {
+      "rank": 230,
+      "source": "method_recipes"
+    },
+    "13935": {
+      "rank": 235,
+      "source": "method_recipes"
+    },
+    "13939": {
+      "rank": 240,
+      "source": "method_recipes"
+    },
+    "13941": {
+      "rank": 245,
+      "source": "method_recipes"
+    },
+    "13945": {
+      "rank": 245,
+      "source": "method_recipes"
+    },
+    "13948": {
+      "rank": 250,
+      "source": "method_recipes"
+    },
+    "20009": {
+      "rank": 270,
+      "source": "method_recipes"
+    },
+    "20010": {
+      "rank": 295,
+      "source": "method_recipes"
+    },
+    "20011": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "20012": {
+      "rank": 270,
+      "source": "method_recipes"
+    },
+    "20013": {
+      "rank": 295,
+      "source": "method_recipes"
+    },
+    "20014": {
+      "rank": 265,
+      "source": "method_recipes"
+    },
+    "20015": {
+      "rank": 285,
+      "source": "method_recipes"
+    },
+    "20017": {
+      "rank": 265,
+      "source": "method_recipes"
+    },
+    "20020": {
+      "rank": 260,
+      "source": "method_recipes"
+    },
+    "20023": {
+      "rank": 295,
+      "source": "method_recipes"
+    },
+    "20024": {
+      "rank": 275,
+      "source": "method_recipes"
+    },
+    "20025": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "20026": {
+      "rank": 275,
+      "source": "method_recipes"
+    },
+    "20028": {
+      "rank": 290,
+      "source": "method_recipes"
+    },
+    "20030": {
+      "rank": 295,
+      "source": "method_recipes"
+    },
+    "20032": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "20034": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "20036": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "22749": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "22750": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "23799": {
+      "rank": 290,
+      "source": "method_recipes"
+    },
+    "23800": {
+      "rank": 290,
+      "source": "method_recipes"
+    },
+    "23801": {
+      "rank": 290,
+      "source": "method_recipes"
+    },
+    "23802": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "23803": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "25073": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "25074": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "25078": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "25080": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "25081": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "25084": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "25086": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "25124": {
+      "rank": 5,
+      "source": "method_recipes"
+    },
+    "25126": {
+      "rank": 200,
+      "source": "method_recipes"
+    },
+    "25127": {
+      "rank": 250,
+      "source": "method_recipes"
+    },
+    "25128": {
+      "rank": 275,
+      "source": "method_recipes"
+    },
+    "25129": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "25130": {
+      "rank": 300,
+      "source": "method_recipes"
+    },
+    "27837": {
+      "rank": 290,
+      "source": "method_recipes"
+    },
+    "7420": {
+      "rank": 15,
+      "source": "method_recipes"
+    },
+    "7457": {
+      "rank": 50,
+      "source": "method_recipes"
+    },
+    "7745": {
+      "rank": 100,
+      "source": "method_recipes"
+    },
+    "7748": {
+      "rank": 60,
+      "source": "method_recipes"
+    },
+    "7782": {
+      "rank": 80,
+      "source": "method_recipes"
+    },
+    "7793": {
+      "rank": 100,
+      "source": "method_recipes"
+    },
+    "7857": {
+      "rank": 120,
+      "source": "method_recipes"
+    }
+  },
+  "reusable_items": [
+    10724,
+    18587
+  ],
+  "reviewed_at": "2026-12-12",
+  "reviewed_by": "Plan 30 implementation",
+  "reviewed_guides": [
+    {
+      "article_digest": "268eec47f60e3b4443536e8f0e63eefd003b91112ef0872d9f12a8613a5a8e80",
+      "author": "Rainy",
+      "basis": "reviewed published endgame claims",
+      "profile": "Priest/Discipline",
+      "publisher": "Icy Veins",
+      "revision": "2026-12-06",
+      "sections": [
+        {
+          "heading": "Best Enchants for Discipline Priest",
+          "level": 2,
+          "tables": [
+            {
+              "columns": [
+                "Slot",
+                "Enchant"
+              ],
+              "rows": [
+                [
+                  {
+                    "label": "2H Weapon"
+                  },
+                  {
+                    "links": [
+                      {
+                        "id": 1248636,
+                        "name": "Enchant 2H Weapon - Mighty Healing Power",
+                        "type": "spell"
+                      }
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "label": "Main Hand"
+                  },
+                  {
+                    "links": [
+                      {
+                        "id": 1248757,
+                        "name": "Enchant Weapon - Insight",
+                        "type": "spell"
+                      }
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "label": "Off Hand"
+                  },
+                  {
+                    "links": [
+                      {
+                        "id": 1219579,
+                        "name": "Enchant Off-Hand - Wisdom",
+                        "type": "spell"
+                      }
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "label": "Head"
+                  },
+                  {
+                    "links": [
+                      {
+                        "id": 18330,
+                        "name": "Arcanum of Focus",
+                        "type": "item"
+                      }
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "label": "Boots"
+                  },
+                  {
+                    "links": [
+                      {
+                        "id": 20024,
+                        "name": "Enchant Boots - Spirit",
+                        "type": "spell"
+                      }
+                    ]
+                  }
+                ]
+              ]
+            }
+          ]
+        }
+      ],
+      "source_id": "Priest/Discipline/Icy Veins/gear-best-in-slot",
+      "url": "https://www.icy-veins.com/wow-forever/discipline-priest-healer-pve-gear-best-in-slot"
+    },
+    {
+      "article_digest": "00cd398890f3f234ba66085a340b1c05636d0e08052ab9a5d041b343d517c5d0",
+      "author": "Rainy",
+      "basis": "reviewed published endgame claims",
+      "profile": "Priest/Discipline",
+      "publisher": "Icy Veins",
+      "revision": "2026-12-03",
+      "sections": [
+        {
+          "heading": "Best Discipline Priest Consumables",
+          "level": 2,
+          "tables": [
+            {
+              "columns": [
+                "Type",
+                "Best"
+              ],
+              "rows": [
+                [
+                  {
+                    "label": "Elixirs"
+                  },
+                  {
+                    "links": [
+                      {
+                        "id": 250337,
+                        "name": "Elixir of the Owl",
+                        "type": "item"
+                      }
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "label": "Food"
+                  },
+                  {
+                    "links": [
+                      {
+                        "id": 250075,
+                        "name": "Prehistoric Pulled Raptor",
+                        "type": "item"
+                      }
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "label": "First Aid"
+                  },
+                  {
+                    "links": [
+                      {
+                        "id": 19440,
+                        "name": "Powerful Anti-Venom",
+                        "type": "item"
+                      },
+                      {
+                        "id": 255722,
+                        "name": "Surgical Tourniquet",
+                        "type": "item"
+                      }
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "label": "Alcohol"
+                  },
+                  {
+                    "links": [
+                      {
+                        "id": 18284,
+                        "name": "Kreeg's Stout Beatdown",
+                        "type": "item"
+                      }
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "label": "Blasted Lands"
+                  },
+                  {
+                    "links": [
+                      {
+                        "id": 8424,
+                        "name": "Gizzard Gum",
+                        "type": "item"
+                      }
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "label": "Other"
+                  },
+                  {
+                    "links": [
+                      {
+                        "id": 260818,
+                        "name": "EZ-Thro Mana Bomb",
+                        "type": "item"
+                      },
+                      {
+                        "id": 260816,
+                        "name": "EZ-Thro Thorium Grenade",
+                        "type": "item"
+                      }
+                    ]
+                  }
+                ]
+              ]
+            }
+          ]
+        }
+      ],
+      "source_id": "Priest/Discipline/Icy Veins/consumables-consumables",
+      "url": "https://www.icy-veins.com/wow-forever/discipline-priest-healer-pve-consumables-consumables"
+    }
+  ],
+  "rules": {
+    "alcohol": {
+      "behavior": "replace",
+      "scope": "character",
+      "source": "stacking"
+    },
+    "blasted_lands": {
+      "behavior": "replace",
+      "scope": "character",
+      "source": "stacking"
+    },
+    "elixir_crit": {
+      "behavior": "highest_value",
+      "scope": "stat",
+      "source": "icy_stacking"
+    },
+    "elixir_stat": {
+      "behavior": "highest_value",
+      "scope": "stat",
+      "source": "stacking"
+    },
+    "explosives_cooldown": {
+      "behavior": "shared_cooldown",
+      "scope": "character",
+      "source": "stacking"
+    },
+    "flask": {
+      "behavior": "replace",
+      "scope": "character",
+      "source": "stacking"
+    },
+    "permanent_enchant": {
+      "behavior": "replace",
+      "scope": "equipment_position",
+      "source": "profession"
+    },
+    "potion_cooldown": {
+      "behavior": "shared_cooldown",
+      "scope": "character",
+      "source": "stacking"
+    },
+    "rune_cooldown": {
+      "behavior": "shared_cooldown",
+      "scope": "character",
+      "source": "stacking"
+    },
+    "weapon:imbue": {
+      "behavior": "replace",
+      "scope": "weapon",
+      "source": "stacking",
+      "stacks_with": [
+        "weapon:temporary",
+        "permanent_enchant"
+      ]
+    },
+    "weapon:temporary": {
+      "behavior": "replace",
+      "scope": "weapon",
+      "source": "stacking",
+      "stacks_with": [
+        "weapon:imbue",
+        "permanent_enchant"
+      ]
+    },
+    "well_fed": {
+      "behavior": "replace",
+      "scope": "character",
+      "source": "stacking"
+    }
+  },
+  "sources": {
+    "hotfix": {
+      "publisher": "Blizzard Entertainment",
+      "revision": "2026-12-11",
+      "url": "https://worldofwarcraft.blizzard.com/en-us/news/24315281/wow-forever-hotfixes-november-16-2026"
+    },
+    "icy_stacking": {
+      "author": "Rainy",
+      "publisher": "Icy Veins",
+      "revision": "2026-12-03",
+      "url": "https://www.icy-veins.com/wow-forever/discipline-priest-healer-pve-consumables-consumables"
+    },
+    "method_recipes": {
+      "author": "Celz",
+      "publisher": "Method",
+      "revision": "2026-12-10",
+      "source_content_digest": "256b46daca0d56518d4ce5fd2c06e95d902fd5548dbc665566b098ee3a536db3",
+      "url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever"
+    },
+    "profession": {
+      "publisher": "Wowhead",
+      "url": "https://www.wowhead.com/forever/guide/professions/enchanting/overview"
+    },
+    "stacking": {
+      "author": "Serenal",
+      "publisher": "Wowhead",
+      "revision": "2026-12-09",
+      "url": "https://www.wowhead.com/forever/guide/consumables-elixirs-stacking-overview-guide"
+    }
+  },
+  "spell_routes": {
+    "13378": [
+      {
+        "confidence": "publisher",
+        "rank": 105,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "13607": [
+      {
+        "confidence": "publisher",
+        "rank": 145,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "13626": [
+      {
+        "confidence": "publisher",
+        "rank": 150,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "13631": [
+      {
+        "confidence": "publisher",
+        "rank": 155,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "13637": [
+      {
+        "confidence": "publisher",
+        "rank": 160,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "13640": [
+      {
+        "confidence": "publisher",
+        "rank": 160,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "13642": [
+      {
+        "confidence": "publisher",
+        "rank": 165,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "13644": [
+      {
+        "confidence": "publisher",
+        "rank": 170,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "13661": [
+      {
+        "confidence": "publisher",
+        "rank": 180,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "13663": [
+      {
+        "confidence": "publisher",
+        "rank": 185,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "13700": [
+      {
+        "confidence": "publisher",
+        "rank": 200,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "13746": [
+      {
+        "confidence": "publisher",
+        "rank": 205,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "13815": [
+      {
+        "confidence": "publisher",
+        "rank": 210,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "13858": [
+      {
+        "confidence": "publisher",
+        "rank": 220,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "13890": [
+      {
+        "confidence": "publisher",
+        "rank": 225,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "13917": [
+      {
+        "confidence": "publisher",
+        "rank": 230,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "13935": [
+      {
+        "confidence": "publisher",
+        "rank": 235,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "13939": [
+      {
+        "confidence": "publisher",
+        "rank": 240,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "13941": [
+      {
+        "confidence": "publisher",
+        "rank": 245,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "13948": [
+      {
+        "confidence": "publisher",
+        "rank": 250,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "7420": [
+      {
+        "confidence": "publisher",
+        "rank": 15,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "7457": [
+      {
+        "confidence": "publisher",
+        "rank": 50,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "7745": [
+      {
+        "confidence": "publisher",
+        "rank": 100,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "7748": [
+      {
+        "confidence": "publisher",
+        "rank": 60,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ],
+    "7857": [
+      {
+        "confidence": "publisher",
+        "rank": 120,
+        "source_url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+        "type": "trainer"
+      }
+    ]
+  },
+  "version": 1,
+  "weapon_rules": {
+    "12404": {
+      "hands": [
+        "main_hand",
+        "off_hand"
+      ],
+      "source": "stacking"
+    },
+    "12643": {
+      "hands": [
+        "main_hand",
+        "off_hand"
+      ],
+      "source": "stacking"
+    },
+    "13603": {
+      "source": "stacking",
+      "uses_imbue_channel": true
+    },
+    "13701": {
+      "source": "stacking",
+      "uses_imbue_channel": true
+    },
+    "18262": {
+      "hands": [
+        "main_hand",
+        "off_hand"
+      ],
+      "source": "stacking"
+    },
+    "20744": {
+      "hands": [
+        "main_hand"
+      ],
+      "source": "stacking"
+    },
+    "20746": {
+      "hands": [
+        "main_hand"
+      ],
+      "source": "stacking"
+    },
+    "20747": {
+      "hands": [
+        "main_hand"
+      ],
+      "source": "stacking"
+    },
+    "20749": {
+      "hands": [
+        "main_hand"
+      ],
+      "source": "stacking"
+    },
+    "20750": {
+      "hands": [
+        "main_hand"
+      ],
+      "source": "stacking"
+    },
+    "2892": {
+      "source": "stacking",
+      "uses_imbue_channel": true
+    },
+    "3824": {
+      "hands": [
+        "main_hand"
+      ],
+      "source": "stacking"
+    },
+    "3829": {
+      "hands": [
+        "main_hand"
+      ],
+      "source": "stacking"
+    },
+    "6947": {
+      "source": "stacking",
+      "uses_imbue_channel": true
+    },
+    "8928": {
+      "source": "stacking",
+      "uses_imbue_channel": true
+    },
+    "8985": {
+      "source": "stacking",
+      "uses_imbue_channel": true
+    }
+  }
+}

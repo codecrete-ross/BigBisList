@@ -607,9 +607,10 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
         if step then step() end
         local spec = row.class == selection.class and row.spec or row.class .. " " .. row.spec
         widgets:AddTooltipSpec(tooltip, row.class, row.spec, spec)
-        local phase = row.context and row.context.phase or prepared.phase
-        local evidence = row.guideEvidence or not prepared.preview and rating:GetPublishedSituations(row.class, row.spec, phase,
-            prepared.itemId, prepared.itemLink, row.result)
+        local raid = prepared.phase == "raid-1"
+        local phase = raid and prepared.phase or row.context and row.context.phase or prepared.phase
+        local evidence = not raid and row.guideEvidence or not prepared.discoverySlot and not prepared.preview
+            and rating:GetPublishedSituations(row.class, row.spec, phase, prepared.itemId, prepared.itemLink, row.result)
         local guideRank = phase ~= LEVELING_PHASE_KEY and evidence and evidence.recommendation and evidence.recommendation.guide_rank
         if phase ~= LEVELING_PHASE_KEY then widgets:AddGuideRecommendation(tooltip, evidence, expanded)
         else widgets:AddSituationRows(tooltip, evidence, expanded) end
@@ -638,7 +639,7 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
             if choice.guaranteed then tooltip:AddLine("Includes guaranteed reward", 0.76, 0.8, 0.86, false) end
             if expanded then
                 local placement = row.result.placement
-                if not guideRank then
+                if not guideRank and not prepared.discoverySlot and not raid then
                     if row.result.bis then
                         local color = widgets.Theme.bisRank
                         tooltip:AddLine(placement.phase == "PR" and "Pre-Raid BiS" or "BiS", color[1], color[2], color[3], false)
@@ -745,8 +746,8 @@ local function tooltipExpanded(addon, settings)
     return (addon.isForever and settings.compact == false) or not not (settings.showAllOnAlt and IsAltKeyDown and IsAltKeyDown())
 end
 
-function BigBiSList:DiscoveryExplanation(slot)
-    if slot == "Acquisition" then return "Item identified. Acquisition and unlock requirements remain unconfirmed." end
+function BigBiSList:DiscoveryExplanation(slot, compared)
+    if compared or slot == "Acquisition" then return "Item identified. Acquisition and unlock requirements remain unconfirmed." end
     return "Item identified. Acquisition and unlock requirements remain unconfirmed. A comparison requires verified stats and effects."
 end
 
@@ -761,9 +762,16 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
     local live, statBlock = source and source.player
     local comparisonContext = comparisonTooltipContext(tooltip)
     local rowVerdict = row and row.item_id == itemId and (row.targetVerdict or row.stat_swap or row.gearSwap)
-    local pendingDiscovery = self.ForeverItemDisplays and self.ForeverItemDisplays:PendingDiscoverySlot(itemId, itemLink)
+    local raidRow = row and row.item_id == itemId and row.phase == "raid-1"
+    local pendingDiscovery = raidRow and row.discoveryPending and row.slot or self.ForeverItemDisplays and self.ForeverItemDisplays:PendingDiscoverySlot(itemId, itemLink)
+    -- An unconfirmed route cannot supply gear facts. An independently reviewed
+    -- exact catalog entry can still support a personal comparison on hover.
+    local allowComparison = not pendingDiscovery
+    if pendingDiscovery and itemLink and pendingDiscovery ~= "Acquisition" and not addonTooltip(tooltip) then
+        allowComparison = self.ForeverItemDisplays:ReviewedComparisonFacts(itemId, itemLink)
+    end
     if self.ForeverGearRating and itemLink and self.UI and self.UI.GetOwnedSnapshot
-        and not comparisonContext and not rowVerdict and not pendingDiscovery then
+        and not comparisonContext and not rowVerdict and allowComparison then
         live = self:GetTooltipPlayerContext()
         if live and addonTooltip(tooltip) and self.UI:GetSelection().class ~= live.class then live = nil end
         local exactLink = offer and offer.owned and offer.link or itemLink
@@ -779,6 +787,9 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
     local selection = comparisonContext or live or self:GetCharacterDB().selection or {}
     local effectivePhaseKey = comparisonContext and comparisonContext.phase
         or (live and live.phase) or (self.GetEffectivePhaseKey and self:GetEffectivePhaseKey(selection) or selection.phase)
+    local external = self.isForever and not comparisonContext and not addonTooltip(tooltip) and (live or self:GetTooltipPlayerContext())
+    if raidRow then effectivePhaseKey = "raid-1"
+    elseif external then effectivePhaseKey = external.guidePhase or external.phase end
     local levelingMode = effectivePhaseKey == LEVELING_PHASE_KEY
     local selectedLevel = levelingMode and ((live and live.level)
         or (comparisonContext and comparisonContext.level) or (self.GetSelectedLevelingLevel and self:GetSelectedLevelingLevel())) or nil
@@ -795,7 +806,7 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
     local preview = source and source.preview
     local rawMatches = source and source.rawMatches
     local step = self.ForeverGearRating and self.ForeverGearRating:GetWorkCheckpoint()
-    if preview or levelingMode and first and first.summary and first.summary.packed then
+    if effectivePhaseKey == "raid-1" or pendingDiscovery or preview or levelingMode and first and first.summary and first.summary.packed then
         rawMatches = {}
     elseif not rawMatches then
         if step then step(.14) end
@@ -805,10 +816,10 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
         if source then source.rawMatches = rawMatches end
     end
     local guidePreview
-    if self.ForeverGearRating and (not statBlock or #statBlock.rows == 0) then
+    if not pendingDiscovery and self.ForeverGearRating and (not statBlock or #statBlock.rows == 0) then
         local context = comparisonContext or live or (not addonTooltip(tooltip) and self:GetTooltipPlayerContext()) or selection
         local class, spec = context.class, context.spec
-        local phase = context.phase or effectivePhaseKey
+        local phase = effectivePhaseKey == "raid-1" and effectivePhaseKey or context.phase or effectivePhaseKey
         if phase ~= LEVELING_PHASE_KEY and class and spec
             and tooltipSpecEnabled(settings, class, spec) then
             local evidence = self.ForeverGearRating:GetPublishedSituations(class, spec, phase, itemId, itemLink)
@@ -860,7 +871,7 @@ local function tooltipPresentation(self, prepared, settings, checkpoint)
     end
     if prepared.discoverySlot then
         tooltip:AddLine("Provisional", 1, 0.82, 0.28)
-        tooltip:AddLine(self:DiscoveryExplanation(prepared.discoverySlot), 0.86, 0.88, 0.91, true)
+        tooltip:AddLine(self:DiscoveryExplanation(prepared.discoverySlot, statBlock), 0.86, 0.88, 0.91, true)
     end
     if prepared.updating then
         tooltip:AddLine("Updating", 0.83, 0.85, 0.88, false)
@@ -1069,15 +1080,17 @@ end
 
 local function previewStorageAdvice(addon, state, settings, player, settled, pending)
     local evidence
-    if player and player.spec and state.link and player.phase ~= LEVELING_PHASE_KEY
+    local phase = player and (player.guidePhase or player.phase)
+    if player and player.spec and state.link and phase ~= LEVELING_PHASE_KEY
+        and not addon.ForeverItemDisplays:PendingDiscoverySlot(state.itemId, state.link)
         and tooltipSpecEnabled(settings, player.class, player.spec) then
-        evidence = addon.ForeverGearRating:GetPublishedSituations(player.class, player.spec, player.phase, state.itemId, state.link)
+        evidence = addon.ForeverGearRating:GetPublishedSituations(player.class, player.spec, phase, state.itemId, state.link)
     end
     if not (pending or state.identityPending and not settled or evidence and evidence.recommendation) then return end
     local preview = evidence and evidence.recommendation and {class = player.class, spec = player.spec, evidence = evidence}
     local function present(expanded)
         local lines, signature = tooltipPresentation(addon, {selection = player or {}, matches = {}, rawCount = 0,
-            maxRows = 0, phase = player and player.phase, guidePreview = preview, expanded = expanded,
+            maxRows = 0, phase = phase, guidePreview = preview, expanded = expanded,
             pending = pending or not settled and (state.identityPending and "Loading item data…" or "Comparing your gear…") or nil}, settings)
         return {lines = lines, signature = signature}
     end
@@ -1157,7 +1170,10 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
         or state.updating ~= not not ui.ownershipUpdating or state.unverifiedBank ~= unverifiedBank
     if changed then
         stopTooltipWork(state, "tooltip inputs changed")
-        if state.adviceStage == "authored advice" and state.player and player
+        if state.player and player and state.player.guidePhase ~= player.guidePhase then
+            addon.Widgets:InvalidateTooltipSection(tooltip)
+            oldNormal, oldExpanded = nil, nil
+        elseif state.adviceStage == "authored advice" and state.player and player
             and state.player.phase == LEVELING_PHASE_KEY and state.player.level ~= player.level then
             -- An applied level can expire an authored range on the same item.
             -- Retire it before the current section enters the ordinary paint queue.

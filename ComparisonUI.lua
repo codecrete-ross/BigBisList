@@ -166,7 +166,7 @@ function UI:OpenSlotComparison(data, mode, statRank, returnTo)
         end
         statRank = physical ~= nil
     end
-    statRank = statRank and addon.ForeverGearRating and physical ~= nil
+    statRank = phase ~= "raid-1" and statRank and addon.ForeverGearRating and physical ~= nil
     if (self:IsLevelingMode() and not statRank) or not data then return false end
     if not slot then return false end
     if self.slotComparison then self:CloseSlotComparison() end
@@ -464,7 +464,7 @@ function UI:RefreshComparisonPool(force)
         end
         self:QueueStatLoads(rows.statsPending)
     else
-        rows = addon:GetSlotComparisonRows(state.class, state.spec, state.phase, state.slot, self.currentOwned, state.reference)
+        rows = state.phase == "raid-1" and self:RaidComparisonRows(state) or addon:GetSlotComparisonRows(state.class, state.spec, state.phase, state.slot, self.currentOwned, state.reference)
     end
     if state.poolSignature and (not state.compact or state.ownedSnapshot ~= self.currentOwned) then state.originNeedsRefresh = true end
     state.ownedSnapshot = self.currentOwned
@@ -483,7 +483,7 @@ function UI:RefreshComparisonPool(force)
             pinned.slot, pinned.leveling = rows.slot, state.phase == "LEVELING"
             pinned.stat_guide_badge, pinned.guide_note = context.stat_guide_badge, context.guide_note
             pinned.recommendation_summary = pinned.guide_note
-        elseif context.item_id then
+        elseif context.item_id and state.phase ~= "raid-1" then
             pinned.history = addon:GetRecommendationHistory(context.item_id, state.class, state.spec, state.phase, state.slot)
         end
         if not state.compact then state.pinned[#state.pinned + 1] = pinned end
@@ -695,7 +695,7 @@ function UI:GetComparisonColumns(width)
         columns.source = {x = sourceX, width = math.max(1, columns.owned.x - gap - sourceX)}
         return columns
     end
-    local phases, others = addon:GetPhaseOrder(), {}
+    local phases, others = self:GetRankingPhases(state.phase), {}
     local available = width - itemWidth - evidenceWidth - sourceWidth - ownedWidth - actionWidth - gap * 5
     local capacity = math.max(2, math.min(#phases, math.floor(available / 42), narrow and 3 or 6))
     local visible, pages = {}, 1
@@ -891,6 +891,12 @@ function UI:BindComparisonRow(row, entry, pinned)
             comparisonText = "Lv 60 · " .. points .. "\n" .. reference
             hover = comparisonText .. "\n" .. (comparison.explanation or hover or "")
         end
+        if state.phase == "raid-1" then
+            comparisonText = comparison.score_delta and addon.ForeverGearRating:EstimateSwapPoints(comparison.score_delta)
+                .. " vs best owned" or "Comparison unavailable"
+            if data.discoveryPending then comparisonText = "Provisional · " .. comparisonText end
+            hover = data.discoveryRoute or comparisonText
+        end
         setCell(row.evidenceText, comparisonText, columns.evidence.x, columns.evidence.width, entry.height, lines)
         widgets:BindTooltip(row, hover)
     end
@@ -1058,7 +1064,7 @@ function UI:CreateSlotComparisonFrame()
                 items[#items + 1] = { value = key, text = text, checked = state.sort == key }
             end
             if not state.statRank then
-                for _, phase in ipairs(addon:GetPhaseOrder()) do
+                for _, phase in ipairs(self:GetRankingPhases(state.phase)) do
                     items[#items + 1] = { value = "phase:" .. phase, text = addon:GetPhaseDisplayName(phase) .. " rating", checked = state.sort == "phase:" .. phase }
                 end
             end

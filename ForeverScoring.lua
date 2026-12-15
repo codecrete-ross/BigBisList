@@ -1687,6 +1687,10 @@ function Scoring:GetExactStats(itemId, stats, link)
         if id ~= 0 then
             local adjustment = index == 2 and self:GetFlatEnchantTuning(id, tonumber(build))
             local modifier = adjustment and adjustment.stats or byId(index == 2 and model.enchants or model.gems, id)
+            local catalog = BigBiSListData.foreverEnhancements
+            if not modifier and index == 2 and catalog and tonumber(catalog.client_build:match("(%d+)$")) == tonumber(build) then
+                modifier = catalog.flat[tostring(id)]
+            end
             local rule = index == 2 and effectBuildMatches(model, build)
                 and byId(model.enchant_rules, id)
             if index == 2 and byId(model.temporary_weapon_rules, id) then modifier, rule = nil, nil end
@@ -2083,6 +2087,26 @@ function Scoring:HasUnmodeledSwap(state, facts, target, slot)
     -- A published variant can have no usable stats. Its unresolved verdict
     -- cannot identify a change in any of the active build's stat inputs.
     return type(facts.stats) == "table" and dependsOnUnmodeledCombat(state, facts, target, slot)
+end
+
+function Scoring:PermanentEnchantDelta(state, position, facts, link)
+    local worn = state.gear[position]
+    local incoming = swapItem(state.model, state.mode, facts.id, link, facts)
+    if not incoming or incoming.key ~= worn.key or incoming.uncertain or worn.unreadable_effects then return end
+    applyTemporaryWeaponEnchant(incoming, worn.temporaryEnchant)
+    local proposal = copy(state.gear)
+    proposal[position] = incoming
+    local before, _, old = score(state, state.gear)
+    local after, _, new = score(state, proposal)
+    for slot, item in pairs(state.gear) do
+        if item.uncertain or item.unreadable_effects or self:HasUnresolvedEffects(item, old and old[slot])
+            or self:HasUnresolvedEffects(proposal[slot], new and new[slot]) then return end
+    end
+    if dependsOnUnmodeledCombat(state, incoming, position, facts.slot) then return end
+    local delta = after - before
+    local _, reversal = self:SwapDependsOnWeights(state.gear, proposal, state.weights,
+        state.profile.operations, state.ranks, state.scenario, state.race, state.level, delta)
+    if not reversal then return delta end
 end
 
 function Scoring:EvaluateSwap(state, facts, link, target, slot, roleWeights, includeBreakdown)

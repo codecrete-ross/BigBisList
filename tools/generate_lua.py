@@ -878,12 +878,19 @@ def render_published_gear(gear: dict) -> str:
         else:
             lines.append(f"    [{compact_lua(key)}] = {compact_lua(value)},")
     lines.extend(("}", ""))
-    # Discovery affects search pages only. Keep Guide compiler inputs and published
+    # Discovery feeds search and raid browsing. Keep Guide compiler inputs and published
     # recommendation signatures stable across independent catalog refreshes.
     from tools.forever_discovery import CATALOG, search_index
-    discovery = compact_lua(search_index(json.loads((ROOT / CATALOG).read_text(encoding="utf8"))))
-    revision = sha256(discovery.encode()).hexdigest()
+    from tools.forever_raid_progression import compile_progression
+    catalog = json.loads((ROOT / CATALOG).read_text(encoding="utf8"))
+    review = json.loads((ROOT / CATALOG).with_name("raid_progression.json").read_text(encoding="utf8"))
+    records = search_index(catalog)
+    discovery = compact_lua({key: row for key, row in records.items()
+                             if key.split(":")[0] not in review.get("quarantine", {})})
+    progression = compact_lua(compile_progression(catalog, review))
+    revision = sha256((discovery + progression).encode()).hexdigest()
     return ("\n".join(lines) + render_spec_guides()
+            + f"BigBiSListData.runtime_indexes.raid = {progression}\n"
             + f"BigBiSListData.runtime_indexes.discovery = {discovery}\n"
             + f'BigBiSListData.runtime_indexes.discovery_revision = "{revision}"\n')
 
@@ -943,6 +950,23 @@ def main(argv: list[str] | None = None) -> int:
     output_path = FOREVER_OUTPUT_PATH if args.flavor == "forever" else OUTPUT_PATH
     data = build_data(args.flavor)
     published = render_published_gear(data["published_gear"]) if "published_gear" in data else None
+    enhancements = None
+    if args.flavor == "forever":
+        from tools.forever_enhancement_catalog import (
+            CANONICAL, FACTS, MANIFEST, OUTPUT as ENHANCEMENT_OUTPUT, REVIEW,
+            render as compile_enhancements, render_lua as render_enhancements, verify_catalog,
+        )
+        from tools.project import load_json
+
+        if (ROOT / CANONICAL).is_file():
+            catalog = compile_enhancements(ROOT, ROOT / FACTS, ROOT / REVIEW)
+            errors = verify_catalog(catalog, load_json(ROOT / MANIFEST)["enhancement_guide_sources"])
+            if errors or catalog != load_json(ROOT / CANONICAL):
+                for error in errors:
+                    print(f"validation error: {error}", file=sys.stderr)
+                print(f"{ROOT / CANONICAL} needs regeneration", file=sys.stderr)
+                return 1
+            enhancements = render_enhancements(catalog)
     rendered = render_lua(args.flavor, data)
     if args.check:
         if not output_path.is_file():
@@ -955,6 +979,10 @@ def main(argv: list[str] | None = None) -> int:
         if published is not None and (not PUBLISHED_GEAR_OUTPUT_PATH.is_file()
                 or PUBLISHED_GEAR_OUTPUT_PATH.read_text(encoding="utf-8") != published):
             print(f"{PUBLISHED_GEAR_OUTPUT_PATH} is not up to date", file=sys.stderr)
+            return 1
+        if enhancements is not None and (not (ROOT / ENHANCEMENT_OUTPUT).is_file()
+                or (ROOT / ENHANCEMENT_OUTPUT).read_text(encoding="utf-8") != enhancements):
+            print(f"{ROOT / ENHANCEMENT_OUTPUT} is not up to date", file=sys.stderr)
             return 1
         if args.flavor == "forever":
             from tools.forever_guide_index import OUTPUT, check_index
@@ -970,6 +998,9 @@ def main(argv: list[str] | None = None) -> int:
     if published is not None:
         write_text(PUBLISHED_GEAR_OUTPUT_PATH, published)
         print(f"Wrote {PUBLISHED_GEAR_OUTPUT_PATH}")
+    if enhancements is not None:
+        write_text(ROOT / ENHANCEMENT_OUTPUT, enhancements)
+        print(f"Wrote {ROOT / ENHANCEMENT_OUTPUT}")
     if args.flavor == "forever":
         from tools.forever_guide_index import check_index, compile_index, find_lua51
 
